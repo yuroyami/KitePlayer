@@ -49,6 +49,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The sample buffer renderer takes its pixel buffers from a pool for each format and size, and it
   copies each chroma row in one call (#842). It made a new pixel buffer for every software frame and
   wrote the chroma byte by byte.
+- `KitePlayerView` on Android keeps the buffer behind its video Surface at the picture's size
+  (#1001). A switch from `VideoScale.Fit` to `VideoScale.Fill` resized that buffer, and the last
+  picture showed small in the top left corner, with black around it, until the next frame came.
+  A new scale mode or view size now only moves and scales the Surface.
 
 ## [0.4.0] - 2026-11-21
 

@@ -606,6 +606,14 @@ public open class KitePlayerView @JvmOverloads constructor(
         }
         videoRotation = turn
         videoCrop = if (size != null && applied != null) CropShare.of(applied, size, turn) else null
+        // The Surface's buffer follows the picture alone, so a new scale mode or view size only
+        // moves and scales it in the compositor (#1001). See surfaceBufferSize.
+        val buffer = size?.let { surfaceBufferSize(it, turn) }
+        if (buffer == null) {
+            surfaceView.holder.setSizeFromLayout()
+        } else {
+            surfaceView.holder.setFixedSize(buffer.width, buffer.height)
+        }
         requestLayout()
     }
 
@@ -664,6 +672,10 @@ public fun interface AndroidPlayerViewRendererFactory {
      * [onVideoGeometry] carries the stored size and the turn of pictures that a decoder writes
      * straight into the view's Surface, and the crop their container states, or null for none.
      * Nothing draws such a picture, so the view hides the cropped edges itself (#497).
+     *
+     * Once [onVideoGeometry] reports a picture, the Surface's buffer has that picture's shown size,
+     * turned, and no longer the size of the view (#1001). A renderer that draws into the Surface
+     * itself sizes its drawing by the canvas it locks.
      */
     public fun create(
         onOverlay: (SubtitleOverlay?) -> Unit,
@@ -712,6 +724,36 @@ internal fun croppedSurfaceBounds(picture: VideoBounds, crop: CropShare): VideoB
         height = height,
     )
 }
+
+/**
+ * The size of the buffer behind the Surface while it shows [size] turned clockwise by [turn], or
+ * null when there is nothing to show.
+ *
+ * The size depends on the picture only, never on the scale mode or the view, so the Surface keeps
+ * its buffer when either changes, and the compositor scales the buffer to the laid-out Surface.
+ * A Surface that took its buffer size from its layout showed the last picture at the old size in
+ * the top left corner, with black around it, until the next frame came (#1001). The longer side
+ * stops at [MAX_SURFACE_BUFFER_SIDE], which costs a decoder nothing: the compositor maps its frames
+ * straight onto the screen.
+ */
+internal fun surfaceBufferSize(size: VideoSize, turn: Int): VideoSize? {
+    val shownWidth = size.displayWidth
+    val shownHeight = size.height
+    if (shownWidth <= 0 || shownHeight <= 0) return null
+    val quarterTurn = turn == 90 || turn == 270
+    val width = if (quarterTurn) shownHeight else shownWidth
+    val height = if (quarterTurn) shownWidth else shownHeight
+    val longest = maxOf(width, height)
+    if (longest <= MAX_SURFACE_BUFFER_SIDE) return VideoSize(width, height)
+    val scale = MAX_SURFACE_BUFFER_SIDE.toFloat() / longest
+    return VideoSize(
+        (width * scale).roundToInt().coerceIn(1, MAX_SURFACE_BUFFER_SIDE),
+        (height * scale).roundToInt().coerceIn(1, MAX_SURFACE_BUFFER_SIDE),
+    )
+}
+
+/** The longest side of the Surface's buffer. A DCI 4K picture fits whole. */
+internal const val MAX_SURFACE_BUFFER_SIDE: Int = 4096
 
 /**
  * Where the video surface goes for a scale mode.

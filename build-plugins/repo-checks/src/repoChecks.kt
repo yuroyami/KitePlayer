@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.build.checks
 
+import io.github.yuroyami.kiteplayer.build.DataClassAllowlist
 import io.github.yuroyami.kiteplayer.build.DuplicateClasses
 import io.github.yuroyami.kiteplayer.build.KitertCoupling
 import io.github.yuroyami.kiteplayer.build.BuildFailure
@@ -39,4 +40,15 @@ fun checkDuplicateClasses(repoRoot: String) {
         throw BuildFailure("No compiled classes under $artifacts. Run `./kotlin build -p jvm -p android` first.")
     }
     DuplicateClasses.check(jvm, android, log)
+}
+
+/**
+ * Fails when a committed ABI dump of a published module shows a public data class that
+ * `data-class-allowlist.txt` does not name. It reads the dumps, so it needs no build.
+ */
+@TaskAction(ExecutionAvoidance.Disabled)
+fun checkDataClasses(repoRoot: String) {
+    val root = File(repoRoot)
+    val dumps = DataClassAllowlist.dumpsOf(root, publishedModules(root))
+    DataClassAllowlist.check(root, dumps, root.resolve(DataClassAllowlist.FILE_NAME), log)
 }

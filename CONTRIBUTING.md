@@ -151,7 +151,7 @@ and each module describes itself in its `module.yaml`. Common settings live in t
 ```bash
 ./kotlin build -m kiteplayer-core -p jvm      # one module, one platform
 ./kotlin test -m kiteplayer-core -p macosArm64
-./kotlin check abi kitertCoupling              # the named checks
+./kotlin check abi kitertCoupling dataClasses  # the named checks
 ./kotlin show modules                          # every module and its platforms
 ```
 

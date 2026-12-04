@@ -50,7 +50,9 @@ public object Waveforms {
 
     /**
      * Decodes the primary audio stream, or [stream], into [buckets] equal time slices of peak
-     * and RMS, the channels averaged to mono first. Reads the whole stream; seconds on a long
+     * and RMS, the channels averaged to mono first. A stream whose codec changes along it is read
+     * run after run, and a later stream run gives the sound in the language of the first (#706).
+     * [stream] names a stream of the first run. Reads the whole stream; seconds on a long
      * album, which it runs on the blocking-work dispatcher by itself, as [Thumbnails.at] does, so a
      * caller on the main thread may call it as it is (#923). Samples are placed by counting them from the start
      * at the stream's rate, so a file with gaps in its timeline draws them closed up.
@@ -65,20 +67,29 @@ public object Waveforms {
 
     private suspend fun waveformOf(item: MediaItem, buckets: Int, stream: TrackId?): Waveform {
         require(buckets > 0) { "buckets must be positive, was $buckets" }
-        openSource(item).use { source ->
-            val chosen = if (stream == null) {
-                source.primaryAudio
+        val peaks = FloatArray(buckets)
+        val squares = DoubleArray(buckets)
+        val counts = IntArray(buckets)
+        var durationMicros = 0L
+        var language: String? = null
+        // The buckets span every stream run, and each run's samples count from where it starts (#706).
+        eachRun(item) { place, source ->
+            val chosen = if (place.first) {
+                if (stream == null) {
+                    source.primaryAudio
+                } else {
+                    source.streams.firstOrNull { it.index == stream.value && it.type == MediaType.Audio }
+                } ?: throw IllegalArgumentException(
+                    if (stream == null) "${item.label} has no audio stream to draw" else "${item.label} has no audio stream $stream",
+                )
             } else {
-                source.streams.firstOrNull { it.index == stream.value && it.type == MediaType.Audio }
-            } ?: throw IllegalArgumentException(
-                if (stream == null) "${item.label} has no audio stream to draw" else "${item.label} has no audio stream $stream",
-            )
-            val durationMicros = chosen.durationMicros?.takeIf { it > 0 } ?: source.durationMicros?.takeIf { it > 0 }
-                ?: throw IllegalArgumentException("${item.label} has no known duration to divide into buckets")
-
-            val peaks = FloatArray(buckets)
-            val squares = DoubleArray(buckets)
-            val counts = IntArray(buckets)
+                source.laterRunAudio(language) ?: return@eachRun
+            }
+            if (place.first) {
+                language = chosen.language
+                durationMicros = place.totalUs ?: chosen.durationMicros?.takeIf { it > 0 } ?: source.durationMicros?.takeIf { it > 0 }
+                    ?: throw IllegalArgumentException("${item.label} has no known duration to divide into buckets")
+            }
             var samplesSoFar = 0L
             source.decodedFrames(chosen).collect { frame ->
                 frame.use { decoded ->
@@ -90,7 +101,7 @@ public object Waveforms {
                         var mono = 0f
                         for (channel in 0 until channels) mono += floats[sample * channels + channel]
                         mono /= channels
-                        val micros = (samplesSoFar + sample) * 1_000_000L / info.sampleRate
+                        val micros = place.atUs + (samplesSoFar + sample) * 1_000_000L / info.sampleRate
                         val bucket = (micros * buckets / durationMicros).toInt().coerceIn(0, buckets - 1)
                         val magnitude = abs(mono)
                         if (magnitude > peaks[bucket]) peaks[bucket] = magnitude
@@ -100,8 +111,15 @@ public object Waveforms {
                     samplesSoFar += info.sampleCount
                 }
             }
-            val rms = FloatArray(buckets) { if (counts[it] == 0) 0f else sqrt(squares[it] / counts[it]).toFloat() }
-            return Waveform((durationMicros / buckets).microseconds, peaks, rms)
         }
+        val rms = FloatArray(buckets) { if (counts[it] == 0) 0f else sqrt(squares[it] / counts[it]).toFloat() }
+        return Waveform((durationMicros / buckets).microseconds, peaks, rms)
     }
 }
+
+/**
+ * The sound a stream run after the first is read from: the stream in [language], the first run's
+ * language, else the run's primary sound, or null for a run with none (#706).
+ */
+internal fun io.github.yuroyami.kiteffmpeg.MediaSource.laterRunAudio(language: String?): io.github.yuroyami.kiteffmpeg.StreamInfo? =
+    language?.let { wanted -> streams.firstOrNull { it.type == MediaType.Audio && it.language == wanted } } ?: primaryAudio

@@ -1840,6 +1840,7 @@ final class io.github.yuroyami.kiteplayer.audio/LoudnessMeter { // io.github.yur
 
     final fun feed(kotlin/FloatArray, kotlin/Int) // io.github.yuroyami.kiteplayer.audio/LoudnessMeter.feed|feed(kotlin.FloatArray;kotlin.Int){}[0]
     final fun result(): io.github.yuroyami.kiteplayer.audio/LoudnessResult // io.github.yuroyami.kiteplayer.audio/LoudnessMeter.result|result(){}[0]
+    final fun resultWith(kotlin.collections/List<io.github.yuroyami.kiteplayer.audio/LoudnessMeter>): io.github.yuroyami.kiteplayer.audio/LoudnessResult // io.github.yuroyami.kiteplayer.audio/LoudnessMeter.resultWith|resultWith(kotlin.collections.List<io.github.yuroyami.kiteplayer.audio.LoudnessMeter>){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.audio/LoudnessResult { // io.github.yuroyami.kiteplayer.audio/LoudnessResult|null[0]

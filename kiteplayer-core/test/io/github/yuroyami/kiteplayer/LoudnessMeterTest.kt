@@ -116,6 +116,24 @@ class LoudnessMeterTest {
         )
     }
 
+    /**
+     * Sound measured by two meters in two formats, such as two stream runs, gates as one programme
+     * (#706): the quiet stretch at another rate is still left out by the relative gate.
+     */
+    @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+    @Test
+    fun `meters in two formats gate together as one programme`() {
+        val loud = sine(997.0, 4.0, 48_000, 0.5f)
+        val loudOnly = measure(loud, 48_000)
+        val first = LoudnessMeter(48_000, 1).apply { feed(loud, loud.size) }
+        val quiet = sine(997.0, 4.0, 44_100, 0.05f, channels = 2)
+        val second = LoudnessMeter(44_100, 2).apply { feed(quiet, quiet.size / 2) }
+        val joined = first.resultWith(listOf(second))
+        assertTrue(abs(joined.integratedLufs - loudOnly) < 0.5, "the quiet run was not gated out: ${joined.integratedLufs} against $loudOnly")
+        assertTrue(joined.blocksMeasured in 30..40, "only the loud run's blocks count: ${joined.blocksMeasured}")
+        assertEquals(0.5f, joined.samplePeak, 0.01f)
+    }
+
     @Test
     fun `a passage well below the rest is left out of the answer`() {
         // The RELATIVE gate, which the absolute one cannot stand in for: this quiet half is far

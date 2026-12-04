@@ -61,8 +61,8 @@ public object Thumbnails {
      * [maxWidth] wide with the aspect kept, encoded in [format]. The container's crop, the sample
      * aspect and the display matrix's mirror and turn all apply first (#608), so a portrait phone
      * recording gives a portrait image and an anamorphic picture keeps its proportions; each
-     * [Thumbnail] reports the size its image has. Opens the item once and closes it before
-     * returning. Each image is the frame shown at its position, decoded forward from the keyframe
+     * [Thumbnail] reports the size its image has. Opens the item once, or once for each stream run
+     * that holds a position (#706), and closes each open before returning. Each image is the frame shown at its position, decoded forward from the keyframe
      * before it, as frame extraction does. A hardware-decoded frame is downloaded first; the
      * filters run on a graph built for the first frame's geometry and built again when a frame's
      * geometry differs. The work runs off the caller's thread, and a cancel takes effect between
@@ -80,7 +80,11 @@ public object Thumbnails {
     ): List<Thumbnail> = withContext(blockingWork) {
         require(maxWidth > 0) { "maxWidth must be positive, was $maxWidth" }
         val codec = if (format == SnapshotFormat.Png) CodecId.Png else CodecId.Mjpeg
-        openSource(item).use { source ->
+        val taken = arrayOfNulls<Thumbnail>(positions.size)
+        // Each position goes to the stream run that holds it, at its time in that run's open (#706).
+        eachRun(item, wanted = { place -> positions.any { place.holds(it.inWholeMicroseconds) } }) { place, source ->
+            val mine = positions.indices.filter { taken[it] == null && place.holds(positions[it].inWholeMicroseconds) }
+            if (mine.isEmpty()) return@eachRun
             val stream = source.primaryVideo
                 ?: throw IllegalArgumentException("${item.label} has no video stream to take a thumbnail from")
             val frameRate = stream.video?.frameRate ?: Rational(25, 1)
@@ -88,9 +92,10 @@ public object Thumbnails {
             var graph: FilterGraph? = null
             var graphFor: Any? = null
             try {
-                return@withContext positions.map { position ->
+                for (slot in mine) taken[slot] = run take@{
+                    val position = positions[slot]
                     ensureActive()
-                    val decoded = source.extractFrame(position.inWholeMicroseconds, stream)
+                    val decoded = source.extractFrame(position.inWholeMicroseconds - place.atUs, stream)
                     val software = if (decoded.info.isHardware) decoded.use { it.downloadFromHardware() } else decoded
                     val info = software.info
                     // The picture is this loop's until the graph takes it, so a geometry or a build
@@ -108,7 +113,7 @@ public object Thumbnails {
                         )
                     }
                     val filter = shown.filter
-                        ?: return@map software.use { Thumbnail(position, info.width, info.height, it.encodeImage(codec), format) }
+                        ?: return@take software.use { Thumbnail(position, info.width, info.height, it.encodeImage(codec), format) }
                     val current = closingOnFailure {
                         val key = listOf(filter, info.width, info.height, info.pixelFormat)
                         if (graph == null || graphFor != key) {
@@ -149,5 +154,6 @@ public object Thumbnails {
                 graph?.close()
             }
         }
+        taken.map { checkNotNull(it) }
     }
 }

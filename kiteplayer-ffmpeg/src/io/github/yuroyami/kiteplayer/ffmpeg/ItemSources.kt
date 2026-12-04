@@ -300,8 +300,57 @@ internal inline fun <T> typingOpenFailures(item: MediaItem, open: () -> T): T = 
     throw PlaybackException(PlaybackError.NotMedia(item.uri, failure.message))
 }
 
-/** [openItem] for the callers that need only the source: thumbnails, waveforms and loudness. */
+/** [openItem] for a caller that needs only the source, such as a test. It plays the first stream run of a stream cut into runs. */
 internal suspend fun openSource(item: MediaItem): MediaSource = openItem(item).source
+
+/**
+ * Where one stream run of an item lies on the item's time, in microseconds, as [eachRun] reads it
+ * (#706). A stream that lists no runs is one run at zero, of unknown length.
+ */
+internal class RunPlace(val atUs: Long, val lengthUs: Long?, val totalUs: Long?, val first: Boolean, val last: Boolean) {
+    /** True when item time [us] is in this run. The first run takes what lies before it, and the last what lies after it. */
+    fun holds(us: Long): Boolean = lengthUs == null || (first || us >= atUs) && (last || us < atUs + lengthUs)
+}
+
+/**
+ * Calls [read] with each stream run of [item] in play order, for thumbnails, waveforms and
+ * loudness (#706). Each run is an open of its own, closed after [read] returns. [wanted] decides
+ * before an open whether a run is read at all. A live stream, and one that does not state the
+ * length of each run, is read as one run, as the player plays it.
+ */
+internal suspend fun eachRun(
+    item: MediaItem,
+    wanted: (RunPlace) -> Boolean = { true },
+    read: suspend (RunPlace, MediaSource) -> Unit,
+) {
+    val opened = openItem(item)
+    val listed = opened.runs?.runs()?.takeIf { !it.live }
+    val lengths = listed?.runs?.map { run -> run.duration?.micros?.takeIf { it > 0L } }
+    if (listed == null || lengths == null || null in lengths) {
+        opened.source.use { source -> read(RunPlace(0L, null, null, first = true, last = true), source) }
+        return
+    }
+    var held: MediaSource? = opened.source
+    try {
+        val totalUs = lengths.sumOf { it ?: 0L }
+        var atUs = 0L
+        for ((index, run) in listed.runs.withIndex()) {
+            val lengthUs = lengths[index] ?: 0L
+            val place = RunPlace(atUs, lengthUs, totalUs, first = index == 0, last = index == listed.runs.lastIndex)
+            atUs += lengthUs
+            // The first open plays the stream's default run, so that run needs no open of its own.
+            val own = if (index == listed.playing) held.also { held = null } else null
+            if (!wanted(place)) {
+                own?.close()
+                continue
+            }
+            val source = own ?: openItem(item.copy(demux = item.demux.copy(streamRun = run.key))).source
+            source.use { read(place, it) }
+        }
+    } finally {
+        held?.close()
+    }
+}
 
 /**
  * The URL fallback: FFmpeg's own protocols read the URI, for an item with no reader and no

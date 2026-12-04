@@ -178,10 +178,23 @@ public class LoudnessMeter(
     }
 
     /** The measurement. Reading it ends the meter; feeding it afterwards throws. */
-    public fun result(): LoudnessResult {
-        read = true
-        val truePeakFound = maxOf(peak, truePeak.toFloat())
-        fun result(lufs: Double, blocks: Int) = LoudnessResult(lufs, peak, blocks, truePeakFound)
+    public fun result(): LoudnessResult = measure(listOf(this))
+
+    /**
+     * The measurement of this meter's sound followed by the sound of [others], as one programme.
+     * Each meter measures a stretch in a format of its own, such as a stream run in another codec
+     * (#706). The gates judge the blocks of all of them together. Reading it ends every meter.
+     */
+    @io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+    public fun resultWith(others: List<LoudnessMeter>): LoudnessResult = measure(listOf(this) + others)
+
+    /** The measurement of [meters] together, which ends each of them. */
+    private fun measure(meters: List<LoudnessMeter>): LoudnessResult {
+        for (meter in meters) meter.read = true
+        val samplePeak = meters.maxOf { it.peak }
+        val truePeakFound = meters.maxOf { maxOf(it.peak, it.truePeak.toFloat()) }
+        val blockLoudness = meters.flatMap { it.blockLoudness }
+        fun result(lufs: Double, blocks: Int) = LoudnessResult(lufs, samplePeak, blocks, truePeakFound)
         if (blockLoudness.isEmpty()) {
             return result(Double.NEGATIVE_INFINITY, 0)
         }

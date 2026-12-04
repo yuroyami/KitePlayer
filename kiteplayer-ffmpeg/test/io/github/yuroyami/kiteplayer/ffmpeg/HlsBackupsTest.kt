@@ -1,6 +1,8 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.network.keepOneHlsVariant
+import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

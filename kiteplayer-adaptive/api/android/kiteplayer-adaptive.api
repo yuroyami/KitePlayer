@@ -1,7 +1,110 @@
+public final class io/github/yuroyami/kiteplayer/network/DatedPlaylist {
+	public fun <init> (Ljava/util/List;Z)V
+	public final fun getEnded ()Z
+	public final fun getSegments ()Ljava/util/List;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/DatedSegment {
+	public fun <init> (JLjava/lang/String;JLjava/lang/Long;)V
+	public final fun getAddress ()Ljava/lang/String;
+	public final fun getDateMicros ()Ljava/lang/Long;
+	public final fun getDurationMicros ()J
+	public final fun getSequence ()J
+}
+
+public final class io/github/yuroyami/kiteplayer/network/HlsBackup {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun getAlternatives ()Ljava/util/List;
+	public final fun getPrimary ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/HlsInit {
+	public fun <init> (Ljava/lang/String;JLjava/lang/Long;Ljava/lang/String;Ljava/lang/String;[BJ)V
+	public synthetic fun <init> (Ljava/lang/String;JLjava/lang/Long;Ljava/lang/String;Ljava/lang/String;[BJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAddress ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getKeyAddress ()Ljava/lang/String;
+	public final fun getKeyIv ()[B
+	public final fun getLength ()Ljava/lang/Long;
+	public final fun getOffset ()J
+	public final fun getSequence ()J
+	public final fun sameBytes (Lio/github/yuroyami/kiteplayer/network/HlsInit;)Z
+}
+
+public final class io/github/yuroyami/kiteplayer/network/HlsMaster {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;ILjava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILjava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAddresses ()Ljava/util/List;
+	public final fun getBackups ()Ljava/util/List;
+	public final fun getChosen ()I
+	public final fun getPlaylist ()Ljava/lang/String;
+	public final fun getVariants ()Ljava/util/List;
+	public final fun servedFrom (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/HlsMediaPlaylist {
+	public final fun at (J)Lio/github/yuroyami/kiteplayer/network/HlsSegment;
+	public final fun getEnded ()Z
+	public final fun getInit ()Lio/github/yuroyami/kiteplayer/network/HlsInit;
+	public final fun getSegments ()Ljava/util/List;
+	public final fun getServed ()Ljava/lang/String;
+	public final fun getTruncated ()Z
+	public final fun upTo (I)Lio/github/yuroyami/kiteplayer/network/HlsMediaPlaylist;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/HlsPlaylistsKt {
+	public static final fun chooseHlsVariant (Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/network/HlsVariant;
+	public static synthetic fun chooseHlsVariant$default (Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HlsVariant;
+	public static final fun hlsSuggestedStartUs (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Long;
+	public static synthetic fun hlsSuggestedStartUs$default (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/Long;
+	public static final fun keepOneHlsVariant (Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/network/HlsMaster;
+	public static synthetic fun keepOneHlsVariant$default (Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HlsMaster;
+	public static final fun parseHlsAttributes (Ljava/lang/String;)Ljava/util/Map;
+	public static final fun parseProgramDateTimeMicros (Ljava/lang/String;)Ljava/lang/Long;
+	public static final fun readDatedPlaylist (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/network/DatedPlaylist;
+	public static final fun readSwitchablePlaylist (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Lio/github/yuroyami/kiteplayer/network/HlsMediaPlaylist;
+	public static synthetic fun readSwitchablePlaylist$default (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HlsMediaPlaylist;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/HlsSegment {
+	public fun <init> (JLjava/lang/String;JLjava/lang/Long;JJLjava/lang/Long;ZLjava/lang/String;Ljava/lang/String;[BLio/github/yuroyami/kiteplayer/network/HlsInit;J)V
+	public synthetic fun <init> (JLjava/lang/String;JLjava/lang/Long;JJLjava/lang/Long;ZLjava/lang/String;Ljava/lang/String;[BLio/github/yuroyami/kiteplayer/network/HlsInit;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAddress ()Ljava/lang/String;
+	public final fun getDateMicros ()Ljava/lang/Long;
+	public final fun getDiscontinuity ()Z
+	public final fun getDiscontinuitySequence ()J
+	public final fun getDurationMicros ()J
+	public final fun getInit ()Lio/github/yuroyami/kiteplayer/network/HlsInit;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getKeyAddress ()Ljava/lang/String;
+	public final fun getKeyIv ()[B
+	public final fun getLength ()Ljava/lang/Long;
+	public final fun getOffset ()J
+	public final fun getSequence ()J
+	public final fun getStartMicros ()J
+}
+
 public final class io/github/yuroyami/kiteplayer/network/HlsTtml {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/network/HlsTtml;
 	public final fun declaredHls (Ljava/lang/String;Ljava/lang/String;)Z
 	public final fun readerIfTtml (Lio/github/yuroyami/kiteplayer/MediaIo;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/HlsVariant {
+	public fun <init> (IILjava/util/Map;)V
+	public final fun getAttributes ()Ljava/util/Map;
+	public final fun getAudioOnly ()Z
+	public final fun getBandwidth ()J
+	public final fun getCodecs ()Ljava/util/List;
+	public final fun getDolbyVisionOnly ()Z
+	public final fun getFrameRate ()Ljava/lang/Double;
+	public final fun getHdr ()Z
+	public final fun getHeight ()Ljava/lang/Integer;
+	public final fun getSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
+	public final fun getTagLine ()I
+	public final fun getUriLine ()I
+	public final fun getVideoCodec ()Ljava/lang/String;
+	public final fun getWidth ()Ljava/lang/Integer;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/dash/DashAdaptationSet {

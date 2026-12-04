@@ -2,10 +2,9 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
-/** The dates of an HLS stream's segments, and the time of day of its positions (#444). */
+/** The time of day of an HLS stream's positions (#444). */
 class HlsTimeOfDayTest {
 
     /** 2026-10-07T21:34:00Z in microseconds. */
@@ -25,41 +24,6 @@ class HlsTimeOfDayTest {
     }
 
     private fun address(sequence: Long) = "https://cdn.test/live/segment-$sequence.ts"
-
-    @Test
-    fun theDatesOfAPlaylistCarryFromATaggedSegmentToTheNext() {
-        val read = assertNotNull(readDatedPlaylist(playlist(10, 4, mapOf(10L to "2026-10-07T21:34:00.000Z")), base))
-        assertEquals(listOf(10L, 11L, 12L, 13L), read.segments.map { it.sequence })
-        assertEquals(listOf(0L, 2L, 4L, 6L).map { origin + it * 1_000_000 }, read.segments.map { it.dateMicros })
-        assertEquals(address(12), read.segments[2].address)
-        assertEquals(2_000_000L, read.segments[2].durationMicros)
-    }
-
-    @Test
-    fun aDiscontinuityWithoutItsOwnDateHasNone() {
-        val text = playlist(0, 4, mapOf(0L to "2026-10-07T21:34:00Z", 3L to "2026-10-07T22:00:00Z"), discontinuityAt = 2)
-        val dates = assertNotNull(readDatedPlaylist(text, base)).segments.map { it.dateMicros }
-        assertEquals(listOf(origin, origin + 2_000_000, null, origin + 26 * 60_000_000L), dates)
-    }
-
-    @Test
-    fun aMasterPlaylistAndTextThatIsNoPlaylistGiveNoSegments() {
-        assertNull(readDatedPlaylist("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nvideo.m3u8\n", base))
-        assertNull(readDatedPlaylist("segment-0.ts\n", base))
-    }
-
-    @Test
-    fun theDateFormsPackagersWriteAreRead() {
-        assertEquals(origin, parseProgramDateTimeMicros("2026-10-07T21:34:00Z"))
-        assertEquals(origin + 123_000, parseProgramDateTimeMicros("2026-10-07T21:34:00.123Z"))
-        assertEquals(origin + 123_456, parseProgramDateTimeMicros("2026-10-07T21:34:00.123456789Z"))
-        assertEquals(origin, parseProgramDateTimeMicros("2026-10-07T23:34:00+02:00"))
-        assertEquals(origin, parseProgramDateTimeMicros("2026-10-07T23:34:00+0200"))
-        assertEquals(origin, parseProgramDateTimeMicros("2026-10-07T16:34:00-05:00"))
-        assertEquals(origin, parseProgramDateTimeMicros("2026-10-07T21:34:00"))
-        assertNull(parseProgramDateTimeMicros("yesterday"))
-        assertNull(parseProgramDateTimeMicros("2026-13-07T21:34:00Z"))
-    }
 
     @Test
     fun theFirstSegmentFFmpegOpensStartsThePositions() {

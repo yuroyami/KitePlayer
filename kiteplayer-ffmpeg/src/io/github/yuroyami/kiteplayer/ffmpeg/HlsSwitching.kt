@@ -1,9 +1,13 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.MediaIo
-import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.mp4.Fmp4
 import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
+import io.github.yuroyami.kiteplayer.network.HlsInit
+import io.github.yuroyami.kiteplayer.network.HlsMediaPlaylist
+import io.github.yuroyami.kiteplayer.network.HlsSegment
+import io.github.yuroyami.kiteplayer.network.HlsVariant
+import io.github.yuroyami.kiteplayer.network.readSwitchablePlaylist
 import io.github.yuroyami.kiteplayer.webm.Webm
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CancellationException
@@ -40,262 +44,6 @@ import kotlin.math.abs
  * FFmpeg still decrypts MPEG-TS segments, which are never written again.
  */
 
-/** One segment of a media playlist: where its bytes are, when it plays, and what must match to stand in for another. */
-internal class HlsSegment(
-    val sequence: Long,
-    val address: String,
-    /** Where the segment starts in [address], which is not zero for a byte range. */
-    val offset: Long,
-    /** How many bytes the segment has, or null for all of [address]. */
-    val length: Long?,
-    val durationMicros: Long,
-    /** The time from the playlist's first segment to this one. */
-    val startMicros: Long,
-    val dateMicros: Long?,
-    val discontinuity: Boolean,
-    /** The `EXT-X-KEY` attributes that decrypt the segment, its address resolved, or empty for none. */
-    val key: String,
-    /** Where the key of [key] is, and its IV when the tag states one. */
-    val keyAddress: String? = null,
-    val keyIv: ByteArray? = null,
-    /** The `EXT-X-MAP` before the segment, or null for a playlist with none (#621). */
-    val init: HlsInit? = null,
-    /** The discontinuity sequence number of RFC 8216, section 6.2.1, which numbers the parts between discontinuities. */
-    val discontinuitySequence: Long = 0,
-)
-
-/**
- * The initialization a playlist's `EXT-X-MAP` names. [key], [keyAddress] and [keyIv] are those of
- * the `EXT-X-KEY` before the tag, as in [HlsSegment], and [sequence] is the number of the segment
- * after it, which is the IV of a key that states none.
- */
-internal class HlsInit(
-    val address: String,
-    val offset: Long,
-    val length: Long?,
-    val key: String = "",
-    val keyAddress: String? = null,
-    val keyIv: ByteArray? = null,
-    val sequence: Long = 0,
-) {
-    /** True when [other] names the same bytes. */
-    fun sameBytes(other: HlsInit): Boolean = address == other.address && offset == other.offset && length == other.length
-}
-
-/** A media playlist the variant switch understands, and the text FFmpeg reads in its place. */
-internal class HlsMediaPlaylist(
-    val segments: List<HlsSegment>,
-    /** The first `EXT-X-MAP`, the one FFmpeg is shown. Each segment names its own in [HlsSegment.init]. */
-    val init: HlsInit?,
-    val ended: Boolean,
-    /** The playlist with every segment at an address of the switch, see [HlsVariantSwitch]. */
-    val served: String,
-    /**
-     * True when the playlist went on past what the switch understands, an `EXT-X-MAP` after a
-     * segment with none, or one the switch cannot write segments for, and this holds only the
-     * segments before it (#621).
-     */
-    val truncated: Boolean = false,
-    /** The served text up to each later `EXT-X-MAP`, by the index of the segment after it. */
-    private val cuts: Map<Int, String> = emptyMap(),
-) {
-    fun at(sequence: Long): HlsSegment? {
-        val first = segments.firstOrNull()?.sequence ?: return null
-        return segments.getOrNull((sequence - first).toInt())?.takeIf { it.sequence == sequence }
-    }
-
-    /**
-     * This playlist up to the segment at [index], which a later `EXT-X-MAP` starts (#621). A live
-     * playlist is served as one that goes on past it. A playlist that has ended keeps its end, so
-     * the stream ends at the cut and can still seek (#1016). Null when no map starts that segment.
-     */
-    fun upTo(index: Int): HlsMediaPlaylist? =
-        cuts[index]?.let { cut ->
-            val served = if (ended) cut.trimEnd('\n') + "\n#EXT-X-ENDLIST\n" else cut
-            HlsMediaPlaylist(segments.subList(0, index).toList(), init, ended = ended, served = served, truncated = true)
-        }
-}
-
-/**
- * Reads the media playlist [text], whose addresses resolve against [base], or answers null when
- * it is no media playlist or uses something the switch does not serve: variables (`EXT-X-DEFINE`
- * or a `{$name}`), a segment before the first `EXT-X-MAP`, or a key method other than AES-128. Such
- * a playlist reaches FFmpeg as the server sent it, and a variant change opens the stream again.
- * With [keepUpToAMap], a playlist that only goes on past an `EXT-X-MAP` after segments with none
- * is read up to it instead, and marked [HlsMediaPlaylist.truncated].
- *
- * Each `EXT-X-MAP` applies to the segments after it, up to the next one (RFC 8216, section
- * 4.3.2.5), as an inserted advertisement writes one after a discontinuity (#621). The served text
- * names only the first, because FFmpeg's MP4 reader keeps the first `moov` it reads.
- *
- * The served text of a playlist with an `EXT-X-MAP` names no key: the switch decrypts those
- * segments itself, because it must hold their plain bytes to write them again (#565).
- */
-internal fun readSwitchablePlaylist(text: String, base: String, keepUpToAMap: Boolean = false): HlsMediaPlaylist? {
-    // A variable may come from the master or the address, which only FFmpeg puts in.
-    if ("{$" in text) return null
-    var started = false
-    var sequence = 0L
-    var duration = 0L
-    var date: Long? = null
-    var carried: Long? = null
-    var discontinuity = false
-    var ended = false
-    var key = ""
-    var keyAddress: String? = null
-    var keyIv: ByteArray? = null
-    var init: HlsInit? = null
-    // The map of the segments read now, and the discontinuity sequence number of the next one.
-    var map: HlsInit? = null
-    var part = 0L
-    var range: Pair<Long, Long?>? = null
-    var start = 0L
-    // Where the last byte range of each address ended, for a range that states no offset.
-    val rangeEnds = HashMap<String, Long>()
-    val segments = ArrayList<HlsSegment>()
-    val served = StringBuilder(text.length + 256)
-    val cuts = HashMap<Int, String>()
-    var truncated = false
-    for (raw in text.removePrefix("﻿").lineSequence()) {
-        val line = raw.trim()
-        if (!started) {
-            if (line.isEmpty()) continue
-            if (!line.startsWith("#EXTM3U")) return null
-            started = true
-            served.append(line).append('\n')
-            continue
-        }
-        when {
-            line.isEmpty() -> Unit
-            line.startsWith("#EXT-X-STREAM-INF") || line.startsWith("#EXT-X-DEFINE") -> return null
-            line.startsWith("#EXT-X-MEDIA-SEQUENCE:") -> {
-                if (segments.isNotEmpty()) return null
-                sequence = line.substringAfter(':').trim().toLongOrNull() ?: return null
-                served.append(line).append('\n')
-            }
-            line.startsWith("#EXTINF:") -> {
-                val seconds = line.substringAfter(':').substringBefore(',').trim().toDoubleOrNull()
-                duration = seconds?.takeIf { it.isFinite() && it >= 0.0 }?.let { (it * 1_000_000).toLong() } ?: return null
-                served.append(line).append('\n')
-            }
-            line.startsWith("#EXT-X-PROGRAM-DATE-TIME:") -> {
-                date = parseProgramDateTimeMicros(line.substringAfter(':'))
-                served.append(line).append('\n')
-            }
-            line.startsWith("#EXT-X-BYTERANGE:") -> range = parseByteRange(line.substringAfter(':')) ?: return null
-            line.startsWith("#EXT-X-KEY:") -> {
-                val attributes = parseHlsAttributes(line.substringAfter(':'))
-                val method = attributes["METHOD"]
-                if (method != "NONE" && method != "AES-128") return null
-                // A key of another format is for a DRM system, which reaches FFmpeg as written, to be refused (#624).
-                if (method != "NONE" && !(attributes["KEYFORMAT"] ?: "identity").equals("identity", ignoreCase = true)) return null
-                val uri = attributes["URI"]?.let { Playlists.resolve(base, it) }
-                key = if (method == "NONE") "" else (attributes - "URI").entries.joinToString(",") { "${it.key}=${it.value}" } + ",URI=$uri"
-                keyAddress = uri.takeIf { method != "NONE" }
-                keyIv = attributes["IV"].takeIf { method != "NONE" }?.let { parseIv(it) ?: return null }
-                // Marked, so that the line can be left out once the playlist shows an `EXT-X-MAP`.
-                served.append(KEY_MARK).append(if (uri == null) line else withUri(line, uri)).append('\n')
-            }
-            line.startsWith("#EXT-X-MAP:") -> {
-                if (init == null && segments.isNotEmpty()) {
-                    // A map after segments with none: the segments before it are what the switch can still serve.
-                    if (!keepUpToAMap) return null
-                    truncated = true
-                    break
-                }
-                val attributes = parseHlsAttributes(line.substringAfter(':'))
-                val address = Playlists.resolve(base, attributes["URI"] ?: return null)
-                val bytes = attributes["BYTERANGE"]?.let { parseByteRange(it) ?: return null }
-                map = HlsInit(address, bytes?.second ?: 0L, bytes?.first, key, keyAddress, keyIv, sequence)
-                if (init == null) {
-                    init = map
-                    served.append("#EXT-X-MAP:URI=\"").append(HlsVariantSwitch.INIT).append(extensionOf(address)).append("\"\n")
-                } else {
-                    // A later map, as an inserted advertisement brings (#621), is not shown to FFmpeg.
-                    cuts[segments.size] = served.toString()
-                }
-            }
-            line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE:") -> {
-                if (segments.isNotEmpty()) return null
-                part = line.substringAfter(':').trim().toLongOrNull() ?: return null
-                served.append(line).append('\n')
-            }
-            line == "#EXT-X-DISCONTINUITY" -> {
-                discontinuity = true
-                // The tag's number is the first segment's own, so only a later discontinuity counts.
-                if (segments.isNotEmpty()) part++
-                served.append(line).append('\n')
-            }
-            line == "#EXT-X-ENDLIST" -> {
-                ended = true
-                served.append(line).append('\n')
-            }
-            line.startsWith("#") -> served.append(line).append('\n')
-            else -> {
-                val address = Playlists.resolve(base, line)
-                val bytes = range
-                val offset = if (bytes == null) 0L else bytes.second ?: rangeEnds[address] ?: 0L
-                if (bytes != null) rangeEnds[address] = offset + bytes.first
-                val ownDate = date ?: carried.takeIf { !discontinuity }
-                segments += HlsSegment(sequence, address, offset, bytes?.first, duration, start, ownDate, discontinuity, key, keyAddress, keyIv, map, part)
-                served.append(HlsVariantSwitch.SEGMENT).append(sequence).append(extensionOf(address)).append('\n')
-                carried = ownDate?.plus(duration)
-                start += duration
-                sequence++
-                duration = 0L
-                date = null
-                discontinuity = false
-                range = null
-            }
-        }
-    }
-    if (!started) return null
-    fun shown(text: String) = if (init == null) {
-        text.replace(KEY_MARK.toString(), "")
-    } else {
-        text.lineSequence().filter { !it.startsWith(KEY_MARK) }.joinToString("\n")
-    }
-    return HlsMediaPlaylist(
-        segments, init, if (truncated) false else ended, shown(served.toString()), truncated,
-        cuts.mapValues { (_, text) -> shown(text) },
-    )
-}
-
-/** Starts an `EXT-X-KEY` line while a playlist is read. No playlist line holds it. */
-private const val KEY_MARK = '\u0000'
-
-/** The sixteen bytes of an `IV` attribute, `0x` and up to 32 hexadecimal digits of one number, or null for anything else. */
-private fun parseIv(value: String): ByteArray? {
-    if (!value.startsWith("0x", ignoreCase = true) || value.length !in 3..34) return null
-    val digits = value.substring(2).padStart(32, '0')
-    if (digits.any { it !in '0'..'9' && it.lowercaseChar() !in 'a'..'f' }) return null
-    return ByteArray(16) { digits.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
-}
-
-/** `n[@o]` of an `EXT-X-BYTERANGE`: the length, and the offset when it is stated. */
-private fun parseByteRange(value: String): Pair<Long, Long?>? {
-    val length = value.substringBefore('@').trim().toLongOrNull()?.takeIf { it >= 0 } ?: return null
-    if ('@' !in value) return length to null
-    val offset = value.substringAfter('@').trim().toLongOrNull()?.takeIf { it >= 0 } ?: return null
-    return length to offset
-}
-
-/** [line], an `EXT-X-KEY` tag, with its address written as [uri]. */
-private fun withUri(line: String, uri: String): String {
-    val at = line.indexOf("URI=\"")
-    if (at < 0) return line
-    val close = line.indexOf('"', at + 5)
-    if (close < 0) return line
-    return line.substring(0, at + 5) + uri + line.substring(close)
-}
-
-/** The file extension of [address] with its dot, which FFmpeg's extension check may look at, or nothing. */
-private fun extensionOf(address: String): String {
-    val name = address.substringBefore('#').substringBefore('?').substringAfterLast('/')
-    val extension = name.substringAfterLast('.', "")
-    return if (extension.length in 1..5 && extension.all { it.isLetterOrDigit() }) ".$extension" else ""
-}
-
 /**
  * True when a reader that plays [from] can go on with the segments of [to]: the same segments by
  * number, each as long and cut the same way, and encrypted the same way where FFmpeg decrypts
@@ -314,11 +62,9 @@ internal fun sameSegments(from: HlsMediaPlaylist, to: HlsMediaPlaylist): Boolean
         if (from.ended && abs(segment.startMicros - other.startMicros) > SEGMENT_TOLERANCE_MICROS) return false
         if (segment.discontinuity != other.discontinuity) return false
         if (from.init == null && segment.key != other.key) return false
-        if (segment.dateMicros != null && other.dateMicros != null &&
-            abs(segment.dateMicros - other.dateMicros) > SEGMENT_TOLERANCE_MICROS
-        ) {
-            return false
-        }
+        val date = segment.dateMicros
+        val otherDate = other.dateMicros
+        if (date != null && otherDate != null && abs(date - otherDate) > SEGMENT_TOLERANCE_MICROS) return false
     }
     return shared > 0
 }
@@ -645,7 +391,7 @@ internal class HlsVariantSwitch(
         }
         // A reload FFmpeg reads from this switch once it holds its addresses: one that gained a map
         // it cannot serve is served up to it, so the stream plays on rather than fail its reload (#621).
-        val playlist = readSwitchablePlaylist(bytes.decodeToString(), location, keepUpToAMap = listed != null)
+        val playlist = readSwitchablePlaylist(bytes.decodeToString(), location, INIT, SEGMENT, keepUpToAMap = listed != null)
             ?.let { servable(variant, it) }
         if (playlist == null) {
             val last = listed
@@ -723,7 +469,7 @@ internal class HlsVariantSwitch(
         val address = addresses[variant]
         val reader = openAddress(address) ?: return null
         val playlist = try {
-            readSwitchablePlaylist(readPlaylist(reader, address).decodeToString(), reader.location ?: address)
+            readSwitchablePlaylist(readPlaylist(reader, address).decodeToString(), reader.location ?: address, INIT, SEGMENT)
         } finally {
             reader.close()
         }

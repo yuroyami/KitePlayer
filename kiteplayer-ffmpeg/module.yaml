@@ -36,6 +36,8 @@ apply:
 dependencies:
   - //kiteplayer-core: exported
   - //kiteplayer-subtitles
+  # The HLS playlist reader (#1006).
+  - //kiteplayer-adaptive
   - $libs.kiteffmpeg: exported
   - $libs.kotlinx.atomicfu
 

@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
-import io.github.yuroyami.kiteplayer.Playlists
+import io.github.yuroyami.kiteplayer.network.DatedPlaylist
+import io.github.yuroyami.kiteplayer.network.readDatedPlaylist
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
@@ -162,96 +163,3 @@ internal class HlsTimeOfDay {
         const val MAX_PLACED = 100_000
     }
 }
-
-/** One segment of a media playlist: its sequence number, address, length and date, if it has one. */
-internal class DatedSegment(val sequence: Long, val address: String, val durationMicros: Long, val dateMicros: Long?)
-
-/** A media playlist's segments, and whether it has ended, as `EXT-X-ENDLIST` says. */
-internal class DatedPlaylist(val segments: List<DatedSegment>, val ended: Boolean)
-
-/**
- * The segments of the media playlist [text], their addresses resolved against [base] as FFmpeg
- * resolves them, or null when [text] is a master playlist or no playlist at all. A segment without
- * a date of its own takes the date of the segment before it plus that segment's length, as RFC
- * 8216's clients do, except after `EXT-X-DISCONTINUITY`, where the media may have jumped.
- */
-internal fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
-    var started = false
-    var sequence = 0L
-    var duration: Long? = null
-    var ownDate: Long? = null
-    var carried: Long? = null
-    var discontinuity = false
-    var ended = false
-    val segments = ArrayList<DatedSegment>()
-    for (raw in text.lineSequence()) {
-        val line = raw.trim()
-        if (line.isEmpty()) continue
-        if (!started) {
-            if (!line.removePrefix("﻿").startsWith("#EXTM3U")) return null
-            started = true
-            continue
-        }
-        when {
-            line.startsWith("#EXT-X-STREAM-INF") -> return null
-            line.startsWith("#EXT-X-MEDIA-SEQUENCE:") -> sequence = line.substringAfter(':').trim().toLongOrNull() ?: 0L
-            line.startsWith("#EXTINF:") -> duration = line.substringAfter(':').substringBefore(',').trim().toDoubleOrNull()
-                ?.takeIf { it.isFinite() && it >= 0.0 }?.let { (it * 1_000_000).toLong() }
-            line.startsWith("#EXT-X-PROGRAM-DATE-TIME:") -> ownDate = parseProgramDateTimeMicros(line.substringAfter(':'))
-            line == "#EXT-X-DISCONTINUITY" -> discontinuity = true
-            line == "#EXT-X-ENDLIST" -> ended = true
-            line.startsWith("#") -> Unit
-            else -> {
-                val length = duration ?: 0L
-                val date = ownDate ?: carried.takeIf { !discontinuity }
-                segments += DatedSegment(sequence, Playlists.resolve(base, line), length, date)
-                carried = date?.plus(length)
-                sequence++
-                duration = null
-                ownDate = null
-                discontinuity = false
-            }
-        }
-    }
-    return if (started) DatedPlaylist(segments, ended) else null
-}
-
-/**
- * An `EXT-X-PROGRAM-DATE-TIME` value, ISO 8601 as RFC 8216 asks, such as
- * `2026-10-07T21:34:00.000Z` or `2026-10-07T23:34:00+02:00`, in microseconds since 1970 UTC, or
- * null for a value that is not one. A zone written without its colon, `+0200`, is read too,
- * because packagers write it, and a time with no zone is read as UTC.
- */
-internal fun parseProgramDateTimeMicros(raw: String): Long? {
-    val match = PROGRAM_DATE_TIME.matchEntire(raw.trim()) ?: return null
-    val g = match.groupValues
-    val month = g[2].toInt()
-    val day = g[3].toInt()
-    val hour = g[4].toInt()
-    val minute = g[5].toInt()
-    val second = g[6].toInt()
-    if (month !in 1..12 || day !in 1..31 || hour > 23 || minute > 59 || second > 60) return null
-    val seconds = daysFromCivil(g[1].toLong(), month, day) * 86_400 + hour * 3_600L + minute * 60L + second
-    val fraction = g[7].takeIf { it.isNotEmpty() }?.let { it.take(6).padEnd(6, '0').toLong() } ?: 0L
-    val zone = g[8]
-    val offset = if (zone.isEmpty() || zone == "Z" || zone == "z") {
-        0L
-    } else {
-        (if (zone.startsWith('-')) -1 else 1) * (g[9].toLong() * 3_600 + g[10].toLong() * 60)
-    }
-    return (seconds - offset) * 1_000_000 + fraction
-}
-
-/** The days from 1970-01-01 to the proleptic Gregorian [year]-[month]-[day]. */
-private fun daysFromCivil(year: Long, month: Int, day: Int): Long {
-    val y = if (month <= 2) year - 1 else year
-    val era = (if (y >= 0) y else y - 399) / 400
-    val yearOfEra = y - era * 400
-    val dayOfYear = (153 * (if (month > 2) month - 3 else month + 9) + 2) / 5 + day - 1
-    val dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
-    return era * 146_097 + dayOfEra - 719_468
-}
-
-private val PROGRAM_DATE_TIME = Regex(
-    """(-?\d{4,})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(?:[.,](\d+))?(Z|z|[+-](\d{2}):?(\d{2}))?""",
-)

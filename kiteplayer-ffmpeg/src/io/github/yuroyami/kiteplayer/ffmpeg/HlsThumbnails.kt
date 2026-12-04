@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.ThumbnailSet
+import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import io.github.yuroyami.kiteplayer.spi.PlayerThumbnails
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex

@@ -686,8 +686,8 @@ turns automatic discovery off. The automatic provider uses reader-owned clients;
 a player allocates no HTTP client. Native/web eager registration is toolchain-sensitive, so test
 optimized consumers that reference no network symbol.
 
-`kiteplayer-adaptive` holds the DASH reader and the reader of TTML subtitles in HLS, with no HTTP
-client (#546). Its packages are still `network.dash`, `network.xml` and `network`, so the public
+`kiteplayer-adaptive` holds the DASH reader, the reader of TTML subtitles in HLS and the reader of
+HLS playlists (#1006), with no HTTP client (#546). Its packages are still `network.dash`, `network.xml` and `network`, so the public
 names did not move. `kiteplayer-network` gives it Ktor's requests and keeps the `Dash` object. The
 player in a Web Worker gives it synchronous requests, and names the module itself on wasmJs. What
 the two transports call is behind `KitePlayerInternalApi`: `DashDoor`, `DashTransport`, `HlsTtml`.

@@ -14,3 +14,13 @@ internal actual fun platformAesCbcDecrypt(data: ByteArray, key: ByteArray, iv: B
     // A runtime without the cipher, which no standard one is, keeps the Kotlin fallback.
     null
 }
+
+/** The JVM's AES the other way, for a segment the variant switch wrote again (#866). */
+internal actual fun platformAesCbcEncrypt(data: ByteArray, key: ByteArray, iv: ByteArray): ByteArray? = try {
+    Cipher.getInstance("AES/CBC/NoPadding").run {
+        init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
+        doFinal(data)
+    }
+} catch (_: java.security.GeneralSecurityException) {
+    null
+}

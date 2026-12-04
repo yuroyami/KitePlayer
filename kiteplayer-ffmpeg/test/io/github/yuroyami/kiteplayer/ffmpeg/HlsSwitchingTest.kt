@@ -7,8 +7,8 @@ import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -45,10 +45,10 @@ class HlsSwitchingTest {
     }
 
     @Test
-    fun aPlaylistWithAnInitializationIsServedWithNoKey() {
-        // The switch decrypts MP4 segments itself, so FFmpeg must not decrypt them again.
+    fun aPlaylistWithAnInitializationKeepsItsKeyLines() {
+        // FFmpeg decrypts every segment itself, with the key the served playlist names (#866).
         val before = assertNotNull(readSwitchablePlaylist(mp4Vod("low", "#EXT-X-KEY:METHOD=AES-128,URI=\"k\",IV=0x0A0b\n"), base))
-        assertFalse("EXT-X-KEY" in before.served, before.served)
+        assertTrue("#EXT-X-KEY:METHOD=AES-128,URI=\"https://cdn.test/hls/low/k\",IV=0x0A0b\n#EXT-X-MAP" in before.served, before.served)
         assertTrue(before.served.endsWith("#EXT-X-ENDLIST\n"), before.served)
         val init = assertNotNull(before.init)
         assertEquals("https://cdn.test/hls/low/k", init.keyAddress)
@@ -61,7 +61,7 @@ class HlsSwitchingTest {
         assertEquals("", assertNotNull(late.init).key, "a key after the tag leaves the initialization plain")
         assertEquals(listOf("https://cdn.test/hls/low/k", null), late.segments.map { it.keyAddress })
         assertEquals(null, late.segments[0].keyIv)
-        assertFalse("EXT-X-KEY" in late.served, late.served)
+        assertEquals(2, late.served.lines().count { it.startsWith("#EXT-X-KEY") }, late.served)
 
         // Variants of an MP4 stream may each have a key of their own.
         val other = assertNotNull(readSwitchablePlaylist(mp4Vod("low", "#EXT-X-KEY:METHOD=AES-128,URI=\"other\"\n"), base))
@@ -584,40 +584,84 @@ class HlsSwitchingTest {
         append("#EXT-X-ENDLIST\n")
     }
 
-    @Test
-    fun encryptedMp4SegmentsReachFfmpegInPlainBytes() = runTest {
-        fun bytes(hex: String) = ByteArray(hex.length / 2) { hex.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
-        // Both made by `openssl aes-128-cbc -e` with the key below: the first with the IV 7, which
-        // is the number of the playlist's first segment, the second with the IV the playlist states.
-        val numbered = bytes("0ad24560e1d7cb2518ea8b33a15bc68bdd55653692dd0d82f9d716228ad5f005")
-        val stated = bytes("b966ed4454734ffdf516aca94970b5e7da574a5178fc40b19b5cc9e85d67edcc")
-        val stream = Stream(files())
-        stream.files["https://cdn.test/low.m3u8"] = mp4Vod("low", "#EXT-X-KEY:METHOD=AES-128,URI=\"key\"\n")
-        stream.files["https://cdn.test/high.m3u8"] = mp4Vod("high", "#EXT-X-KEY:METHOD=AES-128,URI=\"key\",IV=0x000102030405060708090a0b0c0d0e0f\n")
-        stream.files["https://cdn.test/key"] = "0123456789abcdef"
-        stream.bytes["https://cdn.test/low-init.mp4"] = numbered
-        stream.bytes["https://cdn.test/low-0.m4s"] = numbered
-        stream.bytes["https://cdn.test/high-1.m4s"] = stated
-        val low = switchOver(stream)
-        val served = assertNotNull(low.open(HlsVariantSwitch.PLAYLIST)).text()
-        assertFalse("EXT-X-KEY" in served, served)
-        assertEquals("0123456789abcdef", assertNotNull(low.open("https://kite-hls.invalid/init.mp4")).text(), "an initialization after the key is encrypted too")
-        assertEquals("0123456789abcdef", assertNotNull(low.open("https://kite-hls.invalid/segment/7.m4s")).text())
-        val high = switchOver(stream, initial = 1)
-        assertNotNull(high.open(HlsVariantSwitch.PLAYLIST)).close()
-        assertEquals("a segment of an HLS stream", assertNotNull(high.open("https://kite-hls.invalid/segment/8.m4s")).text())
-        assertEquals(2, stream.asked.count { it == "https://cdn.test/key" }, "each of the two switches reads the key once")
+    private fun hex(text: String) = ByteArray(text.length / 2) { text.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
 
-        // A key that is not there, and a key that is another one.
-        stream.files.remove("https://cdn.test/key")
+    /** The IV of a key line that states none: the segment's number. */
+    private fun numbered(sequence: Long) = ByteArray(16) { if (it < 8) 0 else (sequence ushr (8 * (15 - it))).toByte() }
+
+    /**
+     * Two fMP4 variants under AES-128 (#866): the low one with one key and the segment number as
+     * its IV, the high one with another key and a stated IV. Each key line comes before the map, so
+     * the initializations are encrypted too.
+     */
+    private fun encryptedLadder(): Stream {
+        val stream = Stream(mutableMapOf())
+        val lowKey = "0123456789abcdef".encodeToByteArray()
+        val highKey = "fedcba9876543210".encodeToByteArray()
+        val stated = hex("000102030405060708090a0b0c0d0e0f")
+        stream.files["https://cdn.test/low.m3u8"] = mp4Vod("low", "#EXT-X-KEY:METHOD=AES-128,URI=\"low.key\"\n")
+        stream.files["https://cdn.test/high.m3u8"] = mp4Vod("high", "#EXT-X-KEY:METHOD=AES-128,URI=\"high.key\",IV=0x000102030405060708090a0b0c0d0e0f\n")
+        stream.bytes["https://cdn.test/low.key"] = lowKey
+        stream.bytes["https://cdn.test/high.key"] = highKey
+        stream.bytes["https://cdn.test/low-init.mp4"] = Aes128Cbc.encrypt(avcInit(1, 90_000, sps = 1), lowKey, numbered(7))
+        stream.bytes["https://cdn.test/high-init.mp4"] = Aes128Cbc.encrypt(avcInit(1, 90_000, sps = 2), highKey, stated)
+        for (n in 0..2) {
+            val plain = Mp4Bytes.segment(1, n * 180_000L, count = 60, duration = 3_000)
+            stream.bytes["https://cdn.test/low-$n.m4s"] = Aes128Cbc.encrypt(plain, lowKey, numbered(7L + n))
+            stream.bytes["https://cdn.test/high-$n.m4s"] = Aes128Cbc.encrypt(plain, highKey, stated)
+        }
+        return stream
+    }
+
+    /**
+     * Until the stream moves, an encrypted fMP4 stream reaches FFmpeg as the server sent it, with
+     * its key lines, so FFmpeg decrypts it in C and the switch decrypts nothing (#866).
+     */
+    @Test
+    fun anEncryptedMp4StreamPassesThroughUntilItMoves() = runTest {
+        val stream = encryptedLadder()
+        val decryptions = Aes128Cbc.decryptions
+        val switch = switchOver(stream)
+        val served = assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertTrue("#EXT-X-KEY:METHOD=AES-128,URI=\"https://cdn.test/low.key\"" in served, served)
+        assertContentEquals(stream.bytes.getValue("https://cdn.test/low-init.mp4"), assertNotNull(switch.open("https://kite-hls.invalid/init.mp4")).bytes())
+        for (n in 0..2) {
+            assertContentEquals(
+                stream.bytes.getValue("https://cdn.test/low-$n.m4s"),
+                assertNotNull(switch.open("https://kite-hls.invalid/segment/${7 + n}.m4s")).bytes(),
+                "segment ${7 + n}",
+            )
+        }
+        assertEquals(decryptions, Aes128Cbc.decryptions, "nothing was decrypted in Kotlin")
+        assertFalse(stream.asked.any { it.endsWith(".key") }, "no key was read: ${stream.asked}")
+    }
+
+    /**
+     * After a move, a segment of the other variant, under its own key, reaches FFmpeg encrypted
+     * again under the key and IV of the playlist FFmpeg read, and written for the first
+     * initialization (#866).
+     */
+    @Test
+    fun aSegmentOfAVariantWithAnotherKeyIsEncryptedAgainForTheServedKey() = runTest {
+        val stream = encryptedLadder()
+        val switch = switchOver(stream)
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        assertNotNull(switch.open("https://kite-hls.invalid/segment/7.m4s")).close()
+        assertTrue(switch.request(1), "the stream moves to the high variant")
+        val served = assertNotNull(switch.open("https://kite-hls.invalid/segment/8.m4s")).bytes()
+        assertFalse(served.contentEquals(stream.bytes.getValue("https://cdn.test/high-1.m4s")), "the high bytes were passed on")
+        // FFmpeg decrypts it with the low key and the number 8 as the IV, which the served playlist names.
+        val plain = Aes128Cbc.decrypt(served, "0123456789abcdef".encodeToByteArray(), numbered(8))
+        val init = Aes128Cbc.decrypt(stream.bytes.getValue("https://cdn.test/low-init.mp4"), "0123456789abcdef".encodeToByteArray(), numbered(7))
+        assertEquals(180_000L, firstDecode(plain, init), "the high variant's second segment, read against the first initialization")
+        assertTrue(stream.asked.contains("https://cdn.test/high.key") && stream.asked.contains("https://cdn.test/low.key"))
+
+        // A key that cannot be read makes a segment that cannot be written again.
+        stream.bytes.remove("https://cdn.test/low.key")
         val keyless = switchOver(stream)
         assertNotNull(keyless.open(HlsVariantSwitch.PLAYLIST)).close()
-        assertNull(keyless.open("https://kite-hls.invalid/segment/7.m4s"), "a segment whose key cannot be read is one that cannot be read")
-        stream.files["https://cdn.test/key"] = "fedcba9876543210"
-        val wrong = switchOver(stream)
-        assertNotNull(wrong.open(HlsVariantSwitch.PLAYLIST)).close()
-        val failure = assertFailsWith<IllegalStateException> { wrong.open("https://kite-hls.invalid/segment/7.m4s") }
-        assertTrue("https://cdn.test/low-0.m4s cannot be decrypted" in failure.message.orEmpty(), failure.message)
+        assertNotNull(keyless.open("https://kite-hls.invalid/segment/7.m4s")).close()
+        assertFalse(keyless.request(1), "the first initialization cannot be read without its key")
     }
 
     @Test

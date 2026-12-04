@@ -358,8 +358,8 @@ public class HlsMediaPlaylist internal constructor(
  * 4.3.2.5), as an inserted advertisement writes one after a discontinuity (#621). The served text
  * names only the first, because FFmpeg's MP4 reader keeps the first `moov` it reads.
  *
- * The served text of a playlist with an `EXT-X-MAP` names no key: the switch decrypts those
- * segments itself, because it must hold their plain bytes to write them again (#565).
+ * The served text keeps every `EXT-X-KEY` line, with its address resolved, so FFmpeg decrypts each
+ * segment itself. The switch gives each address the bytes encrypted as the served text says (#866).
  */
 @KitePlayerInternalApi
 public fun readSwitchablePlaylist(
@@ -430,8 +430,7 @@ public fun readSwitchablePlaylist(
                 key = if (method == "NONE") "" else (attributes - "URI").entries.joinToString(",") { "${it.key}=${it.value}" } + ",URI=$uri"
                 keyAddress = uri.takeIf { method != "NONE" }
                 keyIv = attributes["IV"].takeIf { method != "NONE" }?.let { parseIv(it) ?: return null }
-                // Marked, so that the line can be left out once the playlist shows an `EXT-X-MAP`.
-                served.append(KEY_MARK).append(if (uri == null) line else withUri(line, uri)).append('\n')
+                served.append(if (uri == null) line else withUri(line, uri)).append('\n')
             }
             line.startsWith("#EXT-X-MAP:") -> {
                 if (init == null && segments.isNotEmpty()) {
@@ -487,19 +486,8 @@ public fun readSwitchablePlaylist(
         }
     }
     if (!started) return null
-    fun shown(text: String) = if (init == null) {
-        text.replace(KEY_MARK.toString(), "")
-    } else {
-        text.lineSequence().filter { !it.startsWith(KEY_MARK) }.joinToString("\n")
-    }
-    return HlsMediaPlaylist(
-        segments, init, if (truncated) false else ended, shown(served.toString()), truncated,
-        cuts.mapValues { (_, text) -> shown(text) },
-    )
+    return HlsMediaPlaylist(segments, init, if (truncated) false else ended, served.toString(), truncated, cuts)
 }
-
-/** Starts an `EXT-X-KEY` line while a playlist is read. No playlist line holds it. */
-private const val KEY_MARK = '\u0000'
 
 /** The sixteen bytes of an `IV` attribute, `0x` and up to 32 hexadecimal digits of one number, or null for anything else. */
 private fun parseIv(value: String): ByteArray? {

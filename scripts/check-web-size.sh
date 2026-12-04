@@ -93,6 +93,14 @@
 # with Kotlin 2.5, is not the cause: the same binary optimised by Binaryen 130 measured 942,260.
 # The codec module kept its 1,616,146 bytes.
 #
+# The worker budget is now 0.93 MiB. The 13 commits after the Kotlin 2.5.0 build grew the worker
+# from 940,746 bytes to 956,476, 15,730 more and 12,758 over the budget of 943,718. Among them:
+# 82 public value types became plain classes with hand-written equals, hashCode, toString and copy,
+# Smooth Streaming manifests play through the HLS path, HLS parts with a map of their own play in
+# place, typeset web pictures stay in JavaScript, and Ktor moved to 3.6.2. The growth is spread
+# over these, and no part of it could be taken out without losing a feature. The codec module kept
+# its 1,616,146 bytes.
+#
 # Both budgets are ratchets: a new KiteFFmpeg pin, or player code, that grows a module past its
 # budget fails here, and raising a budget is a decision made in the same commit, with both numbers
 # in its message. Each file's SHA-256 is printed beside its size, so a failure names the exact bytes
@@ -107,8 +115,8 @@ cd "$ROOT"
 
 # 1.47 MiB.
 BUDGET_BYTES=1625293
-# 0.90 MiB.
-WORKER_BUDGET_BYTES=943718
+# 0.93 MiB.
+WORKER_BUDGET_BYTES=975175
 
 # Measures the files after the label gzipped, prints a table, and fails when the sum is over the budget.
 measure() { # <label> <budget bytes> <file>...

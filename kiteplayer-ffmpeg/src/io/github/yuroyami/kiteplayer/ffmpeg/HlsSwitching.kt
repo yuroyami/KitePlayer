@@ -39,9 +39,12 @@ import kotlin.math.abs
  * when those agree, and with the first header's track numbers written in when only those differ
  * (#566).
  *
- * A segment can only be written again from its plain bytes. So the switch decrypts the AES-128
- * segments of an MP4 stream itself, from the first one, and shows FFmpeg a playlist with no key.
- * FFmpeg still decrypts MPEG-TS segments, which are never written again.
+ * The served playlist keeps its `EXT-X-KEY` lines for the whole playback, so FFmpeg decrypts every
+ * segment itself, in C, as it streams (#866). Each address therefore gives bytes encrypted under the
+ * key and IV that the playlist FFmpeg read last names for it. Until the stream moves, a segment and
+ * the initialization pass through as the server sent them. A segment that is written again is
+ * decrypted, written, and encrypted again under the served key and IV, and so is one whose own key
+ * or IV differs from the served ones.
  */
 
 /**
@@ -197,7 +200,7 @@ internal class HlsVariantSwitch(
     /** Opens [address], one of this switch's own, or answers null when it names nothing. */
     suspend fun open(address: String): MediaIo? = when {
         address == PLAYLIST -> playlist()
-        address.startsWith(INIT) -> lock.withLock { init }?.let { opened(it) }
+        address.startsWith(INIT) -> initialization()
         address.startsWith(SEGMENT) -> segment(address)
         else -> null
     }
@@ -337,6 +340,26 @@ internal class HlsVariantSwitch(
         return if (Webm.isWebm(bytes)) Held.Header(Webm.header(bytes)) else Held.Tracks(Fmp4.tracks(bytes))
     }
 
+    /**
+     * The initialization FFmpeg read first, encrypted as the playlist it read last names it, which
+     * is how FFmpeg decrypts it (#866). It passes through as the server sent it when the two agree.
+     */
+    private suspend fun initialization(): MediaIo? {
+        val (first, shown) = lock.withLock { init to listed?.playlist?.init }
+        first ?: return null
+        val source = cipherOf(first)
+        val target = shown?.let(::cipherOf) ?: source
+        if (sameCipher(source, target)) return sliceOf(first.address, first.offset, first.length)
+        val plain = opened(first)?.let { reader ->
+            try {
+                readWhole(reader, MAX_INIT_BYTES, first.address)
+            } finally {
+                reader.close()
+            }
+        } ?: return null
+        return BytesMediaIo(encryptedFor(target, plain, first.address) ?: return null, first.address)
+    }
+
     /** A reader of the initialization [of], in plain bytes. */
     private suspend fun opened(of: HlsInit): MediaIo? {
         val reader = sliceOf(of.address, of.offset, of.length) ?: return null
@@ -355,11 +378,22 @@ internal class HlsVariantSwitch(
      */
     private suspend fun decrypted(bytes: ByteArray, address: String?, iv: ByteArray?, sequence: Long, name: String): ByteArray? {
         val key = keyAt(address ?: return null) ?: return null
-        val vector = iv ?: ByteArray(16) { if (it < 8) 0 else (sequence ushr (8 * (15 - it))).toByte() }
+        val vector = iv ?: numberedIv(sequence)
         return try {
             Aes128Cbc.decrypt(bytes, key, vector)
         } catch (failure: IllegalArgumentException) {
             throw IllegalStateException("$name cannot be decrypted: ${failure.message}", failure)
+        }
+    }
+
+    /** [plain] encrypted for [cipher], or [plain] itself for no cipher. Null when the key cannot be read. */
+    private suspend fun encryptedFor(cipher: Cipher?, plain: ByteArray, name: String): ByteArray? {
+        cipher ?: return plain
+        val key = keyAt(cipher.address) ?: return null
+        return try {
+            Aes128Cbc.encrypt(plain, key, cipher.iv)
+        } catch (failure: IllegalArgumentException) {
+            throw IllegalStateException("$name cannot be encrypted again: ${failure.message}", failure)
         }
     }
 
@@ -487,7 +521,10 @@ internal class HlsVariantSwitch(
         val fit: Fit?,
         /** Whether the segment's part moves its times (#621). */
         val moves: Boolean,
-        val encrypted: Boolean,
+        /** How the segment's own bytes are encrypted, or null for not at all. */
+        val source: Cipher?,
+        /** How FFmpeg decrypts the bytes it is given, from the playlist it read last (#866). */
+        val target: Cipher?,
         /** Whether the segment is read whole even when it is served as it is, to learn where it ends. */
         val whole: Boolean,
         val base: Held?,
@@ -520,8 +557,9 @@ internal class HlsVariantSwitch(
                 written = rewrites || moves || (map != null && first != null && !map.sameBytes(first)),
                 fit = map?.let { fits[FitKey(variant, keyOf(it))] },
                 moves = moves,
-                // FFmpeg decrypts a segment of a playlist with no initialization, whose key it was shown.
-                encrypted = first != null && segment.key.isNotEmpty(),
+                source = cipherOf(segment),
+                // The segment as the playlist FFmpeg read last lists it, whose key FFmpeg holds.
+                target = (listed?.playlist?.at(sequence) ?: segment).let(::cipherOf),
                 whole = layered && first != null,
                 base = base,
                 helds = HashMap(helds),
@@ -543,17 +581,15 @@ internal class HlsVariantSwitch(
         // Clusters whose track numbers are the first header's own are served as they are.
         val renumbered = (fit as? Fit.Numbers)?.numbers?.takeIf { map -> map.any { it.key != it.value } }
         val reader = sliceOf(segment.address, segment.offset, segment.length) ?: return null
-        if (fit !is Fit.Plans && renumbered == null && !asked.encrypted && !asked.whole) return reader
+        // Bytes FFmpeg can decrypt as they are pass through untouched, unless they are written again (#866).
+        val asTheyCame = fit !is Fit.Plans && renumbered == null && sameCipher(asked.source, asked.target)
+        if (asTheyCame && !asked.whole) return reader
         val bytes = try {
             readWhole(reader, MAX_SEGMENT_BYTES, segment.address)
         } finally {
             reader.close()
         }
-        val plain = if (asked.encrypted) {
-            decrypted(bytes, segment.keyAddress, segment.keyIv, segment.sequence, segment.address) ?: return null
-        } else {
-            bytes
-        }
+        val plain = asked.source?.let { decrypted(bytes, it.address, it.iv, segment.sequence, segment.address) ?: return null } ?: bytes
         val timeline = asked.timeline
         val own = if (timeline != null && asked.whole) trackOf(segment, timeline.first, read) else null
         val shift = if (fit is Fit.Plans && asked.moves && timeline != null) shiftOf(asked.owner.playlist.segments, segment, plain, timeline, read) else 0L
@@ -571,11 +607,12 @@ internal class HlsVariantSwitch(
             }
         }
         val served = when {
+            asTheyCame -> return BytesMediaIo(bytes, segment.address)
             fit is Fit.Plans -> Fmp4Rewrite.rewrite(plain, fit.plans.map { Fmp4Rewrite.Plan(it.source, it.target, shift, it.endMicros, joined) })
             renumbered != null -> Webm.retrack(plain, renumbered)
             else -> plain
         }
-        return BytesMediaIo(served, segment.address)
+        return BytesMediaIo(encryptedFor(asked.target, served, segment.address) ?: return null, segment.address)
     }
 
     /**
@@ -648,6 +685,21 @@ internal class HlsVariantSwitch(
     private fun find(sequence: Long): Pair<Loaded, HlsSegment>? =
         (sequenceOf(loaded[target.value]) + sequenceOf(listed) + loaded.asSequence())
             .firstNotNullOfOrNull { read -> read?.playlist?.at(sequence)?.let { read to it } }
+
+    /**
+     * How a segment or an initialization is encrypted: the address of its key and its IV, which is
+     * the IV its key line states or else its sequence number (RFC 8216, section 5.2).
+     */
+    private class Cipher(val address: String, val iv: ByteArray)
+
+    private fun cipherOf(segment: HlsSegment): Cipher? =
+        segment.keyAddress?.let { Cipher(it, segment.keyIv ?: numberedIv(segment.sequence)) }
+
+    private fun cipherOf(init: HlsInit): Cipher? = init.keyAddress?.let { Cipher(it, init.keyIv ?: numberedIv(init.sequence)) }
+
+    /** True when bytes encrypted as [a] decrypt as [b], or when neither is encrypted. */
+    private fun sameCipher(a: Cipher?, b: Cipher?): Boolean =
+        if (a == null || b == null) a == null && b == null else a.address == b.address && a.iv.contentEquals(b.iv)
 
     companion object {
         /** A host no server has: RFC 2606 keeps `.invalid` out of the DNS. */
@@ -801,3 +853,6 @@ internal class BytesMediaIo(private val bytes: ByteArray, override val location:
 
     override fun close() = Unit
 }
+
+/** The IV of a key line that states none: the media sequence number, as RFC 8216, section 5.2, sets it. */
+private fun numberedIv(sequence: Long): ByteArray = ByteArray(16) { if (it < 8) 0 else (sequence ushr (8 * (15 - it))).toByte() }

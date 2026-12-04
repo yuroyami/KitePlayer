@@ -83,8 +83,11 @@ bytes, plays too.
 - MPEG-TS segments change as they are. fMP4 segments change when their pictures are H.264, HEVC,
   AV1 or VP9: the player writes each fragment again for the initialization the stream began with.
   H.264 and HEVC fragments get the variant's own parameter sets. AV1 and VP9 need nothing added,
-  because their key frames state the picture size. The player decrypts AES-128 fMP4 segments
-  itself, so each variant may have its own key.
+  because their key frames state the picture size.
+- Each variant of an AES-128 fMP4 stream may have its own key. FFmpeg decrypts every segment as it
+  streams. Until the stream first changes variant, the player passes each segment on as the server
+  sent it. After a change, the player decrypts a segment of the new variant, writes it again, and
+  encrypts it again under the key that the stream began with.
 - WebM segments in VP8, VP9 or AV1 change as they are when the variants' headers use the same
   timestamp scale, which packagers do. Where only the track numbers differ, the player writes the
   first header's numbers into each cluster.

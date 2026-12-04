@@ -95,6 +95,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `kiteplayer-network` can read a playlist too. `kiteplayer-ffmpeg` now depends on
   `kiteplayer-adaptive`. The moved code is internal API, and playback does not change.
 
+- An AES-128 fMP4 HLS stream with two variants or more is decrypted by FFmpeg as it streams
+  (#866). The player decrypted every segment whole, in Kotlin, from the first segment on, even
+  when the quality never changed. It now passes each segment on as the server sent it until the
+  first change of variant. After a change, it decrypts a segment of the new variant, writes it
+  again and encrypts it again under the key that the served playlist names. On the JVM and Android
+  this uses the platform's own cipher.
+
 ### Removed
 
 - Breaking: the `watchosArm32` platform (#1003). Kotlin 2.5.0 no longer builds it. `kiteplayer-core`,

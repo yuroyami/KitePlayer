@@ -74,6 +74,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   applied neither setting, so both profiles changed nothing about decoding there. The player warns
   `HardwareDecodeUnavailable`, and the backend's own decoders may still decode in hardware. A
   backend names such settings through the new `BackendSession.ownVideoDecodersReason`.
+- On the web, a picture that libass typesets keeps its pixels in JavaScript (#898). The canvas
+  and the Compose renderers read them there, and the picture no longer goes through Kotlin
+  strings and arrays on each change. `RgbaBitmap.pixels` still answers the bytes, and builds them
+  on the first read.
 
 ### Removed
 

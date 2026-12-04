@@ -22,6 +22,8 @@ import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.VideoFlashGuard
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
+import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
+import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -353,9 +355,10 @@ internal class WebKiteVideoRenderer(
     }
 
     /**
-     * Each image crosses as ONE Latin-1 string, never one byte per JavaScript call: Kotlin/Wasm has
-     * no typed-array bridge, and typesetting can redraw a sign every frame. An unchanged contentHash
-     * keeps what the nodes already uploaded.
+     * A typeset picture arrives as a JavaScript array and goes to the texture as it is, with no copy
+     * through Kotlin (#898). Any other image crosses as ONE Latin-1 string, never one byte per
+     * JavaScript call: Kotlin/Wasm has no typed-array bridge. An unchanged contentHash keeps what the
+     * nodes already uploaded.
      */
     override suspend fun setOverlay(overlay: SubtitleOverlay?) {
         if (closed) return
@@ -372,10 +375,7 @@ internal class WebKiteVideoRenderer(
             overlay.images.mapNotNull { image ->
                 val bitmap = image.bitmap
                 if (bitmap.width <= 0 || bitmap.height <= 0) return@mapNotNull null
-                val bytes = bitmap.width * bitmap.height * 4
-                val packed = StringBuilder(bytes)
-                for (i in 0 until bytes) packed.append((bitmap.pixels[i].toInt() and 0xFF).toChar())
-                WebOverlay.Item(image.x, image.y, bitmap.width, bitmap.height, webBytesFromLatin1(packed.toString()))
+                WebOverlay.Item(image.x, image.y, bitmap.width, bitmap.height, overlayPixels(bitmap))
             }
         } catch (failure: Throwable) {
             // The hash stays where it was, so the next call is the retry.
@@ -432,6 +432,16 @@ private external fun webByteArray(length: Int): JsAny
 // Latin-1 by construction: every byte is one code unit below 0x100, so no encoding step can touch it.
 @JsFun("(s) => { const n = s.length; const d = new Uint8Array(n); for (let i = 0; i < n; i++) d[i] = s.charCodeAt(i); return d; }")
 private external fun webBytesFromLatin1(packed: String): JsAny
+
+/** The premultiplied RGBA of [bitmap] as a JavaScript array: the typesetter's own one when it has one. */
+private fun overlayPixels(bitmap: RgbaBitmap): JsAny {
+    (bitmap.source as? WebRgbaPixels)?.let { return it.array }
+    val bytes = bitmap.width * bitmap.height * 4
+    val packed = StringBuilder(bytes)
+    val pixels = bitmap.pixels
+    for (i in 0 until bytes) packed.append((pixels[i].toInt() and 0xFF).toChar())
+    return webBytesFromLatin1(packed.toString())
+}
 
 /**
  * Measures an RGBA array for the flash guard exactly as `VideoFlashGuard.cellsFromRgba` does, and

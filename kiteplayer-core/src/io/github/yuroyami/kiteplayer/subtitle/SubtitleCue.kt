@@ -1,5 +1,8 @@
 package io.github.yuroyami.kiteplayer.subtitle
 
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import kotlin.concurrent.Volatile
+
 /**
  * One subtitle event with a time window.
  *
@@ -709,23 +712,69 @@ public class BitmapRegion(
  * raw-copy consumers is the fix. A producer that computes straight colour premultiplies once
  * at emit and documents it, as the libass renderer does.
  */
-public class RgbaBitmap(
+@OptIn(KitePlayerInternalApi::class)
+public class RgbaBitmap internal constructor(
     public val width: Int,
     public val height: Int,
+    built: ByteArray?,
+    /**
+     * Where the pixels come from when they live outside the Kotlin heap, or null when they were
+     * handed over as an array. A renderer that reads the source itself, as the web renderers read
+     * a JavaScript array, never builds [pixels] (#898).
+     */
+    @property:KitePlayerInternalApi
+    public val source: RgbaPixelSource?,
+) {
+    public constructor(width: Int, height: Int, pixels: ByteArray) : this(width, height, pixels, null)
+
+    @Volatile
+    private var built: ByteArray? = built
+
     /**
      * SHARED, not copied. A renderer reads these bytes once per frame, and copying a bitmap that
      * often to protect against a caller who mutates it is the wrong trade. Treat it as read-only:
      * writing to it changes what every other consumer of the same cue draws.
+     *
+     * A bitmap made from a [source] builds this array on the first read and keeps it.
      */
-    public val pixels: ByteArray,
-) {
+    public val pixels: ByteArray
+        get() = built ?: buildFromSource()
+
     init {
         require(width > 0 && height > 0) { "bitmap must have positive dimensions, got ${width}x$height" }
         // In Long: width * height * 4 wraps Int at 23170x23170, and a wrapped requirement admits
         // a short array that every consumer then reads past.
         val needed = width.toLong() * height.toLong() * 4L
-        require(pixels.size.toLong() >= needed) {
-            "bitmap needs $needed bytes for ${width}x$height, got ${pixels.size}"
+        val given = built
+        if (given != null) {
+            require(given.size.toLong() >= needed) {
+                "bitmap needs $needed bytes for ${width}x$height, got ${given.size}"
+            }
+        } else {
+            requireNotNull(source) { "bitmap needs pixels or a source" }
+            require(needed <= Int.MAX_VALUE) { "bitmap of ${width}x$height is too large for one array" }
         }
     }
+
+    // Two readers that race may each build a copy; both hold the same bytes, and one is kept.
+    private fun buildFromSource(): ByteArray {
+        val array = ByteArray(width * height * 4)
+        checkNotNull(source).copyInto(array, 0)
+        built = array
+        return array
+    }
 }
+
+/**
+ * Fills an [RgbaBitmap]'s pixels on demand, for pixels that live outside the Kotlin heap (#898).
+ */
+@KitePlayerInternalApi
+public fun interface RgbaPixelSource {
+    /** Copies all `width * height * 4` premultiplied RGBA bytes into [destination] from [destinationOffset]. */
+    public fun copyInto(destination: ByteArray, destinationOffset: Int)
+}
+
+/** A bitmap whose [RgbaBitmap.pixels] are built from [source] when something first reads them (#898). */
+@KitePlayerInternalApi
+public fun rgbaBitmapFromSource(width: Int, height: Int, source: RgbaPixelSource): RgbaBitmap =
+    RgbaBitmap(width, height, null, source)

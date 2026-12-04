@@ -42,6 +42,16 @@ internal fun unpackOverlay(packed: ByteArray): List<OverlayImage> {
     return images
 }
 
+/**
+ * The images of what `kite_ass_render` answered: null for an unchanged picture, and a failure for
+ * an empty buffer, which means libass could not build it.
+ */
+internal fun imagesOf(packed: ByteArray?): List<OverlayImage>? {
+    if (packed == null) return null
+    check(packed.isNotEmpty()) { "libass could not build the frame's packed buffer" }
+    return unpackOverlay(packed)
+}
+
 private fun ByteArray.int32At(offset: Int): Int =
     (this[offset].toInt() and 0xFF) or
         ((this[offset + 1].toInt() and 0xFF) shl 8) or

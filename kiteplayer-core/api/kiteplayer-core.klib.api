@@ -697,6 +697,10 @@ abstract fun interface io.github.yuroyami.kiteplayer.spi/SubtitleFileParser { //
     open suspend fun parseOther(kotlin/ByteArray, kotlin/String, kotlin/String): io.github.yuroyami.kiteplayer.spi/SubtitleFileReading? // io.github.yuroyami.kiteplayer.spi/SubtitleFileParser.parseOther|parseOther(kotlin.ByteArray;kotlin.String;kotlin.String){}[0]
 }
 
+abstract fun interface io.github.yuroyami.kiteplayer.subtitle/RgbaPixelSource { // io.github.yuroyami.kiteplayer.subtitle/RgbaPixelSource|null[0]
+    abstract fun copyInto(kotlin/ByteArray, kotlin/Int) // io.github.yuroyami.kiteplayer.subtitle/RgbaPixelSource.copyInto|copyInto(kotlin.ByteArray;kotlin.Int){}[0]
+}
+
 abstract fun interface io.github.yuroyami.kiteplayer/AudioScanSink { // io.github.yuroyami.kiteplayer/AudioScanSink|null[0]
     abstract suspend fun onAudio(io.github.yuroyami.kiteplayer/Pts, kotlin/FloatArray, kotlin/Int, io.github.yuroyami.kiteplayer.spi/AudioFormat) // io.github.yuroyami.kiteplayer/AudioScanSink.onAudio|onAudio(io.github.yuroyami.kiteplayer.Pts;kotlin.FloatArray;kotlin.Int;io.github.yuroyami.kiteplayer.spi.AudioFormat){}[0]
 }
@@ -2478,6 +2482,8 @@ final class io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap { // io.github.yur
         final fun <get-height>(): kotlin/Int // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.height.<get-height>|<get-height>(){}[0]
     final val pixels // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.pixels|{}pixels[0]
         final fun <get-pixels>(): kotlin/ByteArray // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.pixels.<get-pixels>|<get-pixels>(){}[0]
+    final val source // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.source|{}source[0]
+        final fun <get-source>(): io.github.yuroyami.kiteplayer.subtitle/RgbaPixelSource? // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.source.<get-source>|<get-source>(){}[0]
     final val width // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.width|{}width[0]
         final fun <get-width>(): kotlin/Int // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.width.<get-width>|<get-width>(){}[0]
 }
@@ -5946,6 +5952,7 @@ final val io.github.yuroyami.kiteplayer.spi/visibleSize // io.github.yuroyami.ki
 final fun (io.github.yuroyami.kiteplayer.spi/SubtitleOverlay).io.github.yuroyami.kiteplayer/drawOver(kotlin/ByteArray, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteplayer/drawOver|drawOver@io.github.yuroyami.kiteplayer.spi.SubtitleOverlay(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
 final fun (io.github.yuroyami.kiteplayer/MediaIo.Companion).io.github.yuroyami.kiteplayer/ofBytes(kotlin/ByteArray): io.github.yuroyami.kiteplayer/MediaIoFactory // io.github.yuroyami.kiteplayer/ofBytes|ofBytes@io.github.yuroyami.kiteplayer.MediaIo.Companion(kotlin.ByteArray){}[0]
 final fun (io.github.yuroyami.kiteplayer/MediaItem.Companion).io.github.yuroyami.kiteplayer/from(io.github.yuroyami.kiteplayer/MediaIoFactory, kotlin/String): io.github.yuroyami.kiteplayer/MediaItem // io.github.yuroyami.kiteplayer/from|from@io.github.yuroyami.kiteplayer.MediaItem.Companion(io.github.yuroyami.kiteplayer.MediaIoFactory;kotlin.String){}[0]
+final fun io.github.yuroyami.kiteplayer.subtitle/rgbaBitmapFromSource(kotlin/Int, kotlin/Int, io.github.yuroyami.kiteplayer.subtitle/RgbaPixelSource): io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap // io.github.yuroyami.kiteplayer.subtitle/rgbaBitmapFromSource|rgbaBitmapFromSource(kotlin.Int;kotlin.Int;io.github.yuroyami.kiteplayer.subtitle.RgbaPixelSource){}[0]
 final fun io.github.yuroyami.kiteplayer/PlayerConfig(kotlin/Function1<io.github.yuroyami.kiteplayer/PlayerConfigBuilder, kotlin/Unit>): io.github.yuroyami.kiteplayer/PlayerConfig // io.github.yuroyami.kiteplayer/PlayerConfig|PlayerConfig(kotlin.Function1<io.github.yuroyami.kiteplayer.PlayerConfigBuilder,kotlin.Unit>){}[0]
 final fun io.github.yuroyami.kiteplayer/mediaItem(kotlin/String, kotlin/Function1<io.github.yuroyami.kiteplayer/MediaItemBuilder, kotlin/Unit> = ...): io.github.yuroyami.kiteplayer/MediaItem // io.github.yuroyami.kiteplayer/mediaItem|mediaItem(kotlin.String;kotlin.Function1<io.github.yuroyami.kiteplayer.MediaItemBuilder,kotlin.Unit>){}[0]
 final suspend fun io.github.yuroyami.kiteplayer/inspect(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.spi/MediaBackend): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/inspect|inspect(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.spi.MediaBackend){}[0]
@@ -5981,4 +5988,17 @@ final value class io.github.yuroyami.kiteplayer.spi/NativeRingAddress { // io.gi
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/NativeRingAddress.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/NativeRingAddress.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/NativeRingAddress.toString|toString(){}[0]
+}
+
+// Targets: [wasmJs]
+final class io.github.yuroyami.kiteplayer.subtitle/WebRgbaPixels : io.github.yuroyami.kiteplayer.subtitle/RgbaPixelSource { // io.github.yuroyami.kiteplayer.subtitle/WebRgbaPixels|null[0]
+    constructor <init>(kotlin.js/JsAny) // io.github.yuroyami.kiteplayer.subtitle/WebRgbaPixels.<init>|<init>(kotlin.js.JsAny){}[0]
+
+    final val array // io.github.yuroyami.kiteplayer.subtitle/WebRgbaPixels.array|{}array[0]
+        final fun <get-array>(): kotlin.js/JsAny // io.github.yuroyami.kiteplayer.subtitle/WebRgbaPixels.array.<get-array>|<get-array>(){}[0]
+
+    final var copies // io.github.yuroyami.kiteplayer.subtitle/WebRgbaPixels.copies|{}copies[0]
+        final fun <get-copies>(): kotlin/Int // io.github.yuroyami.kiteplayer.subtitle/WebRgbaPixels.copies.<get-copies>|<get-copies>(){}[0]
+
+    final fun copyInto(kotlin/ByteArray, kotlin/Int) // io.github.yuroyami.kiteplayer.subtitle/WebRgbaPixels.copyInto|copyInto(kotlin.ByteArray;kotlin.Int){}[0]
 }

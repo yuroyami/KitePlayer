@@ -4628,7 +4628,12 @@ public final class io/github/yuroyami/kiteplayer/subtitle/RgbaBitmap {
 	public fun <init> (II[B)V
 	public final fun getHeight ()I
 	public final fun getPixels ()[B
+	public final fun getSource ()Lio/github/yuroyami/kiteplayer/subtitle/RgbaPixelSource;
 	public final fun getWidth ()I
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/subtitle/RgbaPixelSource {
+	public abstract fun copyInto ([BI)V
 }
 
 public final class io/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix : java/lang/Enum {
@@ -4702,6 +4707,10 @@ public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text : io/
 	public fun getStartMicros ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleCueKt {
+	public static final fun rgbaBitmapFromSource (IILio/github/yuroyami/kiteplayer/subtitle/RgbaPixelSource;)Lio/github/yuroyami/kiteplayer/subtitle/RgbaBitmap;
 }
 
 public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleFont {

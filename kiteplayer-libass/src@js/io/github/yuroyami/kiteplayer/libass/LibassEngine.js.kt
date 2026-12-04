@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.libass
 
+import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
 
 /**
@@ -14,7 +15,7 @@ internal actual class LibassEngine private constructor() : AutoCloseable {
     actual fun clearEvents() {}
     actual fun addFont(name: String, data: ByteArray) {}
     actual fun setFrame(frame: TypesetFrame) {}
-    actual fun render(timeMillis: Long): ByteArray? = null
+    actual fun renderImages(timeMillis: Long): List<OverlayImage>? = null
     actual override fun close() {}
 
     actual companion object {

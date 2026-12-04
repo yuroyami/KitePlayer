@@ -376,7 +376,9 @@ class StreamRunsTest {
         assertTrue(harness.runUntil(10.seconds) { harness.core.position() >= 5_500.milliseconds })
         stream.listed = 2
         assertTrue(harness.runUntil(10.seconds) { harness.status() == PlaybackStatus.Ended }, "${harness.core.statusHistory}")
-        assertEquals(listOf(null, "r1"), stream.asked, "the end of the open read the runs again and played on")
+        // A run listed this late may open ahead and not be ready in time, and the end then opens it again.
+        assertEquals("r1", stream.asked.last(), "the end of the open read the runs again and played on: ${stream.asked}")
+        assertTrue(stream.asked.drop(1).all { it == "r1" }, "${stream.asked}")
         assertEquals(1, harness.events.count { it is PlayerEvent.Ended })
         harness.close()
     }
@@ -401,6 +403,26 @@ class StreamRunsTest {
         faults.readsFail = false
         assertTrue(harness.runUntil(30.seconds) { stream.asked.size == 3 && harness.status() == PlaybackStatus.Playing }, "${harness.core.statusHistory}")
         assertEquals(listOf(null, "r1", null), stream.asked, "a live rebuild asks for no run")
+        harness.close()
+    }
+
+    @Test
+    fun aLiveStreamBuildsTheNextRunAheadOnceItsEndIsKnown() = runTest {
+        val stream = LiveStream(listOf(8_000_000L, 4_000_000L))
+        val harness = liveHarness(stream)
+        harness.open()
+        harness.core.play()
+        harness.run(1.seconds)
+        stream.listed = 2
+        // Opened ahead, while the first run still plays, as a run of a finished stream is.
+        assertTrue(harness.runUntil(10.seconds) { stream.asked.size == 2 }, "the next run did not open")
+        val openedAt = harness.core.position()
+        assertTrue(openedAt < 7.seconds, "the next run opened at $openedAt, only once the first one ended")
+        assertTrue(harness.runUntil(20.seconds) { harness.status() == PlaybackStatus.Ended }, "${harness.core.statusHistory}")
+        assertEquals(listOf(null, "r1"), stream.asked)
+        assertEquals(1, harness.events.count { it is PlayerEvent.Opened })
+        assertEquals(listOf("open", "resume", "start", "drain"), harness.sink.calls.take(4), "one device open, and no stop or pause at the join")
+        assertEquals(0L, harness.core.stats.value.audioUnderruns, "the device never ran dry across the join")
         harness.close()
     }
 }

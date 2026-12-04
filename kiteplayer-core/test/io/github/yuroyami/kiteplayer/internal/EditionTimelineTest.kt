@@ -1,9 +1,12 @@
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -36,6 +39,37 @@ class EditionTimelineTest {
         // A run's place on the timeline, and the time of its file there.
         assertEquals(listOf(0L, 3_000_000L, 8_000_000L, 10_000_000L), timeline.runs.map { it.atUs })
         assertEquals(7_500_000L, timeline.runs[2].fileUsAt(8_500_000L))
+    }
+
+    @Test
+    fun partsWithAnotherKeyNeverShareARun() {
+        // Two stream runs of one stream (#706): each open counts from zero, so the second starts where the first ends.
+        val timeline = EditionTimeline(
+            edition = null,
+            parts = listOf(
+                TimelinePart(null, true, null, 0L, 4_000_000L, 0L, 0, key = "p0"),
+                TimelinePart(null, true, null, 4_000_000L, 6_000_000L, 4_000_000L, 1, key = "p4000000"),
+            ),
+        )
+        assertEquals(listOf("p0", "p4000000"), timeline.runs.map { it.key })
+        assertFalse(timeline.sameOpen(0, 1))
+        assertTrue(timeline.sameOpen(1, 1))
+    }
+
+    @Test
+    fun aKeyedRunOpensTheMainItemWithItsKey() {
+        val timeline = EditionTimeline(
+            edition = null,
+            parts = listOf(
+                TimelinePart(null, true, null, 0L, 4_000_000L, 0L, 0, key = "p0"),
+                TimelinePart(null, true, null, 0L, 2_000_000L, 4_000_000L, 1, key = "p4000000"),
+            ),
+        )
+        val main = MediaItem("https://example.com/a.mpd")
+        assertEquals("p4000000", timeline.itemFor(1, main).demux.streamRun)
+        assertEquals("https://example.com/a.mpd", timeline.itemFor(1, main).uri)
+        // A run of an ordered edition with no key opens the main item as it is.
+        assertEquals(main, EditionTimeline(0, listOf(part(null, 0, 3, 0, 0))).itemFor(0, main))
     }
 
     @Test

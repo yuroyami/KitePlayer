@@ -16,12 +16,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,7 +70,7 @@ internal fun AudioVizBrowserOf(
                 .firstOrNull()?.let { it to tile }
         }
     }
-    var query by remember { mutableStateOf("") }
+    val query = rememberTextFieldState()
     val tileRate = if (state.framesPerSecond > 0) minOf(TILE_RATE, state.framesPerSecond) else TILE_RATE
     LaunchedEffect(state, tileRate, previewParams) {
         while (true) {
@@ -83,7 +81,7 @@ internal fun AudioVizBrowserOf(
         }
     }
 
-    val wanted = query.trim()
+    val wanted = query.text.toString().trim()
     val matches = tiles.filter { VizCatalog.matchesSearch(it.name, wanted) }
 
     Column(modifier.fillMaxSize().background(Color(0xE6070910)).padding(20.dp)) {
@@ -95,7 +93,6 @@ internal fun AudioVizBrowserOf(
             SearchField(
                 query,
                 hint = "Search by name",
-                onChange = { query = it },
                 modifier = Modifier.weight(1f).widthIn(max = 300.dp),
             )
         }

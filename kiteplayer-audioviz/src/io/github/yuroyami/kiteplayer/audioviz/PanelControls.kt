@@ -17,6 +17,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -175,17 +177,16 @@ internal fun Slider(label: String, value: Float, range: ClosedFloatingPointRange
 
 /** One line of text input with a hint while it is empty. */
 @Composable
-internal fun SearchField(query: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun SearchField(state: TextFieldState, hint: String, modifier: Modifier = Modifier) {
     BasicTextField(
-        value = query,
-        onValueChange = onChange,
-        singleLine = true,
+        state = state,
+        lineLimits = TextFieldLineLimits.SingleLine,
         textStyle = TextStyle(color = PanelColors.Bright, fontSize = 14.sp),
         cursorBrush = SolidColor(PanelColors.Bright),
         modifier = modifier.clip(Rounded).background(PanelColors.Raised).padding(horizontal = 10.dp, vertical = 8.dp),
-        decorationBox = { field ->
+        decorator = { field ->
             Box {
-                if (query.isEmpty()) Note(hint, color = PanelColors.Faint)
+                if (state.text.isEmpty()) Note(hint, color = PanelColors.Faint)
                 field()
             }
         },

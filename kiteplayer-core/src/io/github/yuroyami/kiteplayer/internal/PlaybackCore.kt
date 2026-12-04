@@ -10891,19 +10891,22 @@ internal class PlaybackCore(
     /**
      * Opens the next run of the ordered edition [active] plays as a pass of the item, once the run
      * that plays is within `QueueConfig.preloadNext` of its end, or [RUN_PASS_LEAD] when the queue
-     * preloads nothing (#501). The pass joins the run before through the handoff, whatever the
+     * preloads nothing (#501). A live stream's next run opens this way once the stream lists it (#706). The pass joins the run before through the handoff, whatever the
      * queue's gapless switch says, because the runs are one item. An A-B loop inside the run owns
      * its end instead.
      *
      * @return true while a run follows the one that plays, so that nothing after the item opens yet.
      */
     private fun maybeStartRunPass(active: OpenSession): Boolean {
+        // A live stream lists its next run while the run before it plays (#706).
+        followRuns(active)
         val timeline = active.timeline ?: return false
         val run = active.run + 1
         val next = timeline.runs.getOrNull(run) ?: return false
         if (loopWrapUs(active) != null) return false
         if (runPassRefused == (active.token to run) || active.isStillImage) return true
-        val endUs = active.itemEndUs ?: return true
+        // A live run has no length, so its open's stated end times the lead.
+        val endUs = active.itemEndUs ?: active.source.streamRuns?.takeIf { it.live }?.endsAt?.micros ?: return true
         val leadUs = config.queue.preloadNext.takeIf { it > Duration.ZERO }?.inWholeMicroseconds
             ?: RUN_PASS_LEAD.inWholeMicroseconds
         if (!passAtEndDue(active, endUs, leadUs)) return true

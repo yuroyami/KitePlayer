@@ -27,6 +27,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   a project that uses KitePlayer on iOS, macOS, tvOS, watchOS, Linux, Windows, Android Native, JS or
   Wasm needs Kotlin 2.5.0 too. The JVM and Android artifacts still work with Kotlin 2.4.
 - The Compose artifacts depend on Compose Multiplatform 1.13.0 instead of 1.13.0-beta02 (#1003).
+- `kiteplayer-network` depends on Ktor 3.6.2 instead of 3.6.1 (#1003). Ktor 3.6.2 fixes, among
+  others, a client that sent cookies and other sensitive headers to another host after a redirect
+  (KTOR-9905), and a client that read an incomplete streamed response without failing (KTOR-6905).
 - The FFmpeg backend reports a VideoToolbox or Direct3D 11 decoder as `HwdecStatus.HardwareZeroCopy`
   until a renderer first reads a frame's planes, and as `HardwareWithDownload` after that (#846).
   It said `HardwareWithDownload` from the open, which overstated the cost of the Metal and sample

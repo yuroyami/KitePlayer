@@ -95,6 +95,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   variant in place. Before, a live reload that gained a second map was served only up to that map,
   and a finished playlist with two maps reached FFmpeg as it was, where the advertisement did not
   play. A map in another codec than the first is still served only up to that map.
+- Paletted and grey video shows its picture (#740). The FFmpeg decoder converts a software frame
+  in a palette, grey, grey with alpha or 1-bit layout to RGBA before a renderer sees it. Before,
+  these frames reached the engine as `Opaque`, and no renderer outside the web drew them. Grey
+  deeper than 8 bits warns `ColorApproximated` once, because RGBA keeps 8 bits a channel. The deep
+  and 4:4:4 YUV layouts, such as `yuv444p10le` and `yuv420p12le`, still show no picture.
 
 ## [0.4.0] - 2026-11-21
 

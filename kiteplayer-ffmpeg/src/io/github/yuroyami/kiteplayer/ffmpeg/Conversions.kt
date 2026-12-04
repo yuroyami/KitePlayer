@@ -41,8 +41,28 @@ internal fun PixelFormat.toPlayerFormat(): PlayerPixelFormat = when (name) {
     "rgb24" -> PlayerPixelFormat.Rgb24
     // Everything else, including every hardware format, is opaque to the engine. Only a renderer
     // matched to the decoder that produced it can draw it, and the engine does not need to know more.
+    // The software decoder converts palette and grey frames first, so they never arrive here (#740).
     else -> PlayerPixelFormat.Opaque
 }
+
+/**
+ * The layout that a software frame in [pixelFormatName] is converted to before a renderer sees it,
+ * or null when the frame passes as it is (#740).
+ *
+ * Only palette and grey layouts convert, and they go to RGBA. A conversion to RGB reads each
+ * frame's own colour tags. A conversion between two YUV layouts does not yet, so the deep and
+ * 4:4:4 YUV layouts that the engine does not model wait for that.
+ */
+internal fun convertedLayoutFor(pixelFormatName: String): String? = when {
+    pixelFormatName == "pal8" -> "rgba"
+    pixelFormatName == "monowhite" || pixelFormatName == "monoblack" -> "rgba"
+    pixelFormatName.startsWith("gray") || pixelFormatName.startsWith("ya") -> "rgba"
+    else -> null
+}
+
+/** Whether a frame in [pixelFormatName] keeps more than 8 bits a channel, which a cut to RGBA loses. */
+internal fun deeperThanEightBits(pixelFormatName: String): Boolean =
+    (pixelFormatName.startsWith("gray") && pixelFormatName != "gray") || pixelFormatName.startsWith("ya16")
 
 /**
  * The colour of a frame or stream in [pixelFormat].

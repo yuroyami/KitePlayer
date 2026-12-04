@@ -349,6 +349,16 @@ ffmpeg -v error -y -f rawvideo -pixel_format rgba -video_size 320x240 -framerate
   -vf "format=bgr0" -c:v libx264rgb -qp 0 colors-rgb-h264.mp4
 rm colors-gbr.drawn
 
+echo "Paletted and grey clips plus their reference dumps"
+# The engine models none of these layouts, so the decoder converts each to RGBA through a filter
+# graph (#740). PNG stores each picture exactly. Each reference is ffmpeg's own RGBA conversion of
+# the clip's first decoded frame. gray16be is the deep case, which loses bits on the way to RGBA.
+for layout in pal8 gray gray16be; do
+  ffmpeg -v error -y -f lavfi -i "testsrc2=size=320x240:rate=25:duration=1" -frames:v 3 \
+    -vf "format=$layout" -c:v png "colors-$layout.mkv"
+  ffmpeg -v error -y -i "colors-$layout.mkv" -frames:v 1 -vf "format=rgba" -f rawvideo "colors-$layout.rgba"
+done
+
 echo "Rotated clip, for the renderer's quarter turn"
 # What a phone writes: the pixels are stored landscape and a display matrix in the container tells the
 # player to turn them. -display_rotation is an INPUT option and its own unit is counter-clockwise

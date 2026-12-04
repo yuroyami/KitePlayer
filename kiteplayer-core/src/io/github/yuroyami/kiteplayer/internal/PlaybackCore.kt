@@ -16962,8 +16962,9 @@ internal sealed interface StreamChoice {
 
 /**
  * The stream of [streams] that plays for [like] (#501): of its kind, the ones in its language,
- * then of those the ones with its title, and of those the one at its place among the streams of
- * its kind, or else the first. Null when [streams] has none of its kind, which is silent.
+ * then of those the ones in its role (#706), then the ones with its title, and of those the one at
+ * its place among the streams of its kind, or else the first. Null when [streams] has none of its
+ * kind, which is silent.
  */
 internal fun matchingStream(like: StreamChoice.Like, streams: List<PlayerStreamInfo>): PlayerStreamInfo? {
     val wanted = like.stream
@@ -16972,6 +16973,9 @@ internal fun matchingStream(like: StreamChoice.Like, streams: List<PlayerStreamI
     if (candidates.isEmpty()) return null
     var pool = candidates
     wanted.language?.let { language -> pool.filter { it.language == language }.takeIf { it.isNotEmpty() }?.let { pool = it } }
+    // A described or commentary track, or forced subtitles, keeps its role when no title tells them apart.
+    pool.filter { it.isAccessibility == wanted.isAccessibility && it.isCommentary == wanted.isCommentary && it.isForced == wanted.isForced }
+        .takeIf { it.isNotEmpty() }?.let { pool = it }
     wanted.title?.let { title -> pool.filter { it.title == title }.takeIf { it.isNotEmpty() }?.let { pool = it } }
     val atPlace = candidates.getOrNull(like.position)
     return if (atPlace != null && atPlace in pool) atPlace else pool.first()

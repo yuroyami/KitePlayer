@@ -86,4 +86,18 @@ class EditionTimelineTest {
         // No sound at all is silence.
         assertEquals(null, matchingStream(StreamChoice.Like(audio(5, "eng", null), 0), linked.take(1)))
     }
+
+    @Test
+    fun aLinkedFileTakesTheTrackWithTheSameLanguageAndRole() {
+        fun sound(index: Int, language: String, accessibility: Boolean = false, commentary: Boolean = false) =
+            PlayerStreamInfo(index, TrackKind.Audio, "aac", language = language, isAccessibility = accessibility, isCommentary = commentary)
+        // The roles are listed in another order than in the main file, and no title tells them apart.
+        val linked = listOf(sound(0, "eng", commentary = true), sound(1, "fre"), sound(2, "eng", accessibility = true), sound(3, "eng"))
+        fun match(stream: PlayerStreamInfo, position: Int) = matchingStream(StreamChoice.Like(stream, position), linked)?.index
+        assertEquals(2, match(sound(9, "eng", accessibility = true), 1))
+        assertEquals(0, match(sound(9, "eng", commentary = true), 3))
+        assertEquals(3, match(sound(9, "eng"), 0))
+        // A role the linked file lacks keeps the language.
+        assertEquals(1, match(sound(9, "fre", commentary = true), 0))
+    }
 }

@@ -23,6 +23,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- The Compose artifacts depend on Compose Multiplatform 1.13.0 instead of 1.13.0-beta02 (#1003).
 - The FFmpeg backend reports a VideoToolbox or Direct3D 11 decoder as `HwdecStatus.HardwareZeroCopy`
   until a renderer first reads a frame's planes, and as `HardwareWithDownload` after that (#846).
   It said `HardwareWithDownload` from the open, which overstated the cost of the Metal and sample

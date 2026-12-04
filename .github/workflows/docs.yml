@@ -79,7 +79,7 @@ jobs:
     # Preparing an unpublished version on main must not replace the public API reference.
     if: github.event_name == 'workflow_dispatch'
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -763,6 +763,38 @@ for codec in av1 vp9; do
     -var_stream_map "v:0,a:0 v:1,a:1 v:2,a:2" "hls/ladder-$codec-%v.m3u8"
 done
 
+# An advertisement of four seconds in two fMP4 variants, 320x180 with B-frames and 960x540
+# without, whose times start at zero (#621). ad-break.m3u8 is the first two variants of the ladder
+# with the advertisement after their third segment: a discontinuity, the advertisement's own
+# EXT-X-MAP and segments, then a discontinuity and the ladder's EXT-X-MAP again.
+ffmpeg -v error -y \
+  -f lavfi -i "testsrc=size=960x540:rate=30:duration=4" \
+  -f lavfi -i "sine=frequency=330:sample_rate=48000:duration=4" \
+  -filter_complex "[0:v]split=2[hi][lo0];[lo0]scale=320:180[lo]" \
+  -map "[lo]" -map 1:a -map "[hi]" -map 1:a \
+  "${hls_video[@]}" -b:v:0 200k -b:v:1 600k -bf:v:0 2 -bf:v:1 0 -c:a aac -b:a 96k \
+  "${hls_vod[@]}" -hls_segment_type fmp4 -hls_fmp4_init_filename "ad-%v-init.mp4" \
+  -hls_segment_filename "hls/ad-%v-%d.m4s" -master_pl_name ad.m3u8 \
+  -var_stream_map "v:0,a:0 v:1,a:1" "hls/ad-%v.m3u8"
+for variant in 0 1; do
+  awk -v variant="$variant" -v ad="hls/ad-$variant.m3u8" '
+    { print }
+    $0 == "ladder-" variant "-2.m4s" {
+      print "#EXT-X-DISCONTINUITY"
+      print "#EXT-X-MAP:URI=\"ad-" variant "-init.mp4\""
+      while ((getline line < ad) > 0) if (line ~ /^#EXTINF:/ || line ~ /^ad-/) print line
+      print "#EXT-X-DISCONTINUITY"
+      print "#EXT-X-MAP:URI=\"ladder-" variant "-init.mp4\""
+    }
+  ' "hls/ladder-$variant.m3u8" > "hls/ad-break-$variant.m3u8"
+done
+awk '
+  /^#EXT-X-STREAM-INF/ { inf = $0; next }
+  /^ladder-[01]\.m3u8$/ { print inf; sub(/^ladder-/, "ad-break-"); print; print ""; next }
+  /^ladder-/ { next }
+  /^#EXTM3U|^#EXT-X-VERSION/ { print }
+' hls/ladder.m3u8 > hls/ad-break.m3u8
+
 echo "DASH presentations in dash/: separate video and audio sets, one numbered set, and indexed single files"
 # Read by the DASH tests, which play them through the HLS path (#295). Seventy seconds each, so a
 # seek to 60 s lands well inside, in two second fMP4 segments with a keyframe at each.

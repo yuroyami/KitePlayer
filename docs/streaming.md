@@ -89,6 +89,11 @@ bytes, plays too.
   timestamp scale, which packagers do. Where only the track numbers differ, the player writes the
   first header's numbers into each cluster.
 - A DASH manifest changes the same way, one of several Periods too.
+- An fMP4 playlist may give a part its own `EXT-X-MAP` after a discontinuity, as an inserted
+  advertisement does. Each part plays in place, and its pictures follow the part before it with no
+  gap, even when the part counts its own time from zero. Its segments are written for the first
+  map, so a part in another codec than the first cannot play: a live stream plays up to that part
+  and holds its variant until the part leaves the playlist.
 - Any other change opens the stream again, so the picture holds for a moment: a variant of another
   codec, profile, bit depth or dynamic range, and variants that do not share their segment
   boundaries. An automatic step also opens the stream again where the stream cannot change in

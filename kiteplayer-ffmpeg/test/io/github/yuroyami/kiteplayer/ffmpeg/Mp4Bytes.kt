@@ -1,0 +1,60 @@
+package io.github.yuroyami.kiteplayer.ffmpeg
+
+/** Fragmented MP4 bytes written by hand for the tests: an initialization segment and media segments. */
+internal object Mp4Bytes {
+
+    fun box(type: String, payload: ByteArray): ByteArray = u32((8 + payload.size).toLong()) + type.encodeToByteArray() + payload
+
+    fun u32(value: Long): ByteArray = ByteArray(4) { ((value shr (24 - 8 * it)) and 0xFF).toByte() }
+
+    fun u64(value: Long): ByteArray = u32(value ushr 32) + u32(value and 0xFFFF_FFFFL)
+
+    fun fullBox(type: String, version: Int, flags: Int, payload: ByteArray): ByteArray =
+        box(type, byteArrayOf(version.toByte(), (flags shr 16).toByte(), (flags shr 8).toByte(), flags.toByte()) + payload)
+
+    /** An initialization segment of one track: [trackId], [timescale], the [handler] type and the sample entry [entry]. */
+    fun init(trackId: Long, timescale: Long, handler: String, entry: ByteArray): ByteArray {
+        val tkhd = fullBox("tkhd", 0, 3, u32(0) + u32(0) + u32(trackId) + ByteArray(68))
+        val mdhd = fullBox("mdhd", 0, 0, u32(0) + u32(0) + u32(timescale) + u32(0) + ByteArray(4))
+        val hdlr = fullBox("hdlr", 0, 0, u32(0) + handler.encodeToByteArray() + ByteArray(12) + byteArrayOf(0))
+        val minf = box("minf", box("stbl", fullBox("stsd", 0, 0, u32(1) + entry)))
+        val trak = box("trak", tkhd + box("mdia", mdhd + hdlr + minf))
+        val trex = fullBox("trex", 0, 0, u32(trackId) + u32(1) + u32(0) + u32(0) + u32(0))
+        return box("ftyp", "iso6".encodeToByteArray() + u32(0)) + box("moov", fullBox("mvhd", 0, 0, ByteArray(96)) + trak + box("mvex", trex))
+    }
+
+    /** An `avc1` sample entry whose `avcC` holds [sps] and [pps], with NAL lengths of four bytes. */
+    fun avc1(sps: ByteArray, pps: ByteArray): ByteArray {
+        val avcC = byteArrayOf(1, 0x64, 0, 0x1F, 0xFF.toByte(), 0xE1.toByte()) +
+            byteArrayOf((sps.size shr 8).toByte(), sps.size.toByte()) + sps +
+            byteArrayOf(1, (pps.size shr 8).toByte(), pps.size.toByte()) + pps
+        // The 78 bytes of a visual sample entry's own fields, then its boxes.
+        return box("avc1", ByteArray(78) + box("avcC", avcC))
+    }
+
+    /** An `hvc1` sample entry whose `hvcC` holds [vps], [sps] and [pps] with NAL lengths of four bytes. */
+    fun hvc1(vps: ByteArray, sps: ByteArray, pps: ByteArray): ByteArray {
+        fun array(nalType: Int, unit: ByteArray) =
+            byteArrayOf(nalType.toByte(), 0, 1, (unit.size shr 8).toByte(), unit.size.toByte()) + unit
+        // Twenty-one bytes of profile, level and format fields, the NAL length size in the low bits
+        // of the twenty-second, then the count of arrays.
+        val hvcC = byteArrayOf(1) + ByteArray(20) + byteArrayOf(0x0F, 3) + array(32, vps) + array(33, sps) + array(34, pps)
+        return box("hvc1", ByteArray(78) + box("hvcC", hvcC))
+    }
+
+    /** A media segment of one fragment of [trackId]: a `tfdt` of [decodeTime], and [count] samples of [duration] each. */
+    fun segment(trackId: Long, decodeTime: Long, count: Int, duration: Long): ByteArray {
+        val data = byteArrayOf(0, 0, 0, 1, 0x65)
+        val tfhd = fullBox("tfhd", 0, 0x020000, u32(trackId))
+        val tfdt = fullBox("tfdt", 1, 0, u64(decodeTime))
+        fun trun(dataOffset: Long): ByteArray {
+            var entries = ByteArray(0)
+            repeat(count) { entries += u32(duration) + u32(data.size.toLong()) + u32(0) }
+            return fullBox("trun", 0, 0x1 or 0x100 or 0x200 or 0x400, u32(count.toLong()) + u32(dataOffset) + entries)
+        }
+        fun moof(dataOffset: Long) = box("moof", fullBox("mfhd", 0, 0, u32(1)) + box("traf", tfhd + tfdt + trun(dataOffset)))
+        // The data starts right after the moof and the mdat's own header.
+        val mdat = box("mdat", ByteArray(0).let { all -> (0 until count).fold(all) { bytes, _ -> bytes + data } })
+        return box("styp", "msdh".encodeToByteArray() + u32(0)) + moof((moof(0).size + 8).toLong()) + mdat
+    }
+}

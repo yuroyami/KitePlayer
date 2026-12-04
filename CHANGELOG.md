@@ -88,6 +88,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   (#1001). A switch from `VideoScale.Fit` to `VideoScale.Fill` resized that buffer, and the last
   picture showed small in the top left corner, with black around it, until the next frame came.
   A new scale mode or view size now only moves and scales the Surface.
+- An fMP4 HLS playlist with an `EXT-X-MAP` for each part plays every part in place (#621). This is
+  how an inserted advertisement looks: a discontinuity, then the advertisement's own map and
+  segments. The player writes each segment under a later map for the first map, and moves each
+  part's times to where the part before it ends. A stream with such a playlist still changes
+  variant in place. Before, a live reload that gained a second map was served only up to that map,
+  and a finished playlist with two maps reached FFmpeg as it was, where the advertisement did not
+  play. A map in another codec than the first is still served only up to that map.
 
 ## [0.4.0] - 2026-11-21
 

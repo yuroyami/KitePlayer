@@ -10770,6 +10770,15 @@ internal class PlaybackCore(
         val current = session ?: return
         val timeline = current.timeline ?: return
         val main = media ?: return
+        openRun(timeline, main, current.openedKey, run, itemUs, mode)
+    }
+
+    /**
+     * The body of [reopenOnRun] for run [run] of [timeline], after a session whose open played
+     * stream run [fromKey]. A later stream run that fails to open with a content error is left
+     * out with a warning, and the run after it opens in its place (#706).
+     */
+    private suspend fun openRun(timeline: EditionTimeline, main: MediaItem, fromKey: String?, run: Int, itemUs: Long, mode: SeekMode) {
         val fileUs = timeline.runs[run].fileUsAt(itemUs)
         val wasPlaying = playRequested
         val secondaryBefore = tracks.selectedSecondarySubtitle
@@ -10777,7 +10786,7 @@ internal class PlaybackCore(
             teardownSession()
             requestedEpoch = requestedEpoch.next()
             val rebuilt = buildSession(
-                item = runItem(timeline, run, main, current.openedKey),
+                item = runItem(timeline, run, main, fromKey),
                 videoChoice = runChoice(timeline, run, TrackKind.Video, tracks),
                 audioChoice = runChoice(timeline, run, TrackKind.Audio, tracks),
                 subtitleChoice = runChoice(timeline, run, TrackKind.Subtitle, tracks),
@@ -10786,7 +10795,7 @@ internal class PlaybackCore(
                 timeline = timeline,
             )
             session = rebuilt
-            enterRun(current.openedKey, rebuilt)
+            enterRun(fromKey, rebuilt)
             // Where the position is from now on, in the time of the run's file.
             publishedPositionMicros.value = fileUs
             if (maskedSeekTargetMicros.value != NO_SEEK_MASK) maskedSeekTargetMicros.value = fileUs
@@ -10822,10 +10831,23 @@ internal class PlaybackCore(
         } catch (failure: Throwable) {
             val error = classify(failure, timeline.itemFor(run, main))
             teardownSession()
+            // A stream run whose content cannot play is left out when a later one may (#706). A
+            // network failure is not: the reconnect path owns it.
+            val next = run + 1
+            if (timeline.runs[run].key != null && next < timeline.runs.size && error.leavesStreamRunOut()) {
+                warn(PlaybackWarning.StreamRunSkipped(main.uri, timeline.runs[run].atUs.microseconds, error))
+                openRun(timeline, main, fromKey, next, timeline.runs[next].atUs, SeekMode.Precise)
+                return
+            }
             resolveSeekReplies(SeekResult.Superseded(requestedEpoch))
             fail(error)
         }
     }
+
+    /** True for an error of a stream run's own content, after which a later run may still play (#706). */
+    private fun PlaybackError.leavesStreamRunOut(): Boolean =
+        this is PlaybackError.NoPlayableStream || this is PlaybackError.DecoderFailed || this is PlaybackError.NotMedia ||
+            this is PlaybackError.DrmUnsupported || this is PlaybackError.SchemeUnsupported
 
     /**
      * Opens the next run of the ordered edition [active] plays as a pass of the item, once the run
@@ -11716,7 +11738,8 @@ internal class PlaybackCore(
             // A run of an ordered edition is no queue item for the warning to name, so the run
             // after it follows by a seek, and the log says why (#501).
             if (active != null) runPassRefused = active.token to active.run + 1
-            io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the edition's next part follows by a seek: $reason")
+            val follows = if (active?.openedKey != null) "the stream's next run follows by a new open" else "the edition's next part follows by a seek"
+            io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "$follows: $reason")
         } else if (reason != null) {
             if (active != null) gaplessRefused = active.token to next.index
             warn(PlaybackWarning.GaplessFallback(next.index, reason))

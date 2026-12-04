@@ -198,6 +198,39 @@ class StreamRunsTest {
     }
 
     @Test
+    fun aStreamRunThatCannotOpenIsSkippedWithAWarning() = runTest {
+        val stream = Stream(listOf(4_000_000L, 4_000_000L, 4_000_000L))
+        val harness = harness(stream) { MediaScript(hasVideo = false) }
+        harness.backend.openFailureFor = { media ->
+            if (media.demux.streamRun == "r1") PlaybackException(PlaybackError.NotMedia(media.uri, "an initialization the demuxer refuses")) else null
+        }
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(14.seconds) { harness.status() == PlaybackStatus.Ended }, "the item plays on past the run: ${harness.core.statusHistory}")
+        val warning = harness.skipped().single()
+        assertEquals(4.seconds, warning.at, "the warning names where the run starts")
+        assertTrue(warning.error is PlaybackError.NotMedia, "${warning.error}")
+        assertEquals("r2", stream.asked.last(), "the run after it played")
+        assertEquals(1, harness.events.count { it is PlayerEvent.Ended })
+        harness.close()
+    }
+
+    @Test
+    fun aStreamRunThatFailsOnTheNetworkIsNotSkipped() = runTest {
+        val stream = Stream(listOf(4_000_000L, 4_000_000L, 4_000_000L))
+        val harness = harness(stream) { MediaScript(hasVideo = false) }
+        harness.backend.openFailureFor = { media ->
+            if (media.demux.streamRun == "r1") PlaybackException(PlaybackError.SourceUnavailable(media.uri, null, "HTTP 503")) else null
+        }
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(10.seconds) { harness.status() == PlaybackStatus.Failed }, "the item fails as before: ${harness.core.statusHistory}")
+        assertEquals(emptyList(), harness.skipped(), "a network failure is no reason to leave the run out")
+        assertTrue("r2" !in stream.asked, "and no later run opened")
+        harness.close()
+    }
+
+    @Test
     fun inspectReportsTheLengthOfEveryStreamRun() = runTest {
         val stream = Stream(listOf(twentySeconds, 10_000_000L))
         val harness = harness(stream)

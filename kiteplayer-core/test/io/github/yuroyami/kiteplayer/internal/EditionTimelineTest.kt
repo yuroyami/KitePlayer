@@ -1,11 +1,16 @@
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.MediaClip
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
+import io.github.yuroyami.kiteplayer.spi.SourceRun
+import io.github.yuroyami.kiteplayer.spi.SourceRuns
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -54,6 +59,25 @@ class EditionTimelineTest {
         assertEquals(listOf("p0", "p4000000"), timeline.runs.map { it.key })
         assertFalse(timeline.sameOpen(0, 1))
         assertTrue(timeline.sameOpen(1, 1))
+    }
+
+    @Test
+    fun aStreamTimelinePlacesEachRunAfterTheOneBefore() {
+        val listed = SourceRuns(listOf(SourceRun("p0", Pts(20_000_000L)), SourceRun("p20", Pts(5_000_000L)), SourceRun("p25", Pts(20_000_000L))), 0, Pts(20_000_000L), live = false)
+        val item = MediaItem("https://example.com/a.mpd")
+        val timeline = streamTimelineOf(item, listed)!!
+        assertEquals(listOf(0L, 20_000_000L, 25_000_000L), timeline.runs.map { it.atUs })
+        assertEquals(listOf("p0", "p20", "p25"), timeline.runs.map { it.key })
+        // Each run is read from zero in its own open.
+        assertEquals(listOf(0L, 0L, 0L), timeline.runs.map { it.startUs })
+        assertEquals(45_000_000L, timeline.lengthUs)
+        assertEquals(2, timeline.runAt(30_000_000L))
+        assertEquals(null, timeline.edition)
+        assertEquals(emptyList(), timeline.chapters, "the runs are no chapters")
+        // A clip, a live stream and a run of unknown length make no timeline.
+        assertNull(streamTimelineOf(item.copy(clip = MediaClip(end = kotlin.time.Duration.parse("10s"))), listed))
+        assertNull(streamTimelineOf(item, listed.copy(live = true)))
+        assertNull(streamTimelineOf(item, listed.copy(runs = listed.runs.take(1) + SourceRun("p20", null))))
     }
 
     @Test

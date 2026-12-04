@@ -230,6 +230,23 @@ internal suspend fun editionTimelineOf(
     )
 }
 
+/**
+ * The timeline of a stream whose codec changes along it, which [listed] lays out (#706), or null:
+ * for a clip, for an item with external audio, for a live stream, and for a stream that does not
+ * state the length of each run. Each run is a hidden part of its own, from zero to its length in
+ * its own open, placed after the runs before it.
+ */
+internal fun streamTimelineOf(item: MediaItem, listed: io.github.yuroyami.kiteplayer.spi.SourceRuns?): EditionTimeline? {
+    if (listed == null || listed.live || item.clip != null || item.externalAudio.isNotEmpty()) return null
+    var atUs = 0L
+    val parts = listed.runs.mapIndexed { index, run ->
+        val lengthUs = run.duration?.micros?.takeIf { it > 0L } ?: return null
+        TimelinePart(null, isHidden = true, segmentUid = null, startUs = 0L, endUs = lengthUs, atUs = atUs, chapter = index, key = run.key)
+            .also { atUs += lengthUs }
+    }
+    return EditionTimeline(edition = null, parts = parts)
+}
+
 /** Lays an edition's parts out on its timeline, following its links (#501). */
 private class TimelineBuilder(
     private val main: PlayerMediaSource,

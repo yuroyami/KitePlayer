@@ -1462,6 +1462,16 @@ internal class PlaybackCore(
     /** True when the item's variant is the player's own step down, which it may lower again. */
     private var variantChosenByPlayer = false
 
+    /**
+     * The track of each kind the viewer chose, as a likeness that a later stream run matches, or
+     * None for a kind the viewer turned off (#706). An automatic pick is never kept here, so a
+     * pre-roll's own sound does not become the programme's. Actor only.
+     */
+    private val wantedStreams = mutableMapOf<TrackKind, StreamChoice>()
+
+    /** The bitrate cap a pinned variant became when a stream run with another ladder began (#706). Actor only. */
+    private var runVariantCap: Long? = null
+
     /** Where the last renewal of the item's address (#453) opened it again, or null when none has. */
     private var renewedAtUs: Long? = null
 
@@ -1946,7 +1956,7 @@ internal class PlaybackCore(
         val file = itemThumbnails?.takeIf { it.source == media?.thumbnails }?.file
         val thumbnails = file ?: session.source.thumbnails ?: return null
         val spans = session.timeline?.runs
-            ?.filter { it.segmentUid == null }
+            ?.filter { it.segmentUid == null && (it.key == null || it.key == session.openedKey) }
             ?.map { ThumbnailSpan(it.startUs, it.endUs, it.atUs) }
             ?: listOf(ThumbnailSpan(session.clipStartUs, session.itemEndUs, 0L))
         return ThumbnailTarget(thumbnails, spans)
@@ -3114,6 +3124,7 @@ internal class PlaybackCore(
             is CoreCommand.SelectVariant -> {
                 // The caller's choice, so the player does not lower it by itself.
                 variantChosenByPlayer = false
+                runVariantCap = null
                 val asked = media?.demux?.variant
                 // A no-op only with nothing waiting: a later call for the current variant, or for
                 // automatic, replaces a different choice still on its way, as selectEdition does (#792).
@@ -3164,6 +3175,7 @@ internal class PlaybackCore(
                 if (command.kind == TrackKind.Audio) soundOffByViewer = command.track == null
                 // Nor does a picture override one who turned the picture off (#527).
                 if (command.kind == TrackKind.Video) pictureOffByViewer = command.track == null
+                rememberWantedStream(command.kind, command.track)
                 traceUntilReplied(command.reply, "track", "switch") {
                     mapOf("kind" to command.kind.name, "track" to (command.track?.value?.toString() ?: "none"))
                 }
@@ -3966,6 +3978,8 @@ internal class PlaybackCore(
         endReconnect()
         media = item
         variantChosenByPlayer = false
+        wantedStreams.clear()
+        runVariantCap = null
         renewedAtUs = null
         subtitleChosenByPlayer = false
         soundOffByViewer = false
@@ -4536,8 +4550,11 @@ internal class PlaybackCore(
             val played = when {
                 timeline != null -> timeline
                 plain -> null
-                else -> editionTimelineWithLinks(item, source, edition, report, preemptible = pending == null)
+                else -> streamTimelineOf(item, source.streamRuns)
+                    ?: editionTimelineWithLinks(item, source, edition, report, preemptible = pending == null)
             }
+            // A stream in runs that plays as one open tells why the rest is not played (#706).
+            if (timeline == null && !plain && played == null) streamRunsLeftOut(item, source)?.let(report)
             val start = if (startAtItem) itemStart(item, source, played, report) else null
             val readFromUs = if (start != null) start.fileUs ?: 0L else startUs
             withContext(dispatchers.demux) { source.selectStreams(readStreams) }
@@ -4630,7 +4647,13 @@ internal class PlaybackCore(
                 // The item's tags are the main file's, whichever file of its edition plays (#501).
                 if (playsLinked && played != null) built.shownTags = played.metadata
                 built.timeline = played
-                if (played != null) built.applyRun((start?.run ?: run).coerceIn(played.runs.indices))
+                // A stream timeline made by this open starts at the run the open plays (#706).
+                val firstRun = when {
+                    start != null -> start.run
+                    timeline == null && played != null && played.edition == null -> source.streamRuns?.playing ?: run
+                    else -> run
+                }
+                if (played != null) built.applyRun(firstRun.coerceIn(played.runs.indices))
                 built.wantedCaptions = wantedCaptions
                 built.startUs = readFromUs
                 // What the device was opened for, which a gapless handoff compares the next item against.
@@ -10470,6 +10493,8 @@ internal class PlaybackCore(
      * has none of takes the linked file's own choice, as a file that only links can.
      */
     private fun runChoice(timeline: EditionTimeline, run: Int, kind: TrackKind, selection: Tracks): StreamChoice {
+        // A stream run numbers its tracks afresh: the viewer's choice comes back by likeness (#706).
+        if (timeline.runs[run].key != null) return wantedStreams[kind] ?: StreamChoice.Auto
         val selected = when (kind) {
             TrackKind.Video -> selection.selectedVideo
             TrackKind.Audio -> selection.selectedAudio
@@ -10486,11 +10511,74 @@ internal class PlaybackCore(
     }
 
     /**
+     * The item that opens run [run] of [timeline] after an open whose stream run was [fromKey]:
+     * [EditionTimeline.itemFor]'s. Another stream run has a ladder of its own (#706), so a variant
+     * the player chose by itself is dropped, and one an app pinned becomes a cap on the bitrate.
+     */
+    private fun runItem(timeline: EditionTimeline, run: Int, main: MediaItem, fromKey: String?): MediaItem {
+        val item = timeline.itemFor(run, main)
+        val key = timeline.runs[run].key
+        if (key == null || key == fromKey) return item
+        val pinned = item.demux.variant?.takeIf { !variantChosenByPlayer }
+        pinned?.let { index -> tracks.variants.firstOrNull { it.index == index } }?.let { variant ->
+            runVariantCap = minOf(runVariantCap ?: variant.bitrate, variant.bitrate)
+        }
+        val cap = listOfNotNull(item.demux.maxBitrate, runVariantCap).minOrNull()
+        return item.copy(demux = item.demux.copy(variant = null, maxBitrate = cap))
+    }
+
+    /**
+     * Forgets the variant of the stream run before [entered] when [entered] plays another stream
+     * run (#706): its index named a rendition of the old run's ladder.
+     */
+    private fun enterRun(previousKey: String?, entered: OpenSession) {
+        if (entered.openedKey == null || entered.openedKey == previousKey) return
+        media?.let { item -> if (item.demux.variant != null) media = item.copy(demux = item.demux.copy(variant = null)) }
+        variantChosenByPlayer = false
+    }
+
+    /**
      * True when run [run] needs an open of its own rather than the one whose stream run is
      * [openedKey]: it is in a linked file (#501), or it is another stream run (#706).
      */
     private fun EditionTimeline.playsApart(run: Int, openedKey: String?): Boolean =
         isLinked(run) || runs[run].key.let { it != null && it != openedKey }
+
+    /**
+     * Keeps the viewer's choice of [kind] for the stream runs to come (#706): the stream [track]
+     * names, as a likeness, or None when the viewer turned the kind off. An external subtitle file
+     * is not a stream of the media, so it is not kept.
+     */
+    private fun rememberWantedStream(kind: TrackKind, track: TrackId?) {
+        if (track == null) {
+            wantedStreams[kind] = StreamChoice.None
+            return
+        }
+        val streams = session?.source?.streams ?: return
+        val stream = streams.firstOrNull { it.index == track.value && it.kind == kind } ?: return
+        val ofKind = streams.filter { it.kind == kind }
+        wantedStreams[kind] = StreamChoice.Like(stream, ofKind.indexOf(stream), sameLanguageOnly = kind == TrackKind.Subtitle)
+    }
+
+    /**
+     * Why an open of a stream in runs plays its first run only, as a warning, or null when it
+     * plays them all or the media is not in runs (#706): a clip that reaches past the first run,
+     * external audio, or a run whose length the stream does not state.
+     */
+    private fun streamRunsLeftOut(item: MediaItem, source: PlayerMediaSource): PlaybackWarning? {
+        val listed = source.streamRuns?.takeIf { !it.live } ?: return null
+        val firstEndUs = listed.runs[listed.playing].duration?.micros ?: source.duration?.micros ?: return null
+        val error = when {
+            item.clip != null -> PlaybackError.ConfigurationInvalid("a clip plays inside the first run of a stream whose codec changes")
+                .takeIf { item.clip.endUs > firstEndUs }
+            item.externalAudio.isNotEmpty() -> PlaybackError.ConfigurationInvalid(
+                "external audio plays only with the first run of a stream whose codec changes",
+            )
+            listed.runs.any { it.duration == null } -> PlaybackError.NotMedia(item.uri, "the stream does not state the length of each of its runs")
+            else -> null
+        } ?: return null
+        return PlaybackWarning.StreamRunSkipped(item.uri, firstEndUs.microseconds, error)
+    }
 
     /** Moves [target] to run [run] of its timeline, and the item's time with it when [target] plays (#501). */
     private fun moveToRun(target: OpenSession, run: Int) {
@@ -10660,7 +10748,7 @@ internal class PlaybackCore(
     ): OpenSession {
         if (pending == null) teardownSession() else releaseSession(main)
         return buildSession(
-            item = timeline.itemFor(run, item),
+            item = runItem(timeline, run, item, main.openedKey),
             videoChoice = runChoice(timeline, run, TrackKind.Video, selection),
             audioChoice = runChoice(timeline, run, TrackKind.Audio, selection),
             subtitleChoice = runChoice(timeline, run, TrackKind.Subtitle, selection),
@@ -10689,7 +10777,7 @@ internal class PlaybackCore(
             teardownSession()
             requestedEpoch = requestedEpoch.next()
             val rebuilt = buildSession(
-                item = timeline.itemFor(run, main),
+                item = runItem(timeline, run, main, current.openedKey),
                 videoChoice = runChoice(timeline, run, TrackKind.Video, tracks),
                 audioChoice = runChoice(timeline, run, TrackKind.Audio, tracks),
                 subtitleChoice = runChoice(timeline, run, TrackKind.Subtitle, tracks),
@@ -10698,6 +10786,7 @@ internal class PlaybackCore(
                 timeline = timeline,
             )
             session = rebuilt
+            enterRun(current.openedKey, rebuilt)
             // Where the position is from now on, in the time of the run's file.
             publishedPositionMicros.value = fileUs
             if (maskedSeekTargetMicros.value != NO_SEEK_MASK) maskedSeekTargetMicros.value = fileUs
@@ -10716,7 +10805,10 @@ internal class PlaybackCore(
                     return
                 }
             }
-            if (pendingSeek == null) pendingSeek = SeekRequest(SeekTarget.Absolute(Pts(fileUs), itemUs = itemUs), mode)
+            // A live stream run cannot seek, and its open starts where the run starts (#706).
+            if (pendingSeek == null && rebuilt.source.seekable) {
+                pendingSeek = SeekRequest(SeekTarget.Absolute(Pts(fileUs), itemUs = itemUs), mode)
+            }
             playRequested = wasPlaying
             restoreSubtitleState(secondaryBefore)
             refreshTypesetting()
@@ -10765,7 +10857,7 @@ internal class PlaybackCore(
             io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the edition's next part follows by a seek: $refusal")
             return true
         }
-        val item = timeline.itemFor(run, media ?: return true)
+        val item = runItem(timeline, run, media ?: return true, active.openedKey)
         val build = PendingBuild(nextSessionToken++)
         val job = startRepeatBuild(active, item, build, next.startUs, wrapUs = null, run = run)
         pendingNext = PendingNext(
@@ -11499,6 +11591,7 @@ internal class PlaybackCore(
             // A recording ends where the media jumps back, as it did at the seek a repeat used to be.
             if (ending.recordingEnd != null) {
                 ending.recordingEnd = when {
+                    next.nextRun && incoming.openedKey != null -> "the stream went on to a stretch in another codec"
                     next.nextRun -> "the edition went on to a part in another place of the file"
                     next.wrapUs != null || next.startUs > incoming.clipStartUs -> "the A-B loop went back to A"
                     else -> "the item repeated from its start"
@@ -11523,7 +11616,9 @@ internal class PlaybackCore(
         demuxUnderrunSeen = false
         // A pass of a linked file of an ordered edition plays under the main file's tracks (#501).
         if (incoming.timeline?.isLinked(incoming.run) != true) tracks = next.build.tracks
+        val previousKey = session?.openedKey
         session = incoming
+        if (next.nextRun) enterRun(previousKey, incoming)
         incoming.preloading.value = false
         incoming.videoParked.value = !videoEnabled
         incoming.audio?.commitJoin()
@@ -15946,7 +16041,12 @@ internal class PlaybackCore(
         val chapters: List<Chapter>
             get() {
                 // An ordered edition's are its parts, on its timeline (#501).
-                timeline?.let { return it.chapters }
+                timeline?.takeIf { it.edition != null }?.let { return it.chapters }
+                // A stream run's are its open's, at the run's place on the item's timeline (#706).
+                timeline?.runs?.getOrNull(run)?.takeIf { it.key != null }?.let { played ->
+                    val shift = played.atUs.microseconds
+                    return source.chapters.map { it.copy(start = it.start + shift, end = it.end?.plus(shift)) }
+                }
                 val file = editionChapters ?: source.chapters
                 if (clipStartUs == 0L && clipEndUs == NO_CLIP_END) return file
                 clippedChapters?.takeIf { clippedFrom === file && clippedAt == clipStartUs to clipEndUs }?.let { return it }
@@ -16000,8 +16100,10 @@ internal class PlaybackCore(
             val target = checkNotNull(timeline).runs[index]
             run = index
             clipStartUs = target.startUs
-            clipEndUs = target.endUs
-            lanesEndUs.value = target.endUs
+            // A stream run plays its open to the open's end, which may differ from its stated length (#706).
+            val endUs = if (target.key != null) NO_CLIP_END else target.endUs
+            clipEndUs = endUs
+            lanesEndUs.value = endUs
         }
 
         /**
@@ -16972,7 +17074,12 @@ internal sealed interface StreamChoice {
      * The stream of a linked file of an ordered edition that plays for [stream] of the main file,
      * which is at [position] among the main file's streams of its kind (#501). See [matchingStream].
      */
-    data class Like(val stream: PlayerStreamInfo, val position: Int) : StreamChoice
+    data class Like(
+        val stream: PlayerStreamInfo,
+        val position: Int,
+        /** True when no stream plays unless one has the language, as a subtitle of a stream run (#706). */
+        val sameLanguageOnly: Boolean = false,
+    ) : StreamChoice
 }
 
 /**
@@ -16987,6 +17094,7 @@ internal fun matchingStream(like: StreamChoice.Like, streams: List<PlayerStreamI
     val candidates = ofKind.filter { it.isCoverArt == wanted.isCoverArt }.ifEmpty { ofKind }
     if (candidates.isEmpty()) return null
     var pool = candidates
+    if (like.sameLanguageOnly && wanted.language != null && candidates.none { it.language == wanted.language }) return null
     wanted.language?.let { language -> pool.filter { it.language == language }.takeIf { it.isNotEmpty() }?.let { pool = it } }
     // A described or commentary track, or forced subtitles, keeps its role when no title tells them apart.
     pool.filter { it.isAccessibility == wanted.isAccessibility && it.isCommentary == wanted.isCommentary && it.isForced == wanted.isForced }
@@ -17501,8 +17609,11 @@ private fun readInspection(session: BackendSession, clip: MediaClip?): MediaInsp
         val source = session.source
         // The item's own length and chapters, counted from its clip's start (#456).
         val startUs = clip.startUs
+        // A finished stream in runs is as long as its runs together (#706); its tracks are the first run's.
+        val runs = source.streamRuns?.takeIf { clip == null && !it.live }?.runs
+        val runsLength = runs?.mapNotNull { it.duration?.micros }?.takeIf { it.size == runs.size }?.sum()
         return MediaInspection(
-            duration = itemEndUs(clip.endUs, source)?.let { (it - startUs).coerceAtLeast(0L).microseconds },
+            duration = runsLength?.microseconds ?: itemEndUs(clip.endUs, source)?.let { (it - startUs).coerceAtLeast(0L).microseconds },
             tracks = source.toTracks(),
             metadata = source.metadata,
             chapters = if (clip == null) source.chapters else source.chapters.inClip(startUs, clip.end?.inWholeMicroseconds),

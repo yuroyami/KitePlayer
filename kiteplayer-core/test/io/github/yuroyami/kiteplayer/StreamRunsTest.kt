@@ -1,0 +1,221 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
+package io.github.yuroyami.kiteplayer
+
+import io.github.yuroyami.kiteplayer.spi.SourceRun
+import io.github.yuroyami.kiteplayer.spi.SourceRuns
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A stream whose codec changes along it plays as stream runs of one item (#706): each run is an
+ * open of its own, the next one is built ahead and joins in the ring, the position runs on, and
+ * Ended comes once, after the last run.
+ */
+class StreamRunsTest {
+
+    /** The runs the scripted stream lists, each [lengthUs] long as the stream states it. */
+    private class Stream(val lengthsUs: List<Long>, val playedUs: List<Long> = lengthsUs) {
+        val listed: List<SourceRun> = lengthsUs.mapIndexed { index, length -> SourceRun("r$index", Pts(length)) }
+
+        /** The key each open asked for, null for an open that asked for none. */
+        val asked = mutableListOf<String?>()
+
+        fun runs(playing: Int): SourceRuns = SourceRuns(listed, playing, Pts(lengthsUs[playing]), live = false)
+    }
+
+    private fun TestScope.harness(stream: Stream, script: (Int) -> MediaScript = { MediaScript() }): CoreHarness {
+        fun scriptOf(index: Int): MediaScript {
+            val base = script(index)
+            return MediaScript(
+                durationUs = stream.playedUs[index],
+                hasVideo = base.hasVideo,
+                videoCodec = "codec-$index",
+                sampleRate = base.sampleRate,
+                additionalAudioTracks = base.additionalAudioTracks,
+                streamRuns = { stream.runs(index) },
+            )
+        }
+        val first = scriptOf(0)
+        val harness = CoreHarness(this, script = first)
+        harness.backend.scriptFor = { media ->
+            val key = media.demux.streamRun
+            stream.asked += key
+            scriptOf(stream.listed.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: 0)
+        }
+        return harness
+    }
+
+    /** Lets virtual time pass in small steps until [condition] holds, or [limit] has passed. */
+    private suspend fun CoreHarness.runUntil(limit: Duration, condition: () -> Boolean): Boolean {
+        var waited = Duration.ZERO
+        while (!condition()) {
+            if (waited >= limit) return false
+            run(10.milliseconds)
+            waited += 10.milliseconds
+        }
+        return true
+    }
+
+    private fun CoreHarness.status(): PlaybackStatus = core.snapshots.value.status
+
+    private fun CoreHarness.skipped(): List<PlaybackWarning.StreamRunSkipped> =
+        core.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.StreamRunSkipped>()
+
+    private val twentySeconds = 20_000_000L
+
+    @Test
+    fun aStreamRunInAnotherCodecPlaysOnAsARunOfTheItem() = runTest {
+        val stream = Stream(listOf(twentySeconds, twentySeconds, twentySeconds))
+        val harness = harness(stream)
+        harness.openWithRenderer()
+        assertEquals(60.seconds, harness.core.snapshots.value.duration, "the item is as long as its runs")
+        harness.core.play()
+        var last = Duration.ZERO
+        var backwards = 0
+        val ended = harness.runUntil(70.seconds) {
+            val now = harness.core.position()
+            if (now < last - 50.milliseconds) backwards++
+            last = maxOf(last, now)
+            harness.status() == PlaybackStatus.Ended
+        }
+        assertTrue(ended, "the item ends after its last run: ${harness.core.statusHistory}")
+        assertEquals(0, backwards, "the position only moves forward")
+        assertTrue(last >= 59.seconds, "the position runs on to the end of the last run, was $last")
+        assertEquals(1, harness.events.count { it is PlayerEvent.Ended }, "one Ended, after the last run")
+        assertEquals(listOf(null, "r1", "r2"), stream.asked, "one open for each run, each asked for by its key")
+        assertEquals(emptyList(), harness.skipped())
+        val played = harness.core.statusHistory.dropWhile { it != PlaybackStatus.Playing }.dropLastWhile { it == PlaybackStatus.Ended }
+        assertTrue(played.all { it == PlaybackStatus.Playing }, "the status stays Playing across both joins: ${harness.core.statusHistory}")
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount, "nothing leaked")
+    }
+
+    @Test
+    fun theNextStreamRunIsBuiltAheadAndJoinsInTheRing() = runTest {
+        val stream = Stream(listOf(4_000_000L, 4_000_000L))
+        val harness = harness(stream) { MediaScript(hasVideo = false) }
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(12.seconds) { harness.status() == PlaybackStatus.Ended })
+        assertEquals(listOf(null, "r1"), stream.asked, "the second run opened ahead, by its key")
+        assertEquals(1, harness.events.count { it is PlayerEvent.Opened }, "as a run of the item, not an item of its own")
+        assertEquals(listOf("open", "resume", "start", "drain"), harness.sink.calls.take(4), "one device open, and no stop or pause at the join")
+        assertEquals(0L, harness.core.stats.value.audioUnderruns, "the device never ran dry across the join")
+        harness.close()
+    }
+
+    @Test
+    fun aStreamRunEndsWhereItsOpenEnds() = runTest {
+        // Each run states a length 30 ms short of what its open plays.
+        val stream = Stream(listOf(3_970_000L, 3_970_000L), playedUs = listOf(4_000_000L, 4_000_000L))
+        val harness = harness(stream) { MediaScript(hasVideo = false) }
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(12.seconds) { harness.status() == PlaybackStatus.Ended })
+        val script = MediaScript(durationUs = 4_000_000L, hasVideo = false)
+        val buffers = (script.durationUs + script.audioBufferDurationUs - 1) / script.audioBufferDurationUs
+        assertEquals(2 * buffers * script.audioBufferFrames, harness.sink.framesPlayed, "every sample of both opens was heard")
+        harness.close()
+    }
+
+    @Test
+    fun aSeekIntoALaterStreamRunOpensThatRun() = runTest {
+        val stream = Stream(listOf(twentySeconds, twentySeconds, twentySeconds))
+        val harness = harness(stream)
+        harness.openWithRenderer()
+        harness.core.seek(Pts(45_000_000L), SeekMode.Precise)
+        harness.run(500.milliseconds)
+        assertEquals("r2", stream.asked.last(), "the seek opened the run that holds 45 s")
+        val at = harness.core.position()
+        assertTrue(at in 44_900.milliseconds..45_100.milliseconds, "the seek lands at 45 s, was $at")
+        harness.close()
+    }
+
+    @Test
+    fun aStartPositionInALaterStreamRunOpensThatRun() = runTest {
+        val stream = Stream(listOf(twentySeconds, twentySeconds, twentySeconds))
+        val harness = harness(stream)
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://media", startPosition = 25.seconds))
+        assertEquals(listOf(null, "r1"), stream.asked, "one extra open, of the run that holds the start")
+        val at = harness.core.position()
+        assertTrue(at in 24_900.milliseconds..25_100.milliseconds, "the item starts at 25 s, was $at")
+        harness.close()
+    }
+
+    @Test
+    fun theTrackListFollowsTheStreamRunThatPlays() = runTest {
+        val stream = Stream(listOf(4_000_000L, 4_000_000L))
+        val harness = harness(stream) { index ->
+            MediaScript(
+                hasVideo = false,
+                additionalAudioTracks = if (index == 0) emptyList() else listOf(
+                    ScriptedAudioTrack(index = 5, marker = 0.5f, language = "fre"),
+                    ScriptedAudioTrack(index = 6, marker = 0.25f, language = "deu"),
+                ),
+            )
+        }
+        harness.open()
+        assertEquals(1, harness.core.snapshots.value.tracks.audio.size, "a one-sound pre-roll lists one")
+        harness.core.play()
+        assertTrue(harness.runUntil(6.seconds) { harness.core.snapshots.value.tracks.audio.size == 3 }, "the next run lists its own three")
+        harness.close()
+    }
+
+    @Test
+    fun theAudioTheViewerChoseComesBackAfterARunWithoutIt() = runTest {
+        val stream = Stream(listOf(12_000_000L, 12_000_000L, 12_000_000L))
+        val french = listOf(ScriptedAudioTrack(index = 5, marker = 0.5f, language = "fre"))
+        val harness = harness(stream) { index -> MediaScript(hasVideo = false, additionalAudioTracks = if (index == 1) emptyList() else french) }
+        harness.open()
+        harness.core.selectTrack(TrackKind.Audio, TrackId(5))
+        harness.core.play()
+        fun language(): String? = harness.core.snapshots.value.tracks.let { tracks -> tracks.audio.firstOrNull { it.id == tracks.selectedAudio }?.language }
+        assertTrue(harness.runUntil(15.seconds) { harness.core.position() > 13.seconds }, "the second run plays")
+        assertEquals("eng", language(), "a run without French plays its own sound")
+        assertTrue(harness.runUntil(15.seconds) { harness.core.position() > 25.seconds }, "the third run plays")
+        assertEquals("fre", language(), "French comes back in the run that has it")
+        harness.close()
+    }
+
+    @Test
+    fun aStreamRunWhoseSoundHasAnotherRateJoinsByReopening() = runTest {
+        val stream = Stream(listOf(4_000_000L, 4_000_000L))
+        val harness = harness(stream) { index -> MediaScript(hasVideo = false, sampleRate = if (index == 0) 48_000 else 44_100) }
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(12.seconds) { harness.status() == PlaybackStatus.Ended }, "the item plays both runs: ${harness.core.statusHistory}")
+        assertEquals(listOf(null, "r1"), stream.asked.distinct())
+        assertEquals(1, harness.events.count { it is PlayerEvent.Ended })
+        harness.close()
+    }
+
+    @Test
+    fun inspectReportsTheLengthOfEveryStreamRun() = runTest {
+        val stream = Stream(listOf(twentySeconds, 10_000_000L))
+        val harness = harness(stream)
+        assertEquals(30.seconds, harness.core.inspect(MediaItem("scripted://media")).duration)
+        harness.close()
+    }
+
+    @Test
+    fun aClipOverStreamRunsPlaysTheFirstRunAndWarns() = runTest {
+        val stream = Stream(listOf(4_000_000L, 4_000_000L))
+        val harness = harness(stream) { MediaScript(hasVideo = false) }
+        harness.core.open(MediaItem("scripted://media", clip = MediaClip(end = 6.seconds)))
+        harness.core.play()
+        assertTrue(harness.runUntil(8.seconds) { harness.status() == PlaybackStatus.Ended })
+        assertEquals(listOf<String?>(null), stream.asked, "the clip plays inside the first run")
+        val warning = harness.skipped().single()
+        assertEquals(4.seconds, warning.at)
+        assertTrue(warning.error is PlaybackError.ConfigurationInvalid, "${warning.error}")
+        harness.close()
+    }
+}

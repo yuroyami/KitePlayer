@@ -692,7 +692,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         } catch (_: Throwable) {
             // Nothing to count: no frame was being drawn.
         } finally {
-            runCatching { target.post(canvas) }
+            val _ = runCatching { target.post(canvas) }
         }
     }
 
@@ -956,7 +956,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         if (android.os.Build.VERSION.SDK_INT < 30) return
         val surface = matchedSurface ?: return
         val fps = frameRateRequest.offer(ptsUs, targetUs, generation) ?: return
-        runCatching {
+        val _ = runCatching {
             surface.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
         }
     }
@@ -967,7 +967,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         // A fresh object, not a reset, as in setSurface: present may be inside the old one.
         frameRateRequest = SurfaceFrameRateRequest()
         val surface = matchedSurface ?: return
-        runCatching { surface.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) }
+        val _ = runCatching { surface.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) }
     }
 
     public fun setDisplayRefreshRate(hz: Float) {
@@ -1063,7 +1063,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         val previous = matchedSurface
         if (surface !== previous) {
             if (previous != null && android.os.Build.VERSION.SDK_INT >= 30) {
-                runCatching { previous.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) }
+                val _ = runCatching { previous.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) }
             }
             matchedSurface = surface
             frameRateRequest = SurfaceFrameRateRequest()
@@ -1100,7 +1100,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      */
     override fun close() {
         if (!closed.compareAndSet(expect = false, update = true)) return
-        codecTarget?.let { directTarget ->
+        val _ = codecTarget?.let { directTarget ->
             directTarget.clearGeometryConsumer()
             runCatching { directTarget.update(null) }
         }

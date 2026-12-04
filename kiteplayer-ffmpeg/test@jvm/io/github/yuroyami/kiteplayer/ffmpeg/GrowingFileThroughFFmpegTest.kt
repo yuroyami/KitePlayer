@@ -107,7 +107,7 @@ class GrowingFileThroughFFmpegTest {
         val bytes = startRecording()
         val source = open(FileGrowth(endsAfter = 2.seconds))
         try {
-            writeTheRest(bytes)()
+            val _ = writeTheRest(bytes)()
             val started = TimeSource.Monotonic.markNow()
             source.seekToKeyframe(Pts(7_000_000))
             val took = started.elapsedNow()
@@ -132,7 +132,7 @@ class GrowingFileThroughFFmpegTest {
             assertFalse(source.durationIsEstimate)
             val writerDone = writeTheRest(bytes)
             val last = source.readToTheEnd()
-            writerDone()
+            val _ = writerDone()
             assertTrue(last < 5.0, "a complete file read on to $last s")
         } finally {
             source.close()

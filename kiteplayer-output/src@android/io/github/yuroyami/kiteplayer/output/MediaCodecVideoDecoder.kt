@@ -627,11 +627,11 @@ private class MediaCodecVideoDecoder(
         } catch (failure: Throwable) {
             target.unbind(this)
             synchronized(codecLock) {
-                runCatching { codec.stop() }
-                runCatching { codec.release() }
+                val _ = runCatching { codec.stop() }
+                val _ = runCatching { codec.release() }
                 codecReleased = true
             }
-            runCatching { fallbackReader.close() }
+            val _ = runCatching { fallbackReader.close() }
             throw failure
         }
     }
@@ -708,9 +708,9 @@ private class MediaCodecVideoDecoder(
         while (true) readyFrames.pollFirst()?.close() ?: break
         if (!codecReleased) {
             // Close is a discard boundary, not a final presentation opportunity.
-            runCatching { rejectReleaseCommands() }
+            val _ = runCatching { rejectReleaseCommands() }
             outstanding.keys.toList().forEach { index ->
-                runCatching { codecCall { releaseOutputBuffer(index, false) } }
+                val _ = runCatching { codecCall { releaseOutputBuffer(index, false) } }
             }
         }
         outstanding.clear()
@@ -718,15 +718,15 @@ private class MediaCodecVideoDecoder(
         try {
             synchronized(codecLock) {
                 if (!codecReleased) {
-                    runCatching { codec.stop() }
-                    runCatching { codec.release() }
+                    val _ = runCatching { codec.stop() }
+                    val _ = runCatching { codec.release() }
                     codecReleased = true
                 }
             }
         } finally {
             displayLedger?.clear()
-            runCatching { drainFallbackImages() }
-            runCatching { fallbackReader.close() }
+            val _ = runCatching { drainFallbackImages() }
+            val _ = runCatching { fallbackReader.close() }
             target.unbind(this)
         }
     }
@@ -934,8 +934,8 @@ private class MediaCodecVideoDecoder(
     private fun abortCodecLocked(failure: Throwable) {
         fatalFailure = failure
         if (codecReleased) return
-        runCatching { codec.stop() }
-        runCatching { codec.release() }
+        val _ = runCatching { codec.stop() }
+        val _ = runCatching { codec.release() }
         codecReleased = true
     }
 

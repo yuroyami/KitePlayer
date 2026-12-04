@@ -22,7 +22,7 @@ class FileSegmentStoreTest {
     fun removeTheDirectory() {
         fun remove(path: String) {
             for (name in files.list(path)) remove("$path/$name")
-            runCatching { files.delete(path) }
+            val _ = runCatching { files.delete(path) }
         }
         remove(directory)
     }

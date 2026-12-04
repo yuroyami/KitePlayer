@@ -56,7 +56,7 @@ internal class AudioEventHistory(
     }
 
     fun reject(): Boolean {
-        rejected.fetchAndAdd(1L)
+        val _ = rejected.fetchAndAdd(1L)
         return false
     }
 

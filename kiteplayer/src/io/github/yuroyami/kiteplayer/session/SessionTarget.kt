@@ -30,11 +30,11 @@ internal interface SessionTarget {
  * system. Such a press can arrive after the player closed, when both calls throw, so it is dropped.
  */
 internal fun KitePlayer.playFromRemote() {
-    runCatching { play() }
+    val _ = runCatching { play() }
 }
 
 internal fun KitePlayer.pauseFromRemote() {
-    runCatching { pause() }
+    val _ = runCatching { pause() }
 }
 
 internal class PlayerSessionTarget(private val player: KitePlayer) : SessionTarget {

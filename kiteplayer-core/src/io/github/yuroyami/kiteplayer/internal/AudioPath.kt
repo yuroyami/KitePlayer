@@ -85,7 +85,7 @@ internal suspend fun openKotlinAudioPath(
         holder.value = ring
         return OpenedAudioPath(negotiated, ring)
     } catch (failure: Throwable) {
-        runCatching { sink.close() }
+        val _ = runCatching { sink.close() }
         throw failure
     }
 }

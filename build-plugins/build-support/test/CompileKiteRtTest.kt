@@ -30,7 +30,7 @@ class CompileKiteRtTest {
         "macos_arm64",
         "ios_arm64", "ios_simulator_arm64", "ios_x64",
         "tvos_arm64", "tvos_simulator_arm64",
-        "watchos_arm32", "watchos_arm64", "watchos_device_arm64", "watchos_simulator_arm64",
+        "watchos_arm64", "watchos_device_arm64", "watchos_simulator_arm64",
         "android_arm32", "android_arm64", "android_x64", "android_x86",
         "linux_x64", "linux_arm64",
         "mingw_x64",
@@ -73,7 +73,6 @@ class CompileKiteRtTest {
         // konan clang and reading `file -b` off the object. Written down so a change to specFor
         // that silently altered a triple would fail here rather than at a consumer's link.
         assertEquals("Mach-O 64-bit object arm64", CompileKiteRt.expectedObjectDescription("macos_arm64"))
-        assertEquals("Mach-O object arm_v7k", CompileKiteRt.expectedObjectDescription("watchos_arm32"))
         assertEquals("Mach-O object arm64_32", CompileKiteRt.expectedObjectDescription("watchos_arm64"))
         assertEquals(
             "Mach-O 64-bit object arm64",

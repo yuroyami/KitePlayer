@@ -249,7 +249,7 @@ private class TimelineBuilder(
                     tell(link, part, missingDetail())
                     continue
                 }
-                files.getOrPut(link) { found.first }
+                val _ = files.getOrPut(link) { found.first }
                 targetUid = link
                 target = found.second
             }

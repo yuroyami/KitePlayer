@@ -23,6 +23,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- Breaking: KitePlayer is now built with Kotlin 2.5.0 (#1003). Its klibs have ABI version 2.5.0, so
+  a project that uses KitePlayer on iOS, macOS, tvOS, watchOS, Linux, Windows, Android Native, JS or
+  Wasm needs Kotlin 2.5.0 too. The JVM and Android artifacts still work with Kotlin 2.4.
 - The Compose artifacts depend on Compose Multiplatform 1.13.0 instead of 1.13.0-beta02 (#1003).
 - The FFmpeg backend reports a VideoToolbox or Direct3D 11 decoder as `HwdecStatus.HardwareZeroCopy`
   until a renderer first reads a frame's planes, and as `HardwareWithDownload` after that (#846).
@@ -39,6 +42,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   applied neither setting, so both profiles changed nothing about decoding there. The player warns
   `HardwareDecodeUnavailable`, and the backend's own decoders may still decode in hardware. A
   backend names such settings through the new `BackendSession.ownVideoDecodersReason`.
+
+### Removed
+
+- Breaking: the `watchosArm32` platform (#1003). Kotlin 2.5.0 no longer builds it. `kiteplayer-core`,
+  `kiteplayer-rt`, `kiteplayer-io`, `kiteplayer-subtitles`, `kiteplayer-output`, `kiteplayer-view`,
+  `kiteplayer-adaptive` and `kiteplayer-network` keep `watchosArm64`, `watchosDeviceArm64` and
+  `watchosSimulatorArm64`.
 
 ### Fixed
 

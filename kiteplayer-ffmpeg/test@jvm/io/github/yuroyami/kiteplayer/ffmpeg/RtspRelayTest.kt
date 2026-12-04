@@ -157,7 +157,7 @@ class RtspRelayTest {
 
         init {
             thread(isDaemon = true, name = "rtsp-relay-test-reader") {
-                runCatching {
+                val _ = runCatching {
                     val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
                     while (true) {
                         val first = input.read()

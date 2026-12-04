@@ -14,7 +14,7 @@ androidxTestExtJunit = "1.4.0-alpha01"
 # The sample's Android activity host for Compose.
 androidxActivityCompose = "1.14.0-alpha03"
 # The ABI dump library of build-plugins/abi-check. Keep it equal to settings.kotlin.version.
-kotlinAbiTools = "2.4.21"
+kotlinAbiTools = "2.5.0"
 
 [libraries]
 kite3d = { module = "io.github.yuroyami:kite3d", version.ref = "kite3d" }

@@ -593,10 +593,10 @@ internal class PlaybackCore(
                 true
             }
             if (opened == true) return SubtitleReader.Opened(made)
-            made?.let { runCatching { it.close() } }
+            val _ = made?.let { runCatching { it.close() } }
             return SubtitleReader.TimedOut
         } catch (failure: Throwable) {
-            made?.let { runCatching { it.close() } }
+            val _ = made?.let { runCatching { it.close() } }
             throwIfOwnCancellation(failure)
             return SubtitleReader.Failed(failure)
         }
@@ -1824,7 +1824,7 @@ internal class PlaybackCore(
             )
         } catch (failure: Throwable) {
             // A reader the backend never took over is closed here; close tolerates a second call.
-            if (io != null) runCatching { io.close() }
+            if (io != null) { val _ = runCatching { io.close() } }
             throw failure
         }
     }
@@ -1838,7 +1838,7 @@ internal class PlaybackCore(
             inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network) }, ::reportWarning)
         } catch (failure: Throwable) {
             // A reader the backend never took over is closed here; close tolerates a second call.
-            if (io != null) runCatching { io.close() }
+            if (io != null) { val _ = runCatching { io.close() } }
             throw failure
         }
     }
@@ -2031,7 +2031,7 @@ internal class PlaybackCore(
         } catch (failure: Throwable) {
             null
         } finally {
-            runCatching { root.close() }
+            val _ = runCatching { root.close() }
         }
     }
 
@@ -4308,7 +4308,7 @@ internal class PlaybackCore(
             // Every reader on this path is the engine's, whoever supplied the factory, so an open
             // that never produced a session closes it here. The backend's own unwind may have got
             // there first, which is why MediaIo.close is documented to tolerate a second call.
-            if (sessionIo != null) runCatching { sessionIo.close() }
+            if (sessionIo != null) { val _ = runCatching { sessionIo.close() } }
             throw failure
         }
         // The reverse-order construction ledger. Every resource acquired below
@@ -4641,7 +4641,7 @@ internal class PlaybackCore(
             // it acquired, and each undo is isolated so one refusal cannot leak the rest.
             withContext(NonCancellable) {
                 for (undo in rollback.asReversed()) {
-                    runCatching { undo() }
+                    val _ = runCatching { undo() }
                 }
             }
             throw failure
@@ -5035,7 +5035,7 @@ internal class PlaybackCore(
             }
         } finally {
             val made = outcome?.getOrNull()
-            if (made != null && (abandoned || !currentCoroutineContext().isActive)) runCatching { made.close() }
+            if (made != null && (abandoned || !currentCoroutineContext().isActive)) { val _ = runCatching { made.close() } }
         }
         if (abandoned) throw OpenPreempted()
         val result = outcome ?: error("the reader's resolve ended without an answer")
@@ -5437,7 +5437,7 @@ internal class PlaybackCore(
             decoder.close()
             throw cancellation
         } catch (failure: Throwable) {
-            runCatching { decoder.close() }
+            val _ = runCatching { decoder.close() }
             return SubtitleDecoderOutcome.Refused(
                 "the target subtitle decoder could not align to the live epoch${causeDetail(failure)}",
             )
@@ -6227,7 +6227,7 @@ internal class PlaybackCore(
     private fun endReconnect() {
         val wait = reconnect ?: return
         reconnect = null
-        runCatching { wait.watch?.close() }
+        val _ = runCatching { wait.watch?.close() }
         snapshotDirty = true
     }
 
@@ -6462,7 +6462,7 @@ internal class PlaybackCore(
                 preparedDecoder.close()
                 throw cancellation
             } catch (failure: Throwable) {
-                runCatching { preparedDecoder.close() }
+                val _ = runCatching { preparedDecoder.close() }
                 command.reply.complete(
                     TrackChange.Discarded("the secondary subtitle decoder could not align to the live epoch${causeDetail(failure)}"),
                 )
@@ -6510,7 +6510,7 @@ internal class PlaybackCore(
         // wait for a render in flight, so nothing lands after the clear below.
         val typesetPublished = session.typeset?.let { lane ->
             lane.epoch.incrementAndGet()
-            lane.job?.let { job -> job.cancel(); runCatching { job.join() } }
+            val _ = lane.job?.let { job -> job.cancel(); runCatching { job.join() } }
             lane.published.getAndSet(false)
         } ?: false
         if (session.publishedCueKey != null || typesetPublished || rasterPublished) {
@@ -7025,7 +7025,7 @@ internal class PlaybackCore(
         }
         active.audioEventJob = null
         withContext(NonCancellable) {
-            runCatching { old.stopDevice() }
+            val _ = runCatching { old.stopDevice() }
             runCatching { old.close() }.exceptionOrNull()?.let { failure ->
                 warn(PlaybackWarning.ResourcesNotReleased("retired audio output: ${failure.message}"))
             }
@@ -8946,7 +8946,7 @@ internal class PlaybackCore(
         if (active.isEmpty()) {
             // A clear costs no rasterisation; publish it inline so text vanishes on time. The
             // generation already moved, so the wait covers only a raster already past its check.
-            session.rasterJob?.let { job -> job.cancel(); runCatching { job.join() } }
+            val _ = session.rasterJob?.let { job -> job.cancel(); runCatching { job.join() } }
             session.rasterJob = null
             session.renderer.setOverlay(
                 SubtitleOverlay(emptyList(), width, height, contentHash = generation),
@@ -9023,7 +9023,7 @@ internal class PlaybackCore(
         val job = session.rasterJob ?: return false
         session.overlayGeneration.incrementAndGet()
         job.cancel()
-        runCatching { job.join() }
+        val _ = runCatching { job.join() }
         session.rasterJob = null
         return true
     }
@@ -9107,7 +9107,7 @@ internal class PlaybackCore(
         val lane = session.typeset ?: return
         session.typeset = null
         lane.epoch.incrementAndGet()
-        lane.job?.let { job -> job.cancel(); runCatching { job.join() } }
+        val _ = lane.job?.let { job -> job.cancel(); runCatching { job.join() } }
         withContext(dispatchers.raster) { runCatching { lane.close() } }
         if (lane.published.getAndSet(false)) {
             val frame = lane.lastRequestFrame
@@ -10432,7 +10432,7 @@ internal class PlaybackCore(
                         preemptible = preemptible,
                     )
                 } catch (failure: Throwable) {
-                    reader?.let { runCatching { it.close() } }
+                    val _ = reader?.let { runCatching { it.close() } }
                     throw failure
                 }
                 reader?.let { readers[opened] = it }
@@ -10440,7 +10440,7 @@ internal class PlaybackCore(
             },
             closeSession = { opened ->
                 withContext(NonCancellable + dispatchers.demux) { runCatching { opened.close() } }
-                readers.remove(opened)?.let { runCatching { it.close() } }
+                readers.remove(opened)?.let { val _ = runCatching { it.close() } }
             },
             ends = { it is OpenPreempted },
         )
@@ -12906,7 +12906,7 @@ internal class PlaybackCore(
             for (session in graph.sessions + listOfNotNull(built)) {
                 releaseReporting(session)?.let { if (thrown == null) thrown = it }
             }
-            for (build in graph.unwinding) runCatching { build.join() }
+            for (build in graph.unwinding) { val _ = runCatching { build.join() } }
         }
         if (withTimeoutOrNull(closeDeadline) { release.join() } != null) {
             return thrown?.let { ReleaseOutcome.Failed(it) } ?: ReleaseOutcome.Released
@@ -13068,7 +13068,7 @@ internal class PlaybackCore(
                 val failure = compromisedClose(
                     "the independent close finalizer failed${causeDetail(cause)}",
                 )
-                runCatching { publishTerminalCloseState(failure) }
+                val _ = runCatching { publishTerminalCloseState(failure) }
                 reply.completeExceptionally(failure)
             }
         }
@@ -13334,7 +13334,7 @@ internal class PlaybackCore(
             // throws while it withdraws, one that lost its target for instance, used to skip every
             // release after it, so the workers, decoders, queues and source of the session were
             // never closed and close still reported success (#472).
-            session.typeset?.let { lane ->
+            val _ = session.typeset?.let { lane ->
                 lane.epoch.incrementAndGet()
                 lane.job?.let { job -> job.cancel(); runCatching { job.join() } }
             }
@@ -13359,11 +13359,11 @@ internal class PlaybackCore(
             // ever. The session is ending and the source is about to close, so aborting whatever
             // it is doing costs nothing. Best effort: a source that cannot interrupt returns
             // false and the old ordering stands.
-            runCatching { session.source.interrupt() }
+            val _ = runCatching { session.source.interrupt() }
             // Every lane parks against one deadline, so three stuck lanes cost it once, not three times (#712).
-            runCatching { quiesceAll(session.workers, QUIESCE_DEADLINE) }
+            val _ = runCatching { quiesceAll(session.workers, QUIESCE_DEADLINE) }
             session.jobs.forEach { it.cancel() }
-            session.jobs.forEach { runCatching { it.join() } }
+            session.jobs.forEach { val _ = runCatching { it.join() } }
             // The demux worker is joined, so no packet of the recording is mid-write, and the file
             // is finished here, inside whatever deadline the release runs under (#473).
             release("recording") { endRecording(session, session.recordingEnd) }
@@ -13382,7 +13382,7 @@ internal class PlaybackCore(
             }
             while (true) {
                 val buffer = session.decodedAudio.tryReceive().getOrNull() ?: break
-                runCatching { buffer.close() }
+                val _ = runCatching { buffer.close() }
                 session.audioInFlight.decrementAndGet()
             }
             release("video queue") { session.videoQueue?.close() }
@@ -13402,9 +13402,9 @@ internal class PlaybackCore(
             }
             // A packet a decoder refused is held off its queue for the next pass, so closing the
             // queues misses it. The secondary track holds one too, which used to be left open (#482).
-            runCatching { session.pendingSubtitlePacket?.close() }
+            val _ = runCatching { session.pendingSubtitlePacket?.close() }
             session.pendingSubtitlePacket = null
-            runCatching { session.pendingSubtitle2Packet?.close() }
+            val _ = runCatching { session.pendingSubtitle2Packet?.close() }
             session.pendingSubtitle2Packet = null
             // Closes the sink too: the audio path owns the device it was given. A gapless handoff
             // gave both to the next item, which closes them.

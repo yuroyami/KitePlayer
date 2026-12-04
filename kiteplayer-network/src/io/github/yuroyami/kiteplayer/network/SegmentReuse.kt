@@ -269,7 +269,7 @@ internal class StorePlan(
 
     /** Lets go of the entry. Idempotent. */
     fun release() {
-        runCatching { entry?.close() }
+        val _ = runCatching { entry?.close() }
         entry = null
         record = null
     }
@@ -338,20 +338,20 @@ internal class StoredSpans(
 
     fun close() {
         publish()
-        runCatching { entry?.close() }
+        val _ = runCatching { entry?.close() }
         entry = null
     }
 
     private inline fun <T> guarded(otherwise: T, block: () -> T): T = try {
         block()
     } catch (failure: Exception) {
-        runCatching { writer?.close() }
+        val _ = runCatching { writer?.close() }
         writer = null
-        runCatching { entry?.close() }
+        val _ = runCatching { entry?.close() }
         entry = null
         // The entry itself is what failed, a span cut short by a power loss for one, so it goes,
         // or every later play of the item met the same failure and fetched everything (#856).
-        runCatching { reuse.store.remove(name) }
+        val _ = runCatching { reuse.store.remove(name) }
         reuse.failed(failure, sink)
         otherwise
     }

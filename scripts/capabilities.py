@@ -25,7 +25,7 @@ COLUMNS = [
     ("iOS", ["iosArm64", "iosSimulatorArm64", "iosX64"]),
     ("macOS", ["macosArm64"]),
     ("tvOS", ["tvosArm64", "tvosSimulatorArm64"]),
-    ("watchOS", ["watchosArm32", "watchosArm64", "watchosDeviceArm64", "watchosSimulatorArm64"]),
+    ("watchOS", ["watchosArm64", "watchosDeviceArm64", "watchosSimulatorArm64"]),
     ("Linux", ["linuxX64", "linuxArm64"]),
     ("Windows", ["mingwX64"]),
     ("Android Native", ["androidNativeArm32", "androidNativeArm64", "androidNativeX64", "androidNativeX86"]),

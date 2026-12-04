@@ -81,25 +81,25 @@ internal suspend fun openWithExternalAudio(
                 val session = backend.open(if (owned == null) asItem else asItem.copy(io = MediaIoFactory { owned }))
                 val input = ExternalAudioInput(number, declared, session, owned)
                 if (input.streams.isEmpty()) {
-                    runCatching { input.close() }
+                    val _ = runCatching { input.close() }
                     leftOut += PlaybackWarning.AudioSourceUnreadable(declared.uri, "it holds no audio track")
                 } else {
                     inputs += input
                 }
             } catch (cancellation: CancellationException) {
-                reader?.let { runCatching { it.close() } }
+                val _ = reader?.let { runCatching { it.close() } }
                 throw cancellation
             } catch (failure: Throwable) {
                 // The backend's own unwind may have closed the reader first. A second close is allowed.
-                reader?.let { runCatching { it.close() } }
+                val _ = reader?.let { runCatching { it.close() } }
                 val detail = failure.message?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
                 leftOut += PlaybackWarning.AudioSourceUnreadable(declared.uri, "it could not be opened$detail")
             }
         }
     } catch (failure: Throwable) {
         // A cancelled open leaves nothing open.
-        inputs.forEach { runCatching { it.close() } }
-        runCatching { main.close() }
+        inputs.forEach { val _ = runCatching { it.close() } }
+        val _ = runCatching { main.close() }
         throw failure
     }
     return ExternalAudioSession(main, inputs, leftOut)
@@ -126,7 +126,7 @@ internal class ExternalAudioInput(
         try {
             session.close()
         } finally {
-            reader?.let { runCatching { it.close() } }
+            val _ = reader?.let { runCatching { it.close() } }
         }
     }
 

@@ -2216,7 +2216,7 @@ internal class FrameConfigurationBook(
         }
         while (resolvedTimestamps.size > RESOLVED_HISTORY_CAPACITY) {
             val oldest = resolvedTimestamps.iterator()
-            oldest.next()
+            val _ = oldest.next()
             oldest.remove()
         }
     }

@@ -163,7 +163,7 @@ private class AndroidInterruptionHandle(
     override fun close() {
         closed = true
         scope.cancel()
-        runCatching { context.unregisterReceiver(noisyReceiver) }
+        val _ = runCatching { context.unregisterReceiver(noisyReceiver) }
         if (synchronized(lifecycle) { lifecycle.release() }) audioManager.abandonAudioFocusRequest(focusRequest)
         synchronized(applier) { applier.release() }
     }

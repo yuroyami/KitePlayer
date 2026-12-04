@@ -21,7 +21,7 @@ class RefusedSeekMaskTest {
     @Test
     fun aSeekLaterDroppedOnAFailedPlayerLeavesThePositionAlone() = runTest {
         val harness = CoreHarness(this, faults = FaultPlan().also { it.failReadAfter = 12 })
-        runCatching { harness.openWithRenderer() }
+        val _ = runCatching { harness.openWithRenderer() }
         harness.run(2.seconds)
         assertEquals(PlaybackStatus.Failed, harness.core.snapshots.value.status, "the player never failed")
         val before = harness.core.position()

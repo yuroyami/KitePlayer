@@ -313,15 +313,15 @@ public class KitePlayerMediaSession(
 
         // A refused seek throws, and an exception that leaves this scope ends the process.
         override fun onSeekTo(positionMillis: Long) {
-            scope.launch { runCatching { player.seek(positionMillis.milliseconds) } }
+            scope.launch { val _ = runCatching { player.seek(positionMillis.milliseconds) } }
         }
 
         override fun onSkipToNext() {
-            scope.launch { runCatching { player.next() } }
+            scope.launch { val _ = runCatching { player.next() } }
         }
 
         override fun onSkipToPrevious() {
-            scope.launch { runCatching { player.pressPrevious() } }
+            scope.launch { val _ = runCatching { player.pressPrevious() } }
         }
 
         override fun onFastForward() = skipBy(skipInterval)
@@ -359,7 +359,7 @@ public class KitePlayerMediaSession(
         private fun skipBy(by: Duration) {
             scope.launch {
                 val target = (player.position() + by).coerceAtLeast(Duration.ZERO)
-                runCatching { player.seek(target) }
+                val _ = runCatching { player.seek(target) }
             }
         }
     }

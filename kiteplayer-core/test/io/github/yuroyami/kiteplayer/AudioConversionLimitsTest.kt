@@ -200,7 +200,7 @@ class AudioConversionLimitsTest {
             sinkAccepts = format(48_000),
         )
         val opened = runCatching { harness.openWithRenderer() }
-        runCatching { harness.core.play() }
+        val _ = runCatching { harness.core.play() }
         harness.run(1.seconds)
 
         val error = assertIs<PlaybackError.DecoderFailed>(

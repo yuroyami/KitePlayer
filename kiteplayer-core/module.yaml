@@ -13,7 +13,6 @@ product:
     - macosArm64
     - tvosArm64
     - tvosSimulatorArm64
-    - watchosArm32
     - watchosArm64
     - watchosDeviceArm64
     - watchosSimulatorArm64
@@ -29,7 +28,7 @@ product:
 
 aliases:
   # Every native platform but Android's, for the code that reads folders with opendir.
-  - nativeButAndroid: [ iosArm64, iosSimulatorArm64, iosX64, macosArm64, tvosArm64, tvosSimulatorArm64, watchosArm32, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64, linuxX64, linuxArm64, mingwX64 ]
+  - nativeButAndroid: [ iosArm64, iosSimulatorArm64, iosX64, macosArm64, tvosArm64, tvosSimulatorArm64, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64, linuxX64, linuxArm64, mingwX64 ]
   # The platforms whose CI jobs run the real-thread tests of the worker park (#721): the JVM and
   # the desktop native targets, all of which have threads the tests can start.
   - realThreads: [ jvm, macosArm64, linuxX64, linuxArm64, mingwX64 ]
@@ -70,7 +69,7 @@ plugins:
   abi-check:
     enabled: true
     androidDumpDir: api/android
-    klibPlatforms: [ androidNativeArm32, androidNativeArm64, androidNativeX64, androidNativeX86, iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosArm32, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64 ]
+    klibPlatforms: [ androidNativeArm32, androidNativeArm64, androidNativeX64, androidNativeX86, iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64 ]
   dokka:
     enabled: true
     moduleName: kiteplayer-core
@@ -99,10 +98,6 @@ settings@tvosArm64:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-core, -Xshort-module-name=kiteplayer-core ]
 
 settings@tvosSimulatorArm64:
-  kotlin:
-    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-core, -Xshort-module-name=kiteplayer-core ]
-
-settings@watchosArm32:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-core, -Xshort-module-name=kiteplayer-core ]
 
@@ -177,10 +172,6 @@ test-settings@tvosArm64:
     freeCompilerArgs: [ -module-name=kiteplayer-core_test, -Xshort-module-name=kiteplayer-core_test ]
 
 test-settings@tvosSimulatorArm64:
-  kotlin:
-    freeCompilerArgs: [ -module-name=kiteplayer-core_test, -Xshort-module-name=kiteplayer-core_test ]
-
-test-settings@watchosArm32:
   kotlin:
     freeCompilerArgs: [ -module-name=kiteplayer-core_test, -Xshort-module-name=kiteplayer-core_test ]
 

@@ -65,12 +65,12 @@ public class KitePlayerMediaSession(
         bridge.onAction("play") { _, _ -> player.playFromRemote() }
         bridge.onAction("pause") { _, _ -> player.pauseFromRemote() }
         bridge.onAction("stop") { _, _ -> player.pauseFromRemote() }
-        bridge.onAction("nexttrack") { _, _ -> scope.launch { runCatching { player.next() } } }
-        bridge.onAction("previoustrack") { _, _ -> scope.launch { runCatching { player.pressPrevious() } } }
+        bridge.onAction("nexttrack") { _, _ -> scope.launch { val _ = runCatching { player.next() } } }
+        bridge.onAction("previoustrack") { _, _ -> scope.launch { val _ = runCatching { player.pressPrevious() } } }
         bridge.onAction("seekforward") { _, offset -> skipBy(if (offset > 0.0) offset.seconds else skipInterval) }
         bridge.onAction("seekbackward") { _, offset -> skipBy(-(if (offset > 0.0) offset.seconds else skipInterval)) }
         bridge.onAction("seekto") { time, _ ->
-            if (time >= 0.0) scope.launch { runCatching { player.seek(time.seconds) } }
+            if (time >= 0.0) scope.launch { val _ = runCatching { player.seek(time.seconds) } }
         }
         val mirror = MediaSessionMirror<String>(bridge::publishMetadata, bridge::publishPlayback)
         scope.launch {
@@ -93,7 +93,7 @@ public class KitePlayerMediaSession(
     private fun skipBy(by: Duration) {
         scope.launch {
             val target = (player.position() + by).coerceAtLeast(Duration.ZERO)
-            runCatching { player.seek(target) }
+            val _ = runCatching { player.seek(target) }
         }
     }
 

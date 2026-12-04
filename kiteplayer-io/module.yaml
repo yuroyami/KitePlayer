@@ -12,7 +12,6 @@ product:
     - macosArm64
     - tvosArm64
     - tvosSimulatorArm64
-    - watchosArm32
     - watchosArm64
     - watchosDeviceArm64
     - watchosSimulatorArm64
@@ -29,7 +28,7 @@ product:
 aliases:
   - jvmAndAndroid: [ jvm, android ]
   # Apple and Linux share the POSIX file door.
-  - posix: [ iosArm64, iosSimulatorArm64, iosX64, macosArm64, tvosArm64, tvosSimulatorArm64, watchosArm32, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64, linuxX64, linuxArm64 ]
+  - posix: [ iosArm64, iosSimulatorArm64, iosX64, macosArm64, tvosArm64, tvosSimulatorArm64, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64, linuxX64, linuxArm64 ]
 
 apply:
   - //kiteplayer.module-template.yaml
@@ -58,7 +57,7 @@ plugins:
   abi-check:
     enabled: true
     androidDumpDir: api/android
-    klibPlatforms: [ androidNativeArm32, androidNativeArm64, androidNativeX64, androidNativeX86, iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosArm32, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64 ]
+    klibPlatforms: [ androidNativeArm32, androidNativeArm64, androidNativeX64, androidNativeX86, iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64 ]
   dokka:
     enabled: true
     moduleName: kiteplayer-io
@@ -87,10 +86,6 @@ settings@tvosArm64:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-io, -Xshort-module-name=kiteplayer-io ]
 
 settings@tvosSimulatorArm64:
-  kotlin:
-    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-io, -Xshort-module-name=kiteplayer-io ]
-
-settings@watchosArm32:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-io, -Xshort-module-name=kiteplayer-io ]
 
@@ -165,10 +160,6 @@ test-settings@tvosArm64:
     freeCompilerArgs: [ -module-name=kiteplayer-io_test, -Xshort-module-name=kiteplayer-io_test ]
 
 test-settings@tvosSimulatorArm64:
-  kotlin:
-    freeCompilerArgs: [ -module-name=kiteplayer-io_test, -Xshort-module-name=kiteplayer-io_test ]
-
-test-settings@watchosArm32:
   kotlin:
     freeCompilerArgs: [ -module-name=kiteplayer-io_test, -Xshort-module-name=kiteplayer-io_test ]
 

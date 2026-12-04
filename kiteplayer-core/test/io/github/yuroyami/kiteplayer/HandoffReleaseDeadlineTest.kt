@@ -83,7 +83,7 @@ class HandoffReleaseDeadlineTest {
             block()
         } catch (failure: Throwable) {
             lane.release()
-            runCatching { withTimeout(30.seconds) { core.closeAndAwait() } }
+            val _ = runCatching { withTimeout(30.seconds) { core.closeAndAwait() } }
             stopDevice()
             throw failure
         }

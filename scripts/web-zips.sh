@@ -27,10 +27,10 @@ VERSION=$(sed -n 's/^    version:[[:space:]]*//p' library.module-template.yaml |
 OUT="$ROOT/build/web-zips"
 mkdir -p "$OUT"
 
-# The Binaryen release that Kotlin 2.4's Gradle plugin downloads, and the flags it passes.
-BINARYEN_VERSION=130
+# The Binaryen release that Kotlin 2.5's Gradle plugin downloads, and the flags it passes.
+BINARYEN_VERSION=133
 BINARYEN_FLAGS=(--enable-gc --enable-reference-types --enable-exception-handling --enable-bulk-memory
-    --enable-stack-switching --enable-multivalue --enable-nontrapping-float-to-int
+    --enable-stack-switching --enable-multivalue --enable-tail-call --enable-nontrapping-float-to-int
     --no-inline=kotlin.wasm.internal.throwValue --no-inline=kotlin.wasm.internal.getKotlinException
     --no-inline=kotlin.wasm.internal.jsToKotlinStringAdapter --inline-functions-with-loops
     --traps-never-happen --fast-math --closed-world --type-ssa -O3 -O3 --gufa -O3 --type-merging -O3 -Oz)

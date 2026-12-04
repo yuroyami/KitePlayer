@@ -163,10 +163,10 @@ internal class NativeAudioRing private constructor(
                 val origin = pinned.addressOf(sourceOffset)
                 val first = window.first
                 if (first != null && window.first_frames > 0) {
-                    // `.convert()` and not `.toULong()`: `size_t` is `UInt` on the four 32 bit
-                    // targets `kiteplayer-core` declares (watchosArm32, watchosArm64,
-                    // androidNativeArm32, androidNativeX86) and `ULong` on the other thirteen. A
-                    // `.toULong()` here compiled on macOS and failed on all four, which is the
+                    // `.convert()` and not `.toULong()`: `size_t` is `UInt` on the three 32 bit
+                    // targets `kiteplayer-core` declares (watchosArm64, androidNativeArm32,
+                    // androidNativeX86) and `ULong` on the other thirteen. A `.toULong()` here
+                    // compiled on macOS and failed on the 32 bit targets, which is the
                     // reason the whole native target set is compiled rather than just the host's.
                     memcpy(first, origin, (window.first_frames.toLong() * channels * FLOAT_BYTES).convert())
                 }

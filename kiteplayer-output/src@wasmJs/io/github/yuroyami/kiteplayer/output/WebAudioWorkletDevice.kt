@@ -333,7 +333,7 @@ private external fun callWebAudioUnlock(state: JsAny)
  */
 internal suspend fun awaitJs(promise: Promise<JsAny?>, discardLate: ((JsAny) -> Unit)? = null): JsAny? =
     suspendCancellableCoroutine { continuation ->
-        promise.then(
+        val _ = promise.then(
             onFulfilled = { value ->
                 continuation.resume(value) { _, late, _ -> late?.let { discardLate?.invoke(it) } }
                 value

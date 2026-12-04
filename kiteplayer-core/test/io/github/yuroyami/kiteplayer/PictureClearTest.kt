@@ -132,7 +132,7 @@ class PictureClearTest {
         assertTrue(harness.screen.showsPicture)
 
         harness.backend.openFailure = IllegalStateException("the server answered 404")
-        runCatching { harness.core.open(MediaItem("scripted://missing")) }
+        val _ = runCatching { harness.core.open(MediaItem("scripted://missing")) }
         assertEquals(PlaybackStatus.Failed, harness.core.snapshots.value.status)
         assertFalse(harness.screen.showsPicture, "the failure is not shown over the film's last picture")
         harness.close()

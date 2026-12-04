@@ -30,7 +30,7 @@ internal class ConnectivityNetworkStatus(private val manager: ConnectivityManage
         }
         onChange(manager.activeNetwork != null)
         manager.registerDefaultNetworkCallback(callback)
-        return AutoCloseable { runCatching { manager.unregisterNetworkCallback(callback) } }
+        return AutoCloseable { val _ = runCatching { manager.unregisterNetworkCallback(callback) } }
     }
 }
 

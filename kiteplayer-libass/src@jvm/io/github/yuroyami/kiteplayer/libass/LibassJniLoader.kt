@@ -115,7 +115,7 @@ private fun ownedDirectory(directory: File): Boolean {
     val path = directory.toPath()
     val posix = "posix" in path.fileSystem.supportedFileAttributeViews()
     if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-        runCatching {
+        val _ = runCatching {
             if (posix) {
                 Files.createDirectory(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
             } else {

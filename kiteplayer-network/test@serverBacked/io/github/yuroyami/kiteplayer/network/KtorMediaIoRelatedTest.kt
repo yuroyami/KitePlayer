@@ -71,7 +71,7 @@ class KtorMediaIoRelatedTest {
                     }
                 }
                 get("/missing") {
-                    recorder.missingCalls.incrementAndFetch()
+                    val _ = recorder.missingCalls.incrementAndFetch()
                     call.respondText("no", status = HttpStatusCode.NotFound)
                 }
             }

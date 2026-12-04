@@ -183,9 +183,9 @@ internal class AppleAudioSessionLeaseManager(
             claimed = false
             multichannel = false
             asked = 0
-            runCatching { controller.setPlaybackCategory(mode ?: AudioContent.Movie, mixesWithOthers = true) }
+            val _ = runCatching { controller.setPlaybackCategory(mode ?: AudioContent.Movie, mixesWithOthers = true) }
             declareChannels(wanted)
-            runCatching { controller.setActive(active = true, notifyOthers = false) }
+            val _ = runCatching { controller.setActive(active = true, notifyOthers = false) }
             askRouteFor(wanted)
         }
     }
@@ -215,8 +215,8 @@ internal class AppleAudioSessionLeaseManager(
                 mode = null
                 claimed = false
                 // The next app on this route must not inherit a width or a claim nobody holds.
-                if (asked != 0) runCatching { controller.preferOutputChannels(2) }
-                if (multichannel) runCatching { controller.setMultichannelContent(false) }
+                if (asked != 0) { val _ = runCatching { controller.preferOutputChannels(2) } }
+                if (multichannel) { val _ = runCatching { controller.setMultichannelContent(false) } }
                 asked = 0
                 wanted = 2
                 multichannel = false

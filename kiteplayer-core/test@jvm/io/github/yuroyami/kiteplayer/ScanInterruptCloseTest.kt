@@ -35,7 +35,7 @@ class ScanInterruptCloseTest {
         try {
             var first = true
             val scan = launch(scanLane, start = CoroutineStart.DEFAULT) {
-                runCatching {
+                val _ = runCatching {
                     scanMediaAudio(
                         harness.backend,
                         MediaItem("scripted://scan"),

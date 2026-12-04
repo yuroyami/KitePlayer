@@ -30,7 +30,7 @@ class UrlOpenCancellationTest {
     fun aCancelledUrlOpenOnASilentServerEndsWithACancellation() {
         val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
         val accepted = CompletableDeferred<Socket>()
-        thread(isDaemon = true) { runCatching { accepted.complete(server.accept()) } }
+        thread(isDaemon = true) { val _ = runCatching { accepted.complete(server.accept()) } }
         try {
             val outcome = CompletableDeferred<Result<Unit>>()
             val opening = CoroutineScope(Dispatchers.IO).launch {
@@ -55,7 +55,7 @@ class UrlOpenCancellationTest {
             assertIs<CancellationException>(result.exceptionOrNull(), "a cancelled open must end as a cancellation, ended with $result")
             println("UrlOpenCancellationTest: the cancelled open ended $took after the cancel")
         } finally {
-            runCatching { accepted.getCompleted().close() }
+            val _ = runCatching { accepted.getCompleted().close() }
             server.close()
         }
     }

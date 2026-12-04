@@ -168,7 +168,7 @@ internal suspend fun openItem(item: MediaItem, listDepth: Int = 0): OpenedItem {
                 throw failure
             }
             hls?.ledger?.refusal?.let { refusal ->
-                runCatching { source.close() }
+                val _ = runCatching { source.close() }
                 throw refusal
             }
             OpenedItem(
@@ -253,7 +253,7 @@ private suspend fun openStreamList(item: MediaItem, list: MediaIo, entries: List
             reader.list = list
             return opened.withListedTitle(entry.title)
         } catch (failure: Throwable) {
-            runCatching { reader.close() }
+            val _ = runCatching { reader.close() }
             if (failure is CancellationException) {
                 list.close()
                 throw failure

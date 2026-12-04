@@ -35,7 +35,7 @@ internal actual object SongMapFiles {
     }
 
     actual fun delete(path: String) {
-        runCatching { File(path).delete() }
+        val _ = runCatching { File(path).delete() }
     }
 
     actual fun oldestFirst(directory: String, suffix: String): List<String> = runCatching {

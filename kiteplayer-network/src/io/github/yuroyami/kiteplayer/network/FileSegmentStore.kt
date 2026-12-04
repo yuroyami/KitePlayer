@@ -207,7 +207,7 @@ internal class DirectorySegmentStore(
         }
         if (resource.onDisk) {
             // Only the order of eviction reads this, so a write that fails loses nothing.
-            runCatching { writeWhole("${resource.directory}/$USED_FILE", resource.used.toString().encodeToByteArray()) }
+            val _ = runCatching { writeWhole("${resource.directory}/$USED_FILE", resource.used.toString().encodeToByteArray()) }
         }
         return Handle(resource)
     }
@@ -414,7 +414,7 @@ internal class DirectorySegmentStore(
         private fun spanReader(path: String): StoreFileReader = synchronized(readerLock) {
             check(!released.load()) { "the stored entry is closed" }
             openReader?.let { reader -> if (openPath == path) return@synchronized reader }
-            openReader?.let { runCatching { it.close() } }
+            val _ = openReader?.let { runCatching { it.close() } }
             files.openReader(path).also {
                 openReader = it
                 openPath = path
@@ -428,7 +428,7 @@ internal class DirectorySegmentStore(
                     openPath = null
                 }
             } ?: return
-            runCatching { reader.close() }
+            val _ = runCatching { reader.close() }
         }
 
         override fun write(position: Long): SegmentStoreWriter {
@@ -501,9 +501,9 @@ internal class DirectorySegmentStore(
             length = 0
             val path = partial ?: return
             partial = null
-            runCatching { sink?.close() }
+            val _ = runCatching { sink?.close() }
             sink = null
-            runCatching { files.delete(path) }
+            val _ = runCatching { files.delete(path) }
         }
 
         override fun publish() {
@@ -515,7 +515,7 @@ internal class DirectorySegmentStore(
             try {
                 sink?.close()
             } catch (failure: Exception) {
-                runCatching { files.delete(path) }
+                val _ = runCatching { files.delete(path) }
                 throw failure
             }
             lock.withLock {
@@ -551,8 +551,8 @@ internal class DirectorySegmentStore(
             if (dropped) return
             release()
             val path = partial ?: return
-            runCatching { sink?.close() }
-            runCatching { files.delete(path) }
+            val _ = runCatching { sink?.close() }
+            val _ = runCatching { files.delete(path) }
         }
     }
 

@@ -76,14 +76,14 @@ internal class RtspRelay(
     val url: String get() = "rtsp://127.0.0.1:${server.localPort}/live"
 
     private val acceptWorker = thread(isDaemon = true, name = "rtsp-relay-accept") {
-        runCatching {
+        val _ = runCatching {
             while (true) {
                 val socket = server.accept()
                 val admitted = synchronized(ownership) {
                     if (closed) false else sockets.add(socket)
                 }
                 if (admitted) {
-                    thread(isDaemon = true, name = "rtsp-relay-connection") { runCatching { serve(socket) } }
+                    thread(isDaemon = true, name = "rtsp-relay-connection") { val _ = runCatching { serve(socket) } }
                 } else {
                     socket.close()
                 }
@@ -203,7 +203,7 @@ internal class RtspRelay(
         } finally {
             // Closing the TCP connection first also releases a publisher blocked while forwarding
             // to it. Resource close must not wait for that sender while leaving its socket open.
-            runCatching { socket.close() }
+            val _ = runCatching { socket.close() }
             val owned = player
             try {
                 owned?.close()
@@ -295,9 +295,9 @@ internal class RtspRelay(
             closed = true
             sockets.toList() to receivers.toList()
         }
-        runCatching { server.close() }
+        val _ = runCatching { server.close() }
         // Do not take held or a receiver lock before unblocking TCP writers and readers.
-        owned.first.forEach { runCatching { it.close() } }
+        owned.first.forEach { val _ = runCatching { it.close() } }
         owned.second.forEach(Player::close)
         players.clear()
         synchronized(ownership) {
@@ -363,7 +363,7 @@ internal class RtspRelay(
                 frame[2] = (packet.size shr 8).toByte()
                 frame[3] = packet.size.toByte()
                 packet.copyInto(frame, 4)
-                runCatching {
+                val _ = runCatching {
                     synchronized(output) {
                         output.write(frame)
                         output.flush()
@@ -374,7 +374,7 @@ internal class RtspRelay(
             val port = destination.second ?: return
             val (rtpSocket, rtcpSocket) = destination.third ?: return
             val target = if (rtcp) port + 1 else port
-            runCatching { (if (rtcp) rtcpSocket else rtpSocket).send(DatagramPacket(packet, packet.size, loopback, target)) }
+            val _ = runCatching { (if (rtcp) rtcpSocket else rtpSocket).send(DatagramPacket(packet, packet.size, loopback, target)) }
         }
 
         fun close(): Unit = synchronized(state) {

@@ -53,7 +53,7 @@ class SegmentStorePlaybackTest {
                     if (range != null) exchange.responseHeaders.add("Content-Range", "bytes $first-${body.lastIndex}/${body.size}")
                     exchange.sendResponseHeaders(if (range == null) 200 else 206, (body.size - first).toLong())
                     // A player that closes stops reading, which is not a failure of the test.
-                    runCatching { exchange.responseBody.use { it.write(body, first, body.size - first) } }
+                    val _ = runCatching { exchange.responseBody.use { it.write(body, first, body.size - first) } }
                 }
             }
             this.executor = this@Server.executor
@@ -125,7 +125,7 @@ class SegmentStorePlaybackTest {
         } finally {
             for (each in playing) {
                 each.backend.source.get()?.interrupt()
-                runCatching { withContext(NonCancellable) { withTimeout(10.seconds) { each.player.closeAndAwait() } } }
+                val _ = runCatching { withContext(NonCancellable) { withTimeout(10.seconds) { each.player.closeAndAwait() } } }
                 each.output.close()
                 each.screen.close()
             }

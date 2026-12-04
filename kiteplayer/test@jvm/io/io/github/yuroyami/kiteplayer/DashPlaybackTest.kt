@@ -4,7 +4,9 @@ import io.github.yuroyami.kiteplayer.network.HttpReaderPolicy
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -100,6 +102,86 @@ class DashPlaybackTest {
                 println("DASH played non-silent PCM and decoded video, sought to 60 s, and advanced to ${player.position()}")
             } finally {
                 // Interrupt a native read as well as cancelling a coroutine, including on timeout.
+                backend.source.get()?.interrupt()
+                try {
+                    withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } }
+                } finally {
+                    try {
+                        output.close()
+                    } finally {
+                        try {
+                            screen.close()
+                        } finally {
+                            try {
+                                resolver.close()
+                            } finally {
+                                client.close()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * A DASH Period in another codec plays on as a stream run of the item (#706): an H.264 Period
+     * and then an HEVC one play as one item of 40 seconds. The position runs on across the join,
+     * a seek reaches the second run, and Ended comes once. The HEVC Period was skipped.
+     */
+    @Test
+    fun aPeriodInAnotherCodecPlaysOnAsAStreamRunOfTheItem() = runBlocking {
+        val media = requireTestMedia(
+            sequenceOf(
+                System.getenv("KITEPLAYER_TESTMEDIA")?.let { File(it, "dash") },
+                File("testmedia/dash"),
+                File("../testmedia/dash"),
+            ).filterNotNull().firstOrNull { File(it, "codec-periods.mpd").isFile },
+            "testmedia/dash/codec-periods.mpd is missing; run scripts/testmedia.sh",
+        )
+        FixtureServer(media).use { server ->
+            val client = HttpClient()
+            val resolver = KtorMediaIoResolver(
+                client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0),
+            )
+            val backend = ObservedBackend()
+            val output = CapturingOutput()
+            val screen = CapturingScreen()
+            val player = KitePlayer.create(
+                PlayerConfig(
+                    backends = Backends(backend, output),
+                    network = NetworkConfig(ioResolver = resolver),
+                    hardwareDecode = HwdecPolicy.Off,
+                    buffer = BufferPolicy(totalDuration = 4.seconds, stallTimeout = 10.seconds),
+                    progressInterval = 20.milliseconds,
+                ),
+            )
+            val events = java.util.concurrent.CopyOnWriteArrayList<PlayerEvent>()
+            val watching = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+            try {
+                watching.launch { player.events.collect { events += it } }
+                withTimeout(15.seconds) {
+                    player.attachRendererAndAwait(screen)
+                    player.open(MediaItem("${server.root}/codec-periods.mpd"))
+                }
+                assertEquals(40.0, assertNotNull(player.state.value.duration).inWholeMilliseconds / 1000.0, 0.5, "the item is as long as both Periods")
+                withTimeout(15.seconds) { player.seek(17.seconds, SeekMode.Precise) }
+                player.play()
+                awaitOutput("across the join", player, output) { player.position() >= 23.seconds }
+                assertTrue(server.asked.any { it.startsWith("period-h-0-") }, "no HEVC picture was read: ${server.asked}")
+                assertEquals(PlaybackStatus.Playing, player.state.value.status)
+                val heard = output.nonSilentFrames.get()
+                awaitOutput("in the second run", player, output) { output.nonSilentFrames.get() - heard >= 24_000 }
+
+                withTimeout(15.seconds) { player.seek(37.seconds, SeekMode.Precise) }
+                awaitOutput("at the end", player, output) { player.state.value.status == PlaybackStatus.Ended }
+                assertEquals(1, events.count { it is PlayerEvent.Ended }, "one Ended, after the last run")
+                assertEquals(1, events.count { it is PlayerEvent.Opened }, "one item")
+                val skipped = events.filterIsInstance<PlayerEvent.Warning>().map { it.warning }
+                    .filter { it is PlaybackWarning.StreamRunSkipped || it is PlaybackWarning.SegmentSkipped }
+                assertEquals(emptyList(), skipped, "a part of the stream was left out")
+            } finally {
+                watching.cancel()
                 backend.source.get()?.interrupt()
                 try {
                     withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } }

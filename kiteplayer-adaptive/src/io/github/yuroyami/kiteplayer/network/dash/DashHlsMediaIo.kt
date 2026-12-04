@@ -2,7 +2,11 @@ package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.MediaIoRuns
 import io.github.yuroyami.kiteplayer.PlaybackWarning
+import io.github.yuroyami.kiteplayer.Pts
+import io.github.yuroyami.kiteplayer.spi.SourceRun
+import io.github.yuroyami.kiteplayer.spi.SourceRuns
 import io.github.yuroyami.kiteplayer.mp4.Fmp4
 import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
 import io.github.yuroyami.kiteplayer.webm.Webm
@@ -46,9 +50,15 @@ import kotlinx.coroutines.sync.withLock
  * for a joined Period or an MP4 subtitle segment is kept while something still listed needs it,
  * within [initBudgetBytes] for all of them together, and read again when it is asked for after it
  * went (#407).
+ *
+ * A finished presentation whose Periods change codec is cut into stream runs (#706), which
+ * [DashRuns] plans. The reader serves one run, from its first Period to its last, with playlists
+ * that end there. [startAt] picks the run before the first read; a reader never asked serves the
+ * first run. The player opens each later run in an open of its own. A live presentation keeps
+ * the joined path.
  */
 internal class DashHlsMediaIo(
-    private val presentation: DashHlsPresentation,
+    private var presentation: DashHlsPresentation,
     private var manifest: DashManifest,
     private val manifestUrl: String,
     private val policy: DashUrlPolicy,
@@ -73,9 +83,9 @@ internal class DashHlsMediaIo(
     private val openSegment: (suspend (String) -> MediaIo)? = null,
     /** A reader at a byte offset whose first request carries the range (#619), or null to open and seek. */
     private val openRange: (suspend (String, Long, Long?) -> MediaIo)? = null,
-) : MediaIo {
+) : MediaIo, MediaIoRuns {
 
-    private val master = presentation.master.encodeToByteArray()
+    private var master = presentation.master.encodeToByteArray()
     private var position = 0
     private var closed = false
     private var warningSink: (PlaybackWarning) -> Unit = {}
@@ -130,14 +140,26 @@ internal class DashHlsMediaIo(
     /** The MP4 track of each of [baseInits]. */
     private val baseTracks = HashMap<String, Fmp4.Track>()
 
-    /** The Period the presentation's tracks were taken from, the first of the manifest at the open. */
-    private val reference: DashPeriod = manifest.periods.first()
-    private val referenceStartMicros: Long = manifest.periodTimings().first().startMicros
+    /**
+     * The Period the presentation's tracks were taken from: the first of the manifest at the open,
+     * or the first of the stream run this reader serves (#706).
+     */
+    private var reference: DashPeriod = manifest.periods.first()
+    private var referenceStartMicros: Long = manifest.periodTimings().first().startMicros
 
     /** The presentation time offset of the reference Period's picture, or else its sound, whose timeline the presentation keeps. */
-    private val referenceOffsetMicros: Long =
-        (presentation.tracks.firstOrNull { it.role == DashHlsRole.Video } ?: presentation.tracks.firstOrNull { it.role == DashHlsRole.Audio })
-            ?.representation?.offsetMicros() ?: 0L
+    private var referenceOffsetMicros: Long = offsetOf(presentation)
+
+    /** The keys of the Periods of the stream run this reader serves, or null for every Period (#706). */
+    private var runKeys: Set<String>? = null
+
+    /** The stream runs as the plan left them, or null for a presentation of one run (#706). */
+    @kotlin.concurrent.Volatile
+    private var snapshot: SourceRuns? = null
+
+    /** Guards the plan of the stream runs, which is made once, before the first playlist. */
+    private val runLock = Mutex()
+    private var planned = false
     private var fetchedAtMicros = nowMicros()
 
     /** Where a refresh fetches the manifest: the address it came from, or the last `Location` it named. */
@@ -184,8 +206,59 @@ internal class DashHlsMediaIo(
 
     override fun takeRefusal(): io.github.yuroyami.kiteplayer.SourceRefusal? = refusal()
 
+    override val streamRuns: MediaIoRuns get() = this
+
+    override suspend fun startAt(key: String): Boolean = choose(key)
+
+    override fun runs(): SourceRuns? = snapshot
+
+    /**
+     * Cuts the presentation into stream runs, once, and serves run [key], or the first run when
+     * [key] is null or not listed (#706). True when the presentation lists [key].
+     */
+    private suspend fun choose(key: String?): Boolean = runLock.withLock {
+        if (planned) return@withLock key != null && snapshot?.let { it.runs[it.playing].key } == key
+        planned = true
+        // A live presentation keeps the joined path until the player plays on by reopening.
+        if (manifest.isDynamic || manifest.periods.size < 2) return@withLock false
+        val runs = DashRuns.plan(manifest, ::initializationOf)
+        if (runs.size < 2) return@withLock false
+        val listed = key?.let { wanted -> runs.indexOfFirst { it.key == wanted } } ?: -1
+        val index = listed.coerceAtLeast(0)
+        val run = runs[index]
+        if (index > 0) {
+            val first = run.timings.first()
+            presentation = DashHls.presentation(first.period, live = false, thumbnails = false)
+            master = presentation.master.encodeToByteArray()
+            reference = first.period
+            referenceStartMicros = first.startMicros
+            referenceOffsetMicros = offsetOf(presentation)
+        }
+        runKeys = run.timings.mapTo(HashSet()) { it.key }
+        snapshot = SourceRuns(
+            runs.map { SourceRun(it.key, it.durationMicros?.let(::Pts)) },
+            playing = index,
+            endsAt = run.durationMicros?.let(::Pts),
+            live = false,
+        )
+        listed >= 0
+    }
+
+    /** The initialization of [representation] of [set] in [timing]'s Period, for the plan of the stream runs, or null. */
+    private suspend fun initializationOf(timing: DashPeriodTiming, set: DashAdaptationSet, representation: DashRepresentation): ByteArray? {
+        val plan = DashManifestParser.timedPlan(
+            manifest, timing.period, representation, policy, null,
+            periodStartMicros = timing.startMicros, periodDurationMicros = timing.durationMicros,
+        )
+        val url = plan?.initializationUrl ?: representation.segmentBase?.initializationUrl ?: return null
+        val range = if (plan != null) plan.initializationRange else representation.segmentBase?.initializationRange
+        return cachedInit(url, range)
+    }
+
     override suspend fun openRelated(uri: String): MediaIo? {
         if (closed) throw IllegalStateException("openRelated after close")
+        // The first playlist FFmpeg asks for is written for the stream run this reader serves.
+        if (!planned) choose(null)
         if (uri == presentation.masterAddress) return MemoryMediaIo(master, uri)
         presentation.track(uri)?.let { track -> return MemoryMediaIo(playlist(track).encodeToByteArray(), uri) }
         lock.withLock {
@@ -237,6 +310,11 @@ internal class DashHlsMediaIo(
         }
         release()
     }
+
+    /** The presentation time offset of [standIn]'s picture, or else its sound. */
+    private fun offsetOf(standIn: DashHlsPresentation): Long =
+        (standIn.tracks.firstOrNull { it.role == DashHlsRole.Video } ?: standIn.tracks.firstOrNull { it.role == DashHlsRole.Audio })
+            ?.representation?.offsetMicros() ?: 0L
 
     /** How many initializations this reader keeps now, for a test. */
     internal val retainedInitializations: Int get() = inits.size
@@ -315,7 +393,11 @@ internal class DashHlsMediaIo(
         val timings = from.periodTimings()
         val segments = ArrayList<DashTimedSegment>()
         val root = "https://${DashHls.HOST}/${track.setIndex}-${track.representationIndex}"
+        // A stream run lists its own Periods only, and its first Period starts it with no discontinuity (#706).
+        val keys = runKeys
+        val runStart = keys?.let { wanted -> timings.indexOfFirst { it.key in wanted } } ?: 0
         for ((index, timing) in timings.withIndex()) {
+            if (keys != null && timing.key !in keys) continue
             // The Period the track came from, fetched again, keeps the track's own set (#406); another
             // Period gives its like.
             val refreshed = timing.startMicros == referenceStartMicros && timing.period.id == reference.id
@@ -358,7 +440,7 @@ internal class DashHlsMediaIo(
                     "$root/${timing.key}/init".also { pieces[it] = Piece.Init(track, url, periodPlan.initializationRange, container) }
                 }
             }
-            var first = index > 0
+            var first = index > runStart
             for (segment in periodPlan.segments) {
                 val start = timing.startMicros + segment.startMicros
                 val periodEnd = timing.endMicros

@@ -182,9 +182,20 @@ the server sends it as text, XML or bytes, by its root element.
   or in the same language, and the representation nearest its bandwidth. Time runs on across each
   boundary although each Period's media time starts again. An fMP4 Period of another picture size
   decodes at its own size, because its H.264 or HEVC parameter sets travel with its keyframes, and
-  a live manifest that a refresh gives a new Period plays on into it. The player skips an fMP4
-  Period in another codec than the first, and says so once for each track with
-  `PlaybackWarning.SegmentSkipped`, which names both codecs (#706).
+  a live manifest that a refresh gives a new Period plays on into it.
+- A finished manifest whose Periods change codec plays as stream runs of one item (#706). A
+  stream run is the Periods that play in one open of the item. A Period starts a new stream run
+  when its picture changes container or codec family, or its sound changes container, codec,
+  sample rate or channels. H.264 and HEVC Periods of one family join in place, as above. The
+  player opens the next stream run ahead and joins it with no gap, the position runs on, a seek
+  reaches any stream run, and `PlayerEvent.Ended` comes once. Each stream run lists its own tracks
+  and its own variants. A track the viewer chose comes back in each stream run that has it.
+- A stream run that fails to open with an error in its own content is left out, with
+  `PlaybackWarning.StreamRunSkipped`, and the next stream run plays. A Period whose manifest
+  states one codec while its media is another is still skipped, with
+  `PlaybackWarning.SegmentSkipped`, which names both codecs.
+- A live manifest whose Periods change codec still skips the Period in the other codec, with
+  `PlaybackWarning.SegmentSkipped`.
 - The player does not resolve `xlink:href`, so a remote Period, as an ad slot often is, arrives
   with no adaptation sets. Such a Period, and any other with no picture and no sound, is left out:
   the Periods around it keep their place in time, and the presentation shows nothing for its length.

@@ -363,6 +363,8 @@ internal class MediaScript(
     val movedVideoIndex: Int? = null,
     /** The projection of the picture at [movedVideoIndex], or null for a flat one (#460). */
     val movedVideoProjection: io.github.yuroyami.kiteplayer.VideoProjection? = null,
+    /** The stream runs the source lists, read at each call, or null for media one open plays whole (#706). */
+    val streamRuns: (() -> io.github.yuroyami.kiteplayer.spi.SourceRuns?)? = null,
 ) {
     /** Whether the picture at [ptsUs] is one nothing is built on, under [alternateFramesAreNonReference]. */
     fun isNonReferenceVideo(ptsUs: Long, isKeyframe: Boolean): Boolean {
@@ -1342,6 +1344,8 @@ internal class ScriptedSource(
     override val durationIsEstimate: Boolean get() = script.durationIsEstimate
     override val separateAudioRenditions: Boolean get() = script.separateAudioRenditions
     override val seekable: Boolean = script.seekable
+
+    override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns? get() = script.streamRuns?.invoke()
     override val realTime: Boolean = script.live
     override val metadata: Map<String, String> =
         mapOf("title" to "scripted", "artist" to "the harness", "encoder" to "none") + script.containerTags

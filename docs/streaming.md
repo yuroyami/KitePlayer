@@ -194,8 +194,12 @@ the server sends it as text, XML or bytes, by its root element.
   `PlaybackWarning.StreamRunSkipped`, and the next stream run plays. A Period whose manifest
   states one codec while its media is another is still skipped, with
   `PlaybackWarning.SegmentSkipped`, which names both codecs.
-- A live manifest whose Periods change codec still skips the Period in the other codec, with
-  `PlaybackWarning.SegmentSkipped`.
+- A live manifest whose Periods change codec plays on into the Period in the other codec. The
+  stream run that plays ends once a refresh lists a segment of the next stream run. The player
+  then opens the next stream run at its first segment, so no segment is lost, and the position
+  runs on. The picture holds for a moment while the next stream run opens. A live stream has no
+  length and no seek, and `PlayerEvent.Ended` does not come at the join. An open again after a
+  network failure starts at the live edge, in whichever stream run plays there.
 - The player does not resolve `xlink:href`, so a remote Period, as an ad slot often is, arrives
   with no adaptation sets. Such a Period, and any other with no picture and no sound, is left out:
   the Periods around it keep their place in time, and the presentation shows nothing for its length.

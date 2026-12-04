@@ -112,6 +112,8 @@ internal class EditionTimeline(
     val editions: List<MediaEdition> = emptyList(),
     /** The main file's tags, which stay the item's while a linked file plays. */
     val metadata: Map<String, String> = emptyMap(),
+    /** True for a live stream's timeline (#706): runs are added at the end, and the last may have no end yet. */
+    val growing: Boolean = false,
 ) {
     init {
         require(parts.isNotEmpty()) { "a timeline plays at least one part" }
@@ -159,6 +161,42 @@ internal class EditionTimeline(
         run.segmentUid?.let { files[it] }?.let { return it }
         val key = run.key ?: return main
         return main.copy(demux = main.demux.copy(streamRun = key))
+    }
+
+    /**
+     * This growing timeline as [listed] lays it out now, or null when the run [listed] plays is not
+     * on it (#706). The run [listed] plays ends where that open reaches its end, and each run listed
+     * after it is placed after the one before it. A run keeps its index, so a run that leaves the
+     * stream's window stays, and a run listed for the first time is added at the end. Returns this
+     * timeline when nothing changed.
+     */
+    fun withRuns(listed: io.github.yuroyami.kiteplayer.spi.SourceRuns): EditionTimeline? {
+        val playingKey = listed.runs[listed.playing].key
+        val at = parts.indexOfFirst { it.key == playingKey }
+        if (at < 0) return null
+        val lengths = parts.map { it.endUs }.toMutableList()
+        val keys = parts.map { it.key }.toMutableList()
+        listed.endsAt?.micros?.takeIf { it > 0L }?.let { lengths[at] = it }
+        for (run in listed.runs.drop(listed.playing + 1)) {
+            val length = run.duration?.micros?.takeIf { it > 0L } ?: NO_RUN_END
+            val index = keys.indexOf(run.key)
+            when {
+                index > at -> lengths[index] = length
+                index < 0 -> {
+                    keys += run.key
+                    lengths += length
+                }
+            }
+        }
+        var atUs = 0L
+        val laid = keys.indices.map { index ->
+            val old = parts.getOrNull(index)
+            val startsAt = if (index <= at) old!!.atUs else atUs
+            TimelinePart(null, isHidden = true, segmentUid = null, startUs = 0L, endUs = lengths[index], atUs = startsAt, chapter = index, key = keys[index])
+                .also { atUs = if (it.endUs == NO_RUN_END || startsAt == NO_RUN_END) NO_RUN_END else startsAt + it.endUs }
+        }
+        val changed = laid.size != parts.size || laid.indices.any { laid[it].atUs != parts[it].atUs || laid[it].endUs != parts[it].endUs }
+        return if (changed) EditionTimeline(edition, laid, growing = true) else this
     }
 
     /**
@@ -232,12 +270,22 @@ internal suspend fun editionTimelineOf(
 
 /**
  * The timeline of a stream whose codec changes along it, which [listed] lays out (#706), or null:
- * for a clip, for an item with external audio, for a live stream, and for a stream that does not
- * state the length of each run. Each run is a hidden part of its own, from zero to its length in
- * its own open, placed after the runs before it.
+ * for a clip, for an item with external audio, for a finished stream that does not state the
+ * length of each run, and for a live stream that lists no run after the one it plays. Each run is a
+ * hidden part of its own, from zero to its length in its own open, placed after the runs before it.
+ *
+ * A live stream's timeline starts at the run its open plays, at zero, so the position does not
+ * move, and grows: that run ends where the open reaches its end, and a run whose length is not
+ * stated yet ends at [NO_RUN_END].
  */
 internal fun streamTimelineOf(item: MediaItem, listed: io.github.yuroyami.kiteplayer.spi.SourceRuns?): EditionTimeline? {
-    if (listed == null || listed.live || item.clip != null || item.externalAudio.isNotEmpty()) return null
+    if (listed == null || item.clip != null || item.externalAudio.isNotEmpty()) return null
+    if (listed.live) {
+        if (listed.playing == listed.runs.lastIndex) return null
+        val endsAt = listed.endsAt?.micros?.takeIf { it > 0L } ?: return null
+        val playing = TimelinePart(null, isHidden = true, segmentUid = null, startUs = 0L, endUs = endsAt, atUs = 0L, chapter = 0, key = listed.runs[listed.playing].key)
+        return EditionTimeline(edition = null, parts = listOf(playing), growing = true).withRuns(listed)
+    }
     var atUs = 0L
     val parts = listed.runs.mapIndexed { index, run ->
         val lengthUs = run.duration?.micros?.takeIf { it > 0L } ?: return null

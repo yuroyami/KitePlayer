@@ -256,6 +256,11 @@ internal object DashHls {
          * Null, and any playlist that is not live, writes none.
          */
         startBehindLiveMicros: Long? = null,
+        /**
+         * True for a live stream run opened by its key (#706): the playlist writes
+         * `EXT-X-START:TIME-OFFSET=0`, so that FFmpeg starts at the run's first segment.
+         */
+        startAtFirstSegment: Boolean = false,
     ): String =
         buildString {
             val longest = plan.segments.maxOfOrNull { it.durationMicros } ?: 1_000_000L
@@ -263,7 +268,9 @@ internal object DashHls {
             append("#EXT-X-TARGETDURATION:").append((longest + 999_999) / 1_000_000).append('\n')
             append("#EXT-X-MEDIA-SEQUENCE:").append(sequence).append('\n')
             if (!live) append("#EXT-X-PLAYLIST-TYPE:VOD\n")
-            if (live && !ended && startBehindLiveMicros != null && startBehindLiveMicros > 0) {
+            if (live && !ended && startAtFirstSegment) {
+                append("#EXT-X-START:TIME-OFFSET=0\n")
+            } else if (live && !ended && startBehindLiveMicros != null && startBehindLiveMicros > 0) {
                 append("#EXT-X-START:TIME-OFFSET=-").append(seconds(startBehindLiveMicros)).append('\n')
             }
             // A thumbnail set's playlist is an image playlist: each segment one grid image, whose

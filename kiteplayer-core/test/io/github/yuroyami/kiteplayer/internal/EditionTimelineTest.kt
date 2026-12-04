@@ -74,10 +74,39 @@ class EditionTimelineTest {
         assertEquals(2, timeline.runAt(30_000_000L))
         assertEquals(null, timeline.edition)
         assertEquals(emptyList(), timeline.chapters, "the runs are no chapters")
-        // A clip, a live stream and a run of unknown length make no timeline.
+        // A clip, a live stream that lists no run after the one it plays, and a run of unknown length make no timeline.
         assertNull(streamTimelineOf(item.copy(clip = MediaClip(end = kotlin.time.Duration.parse("10s"))), listed))
-        assertNull(streamTimelineOf(item, listed.copy(live = true)))
+        assertNull(streamTimelineOf(item, listed.copy(live = true, playing = 2, endsAt = null)))
         assertNull(streamTimelineOf(item, listed.copy(runs = listed.runs.take(1) + SourceRun("p20", null))))
+    }
+
+    @Test
+    fun aLiveStreamTimelineStartsAtThePlayingRunAndGrows() {
+        val item = MediaItem("https://example.com/live.mpd")
+        // An open that joined the first run 12 s in, with the second run listed and of unknown length.
+        val first = SourceRuns(listOf(SourceRun("p0", Pts(20_000_000L)), SourceRun("p20", null)), 0, Pts(8_000_000L), live = true)
+        val timeline = streamTimelineOf(item, first)!!
+        assertTrue(timeline.growing)
+        assertEquals(listOf("p0", "p20"), timeline.runs.map { it.key })
+        assertEquals(listOf(0L, 8_000_000L), timeline.runs.map { it.atUs }, "the playing run ends where this open reaches its end")
+        assertEquals(NO_RUN_END, timeline.runs[1].endUs)
+        assertEquals(NO_RUN_END, timeline.lengthUs, "a growing timeline has no length yet")
+        // The open of the second run reports it playing, its end, and a third run.
+        val second = SourceRuns(
+            listOf(SourceRun("p0", Pts(20_000_000L)), SourceRun("p20", Pts(10_000_000L)), SourceRun("p30", null)),
+            1, Pts(10_000_000L), live = true,
+        )
+        val grown = timeline.withRuns(second)!!
+        assertEquals(listOf("p0", "p20", "p30"), grown.runs.map { it.key }, "the indices stay and the new run is added")
+        assertEquals(listOf(0L, 8_000_000L, 18_000_000L), grown.runs.map { it.atUs })
+        assertEquals(10_000_000L, grown.runs[1].endUs)
+        // A run that leaves the window stays on the timeline, and nothing new returns the same timeline.
+        val later = second.copy(runs = second.runs.drop(1), playing = 0)
+        assertTrue(grown.withRuns(later) === grown)
+        // A run that this timeline cannot place drops it.
+        assertNull(grown.withRuns(second.copy(runs = listOf(SourceRun("q0", null), SourceRun("q1", null)), playing = 0)))
+        // Only a live listing grows a timeline, and a finished one never does.
+        assertFalse(streamTimelineOf(item, SourceRuns(first.runs.map { it.copy(duration = Pts(20_000_000L)) }, 0, Pts(20_000_000L), live = false))!!.growing)
     }
 
     @Test

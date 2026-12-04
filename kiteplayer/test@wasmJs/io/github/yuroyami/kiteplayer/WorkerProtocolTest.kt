@@ -54,6 +54,7 @@ class WorkerProtocolTest {
             program = 202,
             edition = 1,
             orderedEditions = false,
+            streamRun = "p20000000",
             // The page's own fit, which the protocol lost (#599).
             fit = VariantFit(1280, 720, showsHdr = true),
         ),
@@ -250,6 +251,7 @@ class WorkerProtocolTest {
         PlaybackWarning.ExternalClockSilent("none set"),
         PlaybackWarning.VariantLowered(2, 1, "waited 3s"),
         PlaybackWarning.QueueItemSkipped(1, "https://example.com/gone.mp4", PlaybackError.SourceUnavailable("https://example.com/gone.mp4", null, "HTTP 404")),
+        PlaybackWarning.StreamRunSkipped("https://example.com/live.mpd", 20.seconds, PlaybackError.NotMedia("https://example.com/live.mpd", "x")),
         PlaybackWarning.Reconnecting(PlaybackError.SourceStalled("https://example.com/live.m3u8", 30.seconds)),
     )
 
@@ -455,7 +457,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Warning(warning))
             assertEquals(message, message.roundTrip(), "the warning $warning changed on the way")
         }
-        assertEquals(48, warnings.map { it::class }.distinct().size, "every kind of warning is here")
+        assertEquals(49, warnings.map { it::class }.distinct().size, "every kind of warning is here")
     }
 
     @Test

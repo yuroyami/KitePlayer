@@ -111,11 +111,12 @@ internal object ValueTypeContract {
 
     /** Calls the default-argument bridge of `copy` with every bit of its masks set. */
     private fun copyWithDefaults(type: Class<*>, value: Any, copy: Method): Any {
-        val bridge = type.declaredMethods.single {
-            it.name == "${copy.name}\$default" && Modifier.isStatic(it.modifiers)
-        }
         val count = copy.parameterCount
         val masks = (count + 31) / 32
+        // A type that grew keeps its old copy, hidden, with a bridge of its own and fewer parameters.
+        val bridge = type.declaredMethods.single {
+            it.name == "${copy.name}\$default" && Modifier.isStatic(it.modifiers) && it.parameterCount == count + masks + 2
+        }
         val arguments = ArrayList<Any?>()
         arguments += value
         for (parameter in copy.parameterTypes) arguments += zeroOf(parameter)

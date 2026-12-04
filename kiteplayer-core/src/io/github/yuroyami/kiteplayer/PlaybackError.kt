@@ -794,6 +794,19 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * A stream run of [uri], the stretch of the stream in another codec that starts at [at] on the
+     * item's timeline, could not be played, with [error], and playback went on after it (#706). The
+     * player tells it once for each run at each open.
+     */
+    public data class StreamRunSkipped(val uri: String, val at: kotlin.time.Duration, val error: PlaybackError) : PlaybackWarning() {
+        override val message: String
+            get() = "the stretch of ${redactUri(uri)} from $at could not be played and was left out: ${error.message}"
+
+        override val fields: Map<String, String>
+            get() = super.fields + mapOf("at" to at.inWholeMilliseconds.toString(), "error" to (error::class.simpleName ?: "PlaybackError"))
+    }
+
+    /**
      * An address that an HLS stream names could not be read: a segment, the key of a segment, or
      * a playlist that a live stream reloads. [detail] says what failed. The demuxer skips a segment
      * it cannot read, so the picture and the sound jump past it. A stream that ends while its last

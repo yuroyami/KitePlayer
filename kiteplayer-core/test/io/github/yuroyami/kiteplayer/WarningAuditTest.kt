@@ -61,9 +61,11 @@ class WarningAuditTest {
         PlaybackWarning.ExternalClockSilent("x"),
         PlaybackWarning.VariantLowered(0, 1, "x"),
         PlaybackWarning.QueueItemSkipped(1, "file:///music/x.flac", PlaybackError.NotMedia("file:///music/x.flac")),
+        PlaybackWarning.StreamRunSkipped("https://cdn.example/a.mpd", kotlin.time.Duration.ZERO, PlaybackError.NotMedia("https://cdn.example/a.mpd")),
     )
 
     private fun documentedEmissionSites(warning: PlaybackWarning): List<String> = when (warning) {
+        is PlaybackWarning.StreamRunSkipped -> emptyList()
         is PlaybackWarning.QueueItemSkipped -> listOf(
             "PlaybackCore.openQueueItem, when a queue item fails to open under QueueItemFailure.Skip " +
                 "and the queue moves past it",
@@ -265,6 +267,7 @@ class WarningAuditTest {
             "deprecated 2026-08-25: it conflated a true BT.2020 CL claim with " +
             "an HDR claim false on every built-in display path. Split into ColorApproximated and " +
             "HdrToneMapped; kept for 0.x source compatibility, both emission sites deleted",
+        "StreamRunSkipped" to "declared before the engine plays stream runs (#706); the engine emits it from then on",
     )
 
     @Test

@@ -102,6 +102,7 @@ public final class io/github/yuroyami/kiteplayer/network/dash/DashMediaIo : io/g
 	public fun getLocation ()Ljava/lang/String;
 	public fun getSeekable ()Z
 	public fun getSize ()Ljava/lang/Long;
+	public fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/MediaIoRuns;
 	public fun networkBitsPerSecond ()Ljava/lang/Long;
 	public fun openRelated (Ljava/lang/String;JLjava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openRelated (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

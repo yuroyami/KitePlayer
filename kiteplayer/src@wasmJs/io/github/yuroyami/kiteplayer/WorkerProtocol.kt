@@ -215,7 +215,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 3
+internal const val WORKER_PROTOCOL: Int = 4
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -586,6 +586,7 @@ private fun encodeDemux(demux: DemuxPolicy): JsAny = record {
     put("variant", demux.variant)
     put("program", demux.program)
     put("edition", demux.edition)
+    put("streamRun", demux.streamRun)
     if (!demux.orderedEditions) put("orderedEditions", false)
     // The page's own choice of variant, which went missing here and left the worker on its canvas's fit (#599).
     put(
@@ -1290,6 +1291,12 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             put("uri", warning.uri)
             put("error", encodeError(warning.error))
         }
+        is PlaybackWarning.StreamRunSkipped -> {
+            kind("StreamRunSkipped")
+            put("uri", warning.uri)
+            put("at", warning.at)
+            put("error", encodeError(warning.error))
+        }
     }
 }
 
@@ -1545,6 +1552,7 @@ private fun decodeDemux(o: JsAny): DemuxPolicy = DemuxPolicy(
     program = o.int("program"),
     edition = o.int("edition"),
     orderedEditions = o.bool("orderedEditions") ?: true,
+    streamRun = o.str("streamRun"),
     fit = o.child("fit")?.let { fit ->
         VariantFit(drawnWidth = fit.int("drawnWidth"), drawnHeight = fit.int("drawnHeight"), showsHdr = fit.flag("showsHdr"))
     },
@@ -1989,6 +1997,11 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
         "QueueItemSkipped" -> PlaybackWarning.QueueItemSkipped(
             o.int("index") ?: missing("index"),
             o.str("uri").orEmpty(),
+            o.child("error")?.let(::decodeError) ?: missing("error"),
+        )
+        "StreamRunSkipped" -> PlaybackWarning.StreamRunSkipped(
+            o.str("uri").orEmpty(),
+            o.micros("at") ?: missing("at"),
             o.child("error")?.let(::decodeError) ?: missing("error"),
         )
         else -> null

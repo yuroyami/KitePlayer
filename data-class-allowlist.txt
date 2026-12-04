@@ -92,6 +92,7 @@ io.github.yuroyami.kiteplayer.PlaybackWarning.SegmentStoreFailed
 io.github.yuroyami.kiteplayer.PlaybackWarning.SourceReconnecting
 io.github.yuroyami.kiteplayer.PlaybackWarning.StartPositionIgnored
 io.github.yuroyami.kiteplayer.PlaybackWarning.StartupIncomplete
+io.github.yuroyami.kiteplayer.PlaybackWarning.StreamRunSkipped
 io.github.yuroyami.kiteplayer.PlaybackWarning.SubtitleCharsetGuessed
 io.github.yuroyami.kiteplayer.PlaybackWarning.SubtitleSourceUnreadable
 io.github.yuroyami.kiteplayer.PlaybackWarning.SubtitlesNotDrawn

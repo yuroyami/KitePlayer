@@ -77,7 +77,8 @@ classes:
   `MediaNotificationLabels`, `MediaNotificationAction`, `FloatingWindowOptions`,
   `FloatingWindowLabels`, `PostSpec` and `PostSwitches`.
 - The service interface: `PlayerStreamInfo`, `AudioFormat`, `ColorSpaceInfo`, `SourceEdition`,
-  `SourceEditionPart`, `StreamDivergence`, `SubtitleOverlay` and `TypesetFrame`.
+  `SourceEditionPart`, `SourceRun`, `SourceRuns`, `StreamDivergence`, `SubtitleOverlay` and
+  `TypesetFrame`.
 - Subtitle cues: `SubtitleCue.Text`, `SubtitleCue.Bitmap`, `CueStyle`, `CueLayout`, `CueRegion` and
   `BitmapRegion`.
 - The DASH model of `kiteplayer-adaptive`: `DashManifest`, `DashPeriod`, `DashAdaptationSet`,

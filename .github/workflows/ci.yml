@@ -72,7 +72,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # build-host.sh drives /usr/bin/clang directly and the ring includes stdint, stdlib, string
       # and stdatomic and nothing else.
@@ -125,9 +125,9 @@ jobs:
     # This job compiles the macOS platform only. The JVM suites are macos-jvm's.
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: |
             ~/Library/Caches/JetBrains/Kotlin
@@ -210,7 +210,7 @@ jobs:
 
       - name: Upload the conformance report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: conformance-macos-host
           path: kiteplayer-ffmpeg/build/reports/conformance/*.md
@@ -219,7 +219,7 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macos-host-reports
           path: |
@@ -238,9 +238,9 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: |
             ~/Library/Caches/JetBrains/Kotlin
@@ -325,7 +325,7 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macos-jvm-reports
           path: |
@@ -346,9 +346,9 @@ jobs:
     # no cache compiles everything first, and 120 minutes ran out in its sample smoke (#989).
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: |
             ~/Library/Caches/JetBrains/Kotlin
@@ -397,7 +397,7 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ios-simulator-reports
           path: build/logs/**
@@ -413,9 +413,9 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: |
             ~/Library/Caches/JetBrains/Kotlin
@@ -470,12 +470,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Saved by the last step, not by actions/cache at the end of the job: that saves only when
       # every step passed. After a run of failed jobs this one started empty, and Maven Central
       # refused its downloads with HTTP 429. web, js and audioviz-survey.yml restore this cache and
       # save none (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         id: toolchain
         with:
           path: ~/.cache/JetBrains/Kotlin
@@ -587,7 +587,7 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-jvm-android-reports
           path: |
@@ -598,7 +598,7 @@ jobs:
 
       - name: Keep the toolchain this job filled
         if: always() && steps.toolchain.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/.cache/JetBrains/Kotlin
           key: ${{ steps.toolchain.outputs.cache-primary-key }}
@@ -623,11 +623,11 @@ jobs:
       KITEPLAYER_LIBASS_REQUIRE_ALL_HOST_JNI: "true"
       KITEPLAYER_LIBASS_REQUIRE_ANDROID_JNI: "true"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Saved right after the publish, not by actions/cache at the end of the job: that saves only
       # when every step passed, so a job that kept failing later never saved one. Every other macOS
       # job only restores it, because it holds every platform (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         id: toolchain
         with:
           path: |
@@ -651,7 +651,7 @@ jobs:
 
       - name: Keep the toolchain this job filled
         if: always() && steps.toolchain.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/Library/Caches/JetBrains/Kotlin
@@ -659,7 +659,7 @@ jobs:
             !~/.konan/kotlin-native-prebuilt-*
           key: ${{ steps.toolchain.outputs.cache-primary-key }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: verification-maven
           path: build/verification-maven/
@@ -723,19 +723,19 @@ jobs:
       AVD_PACKAGE: system-images;android-35;google_apis;x86_64
       NEEDS_PUSHED_MEDIA: io.github.yuroyami.kiteplayer.NeedsPushedMedia
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: verification-maven
           path: build/verification-maven
       # The device tests are a Gradle build (verification/device-tests), so this job also sets up
       # a JDK for it. The toolchain builds the Android native test binaries.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
       # Only restored: the linux-native job saves this cache for every Linux Kotlin/Native job (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cache/JetBrains/Kotlin
@@ -986,7 +986,7 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-emulator-reports
           path: |
@@ -1004,11 +1004,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Saved by the last step, not by actions/cache at the end of the job: that saves only when
       # every step passed, so a cold run that failed left the next run cold too. linux-arm64-link
       # and android-emulator restore this cache and save none (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         id: toolchain
         with:
           path: |
@@ -1057,7 +1057,7 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-native-reports
           path: build/logs/**
@@ -1066,7 +1066,7 @@ jobs:
 
       - name: Keep the toolchain this job filled
         if: always() && steps.toolchain.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/.cache/JetBrains/Kotlin
@@ -1082,9 +1082,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Only restored: the linux-native job saves this cache for every Linux Kotlin/Native job (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cache/JetBrains/Kotlin
@@ -1107,7 +1107,7 @@ jobs:
           done
 
       - name: Hand the test binaries to the arm64 job
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-arm64-test-binaries
           path: linux-arm64-tests/
@@ -1120,8 +1120,8 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: linux-arm64-test-binaries
           path: linux-arm64-tests
@@ -1189,7 +1189,7 @@ jobs:
 
       - name: Upload test logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-arm64-native-logs
           path: ${{ runner.temp }}/test-logs/
@@ -1207,8 +1207,8 @@ jobs:
       run:
         shell: cmd
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         with:
           path: |
             ~\AppData\Local\JetBrains\Kotlin
@@ -1228,7 +1228,7 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-native-reports
           path: build/logs/**
@@ -1243,7 +1243,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # emcc links kiteass.mjs, the libass web module that kiteplayer-libass's web tests load. The
       # version is the one emscripten-version.txt pins, which the chain was built with (#778).
       - name: Install emscripten
@@ -1251,7 +1251,7 @@ jobs:
       - name: kiteplayer-libass C suites on wasm32
         run: ./kiteplayer-libass/native/scripts/run-c-tests.sh wasm32
       # Only restored: the linux-jvm-android job saves this cache for every Linux JVM and web job (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: ~/.cache/JetBrains/Kotlin
           key: kotlin-linux-jvm-android-${{ hashFiles('kotlin', 'project.yaml', '*.module-template.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
@@ -1271,7 +1271,7 @@ jobs:
           TESTMEDIA_STRICT_FFMPEG: "1"
 
       # The browser runner talks to Chrome over a WebSocket, which Node has from version 22.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
 
@@ -1302,7 +1302,7 @@ jobs:
 
       - name: Keep the measured web files
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-size
           path: build/web-zips/*.zip
@@ -1311,7 +1311,7 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-reports
           path: |
@@ -1328,12 +1328,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
       # Only restored: the linux-jvm-android job saves this cache for every Linux JVM and web job (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: ~/.cache/JetBrains/Kotlin
           key: kotlin-linux-jvm-android-${{ hashFiles('kotlin', 'project.yaml', '*.module-template.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
@@ -1345,7 +1345,7 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: js-reports
           path: |

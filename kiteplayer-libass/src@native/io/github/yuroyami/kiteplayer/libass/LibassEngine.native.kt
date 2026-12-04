@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.libass
 
+import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
@@ -74,7 +75,10 @@ internal actual class LibassEngine private constructor(
         kite_ass_set_video_color(self, frame.videoMatrixCode, if (frame.videoFullRange) 1 else 0)
     }
 
-    actual fun render(timeMillis: Long): ByteArray? = memScoped {
+    actual fun renderImages(timeMillis: Long): List<OverlayImage>? = imagesOf(render(timeMillis))
+
+    /** The packed picture when it changed, null when unchanged, empty when it could not be built. */
+    private fun render(timeMillis: Long): ByteArray? = memScoped {
         val out = alloc<CPointerVar<UByteVar>>()
         val size = alloc<IntVar>()
         when (kite_ass_render(self, timeMillis, out.ptr, size.ptr)) {

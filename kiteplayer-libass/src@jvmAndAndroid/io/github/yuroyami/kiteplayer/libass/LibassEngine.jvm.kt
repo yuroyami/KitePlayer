@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.libass
 
+import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
 
 /** The JNI half: identical pixels to the cinterop one, reached through the packaged shared library. */
@@ -34,7 +35,7 @@ internal actual class LibassEngine private constructor(
         LibassNative.setVideoColor(handle, frame.videoMatrixCode, frame.videoFullRange)
     }
 
-    actual fun render(timeMillis: Long): ByteArray? = LibassNative.render(live(), timeMillis)
+    actual fun renderImages(timeMillis: Long): List<OverlayImage>? = imagesOf(LibassNative.render(live(), timeMillis))
 
     actual override fun close() {
         val open = handle

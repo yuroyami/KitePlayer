@@ -74,9 +74,7 @@ public class LibassTypesetter internal constructor(
     override fun render(timeMillis: Long, frame: TypesetFrame): List<OverlayImage>? {
         checkOpen()
         engine.setFrame(frame)
-        val packed = engine.render(timeMillis) ?: return null
-        check(packed.isNotEmpty()) { "libass could not build the frame's packed buffer" }
-        return unpackOverlay(packed)
+        return engine.renderImages(timeMillis)
     }
 
     override fun close() {
@@ -119,8 +117,11 @@ internal expect class LibassEngine : AutoCloseable {
     fun addFont(name: String, data: ByteArray)
     fun setFrame(frame: TypesetFrame)
 
-    /** The packed picture when it changed, null when unchanged, empty when it could not be built. */
-    fun render(timeMillis: Long): ByteArray?
+    /**
+     * The picture's images when it changed, null when unchanged. Throws when libass could not
+     * build the frame's packed buffer.
+     */
+    fun renderImages(timeMillis: Long): List<OverlayImage>?
     override fun close()
 
     companion object {

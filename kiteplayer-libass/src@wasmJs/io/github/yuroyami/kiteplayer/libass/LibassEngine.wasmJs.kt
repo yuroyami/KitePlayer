@@ -2,7 +2,11 @@
 
 package io.github.yuroyami.kiteplayer.libass
 
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
+import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
+import io.github.yuroyami.kiteplayer.subtitle.rgbaBitmapFromSource
 import kotlin.js.JsAny
 
 /**
@@ -15,9 +19,10 @@ import kotlin.js.JsAny
  * the next call as an exception, which the engine's lane turns into the fallback to the built-in
  * styling with a warning.
  *
- * Bytes cross as Latin-1 strings in bulk, both ways: Kotlin/Wasm and the module are separate
+ * Bytes go into the module as Latin-1 strings in bulk: Kotlin/Wasm and the module are separate
  * memories with no typed-array bridge, and a per-byte crossing is the path the web spike measured
- * to death. The tight loops live in JavaScript over `HEAPU8`.
+ * to death. The tight loops live in JavaScript over `HEAPU8`. A rendered picture does not come back
+ * that way: its pixels stay in JavaScript, and only the region headers cross (#898).
  */
 internal actual class LibassEngine private constructor(
     private var module: JsAny?,
@@ -177,12 +182,12 @@ internal actual class LibassEngine private constructor(
         kassSetVideoColor(module!!, self, frame.videoMatrixCode, if (frame.videoFullRange) 1 else 0)
     }
 
-    actual fun render(timeMillis: Long): ByteArray? {
+    actual fun renderImages(timeMillis: Long): List<OverlayImage>? {
         if (!ready()) return null
         return when (kassRender(module!!, self, timeMillis.toDouble())) {
             0 -> null
-            1 -> readBytes(module!!, kassPackedPtr(module!!, self), kassPackedSize(module!!, self))
-            else -> ByteArray(0)
+            1 -> heapImages(module!!, kassPackedPtr(module!!, self), kassPackedSize(module!!, self))
+            else -> error(PACK_FAILED)
         }
     }
 
@@ -229,19 +234,49 @@ private fun writeBytes(module: JsAny, pointer: Int, bytes: ByteArray) {
     webWriteChunk(module, pointer, packed.toString())
 }
 
-/** Module memory into Kotlin bytes: one JS loop out of HEAPU8, one Latin-1 string back. */
-private fun readBytes(module: JsAny, pointer: Int, size: Int): ByteArray {
-    if (size <= 0 || pointer == 0) return ByteArray(0)
-    val packed = webReadChunk(module, pointer, size)
-    return ByteArray(packed.length) { packed[it].code.toByte() }
+/**
+ * The packed picture at [pointer], read in place: only the region headers cross into Kotlin, and
+ * each region's pixels stay in JavaScript as a copy of the module's memory (#898). The layout is
+ * the one `unpackOverlay` reads on the other platforms.
+ */
+@OptIn(KitePlayerInternalApi::class)
+private fun heapImages(module: JsAny, pointer: Int, size: Int): List<OverlayImage> {
+    check(pointer != 0 && size >= 4) { PACK_FAILED }
+    val count = heapInt32(module, pointer)
+    if (count <= 0) return emptyList()
+    val headerBytes = 4 + count * 20
+    require(size >= headerBytes) { "packed overlay names $count regions but carries $size bytes" }
+    val images = ArrayList<OverlayImage>(count)
+    var pixelAt = headerBytes
+    for (index in 0 until count) {
+        val header = pointer + 4 + index * 20
+        val x = heapInt32(module, header)
+        val y = heapInt32(module, header + 4)
+        val width = heapInt32(module, header + 8)
+        val height = heapInt32(module, header + 12)
+        val byteCount = heapInt32(module, header + 16)
+        require(byteCount == width * height * 4 && pixelAt + byteCount <= size) {
+            "packed region $index is ${width}x$height with $byteCount bytes at $pixelAt of $size"
+        }
+        val pixels = WebRgbaPixels(heapSlice(module, pointer + pixelAt, byteCount))
+        pixelAt += byteCount
+        images += OverlayImage(x = x, y = y, bitmap = rgbaBitmapFromSource(width, height, pixels))
+    }
+    return images
 }
+
+private const val PACK_FAILED = "libass could not build the frame's packed buffer"
 
 @JsFun("(m, p, s) => { const n = s.length; const h = m.HEAPU8; for (let i = 0; i < n; i++) h[p + i] = s.charCodeAt(i); }")
 private external fun webWriteChunk(module: JsAny, pointer: Int, packed: String)
 
-// Chunked so a large picture never hands apply() more arguments than an engine accepts.
-@JsFun("(m, p, n) => { const h = m.HEAPU8; let s = ''; for (let i = 0; i < n; i += 8192) { s += String.fromCharCode.apply(null, h.subarray(p + i, p + Math.min(n, i + 8192))); } return s; }")
-private external fun webReadChunk(module: JsAny, pointer: Int, size: Int): String
+// Little-endian, byte by byte, so the header needs no alignment.
+@JsFun("(m, p) => { const h = m.HEAPU8; return h[p] | (h[p + 1] << 8) | (h[p + 2] << 16) | (h[p + 3] << 24); }")
+private external fun heapInt32(module: JsAny, pointer: Int): Int
+
+// slice, never subarray: the next render reuses this memory, and a view goes stale when it grows.
+@JsFun("(m, p, n) => m.HEAPU8.slice(p, p + n)")
+private external fun heapSlice(module: JsAny, pointer: Int, size: Int): JsAny
 
 @JsFun("(m) => m._kass_library_version()")
 private external fun kassLibraryVersion(module: JsAny): Int

@@ -1,4 +1,8 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class, io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
+@file:OptIn(
+    kotlin.js.ExperimentalWasmJsInterop::class,
+    io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class,
+    io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class,
+)
 
 package io.github.yuroyami.kiteplayer.libass
 
@@ -7,6 +11,7 @@ import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.SubtitleTypesetters
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
+import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
 import kotlinx.coroutines.await
 import kotlinx.coroutines.test.runTest
 import kotlin.js.JsAny
@@ -162,6 +167,32 @@ class LibassWebTest {
         }
         assertEquals("287dc4", middle(ColorSpaceInfo(matrix = ColorMatrix.Bt709)).toString(16).padStart(6, '0'))
         assertEquals("3080c0", middle(null).toString(16).padStart(6, '0'))
+    }
+
+    /**
+     * A rendered picture keeps its pixels in JavaScript, as a copy of the module's memory, and
+     * nothing builds the Kotlin bytes on the way (#898). Read later, they still hold the picture
+     * as it was, though the next render reused that memory.
+     */
+    @Test
+    fun aRenderedPictureStaysInJavaScript() = runTest {
+        loadModule()
+        LibassTypesetter().use { typesetter ->
+            typesetter.addFont("HostSans.ttf", hostFont() ?: libassColorTestFont())
+            typesetter.openTrack(TypesetCorpus.header.encodeToByteArray())
+            TypesetCorpus.chunks(TypesetCorpus.scripts.getValue("moving-sign")).forEach {
+                typesetter.addEvent(it.payload.encodeToByteArray(), it.startMillis, it.durationMillis)
+            }
+            val first = assertNotNull(typesetter.render(2_000, frame), "the first render must answer")
+            assertTrue(first.isNotEmpty(), "the sign drew nothing")
+            val sources = first.map { image ->
+                assertNotNull(image.bitmap.source as? WebRgbaPixels, "a region's pixels left JavaScript")
+            }
+            assertEquals(listOf(0), sources.map { it.copies }.distinct(), "rendering built the Kotlin pixels")
+            assertNotNull(typesetter.render(2_500, frame), "a moving sign half a second later is a changed picture")
+            val again = assertNotNull(typesetter.render(2_000, frame), "going back is a changed picture")
+            assertSameImages("moving-sign read after later renders", 2_000, first, again)
+        }
     }
 
     @Test

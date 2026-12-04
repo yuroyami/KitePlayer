@@ -1,4 +1,8 @@
-@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class, kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(
+    io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class,
+    io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class,
+    kotlin.js.ExperimentalWasmJsInterop::class,
+)
 
 package io.github.yuroyami.kiteplayer.output
 
@@ -15,6 +19,8 @@ import io.github.yuroyami.kiteplayer.spi.VideoFlashGuard
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import io.github.yuroyami.kiteplayer.spi.VideoRendererFactory
+import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
+import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlin.js.JsAny
@@ -317,14 +323,13 @@ public class WebCanvasVideoRenderer(
      * docs/subtitle-placement.md). The engine lays it out for [outputSize], so the scale is 1 except
      * between a resize and the engine's next layout.
      *
-     * Uploaded only when [SubtitleOverlay.contentHash] changes, and each image crosses in ONE call:
-     * its pixels are a Kotlin `ByteArray`, and Kotlin/Wasm has no typed-array bridge, so the bytes
-     * travel as a Latin-1 string and one JS loop writes them into the ImageData. This used to cross
-     * one byte per JS call, which was tolerable for a cue a second and not for typesetting that
-     * re-renders every frame while a sign moves.
+     * Uploaded only when [SubtitleOverlay.contentHash] changes. A typeset picture arrives as a
+     * JavaScript array and is read there, with no copy through Kotlin (#898). Other pixels are a
+     * Kotlin `ByteArray`, and Kotlin/Wasm has no typed-array bridge, so they cross once as a
+     * Latin-1 string. One call per image either way, never one per byte.
      *
      * The overlay is premultiplied and an `ImageData` holds straight alpha, which `putImageData`
-     * multiplies in again, so the colours are divided by their alpha as they are packed (#607).
+     * multiplies in again, so a JavaScript loop divides the colours by their alpha (#607).
      */
     private fun drawOverlay(s: JsAny) {
         val current = overlay
@@ -340,7 +345,7 @@ public class WebCanvasVideoRenderer(
             current.images.forEach { image ->
                 val bitmap = image.bitmap
                 val handle = webOverlayImage(s, bitmap.width, bitmap.height, image.x, image.y)
-                webOverlayBytes(handle, straightAlphaLatin1(bitmap.pixels, bitmap.width * bitmap.height * 4))
+                if (handle != null) webStraightAlphaInto(overlayPixels(bitmap), webImageData(handle))
                 webOverlayCommit(s, handle)
             }
             overlayHash = current.contentHash
@@ -613,34 +618,45 @@ private external fun webBeginOverlay(state: JsAny, count: Int)
 private external fun webOverlayImage(state: JsAny, width: Int, height: Int, x: Int, y: Int): JsAny?
 
 /**
- * The first [bytes] of premultiplied RGBA [pixels] as straight-alpha RGBA, one Latin-1 character
- * per byte, which is what an `ImageData` holds (#607). Each colour is divided by its alpha, rounded
- * to the nearest, and a pixel with no alpha is zero. Without this `putImageData` multiplies by the
- * alpha a second time, and every soft edge of a subtitle draws too dark.
+ * The premultiplied RGBA of [bitmap] as a JavaScript `Uint8Array`: the typesetter's own array when
+ * it has one (#898), and otherwise the Kotlin bytes, crossed once as a Latin-1 string.
  */
-internal fun straightAlphaLatin1(pixels: ByteArray, bytes: Int): String {
+private fun overlayPixels(bitmap: RgbaBitmap): JsAny {
+    (bitmap.source as? WebRgbaPixels)?.let { return it.array }
+    val bytes = bitmap.width * bitmap.height * 4
     val packed = StringBuilder(bytes)
-    var at = 0
-    while (at + 3 < bytes) {
-        val alpha = pixels[at + 3].toInt() and 0xFF
-        for (channel in 0 until 3) {
-            val value = pixels[at + channel].toInt() and 0xFF
-            val straight = when (alpha) {
-                255 -> value
-                0 -> 0
-                else -> minOf(255, (value * 255 + alpha / 2) / alpha)
-            }
-            packed.append(straight.toChar())
-        }
-        packed.append(alpha.toChar())
-        at += 4
-    }
-    return packed.toString()
+    val pixels = bitmap.pixels
+    for (index in 0 until bytes) packed.append((pixels[index].toInt() and 0xFF).toChar())
+    return webBytesOfLatin1(packed.toString())
 }
 
 // Latin-1 by construction: every byte is one code unit below 0x100, so no encoding step can touch it.
-@JsFun("(h, s) => { if (h) { const d = h.image.data; const n = Math.min(s.length, d.length); for (let i = 0; i < n; i++) d[i] = s.charCodeAt(i); } }")
-private external fun webOverlayBytes(handle: JsAny?, packed: String)
+@JsFun("(s) => { const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }")
+private external fun webBytesOfLatin1(packed: String): JsAny
+
+@JsFun("(h) => h.image.data")
+private external fun webImageData(handle: JsAny): JsAny
+
+/**
+ * Premultiplied RGBA [source] into [destination] as straight alpha, which is what an `ImageData`
+ * holds (#607). Each colour is divided by its alpha and rounded to the nearest, and a pixel with no
+ * alpha is zero. Without this `putImageData` multiplies by the alpha a second time, and every soft
+ * edge of a subtitle draws too dark.
+ */
+@JsFun(
+    """(a, d) => {
+      const n = Math.min(a.length, d.length) & ~3;
+      for (let i = 0; i < n; i += 4) {
+        const al = a[i + 3];
+        for (let c = 0; c < 3; c++) {
+          const v = a[i + c];
+          d[i + c] = al === 255 ? v : al === 0 ? 0 : Math.min(255, Math.floor((v * 255 + (al >> 1)) / al));
+        }
+        d[i + 3] = al;
+      }
+    }""",
+)
+internal external fun webStraightAlphaInto(source: JsAny, destination: JsAny)
 
 @JsFun("(s, h) => { if (h) { h.ctx.putImageData(h.image, 0, 0); s.overlay.push(h); } }")
 private external fun webOverlayCommit(state: JsAny, handle: JsAny?)

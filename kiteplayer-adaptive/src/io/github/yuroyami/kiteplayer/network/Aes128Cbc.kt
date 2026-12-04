@@ -6,9 +6,9 @@ package io.github.yuroyami.kiteplayer.network
  *
  * The common code has no cipher, and the variant switch must hold the plain bytes of an fMP4
  * segment to write it again (#565), and the TTML subtitle reader must decrypt a segment before it
- * converts it (#742). This is the twin of `kiteplayer-ffmpeg`'s, which cannot reach this module;
- * change both together. The key comes from the stream's own server and the plain bytes
- * are played, so the table lookups here guard nothing that timing could give away.
+ * converts it (#742). This is the twin of `kiteplayer-ffmpeg`'s; change both together. The key
+ * comes from the stream's own server and the plain bytes are played, so the table lookups here
+ * guard nothing that timing could give away.
  */
 internal object Aes128Cbc {
     private const val BLOCK = 16

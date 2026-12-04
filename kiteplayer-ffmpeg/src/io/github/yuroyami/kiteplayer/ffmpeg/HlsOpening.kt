@@ -12,6 +12,10 @@ import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.StreamVariant
+import io.github.yuroyami.kiteplayer.network.chooseHlsVariant
+import io.github.yuroyami.kiteplayer.network.hlsSuggestedStartUs
+import io.github.yuroyami.kiteplayer.network.keepOneHlsVariant
+import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -63,29 +67,6 @@ internal class HlsOpen(
         if (opener != null && "extension_picky" !in item.openOptions) put("extension_picky", "0")
         if ("prefer_x_start" !in item.openOptions) put("prefer_x_start", "1")
     }
-}
-
-/**
- * Where the finished media playlist [text] asks playback to start, in microseconds, from its
- * `EXT-X-START` (#627), or null. A negative `TIME-OFFSET` counts back from the end, and one past
- * either end stops there. A live playlist gives null: FFmpeg applies the tag to it with
- * `prefer_x_start`, and only to it, so a finished one started at zero.
- */
-internal fun hlsSuggestedStartUs(text: String, master: String? = null): Long? {
-    if (text.lineSequence().none { it.trim() == "#EXT-X-ENDLIST" }) return null
-    // A master may name the start for every playlist it lists; a media playlist's own tag wins.
-    fun tagOf(playlist: String) = playlist.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("#EXT-X-START:") }
-    val tag = tagOf(text) ?: master?.let(::tagOf) ?: return null
-    val offset = tag.removePrefix("#EXT-X-START:").split(',')
-        .map { it.trim() }
-        .firstOrNull { it.startsWith("TIME-OFFSET=") }
-        ?.removePrefix("TIME-OFFSET=")?.toDoubleOrNull()
-        ?.takeIf { it.isFinite() } ?: return null
-    val totalSeconds = text.lineSequence().map { it.trim() }
-        .filter { it.startsWith("#EXTINF:") }
-        .sumOf { it.removePrefix("#EXTINF:").substringBefore(',').toDoubleOrNull() ?: 0.0 }
-    val seconds = (if (offset < 0) totalSeconds + offset else offset).coerceIn(0.0, totalSeconds)
-    return (seconds * 1_000_000).toLong()
 }
 
 /** The most bytes a playlist may have. A day of two second segments is about 3 MB. */

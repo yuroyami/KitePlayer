@@ -2,6 +2,8 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.mp4.Fmp4
+import io.github.yuroyami.kiteplayer.network.HlsVariant
+import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -20,44 +22,15 @@ class HlsSwitchingTest {
 
     private val base = "https://cdn.test/hls/low/index.m3u8"
 
+    /** [text] read as the switch reads it, with the switch's own addresses. */
+    private fun readSwitchablePlaylist(text: String, base: String) =
+        io.github.yuroyami.kiteplayer.network.readSwitchablePlaylist(text, base, HlsVariantSwitch.INIT, HlsVariantSwitch.SEGMENT)
+
     private fun vod(name: String, count: Int = 3, seconds: String = "2.000000", extra: String = "") = buildString {
         append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n")
         append(extra)
         for (n in 0 until count) append("#EXTINF:$seconds,\n$name-$n.ts\n")
         append("#EXT-X-ENDLIST\n")
-    }
-
-    @Test
-    fun theServedPlaylistNamesEachSegmentByItsNumberAndKeepsEveryOtherLine() {
-        val playlist = assertNotNull(readSwitchablePlaylist(vod("seg"), base))
-        assertEquals(
-            listOf(
-                "#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2", "#EXT-X-MEDIA-SEQUENCE:7", "#EXT-X-PLAYLIST-TYPE:VOD",
-                "#EXTINF:2.000000,", "https://kite-hls.invalid/segment/7.ts",
-                "#EXTINF:2.000000,", "https://kite-hls.invalid/segment/8.ts",
-                "#EXTINF:2.000000,", "https://kite-hls.invalid/segment/9.ts",
-                "#EXT-X-ENDLIST",
-            ),
-            playlist.served.trim().lines(),
-        )
-        assertTrue(playlist.ended)
-        assertEquals(listOf(7L, 8L, 9L), playlist.segments.map { it.sequence })
-        assertEquals("https://cdn.test/hls/low/seg-1.ts", playlist.at(8)?.address)
-        assertEquals(listOf(0L, 2_000_000L, 4_000_000L), playlist.segments.map { it.startMicros })
-        assertNull(playlist.at(6))
-        assertNull(playlist.at(10))
-    }
-
-    @Test
-    fun byteRangesBecomeWholeAddressesOfTheSwitch() {
-        val text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI=\"all.m4s\",BYTERANGE=\"800@0\"\n" +
-            "#EXTINF:2.0,\n#EXT-X-BYTERANGE:1000@800\nall.m4s\n#EXTINF:2.0,\n#EXT-X-BYTERANGE:500\nall.m4s\n#EXT-X-ENDLIST\n"
-        val playlist = assertNotNull(readSwitchablePlaylist(text, base))
-        assertFalse("BYTERANGE" in playlist.served, playlist.served)
-        assertTrue("#EXT-X-MAP:URI=\"https://kite-hls.invalid/init.m4s\"" in playlist.served, playlist.served)
-        val init = assertNotNull(playlist.init)
-        assertEquals(Triple("https://cdn.test/hls/low/all.m4s", 0L, 800L), Triple(init.address, init.offset, init.length))
-        assertEquals(listOf(800L to 1000L, 1800L to 500L), playlist.segments.map { it.offset to it.length })
     }
 
     @Test
@@ -94,33 +67,6 @@ class HlsSwitchingTest {
         val other = assertNotNull(readSwitchablePlaylist(mp4Vod("low", "#EXT-X-KEY:METHOD=AES-128,URI=\"other\"\n"), base))
         assertTrue(sameSegments(before, other))
         assertNull(readSwitchablePlaylist(mp4Vod("low", "#EXT-X-KEY:METHOD=AES-128,URI=\"k\",IV=0xNO\n"), base), "an IV that is no number")
-    }
-
-    @Test
-    fun whatTheSwitchDoesNotServeIsNotRead() {
-        assertNull(readSwitchablePlaylist("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n", base), "a master playlist")
-        assertNull(readSwitchablePlaylist(vod("seg", extra = "#EXT-X-DEFINE:NAME=\"a\",VALUE=\"b\"\n"), base), "variables")
-        assertNull(readSwitchablePlaylist(vod("seg-{\$token}"), base), "a variable from the master")
-        assertNull(readSwitchablePlaylist(vod("seg", extra = "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"\n"), base), "sample encryption")
-        val mapAfterSegment = "#EXTM3U\n#EXTINF:2,\na.m4s\n#EXT-X-MAP:URI=\"b.mp4\"\n#EXTINF:2,\nb.m4s\n"
-        assertNull(readSwitchablePlaylist(mapAfterSegment, base), "a map after a segment that has none")
-        assertNull(readSwitchablePlaylist("not a playlist", base))
-    }
-
-    /**
-     * A playlist with a map for each part, as an inserted advertisement writes it, is read whole
-     * (#621). FFmpeg is shown only the first map, because its MP4 reader keeps the first `moov` it reads.
-     */
-    @Test
-    fun aPlaylistWithAMapForEachPartIsReadWholeAndShowsOnlyTheFirst() {
-        val text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI=\"main.mp4\"\n#EXTINF:2,\na.m4s\n" +
-            "#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"ad.mp4\"\n#EXTINF:2,\nb.m4s\n" +
-            "#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"main.mp4\"\n#EXTINF:2,\nc.m4s\n#EXT-X-ENDLIST\n"
-        val playlist = assertNotNull(readSwitchablePlaylist(text, base))
-        assertEquals(3, playlist.segments.size)
-        assertEquals(1, playlist.served.lines().count { it.startsWith("#EXT-X-MAP") }, playlist.served)
-        assertTrue(playlist.ended)
-        assertFalse(playlist.truncated)
     }
 
     @Test

@@ -91,6 +91,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   and the Compose renderers read them there, and the picture no longer goes through Kotlin
   strings and arrays on each change. `RgbaBitmap.pixels` still answers the bytes, and builds them
   on the first read.
+- The reader of HLS playlists moved from `kiteplayer-ffmpeg` to `kiteplayer-adaptive` (#1006), so
+  `kiteplayer-network` can read a playlist too. `kiteplayer-ffmpeg` now depends on
+  `kiteplayer-adaptive`. The moved code is internal API, and playback does not change.
 
 ### Removed
 

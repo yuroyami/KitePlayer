@@ -29,6 +29,8 @@ import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 import io.github.yuroyami.kiteplayer.spi.SampleFormat
 import io.github.yuroyami.kiteplayer.spi.SourceEdition
 import io.github.yuroyami.kiteplayer.spi.SourceEditionPart
+import io.github.yuroyami.kiteplayer.spi.SourceRun
+import io.github.yuroyami.kiteplayer.spi.SourceRuns
 import io.github.yuroyami.kiteplayer.spi.StreamDivergence
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
@@ -126,6 +128,8 @@ class ValueTypeContractTest {
         PlayerStreamInfo(0, TrackKind.Video, "h264"),
         SourceEdition(1L, "Main", true, false, true, listOf(chapter), listOf(part)),
         part,
+        SourceRun("p0", Pts(1)),
+        SourceRuns(listOf(SourceRun("p0", Pts(1)), SourceRun("p1", null)), 0, Pts(1), false),
         StreamDivergence(0, "width", "640", "720"),
         SubtitleOverlay(listOf(OverlayImage(0, 0, bitmap)), 640, 360, 1L),
         TypesetFrame(640, 360, 640, 360),
@@ -159,6 +163,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(73, samples.size)
+        assertEquals(75, samples.size)
     }
 }

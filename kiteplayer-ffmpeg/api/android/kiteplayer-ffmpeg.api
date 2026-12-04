@@ -45,6 +45,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/gi
 	public fun getSelectedVariant ()Ljava/lang/Integer;
 	public fun getSeparateAudioRenditions ()Z
 	public fun getStreamDivergences ()Ljava/util/List;
+	public fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/spi/SourceRuns;
 	public fun getStreams ()Ljava/util/List;
 	public fun getSuggestedStart-FghU774 ()Lkotlin/time/Duration;
 	public fun getThumbnails ()Lio/github/yuroyami/kiteplayer/spi/PlayerThumbnails;

@@ -99,6 +99,14 @@ public interface PlayerMediaSource : AutoCloseable {
     public val editions: List<SourceEdition> get() = emptyList()
 
     /**
+     * The stream runs of a stream whose codec changes along it, one per open (#706), or null, the
+     * default, for media that one open plays whole. A live stream replaces it whole when it lists
+     * more. The engine reads it on its own thread while the demux lane reads, so a source answers
+     * from a snapshot, with no I/O and no lock.
+     */
+    public val streamRuns: SourceRuns? get() = null
+
+    /**
      * A time of this file's segment as the file states it, such as an edition's
      * [SourceEditionPart.start], in the engine's time: the time a packet read there carries (#501).
      * The default is the time unchanged, which is right for a source whose timestamps already start

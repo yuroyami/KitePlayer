@@ -880,6 +880,8 @@ abstract interface io.github.yuroyami.kiteplayer.spi/PlayerMediaSource : kotlin/
         open fun <get-separateAudioRenditions>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.separateAudioRenditions.<get-separateAudioRenditions>|<get-separateAudioRenditions>(){}[0]
     open val streamDivergences // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.streamDivergences|{}streamDivergences[0]
         open fun <get-streamDivergences>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/StreamDivergence> // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.streamDivergences.<get-streamDivergences>|<get-streamDivergences>(){}[0]
+    open val streamRuns // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.streamRuns|{}streamRuns[0]
+        open fun <get-streamRuns>(): io.github.yuroyami.kiteplayer.spi/SourceRuns? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.streamRuns.<get-streamRuns>|<get-streamRuns>(){}[0]
     open val suggestedStart // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.suggestedStart|{}suggestedStart[0]
         open fun <get-suggestedStart>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.suggestedStart.<get-suggestedStart>|<get-suggestedStart>(){}[0]
     open val thumbnails // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.thumbnails|{}thumbnails[0]
@@ -1116,6 +1118,8 @@ abstract interface io.github.yuroyami.kiteplayer/MediaIo : kotlin/AutoCloseable 
         open fun <get-contentType>(): kotlin/String? // io.github.yuroyami.kiteplayer/MediaIo.contentType.<get-contentType>|<get-contentType>(){}[0]
     open val location // io.github.yuroyami.kiteplayer/MediaIo.location|{}location[0]
         open fun <get-location>(): kotlin/String? // io.github.yuroyami.kiteplayer/MediaIo.location.<get-location>|<get-location>(){}[0]
+    open val streamRuns // io.github.yuroyami.kiteplayer/MediaIo.streamRuns|{}streamRuns[0]
+        open fun <get-streamRuns>(): io.github.yuroyami.kiteplayer/MediaIoRuns? // io.github.yuroyami.kiteplayer/MediaIo.streamRuns.<get-streamRuns>|<get-streamRuns>(){}[0]
 
     abstract fun close() // io.github.yuroyami.kiteplayer/MediaIo.close|close(){}[0]
     abstract suspend fun read(kotlin/ByteArray, kotlin/Int, kotlin/Int): kotlin/Int // io.github.yuroyami.kiteplayer/MediaIo.read|read(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
@@ -1128,6 +1132,11 @@ abstract interface io.github.yuroyami.kiteplayer/MediaIo : kotlin/AutoCloseable 
     open suspend fun openRelated(kotlin/String, kotlin/Long, kotlin/Long?): io.github.yuroyami.kiteplayer/MediaIo? // io.github.yuroyami.kiteplayer/MediaIo.openRelated|openRelated(kotlin.String;kotlin.Long;kotlin.Long?){}[0]
 
     final object Companion // io.github.yuroyami.kiteplayer/MediaIo.Companion|null[0]
+}
+
+abstract interface io.github.yuroyami.kiteplayer/MediaIoRuns { // io.github.yuroyami.kiteplayer/MediaIoRuns|null[0]
+    abstract fun runs(): io.github.yuroyami.kiteplayer.spi/SourceRuns? // io.github.yuroyami.kiteplayer/MediaIoRuns.runs|runs(){}[0]
+    abstract suspend fun startAt(kotlin/String): kotlin/Boolean // io.github.yuroyami.kiteplayer/MediaIoRuns.startAt|startAt(kotlin.String){}[0]
 }
 
 abstract interface io.github.yuroyami.kiteplayer/MonotonicClock { // io.github.yuroyami.kiteplayer/MonotonicClock|null[0]
@@ -2145,6 +2154,38 @@ final class io.github.yuroyami.kiteplayer.spi/SourceEditionPart { // io.github.y
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/SourceEditionPart.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.spi/SourceRun { // io.github.yuroyami.kiteplayer.spi/SourceRun|null[0]
+    constructor <init>(kotlin/String, io.github.yuroyami.kiteplayer/Pts?) // io.github.yuroyami.kiteplayer.spi/SourceRun.<init>|<init>(kotlin.String;io.github.yuroyami.kiteplayer.Pts?){}[0]
+
+    final val duration // io.github.yuroyami.kiteplayer.spi/SourceRun.duration|{}duration[0]
+        final fun <get-duration>(): io.github.yuroyami.kiteplayer/Pts? // io.github.yuroyami.kiteplayer.spi/SourceRun.duration.<get-duration>|<get-duration>(){}[0]
+    final val key // io.github.yuroyami.kiteplayer.spi/SourceRun.key|{}key[0]
+        final fun <get-key>(): kotlin/String // io.github.yuroyami.kiteplayer.spi/SourceRun.key.<get-key>|<get-key>(){}[0]
+
+    final fun copy(kotlin/String = ..., io.github.yuroyami.kiteplayer/Pts? = ...): io.github.yuroyami.kiteplayer.spi/SourceRun // io.github.yuroyami.kiteplayer.spi/SourceRun.copy|copy(kotlin.String;io.github.yuroyami.kiteplayer.Pts?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/SourceRun.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/SourceRun.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/SourceRun.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.spi/SourceRuns { // io.github.yuroyami.kiteplayer.spi/SourceRuns|null[0]
+    constructor <init>(kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/SourceRun>, kotlin/Int, io.github.yuroyami.kiteplayer/Pts?, kotlin/Boolean) // io.github.yuroyami.kiteplayer.spi/SourceRuns.<init>|<init>(kotlin.collections.List<io.github.yuroyami.kiteplayer.spi.SourceRun>;kotlin.Int;io.github.yuroyami.kiteplayer.Pts?;kotlin.Boolean){}[0]
+
+    final val endsAt // io.github.yuroyami.kiteplayer.spi/SourceRuns.endsAt|{}endsAt[0]
+        final fun <get-endsAt>(): io.github.yuroyami.kiteplayer/Pts? // io.github.yuroyami.kiteplayer.spi/SourceRuns.endsAt.<get-endsAt>|<get-endsAt>(){}[0]
+    final val live // io.github.yuroyami.kiteplayer.spi/SourceRuns.live|{}live[0]
+        final fun <get-live>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/SourceRuns.live.<get-live>|<get-live>(){}[0]
+    final val playing // io.github.yuroyami.kiteplayer.spi/SourceRuns.playing|{}playing[0]
+        final fun <get-playing>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/SourceRuns.playing.<get-playing>|<get-playing>(){}[0]
+    final val runs // io.github.yuroyami.kiteplayer.spi/SourceRuns.runs|{}runs[0]
+        final fun <get-runs>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/SourceRun> // io.github.yuroyami.kiteplayer.spi/SourceRuns.runs.<get-runs>|<get-runs>(){}[0]
+
+    final fun copy(kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/SourceRun> = ..., kotlin/Int = ..., io.github.yuroyami.kiteplayer/Pts? = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.spi/SourceRuns // io.github.yuroyami.kiteplayer.spi/SourceRuns.copy|copy(kotlin.collections.List<io.github.yuroyami.kiteplayer.spi.SourceRun>;kotlin.Int;io.github.yuroyami.kiteplayer.Pts?;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/SourceRuns.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/SourceRuns.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/SourceRuns.toString|toString(){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.spi/SphericalLens { // io.github.yuroyami.kiteplayer.spi/SphericalLens|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer/VideoProjection, io.github.yuroyami.kiteplayer/SphericalView, kotlin/Float, kotlin/Float) // io.github.yuroyami.kiteplayer.spi/SphericalLens.<init>|<init>(io.github.yuroyami.kiteplayer.VideoProjection;io.github.yuroyami.kiteplayer.SphericalView;kotlin.Float;kotlin.Float){}[0]
 
@@ -2924,6 +2965,7 @@ final class io.github.yuroyami.kiteplayer/CoverArt { // io.github.yuroyami.kitep
 
 final class io.github.yuroyami.kiteplayer/DemuxPolicy { // io.github.yuroyami.kiteplayer/DemuxPolicy|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer/ProbeDepth = ..., io.github.yuroyami.kiteplayer/CorruptPackets = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Int? = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/DemuxPolicy.<init>|<init>(io.github.yuroyami.kiteplayer.ProbeDepth;io.github.yuroyami.kiteplayer.CorruptPackets;kotlin.Boolean;kotlin.Boolean;kotlin.Long;kotlin.Long?;kotlin.Int?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Int?;kotlin.Boolean){}[0]
+    constructor <init>(io.github.yuroyami.kiteplayer/ProbeDepth = ..., io.github.yuroyami.kiteplayer/CorruptPackets = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin/String? = ...) // io.github.yuroyami.kiteplayer/DemuxPolicy.<init>|<init>(io.github.yuroyami.kiteplayer.ProbeDepth;io.github.yuroyami.kiteplayer.CorruptPackets;kotlin.Boolean;kotlin.Boolean;kotlin.Long;kotlin.Long?;kotlin.Int?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Int?;kotlin.Boolean;kotlin.String?){}[0]
 
     final val corruptPackets // io.github.yuroyami.kiteplayer/DemuxPolicy.corruptPackets|{}corruptPackets[0]
         final fun <get-corruptPackets>(): io.github.yuroyami.kiteplayer/CorruptPackets // io.github.yuroyami.kiteplayer/DemuxPolicy.corruptPackets.<get-corruptPackets>|<get-corruptPackets>(){}[0]
@@ -2947,10 +2989,13 @@ final class io.github.yuroyami.kiteplayer/DemuxPolicy { // io.github.yuroyami.ki
         final fun <get-program>(): kotlin/Int? // io.github.yuroyami.kiteplayer/DemuxPolicy.program.<get-program>|<get-program>(){}[0]
     final val skipInitialBytes // io.github.yuroyami.kiteplayer/DemuxPolicy.skipInitialBytes|{}skipInitialBytes[0]
         final fun <get-skipInitialBytes>(): kotlin/Long // io.github.yuroyami.kiteplayer/DemuxPolicy.skipInitialBytes.<get-skipInitialBytes>|<get-skipInitialBytes>(){}[0]
+    final val streamRun // io.github.yuroyami.kiteplayer/DemuxPolicy.streamRun|{}streamRun[0]
+        final fun <get-streamRun>(): kotlin/String? // io.github.yuroyami.kiteplayer/DemuxPolicy.streamRun.<get-streamRun>|<get-streamRun>(){}[0]
     final val variant // io.github.yuroyami.kiteplayer/DemuxPolicy.variant|{}variant[0]
         final fun <get-variant>(): kotlin/Int? // io.github.yuroyami.kiteplayer/DemuxPolicy.variant.<get-variant>|<get-variant>(){}[0]
 
     final fun copy(io.github.yuroyami.kiteplayer/ProbeDepth = ..., io.github.yuroyami.kiteplayer/CorruptPackets = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Int? = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/DemuxPolicy // io.github.yuroyami.kiteplayer/DemuxPolicy.copy|copy(io.github.yuroyami.kiteplayer.ProbeDepth;io.github.yuroyami.kiteplayer.CorruptPackets;kotlin.Boolean;kotlin.Boolean;kotlin.Long;kotlin.Long?;kotlin.Int?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Int?;kotlin.Boolean){}[0]
+    final fun copy(io.github.yuroyami.kiteplayer/ProbeDepth = ..., io.github.yuroyami.kiteplayer/CorruptPackets = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin/String? = ...): io.github.yuroyami.kiteplayer/DemuxPolicy // io.github.yuroyami.kiteplayer/DemuxPolicy.copy|copy(io.github.yuroyami.kiteplayer.ProbeDepth;io.github.yuroyami.kiteplayer.CorruptPackets;kotlin.Boolean;kotlin.Boolean;kotlin.Long;kotlin.Long?;kotlin.Int?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Int?;kotlin.Boolean;kotlin.String?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/DemuxPolicy.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/DemuxPolicy.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/DemuxPolicy.toString|toString(){}[0]
@@ -5594,6 +5639,28 @@ sealed class io.github.yuroyami.kiteplayer/PlaybackWarning { // io.github.yuroya
         final fun copy(kotlin/String = ...): io.github.yuroyami.kiteplayer/PlaybackWarning.StartupIncomplete // io.github.yuroyami.kiteplayer/PlaybackWarning.StartupIncomplete.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlaybackWarning.StartupIncomplete.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlaybackWarning.StartupIncomplete.hashCode|hashCode(){}[0]
+    }
+
+    final class StreamRunSkipped : io.github.yuroyami.kiteplayer/PlaybackWarning { // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped|null[0]
+        constructor <init>(kotlin/String, kotlin.time/Duration, io.github.yuroyami.kiteplayer/PlaybackError) // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.<init>|<init>(kotlin.String;kotlin.time.Duration;io.github.yuroyami.kiteplayer.PlaybackError){}[0]
+
+        final val at // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.at.<get-at>|<get-at>(){}[0]
+        final val error // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.error|{}error[0]
+            final fun <get-error>(): io.github.yuroyami.kiteplayer/PlaybackError // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.error.<get-error>|<get-error>(){}[0]
+        final val fields // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.fields|{}fields[0]
+            final fun <get-fields>(): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.fields.<get-fields>|<get-fields>(){}[0]
+        final val message // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.message|{}message[0]
+            final fun <get-message>(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.message.<get-message>|<get-message>(){}[0]
+        final val uri // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.uri|{}uri[0]
+            final fun <get-uri>(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.uri.<get-uri>|<get-uri>(){}[0]
+
+        final fun component1(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.component1|component1(){}[0]
+        final fun component2(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.component2|component2(){}[0]
+        final fun component3(): io.github.yuroyami.kiteplayer/PlaybackError // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin.time/Duration = ..., io.github.yuroyami.kiteplayer/PlaybackError = ...): io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.copy|copy(kotlin.String;kotlin.time.Duration;io.github.yuroyami.kiteplayer.PlaybackError){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped.hashCode|hashCode(){}[0]
     }
 
     final class SubtitleCharsetGuessed : io.github.yuroyami.kiteplayer/PlaybackWarning { // io.github.yuroyami.kiteplayer/PlaybackWarning.SubtitleCharsetGuessed|null[0]

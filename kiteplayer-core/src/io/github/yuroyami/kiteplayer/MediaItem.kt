@@ -629,6 +629,32 @@ public interface MediaIo : AutoCloseable {
      * Report a refusal of the item's first open as a failure of that open instead, as always.
      */
     public fun takeRefusal(): SourceRefusal? = null
+
+    /**
+     * The stream runs this reader cuts its stream into, or null, the default, for a reader that
+     * serves its stream whole (#706). A reader that wraps another forwards it, as it forwards
+     * [openRelated].
+     */
+    @KitePlayerInternalApi
+    public val streamRuns: MediaIoRuns? get() = null
+}
+
+/**
+ * What a reader that cuts its own stream into stream runs offers the backend (#706). See
+ * [io.github.yuroyami.kiteplayer.spi.SourceRun].
+ */
+@KitePlayerInternalApi
+public interface MediaIoRuns {
+    /**
+     * Serves run [key] only, from its first segment to its end. The backend calls it at most once,
+     * before the first read. False when the stream does not list [key]: the reader then serves its
+     * default run, as it does when never asked. That is the first run of a finished stream, and
+     * the one at the live edge of a live one.
+     */
+    public suspend fun startAt(key: String): Boolean
+
+    /** The runs as they stand, or null while the stream lists one. A snapshot: no I/O and no lock, from any thread. */
+    public fun runs(): io.github.yuroyami.kiteplayer.spi.SourceRuns?
 }
 
 /**

@@ -175,13 +175,41 @@ public class DemuxPolicy(
      * does, for a release whose links point at the wrong files.
      */
     public val orderedEditions: Boolean = true,
+    /**
+     * The [io.github.yuroyami.kiteplayer.spi.SourceRun.key] of the stream run to open, for a
+     * stream whose codec changes along it (#706), or null for the first run of a finished stream
+     * and the run at the live edge of a live one. The player sets it on each run's item, as it sets
+     * [edition]. A key the stream no longer lists opens as null. [PlayerMemento] does not save it.
+     */
+    public val streamRun: String? = null,
 ) {
+    /** The constructor from before [streamRun], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        probe: ProbeDepth = ProbeDepth.Default,
+        corruptPackets: CorruptPackets = CorruptPackets.Keep,
+        generateTimestamps: Boolean = false,
+        lowLatency: Boolean = false,
+        skipInitialBytes: Long = 0,
+        maxBitrate: Long? = null,
+        maxVideoHeight: Int? = null,
+        variant: Int? = null,
+        program: Int? = null,
+        fit: VariantFit? = null,
+        edition: Int? = null,
+        orderedEditions: Boolean = true,
+    ) : this(
+        probe, corruptPackets, generateTimestamps, lowLatency, skipInitialBytes, maxBitrate,
+        maxVideoHeight, variant, program, fit, edition, orderedEditions, streamRun = null,
+    )
+
     init {
         require(skipInitialBytes >= 0) { "skipInitialBytes must not be negative, was $skipInitialBytes" }
         require(maxBitrate == null || maxBitrate > 0) { "maxBitrate must be positive, was $maxBitrate" }
         require(maxVideoHeight == null || maxVideoHeight > 0) { "maxVideoHeight must be positive, was $maxVideoHeight" }
         require(variant == null || variant >= 0) { "variant must not be negative, was $variant" }
         require(program == null || program > 0) { "program must be positive, was $program" }
+        require(streamRun == null || streamRun.isNotEmpty()) { "streamRun must not be empty" }
     }
 
     override fun equals(other: Any?): Boolean {
@@ -198,7 +226,8 @@ public class DemuxPolicy(
             program == other.program &&
             fit == other.fit &&
             edition == other.edition &&
-            orderedEditions == other.orderedEditions
+            orderedEditions == other.orderedEditions &&
+            streamRun == other.streamRun
     }
 
     override fun hashCode(): Int {
@@ -214,6 +243,7 @@ public class DemuxPolicy(
         result = 31 * result + fit.hashCode()
         result = 31 * result + edition.hashCode()
         result = 31 * result + orderedEditions.hashCode()
+        result = 31 * result + streamRun.hashCode()
         return result
     }
 
@@ -222,7 +252,7 @@ public class DemuxPolicy(
             "generateTimestamps=$generateTimestamps, lowLatency=$lowLatency, " +
             "skipInitialBytes=$skipInitialBytes, maxBitrate=$maxBitrate, " +
             "maxVideoHeight=$maxVideoHeight, variant=$variant, program=$program, fit=$fit, " +
-            "edition=$edition, orderedEditions=$orderedEditions)"
+            "edition=$edition, orderedEditions=$orderedEditions, streamRun=$streamRun)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -238,6 +268,7 @@ public class DemuxPolicy(
         fit: VariantFit? = this.fit,
         edition: Int? = this.edition,
         orderedEditions: Boolean = this.orderedEditions,
+        streamRun: String? = this.streamRun,
     ): DemuxPolicy = DemuxPolicy(
         probe = probe,
         corruptPackets = corruptPackets,
@@ -251,5 +282,37 @@ public class DemuxPolicy(
         fit = fit,
         edition = edition,
         orderedEditions = orderedEditions,
+        streamRun = streamRun,
+    )
+
+    /** The copy from before [streamRun], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        probe: ProbeDepth = this.probe,
+        corruptPackets: CorruptPackets = this.corruptPackets,
+        generateTimestamps: Boolean = this.generateTimestamps,
+        lowLatency: Boolean = this.lowLatency,
+        skipInitialBytes: Long = this.skipInitialBytes,
+        maxBitrate: Long? = this.maxBitrate,
+        maxVideoHeight: Int? = this.maxVideoHeight,
+        variant: Int? = this.variant,
+        program: Int? = this.program,
+        fit: VariantFit? = this.fit,
+        edition: Int? = this.edition,
+        orderedEditions: Boolean = this.orderedEditions,
+    ): DemuxPolicy = copy(
+        probe = probe,
+        corruptPackets = corruptPackets,
+        generateTimestamps = generateTimestamps,
+        lowLatency = lowLatency,
+        skipInitialBytes = skipInitialBytes,
+        maxBitrate = maxBitrate,
+        maxVideoHeight = maxVideoHeight,
+        variant = variant,
+        program = program,
+        fit = fit,
+        edition = edition,
+        orderedEditions = orderedEditions,
+        streamRun = streamRun,
     )
 }

@@ -43,10 +43,10 @@ jobs:
     env:
       KOTLIN_CLI_NO_WELCOME_BANNER: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The toolchain cache holds the JDK, the Maven downloads and the Kotlin/Native distribution.
       # Only restored: the publish job of ci.yml saves it for every macOS job (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: |
             ~/Library/Caches/JetBrains/Kotlin
@@ -69,9 +69,11 @@ jobs:
         run: touch build/dokka/html/.nojekyll
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: build/dokka/html
+          # Since v4 the action leaves out dotfiles unless this is on, and .nojekyll is one.
+          include-hidden-files: true
 
   deploy:
     # Preparing an unpublished version on main must not replace the public API reference.
@@ -84,4 +86,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

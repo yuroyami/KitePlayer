@@ -89,7 +89,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # A stale version must never publish under the version someone asked for. The version is an
       # input so that the two are compared, and a mismatch is a failure instead of a surprise.
       - name: Assert version match
@@ -125,9 +125,9 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: |
             ~/Library/Caches/JetBrains/Kotlin
@@ -146,7 +146,7 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           ./scripts/native-sbom.sh
       - name: Keep the bill of materials
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: native-sbom-${{ inputs.version }}
           path: build/sbom/
@@ -168,7 +168,7 @@ jobs:
       - name: The web zips for the release page
         run: ./scripts/web-zips.sh
       - name: Keep the web zips
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-zips-${{ inputs.version }}
           path: build/web-zips/*.zip
@@ -193,13 +193,13 @@ jobs:
             exit 1
           fi
       - name: Keep the list of files to attest
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: attestation-subjects-${{ inputs.version }}
           path: build/attest/subjects-*.sha256
           if-no-files-found: error
       - name: Keep the list of Maven files for the upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: maven-list-${{ inputs.version }}
           path: build/attest/maven.sha256
@@ -215,7 +215,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: attestation-subjects-${{ inputs.version }}
           path: subjects
@@ -249,9 +249,9 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: |
             ~/Library/Caches/JetBrains/Kotlin
@@ -264,7 +264,7 @@ jobs:
       - name: Install emscripten
         run: ./scripts/install-emscripten.sh "$RUNNER_TEMP/emsdk"
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: maven-list-${{ inputs.version }}
           path: ${{ runner.temp }}/attested

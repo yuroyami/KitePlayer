@@ -11,7 +11,6 @@ product:
     - macosArm64
     - tvosArm64
     - tvosSimulatorArm64
-    - watchosArm32
     - watchosArm64
     - watchosDeviceArm64
     - watchosSimulatorArm64
@@ -52,7 +51,7 @@ plugins:
   abi-check:
     enabled: true
     androidDumpDir: api/android
-    klibPlatforms: [ androidNativeArm32, androidNativeArm64, androidNativeX64, androidNativeX86, iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosArm32, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64 ]
+    klibPlatforms: [ androidNativeArm32, androidNativeArm64, androidNativeX64, androidNativeX86, iosArm64, iosSimulatorArm64, iosX64, js, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64 ]
   dokka:
     enabled: true
     moduleName: kiteplayer-subtitles
@@ -81,10 +80,6 @@ settings@tvosArm64:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-subtitles, -Xshort-module-name=kiteplayer-subtitles ]
 
 settings@tvosSimulatorArm64:
-  kotlin:
-    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-subtitles, -Xshort-module-name=kiteplayer-subtitles ]
-
-settings@watchosArm32:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-subtitles, -Xshort-module-name=kiteplayer-subtitles ]
 
@@ -159,10 +154,6 @@ test-settings@tvosArm64:
     freeCompilerArgs: [ -module-name=kiteplayer-subtitles_test, -Xshort-module-name=kiteplayer-subtitles_test ]
 
 test-settings@tvosSimulatorArm64:
-  kotlin:
-    freeCompilerArgs: [ -module-name=kiteplayer-subtitles_test, -Xshort-module-name=kiteplayer-subtitles_test ]
-
-test-settings@watchosArm32:
   kotlin:
     freeCompilerArgs: [ -module-name=kiteplayer-subtitles_test, -Xshort-module-name=kiteplayer-subtitles_test ]
 

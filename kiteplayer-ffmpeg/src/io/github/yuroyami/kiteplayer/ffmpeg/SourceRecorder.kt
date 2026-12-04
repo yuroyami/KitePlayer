@@ -67,7 +67,7 @@ internal class SourceRecorder(
                 running to failure
             }
         }
-        runCatching { ended.sink.close() }
+        val _ = runCatching { ended.sink.close() }
         val why = if (failure is SetupRefused) {
             "the file could not be set up: ${(failure.cause ?: failure).describe()}"
         } else if (failure is LateStream) {

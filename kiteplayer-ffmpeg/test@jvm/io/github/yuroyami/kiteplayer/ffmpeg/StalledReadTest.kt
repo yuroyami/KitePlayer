@@ -29,7 +29,7 @@ class StalledReadTest {
         val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
         val held = mutableListOf<Socket>()
         thread(isDaemon = true, name = "quiet-sender") {
-            runCatching {
+            val _ = runCatching {
                 val socket = server.accept()
                 synchronized(held) { held += socket }
                 // Enough for the open to probe the streams and read a few packets, then nothing.
@@ -62,7 +62,7 @@ class StalledReadTest {
         } finally {
             source.close()
             server.close()
-            synchronized(held) { held.forEach { runCatching { it.close() } } }
+            synchronized(held) { held.forEach { val _ = runCatching { it.close() } } }
         }
     }
 }

@@ -14,7 +14,6 @@ product:
     - macosArm64
     - tvosArm64
     - tvosSimulatorArm64
-    - watchosArm32
     - watchosArm64
     - watchosDeviceArm64
     - watchosSimulatorArm64
@@ -50,7 +49,7 @@ plugins:
   # The klib half of abi-check: this module has no JVM classes for abi-check's JVM dump.
   klib-abi-check:
     enabled: true
-    klibPlatforms: [ androidNativeArm32, androidNativeArm64, androidNativeX64, androidNativeX86, iosArm64, iosSimulatorArm64, iosX64, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, watchosArm32, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64 ]
+    klibPlatforms: [ androidNativeArm32, androidNativeArm64, androidNativeX64, androidNativeX86, iosArm64, iosSimulatorArm64, iosX64, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64 ]
 
 # Gradle named the klib "io.github.yuroyami:kiteplayer-rt". Keep that name, or libraries built against earlier
 # releases fail to link on Kotlin/Native. Set it per platform: on @native, it also renames the
@@ -76,10 +75,6 @@ settings@tvosArm64:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-rt, -Xshort-module-name=kiteplayer-rt ]
 
 settings@tvosSimulatorArm64:
-  kotlin:
-    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-rt, -Xshort-module-name=kiteplayer-rt ]
-
-settings@watchosArm32:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-rt, -Xshort-module-name=kiteplayer-rt ]
 
@@ -146,10 +141,6 @@ test-settings@tvosArm64:
     freeCompilerArgs: [ -module-name=kiteplayer-rt_test, -Xshort-module-name=kiteplayer-rt_test ]
 
 test-settings@tvosSimulatorArm64:
-  kotlin:
-    freeCompilerArgs: [ -module-name=kiteplayer-rt_test, -Xshort-module-name=kiteplayer-rt_test ]
-
-test-settings@watchosArm32:
   kotlin:
     freeCompilerArgs: [ -module-name=kiteplayer-rt_test, -Xshort-module-name=kiteplayer-rt_test ]
 

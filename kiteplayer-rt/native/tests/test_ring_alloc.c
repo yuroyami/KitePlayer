@@ -209,7 +209,7 @@ int main(void)
 
     /* ---- a create the size guard refuses allocates nothing ---- */
     /* The factor bounds are cheap sanity checks; the PRODUCT bound is the memory safety. On the
-     * four 32-bit targets an admitted factor pair can wrap the byte count to a tiny number and
+     * three 32-bit targets an admitted factor pair can wrap the byte count to a tiny number and
      * kprt_ring_create would return a ring whose storage is smaller than its capacity claims,
      * which ASan showed as a heap-buffer-overflow on the first ordinary fill. The three
      * _Static_asserts beside the guard in kite_rt_ring.c prove the arithmetic at EVERY target's

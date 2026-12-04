@@ -65,27 +65,27 @@ class GaplessRealMediaTest {
     /** The CoreAudio sink with its calls counted. It stays a ring sink, so the engine keeps the C ring. */
     private class CountingSink(private val real: NativeRingAudioSink, private val counts: Counts) : NativeRingAudioSink by real {
         override suspend fun openWithRing(request: AudioFormat, capacityFrames: (AudioFormat) -> Int): NativeRingHandoff {
-            counts.opens.incrementAndGet()
+            val _ = counts.opens.incrementAndGet()
             return real.openWithRing(request, capacityFrames)
         }
 
         override suspend fun start() {
-            counts.starts.incrementAndGet()
+            val _ = counts.starts.incrementAndGet()
             real.start()
         }
 
         override suspend fun stop() {
-            counts.stops.incrementAndGet()
+            val _ = counts.stops.incrementAndGet()
             real.stop()
         }
 
         override suspend fun setPaused(paused: Boolean): Boolean {
-            if (paused) counts.pauses.incrementAndGet()
+            if (paused) { val _ = counts.pauses.incrementAndGet() }
             return real.setPaused(paused)
         }
 
         override suspend fun drain() {
-            counts.drains.incrementAndGet()
+            val _ = counts.drains.incrementAndGet()
             real.drain()
         }
     }
@@ -120,7 +120,7 @@ class GaplessRealMediaTest {
             val flac = MediaItem("$mediaDir/audio-flac.flac")
             player.openQueue(listOf(flac, flac))
             watcher.launch(start = CoroutineStart.UNDISPATCHED) {
-                player.state.collect { if (it.status == PlaybackStatus.Opening) openings.incrementAndGet() }
+                player.state.collect { if (it.status == PlaybackStatus.Opening) { val _ = openings.incrementAndGet() } }
             }
             player.play()
 

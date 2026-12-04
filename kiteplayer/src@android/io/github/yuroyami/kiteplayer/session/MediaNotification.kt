@@ -339,7 +339,7 @@ internal class MediaNotificationHandle(
         main.removeCallbacks(timer)
         decision.checkAfter?.let { main.postDelayed(timer, it.inWholeMillisecondsRoundedUp()) }
         // The player may already be closed when an application closes it before this handle.
-        if (decision.pause) runCatching { session.player.pause() }
+        if (decision.pause) { val _ = runCatching { session.player.pause() } }
         render()
         // Last, so an application that closes the player from here finds the notification gone.
         dismissalOf(decision)?.let { reason -> options.onDismissed?.invoke(reason) }

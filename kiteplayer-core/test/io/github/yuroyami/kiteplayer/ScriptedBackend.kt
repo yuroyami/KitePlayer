@@ -1544,7 +1544,7 @@ internal class ScriptedSource(
         // What a real demuxer does and this one otherwise would not: pull bytes. Without it the
         // engine's byte cache is handed a reader nobody ever calls, and anything measuring what a
         // source delivered measures nothing at all.
-        io?.let { reader -> repeat(faults.ioReadsPerPacket) { runCatching { reader.read(ioScratch, 0, ioScratch.size) } } }
+        io?.let { reader -> repeat(faults.ioReadsPerPacket) { val _ = runCatching { reader.read(ioScratch, 0, ioScratch.size) } } }
         faults.readWedgesAfter?.let { limit ->
             if (reads > limit && !wedgeReleased.isCompleted) wedge("read")
         }

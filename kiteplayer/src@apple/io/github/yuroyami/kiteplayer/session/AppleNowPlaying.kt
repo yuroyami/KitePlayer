@@ -176,8 +176,8 @@ internal class AppleNowPlaying(
             if (player.state.value.status.isActive) player.pauseFromRemote() else player.playFromRemote()
         }
         handle(commands.stopCommand) { player.pauseFromRemote() }
-        handle(commands.nextTrackCommand) { scope.launch { runCatching { player.next() } } }
-        handle(commands.previousTrackCommand) { scope.launch { runCatching { player.pressPrevious() } } }
+        handle(commands.nextTrackCommand) { scope.launch { val _ = runCatching { player.next() } } }
+        handle(commands.previousTrackCommand) { scope.launch { val _ = runCatching { player.pressPrevious() } } }
         handle(commands.skipForwardCommand) { skipBy(skipInterval) }
         handle(commands.skipBackwardCommand) { skipBy(-skipInterval) }
 
@@ -187,7 +187,7 @@ internal class AppleNowPlaying(
             if (at == null || retired) {
                 MPRemoteCommandHandlerStatusCommandFailed
             } else {
-                scope.launch { runCatching { player.seek(at.seconds) } }
+                scope.launch { val _ = runCatching { player.seek(at.seconds) } }
                 MPRemoteCommandHandlerStatusSuccess
             }
         }
@@ -209,7 +209,7 @@ internal class AppleNowPlaying(
     private fun skipBy(by: Duration) {
         scope.launch {
             val target = (player.position() + by).coerceAtLeast(Duration.ZERO)
-            runCatching { player.seek(target) }
+            val _ = runCatching { player.seek(target) }
         }
     }
 

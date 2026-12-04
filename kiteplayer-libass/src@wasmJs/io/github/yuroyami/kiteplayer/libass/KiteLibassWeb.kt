@@ -118,7 +118,7 @@ public object KiteLibassWeb {
         // lands first serves every engine. The other one's outcome is set aside rather than
         // recorded: the second attach refuses a different module, and a failure kept here would
         // send the engines still waiting to the built-in styling with a module already in place.
-        importModule(url).then(
+        val _ = importModule(url).then(
             { loaded ->
                 if (generation == loadGeneration) {
                     loading = false

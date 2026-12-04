@@ -19,7 +19,7 @@ class FFmpegLogForwardingTest {
         try {
             // An MP4 with a file type box and a media box but no movie box: the mov demuxer logs
             // "moov atom not found" as it fails.
-            runCatching { openSource(MediaItem("memory://no-moov.mp4", io = MediaIo.ofBytes(noMoovMp4()))).close() }
+            val _ = runCatching { openSource(MediaItem("memory://no-moov.mp4", io = MediaIo.ofBytes(noMoovMp4()))).close() }
             val ffmpeg = lines.value.filter { it.first == FFmpegLogForwarding.TAG }
             assertTrue(
                 ffmpeg.any { it.second.contains("moov atom not found") },

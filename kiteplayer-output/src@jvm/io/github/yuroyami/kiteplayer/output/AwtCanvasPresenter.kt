@@ -59,7 +59,7 @@ internal class AwtCanvasPresenter : CanvasPresenter {
         if (strategyIsStale(canvas.bufferStrategy != null, builtWidth, builtHeight, canvas.width, canvas.height)) {
             // Creating a strategy needs a peer, and the caller has already checked for one; a
             // race with the peer going away still throws, and losing a frame to that is correct.
-            runCatching { canvas.createBufferStrategy(2) }
+            val _ = runCatching { canvas.createBufferStrategy(2) }
             builtWidth = canvas.width
             builtHeight = canvas.height
         }

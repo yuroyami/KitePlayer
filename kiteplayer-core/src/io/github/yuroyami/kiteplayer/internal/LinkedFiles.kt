@@ -120,6 +120,6 @@ internal class LinkedFileSearch(
     suspend fun close() {
         val held = opened.values.toList()
         opened.clear()
-        for ((_, session) in held) runCatching { closeSession(session) }
+        for ((_, session) in held) { val _ = runCatching { closeSession(session) } }
     }
 }

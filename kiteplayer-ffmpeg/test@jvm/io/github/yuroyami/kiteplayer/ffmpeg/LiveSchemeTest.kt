@@ -124,7 +124,7 @@ class LiveSchemeTest {
             val outcomes = addresses.associateWith { address ->
                 CompletableDeferred<Duration>().also { took ->
                     thread(isDaemon = true, name = "silent-open $address") {
-                        runCatching { runBlocking { KiteFFmpegMediaBackend().open(MediaItem(address)).close() } }
+                        val _ = runCatching { runBlocking { KiteFFmpegMediaBackend().open(MediaItem(address)).close() } }
                         took.complete(started.elapsedNow())
                     }
                 }
@@ -177,7 +177,7 @@ class LiveSchemeTest {
 
         init {
             thread(isDaemon = true, name = "silent-server") {
-                runCatching {
+                val _ = runCatching {
                     while (true) {
                         val socket = server.accept()
                         synchronized(accepted) { accepted += socket }
@@ -188,7 +188,7 @@ class LiveSchemeTest {
 
         override fun close() {
             server.close()
-            synchronized(accepted) { accepted.forEach { runCatching { it.close() } } }
+            synchronized(accepted) { accepted.forEach { val _ = runCatching { it.close() } } }
         }
     }
 }

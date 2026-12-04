@@ -50,7 +50,7 @@ class CanvasVideoAccessibilityTest {
 
         // The backend refuses every open, so the status moves on to Failed with no media to play.
         runBlocking {
-            runCatching { player.open(MediaItem("refused.mp4")) }
+            val _ = runCatching { player.open(MediaItem("refused.mp4")) }
             withTimeout(5_000) { player.state.first { it.status == PlaybackStatus.Failed } }
         }
         waitForIdle()

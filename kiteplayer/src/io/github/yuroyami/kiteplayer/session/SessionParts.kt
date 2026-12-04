@@ -49,6 +49,6 @@ internal class SessionParts {
 internal fun CoroutineScope.closeWithPlayer(player: KitePlayer, close: () -> Unit) {
     launch {
         player.awaitClose()
-        runCatching { close() }
+        val _ = runCatching { close() }
     }
 }

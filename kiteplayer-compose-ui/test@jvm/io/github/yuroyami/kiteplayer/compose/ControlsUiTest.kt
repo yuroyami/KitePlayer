@@ -121,8 +121,8 @@ class ControlsUiTest {
     fun `setting the seek bar's progress seeks the player`() = runComposeUiTest {
         val target = ScriptedTarget(everything)
         showControls(target)
-        onNodeWithContentDescription("Seek").performSemanticsAction(SemanticsActions.SetProgress) { it(30f) }
-        onNodeWithContentDescription("Volume").performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
+        onNodeWithContentDescription("Seek").performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(30f) }
+        onNodeWithContentDescription("Volume").performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(0.5f) }
         assertEquals(listOf("seek 30s KeyframeThenRefine", "volume 0.125"), target.commands())
     }
 

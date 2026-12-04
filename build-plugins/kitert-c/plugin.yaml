@@ -61,16 +61,6 @@ tasks:
       archiveDir: ${taskOutputDir}/tvos_simulator_arm64
       defFile: ${taskOutputDir}/kitert.def
 
-  compileWatchosArm32:
-    action: !io.github.yuroyami.kiteplayer.build.kitert.compileKiteRt
-      konanTarget: watchos_arm32
-      kotlinVersion: ${module.settings.kotlin.version}
-      sourceDir: ${module.rootDir}/native/src
-      includeDir: ${module.rootDir}/native/include
-      defTemplate: ${module.rootDir}/native/kitert.def
-      archiveDir: ${taskOutputDir}/watchos_arm32
-      defFile: ${taskOutputDir}/kitert.def
-
   compileWatchosArm64:
     action: !io.github.yuroyami.kiteplayer.build.kitert.compileKiteRt
       konanTarget: watchos_arm64
@@ -185,8 +175,6 @@ generated:
       fragment: "@tvosArm64"
     - defFile: ${tasks.compileTvosSimulatorArm64.action.defFile}
       fragment: "@tvosSimulatorArm64"
-    - defFile: ${tasks.compileWatchosArm32.action.defFile}
-      fragment: "@watchosArm32"
     - defFile: ${tasks.compileWatchosArm64.action.defFile}
       fragment: "@watchosArm64"
     - defFile: ${tasks.compileWatchosDeviceArm64.action.defFile}

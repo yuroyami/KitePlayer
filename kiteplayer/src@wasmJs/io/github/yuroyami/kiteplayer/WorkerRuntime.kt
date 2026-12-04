@@ -79,7 +79,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
         // Beside the codec module and without holding back Ready: an ASS track that opens before
         // libass lands is kept until it does, and drawn with the built-in styling if it never
         // does, after ten seconds or 64 MB of waiting data.
-        init.libassUrl?.let { url -> scope.launch { runCatching { KiteLibassWeb.load(url) } } }
+        init.libassUrl?.let { url -> scope.launch { val _ = runCatching { KiteLibassWeb.load(url) } } }
         KiteFFmpegWeb.load(init.codecUrl)
         // With no port the page has no Web Audio, and the web output's own fallback is a silent
         // clock that keeps the picture moving.
@@ -127,7 +127,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
         if (!finishedOpens.remove(id)) return
         val target = player ?: return
         if (closing) return
-        scope.launch { runCatching { target.stop() } }
+        scope.launch { val _ = runCatching { target.stop() } }
     }
 
     /** Runs [command] on the player and replies to [id] once, whatever happens. */

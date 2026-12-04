@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
 internal val ffmpegCli: String? by lazy {
     runCatching {
         val process = ProcessBuilder("ffmpeg", "-version").redirectErrorStream(true).start()
-        process.inputStream.readBytes()
+        val _ = process.inputStream.readBytes()
         if (process.waitFor(20, TimeUnit.SECONDS) && process.exitValue() == 0) "ffmpeg" else null
     }.getOrNull()
 }
@@ -70,7 +70,7 @@ internal class FFmpegProcess(arguments: List<String>, val log: File) : AutoClose
 
     override fun close() {
         // A stopped process takes no signal but a kill until it runs again.
-        if (frozen) runCatching { ProcessBuilder("kill", "-CONT", process.pid().toString()).start().waitFor() }
+        if (frozen) { val _ = runCatching { ProcessBuilder("kill", "-CONT", process.pid().toString()).start().waitFor() } }
         process.destroy()
         if (!process.waitFor(5, TimeUnit.SECONDS)) process.destroyForcibly()
     }

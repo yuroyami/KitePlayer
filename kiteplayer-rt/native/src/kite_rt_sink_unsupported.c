@@ -1,7 +1,7 @@
 /* The device sink on a platform that has no backend yet.
  *
  * Every `kprt_sink_*` entry point exists here and refuses. A refusal is better than a missing
- * symbol for one measurable reason: `kiteplayer-core` declares seventeen native targets and its
+ * symbol for one measurable reason: `kiteplayer-core` declares sixteen native targets and its
  * `nativeMain` is shared across all of them, so a link error here would be a link error for a
  * target nobody had built yet. It is also better than silence, because KPRT_SINK_UNSUPPORTED_PLATFORM
  * says which of the two possible things went wrong. Compiling on a target proves only that it

@@ -86,6 +86,13 @@
 # an item's headers on its own server among them, grew the worker from 901,851 bytes to 918,439,
 # 16,588 more and 6,178 over the budget of 912,261. The codec module kept its 1,538,723 bytes.
 #
+# The worker budget is now 0.90 MiB. Kotlin 2.5.0 grew the worker from 921,518 bytes to 940,746,
+# 19,228 more and 18,000 over the budget of 922,746, with no player change between the two runs.
+# The growth is all in the wasm binary, which is 15,724 bytes smaller raw and 19,582 bytes bigger
+# gzipped; the three JavaScript files beside it got smaller. Binaryen 133, which the zip takes
+# with Kotlin 2.5, is not the cause: the same binary optimised by Binaryen 130 measured 942,260.
+# The codec module kept its 1,616,146 bytes.
+#
 # Both budgets are ratchets: a new KiteFFmpeg pin, or player code, that grows a module past its
 # budget fails here, and raising a budget is a decision made in the same commit, with both numbers
 # in its message. Each file's SHA-256 is printed beside its size, so a failure names the exact bytes
@@ -100,8 +107,8 @@ cd "$ROOT"
 
 # 1.47 MiB.
 BUDGET_BYTES=1625293
-# 0.88 MiB.
-WORKER_BUDGET_BYTES=922746
+# 0.90 MiB.
+WORKER_BUDGET_BYTES=943718
 
 # Measures the files after the label gzipped, prints a table, and fails when the sum is over the budget.
 measure() { # <label> <budget bytes> <file>...

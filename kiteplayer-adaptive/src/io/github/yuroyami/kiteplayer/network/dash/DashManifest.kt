@@ -1294,7 +1294,7 @@ public object DashManifestParser {
                     refusal = refusal ?: refused
                     continue
                 }
-                locations.getOrPut(url) {
+                val _ = locations.getOrPut(url) {
                     DashBaseUrl(
                         url = url,
                         serviceLocation = base.attr("serviceLocation")?.trim()?.takeIf { it.isNotEmpty() } ?: location.serviceLocation,
@@ -1306,7 +1306,7 @@ public object DashManifestParser {
         }
         val list = locations.values.toList()
         if (list.isEmpty()) throw refusal ?: DashUrlRefusedException("no BaseURL of <${element.name}> resolves")
-        if (list.size > 1) alternatives.getOrPut(list.first().url) { DashBaseUrls(list.first().url, list) }
+        if (list.size > 1) { val _ = alternatives.getOrPut(list.first().url) { DashBaseUrls(list.first().url, list) } }
         return UrlBase(list.first().url, if (list.size > 1) list else emptyList())
     }
 

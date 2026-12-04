@@ -406,11 +406,11 @@ internal class KotlinAudioRing(
 
     /** Makes [slot]'s counter odd, so the callback does not use it until [endSegmentWrite]. Feeder only. */
     internal fun beginSegmentWrite(slot: Int) {
-        segmentSlotSeq.incrementAndFetchAt(slot)
+        val _ = segmentSlotSeq.incrementAndFetchAt(slot)
     }
 
     internal fun endSegmentWrite(slot: Int) {
-        segmentSlotSeq.incrementAndFetchAt(slot)
+        val _ = segmentSlotSeq.incrementAndFetchAt(slot)
     }
 
     /**

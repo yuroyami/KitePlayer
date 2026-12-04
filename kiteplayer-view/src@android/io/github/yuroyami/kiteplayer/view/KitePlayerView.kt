@@ -401,7 +401,7 @@ public open class KitePlayerView @JvmOverloads constructor(
      */
     private fun redrawHeldPicture() {
         // A closed player refuses; there is then no picture to bring back.
-        runCatching { player?.redrawPicture() }
+        val _ = runCatching { player?.redrawPicture() }
     }
 
     /**

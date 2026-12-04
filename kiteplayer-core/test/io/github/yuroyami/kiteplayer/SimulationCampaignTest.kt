@@ -144,7 +144,7 @@ class SimulationCampaignTest {
                             // audio from before it, which was legal until the device was stopped.
                             val to = Pts(random.nextLong(0, script.durationUs + 400_000))
                             val mode = SeekMode.entries[random.nextInt(SeekMode.entries.size)]
-                            runCatching { harness.core.seek(to, mode) }
+                            val _ = runCatching { harness.core.seek(to, mode) }
                             harness.sink.audibleSigns.clear()
                             harness.run((20 + random.nextInt(200)).milliseconds)
                             val epoch = harness.core.snapshots.value.generation
@@ -166,9 +166,9 @@ class SimulationCampaignTest {
                                 SeekMode.KeyframeThenRefine,
                             )
                         }
-                        6 -> runCatching { harness.core.detachRenderer() }
-                        7 -> runCatching { harness.core.attachRenderer(renderer) }
-                        8 -> runCatching { harness.core.setVolume(random.nextInt(0, 101) / 100f) }
+                        6 -> { val _ = runCatching { harness.core.detachRenderer() } }
+                        7 -> { val _ = runCatching { harness.core.attachRenderer(renderer) } }
+                        8 -> { val _ = runCatching { harness.core.setVolume(random.nextInt(0, 101) / 100f) } }
                         else -> harness.core.setMuted(random.nextBoolean())
                     }
                     harness.run((10 + random.nextInt(150)).milliseconds)
@@ -241,7 +241,7 @@ class SimulationCampaignTest {
             throw failure
         } catch (failure: Throwable) {
             violations += "the harness threw $failure"
-            runCatching { harness.close() }
+            val _ = runCatching { harness.close() }
         }
 
         return SeedReport(violations, worstDriftUs, renderer.count.toLong())

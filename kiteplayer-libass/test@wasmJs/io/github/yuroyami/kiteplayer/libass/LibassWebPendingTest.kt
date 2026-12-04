@@ -131,7 +131,7 @@ class LibassWebPendingTest {
         resolvePromise(explicit, fakeLibassModule())
         loading.await()
         rejectPromise(background, "404")
-        runCatching { promiseOf(background).await<JsAny>() }
+        val _ = runCatching { promiseOf(background).await<JsAny>() }
 
         assertNull(typesetter.render(0, frame(1280)), "a failure beside a landed module must not reach the fallback")
         typesetter.close()
@@ -153,7 +153,7 @@ class LibassWebPendingTest {
         typesetter.openTrack(ByteArray(10))
 
         rejectPromise(background, "404")
-        runCatching { promiseOf(background).await<JsAny>() }
+        val _ = runCatching { promiseOf(background).await<JsAny>() }
         assertNull(typesetter.render(0, frame(1280)), "the engine fell back while the page's own load was on its way")
 
         val real = fakeLibassModule()
@@ -176,7 +176,7 @@ class LibassWebPendingTest {
         typesetter.openTrack(ByteArray(10))
 
         rejectPromise(background, "404")
-        runCatching { promiseOf(background).await<JsAny>() }
+        val _ = runCatching { promiseOf(background).await<JsAny>() }
         rejectPromise(explicit, "offline")
         assertTrue(loading.await().isFailure)
         assertFailsWith<IllegalStateException>("both loads failed, so the engine must fall back") {

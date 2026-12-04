@@ -427,7 +427,7 @@ class RealTimeSoakTest {
                 // graph of many small nodes is the shape a managed callback would add to.
                 var head: Node? = null
                 repeat(2_000) { index -> head = Node(index, head) }
-                allocated.addAndGet(2_000)
+                val _ = allocated.addAndGet(2_000)
                 if (head?.value == -1) println("unreachable, and here to stop the loop being optimised away")
             }
         }
@@ -450,7 +450,7 @@ class RealTimeSoakTest {
         fun stop() {
             if (running.value == 0L) return
             running.value = 0
-            worker.requestTermination(processScheduledJobs = false)
+            val _ = worker.requestTermination(processScheduledJobs = false)
             GC.autotune = previousAutotune
             if (previousTarget > 0) GC.targetHeapBytes = previousTarget
         }
@@ -540,8 +540,8 @@ class RealTimeSoakTest {
             }
             val spent = AppleHostClock.nanos() - entered
             if (spent > worstCallbackNanos.value) worstCallbackNanos.value = spent
-            if (spent >= budgetNanos) overBudget.incrementAndGet()
-            callbacks.incrementAndGet()
+            if (spent >= budgetNanos) { val _ = overBudget.incrementAndGet() }
+            val _ = callbacks.incrementAndGet()
             return 0
         }
 

@@ -63,7 +63,7 @@ class BoundedReadsTest {
             // Accepts every connection and never answers, like a server that hangs.
             val accepted = mutableListOf<Socket>()
             thread(isDaemon = true, name = "bounded-reads-silent-server") {
-                runCatching {
+                val _ = runCatching {
                     while (true) {
                         val socket = server.accept()
                         synchronized(accepted) { accepted += socket }
@@ -89,7 +89,7 @@ class BoundedReadsTest {
             assertTrue(result.isFailure, "a server that never answers cannot open")
             assertTrue(took >= URL_FALLBACK_READ_TIMEOUT - 1.seconds, "the open failed after $took, before the read timeout")
             println("BoundedReadsTest: the silent open failed after $took with ${result.exceptionOrNull()}")
-            synchronized(accepted) { accepted.forEach { runCatching { it.close() } } }
+            synchronized(accepted) { accepted.forEach { val _ = runCatching { it.close() } } }
         }
     }
 }

@@ -202,7 +202,7 @@ class RealTimeMediaSoakTest {
             while (running.value == 1L) {
                 var head: Node? = null
                 repeat(2_000) { index -> head = Node(index, head) }
-                allocated.addAndGet(2_000)
+                val _ = allocated.addAndGet(2_000)
                 if (head?.value == -1) println("unreachable, and here to stop the loop being optimised away")
             }
         }
@@ -223,7 +223,7 @@ class RealTimeMediaSoakTest {
         fun stop() {
             if (running.value == 0L) return
             running.value = 0
-            worker.requestTermination(processScheduledJobs = false)
+            val _ = worker.requestTermination(processScheduledJobs = false)
             GC.autotune = previousAutotune
             if (previousTarget > 0) GC.targetHeapBytes = previousTarget
         }

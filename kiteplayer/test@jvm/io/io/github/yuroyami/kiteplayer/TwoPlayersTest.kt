@@ -64,7 +64,7 @@ class TwoPlayersTest {
                 "the second player stalled at $before after the first closed",
             )
         } finally {
-            runCatching { a.closeAndAwait() }
+            val _ = runCatching { a.closeAndAwait() }
             b.closeAndAwait()
         }
     }

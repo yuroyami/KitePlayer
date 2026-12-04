@@ -353,7 +353,7 @@ internal class DashHlsMediaIo(
             // which one a segment was written for (#566).
             val initAddress = periodPlan.initializationUrl?.takeIf { format == null }?.let { url ->
                 if (container == DashContainer.Mp4 || container == DashContainer.Webm) {
-                    "$root/init".also { pieces.getOrPut(it) { Piece.Init(track, url, periodPlan.initializationRange, container) } }
+                    "$root/init".also { val _ = pieces.getOrPut(it) { Piece.Init(track, url, periodPlan.initializationRange, container) } }
                 } else {
                     "$root/${timing.key}/init".also { pieces[it] = Piece.Init(track, url, periodPlan.initializationRange, container) }
                 }

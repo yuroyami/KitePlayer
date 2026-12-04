@@ -452,7 +452,7 @@ class CommandTruthTest {
         harness.run(200.milliseconds)
 
         faults.stopHangs = true
-        val stopping = launch { runCatching { harness.core.stop() } }
+        val stopping = launch { val _ = runCatching { harness.core.stop() } }
         harness.run(100.milliseconds)
         val failure = withTimeout(30.seconds) { assertFailsWith<PlaybackException> { harness.core.closeAndAwait() } }
         val error = assertIs<PlaybackError.RuntimeCompromised>(failure.error, "the close must say the runtime is compromised")

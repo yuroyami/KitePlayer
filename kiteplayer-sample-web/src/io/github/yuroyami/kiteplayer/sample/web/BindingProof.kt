@@ -141,7 +141,7 @@ private external fun fetchByte(index: Int): Int
 /** Awaits a JS promise without a coroutines-js dependency. */
 private suspend fun awaitInt(promise: kotlin.js.Promise<kotlin.js.JsNumber>): Int =
     kotlin.coroutines.suspendCoroutine { continuation ->
-        promise.then(
+        val _ = promise.then(
             onFulfilled = { value -> continuation.resumeWith(Result.success(value.toInt())); value },
             onRejected = { error -> continuation.resumeWith(Result.success(0)); error },
         )

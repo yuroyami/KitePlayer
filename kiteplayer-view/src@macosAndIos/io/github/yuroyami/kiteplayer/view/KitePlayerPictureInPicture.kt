@@ -250,7 +250,7 @@ internal class PlaybackDelegate(
         val by = if (seconds.isFinite() && seconds != 0.0) seconds.seconds else skipInterval
         scope.launch {
             val target = (player.position() + by).coerceAtLeast(Duration.ZERO)
-            runCatching { player.seek(target) }
+            val _ = runCatching { player.seek(target) }
             // The window waits for this before it draws again.
             done()
         }

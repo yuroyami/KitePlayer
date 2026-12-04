@@ -130,7 +130,7 @@ fun main() {
                 // On the Compose canvas the picture is DRAWN by Compose, so its rate is the
                 // compose fps above. The native view paints itself and keeps its own rate.
                 println("=== END ===")
-                runCatching { player.closeAndAwait() }
+                val _ = runCatching { player.closeAndAwait() }
                 exitProcess(0)
             }
         }

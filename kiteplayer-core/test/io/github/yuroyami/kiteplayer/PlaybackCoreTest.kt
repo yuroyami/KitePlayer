@@ -839,7 +839,7 @@ class PlaybackCoreTest {
         val harness = CoreHarness(this)
         val reader = SilentReader()
 
-        val caller = launch { runCatching { harness.core.open(MediaItem("https://example.com/silent.mp4", io = reader)) } }
+        val caller = launch { val _ = runCatching { harness.core.open(MediaItem("https://example.com/silent.mp4", io = reader)) } }
         harness.run(100.milliseconds)
 
         val asked = harness.clock.nanos().nanoseconds
@@ -2044,7 +2044,7 @@ class PlaybackCoreTest {
         armed = true
         harness.core.close()
         harness.run(2.seconds)
-        runCatching { harness.core.closeAndAwait() }
+        val _ = runCatching { harness.core.closeAndAwait() }
         assertEquals(1, session.closeCount, "the backend session was never closed")
         assertEquals(0, harness.ledger.liveCount, "the session's packets and frames were left live")
         harness.core.onHandlerRun = null

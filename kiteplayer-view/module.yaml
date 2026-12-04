@@ -13,7 +13,6 @@ product:
     - iosX64
     - tvosArm64
     - tvosSimulatorArm64
-    - watchosArm32
     - watchosArm64
     - watchosDeviceArm64
     - watchosSimulatorArm64
@@ -94,10 +93,6 @@ settings@tvosSimulatorArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-view, -Xshort-module-name=kiteplayer-view ]
 
-settings@watchosArm32:
-  kotlin:
-    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-view, -Xshort-module-name=kiteplayer-view ]
-
 settings@watchosArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-view, -Xshort-module-name=kiteplayer-view ]
@@ -169,10 +164,6 @@ test-settings@tvosArm64:
     freeCompilerArgs: [ -module-name=kiteplayer-view_test, -Xshort-module-name=kiteplayer-view_test ]
 
 test-settings@tvosSimulatorArm64:
-  kotlin:
-    freeCompilerArgs: [ -module-name=kiteplayer-view_test, -Xshort-module-name=kiteplayer-view_test ]
-
-test-settings@watchosArm32:
   kotlin:
     freeCompilerArgs: [ -module-name=kiteplayer-view_test, -Xshort-module-name=kiteplayer-view_test ]
 

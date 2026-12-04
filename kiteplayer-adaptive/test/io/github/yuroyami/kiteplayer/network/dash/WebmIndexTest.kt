@@ -25,7 +25,7 @@ class WebmIndexTest {
             0, 0, 0, 0,
         )
         // Whatever it answers, it answers: the old reader never returned.
-        runCatching { WebmIndex.layout(head) }
+        val _ = runCatching { WebmIndex.layout(head) }
     }
 
     @Test

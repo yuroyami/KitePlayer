@@ -13,7 +13,6 @@ product:
     - iosX64
     - tvosArm64
     - tvosSimulatorArm64
-    - watchosArm32
     - watchosArm64
     - watchosDeviceArm64
     - watchosSimulatorArm64
@@ -134,10 +133,6 @@ settings@tvosSimulatorArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-network, -Xshort-module-name=kiteplayer-network ]
 
-settings@watchosArm32:
-  kotlin:
-    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-network, -Xshort-module-name=kiteplayer-network ]
-
 settings@watchosArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-network, -Xshort-module-name=kiteplayer-network ]
@@ -209,10 +204,6 @@ test-settings@tvosArm64:
     freeCompilerArgs: [ -module-name=kiteplayer-network_test, -Xshort-module-name=kiteplayer-network_test ]
 
 test-settings@tvosSimulatorArm64:
-  kotlin:
-    freeCompilerArgs: [ -module-name=kiteplayer-network_test, -Xshort-module-name=kiteplayer-network_test ]
-
-test-settings@watchosArm32:
   kotlin:
     freeCompilerArgs: [ -module-name=kiteplayer-network_test, -Xshort-module-name=kiteplayer-network_test ]
 

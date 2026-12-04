@@ -75,7 +75,7 @@ class AutomaticNetworkTest {
                 network = NetworkConfig(ioCache = IoCachePolicy(enabled = false)),
             ))
             try {
-                runCatching { player.open(MediaItem("http://127.0.0.1:$port/media", headers = mapOf("Authorization" to "Bearer item"))) }
+                val _ = runCatching { player.open(MediaItem("http://127.0.0.1:$port/media", headers = mapOf("Authorization" to "Bearer item"))) }
                 assertNotNull(reader, "adding network must supply HTTP IO through direct KitePlayer.create")
                 assertContentEquals(expected, received)
                 assertEquals("Bearer item", authorization, "automatic transport must retain item authentication")
@@ -146,7 +146,7 @@ class AutomaticNetworkTest {
                 }
                 val player = KitePlayer.create(PlayerConfig(backends = Backends(backend, output), network = NetworkConfig(segmentStore = store)))
                 try {
-                    runCatching { player.open(MediaItem("http://127.0.0.1:$port/list.m3u8")) }
+                    val _ = runCatching { player.open(MediaItem("http://127.0.0.1:$port/list.m3u8")) }
                 } finally {
                     player.closeAndAwait()
                 }

@@ -105,12 +105,12 @@ internal class AudioVizFeed(
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (_: Exception) {
-                        stats.failures.fetchAndAdd(1L)
+                        val _ = stats.failures.fetchAndAdd(1L)
                         handled = null
                         analyzer = null
                         expectedMicros = null
                         timeline.reset(epoch.load().generation)
-                        stats.resets.fetchAndAdd(1L)
+                        val _ = stats.resets.fetchAndAdd(1L)
                     } finally {
                         pending.release(slot)
                     }
@@ -145,12 +145,12 @@ internal class AudioVizFeed(
         val result = if (format.channels > 64 || format.sampleRate !in 1_000..768_000) AudioPcmQueue.Offer.Invalid else
             pending.offer(current.generation, current.revision, pts.micros, interleaved, frames, format, afterHole = gapOpen)
         if (result == AudioPcmQueue.Offer.Accepted) {
-            stats.copies.fetchAndAdd(1L)
+            val _ = stats.copies.fetchAndAdd(1L)
             gapOpen = false
         } else {
-            stats.drops.fetchAndAdd(1L)
-            stats.droppedFrames.fetchAndAdd(frames.coerceAtLeast(0).toLong())
-            if (result == AudioPcmQueue.Offer.Invalid) stats.invalid.fetchAndAdd(1L)
+            val _ = stats.drops.fetchAndAdd(1L)
+            val _ = stats.droppedFrames.fetchAndAdd(frames.coerceAtLeast(0).toLong())
+            if (result == AudioPcmQueue.Offer.Invalid) { val _ = stats.invalid.fetchAndAdd(1L) }
             // Only this block is lost. The queued blocks are the sound heard first after a seek, and
             // retiring them with a new epoch threw their analysis away whenever the decoder's burst
             // outran the worker, as at double speed, where 200 ms of output is 400 ms of media (#962).
@@ -160,7 +160,7 @@ internal class AudioVizFeed(
         // Wake even after a drop so the worker releases queued data from the retired local epoch.
         wake.trySend(Unit)
         val elapsed = (clock.nanos() - started).coerceAtLeast(0L)
-        stats.copyTime.fetchAndAdd(elapsed)
+        val _ = stats.copyTime.fetchAndAdd(elapsed)
         stats.copyMax.store(maxOf(stats.copyMax.load(), elapsed))
     }
 
@@ -181,7 +181,7 @@ internal class AudioVizFeed(
             val next = Epoch(generation, old.revision + 1L)
             if (epoch.compareAndSet(old, next)) {
                 timeline.reset(generation)
-                stats.resets.fetchAndAdd(1L)
+                val _ = stats.resets.fetchAndAdd(1L)
                 return next
             }
         }
@@ -194,7 +194,7 @@ internal class AudioVizFeed(
         var active = analyzer
         if (active == null || handled !== current || nextFormat != format || jumped) {
             timeline.reset(current.generation)
-            stats.resets.fetchAndAdd(1L)
+            val _ = stats.resets.fetchAndAdd(1L)
             // A map that is about to change belongs to the song before, so its fixed reference is
             // let go before the reset, which then starts the causal reference again at 0.01. The
             // old order kept it through the reset and handed its level to the next song (#956).
@@ -208,7 +208,7 @@ internal class AudioVizFeed(
             active.onAnalysis = { frame ->
                 if (!closed.load() && epoch.load() === current) {
                     verify(frame, owner)
-                    if (publication.push(frame)) stats.analyses.fetchAndAdd(1L)
+                    if (publication.push(frame)) { val _ = stats.analyses.fetchAndAdd(1L) }
                 }
             }
             // The newest map first, then the reference of whatever map now applies: a new analyser
@@ -228,11 +228,11 @@ internal class AudioVizFeed(
                 sanitised++
             }
         }
-        if (sanitised > 0) stats.sanitized.fetchAndAdd(sanitised)
+        if (sanitised > 0) { val _ = stats.sanitized.fetchAndAdd(sanitised) }
         applyMap(active)
         active.feed(slot.samples, slot.frames, nextFormat, slot.ptsMicros)
         expectedMicros = slot.ptsMicros + slot.frames * 1_000_000L / nextFormat.sampleRate
-        stats.analysisTime.fetchAndAdd((clock.nanos() - started).coerceAtLeast(0L))
+        val _ = stats.analysisTime.fetchAndAdd((clock.nanos() - started).coerceAtLeast(0L))
     }
 
     /** Worker only: brings the applied map up to the newest one the scanner handed over. */
@@ -252,10 +252,10 @@ internal class AudioVizFeed(
         if (check.observe(frame) != MapVerification.Verdict.Rejected) return
         verification = null
         appliedMap = null
-        pendingMap.compareAndSet(install, null)
+        val _ = pendingMap.compareAndSet(install, null)
         analyzer.setSongReferencePower(null)
         timeline.installSongMap(null)
-        stats.rejectedMaps.fetchAndAdd(1L)
+        val _ = stats.rejectedMaps.fetchAndAdd(1L)
         install.onRejected()
     }
 

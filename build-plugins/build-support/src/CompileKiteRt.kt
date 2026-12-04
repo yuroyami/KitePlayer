@@ -116,27 +116,25 @@ open class CompileKiteRt(
             "-Wall", "-Wextra", "-Werror", "-Werror=vla",
         )
 
-        /** The 17 konan targets that `kiteplayer-core` builds for. */
+        /** The 16 konan targets that `kiteplayer-core` builds for. */
         val TARGETS: List<String> = listOf(
             "macos_arm64",
             "ios_arm64", "ios_simulator_arm64", "ios_x64",
             "tvos_arm64", "tvos_simulator_arm64",
-            "watchos_arm32", "watchos_arm64", "watchos_device_arm64", "watchos_simulator_arm64",
+            "watchos_arm64", "watchos_device_arm64", "watchos_simulator_arm64",
             "android_arm32", "android_arm64", "android_x64", "android_x86",
             "linux_x64", "linux_arm64",
             "mingw_x64",
         )
 
-        /** The Apple minimum versions are the Kotlin/Native 2.4.21 defaults, so the archive never asks for more than the klib. */
+        /** The Apple minimum versions are the Kotlin/Native 2.5.0 defaults, so the archive never asks for more than the klib. */
         fun specFor(konanTargetName: String): CTargetSpec = when (konanTargetName) {
             "macos_arm64" -> CTargetSpec("arm64-apple-macos12.0", appleSdk = "macosx")
-            "macos_x64" -> CTargetSpec("x86_64-apple-macos12.0", appleSdk = "macosx")
             "ios_arm64" -> CTargetSpec("arm64-apple-ios15.0", appleSdk = "iphoneos")
             "ios_simulator_arm64" -> CTargetSpec("arm64-apple-ios15.0-simulator", appleSdk = "iphonesimulator")
             "ios_x64" -> CTargetSpec("x86_64-apple-ios15.0-simulator", appleSdk = "iphonesimulator")
             "tvos_arm64" -> CTargetSpec("arm64-apple-tvos15.0", appleSdk = "appletvos")
             "tvos_simulator_arm64" -> CTargetSpec("arm64-apple-tvos15.0-simulator", appleSdk = "appletvsimulator")
-            "watchos_arm32" -> CTargetSpec("armv7k-apple-watchos8.0", appleSdk = "watchos")
             "watchos_arm64" -> CTargetSpec("arm64_32-apple-watchos8.0", appleSdk = "watchos")
             "watchos_device_arm64" -> CTargetSpec("arm64-apple-watchos8.0", appleSdk = "watchos")
             "watchos_simulator_arm64" -> CTargetSpec("arm64-apple-watchos8.0-simulator", appleSdk = "watchsimulator")
@@ -190,8 +188,7 @@ open class CompileKiteRt(
             "tvos_arm64", "tvos_simulator_arm64",
             "watchos_device_arm64", "watchos_simulator_arm64",
             -> listOf("Mach-O 64-bit object arm64")
-            "macos_x64", "ios_x64" -> listOf("Mach-O 64-bit object x86_64")
-            "watchos_arm32" -> listOf("Mach-O object arm_v7k")
+            "ios_x64" -> listOf("Mach-O 64-bit object x86_64")
             "watchos_arm64" -> listOf("Mach-O object arm64_32")
             "linux_x64", "android_x64" -> listOf("ELF 64-bit LSB relocatable, x86-64")
             "linux_arm64", "android_arm64" -> listOf("ELF 64-bit LSB relocatable, ARM aarch64")

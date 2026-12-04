@@ -68,7 +68,7 @@ class EventSourcesConcurrencyTest {
                     generation = generation, analysisRevision = publisher.revision,
                     detections = AudioDetections(at, at, onsets),
                     structure = structureThrough?.let { AudioDetections(at, it, structural, AudioEventSource.LiveStructure) })
-                publisher.push(frame)
+                val _ = publisher.push(frame)
                 newest.set(at)
                 pushed.set(step + 1L)
                 if (step % 13 == 0) Thread.yield()

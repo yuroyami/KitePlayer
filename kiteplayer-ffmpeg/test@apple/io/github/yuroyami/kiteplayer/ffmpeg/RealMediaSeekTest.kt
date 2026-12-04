@@ -77,7 +77,7 @@ class RealMediaSeekTest {
         val completions = AtomicLong(0)
         val watcher = CoroutineScope(Dispatchers.Default + SupervisorJob())
         watcher.launch(start = CoroutineStart.UNDISPATCHED) {
-            player.events.collect { if (it is PlayerEvent.SeekCompleted) completions.incrementAndGet() }
+            player.events.collect { if (it is PlayerEvent.SeekCompleted) { val _ = completions.incrementAndGet() } }
         }
         try {
             player.open(MediaItem("$mediaDir/sync1080p30.mp4"))

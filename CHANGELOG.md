@@ -26,6 +26,14 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   decode time from the manifest, a quality change happens in place, and a live manifest is fetched
   again as its window moves. A manifest with a `ProtectionHeader` fails with
   `PlaybackError.DrmUnsupported`.
+- The video schedule paces frames against the display's refresh (#738). `VideoRenderer` has two
+  new members with defaults. `vsyncAnchorNanos()` gives the time of one past refresh edge, and the
+  schedule then puts each target on the refresh edge nearest the frame's ideal time, so film on a
+  60 Hz display gets a steady 3:2 cadence. `presentLeadNanos` makes the schedule hand each frame
+  over that long before its target. Android's surface renderer asks for two refreshes of lead
+  while MediaCodec frames come, and `KitePlayerView` feeds it again when the display changes its
+  mode. A renderer that keeps both defaults is paced as before. The Compose renderer on Android
+  and the Metal renderer keep the defaults for now.
 
 ### Changed
 

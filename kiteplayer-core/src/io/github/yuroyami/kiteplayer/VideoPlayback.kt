@@ -119,11 +119,23 @@ public class VideoPlayback(
 
     /**
      * The display's refresh interval, seeded at renderer attach and moved by
-     * [io.github.yuroyami.kiteplayer.spi.RendererEvent.VsyncChanged]. Recorded, not yet used: the
-     * schedule hands each frame over at its target and reads nothing here, so a renderer that
-     * answers null and one that answers 8.33 ms are paced the same (#738).
+     * [io.github.yuroyami.kiteplayer.spi.RendererEvent.VsyncChanged]. With the renderer's
+     * [VideoRenderer.vsyncAnchorNanos], it puts each target on the refresh edge nearest the
+     * frame's ideal time (#738).
      */
     internal var vsyncIntervalNanos: Long? = null
+
+    /**
+     * Where the frame due at [idealNanos] is aimed: the refresh edge nearest that time, or the
+     * time itself when the interval or the anchor is unknown. Only the target moves. The schedule
+     * keeps the ideal times, so the rounding never adds up and a pulldown pattern stays steady.
+     */
+    private fun aim(idealNanos: Long): Long {
+        val interval = vsyncIntervalNanos?.takeIf { it > 0 } ?: return idealNanos
+        val anchor = renderer?.vsyncAnchorNanos() ?: return idealNanos
+        val edges = (idealNanos - anchor + interval / 2).floorDiv(interval)
+        return anchor + edges * interval
+    }
 
     /**
      * The last few (pts, target) pairs handed to the renderer, so a presented report arriving
@@ -398,8 +410,11 @@ public class VideoPlayback(
         // time; at 2x a 40ms frame occupies the screen for 20ms of wall time, so the wall wait
         // is the media delay divided by the rate.
         val delayNanos = (delayUs * 1_000L / appliedSpeed).toLong()
-        val targetNanos = frameTimerNanos + delayNanos
-        if (now < targetNanos) return (targetNanos - now).nanosAsDuration()
+        val idealNanos = frameTimerNanos + delayNanos
+        val aimedNanos = aim(idealNanos)
+        // A renderer that waits for the target itself gets the frame its lead before it (#738).
+        val handOverNanos = aimedNanos - (renderer?.presentLeadNanos ?: 0L).coerceAtLeast(0L)
+        if (now < handOverNanos) return (handOverNanos - now).nanosAsDuration()
 
         frameTimerNanos += delayNanos
         // A schedule that has fallen far behind wall time is meaningless. Re-anchoring it is the
@@ -408,10 +423,12 @@ public class VideoPlayback(
             frameTimerNanos = now
             phasePending = true
         }
+        val targetNanos = if (frameTimerNanos == idealNanos) aimedNanos else aim(frameTimerNanos)
         // The frame whose slot this is sets the video clock whether it is shown or dropped, as
         // ffplay's update_video_pts does before its drop decision. Otherwise the frame after a drop
         // is synced against the frame still on screen, one period behind the schedule (#198).
-        videoClock.set(next.pts, generation)
+        // Dated at its slot, so a frame handed over early does not move the clock early.
+        videoClock.setAt(next.pts, generation, maxOf(now, frameTimerNanos))
 
         // Late drop: only when a frame after this one has also come due, so dropping cannot leave the
         // screen empty.
@@ -441,7 +458,7 @@ public class VideoPlayback(
         // repeat again on every scheduler wake-up.
         if (SyncLaw.classify(nominalUs, delayUs) == SyncAction.Repeated) repeated++
 
-        return present(frameTimerNanos, masterClock)
+        return present(targetNanos, masterClock, slotNanos = frameTimerNanos)
     }
 
     /**
@@ -513,10 +530,15 @@ public class VideoPlayback(
      * up to hand it over. The two differ by however late the wake-up was, and a renderer that can aim
      * at a time (a display link, a present-time extension) needs the intended one: given the current
      * instant it draws every frame as late as the scheduler happened to be.
+     *
+     * [slotNanos] is the frame's ideal time, which the video clock is dated at. It differs from
+     * [targetNanos] by the snap to a refresh edge, and both may lie ahead of a hand-over that
+     * comes the renderer's lead early.
      */
-    private suspend fun present(targetNanos: Long, masterClock: Pts?): Duration {
+    private suspend fun present(targetNanos: Long, masterClock: Pts?, slotNanos: Long = targetNanos): Duration {
         val frame = queue.advance() ?: return IDLE_WAIT
-        videoClock.set(frame.pts, generation)
+        val now = clock.nanos()
+        videoClock.setAt(frame.pts, generation, maxOf(now, slotNanos))
         // The capture copies BEFORE ownership moves: from the renderer's first instruction the
         // frame may be recycled into a decoder pool, and a headless present closes it outright.
         captureRequest.getAndSet(null)?.let { request ->
@@ -524,7 +546,9 @@ public class VideoPlayback(
                 .onSuccess(request::complete)
                 .onFailure(request::completeExceptionally)
         }
-        masterClock?.let { lastDriftUs = frame.pts.micros - it.micros }
+        // Against what the master will read when the frame is due, not at an early hand-over.
+        val aheadUs = ((slotNanos - now).coerceAtLeast(0L) / 1_000L * appliedSpeed).toLong()
+        masterClock?.let { lastDriftUs = frame.pts.micros - (it.micros + aheadUs) }
 
         val renderer = this.renderer
         if (renderer == null) {

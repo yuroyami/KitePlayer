@@ -336,6 +336,10 @@ internal class AttachableRenderer : VideoRenderer {
 
     override fun vsyncIntervalNanos(): Long? = delegate?.vsyncIntervalNanos()
 
+    override fun vsyncAnchorNanos(): Long? = delegate?.vsyncAnchorNanos()
+
+    override val presentLeadNanos: Long get() = delegate?.presentLeadNanos ?: 0L
+
     override val outputSize: io.github.yuroyami.kiteplayer.VideoSize?
         get() = delegate?.outputSize
 

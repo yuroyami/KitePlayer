@@ -140,6 +140,22 @@ class SurfaceFrameRateRequestTest {
         assertEquals(listOf(30_000f / 1_001f, 30f), requestsFor(ntsc + thirty))
     }
 
+    // The schedule puts each target on the refresh edge nearest the frame's ideal time, so film on
+    // a 60 Hz display has target gaps of 50 and 33 ms. The request must still come, or the display
+    // never leaves 60 Hz for the film's own rate (#738).
+    @Test
+    fun targetsOnRefreshEdgesStillAskForTheFilmRate() {
+        val refreshUs = 16_667L
+        val frames = shown(24_000.0 / 1_001.0, seconds = 6.0).map { frame ->
+            val edge = ((frame.targetUs + refreshUs / 4 + refreshUs / 2) / refreshUs) * refreshUs - refreshUs / 4
+            frame.copy(targetUs = edge)
+        }
+        val request = SurfaceFrameRateRequest()
+        val made = frames.mapNotNull { request.offer(it.ptsUs, it.targetUs, it.generation, targetSlackUs = refreshUs) }
+        assertEquals(1, made.size, "asked for $made")
+        assertEquals(24_000f / 1_001f, made.single(), 0.0001f)
+    }
+
     @Test
     fun aSeekInTheSameStreamAsksNothingNew() {
         val before = shown(25.0, seconds = 4.0, generation = 1L)

@@ -19,9 +19,11 @@ import kotlinx.coroutines.flow.Flow
  * 2. The renderer owns the frame from the moment [present] is called, including when it fails, and
  *    closes it exactly once.
  * 3. A renderer must never call synchronously back into the player from inside [present].
- * 4. [vsyncIntervalNanos] is advisory, and today it is recorded for diagnostics only: the schedule
- *    hands each frame over at its target whatever the answer, so null changes nothing yet. Pacing
- *    against the display's refresh is #738.
+ * 4. [vsyncIntervalNanos] is advisory. With [vsyncAnchorNanos], the schedule puts each target on
+ *    the refresh edge nearest the frame's ideal time, and [presentLeadNanos] makes it hand the frame
+ *    over that long before its target. A renderer that answers null to either gets each target on
+ *    the ideal time, which costs smoothness on a display whose refresh is not a multiple of the
+ *    frame rate and nothing else.
  * 5. Losing a surface is an event, not an exception. Playback continues, the video frames not
  *    presented are counted as refused in `PlaybackStats.refusedFrames`, not as dropped, and audio
  *    keeps playing, because a minimised window should not stop the sound.
@@ -74,6 +76,26 @@ public interface VideoRenderer : AutoCloseable {
 
     /** Display refresh interval in nanoseconds, or null when the platform does not report it. */
     public fun vsyncIntervalNanos(): Long?
+
+    /**
+     * The time of one past refresh edge of the display, on the engine's monotonic clock, or null
+     * when this renderer cannot say.
+     *
+     * An interval alone has no phase. With this time and [vsyncIntervalNanos], the schedule aims
+     * each frame at the refresh edge nearest the frame's ideal time. Defaulted to null, which keeps
+     * each target on the ideal time.
+     */
+    public fun vsyncAnchorNanos(): Long? = null
+
+    /**
+     * How long before its target this renderer wants a frame handed over, in nanoseconds.
+     *
+     * A renderer that waits for the target itself asks for a lead, for example one that releases
+     * a MediaCodec buffer with a render timestamp. A renderer that draws a frame as soon as it gets
+     * it must answer 0, or it shows every frame early by the lead. Read before each frame, so the
+     * answer may follow the frames the renderer gets. Defaulted to 0.
+     */
+    public val presentLeadNanos: Long get() = 0
 
     /** The output surface changed size. Subtitles are laid out again after this. */
     public fun setViewport(width: Int, height: Int, scale: Float)

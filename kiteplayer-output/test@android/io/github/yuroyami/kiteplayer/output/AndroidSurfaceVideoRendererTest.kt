@@ -550,6 +550,46 @@ class AndroidSurfaceVideoRendererTest {
         renderer.setDisplayRefreshRate(0f)
         assertEquals(null, renderer.vsyncIntervalNanos(), "a detached view feeds zero, which is unknown")
     }
+
+    /**
+     * MediaCodec frames wait for their target, so they ask for two refreshes of lead. A software
+     * frame is drawn as soon as it arrives, so it must get none, or it shows early (#738).
+     */
+    @Test
+    fun onlyMediaCodecFramesAskForALead() {
+        val codec = MediaCodecSurfaceTarget()
+        val renderer = AndroidSurfaceVideoRenderer(
+            convert = exactConverter(),
+            target = FakeTarget(),
+            codecTarget = codec,
+        )
+        try {
+            renderer.setDisplayRefreshRate(60f)
+            assertEquals(0L, renderer.presentLeadNanos, "no frame yet: no lead")
+            runBlocking {
+                renderer.present(
+                    MediaCodecBufferFrame(
+                        owner = MediaCodecFrameOwner { it.complete(rendered = false) },
+                        outputIndex = 1,
+                        decoderEpoch = 1L,
+                        target = codec,
+                        pts = Pts(0),
+                        duration = null,
+                        generation = Generation(1),
+                        size = VideoSize(16, 16),
+                        colorSpace = ColorSpaceInfo.Unspecified,
+                    ),
+                    0L,
+                )
+            }
+            assertEquals(2 * 16_666_666L, renderer.presentLeadNanos, "a MediaCodec frame asks for two refreshes")
+            runBlocking { renderer.present(TestFrame(), 0L) }
+            assertEquals(0L, renderer.presentLeadNanos, "a software frame is drawn at once")
+            assertNull(renderer.vsyncAnchorNanos(), "a software frame is not aimed at a refresh edge")
+        } finally {
+            renderer.close()
+        }
+    }
 }
 
 /** A Surface the host stubs report as live. Its other methods are never reached here. */

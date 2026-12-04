@@ -22,6 +22,7 @@ public final class io/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer$Defa
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
 	public static fun getOutputSize (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Lio/github/yuroyami/kiteplayer/VideoSize;
+	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)J
 	public static fun getRedrawsHeldPicture (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
 	public static fun getShowsHdr (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
 	public static fun projects (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
@@ -33,6 +34,7 @@ public final class io/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer$Defa
 	public static fun setScaleMode (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoScale;)V
 	public static fun setTransform (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoTransform;)V
 	public static fun videoDecoderFactories (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Ljava/util/List;
+	public static fun vsyncAnchorNanos (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Ljava/lang/Long;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/view/AwtPlayerViewRendererFactory {
@@ -281,6 +283,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getOutputSize (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Lio/github/yuroyami/kiteplayer/VideoSize;
+	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)J
 	public static fun getRedrawsHeldPicture (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getShowsHdr (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun projects (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
@@ -292,5 +295,6 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun setScaleMode (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoScale;)V
 	public static fun setTransform (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoTransform;)V
 	public static fun videoDecoderFactories (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Ljava/util/List;
+	public static fun vsyncAnchorNanos (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Ljava/lang/Long;
 }
 

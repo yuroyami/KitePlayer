@@ -43,22 +43,29 @@ internal object DashDetection {
      * instructions, comments and a document type declaration may come first. A comment or tag that
      * those bytes do not finish says nothing yet, so the answer is false.
      */
-    fun startsLikeMpd(head: ByteArray, length: Int): Boolean {
+    fun startsLikeMpd(head: ByteArray, length: Int): Boolean = rootElement(head, length) == "MPD"
+
+    /**
+     * The local name of the root element that the first [length] bytes of [head] start, as
+     * [startsLikeMpd] finds it, or null when those bytes do not reach it. A Smooth Streaming
+     * manifest's is `SmoothStreamingMedia` (#700).
+     */
+    fun rootElement(head: ByteArray, length: Int): String? {
         val text = head.decodeToString(0, length.coerceIn(0, head.size))
         var at = if (text.startsWith('﻿')) 1 else 0
         while (true) {
             while (at < text.length && text[at].isWhitespace()) at++
-            if (at >= text.length || text[at] != '<') return false
+            if (at >= text.length || text[at] != '<') return null
             at = when {
-                text.startsWith("<?", at) -> text.indexOf("?>", at + 2).takeIf { it >= 0 }?.plus(2) ?: return false
-                text.startsWith("<!--", at) -> text.indexOf("-->", at + 4).takeIf { it >= 0 }?.plus(3) ?: return false
-                text.startsWith("<!", at) -> text.indexOf('>', at + 2).takeIf { it >= 0 }?.plus(1) ?: return false
+                text.startsWith("<?", at) -> text.indexOf("?>", at + 2).takeIf { it >= 0 }?.plus(2) ?: return null
+                text.startsWith("<!--", at) -> text.indexOf("-->", at + 4).takeIf { it >= 0 }?.plus(3) ?: return null
+                text.startsWith("<!", at) -> text.indexOf('>', at + 2).takeIf { it >= 0 }?.plus(1) ?: return null
                 else -> {
                     var end = at + 1
                     while (end < text.length && !text[end].isWhitespace() && text[end] != '>' && text[end] != '/') end++
                     // A name that runs to the end of the bytes may go on, as <MPDX> would.
-                    if (end >= text.length) return false
-                    return text.substring(at + 1, end).substringAfter(':') == "MPD"
+                    if (end >= text.length) return null
+                    return text.substring(at + 1, end).substringAfter(':')
                 }
             }
         }

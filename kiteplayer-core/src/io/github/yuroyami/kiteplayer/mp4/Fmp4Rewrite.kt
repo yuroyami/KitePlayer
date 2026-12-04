@@ -84,7 +84,16 @@ public object Fmp4Rewrite {
      * nothing about it would change. A track with no plan is left out of a segment that is written.
      * Each fragment becomes one fragment for each of its tracks, in the order of [plans].
      */
-    public fun rewrite(segment: ByteArray, plans: List<Plan>): ByteArray {
+    public fun rewrite(segment: ByteArray, plans: List<Plan>): ByteArray = write(segment, plans, always = false)
+
+    /**
+     * [segment] written as [plans] say, even when nothing about it would change, so that each of its
+     * fragments states its decode time in a `tfdt`. A Smooth Streaming fragment states none, and
+     * FFmpeg's MP4 reader then dates it from the end of the fragment it read before (#700).
+     */
+    public fun rewriteAll(segment: ByteArray, plans: List<Plan>): ByteArray = write(segment, plans, always = true)
+
+    private fun write(segment: ByteArray, plans: List<Plan>, always: Boolean): ByteArray {
         val injects = plans.map { plan ->
             val sourceCodec = codecOf(plan.source)
             val targetCodec = codecOf(plan.target)
@@ -93,7 +102,7 @@ public object Fmp4Rewrite {
             }
             inBandParameterSets(plan.source, plan.target)
         }
-        val unchanged = plans.indices.all { i ->
+        val unchanged = !always && plans.indices.all { i ->
             plans[i].shiftMicros == 0L && injects[i] == null && !plans[i].joined && sameLayout(plans[i].source, plans[i].target)
         }
         // Nothing to move, inject or trim, so the samples need not be read at all.

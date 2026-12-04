@@ -216,7 +216,8 @@ internal class FixtureServer(private val media: File) : AutoCloseable {
                 val path = exchange.requestURI.path.removePrefix("/")
                 asked += path
                 val file = File(media, path)
-                if (!file.isFile || file.parentFile != media) {
+                // A Smooth Streaming presentation keeps its fragments in folders under the manifest (#700).
+                if (!file.isFile || !file.canonicalFile.toPath().startsWith(media.canonicalFile.toPath())) {
                     exchange.sendResponseHeaders(404, -1)
                     return@createContext
                 }

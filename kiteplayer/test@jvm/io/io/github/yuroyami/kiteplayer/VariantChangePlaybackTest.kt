@@ -58,6 +58,10 @@ class VariantChangePlaybackTest {
         stepsUpAndDown("dash", "periods-ladder.mpd", startHeight = 180, up = 1, down = 0, master = "periods-ladder.mpd", segments = Regex("period-a-([0x])-(\\d+)\\.m4s"))
 
     @Test
+    fun aSmoothStreamingManifestStepsUpAndDownWithNoHeldPictureAndNoGapInSound() =
+        stepsUpAndDown("smooth", "Manifest", startHeight = 180, up = 1, down = 0, master = "Manifest", segments = Regex("QualityLevels\\((\\d+)\\)/Fragments\\(video=(\\d+)\\)"))
+
+    @Test
     fun aWebmDashManifestStepsUpAndDownWithNoHeldPictureAndNoGapInSound() =
         stepsUpAndDown("dash", "webm-ladder.mpd", startHeight = 180, up = 1, down = 0, master = "webm-ladder.mpd", segments = Regex("webm-ladder-([01])-(\\d+)\\.webm"))
 

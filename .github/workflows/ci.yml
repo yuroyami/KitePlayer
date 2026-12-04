@@ -467,7 +467,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   linux-jvm-android:
     name: Linux x64 (JVM + Android host tests)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -1001,7 +1001,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   linux-native:
     name: Linux x64 (Kotlin/Native, executed not just linked)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -1079,7 +1079,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   linux-arm64-link:
     name: Linux arm64 (link the Kotlin/Native test binaries on x64)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -1240,7 +1240,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   web:
     name: wasmJs (node and headless browser)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -1325,7 +1325,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   js:
     name: Kotlin/JS (node)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7

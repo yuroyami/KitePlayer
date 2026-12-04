@@ -86,7 +86,7 @@ env:
 jobs:
   check-version:
     name: input matches the publishing version
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -208,7 +208,7 @@ jobs:
   attest:
     name: signed build attestation of the published files
     needs: [check-version, publish]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read

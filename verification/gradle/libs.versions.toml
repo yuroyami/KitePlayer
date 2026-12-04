@@ -3,12 +3,12 @@
 # built with (kiteplayer.module-template.yaml and compose.module-template.yaml in the repository
 # root), and the test library versions of libs.versions.toml there.
 [versions]
-kotlin = "2.4.21"
-agp = "9.4.1"
-composeMultiplatform = "1.13.0-alpha02"
-androidxTestCore = "1.8.0-alpha01"
-androidxTestRunner = "1.8.0-alpha01"
-androidxTestExtJunit = "1.4.0-alpha01"
+kotlin = "2.5.0"
+agp = "9.5.3"
+composeMultiplatform = "1.13.0"
+androidxTestCore = "1.8.0-alpha04"
+androidxTestRunner = "1.8.0-alpha04"
+androidxTestExtJunit = "1.4.0-alpha04"
 androidxActivityCompose = "1.14.0-alpha03"
 coroutines = "1.11.0"
 

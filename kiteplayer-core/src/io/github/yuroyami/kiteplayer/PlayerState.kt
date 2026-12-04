@@ -11,28 +11,28 @@ import kotlin.time.Duration.Companion.ZERO
  * most of them wanted at 4 Hz. Read the position from [KitePlayer.position] when you need it now, or
  * collect [KitePlayer.progress] when you want it on a timer.
  */
-public data class PlayerSnapshot(
-    val status: PlaybackStatus = PlaybackStatus.Idle,
-    val media: MediaItem? = null,
+public class PlayerSnapshot(
+    public val status: PlaybackStatus = PlaybackStatus.Idle,
+    public val media: MediaItem? = null,
     /**
      * Null when the duration is genuinely unknown, for example a live stream. Possibly only an
      * estimate, which [durationIsEstimate] says.
      */
-    val duration: Duration? = null,
-    val seekable: Boolean = false,
+    public val duration: Duration? = null,
+    public val seekable: Boolean = false,
     /**
      * The size of the picture as it is shown, after any crop its container states (#497). See
      * [PictureCrop].
      */
-    val videoSize: VideoSize? = null,
-    val tracks: Tracks = Tracks.Empty,
+    public val videoSize: VideoSize? = null,
+    public val tracks: Tracks = Tracks.Empty,
     /**
      * The chapters of the current media item, in container order. Empty for media with no chapter
      * table.
      */
-    val chapters: List<Chapter> = emptyList(),
+    public val chapters: List<Chapter> = emptyList(),
     /** The markers set with [io.github.yuroyami.kiteplayer.KitePlayer.setMarkers], sorted by position. */
-    val markers: List<Marker> = emptyList(),
+    public val markers: List<Marker> = emptyList(),
     /**
      * The container's own tags: `title`, `artist`, `encoder` and whatever else it wrote.
      *
@@ -40,46 +40,46 @@ public data class PlayerSnapshot(
      * application that wanted to show a file's title had to parse the filename. Empty for a
      * container that carries none.
      */
-    val metadata: Map<String, String> = emptyMap(),
-    val speed: Double = 1.0,
-    val volume: Float = 1.0f,
-    val muted: Boolean = false,
-    val loop: LoopMode = LoopMode.Off,
+    public val metadata: Map<String, String> = emptyMap(),
+    public val speed: Double = 1.0,
+    public val volume: Float = 1.0f,
+    public val muted: Boolean = false,
+    public val loop: LoopMode = LoopMode.Off,
     /** How the picture occupies its surface. The engine's choice; renderers honour it. */
-    val videoScale: VideoScale = VideoScale.Fit,
+    public val videoScale: VideoScale = VideoScale.Fit,
     /** The live picture controls (brightness, contrast, saturation, hue). Renderers honour them. */
-    val videoAdjustments: VideoAdjustments = VideoAdjustments.Identity,
+    public val videoAdjustments: VideoAdjustments = VideoAdjustments.Identity,
     /** The render-quality passes in force. */
-    val renderQuality: RenderQuality = RenderQuality.Off,
+    public val renderQuality: RenderQuality = RenderQuality.Off,
     /** The live framing controls (aspect override, zoom, pan). Renderers honour them. */
-    val videoTransform: VideoTransform = VideoTransform.Identity,
+    public val videoTransform: VideoTransform = VideoTransform.Identity,
     /** The runtime subtitle timing shift. Positive shows cues later. */
-    val subtitleDelay: Duration = Duration.ZERO,
+    public val subtitleDelay: Duration = Duration.ZERO,
     /** The runtime subtitle size multiplier over the authored size. */
-    val subtitleScale: Float = 1.0f,
+    public val subtitleScale: Float = 1.0f,
     /** The viewer's live subtitle style override, or null when the authored styles stand. */
-    val subtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = null,
+    public val subtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = null,
     /** Where the implicit subtitle stack anchors, as a fraction of the height. 1.0 is the bottom. */
-    val subtitlePosition: Float = 1.0f,
+    public val subtitlePosition: Float = 1.0f,
     /** True while only the forced pictures of an image subtitle track draw. See [KitePlayer.setForcedPicturesOnly]. */
-    val forcedPicturesOnly: Boolean = false,
+    public val forcedPicturesOnly: Boolean = false,
     /**
      * The identifier of the typesetting engine drawing the selected subtitle track, or null when
      * the built-in styling draws it. Non-null only for an ASS or SSA track with `kiteplayer-libass`
      * installed and [SubtitleConfig.typesetting] on.
      */
-    val subtitleTypesetter: String? = null,
+    public val subtitleTypesetter: String? = null,
     /**
      * The runtime audio timing shift, mpv's sign. Positive presents the picture earlier, for sound
      * that reaches the ear early. Late sound, such as unreported Bluetooth latency, needs a negative one.
      */
-    val audioDelay: Duration = Duration.ZERO,
+    public val audioDelay: Duration = Duration.ZERO,
     /** The A of the armed A-B loop, or null when none is armed. */
-    val abLoopA: Duration? = null,
+    public val abLoopA: Duration? = null,
     /** The B of the armed A-B loop. Null with a non-null [abLoopA] wraps at the end of the media. */
-    val abLoopB: Duration? = null,
+    public val abLoopB: Duration? = null,
     /** Whether [speed] keeps pitch. False plays rate through the resampler, pitch moving with it. */
-    val preservePitch: Boolean = true,
+    public val preservePitch: Boolean = true,
     /**
      * The last failure, retained until another one replaces it or the player is opened again.
      *
@@ -89,13 +89,13 @@ public data class PlayerSnapshot(
      * listening. State conflates and is therefore the right place for the one fact a consumer must not
      * miss.
      */
-    val error: PlaybackError? = null,
+    public val error: PlaybackError? = null,
     /** Increments on every seek and every stream reconfiguration. */
-    val generation: Generation = Generation.Initial,
+    public val generation: Generation = Generation.Initial,
     /** The open queue's items. Empty outside queue playback. */
-    val queue: List<MediaItem> = emptyList(),
+    public val queue: List<MediaItem> = emptyList(),
     /** The index of [media] inside [queue], or -1 outside queue playback. */
-    val queueIndex: Int = -1,
+    public val queueIndex: Int = -1,
     /**
      * The audio device's platform handle for effects, or null when there is no device open or the
      * platform has no such concept.
@@ -106,7 +106,7 @@ public data class PlayerSnapshot(
      * field, attach when it becomes non-null, and release the effect when it goes back to null,
      * which happens when the device closes and its session stops meaning anything.
      */
-    val audioSessionId: Int? = null,
+    public val audioSessionId: Int? = null,
     /**
      * The ReplayGain actually applied to the current track, in dB, or null when none is.
      *
@@ -117,17 +117,17 @@ public data class PlayerSnapshot(
      * It reports what was APPLIED, so a gain the peak clamp reduced shows the reduced figure and
      * not what the tag asked for.
      */
-    val appliedReplayGainDb: Float? = null,
+    public val appliedReplayGainDb: Float? = null,
     /** Stereo balance: -1 hard left, 0 centre, 1 hard right. See [KitePlayer.setBalance]. */
-    val balance: Float = 0f,
+    public val balance: Float = 0f,
     /** False while video decoding is parked. See [KitePlayer.setVideoEnabled]. */
-    val videoEnabled: Boolean = true,
+    public val videoEnabled: Boolean = true,
     /** The armed sleep timer, or null. Cleared when it fires. See [KitePlayer.setSleepTimer]. */
-    val sleepTimer: SleepTimer? = null,
+    public val sleepTimer: SleepTimer? = null,
     /** The equaliser in force. See [KitePlayer.setEqualizer]. */
-    val equalizer: EqualizerSettings = EqualizerSettings.Flat,
+    public val equalizer: EqualizerSettings = EqualizerSettings.Flat,
     /** Whether the queue is playing in a shuffled order. See [KitePlayer.setShuffle]. */
-    val shuffle: Boolean = false,
+    public val shuffle: Boolean = false,
     /**
      * Positions into [queue] in PLAY order, which is what next, previous and the advance at the
      * end of an item all follow.
@@ -136,20 +136,20 @@ public data class PlayerSnapshot(
      * never move, shuffled or not, so this is the only thing that changes and an application can
      * read it to show what is coming next.
      */
-    val queueOrder: List<Int> = emptyList(),
+    public val queueOrder: List<Int> = emptyList(),
     /**
      * Positions into [queue] of the items the queue skipped because they could not be opened, as
      * [QueueItemFailure.Skip] does (#487). An item leaves the set once it opens, and an edit of the
      * queue carries the set along with the items it moves.
      */
-    val failedQueueItems: Set<Int> = emptySet(),
+    public val failedQueueItems: Set<Int> = emptySet(),
     /**
      * True while the player means to make sound: while it plays, while it buffers, and while a
      * queue that was playing opens its next item. [status] says whether sound comes out now; this
      * says whether it will once the pipeline can supply it. A guard that pauses for a call or for
      * headphones coming out reads this, not [status] alone.
      */
-    val playRequested: Boolean = false,
+    public val playRequested: Boolean = false,
     /**
      * The position in [queue] of the next item while it is open in the background for the
      * gapless handoff, or null. Under a repeat it is the current item's own position, because its
@@ -157,14 +157,14 @@ public data class PlayerSnapshot(
      * of the current item's file opens nothing, because it joins on the current item's reads, so it
      * reads null too (#456). See [QueueConfig].
      */
-    val preloadedIndex: Int? = null,
+    public val preloadedIndex: Int? = null,
     /** How HDR video reaches the screen. */
-    val hdrPolicy: HdrPolicy = HdrPolicy.Auto,
+    public val hdrPolicy: HdrPolicy = HdrPolicy.Auto,
     /**
      * What the screen shows of this item's dynamic range, as the renderer last reported it. Back to
      * [VideoDynamicRange.Standard] at every open.
      */
-    val videoDynamicRange: VideoDynamicRange = VideoDynamicRange.Standard,
+    public val videoDynamicRange: VideoDynamicRange = VideoDynamicRange.Standard,
     /**
      * True while [duration] is only an estimate, such as FFmpeg's guess from the bit rate of an
      * ADTS AAC file or of an MP3 without its Xing header, which for variable bit rate audio can be
@@ -172,9 +172,9 @@ public data class PlayerSnapshot(
      * playback passes it [duration] follows what has played; once the item ends it is the real
      * length and this goes false.
      */
-    val durationIsEstimate: Boolean = false,
+    public val durationIsEstimate: Boolean = false,
     /** What the two front speakers play. See [KitePlayer.setStereoMode]. */
-    val stereoMode: StereoMode = StereoMode.Stereo,
+    public val stereoMode: StereoMode = StereoMode.Stereo,
     /**
      * The song's lyrics as its tags carry them without times, for an application to show beside
      * the music, or null when it carries none (#443). An ID3 `USLT` frame, a Vorbis `LYRICS` or
@@ -184,36 +184,36 @@ public data class PlayerSnapshot(
      * `tag/lrc`, so they show line by line through [KitePlayer.subtitleCues] and the delay and the
      * selection work on them as on any track. They are not repeated here.
      */
-    val lyrics: String? = null,
+    public val lyrics: String? = null,
     /** Whether the night mode is on. See [KitePlayer.setNightMode]. */
-    val nightMode: Boolean = false,
+    public val nightMode: Boolean = false,
     /** How far the dialogue is raised or lowered in a downmix, in decibels. See [KitePlayer.setDialogueLevel]. */
-    val dialogueLevelDb: Float = 0f,
+    public val dialogueLevelDb: Float = 0f,
     /** How far the pitch is moved, in semitones. See [KitePlayer.setPitch]. */
-    val pitchSemitones: Double = 0.0,
+    public val pitchSemitones: Double = 0.0,
     /**
      * Whether the silent stretches are shortened. See [KitePlayer.setSkipSilence]: the setting, which
      * is true even while an item with a picture or a live stream plays uncut.
      */
-    val skipSilence: Boolean = false,
+    public val skipSilence: Boolean = false,
     /**
      * True while the item failed for the network and the player waits to open it again, as
      * [NetworkConfig.recovery] asks (#461). [status] is [PlaybackStatus.Buffering] meanwhile, or
      * [PlaybackStatus.Paused] for a paused player, and [media], [duration] and the position stay.
      */
-    val reconnecting: Boolean = false,
+    public val reconnecting: Boolean = false,
     /** Whether flashing video is dimmed (#500). See [KitePlayer.setFlashGuard]. */
-    val flashGuard: FlashGuard = FlashGuard.FollowSystem,
+    public val flashGuard: FlashGuard = FlashGuard.FollowSystem,
     /**
      * The editions of the current media's chapters, such as a theatrical and an extended cut, in the
      * order the file stores them (#501). Empty for media with none, which is all media but Matroska.
      * [KitePlayer.selectEdition] plays another.
      */
-    val editions: List<MediaEdition> = emptyList(),
+    public val editions: List<MediaEdition> = emptyList(),
     /** The [MediaEdition.index] of the edition that plays, or null for media with no editions (#501). */
-    val edition: Int? = null,
+    public val edition: Int? = null,
     /** The view into a 360 degree video (#460). See [KitePlayer.setSphericalView]. */
-    val sphericalView: SphericalView = SphericalView(),
+    public val sphericalView: SphericalView = SphericalView(),
 ) {
     /**
      * [duration] in milliseconds, or null when it is unknown. For Java, which cannot read a
@@ -230,6 +230,266 @@ public data class PlayerSnapshot(
     public val audioContent: AudioContent
         get() = (media?.audioContent ?: AudioContent.Automatic)
             .resolve(hasPicture = tracks.selectedTrack(TrackKind.Video)?.isCoverArt == false)
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PlayerSnapshot) return false
+        return status == other.status &&
+            media == other.media &&
+            duration == other.duration &&
+            seekable == other.seekable &&
+            videoSize == other.videoSize &&
+            tracks == other.tracks &&
+            chapters == other.chapters &&
+            markers == other.markers &&
+            metadata == other.metadata &&
+            speed.compareTo(other.speed) == 0 &&
+            volume.compareTo(other.volume) == 0 &&
+            muted == other.muted &&
+            loop == other.loop &&
+            videoScale == other.videoScale &&
+            videoAdjustments == other.videoAdjustments &&
+            renderQuality == other.renderQuality &&
+            videoTransform == other.videoTransform &&
+            subtitleDelay == other.subtitleDelay &&
+            subtitleScale.compareTo(other.subtitleScale) == 0 &&
+            subtitleStyle == other.subtitleStyle &&
+            subtitlePosition.compareTo(other.subtitlePosition) == 0 &&
+            forcedPicturesOnly == other.forcedPicturesOnly &&
+            subtitleTypesetter == other.subtitleTypesetter &&
+            audioDelay == other.audioDelay &&
+            abLoopA == other.abLoopA &&
+            abLoopB == other.abLoopB &&
+            preservePitch == other.preservePitch &&
+            error == other.error &&
+            generation == other.generation &&
+            queue == other.queue &&
+            queueIndex == other.queueIndex &&
+            audioSessionId == other.audioSessionId &&
+            appliedReplayGainDb == other.appliedReplayGainDb &&
+            balance.compareTo(other.balance) == 0 &&
+            videoEnabled == other.videoEnabled &&
+            sleepTimer == other.sleepTimer &&
+            equalizer == other.equalizer &&
+            shuffle == other.shuffle &&
+            queueOrder == other.queueOrder &&
+            failedQueueItems == other.failedQueueItems &&
+            playRequested == other.playRequested &&
+            preloadedIndex == other.preloadedIndex &&
+            hdrPolicy == other.hdrPolicy &&
+            videoDynamicRange == other.videoDynamicRange &&
+            durationIsEstimate == other.durationIsEstimate &&
+            stereoMode == other.stereoMode &&
+            lyrics == other.lyrics &&
+            nightMode == other.nightMode &&
+            dialogueLevelDb.compareTo(other.dialogueLevelDb) == 0 &&
+            pitchSemitones.compareTo(other.pitchSemitones) == 0 &&
+            skipSilence == other.skipSilence &&
+            reconnecting == other.reconnecting &&
+            flashGuard == other.flashGuard &&
+            editions == other.editions &&
+            edition == other.edition &&
+            sphericalView == other.sphericalView
+    }
+
+    override fun hashCode(): Int {
+        var result = status.hashCode()
+        result = 31 * result + media.hashCode()
+        result = 31 * result + duration.hashCode()
+        result = 31 * result + seekable.hashCode()
+        result = 31 * result + videoSize.hashCode()
+        result = 31 * result + tracks.hashCode()
+        result = 31 * result + chapters.hashCode()
+        result = 31 * result + markers.hashCode()
+        result = 31 * result + metadata.hashCode()
+        result = 31 * result + speed.hashCode()
+        result = 31 * result + volume.hashCode()
+        result = 31 * result + muted.hashCode()
+        result = 31 * result + loop.hashCode()
+        result = 31 * result + videoScale.hashCode()
+        result = 31 * result + videoAdjustments.hashCode()
+        result = 31 * result + renderQuality.hashCode()
+        result = 31 * result + videoTransform.hashCode()
+        result = 31 * result + subtitleDelay.hashCode()
+        result = 31 * result + subtitleScale.hashCode()
+        result = 31 * result + subtitleStyle.hashCode()
+        result = 31 * result + subtitlePosition.hashCode()
+        result = 31 * result + forcedPicturesOnly.hashCode()
+        result = 31 * result + subtitleTypesetter.hashCode()
+        result = 31 * result + audioDelay.hashCode()
+        result = 31 * result + abLoopA.hashCode()
+        result = 31 * result + abLoopB.hashCode()
+        result = 31 * result + preservePitch.hashCode()
+        result = 31 * result + error.hashCode()
+        result = 31 * result + generation.hashCode()
+        result = 31 * result + queue.hashCode()
+        result = 31 * result + queueIndex.hashCode()
+        result = 31 * result + audioSessionId.hashCode()
+        result = 31 * result + appliedReplayGainDb.hashCode()
+        result = 31 * result + balance.hashCode()
+        result = 31 * result + videoEnabled.hashCode()
+        result = 31 * result + sleepTimer.hashCode()
+        result = 31 * result + equalizer.hashCode()
+        result = 31 * result + shuffle.hashCode()
+        result = 31 * result + queueOrder.hashCode()
+        result = 31 * result + failedQueueItems.hashCode()
+        result = 31 * result + playRequested.hashCode()
+        result = 31 * result + preloadedIndex.hashCode()
+        result = 31 * result + hdrPolicy.hashCode()
+        result = 31 * result + videoDynamicRange.hashCode()
+        result = 31 * result + durationIsEstimate.hashCode()
+        result = 31 * result + stereoMode.hashCode()
+        result = 31 * result + lyrics.hashCode()
+        result = 31 * result + nightMode.hashCode()
+        result = 31 * result + dialogueLevelDb.hashCode()
+        result = 31 * result + pitchSemitones.hashCode()
+        result = 31 * result + skipSilence.hashCode()
+        result = 31 * result + reconnecting.hashCode()
+        result = 31 * result + flashGuard.hashCode()
+        result = 31 * result + editions.hashCode()
+        result = 31 * result + edition.hashCode()
+        result = 31 * result + sphericalView.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "PlayerSnapshot(status=$status, media=$media, duration=$duration, seekable=$seekable, " +
+            "videoSize=$videoSize, tracks=$tracks, chapters=$chapters, markers=$markers, " +
+            "metadata=$metadata, speed=$speed, volume=$volume, muted=$muted, loop=$loop, " +
+            "videoScale=$videoScale, videoAdjustments=$videoAdjustments, " +
+            "renderQuality=$renderQuality, videoTransform=$videoTransform, " +
+            "subtitleDelay=$subtitleDelay, subtitleScale=$subtitleScale, " +
+            "subtitleStyle=$subtitleStyle, subtitlePosition=$subtitlePosition, " +
+            "forcedPicturesOnly=$forcedPicturesOnly, subtitleTypesetter=$subtitleTypesetter, " +
+            "audioDelay=$audioDelay, abLoopA=$abLoopA, abLoopB=$abLoopB, " +
+            "preservePitch=$preservePitch, error=$error, generation=$generation, queue=$queue, " +
+            "queueIndex=$queueIndex, audioSessionId=$audioSessionId, " +
+            "appliedReplayGainDb=$appliedReplayGainDb, balance=$balance, videoEnabled=$videoEnabled, " +
+            "sleepTimer=$sleepTimer, equalizer=$equalizer, shuffle=$shuffle, queueOrder=$queueOrder, " +
+            "failedQueueItems=$failedQueueItems, playRequested=$playRequested, " +
+            "preloadedIndex=$preloadedIndex, hdrPolicy=$hdrPolicy, " +
+            "videoDynamicRange=$videoDynamicRange, durationIsEstimate=$durationIsEstimate, " +
+            "stereoMode=$stereoMode, lyrics=$lyrics, nightMode=$nightMode, " +
+            "dialogueLevelDb=$dialogueLevelDb, pitchSemitones=$pitchSemitones, " +
+            "skipSilence=$skipSilence, reconnecting=$reconnecting, flashGuard=$flashGuard, " +
+            "editions=$editions, edition=$edition, sphericalView=$sphericalView)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        status: PlaybackStatus = this.status,
+        media: MediaItem? = this.media,
+        duration: Duration? = this.duration,
+        seekable: Boolean = this.seekable,
+        videoSize: VideoSize? = this.videoSize,
+        tracks: Tracks = this.tracks,
+        chapters: List<Chapter> = this.chapters,
+        markers: List<Marker> = this.markers,
+        metadata: Map<String, String> = this.metadata,
+        speed: Double = this.speed,
+        volume: Float = this.volume,
+        muted: Boolean = this.muted,
+        loop: LoopMode = this.loop,
+        videoScale: VideoScale = this.videoScale,
+        videoAdjustments: VideoAdjustments = this.videoAdjustments,
+        renderQuality: RenderQuality = this.renderQuality,
+        videoTransform: VideoTransform = this.videoTransform,
+        subtitleDelay: Duration = this.subtitleDelay,
+        subtitleScale: Float = this.subtitleScale,
+        subtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = this.subtitleStyle,
+        subtitlePosition: Float = this.subtitlePosition,
+        forcedPicturesOnly: Boolean = this.forcedPicturesOnly,
+        subtitleTypesetter: String? = this.subtitleTypesetter,
+        audioDelay: Duration = this.audioDelay,
+        abLoopA: Duration? = this.abLoopA,
+        abLoopB: Duration? = this.abLoopB,
+        preservePitch: Boolean = this.preservePitch,
+        error: PlaybackError? = this.error,
+        generation: Generation = this.generation,
+        queue: List<MediaItem> = this.queue,
+        queueIndex: Int = this.queueIndex,
+        audioSessionId: Int? = this.audioSessionId,
+        appliedReplayGainDb: Float? = this.appliedReplayGainDb,
+        balance: Float = this.balance,
+        videoEnabled: Boolean = this.videoEnabled,
+        sleepTimer: SleepTimer? = this.sleepTimer,
+        equalizer: EqualizerSettings = this.equalizer,
+        shuffle: Boolean = this.shuffle,
+        queueOrder: List<Int> = this.queueOrder,
+        failedQueueItems: Set<Int> = this.failedQueueItems,
+        playRequested: Boolean = this.playRequested,
+        preloadedIndex: Int? = this.preloadedIndex,
+        hdrPolicy: HdrPolicy = this.hdrPolicy,
+        videoDynamicRange: VideoDynamicRange = this.videoDynamicRange,
+        durationIsEstimate: Boolean = this.durationIsEstimate,
+        stereoMode: StereoMode = this.stereoMode,
+        lyrics: String? = this.lyrics,
+        nightMode: Boolean = this.nightMode,
+        dialogueLevelDb: Float = this.dialogueLevelDb,
+        pitchSemitones: Double = this.pitchSemitones,
+        skipSilence: Boolean = this.skipSilence,
+        reconnecting: Boolean = this.reconnecting,
+        flashGuard: FlashGuard = this.flashGuard,
+        editions: List<MediaEdition> = this.editions,
+        edition: Int? = this.edition,
+        sphericalView: SphericalView = this.sphericalView,
+    ): PlayerSnapshot = PlayerSnapshot(
+        status = status,
+        media = media,
+        duration = duration,
+        seekable = seekable,
+        videoSize = videoSize,
+        tracks = tracks,
+        chapters = chapters,
+        markers = markers,
+        metadata = metadata,
+        speed = speed,
+        volume = volume,
+        muted = muted,
+        loop = loop,
+        videoScale = videoScale,
+        videoAdjustments = videoAdjustments,
+        renderQuality = renderQuality,
+        videoTransform = videoTransform,
+        subtitleDelay = subtitleDelay,
+        subtitleScale = subtitleScale,
+        subtitleStyle = subtitleStyle,
+        subtitlePosition = subtitlePosition,
+        forcedPicturesOnly = forcedPicturesOnly,
+        subtitleTypesetter = subtitleTypesetter,
+        audioDelay = audioDelay,
+        abLoopA = abLoopA,
+        abLoopB = abLoopB,
+        preservePitch = preservePitch,
+        error = error,
+        generation = generation,
+        queue = queue,
+        queueIndex = queueIndex,
+        audioSessionId = audioSessionId,
+        appliedReplayGainDb = appliedReplayGainDb,
+        balance = balance,
+        videoEnabled = videoEnabled,
+        sleepTimer = sleepTimer,
+        equalizer = equalizer,
+        shuffle = shuffle,
+        queueOrder = queueOrder,
+        failedQueueItems = failedQueueItems,
+        playRequested = playRequested,
+        preloadedIndex = preloadedIndex,
+        hdrPolicy = hdrPolicy,
+        videoDynamicRange = videoDynamicRange,
+        durationIsEstimate = durationIsEstimate,
+        stereoMode = stereoMode,
+        lyrics = lyrics,
+        nightMode = nightMode,
+        dialogueLevelDb = dialogueLevelDb,
+        pitchSemitones = pitchSemitones,
+        skipSilence = skipSilence,
+        reconnecting = reconnecting,
+        flashGuard = flashGuard,
+        editions = editions,
+        edition = edition,
+        sphericalView = sphericalView,
+    )
 }
 
 /**
@@ -272,10 +532,10 @@ public enum class PlaybackStatus {
 }
 
 /** Position and buffered extent, sampled on a timer. */
-public data class Progress(
-    val position: Duration = ZERO,
+public class Progress(
+    public val position: Duration = ZERO,
     /** How far ahead of [position] the demuxer has read, as a duration of media. */
-    val bufferedAhead: Duration = ZERO,
+    public val bufferedAhead: Duration = ZERO,
     /**
      * Contiguous ranges held by the engine's byte cache. One entry today: the
      * cache keeps a single window over the bytes, so one range covers the free seek-back span
@@ -287,31 +547,74 @@ public data class Progress(
      * Empty for an HLS stream too: the cached reader holds the playlist, and the segments come
      * from other addresses. [bufferedAhead] still says how far ahead the demuxer has read.
      */
-    val bufferedRanges: List<ClosedRange<Duration>> = emptyList(),
+    public val bufferedRanges: List<ClosedRange<Duration>> = emptyList(),
     /**
      * The time of day at which [position] was broadcast, in milliseconds since 1970 UTC, for a
      * stream that states it: HLS with `EXT-X-PROGRAM-DATE-TIME` on its segments, and DASH with
      * the manifest's `availabilityStartTime` (#444). Null for a stream that states nothing.
      * [KitePlayer.timeOfDayAt] answers for any other position.
      */
-    val timeOfDayMillis: Long? = null,
+    public val timeOfDayMillis: Long? = null,
     /**
      * The earliest moment the stream lists, in milliseconds since 1970 UTC, or null when it states
      * no time. For a recording it is the time of day of its start.
      */
-    val firstTimeOfDayMillis: Long? = null,
+    public val firstTimeOfDayMillis: Long? = null,
     /**
      * The latest moment the stream lists, in milliseconds since 1970 UTC, or null when it states no
      * time. For a recording it is the time of day of its end, and for a live stream the live edge
      * as the latest playlist lists it.
      */
-    val lastTimeOfDayMillis: Long? = null,
+    public val lastTimeOfDayMillis: Long? = null,
 ) {
     /** [position] in milliseconds. For Java, which cannot read a [Duration] (#394). */
     public val positionMillis: Long get() = position.inWholeMilliseconds
 
     /** [bufferedAhead] in milliseconds. For Java, which cannot read a [Duration] (#394). */
     public val bufferedAheadMillis: Long get() = bufferedAhead.inWholeMilliseconds
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Progress) return false
+        return position == other.position &&
+            bufferedAhead == other.bufferedAhead &&
+            bufferedRanges == other.bufferedRanges &&
+            timeOfDayMillis == other.timeOfDayMillis &&
+            firstTimeOfDayMillis == other.firstTimeOfDayMillis &&
+            lastTimeOfDayMillis == other.lastTimeOfDayMillis
+    }
+
+    override fun hashCode(): Int {
+        var result = position.hashCode()
+        result = 31 * result + bufferedAhead.hashCode()
+        result = 31 * result + bufferedRanges.hashCode()
+        result = 31 * result + timeOfDayMillis.hashCode()
+        result = 31 * result + firstTimeOfDayMillis.hashCode()
+        result = 31 * result + lastTimeOfDayMillis.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "Progress(position=$position, bufferedAhead=$bufferedAhead, " +
+            "bufferedRanges=$bufferedRanges, timeOfDayMillis=$timeOfDayMillis, " +
+            "firstTimeOfDayMillis=$firstTimeOfDayMillis, lastTimeOfDayMillis=$lastTimeOfDayMillis)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        position: Duration = this.position,
+        bufferedAhead: Duration = this.bufferedAhead,
+        bufferedRanges: List<ClosedRange<Duration>> = this.bufferedRanges,
+        timeOfDayMillis: Long? = this.timeOfDayMillis,
+        firstTimeOfDayMillis: Long? = this.firstTimeOfDayMillis,
+        lastTimeOfDayMillis: Long? = this.lastTimeOfDayMillis,
+    ): Progress = Progress(
+        position = position,
+        bufferedAhead = bufferedAhead,
+        bufferedRanges = bufferedRanges,
+        timeOfDayMillis = timeOfDayMillis,
+        firstTimeOfDayMillis = firstTimeOfDayMillis,
+        lastTimeOfDayMillis = lastTimeOfDayMillis,
+    )
 }
 
 /**
@@ -339,8 +642,8 @@ public data class Progress(
  * the engine cannot know, because no member of the renderer interface reports one. Per-submission
  * terminal feedback is the tracked work that would change that.
  */
-public data class PlaybackStats(
-    val decodedVideoFrames: Long = 0,
+public class PlaybackStats(
+    public val decodedVideoFrames: Long = 0,
     /**
      * Frames a renderer accepted from the schedule.
      *
@@ -349,7 +652,7 @@ public data class PlaybackStats(
      * `presentedFrames`, `supersededFrames` and `failedFrames` on the renderer are the drawing truth.
      * This is what the engine handed over, which is the only part the engine can know.
      */
-    val submittedFrames: Long = 0,
+    public val submittedFrames: Long = 0,
     /**
      * Frames the schedule presented with no renderer attached.
      *
@@ -357,9 +660,9 @@ public data class PlaybackStats(
      * the others and were simply never drawn anywhere. Counted apart so a zero picture with a healthy
      * sound is distinguishable from a broken pipeline.
      */
-    val headlessFrames: Long = 0,
+    public val headlessFrames: Long = 0,
     /** Frames the schedule decided were too late to show. A scheduler decision, not a renderer one. */
-    val droppedFramesLate: Long = 0,
+    public val droppedFramesLate: Long = 0,
     /**
      * Frames a renderer was handed and refused, for example because its surface is gone.
      *
@@ -369,7 +672,7 @@ public data class PlaybackStats(
      * decoder. A run with a healthy [decodedVideoFrames] and a rising figure here
      * is a picture problem and nothing else.
      */
-    val refusedFrames: Long = 0,
+    public val refusedFrames: Long = 0,
     /**
      * Packets thrown away before the decoder ever saw them.
      *
@@ -377,11 +680,11 @@ public data class PlaybackStats(
      * policy too while the decoder keeps up. It rises in groups rather than one at a time, because
      * a drop runs to the next keyframe: see [FrameDropPolicy.LateAndDecode].
      */
-    val droppedFramesDecode: Long = 0,
+    public val droppedFramesDecode: Long = 0,
     /** Frames the schedule showed for longer than their own duration, counted once each. */
-    val repeatedFrames: Long = 0,
-    val audioUnderruns: Long = 0,
-    val rebuffers: Long = 0,
+    public val repeatedFrames: Long = 0,
+    public val audioUnderruns: Long = 0,
+    public val rebuffers: Long = 0,
     /**
      * Events [KitePlayer.events] could not take because its buffer was full.
      *
@@ -395,7 +698,7 @@ public data class PlaybackStats(
      * collector by design, and that case is undetectable and deliberate; it is also why every
      * warning is additionally kept in [KitePlayer.warningHistory].
      */
-    val droppedEvents: Long = 0,
+    public val droppedEvents: Long = 0,
     /**
      * Video clock minus the master clock at the last presented frame. Positive means video is AHEAD
      * of the master clock.
@@ -404,10 +707,10 @@ public data class PlaybackStats(
      * `VideoPlayback.drift`, which is where this figure comes from. One convention, chosen once, so
      * no reader has to work out which way round a drift number runs.
      */
-    val avDrift: Duration = ZERO,
-    val videoDecodeFps: Double = 0.0,
-    val videoQueueDepth: Duration = ZERO,
-    val audioQueueDepth: Duration = ZERO,
+    public val avDrift: Duration = ZERO,
+    public val videoDecodeFps: Double = 0.0,
+    public val videoQueueDepth: Duration = ZERO,
+    public val audioQueueDepth: Duration = ZERO,
     /**
      * What the audio sink reports as handed over but not yet audible.
      *
@@ -416,9 +719,9 @@ public data class PlaybackStats(
      * that explains a device holding an enormous buffer. Read [audioLatencyQuality] beside it: a
      * sink that cannot measure honestly says so rather than reporting a plausible zero.
      */
-    val audioLatency: Duration = ZERO,
-    val audioLatencyQuality: LatencyQuality = LatencyQuality.Unreliable,
-    val hardwareDecode: HwdecStatus = HwdecStatus.Software,
+    public val audioLatency: Duration = ZERO,
+    public val audioLatencyQuality: LatencyQuality = LatencyQuality.Unreliable,
+    public val hardwareDecode: HwdecStatus = HwdecStatus.Software,
     /**
      * Bytes pulled from the media source since this player opened.
      *
@@ -427,9 +730,9 @@ public data class PlaybackStats(
      * through the engine's cache, stays at zero throughout. Zero therefore means "not measurable
      * here", not "nothing was read". The segments and keys of an HLS stream count too.
      */
-    val ioBytesTotal: Long = 0,
+    public val ioBytesTotal: Long = 0,
     /** Bytes pulled over the last stats interval, per second. Same caveat as [ioBytesTotal]. */
-    val ioBytesPerSecond: Long = 0,
+    public val ioBytesPerSecond: Long = 0,
     /**
      * Wall time one decoded video frame took, median over the last 240 frames.
      *
@@ -437,9 +740,9 @@ public data class PlaybackStats(
      * its work. Zero until two frames have been decoded, and zero for the whole session under a
      * decoder that does its work on the send side instead.
      */
-    val decodeTimeP50: Duration = ZERO,
+    public val decodeTimeP50: Duration = ZERO,
     /** Wall time one decoded video frame took, 95th percentile over the last 240 frames. */
-    val decodeTimeP95: Duration = ZERO,
+    public val decodeTimeP95: Duration = ZERO,
     /**
      * How late frames reached the renderer against the schedule's own target, 95th percentile over
      * the last 240 accepted frames. Negative is early.
@@ -448,7 +751,7 @@ public data class PlaybackStats(
      * reports its draw time here. Frames the renderer refused and frames presented with no
      * renderer attached are not counted: nothing was shown.
      */
-    val presentLatenessP95: Duration = ZERO,
+    public val presentLatenessP95: Duration = ZERO,
     /**
      * What the container declares as its overall bit rate, in bits per second.
      *
@@ -459,9 +762,9 @@ public data class PlaybackStats(
      * Null when the container declares none, which is normal for a live stream, and for a source
      * that does not report it.
      */
-    val containerBitrate: Long? = null,
-    val syncMode: SyncMode = SyncMode.Auto,
-    val masterClock: MasterClock = MasterClock.None,
+    public val containerBitrate: Long? = null,
+    public val syncMode: SyncMode = SyncMode.Auto,
+    public val masterClock: MasterClock = MasterClock.None,
     /**
      * Audio frames the output's peak limiter turned down because they would have passed full scale.
      *
@@ -471,8 +774,140 @@ public data class PlaybackStats(
      * frame it lowered here. Zero for anything that never passes full scale, so a rising figure says
      * the mix is too hot for the output.
      */
-    val audioLimitedFrames: Long = 0,
-)
+    public val audioLimitedFrames: Long = 0,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PlaybackStats) return false
+        return decodedVideoFrames == other.decodedVideoFrames &&
+            submittedFrames == other.submittedFrames &&
+            headlessFrames == other.headlessFrames &&
+            droppedFramesLate == other.droppedFramesLate &&
+            refusedFrames == other.refusedFrames &&
+            droppedFramesDecode == other.droppedFramesDecode &&
+            repeatedFrames == other.repeatedFrames &&
+            audioUnderruns == other.audioUnderruns &&
+            rebuffers == other.rebuffers &&
+            droppedEvents == other.droppedEvents &&
+            avDrift == other.avDrift &&
+            videoDecodeFps.compareTo(other.videoDecodeFps) == 0 &&
+            videoQueueDepth == other.videoQueueDepth &&
+            audioQueueDepth == other.audioQueueDepth &&
+            audioLatency == other.audioLatency &&
+            audioLatencyQuality == other.audioLatencyQuality &&
+            hardwareDecode == other.hardwareDecode &&
+            ioBytesTotal == other.ioBytesTotal &&
+            ioBytesPerSecond == other.ioBytesPerSecond &&
+            decodeTimeP50 == other.decodeTimeP50 &&
+            decodeTimeP95 == other.decodeTimeP95 &&
+            presentLatenessP95 == other.presentLatenessP95 &&
+            containerBitrate == other.containerBitrate &&
+            syncMode == other.syncMode &&
+            masterClock == other.masterClock &&
+            audioLimitedFrames == other.audioLimitedFrames
+    }
+
+    override fun hashCode(): Int {
+        var result = decodedVideoFrames.hashCode()
+        result = 31 * result + submittedFrames.hashCode()
+        result = 31 * result + headlessFrames.hashCode()
+        result = 31 * result + droppedFramesLate.hashCode()
+        result = 31 * result + refusedFrames.hashCode()
+        result = 31 * result + droppedFramesDecode.hashCode()
+        result = 31 * result + repeatedFrames.hashCode()
+        result = 31 * result + audioUnderruns.hashCode()
+        result = 31 * result + rebuffers.hashCode()
+        result = 31 * result + droppedEvents.hashCode()
+        result = 31 * result + avDrift.hashCode()
+        result = 31 * result + videoDecodeFps.hashCode()
+        result = 31 * result + videoQueueDepth.hashCode()
+        result = 31 * result + audioQueueDepth.hashCode()
+        result = 31 * result + audioLatency.hashCode()
+        result = 31 * result + audioLatencyQuality.hashCode()
+        result = 31 * result + hardwareDecode.hashCode()
+        result = 31 * result + ioBytesTotal.hashCode()
+        result = 31 * result + ioBytesPerSecond.hashCode()
+        result = 31 * result + decodeTimeP50.hashCode()
+        result = 31 * result + decodeTimeP95.hashCode()
+        result = 31 * result + presentLatenessP95.hashCode()
+        result = 31 * result + containerBitrate.hashCode()
+        result = 31 * result + syncMode.hashCode()
+        result = 31 * result + masterClock.hashCode()
+        result = 31 * result + audioLimitedFrames.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "PlaybackStats(decodedVideoFrames=$decodedVideoFrames, submittedFrames=$submittedFrames, " +
+            "headlessFrames=$headlessFrames, droppedFramesLate=$droppedFramesLate, " +
+            "refusedFrames=$refusedFrames, droppedFramesDecode=$droppedFramesDecode, " +
+            "repeatedFrames=$repeatedFrames, audioUnderruns=$audioUnderruns, rebuffers=$rebuffers, " +
+            "droppedEvents=$droppedEvents, avDrift=$avDrift, videoDecodeFps=$videoDecodeFps, " +
+            "videoQueueDepth=$videoQueueDepth, audioQueueDepth=$audioQueueDepth, " +
+            "audioLatency=$audioLatency, audioLatencyQuality=$audioLatencyQuality, " +
+            "hardwareDecode=$hardwareDecode, ioBytesTotal=$ioBytesTotal, " +
+            "ioBytesPerSecond=$ioBytesPerSecond, decodeTimeP50=$decodeTimeP50, " +
+            "decodeTimeP95=$decodeTimeP95, presentLatenessP95=$presentLatenessP95, " +
+            "containerBitrate=$containerBitrate, syncMode=$syncMode, masterClock=$masterClock, " +
+            "audioLimitedFrames=$audioLimitedFrames)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        decodedVideoFrames: Long = this.decodedVideoFrames,
+        submittedFrames: Long = this.submittedFrames,
+        headlessFrames: Long = this.headlessFrames,
+        droppedFramesLate: Long = this.droppedFramesLate,
+        refusedFrames: Long = this.refusedFrames,
+        droppedFramesDecode: Long = this.droppedFramesDecode,
+        repeatedFrames: Long = this.repeatedFrames,
+        audioUnderruns: Long = this.audioUnderruns,
+        rebuffers: Long = this.rebuffers,
+        droppedEvents: Long = this.droppedEvents,
+        avDrift: Duration = this.avDrift,
+        videoDecodeFps: Double = this.videoDecodeFps,
+        videoQueueDepth: Duration = this.videoQueueDepth,
+        audioQueueDepth: Duration = this.audioQueueDepth,
+        audioLatency: Duration = this.audioLatency,
+        audioLatencyQuality: LatencyQuality = this.audioLatencyQuality,
+        hardwareDecode: HwdecStatus = this.hardwareDecode,
+        ioBytesTotal: Long = this.ioBytesTotal,
+        ioBytesPerSecond: Long = this.ioBytesPerSecond,
+        decodeTimeP50: Duration = this.decodeTimeP50,
+        decodeTimeP95: Duration = this.decodeTimeP95,
+        presentLatenessP95: Duration = this.presentLatenessP95,
+        containerBitrate: Long? = this.containerBitrate,
+        syncMode: SyncMode = this.syncMode,
+        masterClock: MasterClock = this.masterClock,
+        audioLimitedFrames: Long = this.audioLimitedFrames,
+    ): PlaybackStats = PlaybackStats(
+        decodedVideoFrames = decodedVideoFrames,
+        submittedFrames = submittedFrames,
+        headlessFrames = headlessFrames,
+        droppedFramesLate = droppedFramesLate,
+        refusedFrames = refusedFrames,
+        droppedFramesDecode = droppedFramesDecode,
+        repeatedFrames = repeatedFrames,
+        audioUnderruns = audioUnderruns,
+        rebuffers = rebuffers,
+        droppedEvents = droppedEvents,
+        avDrift = avDrift,
+        videoDecodeFps = videoDecodeFps,
+        videoQueueDepth = videoQueueDepth,
+        audioQueueDepth = audioQueueDepth,
+        audioLatency = audioLatency,
+        audioLatencyQuality = audioLatencyQuality,
+        hardwareDecode = hardwareDecode,
+        ioBytesTotal = ioBytesTotal,
+        ioBytesPerSecond = ioBytesPerSecond,
+        decodeTimeP50 = decodeTimeP50,
+        decodeTimeP95 = decodeTimeP95,
+        presentLatenessP95 = presentLatenessP95,
+        containerBitrate = containerBitrate,
+        syncMode = syncMode,
+        masterClock = masterClock,
+        audioLimitedFrames = audioLimitedFrames,
+    )
+}
 
 public data class VideoSize(
     val width: Int,
@@ -666,11 +1101,11 @@ public enum class FrameDropPolicy {
  * surfaced on the facade with [io.github.yuroyami.kiteplayer.KitePlayer.chapterAt],
  * seekToChapter and [PlayerEvent.ChapterChanged].
  */
-public data class Chapter(
-    val index: Int,
-    val start: Duration,
-    val end: Duration?,
-    val title: String?,
+public class Chapter(
+    public val index: Int,
+    public val start: Duration,
+    public val end: Duration?,
+    public val title: String?,
 ) {
     /**
      * True when [positionMicros] falls inside this chapter: at or after [start], and before [end].
@@ -682,6 +1117,39 @@ public data class Chapter(
     internal fun holds(positionMicros: Long): Boolean =
         start.inWholeMicroseconds <= positionMicros &&
             (end == null || positionMicros < end.inWholeMicroseconds)
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Chapter) return false
+        return index == other.index &&
+            start == other.start &&
+            end == other.end &&
+            title == other.title
+    }
+
+    override fun hashCode(): Int {
+        var result = index.hashCode()
+        result = 31 * result + start.hashCode()
+        result = 31 * result + end.hashCode()
+        result = 31 * result + title.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "Chapter(index=$index, start=$start, end=$end, title=$title)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        index: Int = this.index,
+        start: Duration = this.start,
+        end: Duration? = this.end,
+        title: String? = this.title,
+    ): Chapter = Chapter(
+        index = index,
+        start = start,
+        end = end,
+        title = title,
+    )
 }
 
 /**
@@ -701,4 +1169,29 @@ internal fun List<Chapter>.chapterHolding(positionMicros: Long): Chapter? =
  * [io.github.yuroyami.kiteplayer.KitePlayer.setMarkers], announced as [PlayerEvent.MarkerReached].
  * [id] is the application's own name for it and means nothing to the engine.
  */
-public data class Marker(val position: Duration, val id: String)
+public class Marker(public val position: Duration, public val id: String) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Marker) return false
+        return position == other.position &&
+            id == other.id
+    }
+
+    override fun hashCode(): Int {
+        var result = position.hashCode()
+        result = 31 * result + id.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "Marker(position=$position, id=$id)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        position: Duration = this.position,
+        id: String = this.id,
+    ): Marker = Marker(
+        position = position,
+        id = id,
+    )
+}

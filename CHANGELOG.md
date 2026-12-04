@@ -4,7 +4,7 @@ All notable changes to KitePlayer are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-**Versioning policy:** KitePlayer is pre-1.0. During 0.x, minor versions may contain breaking API changes; they are called out here when they happen. From 1.0 on, breaking changes only land in major versions.
+**Versioning policy:** KitePlayer is pre-1.0. During 0.x, minor versions may contain breaking API changes; they are called out here when they happen. From 1.0 on, breaking changes only land in major versions. A public type that can gain a field is a plain class, not a data class, so a new field is not a breaking change (see "Value types that grow" in `CONTRIBUTING.md`).
 
 The entries under a version are written by hand. `scripts/release-notes.sh` gives a starting point: the commits since the previous tag, grouped by a subject prefix where one exists, and every commit that changed a public API dump, each of which is a change an entry must name, and a break when a member went away. `publish.yml` refuses a version that has no section here.
 
@@ -26,6 +26,18 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - Breaking: KitePlayer is now built with Kotlin 2.5.0 (#1003). Its klibs have ABI version 2.5.0, so
   a project that uses KitePlayer on iOS, macOS, tvOS, watchOS, Linux, Windows, Android Native, JS or
   Wasm needs Kotlin 2.5.0 too. The JVM and Android artifacts still work with Kotlin 2.4.
+- Breaking: 82 public value types are now plain classes instead of data classes (#676). Among
+  them are `PlayerSnapshot`, `Progress`, `PlaybackStats`, `PlayerMemento`, `MediaItem`, `Tracks`,
+  `TrackInfo`, `PlayerConfig` and its parts such as `AudioConfig`, `BufferPolicy` and
+  `NetworkConfig`, `HttpReaderPolicy`, the service interface types `PlayerStreamInfo`,
+  `AudioFormat` and `ColorSpaceInfo`, the subtitle cues and the DASH model. `CONTRIBUTING.md` lists
+  all of them under "Value types that grow". They keep their constructors and defaults, `copy`,
+  `equals`, `hashCode` and `toString`, so code that builds, copies, compares or prints them still
+  compiles, and compiled callers still link. They no longer destructure: `val (a, b) = value` does
+  not compile, and the `componentN` functions are gone from the binary interface, so recompile code
+  that destructured one. Read the properties by name instead. From now on, a new field in one of
+  these types keeps compiled callers working. Sizes, points, records that a specification fixes,
+  and the cases of the event, warning and error types stay data classes.
 - The Compose artifacts depend on Compose Multiplatform 1.13.0 instead of 1.13.0-beta02 (#1003).
 - The libass web module, `kiteass.mjs` and `kiteass.wasm`, is linked with emscripten 7.0.1 instead
   of 6.0.11 (#1003). Emscripten 7 raises its default browser floor to Chrome 93, Firefox 92 and

@@ -20,11 +20,6 @@ final class io.github.yuroyami.kiteplayer.network/HttpReaderPolicy { // io.githu
     final val readTimeout // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.readTimeout|{}readTimeout[0]
         final fun <get-readTimeout>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.readTimeout.<get-readTimeout>|<get-readTimeout>(){}[0]
 
-    final fun component1(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.component1|component1(){}[0]
-    final fun component2(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.component2|component2(){}[0]
-    final fun component3(): kotlin/Int // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.component3|component3(){}[0]
-    final fun component4(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.component4|component4(){}[0]
-    final fun component5(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.component5|component5(){}[0]
     final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ...): io.github.yuroyami.kiteplayer.network/HttpReaderPolicy // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.copy|copy(kotlin.time.Duration;kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.hashCode|hashCode(){}[0]

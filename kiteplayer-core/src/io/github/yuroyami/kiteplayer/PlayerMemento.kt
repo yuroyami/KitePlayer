@@ -26,66 +26,66 @@ import kotlin.time.Duration.Companion.microseconds
  * Tracks are remembered by LANGUAGE rather than by id, because ids belong to one open of one
  * container and a memento outlives both.
  */
-public data class PlayerMemento(
-    val queue: List<MediaItem>,
-    val queueIndex: Int,
-    val position: Duration,
-    val speed: Double,
-    val preservePitch: Boolean,
-    val volume: Float,
-    val muted: Boolean,
-    val loop: LoopMode,
-    val shuffle: Boolean,
-    val subtitleDelay: Duration,
-    val audioDelay: Duration,
+public class PlayerMemento(
+    public val queue: List<MediaItem>,
+    public val queueIndex: Int,
+    public val position: Duration,
+    public val speed: Double,
+    public val preservePitch: Boolean,
+    public val volume: Float,
+    public val muted: Boolean,
+    public val loop: LoopMode,
+    public val shuffle: Boolean,
+    public val subtitleDelay: Duration,
+    public val audioDelay: Duration,
     /** The language of the audio track that was playing, or null when unknown or none. */
-    val audioLanguage: String?,
+    public val audioLanguage: String?,
     /** The language of the subtitle track that was showing, or null when unknown or none. */
-    val subtitleLanguage: String?,
+    public val subtitleLanguage: String?,
     /** True when the media had subtitle tracks and none was selected: the viewer turned them off. */
-    val subtitlesOff: Boolean,
+    public val subtitlesOff: Boolean,
     /** The language of the second subtitle track that was showing, or null when none was. */
-    val secondarySubtitleLanguage: String? = null,
+    public val secondarySubtitleLanguage: String? = null,
     /** Stereo balance. An accessibility setting, so it travels. */
-    val balance: Float = 0f,
-    val equalizer: EqualizerSettings = EqualizerSettings.Flat,
+    public val balance: Float = 0f,
+    public val equalizer: EqualizerSettings = EqualizerSettings.Flat,
     /** Subtitle size, place and styling. Accessibility settings, so they travel. */
-    val subtitleScale: Float = 1f,
-    val subtitlePosition: Float = 1f,
+    public val subtitleScale: Float = 1f,
+    public val subtitlePosition: Float = 1f,
     /** Whether only the forced pictures of an image subtitle track drew (#513). */
-    val forcedPicturesOnly: Boolean = false,
-    val subtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = null,
-    val videoScale: VideoScale = VideoScale.Fit,
-    val videoTransform: VideoTransform = VideoTransform.Identity,
-    val videoAdjustments: VideoAdjustments = VideoAdjustments.Identity,
-    val renderQuality: RenderQuality = RenderQuality.Off,
+    public val forcedPicturesOnly: Boolean = false,
+    public val subtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = null,
+    public val videoScale: VideoScale = VideoScale.Fit,
+    public val videoTransform: VideoTransform = VideoTransform.Identity,
+    public val videoAdjustments: VideoAdjustments = VideoAdjustments.Identity,
+    public val renderQuality: RenderQuality = RenderQuality.Off,
     /** False when the viewer was playing sound only. */
-    val videoEnabled: Boolean = true,
+    public val videoEnabled: Boolean = true,
     /**
      * The shuffled play order, as positions into [queue], when [shuffle] was on. Empty when shuffle
      * was off. [KitePlayer.restore] continues this order rather than drawing a new one, so the
      * items already heard do not come round again.
      */
-    val queueOrder: List<Int> = emptyList(),
-    val hdrPolicy: HdrPolicy = HdrPolicy.Auto,
+    public val queueOrder: List<Int> = emptyList(),
+    public val hdrPolicy: HdrPolicy = HdrPolicy.Auto,
     /** What the two front speakers played. An accessibility setting, so it travels (#462). */
-    val stereoMode: StereoMode = StereoMode.Stereo,
+    public val stereoMode: StereoMode = StereoMode.Stereo,
     /** Whether the night mode was on (#442). A listening setting, so it travels. */
-    val nightMode: Boolean = false,
+    public val nightMode: Boolean = false,
     /** How far the dialogue was raised or lowered in a downmix, in decibels (#442). It travels. */
-    val dialogueLevelDb: Float = 0f,
+    public val dialogueLevelDb: Float = 0f,
     /** How far the pitch was moved, in semitones (#465). It travels with the speed. */
-    val pitchSemitones: Double = 0.0,
+    public val pitchSemitones: Double = 0.0,
     /** Whether the silent stretches were shortened (#429). A listening setting, so it travels. */
-    val skipSilence: Boolean = false,
+    public val skipSilence: Boolean = false,
     /** Where the viewer looked into a 360 degree video (#460), so a restore looks there again. */
-    val sphericalView: SphericalView = SphericalView(),
+    public val sphericalView: SphericalView = SphericalView(),
     /** Whether flashing video was dimmed. An accessibility setting, so it travels (#914). */
-    val flashGuard: FlashGuard = FlashGuard.FollowSystem,
+    public val flashGuard: FlashGuard = FlashGuard.FollowSystem,
     /** The A of the A-B loop, or null when none was armed. It belongs to the player, so it travels (#914). */
-    val abLoopA: Duration? = null,
+    public val abLoopA: Duration? = null,
     /** The B of the A-B loop, or null when it ran to the end of the media or none was armed. */
-    val abLoopB: Duration? = null,
+    public val abLoopB: Duration? = null,
 ) {
 
     /**
@@ -388,6 +388,183 @@ public data class PlayerMemento(
             )
         }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PlayerMemento) return false
+        return queue == other.queue &&
+            queueIndex == other.queueIndex &&
+            position == other.position &&
+            speed.compareTo(other.speed) == 0 &&
+            preservePitch == other.preservePitch &&
+            volume.compareTo(other.volume) == 0 &&
+            muted == other.muted &&
+            loop == other.loop &&
+            shuffle == other.shuffle &&
+            subtitleDelay == other.subtitleDelay &&
+            audioDelay == other.audioDelay &&
+            audioLanguage == other.audioLanguage &&
+            subtitleLanguage == other.subtitleLanguage &&
+            subtitlesOff == other.subtitlesOff &&
+            secondarySubtitleLanguage == other.secondarySubtitleLanguage &&
+            balance.compareTo(other.balance) == 0 &&
+            equalizer == other.equalizer &&
+            subtitleScale.compareTo(other.subtitleScale) == 0 &&
+            subtitlePosition.compareTo(other.subtitlePosition) == 0 &&
+            forcedPicturesOnly == other.forcedPicturesOnly &&
+            subtitleStyle == other.subtitleStyle &&
+            videoScale == other.videoScale &&
+            videoTransform == other.videoTransform &&
+            videoAdjustments == other.videoAdjustments &&
+            renderQuality == other.renderQuality &&
+            videoEnabled == other.videoEnabled &&
+            queueOrder == other.queueOrder &&
+            hdrPolicy == other.hdrPolicy &&
+            stereoMode == other.stereoMode &&
+            nightMode == other.nightMode &&
+            dialogueLevelDb.compareTo(other.dialogueLevelDb) == 0 &&
+            pitchSemitones.compareTo(other.pitchSemitones) == 0 &&
+            skipSilence == other.skipSilence &&
+            sphericalView == other.sphericalView &&
+            flashGuard == other.flashGuard &&
+            abLoopA == other.abLoopA &&
+            abLoopB == other.abLoopB
+    }
+
+    override fun hashCode(): Int {
+        var result = queue.hashCode()
+        result = 31 * result + queueIndex.hashCode()
+        result = 31 * result + position.hashCode()
+        result = 31 * result + speed.hashCode()
+        result = 31 * result + preservePitch.hashCode()
+        result = 31 * result + volume.hashCode()
+        result = 31 * result + muted.hashCode()
+        result = 31 * result + loop.hashCode()
+        result = 31 * result + shuffle.hashCode()
+        result = 31 * result + subtitleDelay.hashCode()
+        result = 31 * result + audioDelay.hashCode()
+        result = 31 * result + audioLanguage.hashCode()
+        result = 31 * result + subtitleLanguage.hashCode()
+        result = 31 * result + subtitlesOff.hashCode()
+        result = 31 * result + secondarySubtitleLanguage.hashCode()
+        result = 31 * result + balance.hashCode()
+        result = 31 * result + equalizer.hashCode()
+        result = 31 * result + subtitleScale.hashCode()
+        result = 31 * result + subtitlePosition.hashCode()
+        result = 31 * result + forcedPicturesOnly.hashCode()
+        result = 31 * result + subtitleStyle.hashCode()
+        result = 31 * result + videoScale.hashCode()
+        result = 31 * result + videoTransform.hashCode()
+        result = 31 * result + videoAdjustments.hashCode()
+        result = 31 * result + renderQuality.hashCode()
+        result = 31 * result + videoEnabled.hashCode()
+        result = 31 * result + queueOrder.hashCode()
+        result = 31 * result + hdrPolicy.hashCode()
+        result = 31 * result + stereoMode.hashCode()
+        result = 31 * result + nightMode.hashCode()
+        result = 31 * result + dialogueLevelDb.hashCode()
+        result = 31 * result + pitchSemitones.hashCode()
+        result = 31 * result + skipSilence.hashCode()
+        result = 31 * result + sphericalView.hashCode()
+        result = 31 * result + flashGuard.hashCode()
+        result = 31 * result + abLoopA.hashCode()
+        result = 31 * result + abLoopB.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "PlayerMemento(queue=$queue, queueIndex=$queueIndex, position=$position, speed=$speed, " +
+            "preservePitch=$preservePitch, volume=$volume, muted=$muted, loop=$loop, " +
+            "shuffle=$shuffle, subtitleDelay=$subtitleDelay, audioDelay=$audioDelay, " +
+            "audioLanguage=$audioLanguage, subtitleLanguage=$subtitleLanguage, " +
+            "subtitlesOff=$subtitlesOff, secondarySubtitleLanguage=$secondarySubtitleLanguage, " +
+            "balance=$balance, equalizer=$equalizer, subtitleScale=$subtitleScale, " +
+            "subtitlePosition=$subtitlePosition, forcedPicturesOnly=$forcedPicturesOnly, " +
+            "subtitleStyle=$subtitleStyle, videoScale=$videoScale, videoTransform=$videoTransform, " +
+            "videoAdjustments=$videoAdjustments, renderQuality=$renderQuality, " +
+            "videoEnabled=$videoEnabled, queueOrder=$queueOrder, hdrPolicy=$hdrPolicy, " +
+            "stereoMode=$stereoMode, nightMode=$nightMode, dialogueLevelDb=$dialogueLevelDb, " +
+            "pitchSemitones=$pitchSemitones, skipSilence=$skipSilence, sphericalView=$sphericalView, " +
+            "flashGuard=$flashGuard, abLoopA=$abLoopA, abLoopB=$abLoopB)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        queue: List<MediaItem> = this.queue,
+        queueIndex: Int = this.queueIndex,
+        position: Duration = this.position,
+        speed: Double = this.speed,
+        preservePitch: Boolean = this.preservePitch,
+        volume: Float = this.volume,
+        muted: Boolean = this.muted,
+        loop: LoopMode = this.loop,
+        shuffle: Boolean = this.shuffle,
+        subtitleDelay: Duration = this.subtitleDelay,
+        audioDelay: Duration = this.audioDelay,
+        audioLanguage: String? = this.audioLanguage,
+        subtitleLanguage: String? = this.subtitleLanguage,
+        subtitlesOff: Boolean = this.subtitlesOff,
+        secondarySubtitleLanguage: String? = this.secondarySubtitleLanguage,
+        balance: Float = this.balance,
+        equalizer: EqualizerSettings = this.equalizer,
+        subtitleScale: Float = this.subtitleScale,
+        subtitlePosition: Float = this.subtitlePosition,
+        forcedPicturesOnly: Boolean = this.forcedPicturesOnly,
+        subtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = this.subtitleStyle,
+        videoScale: VideoScale = this.videoScale,
+        videoTransform: VideoTransform = this.videoTransform,
+        videoAdjustments: VideoAdjustments = this.videoAdjustments,
+        renderQuality: RenderQuality = this.renderQuality,
+        videoEnabled: Boolean = this.videoEnabled,
+        queueOrder: List<Int> = this.queueOrder,
+        hdrPolicy: HdrPolicy = this.hdrPolicy,
+        stereoMode: StereoMode = this.stereoMode,
+        nightMode: Boolean = this.nightMode,
+        dialogueLevelDb: Float = this.dialogueLevelDb,
+        pitchSemitones: Double = this.pitchSemitones,
+        skipSilence: Boolean = this.skipSilence,
+        sphericalView: SphericalView = this.sphericalView,
+        flashGuard: FlashGuard = this.flashGuard,
+        abLoopA: Duration? = this.abLoopA,
+        abLoopB: Duration? = this.abLoopB,
+    ): PlayerMemento = PlayerMemento(
+        queue = queue,
+        queueIndex = queueIndex,
+        position = position,
+        speed = speed,
+        preservePitch = preservePitch,
+        volume = volume,
+        muted = muted,
+        loop = loop,
+        shuffle = shuffle,
+        subtitleDelay = subtitleDelay,
+        audioDelay = audioDelay,
+        audioLanguage = audioLanguage,
+        subtitleLanguage = subtitleLanguage,
+        subtitlesOff = subtitlesOff,
+        secondarySubtitleLanguage = secondarySubtitleLanguage,
+        balance = balance,
+        equalizer = equalizer,
+        subtitleScale = subtitleScale,
+        subtitlePosition = subtitlePosition,
+        forcedPicturesOnly = forcedPicturesOnly,
+        subtitleStyle = subtitleStyle,
+        videoScale = videoScale,
+        videoTransform = videoTransform,
+        videoAdjustments = videoAdjustments,
+        renderQuality = renderQuality,
+        videoEnabled = videoEnabled,
+        queueOrder = queueOrder,
+        hdrPolicy = hdrPolicy,
+        stereoMode = stereoMode,
+        nightMode = nightMode,
+        dialogueLevelDb = dialogueLevelDb,
+        pitchSemitones = pitchSemitones,
+        skipSilence = skipSilence,
+        sphericalView = sphericalView,
+        flashGuard = flashGuard,
+        abLoopA = abLoopA,
+        abLoopB = abLoopB,
+    )
 }
 
 /** Writes only what differs from the default policy, so an item with the default adds no keys. */

@@ -332,88 +332,88 @@ public interface PlayerMediaSource : AutoCloseable {
 }
 
 /** What the container declares about one stream. */
-public data class PlayerStreamInfo(
-    val index: Int,
-    val kind: TrackKind,
-    val codec: String,
-    val language: String? = null,
-    val title: String? = null,
-    val isDefault: Boolean = false,
-    val isForced: Boolean = false,
-    val isAccessibility: Boolean = false,
-    val bitrate: Long? = null,
-    val startTime: Pts? = null,
+public class PlayerStreamInfo(
+    public val index: Int,
+    public val kind: TrackKind,
+    public val codec: String,
+    public val language: String? = null,
+    public val title: String? = null,
+    public val isDefault: Boolean = false,
+    public val isForced: Boolean = false,
+    public val isAccessibility: Boolean = false,
+    public val bitrate: Long? = null,
+    public val startTime: Pts? = null,
     // Video.
-    val videoSize: VideoSize? = null,
+    public val videoSize: VideoSize? = null,
     /**
      * Clockwise rotation the container asks a renderer to apply, in degrees.
      *
      * Zero for everything a camera did not turn on its side. See [VideoFrame.rotationDegrees] for what
      * it means to a renderer and why [videoSize] does not change with it.
      */
-    val rotationDegrees: Int = 0,
+    public val rotationDegrees: Int = 0,
     /** The container's declared frame rate. Used to snap measured durations. */
-    val frameRate: Double? = null,
-    val colorSpace: ColorSpaceInfo? = null,
+    public val frameRate: Double? = null,
+    public val colorSpace: ColorSpaceInfo? = null,
     /** A single still image, for example album art. Never the sync master. */
-    val isCoverArt: Boolean = false,
+    public val isCoverArt: Boolean = false,
     /** Frames arrive rarely and irregularly, for example a slideshow. Not A/V synced. */
-    val isSparse: Boolean = false,
+    public val isSparse: Boolean = false,
     // Audio.
-    val sampleRate: Int? = null,
-    val channels: Int? = null,
+    public val sampleRate: Int? = null,
+    public val channels: Int? = null,
     /** Typed VP9 sequence metadata. Present only for VP9; unknown declarations remain null inside. */
-    val vp9: Vp9CodecConfiguration? = null,
+    public val vp9: Vp9CodecConfiguration? = null,
     /**
      * An owned copy of the container's codec configuration record, such as avcC or hvcC. Null
      * when the stream has no separate configuration record.
      */
-    val codecExtradata: ByteArray? = null,
+    public val codecExtradata: ByteArray? = null,
     /**
      * The stream's own tags, as the container wrote them: `language`, `title`, `handler_name` and
      * whatever else it carried. Reported, never repaired.
      */
-    val metadata: Map<String, String> = emptyMap(),
+    public val metadata: Map<String, String> = emptyMap(),
     /**
      * Whether a video stream is interlaced, and which field comes first. [FieldOrder.Unknown] on
      * most files, because most containers do not say, and never a synonym for progressive.
      */
-    val fieldOrder: FieldOrder = FieldOrder.Unknown,
+    public val fieldOrder: FieldOrder = FieldOrder.Unknown,
     /** The stream's static HDR metadata, or null when the container and the codec say none. */
-    val hdr: HdrStaticMetadata? = null,
+    public val hdr: HdrStaticMetadata? = null,
     /**
      * True when the container's display matrix also mirrors the picture. See
      * [VideoFrame.mirrored] for the order in which a renderer mirrors and turns it.
      */
-    val mirrored: Boolean = false,
+    public val mirrored: Boolean = false,
     /**
      * The Dolby Vision configuration the container declares, or null when the stream is not Dolby
      * Vision. When [DolbyVisionInfo.baseLayerPlaysAlone] is false, a frame means nothing until it is
      * composed with its RPU, so a decoder whose frames do not carry the RPU cannot play the stream.
      */
-    val dolbyVision: DolbyVisionInfo? = null,
+    public val dolbyVision: DolbyVisionInfo? = null,
     /**
      * The container marks this stream as commentary, such as a director talking over the film.
      * Never chosen in place of the main mix for its channel count (#466).
      */
-    val isCommentary: Boolean = false,
+    public val isCommentary: Boolean = false,
     /**
      * The edges of each stored picture that the container says are not part of the image, or null
      * when it says none (#497). [videoSize] stays the stored size; [visibleVideoSize] is what is
      * shown. See [PictureCrop].
      */
-    val crop: PictureCrop? = null,
+    public val crop: PictureCrop? = null,
     /**
      * How the stream's pictures cover the sphere, for a 360 degree video, or null for a flat one
      * (#460). A rectilinear projection is a flat picture, and a backend reports it as null.
      */
-    val projection: VideoProjection? = null,
+    public val projection: VideoProjection? = null,
 ) {
     /**
      * The size of the picture as it is shown: [videoSize] with [crop]'s edges taken away, or
      * [videoSize] itself when the crop is absent or does not fit it.
      */
-    val visibleVideoSize: VideoSize? get() = videoSize?.cropped(crop)
+    public val visibleVideoSize: VideoSize? get() = videoSize?.cropped(crop)
 
     /**
      * By CONTENT, including [codecExtradata].
@@ -487,6 +487,78 @@ public data class PlayerStreamInfo(
         result = 31 * result + (codecExtradata?.contentHashCode() ?: 0)
         return result
     }
+
+    override fun toString(): String =
+        "PlayerStreamInfo(index=$index, kind=$kind, codec=$codec, language=$language, " +
+            "title=$title, isDefault=$isDefault, isForced=$isForced, " +
+            "isAccessibility=$isAccessibility, bitrate=$bitrate, startTime=$startTime, " +
+            "videoSize=$videoSize, rotationDegrees=$rotationDegrees, frameRate=$frameRate, " +
+            "colorSpace=$colorSpace, isCoverArt=$isCoverArt, isSparse=$isSparse, " +
+            "sampleRate=$sampleRate, channels=$channels, vp9=$vp9, " +
+            "codecExtradata=${codecExtradata.contentToString()}, metadata=$metadata, " +
+            "fieldOrder=$fieldOrder, hdr=$hdr, mirrored=$mirrored, dolbyVision=$dolbyVision, " +
+            "isCommentary=$isCommentary, crop=$crop, projection=$projection)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        index: Int = this.index,
+        kind: TrackKind = this.kind,
+        codec: String = this.codec,
+        language: String? = this.language,
+        title: String? = this.title,
+        isDefault: Boolean = this.isDefault,
+        isForced: Boolean = this.isForced,
+        isAccessibility: Boolean = this.isAccessibility,
+        bitrate: Long? = this.bitrate,
+        startTime: Pts? = this.startTime,
+        videoSize: VideoSize? = this.videoSize,
+        rotationDegrees: Int = this.rotationDegrees,
+        frameRate: Double? = this.frameRate,
+        colorSpace: ColorSpaceInfo? = this.colorSpace,
+        isCoverArt: Boolean = this.isCoverArt,
+        isSparse: Boolean = this.isSparse,
+        sampleRate: Int? = this.sampleRate,
+        channels: Int? = this.channels,
+        vp9: Vp9CodecConfiguration? = this.vp9,
+        codecExtradata: ByteArray? = this.codecExtradata,
+        metadata: Map<String, String> = this.metadata,
+        fieldOrder: FieldOrder = this.fieldOrder,
+        hdr: HdrStaticMetadata? = this.hdr,
+        mirrored: Boolean = this.mirrored,
+        dolbyVision: DolbyVisionInfo? = this.dolbyVision,
+        isCommentary: Boolean = this.isCommentary,
+        crop: PictureCrop? = this.crop,
+        projection: VideoProjection? = this.projection,
+    ): PlayerStreamInfo = PlayerStreamInfo(
+        index = index,
+        kind = kind,
+        codec = codec,
+        language = language,
+        title = title,
+        isDefault = isDefault,
+        isForced = isForced,
+        isAccessibility = isAccessibility,
+        bitrate = bitrate,
+        startTime = startTime,
+        videoSize = videoSize,
+        rotationDegrees = rotationDegrees,
+        frameRate = frameRate,
+        colorSpace = colorSpace,
+        isCoverArt = isCoverArt,
+        isSparse = isSparse,
+        sampleRate = sampleRate,
+        channels = channels,
+        vp9 = vp9,
+        codecExtradata = codecExtradata,
+        metadata = metadata,
+        fieldOrder = fieldOrder,
+        hdr = hdr,
+        mirrored = mirrored,
+        dolbyVision = dolbyVision,
+        isCommentary = isCommentary,
+        crop = crop,
+        projection = projection,
+    )
 }
 
 /** How a video stream's fields are ordered, in display order. */
@@ -658,15 +730,49 @@ public class MediaAttachment(
  * A core type rather than the media library's own, so a backend's dependency does not become part
  * of this project's public surface.
  */
-public data class StreamDivergence(
-    val streamIndex: Int,
+public class StreamDivergence(
+    public val streamIndex: Int,
     /** The field that disagrees, for example `Width` or `SampleRate`. */
-    val field: String,
+    public val field: String,
     /** What the container said, formatted for reading. */
-    val declared: String,
+    public val declared: String,
     /** What the decoder actually produced. */
-    val decoded: String,
-)
+    public val decoded: String,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is StreamDivergence) return false
+        return streamIndex == other.streamIndex &&
+            field == other.field &&
+            declared == other.declared &&
+            decoded == other.decoded
+    }
+
+    override fun hashCode(): Int {
+        var result = streamIndex.hashCode()
+        result = 31 * result + field.hashCode()
+        result = 31 * result + declared.hashCode()
+        result = 31 * result + decoded.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "StreamDivergence(streamIndex=$streamIndex, field=$field, declared=$declared, " +
+            "decoded=$decoded)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        streamIndex: Int = this.streamIndex,
+        field: String = this.field,
+        declared: String = this.declared,
+        decoded: String = this.decoded,
+    ): StreamDivergence = StreamDivergence(
+        streamIndex = streamIndex,
+        field = field,
+        declared = declared,
+        decoded = decoded,
+    )
+}
 
 /**
  * The seek bar pictures of a source (#433). [at] reads an image only when it is asked for, through

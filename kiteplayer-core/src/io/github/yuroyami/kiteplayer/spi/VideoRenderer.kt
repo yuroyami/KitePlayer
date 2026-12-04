@@ -323,12 +323,46 @@ public sealed interface RendererEvent {
  * axis on its own, and draws it unturned above the picture and its bars: rule 1 of
  * docs/subtitle-placement.md.
  */
-public data class SubtitleOverlay(
-    val images: List<OverlayImage>,
-    val viewportWidth: Int,
-    val viewportHeight: Int,
-    val contentHash: Long,
-)
+public class SubtitleOverlay(
+    public val images: List<OverlayImage>,
+    public val viewportWidth: Int,
+    public val viewportHeight: Int,
+    public val contentHash: Long,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is SubtitleOverlay) return false
+        return images == other.images &&
+            viewportWidth == other.viewportWidth &&
+            viewportHeight == other.viewportHeight &&
+            contentHash == other.contentHash
+    }
+
+    override fun hashCode(): Int {
+        var result = images.hashCode()
+        result = 31 * result + viewportWidth.hashCode()
+        result = 31 * result + viewportHeight.hashCode()
+        result = 31 * result + contentHash.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "SubtitleOverlay(images=$images, viewportWidth=$viewportWidth, " +
+            "viewportHeight=$viewportHeight, contentHash=$contentHash)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        images: List<OverlayImage> = this.images,
+        viewportWidth: Int = this.viewportWidth,
+        viewportHeight: Int = this.viewportHeight,
+        contentHash: Long = this.contentHash,
+    ): SubtitleOverlay = SubtitleOverlay(
+        images = images,
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        contentHash = contentHash,
+    )
+}
 
 /** One image of a subtitle overlay, with its top left corner at [x] and [y] in output pixels. */
 public data class OverlayImage(

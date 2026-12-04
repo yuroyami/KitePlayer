@@ -209,15 +209,15 @@ public enum class PlayerPixelFormat(
  * bleeds colour half a pixel at sharp edges. None of this is subtle once it is wrong, and all of it
  * is already known at decode time.
  */
-public data class ColorSpaceInfo(
-    val matrix: ColorMatrix = ColorMatrix.Bt709,
-    val primaries: ColorPrimaries = ColorPrimaries.Bt709,
-    val transfer: ColorTransfer = ColorTransfer.Bt709,
+public class ColorSpaceInfo(
+    public val matrix: ColorMatrix = ColorMatrix.Bt709,
+    public val primaries: ColorPrimaries = ColorPrimaries.Bt709,
+    public val transfer: ColorTransfer = ColorTransfer.Bt709,
     /** True for 0 to 255, false for the 16 to 235 studio range. Most video is studio range. */
-    val fullRange: Boolean = false,
-    val chromaLocation: ChromaLocation = ChromaLocation.Left,
+    public val fullRange: Boolean = false,
+    public val chromaLocation: ChromaLocation = ChromaLocation.Left,
     /** False only when the source did not declare a range and [fullRange] is a rendering fallback. */
-    val rangeSpecified: Boolean = true,
+    public val rangeSpecified: Boolean = true,
     /**
      * False when the source declared no matrix and [matrix] is this library's guess.
      *
@@ -226,11 +226,11 @@ public data class ColorSpaceInfo(
      * to overrule and which are the file's own word. Every guess made anywhere is the
      * standard-versus-high-definition rule in [guessFor], so a guessed field is never HDR.
      */
-    val matrixSpecified: Boolean = true,
+    public val matrixSpecified: Boolean = true,
     /** False when the source declared no primaries. See [matrixSpecified]. */
-    val primariesSpecified: Boolean = true,
+    public val primariesSpecified: Boolean = true,
     /** False when the source declared no transfer function. See [matrixSpecified]. */
-    val transferSpecified: Boolean = true,
+    public val transferSpecified: Boolean = true,
 ) {
     /** True when the transfer function means high dynamic range. */
     public val isHdr: Boolean
@@ -300,6 +300,62 @@ public data class ColorSpaceInfo(
             transferSpecified = false,
         )
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ColorSpaceInfo) return false
+        return matrix == other.matrix &&
+            primaries == other.primaries &&
+            transfer == other.transfer &&
+            fullRange == other.fullRange &&
+            chromaLocation == other.chromaLocation &&
+            rangeSpecified == other.rangeSpecified &&
+            matrixSpecified == other.matrixSpecified &&
+            primariesSpecified == other.primariesSpecified &&
+            transferSpecified == other.transferSpecified
+    }
+
+    override fun hashCode(): Int {
+        var result = matrix.hashCode()
+        result = 31 * result + primaries.hashCode()
+        result = 31 * result + transfer.hashCode()
+        result = 31 * result + fullRange.hashCode()
+        result = 31 * result + chromaLocation.hashCode()
+        result = 31 * result + rangeSpecified.hashCode()
+        result = 31 * result + matrixSpecified.hashCode()
+        result = 31 * result + primariesSpecified.hashCode()
+        result = 31 * result + transferSpecified.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "ColorSpaceInfo(matrix=$matrix, primaries=$primaries, transfer=$transfer, " +
+            "fullRange=$fullRange, chromaLocation=$chromaLocation, rangeSpecified=$rangeSpecified, " +
+            "matrixSpecified=$matrixSpecified, primariesSpecified=$primariesSpecified, " +
+            "transferSpecified=$transferSpecified)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        matrix: ColorMatrix = this.matrix,
+        primaries: ColorPrimaries = this.primaries,
+        transfer: ColorTransfer = this.transfer,
+        fullRange: Boolean = this.fullRange,
+        chromaLocation: ChromaLocation = this.chromaLocation,
+        rangeSpecified: Boolean = this.rangeSpecified,
+        matrixSpecified: Boolean = this.matrixSpecified,
+        primariesSpecified: Boolean = this.primariesSpecified,
+        transferSpecified: Boolean = this.transferSpecified,
+    ): ColorSpaceInfo = ColorSpaceInfo(
+        matrix = matrix,
+        primaries = primaries,
+        transfer = transfer,
+        fullRange = fullRange,
+        chromaLocation = chromaLocation,
+        rangeSpecified = rangeSpecified,
+        matrixSpecified = matrixSpecified,
+        primariesSpecified = primariesSpecified,
+        transferSpecified = transferSpecified,
+    )
 }
 
 /** How Y, Cb and Cr derive from R, G and B, with the matrices ITU-T H.273 names. */

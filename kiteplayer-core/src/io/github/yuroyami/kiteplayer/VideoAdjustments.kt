@@ -22,17 +22,17 @@ import kotlin.math.sin
  *   own colour filter. That filter has no power curve, so they ignore [gamma].
  * - The desktop AWT renderer, the web canvas renderer and the sample-buffer renderer apply none.
  */
-public data class VideoAdjustments @Throws(IllegalArgumentException::class) constructor(
+public class VideoAdjustments @Throws(IllegalArgumentException::class) constructor(
     /** Additive lift, -1 to 1. 0 is neutral; positive lightens. */
-    val brightness: Float = 0f,
+    public val brightness: Float = 0f,
     /** Scale about mid-grey, 0 to 2. 1 is neutral; 0 is flat grey. */
-    val contrast: Float = 1f,
+    public val contrast: Float = 1f,
     /** Colourfulness, 0 to 2. 1 is neutral; 0 is greyscale by the BT.709 weights. */
-    val saturation: Float = 1f,
+    public val saturation: Float = 1f,
     /** Rotation about the luma axis in degrees, -180 to 180. 0 is neutral. */
-    val hueDegrees: Float = 0f,
+    public val hueDegrees: Float = 0f,
     /** Power curve on each channel, 0.5 to 2. 1 is neutral; above 1 lifts the mid tones. */
-    val gamma: Float = 1f,
+    public val gamma: Float = 1f,
 ) {
     init {
         require(gamma.isFinite() && gamma in 0.5f..2f) { "gamma must be within 0.5..2, was $gamma" }
@@ -112,4 +112,43 @@ public data class VideoAdjustments @Throws(IllegalArgumentException::class) cons
         private const val LUMA_G = 0.7152f
         private const val LUMA_B = 0.0722f
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is VideoAdjustments) return false
+        return brightness.compareTo(other.brightness) == 0 &&
+            contrast.compareTo(other.contrast) == 0 &&
+            saturation.compareTo(other.saturation) == 0 &&
+            hueDegrees.compareTo(other.hueDegrees) == 0 &&
+            gamma.compareTo(other.gamma) == 0
+    }
+
+    override fun hashCode(): Int {
+        var result = brightness.hashCode()
+        result = 31 * result + contrast.hashCode()
+        result = 31 * result + saturation.hashCode()
+        result = 31 * result + hueDegrees.hashCode()
+        result = 31 * result + gamma.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "VideoAdjustments(brightness=$brightness, contrast=$contrast, saturation=$saturation, " +
+            "hueDegrees=$hueDegrees, gamma=$gamma)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        brightness: Float = this.brightness,
+        contrast: Float = this.contrast,
+        saturation: Float = this.saturation,
+        hueDegrees: Float = this.hueDegrees,
+        gamma: Float = this.gamma,
+    ): VideoAdjustments = VideoAdjustments(
+        brightness = brightness,
+        contrast = contrast,
+        saturation = saturation,
+        hueDegrees = hueDegrees,
+        gamma = gamma,
+    )
 }

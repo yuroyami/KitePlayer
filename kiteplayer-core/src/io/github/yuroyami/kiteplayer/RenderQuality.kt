@@ -18,7 +18,7 @@ package io.github.yuroyami.kiteplayer
  * then warns [PlaybackWarning.RenderQualityUnavailable] once for it (#769). On Android the shipping interop path decodes straight to a
  * Surface with no shader of its own, so nothing here reaches it.
  */
-public data class RenderQuality(
+public class RenderQuality(
     /**
      * Adds a tiny ordered pattern before the 8-bit write, so a smooth ramp stops collapsing into
      * visible steps.
@@ -106,6 +106,57 @@ public data class RenderQuality(
          */
         public val Standard: RenderQuality = RenderQuality(dither = true, deband = true)
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is RenderQuality) return false
+        return dither == other.dither &&
+            deband == other.deband &&
+            debandThreshold.compareTo(other.debandThreshold) == 0 &&
+            debandRange.compareTo(other.debandRange) == 0 &&
+            debandGrain.compareTo(other.debandGrain) == 0 &&
+            scaler == other.scaler &&
+            linearLight == other.linearLight &&
+            animationUpscaler == other.animationUpscaler
+    }
+
+    override fun hashCode(): Int {
+        var result = dither.hashCode()
+        result = 31 * result + deband.hashCode()
+        result = 31 * result + debandThreshold.hashCode()
+        result = 31 * result + debandRange.hashCode()
+        result = 31 * result + debandGrain.hashCode()
+        result = 31 * result + scaler.hashCode()
+        result = 31 * result + linearLight.hashCode()
+        result = 31 * result + animationUpscaler.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "RenderQuality(dither=$dither, deband=$deband, debandThreshold=$debandThreshold, " +
+            "debandRange=$debandRange, debandGrain=$debandGrain, scaler=$scaler, " +
+            "linearLight=$linearLight, animationUpscaler=$animationUpscaler)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        dither: Boolean = this.dither,
+        deband: Boolean = this.deband,
+        debandThreshold: Float = this.debandThreshold,
+        debandRange: Float = this.debandRange,
+        debandGrain: Float = this.debandGrain,
+        scaler: VideoScaler = this.scaler,
+        linearLight: Boolean = this.linearLight,
+        animationUpscaler: AnimationUpscaler = this.animationUpscaler,
+    ): RenderQuality = RenderQuality(
+        dither = dither,
+        deband = deband,
+        debandThreshold = debandThreshold,
+        debandRange = debandRange,
+        debandGrain = debandGrain,
+        scaler = scaler,
+        linearLight = linearLight,
+        animationUpscaler = animationUpscaler,
+    )
 }
 
 /** The kernel a renderer resamples the picture with when it is not drawn at its own size. */

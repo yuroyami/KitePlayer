@@ -7,7 +7,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** What to play. */
-public data class MediaItem @Throws(IllegalArgumentException::class) constructor(
+public class MediaItem @Throws(IllegalArgumentException::class) constructor(
     /**
      * Where the media is: a file path, or an address.
      *
@@ -38,7 +38,7 @@ public data class MediaItem @Throws(IllegalArgumentException::class) constructor
      * still reads its extension to recognise an HLS playlist, and resolves the playlist's relative
      * addresses against it when the reader reports no [MediaIo.location].
      */
-    val uri: String,
+    public val uri: String,
     /**
      * Request headers, for the http and https protocols. Passed to a configured or automatic
      * [MediaIoResolver] when it supplies the transport. An external subtitle gets them only when it
@@ -50,12 +50,12 @@ public data class MediaItem @Throws(IllegalArgumentException::class) constructor
      * block on a redirect. A `headers` key in [openOptions] as well refuses the open. On media no
      * http protocol opens (a local file), the unused-option warning reports them, typed.
      */
-    val headers: Map<String, String> = emptyMap(),
+    public val headers: Map<String, String> = emptyMap(),
     /**
      * Subtitle files to load alongside the media. Each becomes a selectable synthetic subtitle
      * track; see [SubtitleSource] for the formats and the exact contract.
      */
-    val externalSubtitles: List<SubtitleSource> = emptyList(),
+    public val externalSubtitles: List<SubtitleSource> = emptyList(),
     /**
      * A video filter chain attached at open: a compiled filter description, or a raw
      * FFmpeg chain like `scale=1280:720,eq=brightness=0.1`. Every decoded frame runs through
@@ -65,7 +65,7 @@ public data class MediaItem @Throws(IllegalArgumentException::class) constructor
      * (scale, crop, eq, format and friends); runtime hot-swap is a documented non-goal.
      */
     @property:KitePlayerLowLevelApi
-    val videoFilter: String? = null,
+    public val videoFilter: String? = null,
     /**
      * Where to start. Null means the beginning, or the container's own start time. With a [clip]
      * it counts from the clip's start, as every position of a clipped item does, and null means
@@ -77,7 +77,7 @@ public data class MediaItem @Throws(IllegalArgumentException::class) constructor
      * seekable source; a position that cannot be honoured (unseekable media, or past the end)
      * starts at the beginning and warns `StartPositionIgnored`, typed.
      */
-    val startPosition: Duration? = null,
+    public val startPosition: Duration? = null,
     /**
      * Read the bytes through your own code instead of through FFmpeg's protocols.
      *
@@ -93,7 +93,7 @@ public data class MediaItem @Throws(IllegalArgumentException::class) constructor
      * plays through its own HTTP client with its own TLS and auth, from an encrypted store, a
      * torrent, a cache, or bytes it already holds.
      */
-    val io: MediaIoFactory? = null,
+    public val io: MediaIoFactory? = null,
     /**
      * The demuxer to open the item with, by FFmpeg name, for example "mpegts" or "s16le". Almost
      * never needed: probing is reliable.
@@ -103,7 +103,7 @@ public data class MediaItem @Throws(IllegalArgumentException::class) constructor
      * [openOptions] (`sample_rate`, `ch_layout`). Bytes that are not that format fail the open, and
      * a name the build does not carry fails it too.
      */
-    val formatHint: String? = null,
+    public val formatHint: String? = null,
     /**
      * Demuxer options applied between allocation and open, the only moment `probesize`, `fflags`,
      * format forcing and protocol options can act. Passed straight to the source's pre-open funnel;
@@ -121,21 +121,21 @@ public data class MediaItem @Throws(IllegalArgumentException::class) constructor
      * with [PlaybackError.ConfigurationInvalid] naming both. Neither side wins quietly.
      */
     @property:KitePlayerLowLevelApi
-    val openOptions: Map<String, String> = emptyMap(),
+    public val openOptions: Map<String, String> = emptyMap(),
     /**
      * Typed settings for opening the container: how far to probe, what to do with damaged packets,
      * low latency, and bytes to skip at the start. The default changes nothing. See [DemuxPolicy].
      */
-    val demux: DemuxPolicy = DemuxPolicy(),
+    public val demux: DemuxPolicy = DemuxPolicy(),
     /**
      * The title the lock screen, the notification and the car show for this item. Null falls back
      * to the file's own title tag, then to [label]. Nothing else reads it.
      */
-    val title: String? = null,
+    public val title: String? = null,
     /** The line under [title] on those screens. Null falls back to the file's artist tag. */
-    val artist: String? = null,
+    public val artist: String? = null,
     /** The album line, where a screen shows one. Null falls back to the file's album tag. */
-    val album: String? = null,
+    public val album: String? = null,
     /**
      * An audio filter chain attached at open: a raw FFmpeg chain like `volume=0.5` or
      * `loudnorm`. Every decoded audio buffer runs through it before the engine's own stages, so
@@ -146,44 +146,44 @@ public data class MediaItem @Throws(IllegalArgumentException::class) constructor
      * without it.
      */
     @property:KitePlayerLowLevelApi
-    val audioFilter: String? = null,
+    public val audioFilter: String? = null,
     /**
      * What the item's sound is, for the platform's sound processing: see [AudioContent]. The
      * default declares a film when the item shows a picture, cover art aside, and music when it
      * shows none. Name [AudioContent.Speech] for a podcast or an audiobook.
      */
-    val audioContent: AudioContent = AudioContent.Automatic,
+    public val audioContent: AudioContent = AudioContent.Automatic,
     /**
      * The part of the file this item is, or null for the whole file: a track of an album ripped
      * to one file, a chapter played on its own, or any clip of a longer file (#456). The item is
      * then an item of the clip's length, and every position and length the player reports for it
      * counts from the clip's start. See [MediaClip].
      */
-    val clip: MediaClip? = null,
+    public val clip: MediaClip? = null,
     /**
      * Marks the file as still being written, as a recording in progress, a download that plays
      * while it arrives or a TV recorder's file is (#430), or null, the default, for a file that is
      * complete. See [FileGrowth].
      */
-    val growth: FileGrowth? = null,
+    public val growth: FileGrowth? = null,
     /**
      * A WebVTT thumbnail file whose pictures a seek bar shows for this item, or null (#433). A
      * stream that carries thumbnails of its own needs none: [KitePlayer.thumbnailAt] answers from
      * this file when it is set, and from the stream otherwise. See [ThumbnailSource].
      */
-    val thumbnails: ThumbnailSource? = null,
+    public val thumbnails: ThumbnailSource? = null,
     /**
      * True when this item's sound runs into the next one's, as the tracks of an album can, so the
      * queue joins the two gapless whatever [QueueConfig.crossfade] says (#434). False, the default,
      * lets a crossfade overlap them.
      */
-    val runsIntoNext: Boolean = false,
+    public val runsIntoNext: Boolean = false,
     /**
      * Audio files or streams that play beside the media, such as a dub or a commentary (#392).
      * Each audio track of each one is listed in [Tracks] beside the media's own, and
      * [KitePlayer.selectTrack] plays one in step with the picture. See [AudioSource].
      */
-    val externalAudio: List<AudioSource> = emptyList(),
+    public val externalAudio: List<AudioSource> = emptyList(),
     /**
      * Files that may hold the segments an ordered edition of the media links to (#501), such as the
      * opening and the ending a season of episodes shares. The player reads each one's segment UID
@@ -191,7 +191,7 @@ public data class MediaItem @Throws(IllegalArgumentException::class) constructor
      * looked for beside the media, so an application needs this only for media whose folder the
      * player cannot list: an address, a content URI, or a file read through [io]. See [LinkedFile].
      */
-    val linkedFiles: List<LinkedFile> = emptyList(),
+    public val linkedFiles: List<LinkedFile> = emptyList(),
 ) {
     public companion object {}
 
@@ -220,7 +220,7 @@ public data class MediaItem @Throws(IllegalArgumentException::class) constructor
      * The query and the fragment are dropped, because that is where a signed URL keeps its
      * signature, and the lock screen shows this label when the item has no title.
      */
-    val label: String get() = redactUri(uri)
+    public val label: String get() = redactUri(uri)
 
     /**
      * The item without its secrets: the URI cut to [label], and header and option names without
@@ -247,6 +247,104 @@ public data class MediaItem @Throws(IllegalArgumentException::class) constructor
         if (runsIntoNext) append(", runsIntoNext")
         append(")")
     }
+
+    @OptIn(KitePlayerLowLevelApi::class)
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MediaItem) return false
+        return uri == other.uri &&
+            headers == other.headers &&
+            externalSubtitles == other.externalSubtitles &&
+            videoFilter == other.videoFilter &&
+            startPosition == other.startPosition &&
+            io == other.io &&
+            formatHint == other.formatHint &&
+            openOptions == other.openOptions &&
+            demux == other.demux &&
+            title == other.title &&
+            artist == other.artist &&
+            album == other.album &&
+            audioFilter == other.audioFilter &&
+            audioContent == other.audioContent &&
+            clip == other.clip &&
+            growth == other.growth &&
+            thumbnails == other.thumbnails &&
+            runsIntoNext == other.runsIntoNext &&
+            externalAudio == other.externalAudio &&
+            linkedFiles == other.linkedFiles
+    }
+
+    @OptIn(KitePlayerLowLevelApi::class)
+    override fun hashCode(): Int {
+        var result = uri.hashCode()
+        result = 31 * result + headers.hashCode()
+        result = 31 * result + externalSubtitles.hashCode()
+        result = 31 * result + videoFilter.hashCode()
+        result = 31 * result + startPosition.hashCode()
+        result = 31 * result + io.hashCode()
+        result = 31 * result + formatHint.hashCode()
+        result = 31 * result + openOptions.hashCode()
+        result = 31 * result + demux.hashCode()
+        result = 31 * result + title.hashCode()
+        result = 31 * result + artist.hashCode()
+        result = 31 * result + album.hashCode()
+        result = 31 * result + audioFilter.hashCode()
+        result = 31 * result + audioContent.hashCode()
+        result = 31 * result + clip.hashCode()
+        result = 31 * result + growth.hashCode()
+        result = 31 * result + thumbnails.hashCode()
+        result = 31 * result + runsIntoNext.hashCode()
+        result = 31 * result + externalAudio.hashCode()
+        result = 31 * result + linkedFiles.hashCode()
+        return result
+    }
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @OptIn(KitePlayerLowLevelApi::class)
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        uri: String = this.uri,
+        headers: Map<String, String> = this.headers,
+        externalSubtitles: List<SubtitleSource> = this.externalSubtitles,
+        videoFilter: String? = this.videoFilter,
+        startPosition: Duration? = this.startPosition,
+        io: MediaIoFactory? = this.io,
+        formatHint: String? = this.formatHint,
+        openOptions: Map<String, String> = this.openOptions,
+        demux: DemuxPolicy = this.demux,
+        title: String? = this.title,
+        artist: String? = this.artist,
+        album: String? = this.album,
+        audioFilter: String? = this.audioFilter,
+        audioContent: AudioContent = this.audioContent,
+        clip: MediaClip? = this.clip,
+        growth: FileGrowth? = this.growth,
+        thumbnails: ThumbnailSource? = this.thumbnails,
+        runsIntoNext: Boolean = this.runsIntoNext,
+        externalAudio: List<AudioSource> = this.externalAudio,
+        linkedFiles: List<LinkedFile> = this.linkedFiles,
+    ): MediaItem = MediaItem(
+        uri = uri,
+        headers = headers,
+        externalSubtitles = externalSubtitles,
+        videoFilter = videoFilter,
+        startPosition = startPosition,
+        io = io,
+        formatHint = formatHint,
+        openOptions = openOptions,
+        demux = demux,
+        title = title,
+        artist = artist,
+        album = album,
+        audioFilter = audioFilter,
+        audioContent = audioContent,
+        clip = clip,
+        growth = growth,
+        thumbnails = thumbnails,
+        runsIntoNext = runsIntoNext,
+        externalAudio = externalAudio,
+        linkedFiles = linkedFiles,
+    )
 }
 
 /**
@@ -329,9 +427,9 @@ public data class MediaClip @Throws(IllegalArgumentException::class) constructor
  *
  * @throws IllegalArgumentException when [endsAfter] is not positive and finite.
  */
-public data class FileGrowth @Throws(IllegalArgumentException::class) constructor(
+public class FileGrowth @Throws(IllegalArgumentException::class) constructor(
     /** How long the file must go without growing before the item ends. */
-    val endsAfter: Duration = 2.seconds,
+    public val endsAfter: Duration = 2.seconds,
 ) {
     init {
         require(endsAfter.isFinite() && endsAfter > Duration.ZERO) { "a growing file must end after a positive wait, was $endsAfter" }
@@ -345,6 +443,25 @@ public data class FileGrowth @Throws(IllegalArgumentException::class) constructo
         @kotlin.jvm.JvmStatic
         public fun ofMillis(endsAfterMillis: Long): FileGrowth = FileGrowth(endsAfterMillis.milliseconds)
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is FileGrowth) return false
+        return endsAfter == other.endsAfter
+    }
+
+    override fun hashCode(): Int = endsAfter.hashCode()
+
+    override fun toString(): String =
+        "FileGrowth(endsAfter=$endsAfter)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        endsAfter: Duration = this.endsAfter,
+    ): FileGrowth = FileGrowth(
+        endsAfter = endsAfter,
+    )
 }
 
 /**
@@ -518,7 +635,32 @@ public interface MediaIo : AutoCloseable {
  * A server's answer [status], 401 or 403, to a request for [uri] that an open item's reader made
  * (#453). See [MediaIo.takeRefusal].
  */
-public data class SourceRefusal(val uri: String, val status: Int)
+public class SourceRefusal(public val uri: String, public val status: Int) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is SourceRefusal) return false
+        return uri == other.uri &&
+            status == other.status
+    }
+
+    override fun hashCode(): Int {
+        var result = uri.hashCode()
+        result = 31 * result + status.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "SourceRefusal(uri=$uri, status=$status)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        uri: String = this.uri,
+        status: Int = this.status,
+    ): SourceRefusal = SourceRefusal(
+        uri = uri,
+        status = status,
+    )
+}
 
 /**
  * Turns a URI into a [MediaIo] when it knows how, at open time (the Ktor
@@ -573,13 +715,13 @@ public fun interface MediaIoResolver {
  *
  * @throws IllegalArgumentException when [encoding] is not one of [ENCODINGS] or a label for one.
  */
-public data class SubtitleSource @Throws(IllegalArgumentException::class) constructor(
-    val uri: String,
+public class SubtitleSource @Throws(IllegalArgumentException::class) constructor(
+    public val uri: String,
     /** Shown in a track menu. Defaults to the file name. */
-    val title: String? = null,
-    val language: String? = null,
+    public val title: String? = null,
+    public val language: String? = null,
     /** Selected as soon as it is loaded. */
-    val selectImmediately: Boolean = false,
+    public val selectImmediately: Boolean = false,
     /**
      * Read the subtitle bytes through your own code.
      *
@@ -587,7 +729,7 @@ public data class SubtitleSource @Throws(IllegalArgumentException::class) constr
      * path otherwise. Subtitle files are small and are read whole, so this reader is asked for
      * everything at once and closed.
      */
-    val io: MediaIoFactory? = null,
+    public val io: MediaIoFactory? = null,
     /**
      * The encoding the file is in, which is then used as it is, with no guess (#515). Null decides
      * from the bytes.
@@ -598,7 +740,7 @@ public data class SubtitleSource @Throws(IllegalArgumentException::class) constr
      * The five East Asian encodings are read by the backend's subtitle parser, which the FFmpeg
      * backend supplies; with a backend that has no table for the one named, the file does not load.
      */
-    val encoding: String? = null,
+    public val encoding: String? = null,
 ) {
     init {
         require(encoding == null || SubtitleEncodings.canonical(encoding) != null) {
@@ -622,6 +764,49 @@ public data class SubtitleSource @Throws(IllegalArgumentException::class) constr
          */
         public val ENCODINGS: List<String> = SubtitleEncodings.names
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is SubtitleSource) return false
+        return uri == other.uri &&
+            title == other.title &&
+            language == other.language &&
+            selectImmediately == other.selectImmediately &&
+            io == other.io &&
+            encoding == other.encoding
+    }
+
+    override fun hashCode(): Int {
+        var result = uri.hashCode()
+        result = 31 * result + title.hashCode()
+        result = 31 * result + language.hashCode()
+        result = 31 * result + selectImmediately.hashCode()
+        result = 31 * result + io.hashCode()
+        result = 31 * result + encoding.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "SubtitleSource(uri=$uri, title=$title, language=$language, " +
+            "selectImmediately=$selectImmediately, io=$io, encoding=$encoding)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        uri: String = this.uri,
+        title: String? = this.title,
+        language: String? = this.language,
+        selectImmediately: Boolean = this.selectImmediately,
+        io: MediaIoFactory? = this.io,
+        encoding: String? = this.encoding,
+    ): SubtitleSource = SubtitleSource(
+        uri = uri,
+        title = title,
+        language = language,
+        selectImmediately = selectImmediately,
+        io = io,
+        encoding = encoding,
+    )
 }
 
 /**
@@ -643,16 +828,49 @@ public data class SubtitleSource @Throws(IllegalArgumentException::class) constr
  * the input its own [io]. The item's [MediaItem.openOptions], [MediaItem.formatHint] and
  * [MediaItem.demux] do not apply to it.
  */
-public data class AudioSource(
+public class AudioSource(
     /** Where the audio is: a file path, or an address, as [MediaItem.uri] is. */
-    val uri: String,
+    public val uri: String,
     /** Shown in a track menu for each track of this input. Defaults to the track's own title, then the file name. */
-    val title: String? = null,
+    public val title: String? = null,
     /** The language of this input's tracks, in place of what the file says. */
-    val language: String? = null,
+    public val language: String? = null,
     /** Reads the bytes through your own code, as [MediaItem.io] does. A factory: each open asks for a fresh reader. */
-    val io: MediaIoFactory? = null,
-)
+    public val io: MediaIoFactory? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is AudioSource) return false
+        return uri == other.uri &&
+            title == other.title &&
+            language == other.language &&
+            io == other.io
+    }
+
+    override fun hashCode(): Int {
+        var result = uri.hashCode()
+        result = 31 * result + title.hashCode()
+        result = 31 * result + language.hashCode()
+        result = 31 * result + io.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "AudioSource(uri=$uri, title=$title, language=$language, io=$io)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        uri: String = this.uri,
+        title: String? = this.title,
+        language: String? = this.language,
+        io: MediaIoFactory? = this.io,
+    ): AudioSource = AudioSource(
+        uri = uri,
+        title = title,
+        language = language,
+        io = io,
+    )
+}
 
 /**
  * A file that may hold a segment an ordered edition of the media links to (#501), such as a
@@ -665,12 +883,37 @@ public data class AudioSource(
  * [io]. The item's [MediaItem.openOptions], [MediaItem.formatHint] and [MediaItem.demux] do not
  * apply to it.
  */
-public data class LinkedFile(
+public class LinkedFile(
     /** Where the file is: a file path, or an address, as [MediaItem.uri] is. */
-    val uri: String,
+    public val uri: String,
     /** Reads the bytes through your own code, as [MediaItem.io] does. A factory: each open asks for a fresh reader. */
-    val io: MediaIoFactory? = null,
-)
+    public val io: MediaIoFactory? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is LinkedFile) return false
+        return uri == other.uri &&
+            io == other.io
+    }
+
+    override fun hashCode(): Int {
+        var result = uri.hashCode()
+        result = 31 * result + io.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "LinkedFile(uri=$uri, io=$io)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        uri: String = this.uri,
+        io: MediaIoFactory? = this.io,
+    ): LinkedFile = LinkedFile(
+        uri = uri,
+        io = io,
+    )
+}
 
 /** How exact a seek needs to be, traded against how long it takes. */
 public enum class SeekMode {

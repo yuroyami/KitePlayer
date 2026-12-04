@@ -7,23 +7,57 @@ import kotlin.math.pow
 import kotlin.math.tan
 
 /** What a measurement found. [integratedLufs] is negative infinity when nothing was loud enough to count. */
-public data class LoudnessResult(
-    val integratedLufs: Double,
+public class LoudnessResult(
+    public val integratedLufs: Double,
     /** The largest sample magnitude seen, where 1 is full scale. May exceed 1 for material that clips. */
-    val samplePeak: Float,
+    public val samplePeak: Float,
     /** Blocks that survived both gates. Zero means the answer is negative infinity. */
-    val blocksMeasured: Int,
+    public val blocksMeasured: Int,
     /**
      * The true peak of ITU-R BS.1770-4 Annex 2, where 1 is full scale: the largest magnitude of the
      * signal four times oversampled, so a peak that falls between two samples counts (#828). Never
      * below [samplePeak]. This is the peak ReplayGain 2.0 and EBU R128 ask for; a gain limited by the
      * sample peak alone can still clip.
      */
-    val truePeak: Float = samplePeak,
+    public val truePeak: Float = samplePeak,
 ) {
     /** The result as it was before the true peak, which then reads as the sample peak. */
     public constructor(integratedLufs: Double, samplePeak: Float, blocksMeasured: Int) :
         this(integratedLufs, samplePeak, blocksMeasured, samplePeak)
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is LoudnessResult) return false
+        return integratedLufs.compareTo(other.integratedLufs) == 0 &&
+            samplePeak.compareTo(other.samplePeak) == 0 &&
+            blocksMeasured == other.blocksMeasured &&
+            truePeak.compareTo(other.truePeak) == 0
+    }
+
+    override fun hashCode(): Int {
+        var result = integratedLufs.hashCode()
+        result = 31 * result + samplePeak.hashCode()
+        result = 31 * result + blocksMeasured.hashCode()
+        result = 31 * result + truePeak.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "LoudnessResult(integratedLufs=$integratedLufs, samplePeak=$samplePeak, " +
+            "blocksMeasured=$blocksMeasured, truePeak=$truePeak)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        integratedLufs: Double = this.integratedLufs,
+        samplePeak: Float = this.samplePeak,
+        blocksMeasured: Int = this.blocksMeasured,
+        truePeak: Float = this.truePeak,
+    ): LoudnessResult = LoudnessResult(
+        integratedLufs = integratedLufs,
+        samplePeak = samplePeak,
+        blocksMeasured = blocksMeasured,
+        truePeak = truePeak,
+    )
 }
 
 /**

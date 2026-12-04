@@ -56,6 +56,77 @@ per-pixel calls. Checked-size helpers over bare arithmetic. Resource ledgers ove
 
 Style is guidance. It is never a task of its own.
 
+### Value types that grow
+
+A data class cannot gain a property without a binary break. Its constructor, its `copy` and its
+`componentN` functions are part of the binary interface, and Kotlin does not allow a second `copy`
+beside the generated one. So a public type that can gain a property is a plain class, not a data
+class. This rule applies to the service interface in the `spi` package too. These types are plain
+classes:
+
+- What the player reports: `PlayerSnapshot`, `Progress`, `PlaybackStats`, `PlayerMemento`,
+  `Tracks`, `TrackInfo`, `StreamVariant`, `Chapter`, `Marker`, `MediaEdition`, `MediaProgram`,
+  `MediaInspection`, `VideoProjection`, `AudioOutputDevice`, `SourceRefusal`, `ThumbnailSet`,
+  `LoudnessResult`, `MediaSessionState`, `PlayerControlsSnapshot` and `PlayerControlsOption`.
+- What a caller passes in: `MediaItem`, `LinkedFile`, `AudioSource`, `SubtitleSource`,
+  `ThumbnailSource`, `FileGrowth`, `PlayerConfig`, `Backends`, `AudioConfig`, `DownmixConfig`,
+  `EqualizerSettings`, `SubtitleConfig`, `QueueConfig`, `BufferPolicy`, `IoCachePolicy`,
+  `NetworkConfig`, `NetworkRecovery`, `ExternalClockPolicy`, `DemuxPolicy`, `VariantFit`,
+  `HttpReaderPolicy`, `DashUrlPolicy`, `VideoAdjustments`, `VideoTransform`, `RenderQuality`,
+  `SphericalView`, `SubtitleStyleOverride`, `InterruptionPolicy`, `MediaNotificationOptions`,
+  `MediaNotificationLabels`, `MediaNotificationAction`, `FloatingWindowOptions`,
+  `FloatingWindowLabels`, `PostSpec` and `PostSwitches`.
+- The service interface: `PlayerStreamInfo`, `AudioFormat`, `ColorSpaceInfo`, `SourceEdition`,
+  `SourceEditionPart`, `StreamDivergence`, `SubtitleOverlay` and `TypesetFrame`.
+- Subtitle cues: `SubtitleCue.Text`, `SubtitleCue.Bitmap`, `CueStyle`, `CueLayout`, `CueRegion` and
+  `BitmapRegion`.
+- The DASH model of `kiteplayer-adaptive`: `DashManifest`, `DashPeriod`, `DashAdaptationSet`,
+  `DashRepresentation`, `DashSegmentTemplate`, `DashSegmentList`, `DashSegmentBase`,
+  `DashSegmentUrl`, `DashSegmentPlan`, `DashBaseUrl` and `DashBaseUrls`.
+- The results of `kiteplayer-ffmpeg`: `Thumbnail` and `Waveform`.
+
+Each of these classes has this shape:
+
+- A public primary constructor with `public val` parameters, and the same defaults as before.
+- Hand-written `equals`, `hashCode` and `toString`. `toString` prints `Name(field=value, ...)`, as a
+  data class does, so logs keep their format. A type that hides a value in its text, as `MediaItem`
+  hides the credentials of an address, keeps its own `toString`.
+- A hand-written `copy` with one parameter for each property, each with the current value as its
+  default. When the constructor declares `@Throws`, `copy` declares it too.
+- No `componentN` functions, so these types do not destructure.
+
+When one of these classes gains a property, follow these steps:
+
+1. Add the property as the last constructor parameter, with a default.
+2. Add the same parameter as the last parameter of `copy`, with the current value as its default.
+3. Keep the old constructor and the old `copy` as members marked
+   `@Deprecated(level = DeprecationLevel.HIDDEN)`. Each one keeps its old defaults and calls the new
+   member.
+4. Add the property to `equals`, `hashCode` and `toString`.
+
+The ABI checks then report only added members, with one exception: in the JVM and Android dumps the
+old `copy` gains the `synthetic` flag, because Kotlin compiles a hidden member that way. Compiled
+callers still link to a synthetic method, so this is not a break.
+
+A value that cannot grow stays a data class:
+
+- Sizes, points, crops and insets: `VideoSize`, `PictureCrop`, `PictureOrientation`, `PicturePoint`,
+  `CueInsets`, `SubtitleSafeArea`, `DashTiles`, `MediaClip`, `OverlayImage`, `StyledSpan` and
+  `TimedWarning`.
+- Records whose fields a specification fixes: `DisplayPrimaries`, `HdrStaticMetadata`,
+  `Vp9CodecConfiguration`, `DolbyVisionInfo`, `DashTimelineEntry`, `DashUtcTiming` and the cases of
+  `ProjectionKind`.
+- The cases of a sealed type that each describe one occurrence, choice or status: every case of
+  `PlayerEvent`, `PlaybackWarning`, `PlaybackError`, `TrackChange`, `RendererEvent`,
+  `AudioSinkEvent`, `HwdecPolicy`, `HwdecStatus`, `SleepTimer`, `FrameShape`, `ProbeDepth` and
+  `KitePlayerAvailability`. A new fact about an occurrence becomes a new case, which adds members
+  only.
+
+`data-class-allowlist.txt` lists every public data class that stays. `./kotlin check dataClasses`
+reads the committed ABI dumps and fails when a public class that destructures is not on the list.
+A new public type follows the same split. When a new type stays a data class, add it to the list
+with its reason in the same commit.
+
 ### What we may and may not copy
 
 - KitePlayer ships under a permissive licence. The GPL and LGPL players checked out under

@@ -918,7 +918,7 @@ private const val SYNTHESIZED_FRAME_STEP_US: Long = 40_000
  *
  * Replay begins at the last decoded keyframe. Remembering the timestamp immediately before that
  * keyframe makes a timestampless replay reproduce the same synthetic sequence, so ordinal
- * suppression neither jumps backward to zero nor advances the timeline twice. The two warning
+ * suppression neither jumps backward to zero nor advances the timeline twice. The warning
  * latches are also per stream, not per wrapper, and deliberately survive seeks.
  */
 internal class VideoDecoderContinuity {
@@ -926,6 +926,7 @@ internal class VideoDecoderContinuity {
     private var replaySeed: Pts? = null
     private var replaySeedPending: Boolean = false
     private var colorWarningClaimed: Boolean = false
+    private var conversionWarningClaimed: Boolean = false
     private var dolbyVisionWarningClaimed: Boolean = false
     internal fun timestamp(
         real: Pts?,
@@ -963,6 +964,13 @@ internal class VideoDecoderContinuity {
     internal fun claimColorWarning(): Boolean {
         if (colorWarningClaimed) return false
         colorWarningClaimed = true
+        return true
+    }
+
+    /** The latch of the warning that a conversion to RGBA cut a deep frame to 8 bits (#740). */
+    internal fun claimConversionWarning(): Boolean {
+        if (conversionWarningClaimed) return false
+        conversionWarningClaimed = true
         return true
     }
 
@@ -1378,8 +1386,8 @@ private class KiteFFmpegVideoDecoder(
         // A graph that was never built has nothing to flush: the lazy build waits
         // for the first decoded frame, and a stream that never produced one used to hold the
         // whole end of stream off for ever through the filterFlushed flag it could never set.
-        get() = decoder.isDrained &&
-            (filterDescription == null || filterGraph == null || (filterFlushed && filteredPending.isEmpty()))
+        // A graph can also exist with no chain, to convert a layout the engine does not model (#740).
+        get() = decoder.isDrained && filteredPending.isEmpty() && (filterGraph == null || filterFlushed)
 
     override suspend fun receive(): VideoFrame? {
         val decoded = nextDecodedFrame() ?: return null
@@ -1421,9 +1429,11 @@ private class KiteFFmpegVideoDecoder(
      * correctly; the deinterlacer the player adds already halves it. A Dolby Vision scene peak
      * follows its frame through the graph by time, so a chain that drops or makes frames gives an
      * output the peak of the input at its own time, as [scenePeakOf] describes.
+     *
+     * A software frame in a palette or grey layout, which the engine does not model, gets a graph
+     * even with no chain, whose last step converts it to RGBA (#740). Hardware frames never do.
      */
     private fun nextDecodedFrame(): DecodedPicture? {
-        val description = filterDescription ?: return decoder.receive()?.let(::readDolbyVision)
         while (filteredPending.isEmpty()) {
             val decoded = decoder.receive()
             if (decoded == null) {
@@ -1439,6 +1449,12 @@ private class KiteFFmpegVideoDecoder(
             val raw = picture.picture
             val info = raw.info
             val input = listOf(info.width, info.height, info.pixelFormat, info.sampleAspectRatio)
+            val description = try {
+                graphDescription(info)
+            } catch (failure: Throwable) {
+                raw.close()
+                throw failure
+            }
             if (filterGraph != null && input != graphInput) {
                 // The old graph's flush can throw, and the new picture is still this lane's (#717).
                 try {
@@ -1447,6 +1463,13 @@ private class KiteFFmpegVideoDecoder(
                     raw.close()
                     throw failure
                 }
+            }
+            if (description == null) {
+                // No chain and a layout the engine models: the picture passes as it came, after
+                // whatever a retired graph still gave back.
+                if (filteredPending.isEmpty()) return picture
+                filteredPending.addLast(picture)
+                continue
             }
             val graph = filterGraph ?: try {
                 io.github.yuroyami.kiteffmpeg.FilterGraph.buildVideo(
@@ -1553,6 +1576,22 @@ private class KiteFFmpegVideoDecoder(
                     "carries no RPU, so its base layer is shown as it is",
             ),
         )
+    }
+
+    /**
+     * The graph a frame described by [info] runs through: the chain, then a conversion to a layout
+     * the engine models when the frame needs one (#740). Null when the frame needs no graph.
+     */
+    private fun graphDescription(info: io.github.yuroyami.kiteffmpeg.FrameInfo): String? {
+        if (info.isHardware) return filterDescription
+        val source = info.pixelFormat.name
+        val layout = convertedLayoutFor(source) ?: return filterDescription
+        if (deeperThanEightBits(source) && continuity.claimConversionWarning()) {
+            // Latched before the callback runs, as the colour warning is.
+            warn(PlaybackWarning.ColorApproximated("$source converted to $layout, 8 bits a channel, on stream ${stream.index}"))
+        }
+        val step = "format=$layout"
+        return if (filterDescription == null) step else "$filterDescription,$step"
     }
 
     private fun frameRateRational(): io.github.yuroyami.kiteffmpeg.Rational {

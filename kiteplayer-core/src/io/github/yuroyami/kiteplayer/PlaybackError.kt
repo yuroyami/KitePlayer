@@ -429,6 +429,10 @@ public sealed class PlaybackWarning {
      * conversion the engine WILL do, it is known at open, and it is true of every path that
      * converts at all.
      *
+     * The FFmpeg backend has a third case. It converts grey video deeper than 8 bits, such as 16-bit
+     * grey, to 8-bit RGBA, because the engine does not model that layout. It says so at the first
+     * such frame.
+     *
      * A renderer can also report a limit of its own conversion, through
      * [io.github.yuroyami.kiteplayer.spi.RendererEvent.ColorApproximated], which arrives when the
      * first frame it cannot draw exactly is drawn.

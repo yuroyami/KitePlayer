@@ -68,6 +68,10 @@ internal class ProgressReportingMediaIo(
     /** Each read is the upstream's, so its tags are too (#423). */
     override fun takeTags(): Map<String, String>? = upstream.takeTags()
 
+    /** The upstream's stream runs, which this reader does not change (#706). */
+    @io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+    override val streamRuns: io.github.yuroyami.kiteplayer.MediaIoRuns? get() = upstream.streamRuns
+
     override suspend fun openRelated(uri: String): MediaIo? {
         val opened = upstream.openRelated(uri) ?: return null
         related.opens.incrementAndGet()

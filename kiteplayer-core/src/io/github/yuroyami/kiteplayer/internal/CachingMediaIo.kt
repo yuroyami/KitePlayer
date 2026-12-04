@@ -117,6 +117,10 @@ internal class CachingMediaIo(
 
     override fun takeTags(): Map<String, String>? = pendingTags.also { pendingTags = null }
 
+    /** The upstream's stream runs, which the cache does not change (#706). */
+    @io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+    override val streamRuns: io.github.yuroyami.kiteplayer.MediaIoRuns? get() = upstream.streamRuns
+
     override suspend fun seek(position: Long) {
         // A seek asks the source again, so a file that grew since its end was read is read on
         // (#430). For one that did not grow that costs one more read that answers the end.

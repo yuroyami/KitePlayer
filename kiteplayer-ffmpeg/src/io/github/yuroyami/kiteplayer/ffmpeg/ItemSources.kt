@@ -49,6 +49,8 @@ internal data class OpenedItem(
     val switch: HlsVariantSwitch? = null,
     /** Where a finished HLS playlist asks to start, in microseconds (#627), or null. */
     val suggestedStartUs: Long? = null,
+    /** The stream runs the item's reader cuts its stream into (#706), or null. */
+    val runs: io.github.yuroyami.kiteplayer.MediaIoRuns? = null,
 ) {
     /**
      * This item under the title a list of streams gave it. A copy, so that no field can fall out:
@@ -80,6 +82,18 @@ internal suspend fun openItem(item: MediaItem, listDepth: Int = 0): OpenedItem {
     FFmpegLogForwarding.install()
     // Called once per open: the reader it makes belongs to this source and is closed with it.
     val opened = item.io?.open()
+    // A reader that cuts its stream into runs is told the run to serve before its first read
+    // (#706). Asked here, before any wrapper of the backend's own stands between.
+    val runs = opened?.streamRuns
+    item.demux.streamRun?.let { key ->
+        val served = try {
+            runs?.startAt(key)
+        } catch (failure: Throwable) {
+            opened?.close()
+            throw failure
+        }
+        if (served == false) io.github.yuroyami.kiteplayer.KiteLog.log("KiteFFmpeg", "the stream no longer lists run $key, so it opens at its default run")
+    }
     // A playlist that nothing marks is recognised by its first bytes (#400). The reader keeps them.
     val io = opened?.let { reader ->
         val address = reader.location ?: item.uri
@@ -174,7 +188,7 @@ internal suspend fun openItem(item: MediaItem, listDepth: Int = 0): OpenedItem {
             OpenedItem(
                 source, bridge, cancel, hls?.ledger, hls?.variants.orEmpty(), hls?.selectedVariant,
                 growing = growing, thumbnails = hls?.thumbnails, times = hls?.times, switch = hls?.switch,
-                suggestedStartUs = hls?.suggestedStartUs,
+                suggestedStartUs = hls?.suggestedStartUs, runs = runs,
             )
         }
         // No protocol reads the descriptor now, so no protocol is left to consume its key.

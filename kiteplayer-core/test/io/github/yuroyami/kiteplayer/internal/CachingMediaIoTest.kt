@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -52,6 +53,22 @@ class CachingMediaIoTest {
             at += r
         }
         return out
+    }
+
+    /** The engine's two wrappers hand on the reader's stream runs, which the backend asks for (#706). */
+    @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+    @Test
+    fun bothWrappersHandOnTheReadersStreamRuns() {
+        val runs = object : io.github.yuroyami.kiteplayer.MediaIoRuns {
+            override suspend fun startAt(key: String): Boolean = true
+            override fun runs(): io.github.yuroyami.kiteplayer.spi.SourceRuns? = null
+        }
+        val source = object : MediaIo by MemorySource(4096) {
+            override val streamRuns: io.github.yuroyami.kiteplayer.MediaIoRuns get() = runs
+        }
+        assertSame(runs, CachingMediaIo(source, policy()).streamRuns)
+        assertSame(runs, ProgressReportingMediaIo(source, StallWatch(io.github.yuroyami.kiteplayer.TestClock())).streamRuns)
+        assertSame(runs, ProgressReportingMediaIo(CachingMediaIo(source, policy()), StallWatch(io.github.yuroyami.kiteplayer.TestClock())).streamRuns)
     }
 
     @Test

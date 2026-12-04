@@ -804,6 +804,23 @@ awk '
   /^ladder-/ { next }
   /^#EXTM3U|^#EXT-X-VERSION/ { print }
 ' hls/ladder.m3u8 > hls/ad-break.m3u8
+# The same advertisement in HEVC, which a stream that began in H.264 cannot play in place (#1016).
+# ad-break-hevc.m3u8 splices it into the same two variants of the ladder.
+ffmpeg -v error -y \
+  -f lavfi -i "testsrc=size=960x540:rate=30:duration=4" \
+  -f lavfi -i "sine=frequency=330:sample_rate=48000:duration=4" \
+  -filter_complex "[0:v]split=2[hi][lo0];[lo0]scale=320:180[lo]" \
+  -map "[lo]" -map 1:a -map "[hi]" -map 1:a \
+  -c:v libx265 -preset ultrafast -tag:v hvc1 -pix_fmt yuv420p \
+  -x265-params "log-level=error:keyint=30:min-keyint=30:scenecut=0" \
+  -b:v:0 200k -b:v:1 600k -c:a aac -b:a 96k \
+  "${hls_vod[@]}" -hls_segment_type fmp4 -hls_fmp4_init_filename "ad-hevc-%v-init.mp4" \
+  -hls_segment_filename "hls/ad-hevc-%v-%d.m4s" -master_pl_name ad-hevc.m3u8 \
+  -var_stream_map "v:0,a:0 v:1,a:1" "hls/ad-hevc-%v.m3u8"
+for variant in 0 1; do
+  sed -e "s/ad-$variant-/ad-hevc-$variant-/" "hls/ad-break-$variant.m3u8" > "hls/ad-break-hevc-$variant.m3u8"
+done
+sed -e "s/^ad-break-/ad-break-hevc-/" hls/ad-break.m3u8 > hls/ad-break-hevc.m3u8
 
 echo "DASH presentations in dash/: separate video and audio sets, one numbered set, and indexed single files"
 # Read by the DASH tests, which play them through the HLS path (#295). Seventy seconds each, so a

@@ -207,7 +207,12 @@ class HlsSwitchingTest {
         val closed = mutableListOf<String>()
     }
 
-    private fun switchOver(stream: Stream, initial: Int = 0, choose: Int = 1) = HlsVariantSwitch(
+    private fun switchOver(
+        stream: Stream,
+        initial: Int = 0,
+        choose: Int = 1,
+        leftOut: (address: String, detail: String) -> Unit = { _, _ -> },
+    ) = HlsVariantSwitch(
         addresses = listOf("https://cdn.test/low.m3u8", "https://cdn.test/high.m3u8", "https://cdn.test/hevc.m3u8"),
         traits = traits,
         initial = initial,
@@ -216,6 +221,7 @@ class HlsSwitchingTest {
             stream.asked += address
             stream.files[address]?.let { Text(it, address, stream.closed) } ?: stream.bytes[address]?.let { BytesMediaIo(it, address) }
         },
+        leftOut = leftOut,
     )
 
     private fun files() = mutableMapOf(
@@ -490,6 +496,35 @@ class HlsSwitchingTest {
         assertTrue("segment/15.m4s" in reloaded, reloaded)
         assertFalse("segment/16.m4s" in reloaded, "an advertisement in another codec reached FFmpeg: $reloaded")
         assertFalse(switch.request(1), "the stream moved while its playlist went past a map")
+    }
+
+    /**
+     * A finished stream whose advertisement is in another codec is served up to that map with its
+     * end, and what it leaves out is told once (#1016). The cut was served as a live playlist with
+     * no end, so FFmpeg could not seek and reloaded it up to 100 times.
+     */
+    @Test
+    fun aFinishedStreamCutAtAMapInAnotherCodecEndsThere() = runTest {
+        val hevc = Mp4Bytes.init(2, 30_000, "vide", Mp4Bytes.hvc1(byteArrayOf(0x40, 1), byteArrayOf(0x42, 1), byteArrayOf(0x44, 1)))
+        val stream = liveWithAdvertisement(hevc)
+        stream.files["https://cdn.test/low.m3u8"] = withAdvertisement("low") + "#EXT-X-ENDLIST\n"
+        stream.files["https://cdn.test/high.m3u8"] = withAdvertisement("high") + "#EXT-X-ENDLIST\n"
+        val told = mutableListOf<String>()
+        val switch = switchOver(stream, leftOut = { address, _ -> told += address })
+        val served = assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertTrue("segment/15.m4s" in served, served)
+        assertFalse("segment/16.m4s" in served, "an advertisement in another codec reached FFmpeg: $served")
+        assertTrue(served.trimEnd().endsWith("#EXT-X-ENDLIST"), "the cut of a finished playlist lost its end: $served")
+        assertEquals(listOf("https://cdn.test/ad-1.m4s"), told, "what the cut leaves out is told once")
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        assertEquals(1, told.size, "told again")
+        // A live playlist keeps today's cut, which goes on past the map, and tells nothing.
+        val live = liveWithAdvertisement(hevc)
+        live.files["https://cdn.test/low.m3u8"] = withAdvertisement("low")
+        val quiet = mutableListOf<String>()
+        val cut = assertNotNull(switchOver(live, leftOut = { address, _ -> quiet += address }).open(HlsVariantSwitch.PLAYLIST)).text()
+        assertFalse("#EXT-X-ENDLIST" in cut, cut)
+        assertEquals(emptyList(), quiet)
     }
 
     private suspend fun MediaIo.bytes(): ByteArray = readWhole(this).also { close() }

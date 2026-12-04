@@ -4072,8 +4072,9 @@ internal class PlaybackCore(
             // cheap by this half: the refine walks forward within one group of pictures.
             val start = itemStart(command.media, built.source, built.timeline)
             val timeline = built.timeline
-            if (timeline != null && timeline.isLinked(start.run)) {
-                // The part the item starts in is in another file, which the open plays it from (#501).
+            if (timeline != null && timeline.playsApart(start.run, built.openedKey)) {
+                // The part the item starts in is in another file, or another stream run, which the
+                // open plays it from (#501, #706).
                 built = sessionOfRun(built, timeline, start.run, start.fileUs ?: 0L, command.media, tracks, null)
                 session = built
             } else if (timeline != null && start.run != built.run) {
@@ -4619,6 +4620,7 @@ internal class PlaybackCore(
                 overlayGeneration = overlayGenerations,
             ).also { built ->
                 built.applyClip(item)
+                built.openedKey = source.streamRuns?.let { it.runs[it.playing].key }
                 built.edition = edition
                 built.mediaEditions = played?.editions ?: mediaEditionsOf(source)
                 // An edition the item asks for plays its own chapters as marks when it plays plainly.
@@ -10483,6 +10485,13 @@ internal class PlaybackCore(
         }
     }
 
+    /**
+     * True when run [run] needs an open of its own rather than the one whose stream run is
+     * [openedKey]: it is in a linked file (#501), or it is another stream run (#706).
+     */
+    private fun EditionTimeline.playsApart(run: Int, openedKey: String?): Boolean =
+        isLinked(run) || runs[run].key.let { it != null && it != openedKey }
+
     /** Moves [target] to run [run] of its timeline, and the item's time with it when [target] plays (#501). */
     private fun moveToRun(target: OpenSession, run: Int) {
         target.applyRun(run)
@@ -10531,7 +10540,7 @@ internal class PlaybackCore(
         val timeline = active.timeline ?: return false
         val run = active.run + 1
         val next = timeline.runs.getOrNull(run) ?: return false
-        if (next.segmentUid != timeline.runs[active.run].segmentUid) {
+        if (!timeline.sameOpen(active.run, run)) {
             reopenOnRun(run, next.atUs, SeekMode.Precise)
         } else {
             pendingSeek = SeekRequest(SeekTarget.Absolute(Pts(next.startUs), itemUs = next.atUs), SeekMode.Precise)
@@ -10847,7 +10856,7 @@ internal class PlaybackCore(
                 )
                 // An item whose first part is in another file opens that file for it (#501).
                 val timeline = built.timeline
-                if (timeline != null && timeline.isLinked(built.run)) {
+                if (timeline != null && timeline.playsApart(built.run, built.openedKey)) {
                     built = sessionOfRun(built, timeline, built.run, built.startUs, item, build.tracks, build)
                 }
                 // Where the item asks to start, as a pass starts at A: the lanes drop what comes
@@ -10927,7 +10936,8 @@ internal class PlaybackCore(
         // A pass that plays another file of an ordered edition, or follows one, plays the streams
         // that match the main file's selected ones (#501).
         val timeline = active.timeline
-        val acrossFiles = timeline != null && (timeline.isLinked(active.run) || timeline.isLinked(run))
+        // A stream run is an open of its own, whose streams are numbered afresh (#706).
+        val acrossFiles = timeline != null && (timeline.isLinked(active.run) || timeline.isLinked(run) || timeline.runs[run].key != null)
         val videoChoice = if (acrossFiles) {
             runChoice(timeline, run, TrackKind.Video, tracks)
         } else {
@@ -11495,9 +11505,11 @@ internal class PlaybackCore(
                 }
             }
         }
-        // The pass plays another file of an ordered edition than the one before it (#501).
-        val fileChanged = session?.let { it.timeline?.runs?.getOrNull(it.run)?.segmentUid } !=
-            incoming.timeline?.runs?.getOrNull(incoming.run)?.segmentUid
+        // The pass plays another file of an ordered edition, or another stream run, than the one
+        // before it (#501, #706).
+        fun openOf(played: OpenSession?): Pair<String?, String?> =
+            played?.timeline?.runs?.getOrNull(played.run)?.let { it.segmentUid to it.key } ?: (null to null)
+        val fileChanged = openOf(session) != openOf(incoming)
         // Under the close deadline, as at the join to the next item (#992).
         detachSession(forHandoff = true)?.let { releaseWithinDeadline(it) }
         // The markers behind the start are armed again, as the seek back to it armed them. The
@@ -12321,7 +12333,7 @@ internal class PlaybackCore(
         val (target, targetRun) = seekTargetOf(session, request, origin)
         // A target in a run of another file of the ordered edition opens that file there (#501).
         val timeline = session.timeline
-        if (timeline != null && targetRun != null && timeline.runs[targetRun].segmentUid != timeline.runs[session.run].segmentUid) {
+        if (timeline != null && targetRun != null && !timeline.sameOpen(targetRun, session.run)) {
             reopenOnRun(targetRun, target.micros - timeline.runs[targetRun].originUs, request.mode)
             return
         }
@@ -15972,6 +15984,9 @@ internal class PlaybackCore(
 
         /** The index in [timeline]'s runs of the run this session plays. Actor only. */
         var run: Int = 0
+
+        /** The key of the stream run this session's open plays, or null for media one open plays whole (#706). Actor only. */
+        var openedKey: String? = null
 
         /**
          * Where the item's time starts in the file, in microseconds: [clipStartUs], or for a

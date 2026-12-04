@@ -64,6 +64,11 @@ internal class TimelinePart(
     val atUs: Long,
     /** The chapter the range is listed in: the ranges of one linked edition share one. */
     val chapter: Int,
+    /**
+     * The key of the stream run that plays the range, for a stream whose codec changes along it
+     * (#706), or null for a range of a file that one open plays whole.
+     */
+    val key: String? = null,
 ) {
     val lengthUs: Long get() = endUs - startUs
 }
@@ -79,6 +84,8 @@ internal class TimelineRun(
     val startUs: Long,
     val endUs: Long,
     val atUs: Long,
+    /** The key of the stream run that plays it, which an open of its own asks for (#706), or null. */
+    val key: String? = null,
 ) {
     val lengthUs: Long get() = endUs - startUs
 
@@ -94,7 +101,8 @@ internal class TimelineRun(
  * plays in order, with no gap between them, and the [runs] that play them.
  */
 internal class EditionTimeline(
-    val edition: Int,
+    /** The ordered edition the timeline plays, or null for the timeline of a stream in runs (#706). */
+    val edition: Int?,
     val parts: List<TimelinePart>,
     /** The item that opens each linked file, by its segment UID. */
     val files: Map<String, MediaItem> = emptyMap(),
@@ -109,23 +117,26 @@ internal class EditionTimeline(
         require(parts.isNotEmpty()) { "a timeline plays at least one part" }
     }
 
-    /** The parts in runs: two parts share one when they are of the same file and the second starts where the first ends. */
+    /**
+     * The parts in runs: two parts share one when one open plays both, which is when they are of
+     * the same file and the same stream run, and the second starts where the first ends.
+     */
     val runs: List<TimelineRun> = buildList {
         var current: TimelineRun? = null
         for (part in parts) {
             val run = current
-            current = if (run != null && run.segmentUid == part.segmentUid && run.endUs == part.startUs) {
-                TimelineRun(run.segmentUid, run.startUs, part.endUs, run.atUs)
+            current = if (run != null && run.segmentUid == part.segmentUid && run.key == part.key && run.endUs == part.startUs) {
+                TimelineRun(run.segmentUid, run.startUs, part.endUs, run.atUs, run.key)
             } else {
                 run?.let(::add)
-                TimelineRun(part.segmentUid, part.startUs, part.endUs, part.atUs)
+                TimelineRun(part.segmentUid, part.startUs, part.endUs, part.atUs, part.key)
             }
         }
         current?.let(::add)
     }
 
-    /** How long the timeline plays, which is the sum of its parts. */
-    val lengthUs: Long = parts.last().atUs + parts.last().lengthUs
+    /** How long the timeline plays, which is the sum of its parts, or [NO_RUN_END] while the last one's end is not known. */
+    val lengthUs: Long = parts.last().let { if (it.endUs == NO_RUN_END) NO_RUN_END else it.atUs + it.lengthUs }
 
     /** The run that plays at [itemUs]: the last one that starts at or before it, the first for a time before zero. */
     fun runAt(itemUs: Long): Int {
@@ -136,9 +147,19 @@ internal class EditionTimeline(
     /** True when run [index] is in another file than the main one. */
     fun isLinked(index: Int): Boolean = runs[index].segmentUid != null
 
-    /** The item that opens run [index]'s file, or [main] for a run of the main file. */
-    fun itemFor(index: Int, main: MediaItem): MediaItem =
-        runs[index].segmentUid?.let { files[it] } ?: main
+    /** True when one open plays runs [a] and [b]: the same file, and the same stream run (#706). */
+    fun sameOpen(a: Int, b: Int): Boolean = runs[a].segmentUid == runs[b].segmentUid && runs[a].key == runs[b].key
+
+    /**
+     * The item that opens run [index]: its linked file's, or [main] for a run of the main file, which
+     * for a stream run asks for the run by its key (#706).
+     */
+    fun itemFor(index: Int, main: MediaItem): MediaItem {
+        val run = runs[index]
+        run.segmentUid?.let { files[it] }?.let { return it }
+        val key = run.key ?: return main
+        return main.copy(demux = main.demux.copy(streamRun = key))
+    }
 
     /**
      * One chapter for each chapter of the edition a viewer is shown, at its place on the timeline
@@ -166,6 +187,9 @@ internal class EditionTimeline(
         }
     }
 }
+
+/** The end of a run whose length a live stream has not stated yet (#706). */
+internal const val NO_RUN_END: Long = Long.MAX_VALUE
 
 /**
  * The timeline [item] plays from [source], or null when it plays the file plainly (#501): the

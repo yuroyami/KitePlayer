@@ -8,6 +8,10 @@ tasks:
     action: !io.github.yuroyami.kiteplayer.build.checks.checkDuplicateClasses
       repoRoot: ${project.rootDir}
 
+  dataClasses:
+    action: !io.github.yuroyami.kiteplayer.build.checks.checkDataClasses
+      repoRoot: ${project.rootDir}
+
 checks:
   # The kitert cinterop is named only where kitert-coupling-baseline.txt allows it.
   - name: kitertCoupling
@@ -15,3 +19,6 @@ checks:
   # No two published modules compile a class of the same name. Run `./kotlin build -p jvm -p android` first.
   - name: duplicateClasses
     performedBy: duplicateClasses
+  # No public data class outside data-class-allowlist.txt, read from the committed ABI dumps (#676).
+  - name: dataClasses
+    performedBy: dataClasses

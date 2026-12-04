@@ -79,7 +79,7 @@ fixtures() { run ./scripts/testmedia.sh; }
 # The native and simulator tests read the clips from the variables that this script sets.
 . ./scripts/test-env.sh
 base() {
-    kotlin check kitertCoupling abi -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io
+    kotlin check kitertCoupling dataClasses abi -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io
     kotlin test -p jvm -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io
     run kiteplayer-rt/native/scripts/build-host.sh plain
     run kiteplayer-rt/native/scripts/run-c-tests.sh plain

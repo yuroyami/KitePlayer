@@ -668,10 +668,11 @@ jobs:
 
       # The klib and Android dumps read the libraries that the publish compiled. The publish also
       # compiled the shared folders such as src@native, so an error in one fails here and not in the
-      # release. kitertCoupling holds the kitert boundary against a committed baseline.
+      # release. kitertCoupling holds the kitert boundary against a committed baseline, and
+      # dataClasses keeps new public data classes out of the dumps (#676).
       - name: The ratchets
         run: |
-          ./kotlin check abi klibAbi klibOnlyAbi androidAbi kitertCoupling duplicateClasses
+          ./kotlin check abi klibAbi klibOnlyAbi androidAbi kitertCoupling duplicateClasses dataClasses
           ./scripts/check-dependency-hygiene.sh
 
       # The device callback may reach no allocator, lock, log or framework call. Only the compiled

@@ -105,11 +105,15 @@ internal class HlsMediaPlaylist(
     }
 
     /**
-     * This playlist up to the segment at [index], which a later `EXT-X-MAP` starts, served as a live
-     * playlist that goes on past it (#621). Null when no map starts that segment.
+     * This playlist up to the segment at [index], which a later `EXT-X-MAP` starts (#621). A live
+     * playlist is served as one that goes on past it. A playlist that has ended keeps its end, so
+     * the stream ends at the cut and can still seek (#1016). Null when no map starts that segment.
      */
     fun upTo(index: Int): HlsMediaPlaylist? =
-        cuts[index]?.let { HlsMediaPlaylist(segments.subList(0, index).toList(), init, ended = false, served = it, truncated = true) }
+        cuts[index]?.let { cut ->
+            val served = if (ended) cut.trimEnd('\n') + "\n#EXT-X-ENDLIST\n" else cut
+            HlsMediaPlaylist(segments.subList(0, index).toList(), init, ended = ended, served = served, truncated = true)
+        }
 }
 
 /**
@@ -355,6 +359,11 @@ internal class HlsVariantSwitch(
     private val openAddressAt: suspend (String, Long, Long?) -> MediaIo? = { address, offset, _ ->
         openAddress(address)?.also { opened -> if (offset != 0L) seekOrClose(opened, offset) }
     },
+    /**
+     * Told once, with the first address left out and why, when a stream that has ended is served
+     * only up to a map the switch cannot serve (#1016).
+     */
+    private val leftOut: (address: String, detail: String) -> Unit = { _, _ -> },
 ) {
     private val lock = Mutex()
     private val target = atomic(initial)
@@ -367,6 +376,9 @@ internal class HlsVariantSwitch(
 
     /** Whether the log has said once that a reload could not be served (#720). */
     private var unservedReloadSaid = false
+
+    /** Whether [leftOut] was told (#1016). */
+    private var leftOutTold = false
 
     /** The newest playlist read of each variant. */
     private val loaded = arrayOfNulls<Loaded>(addresses.size)
@@ -691,7 +703,17 @@ internal class HlsVariantSwitch(
                 continue
             }
             // A playlist that starts under such a map leaves nothing to serve.
-            return if (index == 0) null else playlist.upTo(index)
+            if (index == 0) return null
+            // A stream that has ended ends there, and what it leaves out is told once (#1016).
+            if (playlist.ended && !leftOutTold) {
+                leftOutTold = true
+                leftOut(
+                    segment.address,
+                    "the stream ends at ${segment.startMicros / 1_000_000.0} s, where a part starts whose " +
+                        "EXT-X-MAP cannot follow the stream's first one, so the rest of the stream is left out",
+                )
+            }
+            return playlist.upTo(index)
         }
         return playlist
     }

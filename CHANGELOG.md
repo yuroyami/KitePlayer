@@ -120,6 +120,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   variant in place. Before, a live reload that gained a second map was served only up to that map,
   and a finished playlist with two maps reached FFmpeg as it was, where the advertisement did not
   play. A map in another codec than the first is still served only up to that map.
+- A finished fMP4 HLS stream with a part in another codec than its first part ends where that
+  part starts (#1016). The player served it as a live stream there, so it could not seek, and
+  FFmpeg kept reading a playlist that never changed. It now plays up to that part, can seek,
+  and warns `SegmentSkipped` once, with the address of the first segment it leaves out.
 - Paletted and grey video shows its picture (#740). The FFmpeg decoder converts a software frame
   in a palette, grey, grey with alpha or 1-bit layout to RGBA before a renderer sees it. Before,
   these frames reached the engine as `Opaque`, and no renderer outside the web drew them. Grey

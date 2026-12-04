@@ -127,6 +127,8 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
                     failover.open(address) { io.openRelated(it, offset, length) }
                 }
             },
+            // The next byte delivered clears the ledger's count, so the stream still ends clean.
+            leftOut = ledger::failed,
         )
     } else {
         null

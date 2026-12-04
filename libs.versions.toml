@@ -2,15 +2,15 @@
 # The Kotlin and Compose versions are module settings (`settings.kotlin.version` and
 # `settings.compose.version` in kiteplayer.module-template.yaml), not catalog entries.
 kiteffmpeg = "0.6.0"
-ktor = "3.6.1"
+ktor = "3.6.2"
 # 3D maths for the audio visualiser's perspective camera. A sibling Kite library.
 kite3d = "0.2.0"
 
 coroutines = "1.11.0"
 atomicfu = "0.33.0"
-androidxTestCore = "1.8.0-alpha01"
-androidxTestRunner = "1.8.0-alpha01"
-androidxTestExtJunit = "1.4.0-alpha01"
+androidxTestCore = "1.8.0-alpha04"
+androidxTestRunner = "1.8.0-alpha04"
+androidxTestExtJunit = "1.4.0-alpha04"
 # The sample's Android activity host for Compose.
 androidxActivityCompose = "1.14.0-alpha03"
 # The ABI dump library of build-plugins/abi-check. Keep it equal to settings.kotlin.version.

@@ -11,6 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -249,6 +250,157 @@ class StreamRunsTest {
         val warning = harness.skipped().single()
         assertEquals(4.seconds, warning.at)
         assertTrue(warning.error is PlaybackError.ConfigurationInvalid, "${warning.error}")
+        harness.close()
+    }
+
+    /**
+     * A live stream whose runs a refresh of its manifest lists, one after another. Each open plays
+     * its run for [playedUs] before its playlists end. The stream lists the runs before [listed],
+     * from [windowFrom] on: the runs before that have left its window.
+     */
+    private class LiveStream(val playedUs: List<Long>) {
+        val keys: List<String> = playedUs.indices.map { "r$it" }
+        var listed = 1
+        var windowFrom = 0
+
+        /** The key each open asked for, null for an open that asked for none. */
+        val asked = mutableListOf<String?>()
+
+        /** What the open of run [playing] lists now: a run is stated only once the stream lists what follows it. */
+        fun runs(playing: Int): SourceRuns? {
+            val window = (windowFrom until listed).toList()
+            if (window.size < 2 || playing !in window) return null
+            return SourceRuns(
+                window.map { SourceRun(keys[it], if (it + 1 < listed) Pts(playedUs[it]) else null) },
+                playing = window.indexOf(playing),
+                endsAt = if (playing + 1 < listed) Pts(playedUs[playing]) else null,
+                live = true,
+            )
+        }
+    }
+
+    private fun TestScope.liveHarness(stream: LiveStream, faults: FaultPlan = FaultPlan.None, config: PlayerConfig = PlayerConfig()): CoreHarness {
+        fun scriptOf(index: Int) = MediaScript(
+            durationUs = stream.playedUs[index],
+            hasVideo = false,
+            live = true,
+            seekable = false,
+            streamRuns = { stream.runs(index) },
+        )
+        val harness = CoreHarness(this, script = scriptOf(0), faults = faults, config = config)
+        harness.backend.scriptFor = { media ->
+            val key = media.demux.streamRun
+            stream.asked += key
+            // An open that asks for no run plays the last one listed, at the live edge.
+            scriptOf(stream.keys.indexOf(key).takeIf { it >= 0 } ?: (stream.listed - 1))
+        }
+        return harness
+    }
+
+    @Test
+    fun aLiveStreamPlaysOnIntoARunThatARefreshAdds() = runTest {
+        val stream = LiveStream(listOf(6_000_000L, 4_000_000L))
+        val harness = liveHarness(stream)
+        harness.open()
+        harness.core.play()
+        harness.run(2.seconds)
+        // A refresh lists the next run, in another codec, so the playing run's playlists end.
+        stream.listed = 2
+        var last = Duration.ZERO
+        var backwards = 0
+        val ended = harness.runUntil(20.seconds) {
+            val now = harness.core.position()
+            if (now < last - 50.milliseconds) backwards++
+            last = maxOf(last, now)
+            harness.status() == PlaybackStatus.Ended
+        }
+        assertTrue(ended, "the stream ends after the run that the refresh added: ${harness.core.statusHistory}")
+        assertEquals(listOf(null, "r1"), stream.asked, "the next run opened by its key")
+        assertEquals(0, backwards, "the position only moves forward")
+        assertTrue(last >= 9_500.milliseconds, "the position runs on into the second run, was $last")
+        assertEquals(1, harness.events.count { it is PlayerEvent.Ended }, "one Ended, after the last run")
+        assertEquals(1, harness.events.count { it is PlayerEvent.Opened }, "as a run of the item, not an item of its own")
+        assertEquals(null, harness.core.snapshots.value.duration, "a live stream states no length")
+        assertEquals(emptyList(), harness.skipped())
+        harness.close()
+    }
+
+    @Test
+    fun aRunThatTheNextOpenListsPlaysOnToo() = runTest {
+        val stream = LiveStream(listOf(5_000_000L, 4_000_000L, 4_000_000L))
+        val harness = liveHarness(stream)
+        harness.open()
+        harness.core.play()
+        harness.run(1.seconds)
+        stream.listed = 2
+        // The third run is listed while the second plays, and the first leaves the window.
+        assertTrue(harness.runUntil(10.seconds) { stream.asked.size == 2 })
+        harness.run(1.seconds)
+        stream.windowFrom = 1
+        stream.listed = 3
+        var last = Duration.ZERO
+        assertTrue(
+            harness.runUntil(20.seconds) {
+                last = maxOf(last, harness.core.position())
+                harness.status() == PlaybackStatus.Ended
+            },
+            "${harness.core.statusHistory}",
+        )
+        assertEquals(listOf(null, "r1", "r2"), stream.asked)
+        assertTrue(last >= 12_500.milliseconds, "the position runs on through the three runs, was $last")
+        assertEquals(1, harness.events.count { it is PlayerEvent.Ended })
+        harness.close()
+    }
+
+    @Test
+    fun aLiveStreamWithOnlyAnEarlierRunPlaysAsBefore() = runTest {
+        // Opened at the live edge, in the second run, with the first one still in the window.
+        val stream = LiveStream(listOf(6_000_000L, 4_000_000L)).apply { listed = 2 }
+        val harness = liveHarness(stream)
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(10.seconds) { harness.status() == PlaybackStatus.Ended }, "${harness.core.statusHistory}")
+        assertEquals(listOf<String?>(null), stream.asked, "one open, of the run at the live edge")
+        assertEquals(1, harness.events.count { it is PlayerEvent.Ended })
+        assertEquals(emptyList(), harness.skipped())
+        harness.close()
+    }
+
+    @Test
+    fun theEndOfAnOpenRunReadsTheRunsAgainBeforeEnding() = runTest {
+        val stream = LiveStream(listOf(6_000_000L, 4_000_000L))
+        val harness = liveHarness(stream)
+        harness.open()
+        harness.core.play()
+        // Listed only once the open has read its last packet, while its sound still plays out.
+        assertTrue(harness.runUntil(10.seconds) { harness.core.position() >= 5_500.milliseconds })
+        stream.listed = 2
+        assertTrue(harness.runUntil(10.seconds) { harness.status() == PlaybackStatus.Ended }, "${harness.core.statusHistory}")
+        assertEquals(listOf(null, "r1"), stream.asked, "the end of the open read the runs again and played on")
+        assertEquals(1, harness.events.count { it is PlayerEvent.Ended })
+        harness.close()
+    }
+
+    @Test
+    fun aLiveRebuildOpensAtTheLiveEdgeWithoutAKey() = runTest {
+        val faults = FaultPlan()
+        val config = PlayerConfig(
+            network = NetworkConfig(autoResolve = false, recovery = NetworkRecovery(maxWait = 2.minutes)),
+            buffer = BufferPolicy(stallTimeout = 30.seconds),
+        )
+        val stream = LiveStream(listOf(4_000_000L, 30_000_000L))
+        val harness = liveHarness(stream, faults, config)
+        harness.open("https://live.test/stream.mpd")
+        harness.core.play()
+        harness.run(1.seconds)
+        stream.listed = 2
+        assertTrue(harness.runUntil(10.seconds) { stream.asked.size == 2 && harness.core.position() > 6.seconds }, "the second run plays")
+        // The network goes and comes back: the stream opens again at its live edge, by no key.
+        faults.readsFail = true
+        assertTrue(harness.runUntil(5.seconds) { harness.core.snapshots.value.reconnecting }, "the read did not fail")
+        faults.readsFail = false
+        assertTrue(harness.runUntil(30.seconds) { stream.asked.size == 3 && harness.status() == PlaybackStatus.Playing }, "${harness.core.statusHistory}")
+        assertEquals(listOf(null, "r1", null), stream.asked, "a live rebuild asks for no run")
         harness.close()
     }
 }

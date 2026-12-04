@@ -206,8 +206,11 @@ internal class FloatBuffer(override val format: AudioFormat, frames: Int) : Audi
     }
 }
 
-/** The same range-serving fixture protocol as DashThroughHlsTest, with an owned executor. */
-internal class FixtureServer(private val media: File) : AutoCloseable {
+/**
+ * The same range-serving fixture protocol as DashThroughHlsTest, with an owned executor. [answer]
+ * gives the body of a path that is not a file, such as a live manifest that a test writes, or null.
+ */
+internal class FixtureServer(private val media: File, private val answer: (path: String) -> ByteArray? = { null }) : AutoCloseable {
     val asked = CopyOnWriteArrayList<String>()
     private val executor = Executors.newCachedThreadPool { task -> Thread(task, "dash-fixture-http").apply { isDaemon = true } }
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -216,12 +219,13 @@ internal class FixtureServer(private val media: File) : AutoCloseable {
                 val path = exchange.requestURI.path.removePrefix("/")
                 asked += path
                 val file = File(media, path)
+                val answered = answer(path)
                 // A Smooth Streaming presentation keeps its fragments in folders under the manifest (#700).
-                if (!file.isFile || !file.canonicalFile.toPath().startsWith(media.canonicalFile.toPath())) {
+                if (answered == null && (!file.isFile || !file.canonicalFile.toPath().startsWith(media.canonicalFile.toPath()))) {
                     exchange.sendResponseHeaders(404, -1)
                     return@createContext
                 }
-                val body = file.readBytes()
+                val body = answered ?: file.readBytes()
                 val range = exchange.requestHeaders.getFirst("Range")?.removePrefix("bytes=")
                 val first = range?.substringBefore('-')?.toIntOrNull() ?: 0
                 val last = range?.substringAfter('-')?.toIntOrNull()?.coerceAtMost(body.lastIndex) ?: body.lastIndex

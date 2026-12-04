@@ -217,9 +217,9 @@ public object Dash {
      * boundary, and a live manifest that a refresh gives another Period plays on into it. Fragmented
      * MP4 is written again for the initialization its stream began with, and H.264 and HEVC carry
      * their own Period's parameter sets in band, so a Period of another picture size decodes at its
-     * own. In a finished manifest, a Period in another codec starts a stream run: the player
-     * plays it in an open of its own, as a run of the item (#706). A live manifest skips such a
-     * Period. A Period without a set for a track leaves that track a gap there.
+     * own. A Period in another codec starts a stream run: the player plays it in an open of its
+     * own, as a run of the item (#706). In a live manifest, that stream run opens once a refresh
+     * lists its first segment. A Period without a set for a track leaves that track a gap there.
      *
      * Otherwise the door plays one representation, as one stream: the highest bandwidth one of
      * the first video adaptation set, or of the first set when there is no video. Its segments

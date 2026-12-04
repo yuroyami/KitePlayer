@@ -51,11 +51,16 @@ import kotlinx.coroutines.sync.withLock
  * within [initBudgetBytes] for all of them together, and read again when it is asked for after it
  * went (#407).
  *
- * A finished presentation whose Periods change codec is cut into stream runs (#706), which
- * [DashRuns] plans. The reader serves one run, from its first Period to its last, with playlists
- * that end there. [startAt] picks the run before the first read; a reader never asked serves the
- * first run. The player opens each later run in an open of its own. A live presentation keeps
- * the joined path.
+ * A presentation whose Periods change codec is cut into stream runs (#706), which [DashRuns]
+ * plans. The reader serves one run, from its first Period to its last, with playlists that end
+ * there. [startAt] picks the run before the first read. A reader never asked serves the first run
+ * of a finished presentation, and the last listed run of a live one. The player opens each later
+ * run in an open of its own.
+ *
+ * A live presentation is planned again at each refresh of its manifest. A run counts as listed once
+ * each of its picture and sound tracks lists a segment at the reader's clock. Only listed runs are
+ * named in [runs] or served. Once the run after the served one is listed, the served run's
+ * playlists end, and [runs] states where the run ends in this open's time.
  */
 internal class DashHlsMediaIo(
     private var presentation: DashHlsPresentation,
@@ -115,8 +120,11 @@ internal class DashHlsMediaIo(
      * timeline, and for each track the start of the latest segment FFmpeg asked for. FFmpeg never
      * reads behind that segment in a live playlist, so each reload lists from it (#969).
      */
-    private val segmentStarts = HashMap<String, Pair<String, Long>>()
+    private val segmentStarts = HashMap<String, SegmentStart>()
     private val readFrom = HashMap<String, Long>()
+
+    /** For each track, the start of the first segment FFmpeg asked for, in the presentation's time (#706). */
+    private val firstAsked = HashMap<String, Long>()
 
     /**
      * For each track of a live presentation, the addresses of this reader's own host that its
@@ -153,6 +161,21 @@ internal class DashHlsMediaIo(
     /** The keys of the Periods of the stream run this reader serves, or null for every Period (#706). */
     private var runKeys: Set<String>? = null
 
+    /** The key this reader gave the stream run it serves, which it keeps while the run plays (#706). */
+    private var runKey: String? = null
+
+    /** The stream runs of a live presentation as its last plan cut them, or null while it is one run (#706). */
+    private var liveRuns: List<DashRunPlan>? = null
+
+    /** The listed runs of a live presentation, as the last playlist saw them, for [publish]. */
+    private var liveListing: LiveListing? = null
+
+    /** True for a live reader opened by a run's key: its playlists start at the run's first segment. */
+    private var startAtFirstSegment = false
+
+    /** The initializations a live plan read, by address and range, since it runs under [lock]. */
+    private val planInits = LinkedHashMap<String, ByteArray>()
+
     /** The stream runs as the plan left them, or null for a presentation of one run (#706). */
     @kotlin.concurrent.Volatile
     private var snapshot: SourceRuns? = null
@@ -185,6 +208,8 @@ internal class DashHlsMediaIo(
 
     override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
         if (closed) throw IllegalStateException("read after close")
+        // A live reader never asked serves its last listed run, whose stand-in the master is (#706).
+        if (!planned) choose(null)
         if (length == 0) return 0
         if (position >= master.size) return -1
         val count = minOf(length, master.size - position)
@@ -217,24 +242,16 @@ internal class DashHlsMediaIo(
      * [key] is null or not listed (#706). True when the presentation lists [key].
      */
     private suspend fun choose(key: String?): Boolean = runLock.withLock {
-        if (planned) return@withLock key != null && snapshot?.let { it.runs[it.playing].key } == key
+        if (planned) return@withLock key != null && runKey == key
         planned = true
-        // A live presentation keeps the joined path until the player plays on by reopening.
-        if (manifest.isDynamic || manifest.periods.size < 2) return@withLock false
-        val runs = DashRuns.plan(manifest, ::initializationOf)
+        if (manifest.periods.size < 2) return@withLock false
+        if (manifest.isDynamic) return@withLock chooseLive(key)
+        val runs = DashRuns.plan(manifest) { timing, _, representation -> initializationOf(timing, representation, null, ::cachedInit) }
         if (runs.size < 2) return@withLock false
         val listed = key?.let { wanted -> runs.indexOfFirst { it.key == wanted } } ?: -1
         val index = listed.coerceAtLeast(0)
         val run = runs[index]
-        if (index > 0) {
-            val first = run.timings.first()
-            presentation = DashHls.presentation(first.period, live = false, thumbnails = false)
-            master = presentation.master.encodeToByteArray()
-            reference = first.period
-            referenceStartMicros = first.startMicros
-            referenceOffsetMicros = offsetOf(presentation)
-        }
-        runKeys = run.timings.mapTo(HashSet()) { it.key }
+        serveRun(run, index > 0)
         snapshot = SourceRuns(
             runs.map { SourceRun(it.key, it.durationMicros?.let(::Pts)) },
             playing = index,
@@ -244,16 +261,144 @@ internal class DashHlsMediaIo(
         listed >= 0
     }
 
-    /** The initialization of [representation] of [set] in [timing]'s Period, for the plan of the stream runs, or null. */
-    private suspend fun initializationOf(timing: DashPeriodTiming, set: DashAdaptationSet, representation: DashRepresentation): ByteArray? {
+    /**
+     * Plans a live presentation's stream runs at the open, and serves run [key] when it is listed,
+     * from its first segment, or else the last listed run (#706). True when it serves [key].
+     */
+    private suspend fun chooseLive(key: String?): Boolean {
+        val now = clock.nowMicros()
+        val runs = DashRuns.plan(manifest) { timing, _, representation -> initializationOf(timing, representation, now, ::cachedInit) }
+        if (runs.size < 2) return false
+        val listed = runs.indices.filter { isListed(runs[it], now) }
+        val asked = key?.let { wanted -> runs.indexOfFirst { it.key == wanted } }?.takeIf { it in listed }
+        val index = asked ?: listed.lastOrNull() ?: 0
+        serveRun(runs[index], index > 0)
+        liveRuns = runs
+        startAtFirstSegment = asked != null
+        return asked != null
+    }
+
+    /** Serves [run] from here on, with a stand-in made from its first Period when [ownStandIn] (#706). */
+    private fun serveRun(run: DashRunPlan, ownStandIn: Boolean) {
+        if (ownStandIn) {
+            val first = run.timings.first()
+            presentation = DashHls.presentation(first.period, live = manifest.isDynamic, thumbnails = false)
+            master = presentation.master.encodeToByteArray()
+            reference = first.period
+            referenceStartMicros = first.startMicros
+            referenceOffsetMicros = offsetOf(presentation)
+        }
+        runKeys = run.timings.mapTo(HashSet()) { it.key }
+        runKey = run.key
+    }
+
+    /**
+     * The initialization of [representation] in [timing]'s Period, for the plan of the stream runs,
+     * read through [read], or null. [now] is the reader's clock, which a live plan needs.
+     */
+    private suspend fun initializationOf(
+        timing: DashPeriodTiming,
+        representation: DashRepresentation,
+        now: Long?,
+        read: suspend (String, LongRange?) -> ByteArray,
+    ): ByteArray? {
         val plan = DashManifestParser.timedPlan(
-            manifest, timing.period, representation, policy, null,
+            manifest, timing.period, representation, policy, now,
             periodStartMicros = timing.startMicros, periodDurationMicros = timing.durationMicros,
         )
         val url = plan?.initializationUrl ?: representation.segmentBase?.initializationUrl ?: return null
         val range = if (plan != null) plan.initializationRange else representation.segmentBase?.initializationRange
-        return cachedInit(url, range)
+        return read(url, range)
     }
+
+    /**
+     * An initialization for a live plan made under [lock], read once and kept for later plans.
+     * [cachedInit] takes the lock, so a plan under it cannot use it.
+     */
+    private suspend fun planInit(url: String, range: LongRange?): ByteArray {
+        val key = initKey(url, range)
+        planInits[key]?.let { return it }
+        val bytes = fetch(url, range, MAX_SUBTITLE_BYTES)
+        planInits[key] = bytes
+        while (planInits.size > MAX_PLAN_INITS) planInits.remove(planInits.keys.first())
+        return bytes
+    }
+
+    /** True when each picture and sound track of [run]'s stand-in lists a segment at [now] (#706). */
+    private fun isListed(run: DashRunPlan, now: Long): Boolean {
+        val first = run.timings.first()
+        return try {
+            val standIn = DashHls.presentation(first.period, live = true, thumbnails = false)
+            standIn.tracks.filter { it.role == DashHlsRole.Video || it.role == DashHlsRole.Audio }.all { track ->
+                DashManifestParser.timedPlan(
+                    manifest, first.period, track.representation, policy, now,
+                    periodStartMicros = first.startMicros, periodDurationMicros = first.durationMicros,
+                )?.segments?.isNotEmpty() ?: true
+            }
+        } catch (refused: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Plans a live presentation's stream runs again after a refresh, under [lock] (#706). The run
+     * this reader serves is the one that holds its Periods, and keeps its key.
+     */
+    private suspend fun planLive(now: Long) {
+        if (manifest.periods.size < 2) return
+        val runs = DashRuns.plan(manifest) { timing, _, representation -> initializationOf(timing, representation, now, ::planInit) }
+        if (runs.size < 2 && liveRuns == null) return
+        val served = runKeys?.let { keys -> runs.indexOfFirst { run -> run.timings.any { it.key in keys } } } ?: 0
+        if (served < 0) return
+        runKeys = runs[served].timings.mapTo(HashSet()) { it.key }
+        if (runKey == null) runKey = runs[served].key
+        liveRuns = runs
+    }
+
+    /**
+     * Which runs of a live presentation are listed at [now], under [lock], and whether the run after
+     * the served one is among them, in which case the served run's playlists end (#706).
+     */
+    private fun listLive(now: Long): Boolean {
+        val runs = liveRuns ?: return false
+        val keys = runKeys ?: return false
+        val served = runs.indexOfFirst { run -> run.timings.any { it.key in keys } }
+        if (served < 0) return false
+        val listed = runs.indices.filter { it == served || isListed(runs[it], now) }
+        // A run after the served one counts only when every run between them is listed too.
+        val shown = listed.filter { it <= served } + (served + 1 until runs.size).takeWhile { it in listed }
+        val following = served + 1 in shown
+        liveListing = LiveListing(
+            runs = shown.map { index ->
+                val key = if (index == served) checkNotNull(runKey) else runs[index].key
+                SourceRun(key, runs[index].durationMicros?.takeIf { index + 1 < runs.size }?.let(::Pts))
+            },
+            playing = shown.indexOf(served),
+            endMicros = if (following) runs[served].timings.last().endMicros else null,
+        )
+        publish()
+        return following
+    }
+
+    /** Replaces the live [snapshot] from [liveListing] and the first segments FFmpeg asked for, under [lock]. */
+    private fun publish() {
+        val listing = liveListing ?: return
+        if (listing.runs.size < 2) {
+            snapshot = null
+            return
+        }
+        val first = firstAsked.filterKeys { address ->
+            presentation.track(address)?.role.let { it == DashHlsRole.Video || it == DashHlsRole.Audio }
+        }.values.minOrNull()
+        val endsAt = listing.endMicros?.let { end -> first?.let { (end - it).coerceAtLeast(0L) } }
+        snapshot = SourceRuns(listing.runs, listing.playing, endsAt?.let(::Pts), live = true)
+    }
+
+    /** The runs a live presentation lists, and where the served run ends in the presentation's time once the next is listed. */
+    private class LiveListing(val runs: List<SourceRun>, val playing: Int, val endMicros: Long?)
+
+    /** A live segment's track, its start on the plan's timeline, and its start in the presentation's time. */
+    private class SegmentStart(val track: String, val startMicros: Long, val presentationMicros: Long)
 
     override suspend fun openRelated(uri: String): MediaIo? {
         if (closed) throw IllegalStateException("openRelated after close")
@@ -262,7 +407,13 @@ internal class DashHlsMediaIo(
         if (uri == presentation.masterAddress) return MemoryMediaIo(master, uri)
         presentation.track(uri)?.let { track -> return MemoryMediaIo(playlist(track).encodeToByteArray(), uri) }
         lock.withLock {
-            segmentStarts[uri]?.let { (track, start) -> if (start > (readFrom[track] ?: Long.MIN_VALUE)) readFrom[track] = start }
+            segmentStarts[uri]?.let { listed ->
+                if (listed.startMicros > (readFrom[listed.track] ?: Long.MIN_VALUE)) readFrom[listed.track] = listed.startMicros
+                if (listed.track !in firstAsked) {
+                    firstAsked[listed.track] = listed.presentationMicros
+                    publish()
+                }
+            }
             conversions[uri]
         }?.let { conversion ->
             return MemoryMediaIo(convert(conversion).encodeToByteArray(), uri, WEBVTT_MEDIA_TYPE)
@@ -347,14 +498,19 @@ internal class DashHlsMediaIo(
         // The refresh follows the device's own clock, which only measures how long has passed.
         refreshIfDue(nowMicros())
         val now = clock.nowMicros()
+        // A run ends once the run after it is listed, and the runs are told before FFmpeg reads the end (#706).
+        val runEnded = listLive(now)
         val plan = servedPlan(track, manifest, now, readFrom[track.address])
         retainListed(track, plan)
-        for (segment in plan.segments) segmentStarts[segment.url] = track.address to segment.startMicros
+        // One Period's plan counts in its Period's time, and a joined plan in the presentation's.
+        val single = manifest.periods.size == 1 && manifest.periodTimings().first().startMicros == referenceStartMicros
+        val base = if (single) referenceStartMicros else 0L
+        for (segment in plan.segments) segmentStarts[segment.url] = SegmentStart(track.address, segment.startMicros, segment.startMicros + base)
         val sequence = sequences.getOrPut(track.address) { LiveSequence() }.first(plan)
         // An event that ended, by an update that made the manifest static or by a stated length the
         // clock has passed, ends its playlist, so FFmpeg ends there instead of reloading a playlist
         // that never grows again for minutes (#616).
-        val ended = !manifest.isDynamic || DashManifestParser.liveEnded(manifest, now)
+        val ended = !manifest.isDynamic || DashManifestParser.liveEnded(manifest, now) || runEnded
         DashHls.mediaPlaylist(
             plan,
             live = true,
@@ -362,6 +518,7 @@ internal class DashHlsMediaIo(
             dateOriginMicros = dateOrigin(manifest),
             ended = ended,
             startBehindLiveMicros = manifest.suggestedPresentationDelayMicros,
+            startAtFirstSegment = startAtFirstSegment,
         )
     }
 
@@ -783,6 +940,8 @@ internal class DashHlsMediaIo(
             // The refreshed manifest may name other clocks, or mend a broken one (#966).
             clock.update(fresh.utcTimings)
             onManifest(fresh)
+            // A Period in another codec that the refresh added starts a run of its own (#706).
+            if (fresh.isDynamic) planLive(now)
         }
     }
 
@@ -1023,6 +1182,9 @@ internal class DashHlsMediaIo(
          * box; one may be as large as [MAX_SUBTITLE_BYTES], and the one just read is always kept.
          */
         const val MAX_INIT_BYTES: Long = 32L shl 20
+
+        /** How many initializations a live plan keeps for the plans after it. */
+        private const val MAX_PLAN_INITS = 64
 
         /** How much of a WebM file is read to find its layout when the manifest gives no initialization range. */
         private const val WEBM_HEAD_BYTES = 64L * 1024

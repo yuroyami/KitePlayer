@@ -204,6 +204,115 @@ class DashPlaybackTest {
         }
     }
 
+    /**
+     * A live DASH presentation plays on into a Period in another codec that a refresh of its
+     * manifest adds (#706): the H.264 run ends where the HEVC Period starts, and the player opens
+     * that run by its key, with the position running on and no part left out. The HEVC Period was
+     * skipped. A live stream that stops growing waits inside the read for ever, so a watchdog
+     * interrupts the source at its deadline.
+     */
+    @Test
+    fun aLivePresentationPlaysOnIntoAPeriodInAnotherCodecThatARefreshAdds() = runBlocking {
+        val media = requireTestMedia(
+            sequenceOf(
+                System.getenv("KITEPLAYER_TESTMEDIA")?.let { File(it, "dash") },
+                File("testmedia/dash"),
+                File("../testmedia/dash"),
+            ).filterNotNull().firstOrNull { File(it, "codec-periods.mpd").isFile },
+            "testmedia/dash/codec-periods.mpd is missing; run scripts/testmedia.sh",
+        )
+        // Fourteen seconds into the first Period, whose twenty seconds end where the HEVC Period
+        // starts. The first fetch names the first Period only, and every refresh both.
+        val start = java.time.Instant.now().minusSeconds(14)
+        val finished = File(media, "codec-periods.mpd").readText()
+        val live = finished.replace(
+            """type="static" mediaPresentationDuration="PT40S"""",
+            """type="dynamic" availabilityStartTime="$start" minimumUpdatePeriod="PT2S" timeShiftBufferDepth="PT30S"""",
+        )
+        val firstOnly = live.substringBefore("<Period id=\"h\"") + "</MPD>\n"
+        val fetches = java.util.concurrent.atomic.AtomicInteger()
+        FixtureServer(media) { path ->
+            if (path == "live-codec-periods.mpd") (if (fetches.getAndIncrement() == 0) firstOnly else live).encodeToByteArray() else null
+        }.use { server ->
+            val client = HttpClient()
+            val resolver = KtorMediaIoResolver(
+                client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0),
+            )
+            val backend = ObservedBackend()
+            val output = CapturingOutput()
+            val screen = CapturingScreen()
+            val player = KitePlayer.create(
+                PlayerConfig(
+                    backends = Backends(backend, output),
+                    network = NetworkConfig(ioResolver = resolver),
+                    hardwareDecode = HwdecPolicy.Off,
+                    buffer = BufferPolicy(totalDuration = 4.seconds, stallTimeout = 20.seconds),
+                    progressInterval = 20.milliseconds,
+                ),
+            )
+            val events = java.util.concurrent.CopyOnWriteArrayList<PlayerEvent>()
+            val watching = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+            var timedOut = false
+            val watchdog = watching.launch {
+                delay(90_000)
+                timedOut = true
+                backend.source.get()?.interrupt()
+            }
+            try {
+                watching.launch { player.events.collect { events += it } }
+                withTimeout(30.seconds) {
+                    player.attachRendererAndAwait(screen)
+                    player.open(MediaItem("${server.root}/live-codec-periods.mpd"))
+                }
+                player.play()
+                var last = kotlin.time.Duration.ZERO
+                var backwards = 0
+                val joined = withTimeoutOrNull(60.seconds) {
+                    while (true) {
+                        check(player.state.value.error == null) { "player failed: ${player.state.value.error}" }
+                        val now = player.position()
+                        if (now < last - 100.milliseconds) backwards++
+                        last = maxOf(last, now)
+                        if (server.asked.count { it.startsWith("period-h-1-") } >= 3 && player.state.value.status == PlaybackStatus.Playing) break
+                        delay(20)
+                    }
+                    true
+                }
+                assertTrue(joined == true && !timedOut, "the HEVC Period did not play: ${player.state.value}, asked ${server.asked}")
+                assertTrue(server.asked.any { it.startsWith("period-h-0-") }, "no HEVC picture was read: ${server.asked}")
+                val heard = output.nonSilentFrames.get()
+                awaitOutput("in the HEVC run", player, output) { output.nonSilentFrames.get() - heard >= 24_000 }
+                assertEquals(0, backwards, "the position stepped back at the join")
+                assertEquals(1, events.count { it is PlayerEvent.Opened }, "one item")
+                assertEquals(0, events.count { it is PlayerEvent.Ended }, "the item goes on")
+                val skipped = events.filterIsInstance<PlayerEvent.Warning>().map { it.warning }
+                    .filter { it is PlaybackWarning.StreamRunSkipped || it is PlaybackWarning.SegmentSkipped }
+                assertEquals(emptyList(), skipped, "a part of the stream was left out")
+            } finally {
+                watchdog.cancel()
+                watching.cancel()
+                backend.source.get()?.interrupt()
+                try {
+                    withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } }
+                } finally {
+                    try {
+                        output.close()
+                    } finally {
+                        try {
+                            screen.close()
+                        } finally {
+                            try {
+                                resolver.close()
+                            } finally {
+                                client.close()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private suspend fun awaitOutput(
         phase: String,
         player: KitePlayer,

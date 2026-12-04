@@ -16,7 +16,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   one codec is a stream run, which plays in an open of its own as a run of the item, as the
   editions of a Matroska file do. The next stream run opens ahead and joins with no gap, the
   position runs on, a seek reaches any stream run, and `Ended` comes once. Before, the player
-  skipped the Period with `SegmentSkipped`. A live manifest still skips it.
+  skipped the Period with `SegmentSkipped`. A live manifest plays on into such a Period too. The
+  stream run that plays ends once a refresh lists a segment of the next one, and the player then
+  opens the next stream run at its first segment.
 - `PlayerMediaSource.streamRuns`, `SourceRun` and `SourceRuns` let a backend list the stream runs
   of a stream, and `DemuxPolicy.streamRun` opens one of them. `PlaybackWarning.StreamRunSkipped`
   says that a stream run could not play and was left out.

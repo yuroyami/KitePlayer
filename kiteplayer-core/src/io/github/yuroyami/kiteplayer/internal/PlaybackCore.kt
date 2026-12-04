@@ -4637,7 +4637,8 @@ internal class PlaybackCore(
                 overlayGeneration = overlayGenerations,
             ).also { built ->
                 built.applyClip(item)
-                built.openedKey = source.streamRuns?.let { it.runs[it.playing].key }
+                // A live run opened by its key may list no other run yet (#706).
+                built.openedKey = source.streamRuns?.let { it.runs[it.playing].key } ?: item.demux.streamRun?.takeIf { timeline?.growing == true }
                 built.edition = edition
                 built.mediaEditions = played?.editions ?: mediaEditionsOf(source)
                 // An edition the item asks for plays its own chapters as marks when it plays plainly.
@@ -6194,8 +6195,9 @@ internal class PlaybackCore(
             audio = choice(session.audioStream?.index),
             subtitle = choice(session.selectedSubtitleStream?.index),
             secondary = tracks.selectedSecondarySubtitle,
-            timeline = session.timeline,
-            run = session.run,
+            // A live stream in runs opens again at its live edge, with no run asked for (#706).
+            timeline = session.timeline?.takeUnless { it.growing },
+            run = if (session.timeline?.growing == true) 0 else session.run,
         )
         // A seek the stall caught waiting is where the viewer wants to be, so the item opens again
         // there rather than where it stalled (#713), and its callers hear that it applied.
@@ -7227,8 +7229,10 @@ internal class PlaybackCore(
         try {
             teardownSession()
             requestedEpoch = requestedEpoch.next()
+            // A live stream in runs opens again at its live edge, with no run asked for (#706).
+            val kept = current.timeline?.takeUnless { it.growing }
             var rebuilt = buildSession(
-                current.timeline?.itemFor(current.run, item) ?: item,
+                kept?.itemFor(current.run, item) ?: item,
                 video,
                 audio,
                 subtitle,
@@ -7237,9 +7241,9 @@ internal class PlaybackCore(
                 // edition's (#501), and a plain file, which otherwise filled its read-ahead at byte 0,
                 // megabytes over the network, before the reposition seek threw it away (#812).
                 startUs = if (seekBack) at.micros else 0L,
-                run = current.run,
-                timeline = current.timeline,
-                plain = current.timeline == null,
+                run = if (kept != null) current.run else 0,
+                timeline = kept,
+                plain = kept == null,
             )
             session = rebuilt
             // The main file's tracks name what was asked for (#501).
@@ -10587,6 +10591,40 @@ internal class PlaybackCore(
     }
 
     /**
+     * Follows the stream runs that [active]'s live source lists now (#706). A session with no
+     * timeline takes one once its source lists a run after the one it plays: the timeline starts
+     * at that run, so the position does not move. A session with a growing timeline places each run
+     * listed now, and plays the run its open reports. When the timeline cannot place that run, the
+     * session drops it and plays on as one open, as a fresh open of the stream does.
+     */
+    private fun followRuns(active: OpenSession) {
+        val listed = active.source.streamRuns?.takeIf { it.live } ?: return
+        val playingKey = listed.runs[listed.playing].key
+        val timeline = active.timeline
+        if (timeline == null) {
+            val adopted = streamTimelineOf(media ?: return, listed) ?: return
+            active.timeline = adopted
+            active.openedKey = playingKey
+            moveToRun(active, 0)
+            return
+        }
+        if (!timeline.growing) return
+        val grown = timeline.withRuns(listed)
+        if (grown == null) {
+            io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the live stream's run $playingKey is not on its timeline, so it plays on as one open")
+            active.timeline = null
+            active.run = 0
+            media?.let(active::applyClip)
+            if (active === session) itemOriginMicros.value = active.originUs
+            return
+        }
+        active.openedKey = playingKey
+        if (grown === timeline) return
+        active.timeline = grown
+        moveToRun(active, grown.runs.indexOfFirst { it.key == playingKey })
+    }
+
+    /**
      * The position on [timeline] that [request] names, cut to the timeline (#501): an absolute
      * target's own position when the caller gave one, or else its time less [originUs], which is
      * where the timeline's time starts in the run that plays; a relative one from [basisUs], a time
@@ -10625,6 +10663,7 @@ internal class PlaybackCore(
      * False when no run follows, and the item ends.
      */
     private suspend fun continueTimeline(active: OpenSession): Boolean {
+        followRuns(active)
         val timeline = active.timeline ?: return false
         val run = active.run + 1
         val next = timeline.runs.getOrNull(run) ?: return false
@@ -11248,8 +11287,8 @@ internal class PlaybackCore(
      * ended at, which is the real length however wrong the estimate was.
      */
     private fun publishedDuration(active: OpenSession): Duration? {
-        // An ordered edition is as long as its parts (#501).
-        active.timeline?.let { return it.lengthUs.microseconds }
+        // An ordered edition is as long as its parts (#501). A live stream in runs states no length (#706).
+        active.timeline?.takeUnless { it.growing }?.let { return it.lengthUs.microseconds }
         val endUs = active.itemEndUs ?: return null
         val lengthEndUs = when {
             !active.itemEndIsEstimate -> endUs

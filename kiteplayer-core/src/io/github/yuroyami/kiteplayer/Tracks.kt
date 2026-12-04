@@ -27,35 +27,35 @@ public enum class TrackKind { Video, Audio, Subtitle }
  * does not repair the metadata, it reports it, because an application showing a track list wants
  * to show what the file claims.
  */
-public data class TrackInfo(
-    val id: TrackId,
-    val kind: TrackKind,
-    val codec: String,
+public class TrackInfo(
+    public val id: TrackId,
+    public val kind: TrackKind,
+    public val codec: String,
     /**
      * BCP 47 where the container gives one, otherwise the raw three-letter code, otherwise null.
      *
      * One language arrives in several spellings, so French can read `fr`, `fra` or `fre`. Compare
      * with [isLanguage] rather than with `==`.
      */
-    val language: String? = null,
-    val title: String? = null,
-    val isDefault: Boolean = false,
-    val isForced: Boolean = false,
+    public val language: String? = null,
+    public val title: String? = null,
+    public val isDefault: Boolean = false,
+    public val isForced: Boolean = false,
     /** The container marks this track as impaired-audience or hearing-impaired. */
-    val isAccessibility: Boolean = false,
-    val bitrate: Long? = null,
+    public val isAccessibility: Boolean = false,
+    public val bitrate: Long? = null,
     // Video only.
     /** The size of the picture as it is shown, after any crop its container states. See [PictureCrop]. */
-    val videoSize: VideoSize? = null,
-    val frameRate: Double? = null,
+    public val videoSize: VideoSize? = null,
+    public val frameRate: Double? = null,
     // Audio only.
-    val sampleRate: Int? = null,
-    val channels: Int? = null,
+    public val sampleRate: Int? = null,
+    public val channels: Int? = null,
     /**
      * True when this "video" track is a single still image, for example album art in an audio
      * file. Such a track is never the sync master and never carries the timeline.
      */
-    val isCoverArt: Boolean = false,
+    public val isCoverArt: Boolean = false,
     /**
      * The track's own container tags, verbatim.
      *
@@ -63,18 +63,18 @@ public data class TrackInfo(
      * everything the container wrote, including the keys this type has no field for. Empty when
      * the container carried none, which is common.
      */
-    val metadata: Map<String, String> = emptyMap(),
+    public val metadata: Map<String, String> = emptyMap(),
     /**
      * What this video track is in Dolby Vision terms, or null when it is not Dolby Vision. See
      * [DolbyVisionInfo.baseLayerPlaysAlone] for what playing it costs.
      */
-    val dolbyVision: DolbyVisionInfo? = null,
+    public val dolbyVision: DolbyVisionInfo? = null,
     /**
      * How the track's pictures cover the sphere, for a 360 degree video, or null for a flat one
      * (#460). An application offers its view controls only when the selected video track has one.
      * See [KitePlayer.setSphericalView].
      */
-    val projection: VideoProjection? = null,
+    public val projection: VideoProjection? = null,
 ) {
     /** A label suitable for a track menu, built from whatever the container actually provided. */
     public val label: String
@@ -99,13 +99,102 @@ public data class TrackInfo(
      * `und`, matches only that same code, never a language.
      */
     public fun isLanguage(tag: String): Boolean = sameLanguage(language, tag)
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is TrackInfo) return false
+        return id == other.id &&
+            kind == other.kind &&
+            codec == other.codec &&
+            language == other.language &&
+            title == other.title &&
+            isDefault == other.isDefault &&
+            isForced == other.isForced &&
+            isAccessibility == other.isAccessibility &&
+            bitrate == other.bitrate &&
+            videoSize == other.videoSize &&
+            frameRate == other.frameRate &&
+            sampleRate == other.sampleRate &&
+            channels == other.channels &&
+            isCoverArt == other.isCoverArt &&
+            metadata == other.metadata &&
+            dolbyVision == other.dolbyVision &&
+            projection == other.projection
+    }
+
+    override fun hashCode(): Int {
+        var result = id.hashCode()
+        result = 31 * result + kind.hashCode()
+        result = 31 * result + codec.hashCode()
+        result = 31 * result + language.hashCode()
+        result = 31 * result + title.hashCode()
+        result = 31 * result + isDefault.hashCode()
+        result = 31 * result + isForced.hashCode()
+        result = 31 * result + isAccessibility.hashCode()
+        result = 31 * result + bitrate.hashCode()
+        result = 31 * result + videoSize.hashCode()
+        result = 31 * result + frameRate.hashCode()
+        result = 31 * result + sampleRate.hashCode()
+        result = 31 * result + channels.hashCode()
+        result = 31 * result + isCoverArt.hashCode()
+        result = 31 * result + metadata.hashCode()
+        result = 31 * result + dolbyVision.hashCode()
+        result = 31 * result + projection.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "TrackInfo(id=$id, kind=$kind, codec=$codec, language=$language, title=$title, " +
+            "isDefault=$isDefault, isForced=$isForced, isAccessibility=$isAccessibility, " +
+            "bitrate=$bitrate, videoSize=$videoSize, frameRate=$frameRate, sampleRate=$sampleRate, " +
+            "channels=$channels, isCoverArt=$isCoverArt, metadata=$metadata, " +
+            "dolbyVision=$dolbyVision, projection=$projection)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        id: TrackId = this.id,
+        kind: TrackKind = this.kind,
+        codec: String = this.codec,
+        language: String? = this.language,
+        title: String? = this.title,
+        isDefault: Boolean = this.isDefault,
+        isForced: Boolean = this.isForced,
+        isAccessibility: Boolean = this.isAccessibility,
+        bitrate: Long? = this.bitrate,
+        videoSize: VideoSize? = this.videoSize,
+        frameRate: Double? = this.frameRate,
+        sampleRate: Int? = this.sampleRate,
+        channels: Int? = this.channels,
+        isCoverArt: Boolean = this.isCoverArt,
+        metadata: Map<String, String> = this.metadata,
+        dolbyVision: DolbyVisionInfo? = this.dolbyVision,
+        projection: VideoProjection? = this.projection,
+    ): TrackInfo = TrackInfo(
+        id = id,
+        kind = kind,
+        codec = codec,
+        language = language,
+        title = title,
+        isDefault = isDefault,
+        isForced = isForced,
+        isAccessibility = isAccessibility,
+        bitrate = bitrate,
+        videoSize = videoSize,
+        frameRate = frameRate,
+        sampleRate = sampleRate,
+        channels = channels,
+        isCoverArt = isCoverArt,
+        metadata = metadata,
+        dolbyVision = dolbyVision,
+        projection = projection,
+    )
 }
 
 /** The tracks of the current media item, and which of them are selected. */
-public data class Tracks(
-    val all: List<TrackInfo> = emptyList(),
-    val selectedVideo: TrackId? = null,
-    val selectedAudio: TrackId? = null,
+public class Tracks(
+    public val all: List<TrackInfo> = emptyList(),
+    public val selectedVideo: TrackId? = null,
+    public val selectedAudio: TrackId? = null,
     /**
      * The selected subtitle track: a container stream, or a negative id for an external file.
      *
@@ -113,35 +202,35 @@ public data class Tracks(
      * container subtitle stream whose format no decoder in this build reads
      * is still refused with a typed error rather than selected and left silent.
      */
-    val selectedSubtitle: TrackId? = null,
+    public val selectedSubtitle: TrackId? = null,
     /**
      * The secondary subtitle track, drawn where [SubtitleConfig.secondaryPlacement] says, at the top
      * of the picture by default, or null when off.
      */
-    val selectedSecondarySubtitle: TrackId? = null,
+    public val selectedSecondarySubtitle: TrackId? = null,
     /**
      * The versions of the media at other qualities, such as the variants of an HLS master
      * playlist, or empty for media with one version. Select one with [KitePlayer.selectVariant].
      */
-    val variants: List<StreamVariant> = emptyList(),
+    public val variants: List<StreamVariant> = emptyList(),
     /** The [StreamVariant.index] of the variant that plays, or null for media with one version. */
-    val selectedVariant: Int? = null,
+    public val selectedVariant: Int? = null,
     /**
      * The channels of a multiplex, such as a DVB recording or an IPTV transport stream, each with
      * the tracks that play together, or empty for media that declares none, as MP4 and Matroska do
      * not. Switch with [KitePlayer.selectProgram] (#505).
      */
-    val programs: List<MediaProgram> = emptyList(),
+    public val programs: List<MediaProgram> = emptyList(),
     /**
      * The [MediaProgram.number] of the channel the player chose its tracks from, or null when the
      * media declares no programme.
      */
-    val selectedProgram: Int? = null,
+    public val selectedProgram: Int? = null,
     /**
      * The pictures the item carries for a seek bar's preview, or null when it carries none (#433).
      * [KitePlayer.thumbnailAt] gives the one for a position. See [ThumbnailSet].
      */
-    val thumbnails: ThumbnailSet? = null,
+    public val thumbnails: ThumbnailSet? = null,
 ) {
     public val video: List<TrackInfo> get() = all.filter { it.kind == TrackKind.Video }
     public val audio: List<TrackInfo> get() = all.filter { it.kind == TrackKind.Audio }
@@ -173,6 +262,67 @@ public data class Tracks(
     public companion object {
         public val Empty: Tracks = Tracks()
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Tracks) return false
+        return all == other.all &&
+            selectedVideo == other.selectedVideo &&
+            selectedAudio == other.selectedAudio &&
+            selectedSubtitle == other.selectedSubtitle &&
+            selectedSecondarySubtitle == other.selectedSecondarySubtitle &&
+            variants == other.variants &&
+            selectedVariant == other.selectedVariant &&
+            programs == other.programs &&
+            selectedProgram == other.selectedProgram &&
+            thumbnails == other.thumbnails
+    }
+
+    override fun hashCode(): Int {
+        var result = all.hashCode()
+        result = 31 * result + selectedVideo.hashCode()
+        result = 31 * result + selectedAudio.hashCode()
+        result = 31 * result + selectedSubtitle.hashCode()
+        result = 31 * result + selectedSecondarySubtitle.hashCode()
+        result = 31 * result + variants.hashCode()
+        result = 31 * result + selectedVariant.hashCode()
+        result = 31 * result + programs.hashCode()
+        result = 31 * result + selectedProgram.hashCode()
+        result = 31 * result + thumbnails.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "Tracks(all=$all, selectedVideo=$selectedVideo, selectedAudio=$selectedAudio, " +
+            "selectedSubtitle=$selectedSubtitle, " +
+            "selectedSecondarySubtitle=$selectedSecondarySubtitle, variants=$variants, " +
+            "selectedVariant=$selectedVariant, programs=$programs, selectedProgram=$selectedProgram, " +
+            "thumbnails=$thumbnails)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        all: List<TrackInfo> = this.all,
+        selectedVideo: TrackId? = this.selectedVideo,
+        selectedAudio: TrackId? = this.selectedAudio,
+        selectedSubtitle: TrackId? = this.selectedSubtitle,
+        selectedSecondarySubtitle: TrackId? = this.selectedSecondarySubtitle,
+        variants: List<StreamVariant> = this.variants,
+        selectedVariant: Int? = this.selectedVariant,
+        programs: List<MediaProgram> = this.programs,
+        selectedProgram: Int? = this.selectedProgram,
+        thumbnails: ThumbnailSet? = this.thumbnails,
+    ): Tracks = Tracks(
+        all = all,
+        selectedVideo = selectedVideo,
+        selectedAudio = selectedAudio,
+        selectedSubtitle = selectedSubtitle,
+        selectedSecondarySubtitle = selectedSecondarySubtitle,
+        variants = variants,
+        selectedVariant = selectedVariant,
+        programs = programs,
+        selectedProgram = selectedProgram,
+        thumbnails = thumbnails,
+    )
 }
 
 /**

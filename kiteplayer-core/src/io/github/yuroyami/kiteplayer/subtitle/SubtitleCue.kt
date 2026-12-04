@@ -37,23 +37,95 @@ public sealed interface SubtitleCue {
         public const val OPEN_END: Long = Long.MAX_VALUE
     }
 
-    public data class Text(
+    public class Text(
         override val startMicros: Long,
         override val endMicros: Long,
-        val spans: List<StyledSpan>,
-        val layout: CueLayout = CueLayout(),
+        public val spans: List<StyledSpan>,
+        public val layout: CueLayout = CueLayout(),
         override val layer: Int = 0,
     ) : SubtitleCue {
         /** The cue's text with all styling removed. Useful for accessibility and for logging. */
         public val plainText: String get() = spans.joinToString("") { it.text }
+
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is Text) return false
+            return startMicros == other.startMicros &&
+                endMicros == other.endMicros &&
+                spans == other.spans &&
+                layout == other.layout &&
+                layer == other.layer
+        }
+
+        override fun hashCode(): Int {
+            var result = startMicros.hashCode()
+            result = 31 * result + endMicros.hashCode()
+            result = 31 * result + spans.hashCode()
+            result = 31 * result + layout.hashCode()
+            result = 31 * result + layer.hashCode()
+            return result
+        }
+
+        override fun toString(): String =
+            "Text(startMicros=$startMicros, endMicros=$endMicros, spans=$spans, layout=$layout, " +
+                "layer=$layer)"
+
+        /** Returns a copy of this value with the given properties replaced. */
+        public fun copy(
+            startMicros: Long = this.startMicros,
+            endMicros: Long = this.endMicros,
+            spans: List<StyledSpan> = this.spans,
+            layout: CueLayout = this.layout,
+            layer: Int = this.layer,
+        ): Text = Text(
+            startMicros = startMicros,
+            endMicros = endMicros,
+            spans = spans,
+            layout = layout,
+            layer = layer,
+        )
     }
 
-    public data class Bitmap(
+    public class Bitmap(
         override val startMicros: Long,
         override val endMicros: Long,
-        val regions: List<BitmapRegion>,
+        public val regions: List<BitmapRegion>,
         override val layer: Int = 0,
-    ) : SubtitleCue
+    ) : SubtitleCue {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is Bitmap) return false
+            return startMicros == other.startMicros &&
+                endMicros == other.endMicros &&
+                regions == other.regions &&
+                layer == other.layer
+        }
+
+        override fun hashCode(): Int {
+            var result = startMicros.hashCode()
+            result = 31 * result + endMicros.hashCode()
+            result = 31 * result + regions.hashCode()
+            result = 31 * result + layer.hashCode()
+            return result
+        }
+
+        override fun toString(): String =
+            "Bitmap(startMicros=$startMicros, endMicros=$endMicros, regions=$regions, " +
+                "layer=$layer)"
+
+        /** Returns a copy of this value with the given properties replaced. */
+        public fun copy(
+            startMicros: Long = this.startMicros,
+            endMicros: Long = this.endMicros,
+            regions: List<BitmapRegion> = this.regions,
+            layer: Int = this.layer,
+        ): Bitmap = Bitmap(
+            startMicros = startMicros,
+            endMicros = endMicros,
+            regions = regions,
+            layer = layer,
+        )
+    }
 }
 
 /** A run of text sharing one style. A cue is a list of these so that inline styling works. */
@@ -88,95 +160,172 @@ public data class StyledSpan(
  * The optional libass renderer is not covered by this table: it does its own ASS styling and reads
  * the original script rather than this type.
  */
-public data class CueStyle(
+public class CueStyle(
     /**
      * The face to use. A family this system does not have falls back to the platform default,
      * so a script naming a font only its author had still reads.
      */
-    val fontFamily: String? = null,
-    val fontSizePx: Float? = null,
-    val bold: Boolean = false,
-    val italic: Boolean = false,
-    val underline: Boolean = false,
-    val strikeThrough: Boolean = false,
-    val primaryColor: Int = 0xFFFFFFFF.toInt(),
-    val outlineColor: Int = 0xFF000000.toInt(),
+    public val fontFamily: String? = null,
+    public val fontSizePx: Float? = null,
+    public val bold: Boolean = false,
+    public val italic: Boolean = false,
+    public val underline: Boolean = false,
+    public val strikeThrough: Boolean = false,
+    public val primaryColor: Int = 0xFFFFFFFF.toInt(),
+    public val outlineColor: Int = 0xFF000000.toInt(),
     /**
      * The drop shadow's colour. A fully transparent one turns the shadow off, and costs nothing.
      *
      * Taken from the cue's FIRST span and applied to all of them.
      */
-    val shadowColor: Int = 0x80000000.toInt(),
-    val outlineWidthPx: Float = 2f,
+    public val shadowColor: Int = 0x80000000.toInt(),
+    public val outlineWidthPx: Float = 2f,
     /**
      * How far down and right the shadow falls. Negative reaches up and left; zero turns it off.
      *
      * The cue's bitmap grows by this much to hold the shadow, and the placement still measures
      * the TEXT, so turning a shadow on never moves the words. Taken from the cue's FIRST span.
      */
-    val shadowOffsetPx: Float = 1f,
+    public val shadowOffsetPx: Float = 1f,
     /**
      * ARGB box behind each line of text, padded by [backgroundPaddingPx]. The default is fully
      * transparent, which draws nothing and costs nothing. WebVTT authors it with its `bg_` colour
      * classes and its stylesheets, and the viewer's [SubtitleStyleOverride] sets it. Taken from
      * the cue's FIRST span.
      */
-    val backgroundColor: Int = 0x00000000,
-    val backgroundPaddingPx: Float = 4f,
+    public val backgroundColor: Int = 0x00000000,
+    public val backgroundPaddingPx: Float = 4f,
     /**
      * A factor on the size the text would otherwise have, from [fontSizePx] or the renderer's
      * default, as a WebVTT stylesheet's `font-size: 120%` gives one. 1 leaves the size alone.
      */
-    val relativeSize: Float = 1f,
-)
+    public val relativeSize: Float = 1f,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is CueStyle) return false
+        return fontFamily == other.fontFamily &&
+            fontSizePx == other.fontSizePx &&
+            bold == other.bold &&
+            italic == other.italic &&
+            underline == other.underline &&
+            strikeThrough == other.strikeThrough &&
+            primaryColor == other.primaryColor &&
+            outlineColor == other.outlineColor &&
+            shadowColor == other.shadowColor &&
+            outlineWidthPx.compareTo(other.outlineWidthPx) == 0 &&
+            shadowOffsetPx.compareTo(other.shadowOffsetPx) == 0 &&
+            backgroundColor == other.backgroundColor &&
+            backgroundPaddingPx.compareTo(other.backgroundPaddingPx) == 0 &&
+            relativeSize.compareTo(other.relativeSize) == 0
+    }
+
+    override fun hashCode(): Int {
+        var result = fontFamily.hashCode()
+        result = 31 * result + fontSizePx.hashCode()
+        result = 31 * result + bold.hashCode()
+        result = 31 * result + italic.hashCode()
+        result = 31 * result + underline.hashCode()
+        result = 31 * result + strikeThrough.hashCode()
+        result = 31 * result + primaryColor.hashCode()
+        result = 31 * result + outlineColor.hashCode()
+        result = 31 * result + shadowColor.hashCode()
+        result = 31 * result + outlineWidthPx.hashCode()
+        result = 31 * result + shadowOffsetPx.hashCode()
+        result = 31 * result + backgroundColor.hashCode()
+        result = 31 * result + backgroundPaddingPx.hashCode()
+        result = 31 * result + relativeSize.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "CueStyle(fontFamily=$fontFamily, fontSizePx=$fontSizePx, bold=$bold, italic=$italic, " +
+            "underline=$underline, strikeThrough=$strikeThrough, primaryColor=$primaryColor, " +
+            "outlineColor=$outlineColor, shadowColor=$shadowColor, outlineWidthPx=$outlineWidthPx, " +
+            "shadowOffsetPx=$shadowOffsetPx, backgroundColor=$backgroundColor, " +
+            "backgroundPaddingPx=$backgroundPaddingPx, relativeSize=$relativeSize)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        fontFamily: String? = this.fontFamily,
+        fontSizePx: Float? = this.fontSizePx,
+        bold: Boolean = this.bold,
+        italic: Boolean = this.italic,
+        underline: Boolean = this.underline,
+        strikeThrough: Boolean = this.strikeThrough,
+        primaryColor: Int = this.primaryColor,
+        outlineColor: Int = this.outlineColor,
+        shadowColor: Int = this.shadowColor,
+        outlineWidthPx: Float = this.outlineWidthPx,
+        shadowOffsetPx: Float = this.shadowOffsetPx,
+        backgroundColor: Int = this.backgroundColor,
+        backgroundPaddingPx: Float = this.backgroundPaddingPx,
+        relativeSize: Float = this.relativeSize,
+    ): CueStyle = CueStyle(
+        fontFamily = fontFamily,
+        fontSizePx = fontSizePx,
+        bold = bold,
+        italic = italic,
+        underline = underline,
+        strikeThrough = strikeThrough,
+        primaryColor = primaryColor,
+        outlineColor = outlineColor,
+        shadowColor = shadowColor,
+        outlineWidthPx = outlineWidthPx,
+        shadowOffsetPx = shadowOffsetPx,
+        backgroundColor = backgroundColor,
+        backgroundPaddingPx = backgroundPaddingPx,
+        relativeSize = relativeSize,
+    )
+}
 
 /** Where a cue goes. */
-public data class CueLayout(
-    val alignment: CueAlignment = CueAlignment.BottomCenter,
+public class CueLayout(
+    public val alignment: CueAlignment = CueAlignment.BottomCenter,
     /** Fraction of the video width to keep clear on the left. */
-    val marginLeft: Float = 0.05f,
-    val marginRight: Float = 0.05f,
+    public val marginLeft: Float = 0.05f,
+    public val marginRight: Float = 0.05f,
     /** Fraction of the video height to keep clear at the bottom, or top for top alignments. */
-    val marginVertical: Float = 0.05f,
+    public val marginVertical: Float = 0.05f,
     /**
      * Explicit position as a fraction of the video size, from an ASS `\pos` tag or a WebVTT
      * setting. Overrides [alignment] when set.
      */
-    val positionX: Float? = null,
-    val positionY: Float? = null,
+    public val positionX: Float? = null,
+    public val positionY: Float? = null,
     /**
      * The video height the cue's pixel sizes were authored against, when the format declares one.
      * Layout scales by the ratio of the current viewport to this, so a subtitle authored for 720p
      * looks the same on a 4K display.
      */
-    val authoredHeight: Int? = null,
+    public val authoredHeight: Int? = null,
     /**
      * How lines break. All three built-in rasterizers honour it.
      *
      * Each of them still uses its own platform line breaker, so shaping and bidi stay the
      * platform's; this only decides the WIDTH that breaker is given. See [CueWrap].
      */
-    val wrap: CueWrap = CueWrap.Balanced,
+    public val wrap: CueWrap = CueWrap.Balanced,
     /**
      * Which cue sits at the bottom when several show at once. See [CueStacking].
      *
      * A script-wide property carried on every cue, the same way [authoredHeight] is. When cues
      * on screen together disagree, the FIRST stacking cue decides for all of them.
      */
-    val stacking: CueStacking = CueStacking.FirstAtBottom,
+    public val stacking: CueStacking = CueStacking.FirstAtBottom,
     /**
      * Linear fade lengths from an ASS `\fad` tag, in microseconds from the cue's edges.
      * Renderers that cannot animate ignore them; the cue still shows and hides on time.
      */
-    val fadeInMicros: Long = 0,
-    val fadeOutMicros: Long = 0,
+    public val fadeInMicros: Long = 0,
+    public val fadeOutMicros: Long = 0,
     /**
      * The colour matrix an ASS script's `YCbCr Matrix` header names, which the player matches the
      * cue's colours to the video through (#499). The engine converts the colours of the cues it
      * publishes, so a cue arriving at a rasterizer is already matched. Null for every other format,
      * which names none.
      */
-    val scriptColorMatrix: ScriptColorMatrix? = null,
+    public val scriptColorMatrix: ScriptColorMatrix? = null,
     /**
      * The box this cue flows in, as a TTML region places a paragraph (#492), or null for a cue that
      * is placed by [alignment], the margins and an authored position, as every other format's is.
@@ -187,10 +336,87 @@ public data class CueLayout(
      * block, which the region places, and none of them stands in the implicit bottom stack or moves
      * with the viewer's subtitle position. docs/subtitle-regions.md has the whole rule.
      */
-    val region: CueRegion? = null,
+    public val region: CueRegion? = null,
     /** This cue's place among the paragraphs of its [region], in document order. */
-    val regionOrder: Int = 0,
-)
+    public val regionOrder: Int = 0,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is CueLayout) return false
+        return alignment == other.alignment &&
+            marginLeft.compareTo(other.marginLeft) == 0 &&
+            marginRight.compareTo(other.marginRight) == 0 &&
+            marginVertical.compareTo(other.marginVertical) == 0 &&
+            positionX == other.positionX &&
+            positionY == other.positionY &&
+            authoredHeight == other.authoredHeight &&
+            wrap == other.wrap &&
+            stacking == other.stacking &&
+            fadeInMicros == other.fadeInMicros &&
+            fadeOutMicros == other.fadeOutMicros &&
+            scriptColorMatrix == other.scriptColorMatrix &&
+            region == other.region &&
+            regionOrder == other.regionOrder
+    }
+
+    override fun hashCode(): Int {
+        var result = alignment.hashCode()
+        result = 31 * result + marginLeft.hashCode()
+        result = 31 * result + marginRight.hashCode()
+        result = 31 * result + marginVertical.hashCode()
+        result = 31 * result + positionX.hashCode()
+        result = 31 * result + positionY.hashCode()
+        result = 31 * result + authoredHeight.hashCode()
+        result = 31 * result + wrap.hashCode()
+        result = 31 * result + stacking.hashCode()
+        result = 31 * result + fadeInMicros.hashCode()
+        result = 31 * result + fadeOutMicros.hashCode()
+        result = 31 * result + scriptColorMatrix.hashCode()
+        result = 31 * result + region.hashCode()
+        result = 31 * result + regionOrder.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "CueLayout(alignment=$alignment, marginLeft=$marginLeft, marginRight=$marginRight, " +
+            "marginVertical=$marginVertical, positionX=$positionX, positionY=$positionY, " +
+            "authoredHeight=$authoredHeight, wrap=$wrap, stacking=$stacking, " +
+            "fadeInMicros=$fadeInMicros, fadeOutMicros=$fadeOutMicros, " +
+            "scriptColorMatrix=$scriptColorMatrix, region=$region, regionOrder=$regionOrder)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        alignment: CueAlignment = this.alignment,
+        marginLeft: Float = this.marginLeft,
+        marginRight: Float = this.marginRight,
+        marginVertical: Float = this.marginVertical,
+        positionX: Float? = this.positionX,
+        positionY: Float? = this.positionY,
+        authoredHeight: Int? = this.authoredHeight,
+        wrap: CueWrap = this.wrap,
+        stacking: CueStacking = this.stacking,
+        fadeInMicros: Long = this.fadeInMicros,
+        fadeOutMicros: Long = this.fadeOutMicros,
+        scriptColorMatrix: ScriptColorMatrix? = this.scriptColorMatrix,
+        region: CueRegion? = this.region,
+        regionOrder: Int = this.regionOrder,
+    ): CueLayout = CueLayout(
+        alignment = alignment,
+        marginLeft = marginLeft,
+        marginRight = marginRight,
+        marginVertical = marginVertical,
+        positionX = positionX,
+        positionY = positionY,
+        authoredHeight = authoredHeight,
+        wrap = wrap,
+        stacking = stacking,
+        fadeInMicros = fadeInMicros,
+        fadeOutMicros = fadeOutMicros,
+        scriptColorMatrix = scriptColorMatrix,
+        region = region,
+        regionOrder = regionOrder,
+    )
+}
 
 /**
  * A box on the screen that cues flow in, as a TTML region is (#492). A value: two cues are in the
@@ -199,24 +425,83 @@ public data class CueLayout(
  * [left], [top], [width] and [height] are fractions of the area subtitles lay out in, the output
  * less the safe area, as an authored position is.
  */
-public data class CueRegion(
+public class CueRegion(
     /** The region's name in its document. */
-    val id: String,
-    val left: Float,
-    val top: Float,
-    val width: Float,
-    val height: Float,
+    public val id: String,
+    public val left: Float,
+    public val top: Float,
+    public val width: Float,
+    public val height: Float,
     /** Space inside the edges: [CueInsets.left] and [CueInsets.right] as fractions of [width], the others of [height]. */
-    val padding: CueInsets = CueInsets.None,
+    public val padding: CueInsets = CueInsets.None,
     /** Where the block of cues sits between the padded top and bottom. */
-    val displayAlign: CueDisplayAlign = CueDisplayAlign.Before,
+    public val displayAlign: CueDisplayAlign = CueDisplayAlign.Before,
     /** ARGB with a straight alpha, drawn under the region's text. Fully transparent draws nothing. */
-    val backgroundColor: Int = 0x00000000,
+    public val backgroundColor: Int = 0x00000000,
     /** When [backgroundColor] shows. */
-    val showBackground: CueShowBackground = CueShowBackground.Always,
+    public val showBackground: CueShowBackground = CueShowBackground.Always,
     /** Whether what flows past the region's edges is cut off, TTML's `overflow="hidden"`, its default. */
-    val clip: Boolean = true,
-)
+    public val clip: Boolean = true,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is CueRegion) return false
+        return id == other.id &&
+            left.compareTo(other.left) == 0 &&
+            top.compareTo(other.top) == 0 &&
+            width.compareTo(other.width) == 0 &&
+            height.compareTo(other.height) == 0 &&
+            padding == other.padding &&
+            displayAlign == other.displayAlign &&
+            backgroundColor == other.backgroundColor &&
+            showBackground == other.showBackground &&
+            clip == other.clip
+    }
+
+    override fun hashCode(): Int {
+        var result = id.hashCode()
+        result = 31 * result + left.hashCode()
+        result = 31 * result + top.hashCode()
+        result = 31 * result + width.hashCode()
+        result = 31 * result + height.hashCode()
+        result = 31 * result + padding.hashCode()
+        result = 31 * result + displayAlign.hashCode()
+        result = 31 * result + backgroundColor.hashCode()
+        result = 31 * result + showBackground.hashCode()
+        result = 31 * result + clip.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "CueRegion(id=$id, left=$left, top=$top, width=$width, height=$height, padding=$padding, " +
+            "displayAlign=$displayAlign, backgroundColor=$backgroundColor, " +
+            "showBackground=$showBackground, clip=$clip)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        id: String = this.id,
+        left: Float = this.left,
+        top: Float = this.top,
+        width: Float = this.width,
+        height: Float = this.height,
+        padding: CueInsets = this.padding,
+        displayAlign: CueDisplayAlign = this.displayAlign,
+        backgroundColor: Int = this.backgroundColor,
+        showBackground: CueShowBackground = this.showBackground,
+        clip: Boolean = this.clip,
+    ): CueRegion = CueRegion(
+        id = id,
+        left = left,
+        top = top,
+        width = width,
+        height = height,
+        padding = padding,
+        displayAlign = displayAlign,
+        backgroundColor = backgroundColor,
+        showBackground = showBackground,
+        clip = clip,
+    )
+}
 
 /** Four insets, each a fraction of the dimension it runs along. */
 public data class CueInsets(
@@ -346,23 +631,73 @@ public enum class CueWrap {
 }
 
 /** A pre-rendered subtitle image, positioned in the video's own coordinate space. */
-public data class BitmapRegion(
-    val x: Int,
-    val y: Int,
-    val width: Int,
-    val height: Int,
+public class BitmapRegion(
+    public val x: Int,
+    public val y: Int,
+    public val width: Int,
+    public val height: Int,
     /** The size the coordinates above are relative to. */
-    val canvasWidth: Int,
-    val canvasHeight: Int,
-    val bitmap: RgbaBitmap,
+    public val canvasWidth: Int,
+    public val canvasHeight: Int,
+    public val bitmap: RgbaBitmap,
     /**
      * True when the stream marks this picture as forced: a caption for a line in another language
      * or a sign the viewer must read, which a disc player shows even with subtitles off (#513).
      * Blu-ray (PGS) and DVD tracks can mix forced pictures with the ordinary ones in one track.
      * [io.github.yuroyami.kiteplayer.SubtitleConfig.forcedPicturesOnly] draws only these.
      */
-    val forced: Boolean = false,
-)
+    public val forced: Boolean = false,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is BitmapRegion) return false
+        return x == other.x &&
+            y == other.y &&
+            width == other.width &&
+            height == other.height &&
+            canvasWidth == other.canvasWidth &&
+            canvasHeight == other.canvasHeight &&
+            bitmap == other.bitmap &&
+            forced == other.forced
+    }
+
+    override fun hashCode(): Int {
+        var result = x.hashCode()
+        result = 31 * result + y.hashCode()
+        result = 31 * result + width.hashCode()
+        result = 31 * result + height.hashCode()
+        result = 31 * result + canvasWidth.hashCode()
+        result = 31 * result + canvasHeight.hashCode()
+        result = 31 * result + bitmap.hashCode()
+        result = 31 * result + forced.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "BitmapRegion(x=$x, y=$y, width=$width, height=$height, canvasWidth=$canvasWidth, " +
+            "canvasHeight=$canvasHeight, bitmap=$bitmap, forced=$forced)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        x: Int = this.x,
+        y: Int = this.y,
+        width: Int = this.width,
+        height: Int = this.height,
+        canvasWidth: Int = this.canvasWidth,
+        canvasHeight: Int = this.canvasHeight,
+        bitmap: RgbaBitmap = this.bitmap,
+        forced: Boolean = this.forced,
+    ): BitmapRegion = BitmapRegion(
+        x = x,
+        y = y,
+        width = width,
+        height = height,
+        canvasWidth = canvasWidth,
+        canvasHeight = canvasHeight,
+        bitmap = bitmap,
+        forced = forced,
+    )
+}
 
 /**
  * PREMULTIPLIED RGBA8888, row major, no padding.

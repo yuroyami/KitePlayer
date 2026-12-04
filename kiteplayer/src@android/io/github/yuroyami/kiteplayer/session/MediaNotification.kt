@@ -25,33 +25,33 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 /** How the media notification looks and behaves. Only [smallIcon] has no default. */
-public data class MediaNotificationOptions(
+public class MediaNotificationOptions(
     /** The application's monochrome notification icon, a drawable resource id. */
-    val smallIcon: Int,
+    public val smallIcon: Int,
     /** The channel the library creates when it attaches, with low importance, so it makes no sound. */
-    val channelId: String = "kiteplayer.playback",
+    public val channelId: String = "kiteplayer.playback",
     /** The channel's name in the system settings. Pass a translated one. */
-    val channelName: CharSequence = "Playback",
+    public val channelName: CharSequence = "Playback",
     /** Any id but zero, which Android refuses for a foreground service. */
-    val notificationId: Int = 1,
+    public val notificationId: Int = 1,
     /**
      * Opens the application from the notification and from the system media controls, and
      * becomes the session activity. Null uses the session activity already set, or else opens the
      * application the way its launcher icon does.
      */
-    val contentIntent: PendingIntent? = null,
+    public val contentIntent: PendingIntent? = null,
     /**
      * How long a paused or finished player keeps the application in the foreground, so a press of
      * play from the lock screen or a headset can still start the sound. media3 uses ten minutes.
      * Zero leaves the foreground at the pause.
      */
-    val pausedForegroundTimeout: Duration = 10.minutes,
+    public val pausedForegroundTimeout: Duration = 10.minutes,
     /**
      * Called on the main thread when Android refuses the foreground, which it may do from
      * Android 12 when playback starts while the application is in the background. The
      * notification is still posted, but nothing then keeps the process alive.
      */
-    val onForegroundRefused: ((Throwable) -> Unit)? = null,
+    public val onForegroundRefused: ((Throwable) -> Unit)? = null,
     /**
      * What stays awake while the player plays or buffers, so a stream keeps loading after the
      * screen turns off. See [WakeLockPolicy]. A lock needs the `WAKE_LOCK` permission in the
@@ -59,9 +59,9 @@ public data class MediaNotificationOptions(
      * nothing, as with [WakeLockPolicy.None], and says so once through `KiteLog`. media3 calls this
      * the wake mode.
      */
-    val wakeLocks: WakeLockPolicy = WakeLockPolicy.Network,
+    public val wakeLocks: WakeLockPolicy = WakeLockPolicy.Network,
     /** What a screen reader says for each transport button. Pass translated ones. */
-    val labels: MediaNotificationLabels = MediaNotificationLabels(),
+    public val labels: MediaNotificationLabels = MediaNotificationLabels(),
     /**
      * Called on the main thread when the user puts the notification away (#427): a swipe, or
      * removing the application from the recent apps screen while the player is not playing. The
@@ -70,7 +70,7 @@ public data class MediaNotificationOptions(
      * application that reads a swipe as "I am done" can close the player and free what it holds.
      * Removing the application while it plays leaves the sound going and calls nothing.
      */
-    val onDismissed: ((MediaNotificationDismissal) -> Unit)? = null,
+    public val onDismissed: ((MediaNotificationDismissal) -> Unit)? = null,
 ) {
     init {
         require(smallIcon != 0) { "the notification needs a small icon" }
@@ -78,6 +78,67 @@ public data class MediaNotificationOptions(
         require(notificationId != 0) { "Android refuses notification id 0 for a foreground service" }
         require(!pausedForegroundTimeout.isNegative()) { "the paused foreground timeout cannot be negative" }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MediaNotificationOptions) return false
+        return smallIcon == other.smallIcon &&
+            channelId == other.channelId &&
+            channelName == other.channelName &&
+            notificationId == other.notificationId &&
+            contentIntent == other.contentIntent &&
+            pausedForegroundTimeout == other.pausedForegroundTimeout &&
+            onForegroundRefused == other.onForegroundRefused &&
+            wakeLocks == other.wakeLocks &&
+            labels == other.labels &&
+            onDismissed == other.onDismissed
+    }
+
+    override fun hashCode(): Int {
+        var result = smallIcon.hashCode()
+        result = 31 * result + channelId.hashCode()
+        result = 31 * result + channelName.hashCode()
+        result = 31 * result + notificationId.hashCode()
+        result = 31 * result + contentIntent.hashCode()
+        result = 31 * result + pausedForegroundTimeout.hashCode()
+        result = 31 * result + onForegroundRefused.hashCode()
+        result = 31 * result + wakeLocks.hashCode()
+        result = 31 * result + labels.hashCode()
+        result = 31 * result + onDismissed.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "MediaNotificationOptions(smallIcon=$smallIcon, channelId=$channelId, " +
+            "channelName=$channelName, notificationId=$notificationId, contentIntent=$contentIntent, " +
+            "pausedForegroundTimeout=$pausedForegroundTimeout, " +
+            "onForegroundRefused=$onForegroundRefused, wakeLocks=$wakeLocks, labels=$labels, " +
+            "onDismissed=$onDismissed)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        smallIcon: Int = this.smallIcon,
+        channelId: String = this.channelId,
+        channelName: CharSequence = this.channelName,
+        notificationId: Int = this.notificationId,
+        contentIntent: PendingIntent? = this.contentIntent,
+        pausedForegroundTimeout: Duration = this.pausedForegroundTimeout,
+        onForegroundRefused: ((Throwable) -> Unit)? = this.onForegroundRefused,
+        wakeLocks: WakeLockPolicy = this.wakeLocks,
+        labels: MediaNotificationLabels = this.labels,
+        onDismissed: ((MediaNotificationDismissal) -> Unit)? = this.onDismissed,
+    ): MediaNotificationOptions = MediaNotificationOptions(
+        smallIcon = smallIcon,
+        channelId = channelId,
+        channelName = channelName,
+        notificationId = notificationId,
+        contentIntent = contentIntent,
+        pausedForegroundTimeout = pausedForegroundTimeout,
+        onForegroundRefused = onForegroundRefused,
+        wakeLocks = wakeLocks,
+        labels = labels,
+        onDismissed = onDismissed,
+    )
 }
 
 /** What the application is told of [decision], or null when the user put nothing away (#427). */
@@ -97,12 +158,45 @@ public enum class MediaNotificationDismissal {
 }
 
 /** The names of the notification's transport buttons, which a screen reader says. English by default. */
-public data class MediaNotificationLabels(
-    val previous: CharSequence = "Previous",
-    val play: CharSequence = "Play",
-    val pause: CharSequence = "Pause",
-    val next: CharSequence = "Next",
-)
+public class MediaNotificationLabels(
+    public val previous: CharSequence = "Previous",
+    public val play: CharSequence = "Play",
+    public val pause: CharSequence = "Pause",
+    public val next: CharSequence = "Next",
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MediaNotificationLabels) return false
+        return previous == other.previous &&
+            play == other.play &&
+            pause == other.pause &&
+            next == other.next
+    }
+
+    override fun hashCode(): Int {
+        var result = previous.hashCode()
+        result = 31 * result + play.hashCode()
+        result = 31 * result + pause.hashCode()
+        result = 31 * result + next.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "MediaNotificationLabels(previous=$previous, play=$play, pause=$pause, next=$next)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        previous: CharSequence = this.previous,
+        play: CharSequence = this.play,
+        pause: CharSequence = this.pause,
+        next: CharSequence = this.next,
+    ): MediaNotificationLabels = MediaNotificationLabels(
+        previous = previous,
+        play = play,
+        pause = pause,
+        next = next,
+    )
+}
 
 /**
  * What the media notification keeps awake while the player plays or buffers.
@@ -127,19 +221,48 @@ public enum class WakeLockPolicy {
  * A button of the application's own, in the media notification and in the system media controls.
  * Give them to [KitePlayerMediaSession.setCustomActions]. The notification shows five buttons at most.
  */
-public data class MediaNotificationAction(
+public class MediaNotificationAction(
     /** What a press hands back to the handler given to [KitePlayerMediaSession.setCustomActions]. */
-    val id: String,
+    public val id: String,
     /** What a screen reader says for the button. */
-    val label: CharSequence,
+    public val label: CharSequence,
     /** A drawable resource id. */
-    val icon: Int,
+    public val icon: Int,
 ) {
     init {
         require(id.isNotEmpty()) { "a custom action needs an id" }
         require(label.isNotEmpty()) { "a custom action needs a label" }
         require(icon != 0) { "a custom action needs an icon" }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MediaNotificationAction) return false
+        return id == other.id &&
+            label == other.label &&
+            icon == other.icon
+    }
+
+    override fun hashCode(): Int {
+        var result = id.hashCode()
+        result = 31 * result + label.hashCode()
+        result = 31 * result + icon.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "MediaNotificationAction(id=$id, label=$label, icon=$icon)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        id: String = this.id,
+        label: CharSequence = this.label,
+        icon: Int = this.icon,
+    ): MediaNotificationAction = MediaNotificationAction(
+        id = id,
+        label = label,
+        icon = icon,
+    )
 }
 
 /**

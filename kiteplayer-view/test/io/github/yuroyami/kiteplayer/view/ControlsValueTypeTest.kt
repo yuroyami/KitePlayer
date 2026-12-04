@@ -1,0 +1,77 @@
+package io.github.yuroyami.kiteplayer.view
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+// The controls model types are plain classes with hand-written equals, hashCode, toString and copy (#676).
+class ControlsValueTypeTest {
+    @Test
+    fun playerControlsOptionKeepsTheContractOfADataClass() {
+        val base = PlayerControlsOption("English", true)
+        assertGrowsLikeADataClass(
+            base,
+            base.copy(),
+            listOf("label", "selected"),
+            listOf(base.copy(label = "French"), base.copy(selected = false)),
+        )
+    }
+
+    @Test
+    fun playerControlsSnapshotKeepsTheContractOfADataClass() {
+        val base = PlayerControlsSnapshot()
+        val option = PlayerControlsOption("x", false)
+        assertGrowsLikeADataClass(
+            base,
+            base.copy(),
+            listOf(
+                "visible", "showsPlay", "hasQueue", "canGoPrevious", "canGoNext", "position", "duration",
+                "seekable", "scrubTarget", "fraction", "buffered", "positionText", "durationText", "scrubText",
+                "seekBarValueText", "volumeLevel", "muted", "volumeText", "audioTracks", "subtitleTracks",
+                "qualities", "speeds", "canFullScreen", "canPictureInPicture",
+            ),
+            listOf(
+                base.copy(visible = false), base.copy(showsPlay = false), base.copy(hasQueue = true),
+                base.copy(canGoPrevious = true), base.copy(canGoNext = true), base.copy(position = 1.seconds),
+                base.copy(duration = 1.seconds), base.copy(seekable = true), base.copy(scrubTarget = 1.seconds),
+                base.copy(fraction = 0.5f), base.copy(buffered = listOf(0f..0.5f)), base.copy(positionText = "0:01"),
+                base.copy(durationText = "1:00"), base.copy(scrubText = "0:30"), base.copy(seekBarValueText = "0:01"),
+                base.copy(volumeLevel = 0.5f), base.copy(muted = true), base.copy(volumeText = "50%"),
+                base.copy(audioTracks = listOf(option)), base.copy(subtitleTracks = listOf(option)),
+                base.copy(qualities = listOf(option)), base.copy(speeds = listOf(option)),
+                base.copy(canFullScreen = true), base.copy(canPictureInPicture = true),
+            ),
+        )
+    }
+}
+
+/**
+ * Checks the hand-written members of [base]. [copied], made by `copy()`, is an equal and separate
+ * value with the same hash. `toString` lists [names] in order, in the data class format. Each value
+ * of [changed] changes one property, in the order of [names], and differs from [base] in equality,
+ * hash and text.
+ */
+internal fun <T : Any> assertGrowsLikeADataClass(base: T, copied: T, names: List<String>, changed: List<T>) {
+    assertNotSame(base, copied)
+    assertEquals(base, copied)
+    assertEquals(base.hashCode(), copied.hashCode())
+    assertEquals(names.size, changed.size, "one changed value for each property")
+    val simpleName = base::class.simpleName
+    val text = base.toString()
+    assertTrue(text.startsWith("$simpleName(") && text.endsWith(")"), text)
+    var at = 0
+    for (name in names) {
+        val found = text.indexOf("$name=", at)
+        assertTrue(found >= at, "$simpleName.toString lists no $name in order: $text")
+        at = found
+    }
+    for ((index, value) in changed.withIndex()) {
+        val where = "$simpleName.${names[index]}"
+        assertNotEquals(base, value, "$where does not take part in equals")
+        assertNotEquals(text, value.toString(), "$where does not take part in toString")
+        assertNotEquals(base.hashCode(), value.hashCode(), "$where does not take part in hashCode")
+    }
+}

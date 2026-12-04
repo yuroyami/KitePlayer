@@ -17,12 +17,12 @@ public enum class FloatingCorner { TopLeft, TopRight, BottomLeft, BottomRight }
  * @property corner the corner of the screen the window opens in.
  * @property margin the distance in pixels between the window and the edges of the usable screen.
  */
-public data class FloatingWindowOptions(
-    val widthFraction: Float = 0.25f,
-    val corner: FloatingCorner = FloatingCorner.BottomRight,
-    val margin: Int = 24,
+public class FloatingWindowOptions(
+    public val widthFraction: Float = 0.25f,
+    public val corner: FloatingCorner = FloatingCorner.BottomRight,
+    public val margin: Int = 24,
     /** The words of the window's right-click menu. */
-    val labels: FloatingWindowLabels = FloatingWindowLabels(),
+    public val labels: FloatingWindowLabels = FloatingWindowLabels(),
 ) {
     init {
         require(widthFraction > 0f && widthFraction <= 1f) {
@@ -30,15 +30,82 @@ public data class FloatingWindowOptions(
         }
         require(margin >= 0) { "margin must not be negative, and it was $margin" }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is FloatingWindowOptions) return false
+        return widthFraction.compareTo(other.widthFraction) == 0 &&
+            corner == other.corner &&
+            margin == other.margin &&
+            labels == other.labels
+    }
+
+    override fun hashCode(): Int {
+        var result = widthFraction.hashCode()
+        result = 31 * result + corner.hashCode()
+        result = 31 * result + margin.hashCode()
+        result = 31 * result + labels.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "FloatingWindowOptions(widthFraction=$widthFraction, corner=$corner, margin=$margin, " +
+            "labels=$labels)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        widthFraction: Float = this.widthFraction,
+        corner: FloatingCorner = this.corner,
+        margin: Int = this.margin,
+        labels: FloatingWindowLabels = this.labels,
+    ): FloatingWindowOptions = FloatingWindowOptions(
+        widthFraction = widthFraction,
+        corner = corner,
+        margin = margin,
+        labels = labels,
+    )
 }
 
 /** The words of the floating window's right-click menu. English by default; pass translated ones. */
-public data class FloatingWindowLabels(
-    val play: String = "Play",
-    val pause: String = "Pause",
-    val backToApp: String = "Back to app",
-    val close: String = "Close",
-)
+public class FloatingWindowLabels(
+    public val play: String = "Play",
+    public val pause: String = "Pause",
+    public val backToApp: String = "Back to app",
+    public val close: String = "Close",
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is FloatingWindowLabels) return false
+        return play == other.play &&
+            pause == other.pause &&
+            backToApp == other.backToApp &&
+            close == other.close
+    }
+
+    override fun hashCode(): Int {
+        var result = play.hashCode()
+        result = 31 * result + pause.hashCode()
+        result = 31 * result + backToApp.hashCode()
+        result = 31 * result + close.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "FloatingWindowLabels(play=$play, pause=$pause, backToApp=$backToApp, close=$close)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        play: String = this.play,
+        pause: String = this.pause,
+        backToApp: String = this.backToApp,
+        close: String = this.close,
+    ): FloatingWindowLabels = FloatingWindowLabels(
+        play = play,
+        pause = pause,
+        backToApp = backToApp,
+        close = close,
+    )
+}
 
 /** The menu entry that plays or pauses: what it does now, so Pause while the player is active. */
 internal fun FloatingWindowLabels.playOrPause(active: Boolean): String = if (active) pause else play

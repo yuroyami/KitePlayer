@@ -16,23 +16,86 @@ import kotlin.time.Duration.Companion.seconds
  * getting slightly wrong. This is that mapping's answer, and it holds no platform types, so it is
  * testable on any target.
  */
-public data class MediaSessionState(
-    val phase: MediaSessionPhase,
-    val position: Duration,
+public class MediaSessionState(
+    public val phase: MediaSessionPhase,
+    public val position: Duration,
     /** Null for a live stream, where a scrub bar has nothing to scrub along. */
-    val duration: Duration?,
-    val speed: Double,
-    val canSeek: Boolean,
+    public val duration: Duration?,
+    public val speed: Double,
+    public val canSeek: Boolean,
     /** False for a song. iOS names the media type on its card from this. */
-    val hasVideo: Boolean,
-    val title: String?,
-    val artist: String?,
-    val album: String?,
-    val hasNext: Boolean,
-    val hasPrevious: Boolean,
+    public val hasVideo: Boolean,
+    public val title: String?,
+    public val artist: String?,
+    public val album: String?,
+    public val hasNext: Boolean,
+    public val hasPrevious: Boolean,
 ) {
     /** True only while sound is moving. */
     public val playing: Boolean get() = phase == MediaSessionPhase.Playing
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MediaSessionState) return false
+        return phase == other.phase &&
+            position == other.position &&
+            duration == other.duration &&
+            speed.compareTo(other.speed) == 0 &&
+            canSeek == other.canSeek &&
+            hasVideo == other.hasVideo &&
+            title == other.title &&
+            artist == other.artist &&
+            album == other.album &&
+            hasNext == other.hasNext &&
+            hasPrevious == other.hasPrevious
+    }
+
+    override fun hashCode(): Int {
+        var result = phase.hashCode()
+        result = 31 * result + position.hashCode()
+        result = 31 * result + duration.hashCode()
+        result = 31 * result + speed.hashCode()
+        result = 31 * result + canSeek.hashCode()
+        result = 31 * result + hasVideo.hashCode()
+        result = 31 * result + title.hashCode()
+        result = 31 * result + artist.hashCode()
+        result = 31 * result + album.hashCode()
+        result = 31 * result + hasNext.hashCode()
+        result = 31 * result + hasPrevious.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "MediaSessionState(phase=$phase, position=$position, duration=$duration, speed=$speed, " +
+            "canSeek=$canSeek, hasVideo=$hasVideo, title=$title, artist=$artist, album=$album, " +
+            "hasNext=$hasNext, hasPrevious=$hasPrevious)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        phase: MediaSessionPhase = this.phase,
+        position: Duration = this.position,
+        duration: Duration? = this.duration,
+        speed: Double = this.speed,
+        canSeek: Boolean = this.canSeek,
+        hasVideo: Boolean = this.hasVideo,
+        title: String? = this.title,
+        artist: String? = this.artist,
+        album: String? = this.album,
+        hasNext: Boolean = this.hasNext,
+        hasPrevious: Boolean = this.hasPrevious,
+    ): MediaSessionState = MediaSessionState(
+        phase = phase,
+        position = position,
+        duration = duration,
+        speed = speed,
+        canSeek = canSeek,
+        hasVideo = hasVideo,
+        title = title,
+        artist = artist,
+        album = album,
+        hasNext = hasNext,
+        hasPrevious = hasPrevious,
+    )
 }
 
 /**

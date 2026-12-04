@@ -9,16 +9,49 @@ package io.github.yuroyami.kiteplayer
  * The pose turns the sphere so the view starts where the file asks, and a viewer's
  * [SphericalView] turns the view from there.
  */
-public data class VideoProjection(
+public class VideoProjection(
     /** The shape the picture takes on the sphere. */
-    val kind: ProjectionKind,
+    public val kind: ProjectionKind,
     /** The pose's yaw, in degrees: a positive yaw puts the picture's front to the right of where the view starts. */
-    val yaw: Double = 0.0,
+    public val yaw: Double = 0.0,
     /** The pose's pitch, in degrees: a positive pitch puts the picture's front above where the view starts. */
-    val pitch: Double = 0.0,
+    public val pitch: Double = 0.0,
     /** The pose's roll, in degrees: a positive roll tilts the picture clockwise. */
-    val roll: Double = 0.0,
-)
+    public val roll: Double = 0.0,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is VideoProjection) return false
+        return kind == other.kind &&
+            yaw.compareTo(other.yaw) == 0 &&
+            pitch.compareTo(other.pitch) == 0 &&
+            roll.compareTo(other.roll) == 0
+    }
+
+    override fun hashCode(): Int {
+        var result = kind.hashCode()
+        result = 31 * result + yaw.hashCode()
+        result = 31 * result + pitch.hashCode()
+        result = 31 * result + roll.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "VideoProjection(kind=$kind, yaw=$yaw, pitch=$pitch, roll=$roll)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        kind: ProjectionKind = this.kind,
+        yaw: Double = this.yaw,
+        pitch: Double = this.pitch,
+        roll: Double = this.roll,
+    ): VideoProjection = VideoProjection(
+        kind = kind,
+        yaw = yaw,
+        pitch = pitch,
+        roll = roll,
+    )
+}
 
 /** The shape a 360 degree video's picture takes on the sphere (#460). See [VideoProjection]. */
 public sealed interface ProjectionKind {
@@ -57,15 +90,53 @@ public sealed interface ProjectionKind {
  * [KitePlayer.setSphericalView] and published as [PlayerSnapshot.sphericalView]. A flat video
  * ignores it.
  */
-public data class SphericalView(
+public class SphericalView(
     /** Degrees to the right of where the file starts the view. Any value: a whole turn is 360. */
-    val yaw: Float = 0f,
+    public val yaw: Float = 0f,
     /** Degrees up, from -90, straight down, to 90, straight up. */
-    val pitch: Float = 0f,
+    public val pitch: Float = 0f,
     /** Degrees the view is turned clockwise, as a phone held at an angle turns it. */
-    val roll: Float = 0f,
+    public val roll: Float = 0f,
     /** The angle the view spans across its shorter side, from 30 to 120 degrees. */
-    val fieldOfView: Float = 80f,
+    public val fieldOfView: Float = 80f,
     /** False draws the whole picture flat, as for a video that is not 360. */
-    val projected: Boolean = true,
-)
+    public val projected: Boolean = true,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is SphericalView) return false
+        return yaw.compareTo(other.yaw) == 0 &&
+            pitch.compareTo(other.pitch) == 0 &&
+            roll.compareTo(other.roll) == 0 &&
+            fieldOfView.compareTo(other.fieldOfView) == 0 &&
+            projected == other.projected
+    }
+
+    override fun hashCode(): Int {
+        var result = yaw.hashCode()
+        result = 31 * result + pitch.hashCode()
+        result = 31 * result + roll.hashCode()
+        result = 31 * result + fieldOfView.hashCode()
+        result = 31 * result + projected.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "SphericalView(yaw=$yaw, pitch=$pitch, roll=$roll, fieldOfView=$fieldOfView, " +
+            "projected=$projected)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        yaw: Float = this.yaw,
+        pitch: Float = this.pitch,
+        roll: Float = this.roll,
+        fieldOfView: Float = this.fieldOfView,
+        projected: Boolean = this.projected,
+    ): SphericalView = SphericalView(
+        yaw = yaw,
+        pitch = pitch,
+        roll = roll,
+        fieldOfView = fieldOfView,
+        projected = projected,
+    )
+}

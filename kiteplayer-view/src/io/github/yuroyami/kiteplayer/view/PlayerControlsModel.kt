@@ -29,12 +29,37 @@ import kotlin.time.Duration.Companion.seconds
 public enum class PlayerControlsMenu { Audio, Subtitles, Quality, Speed }
 
 /** One entry of a menu: what it is called, and whether it is the one in use. */
-public data class PlayerControlsOption(
+public class PlayerControlsOption(
     /** The words for this option, from [PlayerControlsStrings]. */
-    val label: String,
+    public val label: String,
     /** True for the option the player uses now. */
-    val selected: Boolean,
-)
+    public val selected: Boolean,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PlayerControlsOption) return false
+        return label == other.label &&
+            selected == other.selected
+    }
+
+    override fun hashCode(): Int {
+        var result = label.hashCode()
+        result = 31 * result + selected.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "PlayerControlsOption(label=$label, selected=$selected)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        label: String = this.label,
+        selected: Boolean = this.selected,
+    ): PlayerControlsOption = PlayerControlsOption(
+        label = label,
+        selected = selected,
+    )
+}
 
 /**
  * Everything the default controls show at one moment, with nothing about how to draw it. A native
@@ -43,49 +68,49 @@ public data class PlayerControlsOption(
  * [fraction] and [buffered] are parts of the duration, from 0 to 1. [volumeLevel] is the slider's
  * value, which follows hearing: the player's volume is the level cubed.
  */
-public data class PlayerControlsSnapshot(
+public class PlayerControlsSnapshot(
     /** True while the controls show. */
-    val visible: Boolean = true,
+    public val visible: Boolean = true,
     /** True when the play button offers play, and false when it offers pause. */
-    val showsPlay: Boolean = true,
+    public val showsPlay: Boolean = true,
     /** True when a queue with more than one item is open, so previous and next have a place. */
-    val hasQueue: Boolean = false,
-    val canGoPrevious: Boolean = false,
-    val canGoNext: Boolean = false,
-    val position: Duration = Duration.ZERO,
+    public val hasQueue: Boolean = false,
+    public val canGoPrevious: Boolean = false,
+    public val canGoNext: Boolean = false,
+    public val position: Duration = Duration.ZERO,
     /** How long the item is, or null when it is live or not measured. */
-    val duration: Duration? = null,
+    public val duration: Duration? = null,
     /** True when the player can seek and the item has a duration, so the seek bar has a place. */
-    val seekable: Boolean = false,
+    public val seekable: Boolean = false,
     /** Where a running scrub would land, or null when no scrub runs. */
-    val scrubTarget: Duration? = null,
+    public val scrubTarget: Duration? = null,
     /** Where the seek bar's thumb stands: the scrub target while a scrub runs, else the position. */
-    val fraction: Float = 0f,
+    public val fraction: Float = 0f,
     /** The buffered parts of the item, each as a range of fractions. */
-    val buffered: List<ClosedFloatingPointRange<Float>> = emptyList(),
+    public val buffered: List<ClosedFloatingPointRange<Float>> = emptyList(),
     /** [position] as text. */
-    val positionText: String = "0:00",
+    public val positionText: String = "0:00",
     /** [duration] as text, or null without one. */
-    val durationText: String? = null,
+    public val durationText: String? = null,
     /** [scrubTarget] as text, or null when no scrub runs. */
-    val scrubText: String? = null,
+    public val scrubText: String? = null,
     /** What a screen reader says the seek bar stands at, in whole seconds. */
-    val seekBarValueText: String = "0:00",
+    public val seekBarValueText: String = "0:00",
     /** The volume slider's value, from 0, silence, to 1, the volume at unity. */
-    val volumeLevel: Float = 1f,
-    val muted: Boolean = false,
+    public val volumeLevel: Float = 1f,
+    public val muted: Boolean = false,
     /** What a screen reader says the volume stands at. */
-    val volumeText: String = "",
-    val audioTracks: List<PlayerControlsOption> = emptyList(),
+    public val volumeText: String = "",
+    public val audioTracks: List<PlayerControlsOption> = emptyList(),
     /** The subtitle tracks, after an off option. Empty when the item has none. */
-    val subtitleTracks: List<PlayerControlsOption> = emptyList(),
+    public val subtitleTracks: List<PlayerControlsOption> = emptyList(),
     /** The qualities, after an automatic option. Empty when the stream has no variants. */
-    val qualities: List<PlayerControlsOption> = emptyList(),
-    val speeds: List<PlayerControlsOption> = emptyList(),
+    public val qualities: List<PlayerControlsOption> = emptyList(),
+    public val speeds: List<PlayerControlsOption> = emptyList(),
     /** True when the application gave a full screen action. */
-    val canFullScreen: Boolean = false,
+    public val canFullScreen: Boolean = false,
     /** True when the application gave a picture in picture action. */
-    val canPictureInPicture: Boolean = false,
+    public val canPictureInPicture: Boolean = false,
 ) {
     /** The choices of [menu], in the order a menu shows them. */
     public fun options(menu: PlayerControlsMenu): List<PlayerControlsOption> = when (menu) {
@@ -103,6 +128,126 @@ public data class PlayerControlsSnapshot(
         PlayerControlsMenu.Quality -> qualities.size > 2
         PlayerControlsMenu.Speed -> speeds.isNotEmpty()
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PlayerControlsSnapshot) return false
+        return visible == other.visible &&
+            showsPlay == other.showsPlay &&
+            hasQueue == other.hasQueue &&
+            canGoPrevious == other.canGoPrevious &&
+            canGoNext == other.canGoNext &&
+            position == other.position &&
+            duration == other.duration &&
+            seekable == other.seekable &&
+            scrubTarget == other.scrubTarget &&
+            fraction.compareTo(other.fraction) == 0 &&
+            buffered == other.buffered &&
+            positionText == other.positionText &&
+            durationText == other.durationText &&
+            scrubText == other.scrubText &&
+            seekBarValueText == other.seekBarValueText &&
+            volumeLevel.compareTo(other.volumeLevel) == 0 &&
+            muted == other.muted &&
+            volumeText == other.volumeText &&
+            audioTracks == other.audioTracks &&
+            subtitleTracks == other.subtitleTracks &&
+            qualities == other.qualities &&
+            speeds == other.speeds &&
+            canFullScreen == other.canFullScreen &&
+            canPictureInPicture == other.canPictureInPicture
+    }
+
+    override fun hashCode(): Int {
+        var result = visible.hashCode()
+        result = 31 * result + showsPlay.hashCode()
+        result = 31 * result + hasQueue.hashCode()
+        result = 31 * result + canGoPrevious.hashCode()
+        result = 31 * result + canGoNext.hashCode()
+        result = 31 * result + position.hashCode()
+        result = 31 * result + duration.hashCode()
+        result = 31 * result + seekable.hashCode()
+        result = 31 * result + scrubTarget.hashCode()
+        result = 31 * result + fraction.hashCode()
+        result = 31 * result + buffered.hashCode()
+        result = 31 * result + positionText.hashCode()
+        result = 31 * result + durationText.hashCode()
+        result = 31 * result + scrubText.hashCode()
+        result = 31 * result + seekBarValueText.hashCode()
+        result = 31 * result + volumeLevel.hashCode()
+        result = 31 * result + muted.hashCode()
+        result = 31 * result + volumeText.hashCode()
+        result = 31 * result + audioTracks.hashCode()
+        result = 31 * result + subtitleTracks.hashCode()
+        result = 31 * result + qualities.hashCode()
+        result = 31 * result + speeds.hashCode()
+        result = 31 * result + canFullScreen.hashCode()
+        result = 31 * result + canPictureInPicture.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "PlayerControlsSnapshot(visible=$visible, showsPlay=$showsPlay, hasQueue=$hasQueue, " +
+            "canGoPrevious=$canGoPrevious, canGoNext=$canGoNext, position=$position, " +
+            "duration=$duration, seekable=$seekable, scrubTarget=$scrubTarget, fraction=$fraction, " +
+            "buffered=$buffered, positionText=$positionText, durationText=$durationText, " +
+            "scrubText=$scrubText, seekBarValueText=$seekBarValueText, volumeLevel=$volumeLevel, " +
+            "muted=$muted, volumeText=$volumeText, audioTracks=$audioTracks, " +
+            "subtitleTracks=$subtitleTracks, qualities=$qualities, speeds=$speeds, " +
+            "canFullScreen=$canFullScreen, canPictureInPicture=$canPictureInPicture)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        visible: Boolean = this.visible,
+        showsPlay: Boolean = this.showsPlay,
+        hasQueue: Boolean = this.hasQueue,
+        canGoPrevious: Boolean = this.canGoPrevious,
+        canGoNext: Boolean = this.canGoNext,
+        position: Duration = this.position,
+        duration: Duration? = this.duration,
+        seekable: Boolean = this.seekable,
+        scrubTarget: Duration? = this.scrubTarget,
+        fraction: Float = this.fraction,
+        buffered: List<ClosedFloatingPointRange<Float>> = this.buffered,
+        positionText: String = this.positionText,
+        durationText: String? = this.durationText,
+        scrubText: String? = this.scrubText,
+        seekBarValueText: String = this.seekBarValueText,
+        volumeLevel: Float = this.volumeLevel,
+        muted: Boolean = this.muted,
+        volumeText: String = this.volumeText,
+        audioTracks: List<PlayerControlsOption> = this.audioTracks,
+        subtitleTracks: List<PlayerControlsOption> = this.subtitleTracks,
+        qualities: List<PlayerControlsOption> = this.qualities,
+        speeds: List<PlayerControlsOption> = this.speeds,
+        canFullScreen: Boolean = this.canFullScreen,
+        canPictureInPicture: Boolean = this.canPictureInPicture,
+    ): PlayerControlsSnapshot = PlayerControlsSnapshot(
+        visible = visible,
+        showsPlay = showsPlay,
+        hasQueue = hasQueue,
+        canGoPrevious = canGoPrevious,
+        canGoNext = canGoNext,
+        position = position,
+        duration = duration,
+        seekable = seekable,
+        scrubTarget = scrubTarget,
+        fraction = fraction,
+        buffered = buffered,
+        positionText = positionText,
+        durationText = durationText,
+        scrubText = scrubText,
+        seekBarValueText = seekBarValueText,
+        volumeLevel = volumeLevel,
+        muted = muted,
+        volumeText = volumeText,
+        audioTracks = audioTracks,
+        subtitleTracks = subtitleTracks,
+        qualities = qualities,
+        speeds = speeds,
+        canFullScreen = canFullScreen,
+        canPictureInPicture = canPictureInPicture,
+    )
 }
 
 /** The player as the controls use it, so the model can be tested against a script. */

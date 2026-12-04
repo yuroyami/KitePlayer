@@ -22,16 +22,16 @@ import kotlin.time.Duration.Companion.seconds
  * that some setup does not read says so in its own documentation, with a pointer to where it is
  * decided instead.
  */
-public data class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
+public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
     /**
      * How much work renderers spend on the picture beyond decoding it correctly.
      *
      * Off by default, which is the plain decoded picture exactly. Change it live with
      * [KitePlayer.setRenderQuality]; this is only the value a fresh player starts at.
      */
-    val renderQuality: RenderQuality = RenderQuality.Off,
+    public val renderQuality: RenderQuality = RenderQuality.Off,
 
-    val syncMode: SyncMode = SyncMode.Auto,
+    public val syncMode: SyncMode = SyncMode.Auto,
     /**
      * What to do about hardware decoding.
      *
@@ -39,30 +39,30 @@ public data class PlayerConfig @Throws(IllegalArgumentException::class) construc
      * software when policy permits, or refuse the stream when hardware is required. The decoder's
      * current path is reported separately by [PlaybackStats.hardwareDecode].
      */
-    val hardwareDecode: HwdecPolicy = HwdecPolicy.Auto,
-    val frameDrop: FrameDropPolicy = FrameDropPolicy.LateOnly,
-    val buffer: BufferPolicy = BufferPolicy(),
-    val audio: AudioConfig = AudioConfig(),
+    public val hardwareDecode: HwdecPolicy = HwdecPolicy.Auto,
+    public val frameDrop: FrameDropPolicy = FrameDropPolicy.LateOnly,
+    public val buffer: BufferPolicy = BufferPolicy(),
+    public val audio: AudioConfig = AudioConfig(),
     /**
      * Subtitle selection, timing and styling. The session core reads the language preferences and
      * the forced-track rule when it picks a track, applies [SubtitleConfig.delay] when it times
      * cues, and passes [SubtitleConfig.fontScale] to the platform rasterizer.
      */
-    val subtitles: SubtitleConfig = SubtitleConfig(),
+    public val subtitles: SubtitleConfig = SubtitleConfig(),
     /** How often [KitePlayer.progress] is sampled while playing. */
-    val progressInterval: Duration = 200.milliseconds,
+    public val progressInterval: Duration = 200.milliseconds,
     /** How often [KitePlayer.stats] is sampled. */
-    val statsInterval: Duration = 1.seconds,
+    public val statsInterval: Duration = 1.seconds,
     /** Emit [PlayerEvent.FramePresented] per frame. Off by default: sixty events a second is a cost nobody should pay unasked. */
-    val frameEvents: Boolean = false,
+    public val frameEvents: Boolean = false,
     /** The backends to build the pipeline from. Replace them for a test or a new platform. */
-    val backends: Backends = Backends(),
+    public val backends: Backends = Backends(),
     /**
      * Network byte supply and the engine's byte cache. The resolver
      * turns URIs into [MediaIoResolver]-supplied readers at open; the cache wraps every
      * [MediaIo]-fed open with a forward window and a RAM seek-back window.
      */
-    val network: NetworkConfig = NetworkConfig(),
+    public val network: NetworkConfig = NetworkConfig(),
     /**
      * False opens media with video decoding parked: audio plays, no video frame is decoded.
      *
@@ -75,31 +75,31 @@ public data class PlayerConfig @Throws(IllegalArgumentException::class) construc
      * playing with [KitePlayer.setVideoEnabled], which parks and resumes in place without
      * reopening anything.
      */
-    val videoEnabled: Boolean = true,
+    public val videoEnabled: Boolean = true,
     /**
      * Whether interlaced video is deinterlaced. See [DeinterlacePolicy]. A deinterlaced stream
      * decodes in software, like any stream with a video filter.
      */
-    val deinterlace: DeinterlacePolicy = DeinterlacePolicy.Auto,
+    public val deinterlace: DeinterlacePolicy = DeinterlacePolicy.Auto,
     /** How a queue moves from one item to the next, including the gapless handoff. See [QueueConfig]. */
-    val queue: QueueConfig = QueueConfig(),
+    public val queue: QueueConfig = QueueConfig(),
     /**
      * How HDR video reaches the screen. Change it live with [KitePlayer.setHdrPolicy]; this is only
      * the value a fresh player starts at.
      */
-    val hdrPolicy: HdrPolicy = HdrPolicy.Auto,
+    public val hdrPolicy: HdrPolicy = HdrPolicy.Auto,
     /** How playback follows a clock set with [KitePlayer.setExternalClock]. See [ExternalClock]. */
-    val externalClock: ExternalClockPolicy = ExternalClockPolicy(),
+    public val externalClock: ExternalClockPolicy = ExternalClockPolicy(),
     /**
      * Which keyframe a [SeekMode.Keyframe] seek lands on. Change it live with
      * [KitePlayer.setKeyframeChoice]; this is only the value a fresh player starts at.
      */
-    val keyframeChoice: KeyframeChoice = KeyframeChoice.Before,
+    public val keyframeChoice: KeyframeChoice = KeyframeChoice.Before,
     /**
      * Whether flashing video is dimmed (#500). Change it live with [KitePlayer.setFlashGuard]; this
      * is only the value a fresh player starts at.
      */
-    val flashGuard: FlashGuard = FlashGuard.FollowSystem,
+    public val flashGuard: FlashGuard = FlashGuard.FollowSystem,
 ) {
     init {
         // Validated at construction, before a player exists to be wedged by it: a nonpositive
@@ -107,6 +107,106 @@ public data class PlayerConfig @Throws(IllegalArgumentException::class) construc
         require(progressInterval > Duration.ZERO) { "progressInterval must be positive, was $progressInterval" }
         require(statsInterval > Duration.ZERO) { "statsInterval must be positive, was $statsInterval" }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PlayerConfig) return false
+        return renderQuality == other.renderQuality &&
+            syncMode == other.syncMode &&
+            hardwareDecode == other.hardwareDecode &&
+            frameDrop == other.frameDrop &&
+            buffer == other.buffer &&
+            audio == other.audio &&
+            subtitles == other.subtitles &&
+            progressInterval == other.progressInterval &&
+            statsInterval == other.statsInterval &&
+            frameEvents == other.frameEvents &&
+            backends == other.backends &&
+            network == other.network &&
+            videoEnabled == other.videoEnabled &&
+            deinterlace == other.deinterlace &&
+            queue == other.queue &&
+            hdrPolicy == other.hdrPolicy &&
+            externalClock == other.externalClock &&
+            keyframeChoice == other.keyframeChoice &&
+            flashGuard == other.flashGuard
+    }
+
+    override fun hashCode(): Int {
+        var result = renderQuality.hashCode()
+        result = 31 * result + syncMode.hashCode()
+        result = 31 * result + hardwareDecode.hashCode()
+        result = 31 * result + frameDrop.hashCode()
+        result = 31 * result + buffer.hashCode()
+        result = 31 * result + audio.hashCode()
+        result = 31 * result + subtitles.hashCode()
+        result = 31 * result + progressInterval.hashCode()
+        result = 31 * result + statsInterval.hashCode()
+        result = 31 * result + frameEvents.hashCode()
+        result = 31 * result + backends.hashCode()
+        result = 31 * result + network.hashCode()
+        result = 31 * result + videoEnabled.hashCode()
+        result = 31 * result + deinterlace.hashCode()
+        result = 31 * result + queue.hashCode()
+        result = 31 * result + hdrPolicy.hashCode()
+        result = 31 * result + externalClock.hashCode()
+        result = 31 * result + keyframeChoice.hashCode()
+        result = 31 * result + flashGuard.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "PlayerConfig(renderQuality=$renderQuality, syncMode=$syncMode, " +
+            "hardwareDecode=$hardwareDecode, frameDrop=$frameDrop, buffer=$buffer, audio=$audio, " +
+            "subtitles=$subtitles, progressInterval=$progressInterval, statsInterval=$statsInterval, " +
+            "frameEvents=$frameEvents, backends=$backends, network=$network, " +
+            "videoEnabled=$videoEnabled, deinterlace=$deinterlace, queue=$queue, " +
+            "hdrPolicy=$hdrPolicy, externalClock=$externalClock, keyframeChoice=$keyframeChoice, " +
+            "flashGuard=$flashGuard)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        renderQuality: RenderQuality = this.renderQuality,
+        syncMode: SyncMode = this.syncMode,
+        hardwareDecode: HwdecPolicy = this.hardwareDecode,
+        frameDrop: FrameDropPolicy = this.frameDrop,
+        buffer: BufferPolicy = this.buffer,
+        audio: AudioConfig = this.audio,
+        subtitles: SubtitleConfig = this.subtitles,
+        progressInterval: Duration = this.progressInterval,
+        statsInterval: Duration = this.statsInterval,
+        frameEvents: Boolean = this.frameEvents,
+        backends: Backends = this.backends,
+        network: NetworkConfig = this.network,
+        videoEnabled: Boolean = this.videoEnabled,
+        deinterlace: DeinterlacePolicy = this.deinterlace,
+        queue: QueueConfig = this.queue,
+        hdrPolicy: HdrPolicy = this.hdrPolicy,
+        externalClock: ExternalClockPolicy = this.externalClock,
+        keyframeChoice: KeyframeChoice = this.keyframeChoice,
+        flashGuard: FlashGuard = this.flashGuard,
+    ): PlayerConfig = PlayerConfig(
+        renderQuality = renderQuality,
+        syncMode = syncMode,
+        hardwareDecode = hardwareDecode,
+        frameDrop = frameDrop,
+        buffer = buffer,
+        audio = audio,
+        subtitles = subtitles,
+        progressInterval = progressInterval,
+        statsInterval = statsInterval,
+        frameEvents = frameEvents,
+        backends = backends,
+        network = network,
+        videoEnabled = videoEnabled,
+        deinterlace = deinterlace,
+        queue = queue,
+        hdrPolicy = hdrPolicy,
+        externalClock = externalClock,
+        keyframeChoice = keyframeChoice,
+        flashGuard = flashGuard,
+    )
 }
 
 /**
@@ -144,57 +244,121 @@ public sealed class HwdecPolicy {
 /**
  * How media bytes arrive over a network, and how the engine caches them.
  */
-public data class NetworkConfig(
+public class NetworkConfig(
     /**
      * Consulted at open for a [MediaItem] with no [MediaItem.io]. An explicit resolver takes
      * precedence over automatic providers, even when it returns null to select the backend.
      * With null, [autoResolve] controls whether installed providers may supply a reader.
      */
-    val ioResolver: MediaIoResolver? = null,
+    public val ioResolver: MediaIoResolver? = null,
     /** The engine-owned byte cache every [MediaIo]-fed open gets. */
-    val ioCache: IoCachePolicy = IoCachePolicy(),
+    public val ioCache: IoCachePolicy = IoCachePolicy(),
     /**
      * Consult installed optional transport providers when [ioResolver] and [MediaItem.io] are
      * absent. Adding kiteplayer-network supplies HTTP/HTTPS without configuring a resolver.
      * False preserves the backend's URI handling. Explicit readers and resolvers still apply.
      */
-    val autoResolve: Boolean = true,
+    public val autoResolve: Boolean = true,
     /**
      * Waiting for the network after an item that had opened fails for it, and opening the item
      * again where it was, or at the live edge, once the network is back (#461). Null, the default,
      * fails at once as before. `docs/cancellation-and-bounded-waits.md` has the whole rule.
      */
-    val recovery: NetworkRecovery? = null,
+    public val recovery: NetworkRecovery? = null,
     /**
      * Where the automatic transport keeps the media and initialization segments of finished HLS
      * and DASH presentations between player lifetimes (#547). Null, the default, keeps nothing. An
      * explicit [ioResolver] does not read this field and takes its store itself.
      * `docs/segment-cache.md` has the whole rule.
      */
-    val segmentStore: SegmentStore? = null,
-)
+    public val segmentStore: SegmentStore? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is NetworkConfig) return false
+        return ioResolver == other.ioResolver &&
+            ioCache == other.ioCache &&
+            autoResolve == other.autoResolve &&
+            recovery == other.recovery &&
+            segmentStore == other.segmentStore
+    }
+
+    override fun hashCode(): Int {
+        var result = ioResolver.hashCode()
+        result = 31 * result + ioCache.hashCode()
+        result = 31 * result + autoResolve.hashCode()
+        result = 31 * result + recovery.hashCode()
+        result = 31 * result + segmentStore.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "NetworkConfig(ioResolver=$ioResolver, ioCache=$ioCache, autoResolve=$autoResolve, " +
+            "recovery=$recovery, segmentStore=$segmentStore)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        ioResolver: MediaIoResolver? = this.ioResolver,
+        ioCache: IoCachePolicy = this.ioCache,
+        autoResolve: Boolean = this.autoResolve,
+        recovery: NetworkRecovery? = this.recovery,
+        segmentStore: SegmentStore? = this.segmentStore,
+    ): NetworkConfig = NetworkConfig(
+        ioResolver = ioResolver,
+        ioCache = ioCache,
+        autoResolve = autoResolve,
+        recovery = recovery,
+        segmentStore = segmentStore,
+    )
+}
 
 /**
  * How the player gets an item back after the network failed it (#461): it waits, says so with
  * [PlayerSnapshot.reconnecting], and opens the item again at its position, or at the live edge for
  * a stream that cannot seek, then plays on if it was playing. See [NetworkConfig.recovery].
  */
-public data class NetworkRecovery @Throws(IllegalArgumentException::class) constructor(
+public class NetworkRecovery @Throws(IllegalArgumentException::class) constructor(
     /**
      * How long the player keeps trying, from the failure on, before it fails with the error that
      * started the wait. [Duration.INFINITE] never gives up.
      */
-    val maxWait: Duration = 5.minutes,
+    public val maxWait: Duration = 5.minutes,
     /**
      * Where the player learns that the device has a network again, to try at once rather than on
      * its timer. Null takes the one an installed provider gives for the platform, which the network
      * module does, or none, and then the timer alone tries.
      */
-    val status: NetworkStatus? = null,
+    public val status: NetworkStatus? = null,
 ) {
     init {
         require(maxWait.isPositive()) { "maxWait must be positive, was $maxWait" }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is NetworkRecovery) return false
+        return maxWait == other.maxWait &&
+            status == other.status
+    }
+
+    override fun hashCode(): Int {
+        var result = maxWait.hashCode()
+        result = 31 * result + status.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "NetworkRecovery(maxWait=$maxWait, status=$status)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        maxWait: Duration = this.maxWait,
+        status: NetworkStatus? = this.status,
+    ): NetworkRecovery = NetworkRecovery(
+        maxWait = maxWait,
+        status = status,
+    )
 }
 
 /** Whether the device has a network, as the platform tells it (#461). See [NetworkRecovery.status]. */
@@ -214,23 +378,23 @@ public fun interface NetworkStatus {
  * is evicted, and [forwardWindowBytes] in total; [Progress.bufferedRanges] reports the window,
  * time-mapped.
  */
-public data class IoCachePolicy @Throws(IllegalArgumentException::class) constructor(
-    val enabled: Boolean = true,
+public class IoCachePolicy @Throws(IllegalArgumentException::class) constructor(
+    public val enabled: Boolean = true,
     /**
      * How much one upstream read asks for, and the size of each block of the window. A source
      * answers at most this much a read and often less: a network reader answers about 8 KiB a
      * read whatever it is asked. The window fills whole blocks from those answers, so it allocates
      * about what it keeps. Bigger means fewer round trips only for a source that answers in full.
      */
-    val readChunkBytes: Int = 256 * 1024,
+    public val readChunkBytes: Int = 256 * 1024,
     /** How many bytes behind the cursor stay in RAM, at least, for free backward seeks. */
-    val backWindowBytes: Long = 8L * 1024 * 1024,
+    public val backWindowBytes: Long = 8L * 1024 * 1024,
     /**
      * The whole window's byte budget, back window included. It is separate from the packet budget
      * of [BufferPolicy.totalBytes], which can reach twice its value, and adds to it: size one
      * player's memory from both.
      */
-    val forwardWindowBytes: Long = 32L * 1024 * 1024,
+    public val forwardWindowBytes: Long = 32L * 1024 * 1024,
 ) {
     init {
         require(readChunkBytes > 0) { "readChunkBytes must be positive, was $readChunkBytes" }
@@ -239,6 +403,41 @@ public data class IoCachePolicy @Throws(IllegalArgumentException::class) constru
             "forwardWindowBytes ($forwardWindowBytes) must exceed backWindowBytes ($backWindowBytes)"
         }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is IoCachePolicy) return false
+        return enabled == other.enabled &&
+            readChunkBytes == other.readChunkBytes &&
+            backWindowBytes == other.backWindowBytes &&
+            forwardWindowBytes == other.forwardWindowBytes
+    }
+
+    override fun hashCode(): Int {
+        var result = enabled.hashCode()
+        result = 31 * result + readChunkBytes.hashCode()
+        result = 31 * result + backWindowBytes.hashCode()
+        result = 31 * result + forwardWindowBytes.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "IoCachePolicy(enabled=$enabled, readChunkBytes=$readChunkBytes, " +
+            "backWindowBytes=$backWindowBytes, forwardWindowBytes=$forwardWindowBytes)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        enabled: Boolean = this.enabled,
+        readChunkBytes: Int = this.readChunkBytes,
+        backWindowBytes: Long = this.backWindowBytes,
+        forwardWindowBytes: Long = this.forwardWindowBytes,
+    ): IoCachePolicy = IoCachePolicy(
+        enabled = enabled,
+        readChunkBytes = readChunkBytes,
+        backWindowBytes = backWindowBytes,
+        forwardWindowBytes = forwardWindowBytes,
+    )
 }
 
 /**
@@ -248,7 +447,7 @@ public data class IoCachePolicy @Throws(IllegalArgumentException::class) constru
  * The read-ahead defaults come from the values ffplay and mpv converged on after a decade of bug
  * reports. Do not retune them without evidence from real content.
  */
-public data class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
+public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
     /**
      * A stream is ready when it has this much buffered, or this many packets, or has ended.
      *
@@ -256,10 +455,10 @@ public data class BufferPolicy @Throws(IllegalArgumentException::class) construc
      * start and after every resume, and lets the delay grow to this plus half a second before it
      * catches up to this plus a tenth. [DemuxPolicy.lowLatency] does not lower it (#809).
      */
-    val readyDuration: Duration = 1.seconds,
-    val readyPackets: Int = 25,
+    public val readyDuration: Duration = 1.seconds,
+    public val readyPackets: Int = 25,
     /** Per-stream soft target. Exceeding it only marks the stream as well buffered. */
-    val softTarget: Duration = 5.seconds,
+    public val softTarget: Duration = 5.seconds,
     /**
      * The demux worker stalls when the total across all streams reaches either of these. One
      * exception reads past them: while a selected stream is held under readiness and has an empty
@@ -269,10 +468,10 @@ public data class BufferPolicy @Throws(IllegalArgumentException::class) construc
      * twice this. A reader-fed open also keeps its byte cache, [IoCachePolicy.forwardWindowBytes],
      * on top: with the defaults one network open can hold about 96 MiB in all.
      */
-    val totalBytes: Long = 32L * 1024 * 1024,
-    val totalDuration: Duration = 30.seconds,
+    public val totalBytes: Long = 32L * 1024 * 1024,
+    public val totalDuration: Duration = 30.seconds,
     /** Decoded video frames held ahead of the one on screen. Bounded by the hardware pool. */
-    val videoFrameQueue: Int = 4,
+    public val videoFrameQueue: Int = 4,
     /**
      * How long a read may wait without progress before the session ends with
      * [PlaybackError.SourceStalled]. [Duration.INFINITE] waits for ever.
@@ -292,7 +491,7 @@ public data class BufferPolicy @Throws(IllegalArgumentException::class) construc
      * delivers in half of this time and given this time plus twice its own, and a request that
      * still runs out is asked once more at a quarter of its size before the read stalls.
      */
-    val stallTimeout: Duration = 30.seconds,
+    public val stallTimeout: Duration = 30.seconds,
 ) {
     init {
         // A budget of zero or less never admits a packet and wedges the demuxer before the first
@@ -309,6 +508,54 @@ public data class BufferPolicy @Throws(IllegalArgumentException::class) construc
         // Zero would end every session on its first read.
         require(stallTimeout > Duration.ZERO) { "stallTimeout must be positive, was $stallTimeout" }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is BufferPolicy) return false
+        return readyDuration == other.readyDuration &&
+            readyPackets == other.readyPackets &&
+            softTarget == other.softTarget &&
+            totalBytes == other.totalBytes &&
+            totalDuration == other.totalDuration &&
+            videoFrameQueue == other.videoFrameQueue &&
+            stallTimeout == other.stallTimeout
+    }
+
+    override fun hashCode(): Int {
+        var result = readyDuration.hashCode()
+        result = 31 * result + readyPackets.hashCode()
+        result = 31 * result + softTarget.hashCode()
+        result = 31 * result + totalBytes.hashCode()
+        result = 31 * result + totalDuration.hashCode()
+        result = 31 * result + videoFrameQueue.hashCode()
+        result = 31 * result + stallTimeout.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "BufferPolicy(readyDuration=$readyDuration, readyPackets=$readyPackets, " +
+            "softTarget=$softTarget, totalBytes=$totalBytes, totalDuration=$totalDuration, " +
+            "videoFrameQueue=$videoFrameQueue, stallTimeout=$stallTimeout)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        readyDuration: Duration = this.readyDuration,
+        readyPackets: Int = this.readyPackets,
+        softTarget: Duration = this.softTarget,
+        totalBytes: Long = this.totalBytes,
+        totalDuration: Duration = this.totalDuration,
+        videoFrameQueue: Int = this.videoFrameQueue,
+        stallTimeout: Duration = this.stallTimeout,
+    ): BufferPolicy = BufferPolicy(
+        readyDuration = readyDuration,
+        readyPackets = readyPackets,
+        softTarget = softTarget,
+        totalBytes = totalBytes,
+        totalDuration = totalDuration,
+        videoFrameQueue = videoFrameQueue,
+        stallTimeout = stallTimeout,
+    )
 }
 
 /**
@@ -319,32 +566,32 @@ public data class BufferPolicy @Throws(IllegalArgumentException::class) construc
  * no silence between them. A repeat of the current item follows its own end the same way (#467).
  * [PlaybackWarning.GaplessFallback] says when an item opened the old way.
  */
-public data class QueueConfig @Throws(IllegalArgumentException::class) constructor(
+public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
     /**
      * Open and prime the next item this long before the current one ends, for the gapless
      * handoff. Zero turns preloading off, and with it the handoff.
      */
-    val preloadNext: Duration = 5.seconds,
+    public val preloadNext: Duration = 5.seconds,
     /**
      * Hand the audio device from one item to the next without stopping it. Needs [preloadNext]
      * above zero. False keeps the old path for every item and preloads nothing: the device stops
      * at the end of an item, and the next item opens from scratch.
      */
-    val gapless: Boolean = true,
+    public val gapless: Boolean = true,
     /**
      * With shuffle and [LoopMode.All] on, draw a fresh order each time the queue comes round
      * instead of playing the first order again on every lap (#488). The new lap never starts with
      * the item that ended the last one, and it comes from the shuffle's own random source, so a
      * seeded shuffle stays reproducible. False keeps one order for every lap.
      */
-    val reshuffleEachLap: Boolean = false,
+    public val reshuffleEachLap: Boolean = false,
     /**
      * What the queue does when an item cannot be opened, such as a moved file, an address that
      * answers 404 or a format this build cannot decode (#487). [QueueItemFailure.Stop] keeps the
      * player in [PlaybackStatus.Failed] on that item, for an application that handles the error
      * itself. [QueueItemFailure.Skip] moves on, as mpv does: see there.
      */
-    val onItemFailure: QueueItemFailure = QueueItemFailure.Stop,
+    public val onItemFailure: QueueItemFailure = QueueItemFailure.Stop,
     /**
      * How long the end of one queue item and the start of the next sound together, the first
      * fading out while the second fades in, each on an equal power curve (#434). Zero, the default,
@@ -357,7 +604,7 @@ public data class QueueConfig @Throws(IllegalArgumentException::class) construct
      * heard, so its position then reads the fade's length into it. `docs/gapless-queue.md` has the
      * whole rule.
      */
-    val crossfade: Duration = Duration.ZERO,
+    public val crossfade: Duration = Duration.ZERO,
 ) {
     init {
         require(!preloadNext.isNegative() && preloadNext.isFinite()) {
@@ -372,6 +619,45 @@ public data class QueueConfig @Throws(IllegalArgumentException::class) construct
         /** The longest [crossfade]. */
         public val MAX_CROSSFADE: Duration = 30.seconds
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is QueueConfig) return false
+        return preloadNext == other.preloadNext &&
+            gapless == other.gapless &&
+            reshuffleEachLap == other.reshuffleEachLap &&
+            onItemFailure == other.onItemFailure &&
+            crossfade == other.crossfade
+    }
+
+    override fun hashCode(): Int {
+        var result = preloadNext.hashCode()
+        result = 31 * result + gapless.hashCode()
+        result = 31 * result + reshuffleEachLap.hashCode()
+        result = 31 * result + onItemFailure.hashCode()
+        result = 31 * result + crossfade.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "QueueConfig(preloadNext=$preloadNext, gapless=$gapless, " +
+            "reshuffleEachLap=$reshuffleEachLap, onItemFailure=$onItemFailure, crossfade=$crossfade)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        preloadNext: Duration = this.preloadNext,
+        gapless: Boolean = this.gapless,
+        reshuffleEachLap: Boolean = this.reshuffleEachLap,
+        onItemFailure: QueueItemFailure = this.onItemFailure,
+        crossfade: Duration = this.crossfade,
+    ): QueueConfig = QueueConfig(
+        preloadNext = preloadNext,
+        gapless = gapless,
+        reshuffleEachLap = reshuffleEachLap,
+        onItemFailure = onItemFailure,
+        crossfade = crossfade,
+    )
 }
 
 /** What a queue does with an item that cannot be opened. See [QueueConfig.onItemFailure]. */
@@ -396,7 +682,7 @@ public enum class QueueItemFailure {
  * ceiling, the equaliser, ReplayGain and the resampler. A fresh player starts from these values,
  * and the setters on [KitePlayer] change most of them while it plays.
  */
-public data class AudioConfig @Throws(IllegalArgumentException::class) constructor(
+public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
     /**
      * Preferred languages, best first, as ISO 639 codes or BCP 47 tags.
      *
@@ -405,15 +691,15 @@ public data class AudioConfig @Throws(IllegalArgumentException::class) construct
      * decides. Among its tracks, one whose script and region also agree comes first, so `pt-BR`
      * prefers a `pt-BR` track and takes a `pt-PT` one over nothing.
      */
-    val preferredLanguages: List<String> = emptyList(),
+    public val preferredLanguages: List<String> = emptyList(),
     /**
      * Play at a different rate without changing pitch. True stretches the sound in time; false
      * plays it faster or slower like a tape, so pitch moves with the rate. The seed for
      * [KitePlayer.setPreservePitch], which can change it at runtime.
      */
-    val preservePitch: Boolean = true,
+    public val preservePitch: Boolean = true,
     /** How multichannel audio is folded down when the device has fewer speakers. */
-    val downmix: DownmixConfig = DownmixConfig(),
+    public val downmix: DownmixConfig = DownmixConfig(),
     /**
      * The loudest [KitePlayer.setVolume] accepts. 1 is unity and refuses any boost, which is the
      * default because amplifying without being asked to is not a player's decision to make.
@@ -426,9 +712,9 @@ public data class AudioConfig @Throws(IllegalArgumentException::class) construct
      * position and broken every caller that passed it positionally. The same holds for every field
      * added since, which is why each new one goes at the end.
      */
-    val volumeCeiling: Float = 1f,
+    public val volumeCeiling: Float = 1f,
     /** The equaliser a fresh player starts at. Change it live with [KitePlayer.setEqualizer]. */
-    val equalizer: EqualizerSettings = EqualizerSettings.Flat,
+    public val equalizer: EqualizerSettings = EqualizerSettings.Flat,
     /**
      * Whether to honour the loudness the encoder measured, and which measurement to use.
      *
@@ -438,22 +724,22 @@ public data class AudioConfig @Throws(IllegalArgumentException::class) construct
      * is every Opus tag, can lower the level but never raise it, and [volumeCeiling] does not widen
      * the clamp. See [ReplayGainMode].
      */
-    val replayGain: ReplayGainMode = ReplayGainMode.Off,
+    public val replayGain: ReplayGainMode = ReplayGainMode.Off,
     /** Added to whatever the tag asked for, in dB. The usual taste knob; 0 honours the tag exactly. */
-    val replayGainPreampDb: Float = 0f,
+    public val replayGainPreampDb: Float = 0f,
     /** Applied when [replayGain] is on and the media carries no usable tag, in dB. */
-    val replayGainFallbackDb: Float = 0f,
+    public val replayGainFallbackDb: Float = 0f,
     /**
      * Replaces the engine's own rate conversion, a windowed sinc written in Kotlin. Null keeps
      * that sinc. `KiteFFmpegResampler` in `kiteplayer-ffmpeg` runs FFmpeg's libswresample
      * instead. A factory that throws leaves the sinc in place; see [AudioResamplerFactory].
      */
-    val resampler: AudioResamplerFactory? = null,
+    public val resampler: AudioResamplerFactory? = null,
     /**
      * Whether mono or stereo audio also plays from the other speakers of a surround device. Off by
      * default, because widening a mix is a matter of taste. See [UpmixMode] for the matrix.
      */
-    val upmix: UpmixMode = UpmixMode.Off,
+    public val upmix: UpmixMode = UpmixMode.Off,
     /**
      * Choose between two mixes of one language by the speakers that play them (#466). Off by default.
      *
@@ -469,7 +755,7 @@ public data class AudioConfig @Throws(IllegalArgumentException::class) construct
      * answers. Where it answers null, which on Android is a backend built without a `Context`,
      * nothing changes.
      */
-    val matchOutputChannels: Boolean = false,
+    public val matchOutputChannels: Boolean = false,
 ) {
     init {
         require(volumeCeiling.isFinite() && volumeCeiling >= 1f && volumeCeiling <= GAIN_MAX) {
@@ -482,6 +768,72 @@ public data class AudioConfig @Throws(IllegalArgumentException::class) construct
             "replayGainFallbackDb must be between -30 and 30, was $replayGainFallbackDb"
         }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is AudioConfig) return false
+        return preferredLanguages == other.preferredLanguages &&
+            preservePitch == other.preservePitch &&
+            downmix == other.downmix &&
+            volumeCeiling.compareTo(other.volumeCeiling) == 0 &&
+            equalizer == other.equalizer &&
+            replayGain == other.replayGain &&
+            replayGainPreampDb.compareTo(other.replayGainPreampDb) == 0 &&
+            replayGainFallbackDb.compareTo(other.replayGainFallbackDb) == 0 &&
+            resampler == other.resampler &&
+            upmix == other.upmix &&
+            matchOutputChannels == other.matchOutputChannels
+    }
+
+    override fun hashCode(): Int {
+        var result = preferredLanguages.hashCode()
+        result = 31 * result + preservePitch.hashCode()
+        result = 31 * result + downmix.hashCode()
+        result = 31 * result + volumeCeiling.hashCode()
+        result = 31 * result + equalizer.hashCode()
+        result = 31 * result + replayGain.hashCode()
+        result = 31 * result + replayGainPreampDb.hashCode()
+        result = 31 * result + replayGainFallbackDb.hashCode()
+        result = 31 * result + resampler.hashCode()
+        result = 31 * result + upmix.hashCode()
+        result = 31 * result + matchOutputChannels.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "AudioConfig(preferredLanguages=$preferredLanguages, preservePitch=$preservePitch, " +
+            "downmix=$downmix, volumeCeiling=$volumeCeiling, equalizer=$equalizer, " +
+            "replayGain=$replayGain, replayGainPreampDb=$replayGainPreampDb, " +
+            "replayGainFallbackDb=$replayGainFallbackDb, resampler=$resampler, upmix=$upmix, " +
+            "matchOutputChannels=$matchOutputChannels)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        preferredLanguages: List<String> = this.preferredLanguages,
+        preservePitch: Boolean = this.preservePitch,
+        downmix: DownmixConfig = this.downmix,
+        volumeCeiling: Float = this.volumeCeiling,
+        equalizer: EqualizerSettings = this.equalizer,
+        replayGain: ReplayGainMode = this.replayGain,
+        replayGainPreampDb: Float = this.replayGainPreampDb,
+        replayGainFallbackDb: Float = this.replayGainFallbackDb,
+        resampler: AudioResamplerFactory? = this.resampler,
+        upmix: UpmixMode = this.upmix,
+        matchOutputChannels: Boolean = this.matchOutputChannels,
+    ): AudioConfig = AudioConfig(
+        preferredLanguages = preferredLanguages,
+        preservePitch = preservePitch,
+        downmix = downmix,
+        volumeCeiling = volumeCeiling,
+        equalizer = equalizer,
+        replayGain = replayGain,
+        replayGainPreampDb = replayGainPreampDb,
+        replayGainFallbackDb = replayGainFallbackDb,
+        resampler = resampler,
+        upmix = upmix,
+        matchOutputChannels = matchOutputChannels,
+    )
 }
 
 /**
@@ -493,16 +845,16 @@ public data class AudioConfig @Throws(IllegalArgumentException::class) construct
  * All zero is bypass, and bypass is bit-exact: the filters are skipped entirely rather than run
  * with coefficients that happen to be the identity.
  */
-public data class EqualizerSettings @Throws(IllegalArgumentException::class) constructor(
+public class EqualizerSettings @Throws(IllegalArgumentException::class) constructor(
     /** One gain per band, in the order of [Bands]. */
-    val gainsDb: List<Float> = List(10) { 0f },
+    public val gainsDb: List<Float> = List(10) { 0f },
     /**
      * Applied before the bands, in dB.
      *
      * Boosting several bands can push a mix past full scale, and the usual answer is to pull
      * everything down first. Negative values are the useful ones.
      */
-    val preampDb: Float = 0f,
+    public val preampDb: Float = 0f,
 ) {
     init {
         require(gainsDb.size == Bands.size) { "an equaliser has ${Bands.size} bands, got ${gainsDb.size}" }
@@ -532,6 +884,32 @@ public data class EqualizerSettings @Throws(IllegalArgumentException::class) con
         /** No change at all. The default. */
         public val Flat: EqualizerSettings = EqualizerSettings()
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is EqualizerSettings) return false
+        return gainsDb == other.gainsDb &&
+            preampDb.compareTo(other.preampDb) == 0
+    }
+
+    override fun hashCode(): Int {
+        var result = gainsDb.hashCode()
+        result = 31 * result + preampDb.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "EqualizerSettings(gainsDb=$gainsDb, preampDb=$preampDb)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        gainsDb: List<Float> = this.gainsDb,
+        preampDb: Float = this.preampDb,
+    ): EqualizerSettings = EqualizerSettings(
+        gainsDb = gainsDb,
+        preampDb = preampDb,
+    )
 }
 
 /**
@@ -603,7 +981,7 @@ public enum class UpmixMode {
  * standard coefficients raw, so a source loud in several channels at once summed past full scale
  * and clipped at the device.
  */
-public data class DownmixConfig(
+public class DownmixConfig(
     /**
      * Scale the matrix so a full-scale input can never sum past full scale.
      *
@@ -621,7 +999,7 @@ public data class DownmixConfig(
      * largest row sum, so the balance between speakers is untouched and only the level moves. It
      * costs about 7 dB on a 5.1 film. Choose it for an integer output you cannot afford to clip.
      */
-    val normalize: Boolean = false,
+    public val normalize: Boolean = false,
     /**
      * Fold the low-frequency effects channel into the stereo mix.
      *
@@ -639,8 +1017,33 @@ public data class DownmixConfig(
      * FFmpeg with an LFE level of 1. That is for a caller who would rather keep the content than
      * match the reference.
      */
-    val includeLfe: Boolean = false,
-)
+    public val includeLfe: Boolean = false,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DownmixConfig) return false
+        return normalize == other.normalize &&
+            includeLfe == other.includeLfe
+    }
+
+    override fun hashCode(): Int {
+        var result = normalize.hashCode()
+        result = 31 * result + includeLfe.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DownmixConfig(normalize=$normalize, includeLfe=$includeLfe)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        normalize: Boolean = this.normalize,
+        includeLfe: Boolean = this.includeLfe,
+    ): DownmixConfig = DownmixConfig(
+        normalize = normalize,
+        includeLfe = includeLfe,
+    )
+}
 
 /**
  * Where the second subtitle track sits on the picture (#494).
@@ -672,7 +1075,7 @@ public enum class SecondarySubtitlePlacement {
  * cue timing applies [delay], and the platform rasterizer receives [fontScale]. Decoded cues are
  * held for the session and pruned on flush.
  */
-public data class SubtitleConfig @Throws(IllegalArgumentException::class) constructor(
+public class SubtitleConfig @Throws(IllegalArgumentException::class) constructor(
     /**
      * Select a subtitle track automatically when one matches these languages, best first, given as
      * ISO 639 codes or BCP 47 tags.
@@ -681,46 +1084,46 @@ public data class SubtitleConfig @Throws(IllegalArgumentException::class) constr
      * `jpn`, a region or a script in the preference picks the closer of several tracks in one
      * language, and `zh-Hant` takes a plain Chinese track whose title says Traditional or 繁體.
      */
-    val preferredLanguages: List<String> = emptyList(),
+    public val preferredLanguages: List<String> = emptyList(),
     /**
      * Select a forced-subtitles track automatically: one in a preferred language when the audio
      * language is not preferred, and otherwise one matching the audio's own language, which is
      * the audience a forced track is authored for. The choice is made again whenever the audio
      * changes, until a subtitle is chosen by hand (#506).
      */
-    val autoSelectForced: Boolean = true,
+    public val autoSelectForced: Boolean = true,
     /**
      * With no language preference matched, select the container's default-flagged subtitle
      * track, or its first one, rather than none. On, because a viewer who opens subtitled media
      * expects to see the subtitles; a player wanting mpv's stricter no-preference-no-subtitles
      * behaviour turns this off.
      */
-    val autoSelect: Boolean = true,
+    public val autoSelect: Boolean = true,
     /** Shift every cue by this much. Positive shows cues later. At most [KitePlayer.DELAY_MAX] either way. */
-    val delay: Duration = Duration.ZERO,
+    public val delay: Duration = Duration.ZERO,
     /** Scale applied to the authored font size. */
-    val fontScale: Float = 1.0f,
+    public val fontScale: Float = 1.0f,
     /** The viewer's style override, applied over every authored style. Null changes nothing. */
-    val style: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = null,
+    public val style: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = null,
     /**
      * Route ASS and SSA tracks through an installed typesetting engine when one is present.
      * Adding `kiteplayer-libass` installs one; the standard entry points include it. False keeps
      * the Kotlin dialogue tier for every track, which draws styles but not animated typesetting.
      * With no engine installed this changes nothing.
      */
-    val typesetting: Boolean = true,
+    public val typesetting: Boolean = true,
     /**
      * Fonts handed to the typesetting engine on top of what the platform and the media supply.
      * Ignored by the Kotlin tier, which uses the platform's own font system.
      */
-    val fonts: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleFont> = emptyList(),
+    public val fonts: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleFont> = emptyList(),
     /**
      * What happens to the notes that subtitles for deaf and hard-of-hearing viewers carry, such as
      * `[DOOR SLAMS]`, `(laughs)`, `JOHN:` and lines of `♪` music (#493). [HearingImpairedNotes.Keep]
      * shows them as authored. The setting reads SubRip, WebVTT, MP4 and other text tracks, from the
      * container or from a file; ASS signs, typesetting and karaoke are left alone.
      */
-    val hearingImpairedNotes: HearingImpairedNotes = HearingImpairedNotes.Keep,
+    public val hearingImpairedNotes: HearingImpairedNotes = HearingImpairedNotes.Keep,
     /**
      * The encoding an external subtitle file is read in when it has no byte-order mark and is not
      * UTF-8, in place of a guess from its bytes (#515). Null guesses.
@@ -732,7 +1135,7 @@ public data class SubtitleConfig @Throws(IllegalArgumentException::class) constr
      * this way raises no [PlaybackWarning.SubtitleCharsetGuessed], because nothing was guessed. An
      * East Asian encoding the backend has no table for leaves the guess to decide.
      */
-    val fallbackEncoding: String? = null,
+    public val fallbackEncoding: String? = null,
     /**
      * What the player chooses by itself when the audio is in one of [preferredLanguages], a language
      * the viewer reads and so understands (#506), as mpv's `subs-with-matching-audio`.
@@ -742,7 +1145,7 @@ public data class SubtitleConfig @Throws(IllegalArgumentException::class) constr
      * and foreign lines a forced track carries and no more. The choice is made again at each audio
      * change, and a subtitle chosen by hand is never held back.
      */
-    val withMatchingAudio: MatchingAudioSubtitles = MatchingAudioSubtitles.All,
+    public val withMatchingAudio: MatchingAudioSubtitles = MatchingAudioSubtitles.All,
     /**
      * Draw only the pictures an image subtitle track marks as forced (#513), as mpv's
      * `sub-forced-events-only` does. A Blu-ray or DVD track often holds the full subtitles and a
@@ -751,7 +1154,7 @@ public data class SubtitleConfig @Throws(IllegalArgumentException::class) constr
      * whole, and a text track has no such mark, so both draw as ever. Applies to both subtitle
      * slots, and [KitePlayer.setForcedPicturesOnly] changes it while playing.
      */
-    val forcedPicturesOnly: Boolean = false,
+    public val forcedPicturesOnly: Boolean = false,
     /**
      * While no subtitle is selected, draw the forced pictures of the Blu-ray or DVD subtitle track
      * in the audio's language, as a disc player does with subtitles off (#513). The track is not
@@ -759,7 +1162,7 @@ public data class SubtitleConfig @Throws(IllegalArgumentException::class) constr
      * Selecting any subtitle, a secondary one included, ends it; turning subtitles off brings it
      * back. Off by default, so subtitles off draws nothing.
      */
-    val forcedPicturesWhenOff: Boolean = false,
+    public val forcedPicturesWhenOff: Boolean = false,
     /**
      * Match an ASS script's colours to the video the way its `YCbCr Matrix` header asks (#499), so a
      * sign coloured to blend into the picture blends in here too. Typesetters pick such colours from
@@ -770,16 +1173,16 @@ public data class SubtitleConfig @Throws(IllegalArgumentException::class) constr
      * Both the typesetting engine and the Kotlin tier follow it. False draws every colour as
      * authored, for an application that wants exactly those.
      */
-    val assColorMatching: Boolean = true,
+    public val assColorMatching: Boolean = true,
     /**
      * A second subtitle track to select at each open, for a viewer who reads two (#494): a text
      * track in the first of these languages that has one, other than the primary track, as mpv's
      * `secondary-slang` picks it. Languages match as [preferredLanguages] do. Empty, the default,
      * selects none, and an application can still choose one with `selectSecondarySubtitle`.
      */
-    val secondaryLanguages: List<String> = emptyList(),
+    public val secondaryLanguages: List<String> = emptyList(),
     /** Where the second subtitle track sits. See [SecondarySubtitlePlacement]. */
-    val secondaryPlacement: SecondarySubtitlePlacement = SecondarySubtitlePlacement.Top,
+    public val secondaryPlacement: SecondarySubtitlePlacement = SecondarySubtitlePlacement.Top,
 ) {
     init {
         require(fallbackEncoding == null || SubtitleEncodings.canonical(fallbackEncoding) != null) {
@@ -791,6 +1194,94 @@ public data class SubtitleConfig @Throws(IllegalArgumentException::class) constr
             "delay must be finite and at most ${KitePlayer.DELAY_MAX} either way, was $delay"
         }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is SubtitleConfig) return false
+        return preferredLanguages == other.preferredLanguages &&
+            autoSelectForced == other.autoSelectForced &&
+            autoSelect == other.autoSelect &&
+            delay == other.delay &&
+            fontScale.compareTo(other.fontScale) == 0 &&
+            style == other.style &&
+            typesetting == other.typesetting &&
+            fonts == other.fonts &&
+            hearingImpairedNotes == other.hearingImpairedNotes &&
+            fallbackEncoding == other.fallbackEncoding &&
+            withMatchingAudio == other.withMatchingAudio &&
+            forcedPicturesOnly == other.forcedPicturesOnly &&
+            forcedPicturesWhenOff == other.forcedPicturesWhenOff &&
+            assColorMatching == other.assColorMatching &&
+            secondaryLanguages == other.secondaryLanguages &&
+            secondaryPlacement == other.secondaryPlacement
+    }
+
+    override fun hashCode(): Int {
+        var result = preferredLanguages.hashCode()
+        result = 31 * result + autoSelectForced.hashCode()
+        result = 31 * result + autoSelect.hashCode()
+        result = 31 * result + delay.hashCode()
+        result = 31 * result + fontScale.hashCode()
+        result = 31 * result + style.hashCode()
+        result = 31 * result + typesetting.hashCode()
+        result = 31 * result + fonts.hashCode()
+        result = 31 * result + hearingImpairedNotes.hashCode()
+        result = 31 * result + fallbackEncoding.hashCode()
+        result = 31 * result + withMatchingAudio.hashCode()
+        result = 31 * result + forcedPicturesOnly.hashCode()
+        result = 31 * result + forcedPicturesWhenOff.hashCode()
+        result = 31 * result + assColorMatching.hashCode()
+        result = 31 * result + secondaryLanguages.hashCode()
+        result = 31 * result + secondaryPlacement.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "SubtitleConfig(preferredLanguages=$preferredLanguages, " +
+            "autoSelectForced=$autoSelectForced, autoSelect=$autoSelect, delay=$delay, " +
+            "fontScale=$fontScale, style=$style, typesetting=$typesetting, fonts=$fonts, " +
+            "hearingImpairedNotes=$hearingImpairedNotes, fallbackEncoding=$fallbackEncoding, " +
+            "withMatchingAudio=$withMatchingAudio, forcedPicturesOnly=$forcedPicturesOnly, " +
+            "forcedPicturesWhenOff=$forcedPicturesWhenOff, assColorMatching=$assColorMatching, " +
+            "secondaryLanguages=$secondaryLanguages, secondaryPlacement=$secondaryPlacement)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        preferredLanguages: List<String> = this.preferredLanguages,
+        autoSelectForced: Boolean = this.autoSelectForced,
+        autoSelect: Boolean = this.autoSelect,
+        delay: Duration = this.delay,
+        fontScale: Float = this.fontScale,
+        style: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = this.style,
+        typesetting: Boolean = this.typesetting,
+        fonts: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleFont> = this.fonts,
+        hearingImpairedNotes: HearingImpairedNotes = this.hearingImpairedNotes,
+        fallbackEncoding: String? = this.fallbackEncoding,
+        withMatchingAudio: MatchingAudioSubtitles = this.withMatchingAudio,
+        forcedPicturesOnly: Boolean = this.forcedPicturesOnly,
+        forcedPicturesWhenOff: Boolean = this.forcedPicturesWhenOff,
+        assColorMatching: Boolean = this.assColorMatching,
+        secondaryLanguages: List<String> = this.secondaryLanguages,
+        secondaryPlacement: SecondarySubtitlePlacement = this.secondaryPlacement,
+    ): SubtitleConfig = SubtitleConfig(
+        preferredLanguages = preferredLanguages,
+        autoSelectForced = autoSelectForced,
+        autoSelect = autoSelect,
+        delay = delay,
+        fontScale = fontScale,
+        style = style,
+        typesetting = typesetting,
+        fonts = fonts,
+        hearingImpairedNotes = hearingImpairedNotes,
+        fallbackEncoding = fallbackEncoding,
+        withMatchingAudio = withMatchingAudio,
+        forcedPicturesOnly = forcedPicturesOnly,
+        forcedPicturesWhenOff = forcedPicturesWhenOff,
+        assColorMatching = assColorMatching,
+        secondaryLanguages = secondaryLanguages,
+        secondaryPlacement = secondaryPlacement,
+    )
 }
 
 /**
@@ -811,10 +1302,35 @@ public data class SubtitleConfig @Throws(IllegalArgumentException::class) constr
  * [PlaybackError.ConfigurationInvalid] naming what to pass. On macOS that pair is
  * `KiteFFmpegMediaBackend()` from `kiteplayer-ffmpeg` and `AppleOutputBackend` from `kiteplayer-output`.
  */
-public data class Backends(
-    val backend: MediaBackend? = null,
-    val output: OutputBackend? = null,
-)
+public class Backends(
+    public val backend: MediaBackend? = null,
+    public val output: OutputBackend? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Backends) return false
+        return backend == other.backend &&
+            output == other.output
+    }
+
+    override fun hashCode(): Int {
+        var result = backend.hashCode()
+        result = 31 * result + output.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "Backends(backend=$backend, output=$output)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        backend: MediaBackend? = this.backend,
+        output: OutputBackend? = this.output,
+    ): Backends = Backends(
+        backend = backend,
+        output = output,
+    )
+}
 
 /**
  * The subtitles [SubtitleConfig.withMatchingAudio] lets the player choose by itself under audio in a

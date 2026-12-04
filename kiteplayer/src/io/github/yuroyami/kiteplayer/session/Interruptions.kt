@@ -7,25 +7,25 @@ package io.github.yuroyami.kiteplayer.session
  * differently and each one expects a player to react. This is the one set of choices behind all of
  * them; the platform guard maps its own signals onto [InterruptionEvent] and follows what is here.
  */
-public data class InterruptionPolicy(
+public class InterruptionPolicy(
     /** Pause when the sound is gone for good, for example another app took over playback. */
-    val pauseOnLoss: Boolean = true,
+    public val pauseOnLoss: Boolean = true,
     /**
      * On a short loss that allows quiet playback, duck by [duckVolume] instead of pausing. Android
      * reads it. Apple platforms duck in the system and give the ducked app no notice, so they
      * ignore it, and [duckVolume] too.
      */
-    val duckOnTransient: Boolean = true,
+    public val duckOnTransient: Boolean = true,
     /**
      * The share of the listener's volume that plays while ducked: 0.2 plays at a fifth of it. A
      * duck only ever lowers the sound, and the listener's own volume setting is left alone.
      * Android reads it; Apple platforms duck to a level of their own.
      */
-    val duckVolume: Float = 0.2f,
+    public val duckVolume: Float = 0.2f,
     /** Play again after a short loss ends, but only when this policy was the one that paused. */
-    val resumeAfterTransient: Boolean = true,
+    public val resumeAfterTransient: Boolean = true,
     /** Pause when the route stops being audible: wired headphones out, Bluetooth gone. */
-    val pauseWhenBecomingNoisy: Boolean = true,
+    public val pauseWhenBecomingNoisy: Boolean = true,
     /**
      * The kind of audio focus to ask for (#451): [AudioFocusKind.Permanent] for music and films,
      * or a transient kind for a short sound, such as a voice message or a notification, so the
@@ -38,13 +38,56 @@ public data class InterruptionPolicy(
      * transient request is refused during a call, and the player pauses, because a short sound
      * that could not play now has no reason to play after it.
      */
-    val focus: AudioFocusKind = AudioFocusKind.Permanent,
+    public val focus: AudioFocusKind = AudioFocusKind.Permanent,
 ) {
     init {
         require(duckVolume.isFinite() && duckVolume in 0f..1f) {
             "duckVolume must be between 0 and 1, was $duckVolume"
         }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is InterruptionPolicy) return false
+        return pauseOnLoss == other.pauseOnLoss &&
+            duckOnTransient == other.duckOnTransient &&
+            duckVolume.compareTo(other.duckVolume) == 0 &&
+            resumeAfterTransient == other.resumeAfterTransient &&
+            pauseWhenBecomingNoisy == other.pauseWhenBecomingNoisy &&
+            focus == other.focus
+    }
+
+    override fun hashCode(): Int {
+        var result = pauseOnLoss.hashCode()
+        result = 31 * result + duckOnTransient.hashCode()
+        result = 31 * result + duckVolume.hashCode()
+        result = 31 * result + resumeAfterTransient.hashCode()
+        result = 31 * result + pauseWhenBecomingNoisy.hashCode()
+        result = 31 * result + focus.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "InterruptionPolicy(pauseOnLoss=$pauseOnLoss, duckOnTransient=$duckOnTransient, " +
+            "duckVolume=$duckVolume, resumeAfterTransient=$resumeAfterTransient, " +
+            "pauseWhenBecomingNoisy=$pauseWhenBecomingNoisy, focus=$focus)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        pauseOnLoss: Boolean = this.pauseOnLoss,
+        duckOnTransient: Boolean = this.duckOnTransient,
+        duckVolume: Float = this.duckVolume,
+        resumeAfterTransient: Boolean = this.resumeAfterTransient,
+        pauseWhenBecomingNoisy: Boolean = this.pauseWhenBecomingNoisy,
+        focus: AudioFocusKind = this.focus,
+    ): InterruptionPolicy = InterruptionPolicy(
+        pauseOnLoss = pauseOnLoss,
+        duckOnTransient = duckOnTransient,
+        duckVolume = duckVolume,
+        resumeAfterTransient = resumeAfterTransient,
+        pauseWhenBecomingNoisy = pauseWhenBecomingNoisy,
+        focus = focus,
+    )
 }
 
 /** How long a player asks to hold the right to make sound for. See [InterruptionPolicy.focus]. */

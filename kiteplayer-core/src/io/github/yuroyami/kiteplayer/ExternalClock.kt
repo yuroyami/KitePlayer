@@ -34,16 +34,34 @@ public fun interface ExternalClock {
 }
 
 /** How playback follows an [ExternalClock]. */
-public data class ExternalClockPolicy(
+public class ExternalClockPolicy(
     /**
      * The largest speed change that closes a small difference, as a fraction of the speed:
      * 0.005 is 0.5 percent, about 9 cents of pitch if the pitch were not kept. At most 0.05.
      */
-    val maxTrim: Double = 0.005,
+    public val maxTrim: Double = 0.005,
 ) {
     init {
         require(maxTrim.isFinite() && maxTrim > 0.0 && maxTrim <= 0.05) {
             "maxTrim must be above 0 and at most 0.05, was $maxTrim"
         }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ExternalClockPolicy) return false
+        return maxTrim.compareTo(other.maxTrim) == 0
+    }
+
+    override fun hashCode(): Int = maxTrim.hashCode()
+
+    override fun toString(): String =
+        "ExternalClockPolicy(maxTrim=$maxTrim)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        maxTrim: Double = this.maxTrim,
+    ): ExternalClockPolicy = ExternalClockPolicy(
+        maxTrim = maxTrim,
+    )
 }

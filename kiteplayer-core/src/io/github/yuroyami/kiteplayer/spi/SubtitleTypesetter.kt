@@ -93,18 +93,18 @@ public interface SubtitleTypesetter : AutoCloseable {
  * converts whenever it is given a colour, to the matrix and the range given. A matrix the file left
  * unstated arrives already guessed by [ColorSpaceInfo.guessFor].
  */
-public data class TypesetFrame(
-    val width: Int,
-    val height: Int,
-    val videoWidth: Int,
-    val videoHeight: Int,
-    val marginTop: Int = 0,
-    val marginBottom: Int = 0,
-    val marginLeft: Int = 0,
-    val marginRight: Int = 0,
-    val fontScale: Float = 1f,
-    val linePosition: Float = 1f,
-    val videoColor: ColorSpaceInfo? = null,
+public class TypesetFrame(
+    public val width: Int,
+    public val height: Int,
+    public val videoWidth: Int,
+    public val videoHeight: Int,
+    public val marginTop: Int = 0,
+    public val marginBottom: Int = 0,
+    public val marginLeft: Int = 0,
+    public val marginRight: Int = 0,
+    public val fontScale: Float = 1f,
+    public val linePosition: Float = 1f,
+    public val videoColor: ColorSpaceInfo? = null,
 ) {
     init {
         require(width > 0 && height > 0) { "a typeset frame needs a positive surface, got ${width}x$height" }
@@ -114,6 +114,70 @@ public data class TypesetFrame(
         require(fontScale.isFinite() && fontScale > 0f) { "fontScale must be finite and positive, was $fontScale" }
         require(linePosition.isFinite()) { "linePosition must be finite, was $linePosition" }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is TypesetFrame) return false
+        return width == other.width &&
+            height == other.height &&
+            videoWidth == other.videoWidth &&
+            videoHeight == other.videoHeight &&
+            marginTop == other.marginTop &&
+            marginBottom == other.marginBottom &&
+            marginLeft == other.marginLeft &&
+            marginRight == other.marginRight &&
+            fontScale.compareTo(other.fontScale) == 0 &&
+            linePosition.compareTo(other.linePosition) == 0 &&
+            videoColor == other.videoColor
+    }
+
+    override fun hashCode(): Int {
+        var result = width.hashCode()
+        result = 31 * result + height.hashCode()
+        result = 31 * result + videoWidth.hashCode()
+        result = 31 * result + videoHeight.hashCode()
+        result = 31 * result + marginTop.hashCode()
+        result = 31 * result + marginBottom.hashCode()
+        result = 31 * result + marginLeft.hashCode()
+        result = 31 * result + marginRight.hashCode()
+        result = 31 * result + fontScale.hashCode()
+        result = 31 * result + linePosition.hashCode()
+        result = 31 * result + videoColor.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "TypesetFrame(width=$width, height=$height, videoWidth=$videoWidth, " +
+            "videoHeight=$videoHeight, marginTop=$marginTop, marginBottom=$marginBottom, " +
+            "marginLeft=$marginLeft, marginRight=$marginRight, fontScale=$fontScale, " +
+            "linePosition=$linePosition, videoColor=$videoColor)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        width: Int = this.width,
+        height: Int = this.height,
+        videoWidth: Int = this.videoWidth,
+        videoHeight: Int = this.videoHeight,
+        marginTop: Int = this.marginTop,
+        marginBottom: Int = this.marginBottom,
+        marginLeft: Int = this.marginLeft,
+        marginRight: Int = this.marginRight,
+        fontScale: Float = this.fontScale,
+        linePosition: Float = this.linePosition,
+        videoColor: ColorSpaceInfo? = this.videoColor,
+    ): TypesetFrame = TypesetFrame(
+        width = width,
+        height = height,
+        videoWidth = videoWidth,
+        videoHeight = videoHeight,
+        marginTop = marginTop,
+        marginBottom = marginBottom,
+        marginLeft = marginLeft,
+        marginRight = marginRight,
+        fontScale = fontScale,
+        linePosition = linePosition,
+        videoColor = videoColor,
+    )
 }
 
 /**

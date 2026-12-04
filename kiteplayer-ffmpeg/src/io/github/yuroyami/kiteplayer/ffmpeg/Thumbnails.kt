@@ -14,12 +14,12 @@ import kotlin.time.Duration
  * One preview image: a complete file in [format], [width] by [height] pixels, taken at
  * [position]. Two thumbnails are equal when every field is, the contents of [bytes] included.
  */
-public data class Thumbnail(
-    val position: Duration,
-    val width: Int,
-    val height: Int,
-    val bytes: ByteArray,
-    val format: SnapshotFormat,
+public class Thumbnail(
+    public val position: Duration,
+    public val width: Int,
+    public val height: Int,
+    public val bytes: ByteArray,
+    public val format: SnapshotFormat,
 ) {
     override fun equals(other: Any?): Boolean =
         this === other || other is Thumbnail && position == other.position && width == other.width &&
@@ -32,6 +32,25 @@ public data class Thumbnail(
         result = 31 * result + bytes.contentHashCode()
         return 31 * result + format.hashCode()
     }
+
+    override fun toString(): String =
+        "Thumbnail(position=$position, width=$width, height=$height, " +
+            "bytes=${bytes.contentToString()}, format=$format)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        position: Duration = this.position,
+        width: Int = this.width,
+        height: Int = this.height,
+        bytes: ByteArray = this.bytes,
+        format: SnapshotFormat = this.format,
+    ): Thumbnail = Thumbnail(
+        position = position,
+        width = width,
+        height = height,
+        bytes = bytes,
+        format = format,
+    )
 }
 
 /** Seek previews and library grids: images at positions, scaled and encoded in one call. */

@@ -11,17 +11,59 @@ import kotlin.time.Duration
  * play none of them. This is the answer to that question, and it holds exactly the fields
  * [KitePlayer.open] would have published, so a caller can show the same thing either way.
  */
-public data class MediaInspection(
+public class MediaInspection(
     /** Null when the container declares none, for example a live stream. */
-    val duration: Duration?,
-    val tracks: Tracks,
+    public val duration: Duration?,
+    public val tracks: Tracks,
     /** The container's own tags: `title`, `artist`, and whatever else it wrote. */
-    val metadata: Map<String, String>,
-    val chapters: List<Chapter>,
-    val seekable: Boolean,
+    public val metadata: Map<String, String>,
+    public val chapters: List<Chapter>,
+    public val seekable: Boolean,
     /** What the container claims its overall bit rate is, in bits per second. */
-    val containerBitrateBps: Long? = null,
-)
+    public val containerBitrateBps: Long? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MediaInspection) return false
+        return duration == other.duration &&
+            tracks == other.tracks &&
+            metadata == other.metadata &&
+            chapters == other.chapters &&
+            seekable == other.seekable &&
+            containerBitrateBps == other.containerBitrateBps
+    }
+
+    override fun hashCode(): Int {
+        var result = duration.hashCode()
+        result = 31 * result + tracks.hashCode()
+        result = 31 * result + metadata.hashCode()
+        result = 31 * result + chapters.hashCode()
+        result = 31 * result + seekable.hashCode()
+        result = 31 * result + containerBitrateBps.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "MediaInspection(duration=$duration, tracks=$tracks, metadata=$metadata, " +
+            "chapters=$chapters, seekable=$seekable, containerBitrateBps=$containerBitrateBps)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        duration: Duration? = this.duration,
+        tracks: Tracks = this.tracks,
+        metadata: Map<String, String> = this.metadata,
+        chapters: List<Chapter> = this.chapters,
+        seekable: Boolean = this.seekable,
+        containerBitrateBps: Long? = this.containerBitrateBps,
+    ): MediaInspection = MediaInspection(
+        duration = duration,
+        tracks = tracks,
+        metadata = metadata,
+        chapters = chapters,
+        seekable = seekable,
+        containerBitrateBps = containerBitrateBps,
+    )
+}
 
 /**
  * Reads what [KitePlayer.open] would publish about [media], through [backend] alone.

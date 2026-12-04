@@ -21,25 +21,25 @@ import io.github.yuroyami.kiteplayer.spi.VideoFrame
  * already draws, through [orient], so it costs nothing per frame and keeps hardware decoding, and
  * everything that follows the picture's shape follows it.
  */
-public data class VideoTransform(
+public class VideoTransform(
     /**
      * The display aspect (width over height) to present the picture at, replacing the
      * container's own, or null to trust the container. The classic use is a DVD rip that
      * stored 4:3 pixels and lost its 16:9 flag.
      */
-    val aspectOverride: Float? = null,
+    public val aspectOverride: Float? = null,
     /** Magnification of the fitted picture about its centre. 1 is none. */
-    val zoom: Float = 1f,
+    public val zoom: Float = 1f,
     /** Horizontal shift as a fraction of the drawn width, positive right. 0 is centred. */
-    val panX: Float = 0f,
+    public val panX: Float = 0f,
     /** Vertical shift as a fraction of the drawn height, positive down. 0 is centred. */
-    val panY: Float = 0f,
+    public val panY: Float = 0f,
     /** A clockwise turn of the picture, after the file's own: 0, 90, 180 or 270 degrees. */
-    val rotationDegrees: Int = 0,
+    public val rotationDegrees: Int = 0,
     /** Mirrors the picture left to right, as the file shows it. */
-    val mirrorHorizontal: Boolean = false,
+    public val mirrorHorizontal: Boolean = false,
     /** Mirrors the picture top to bottom, as the file shows it. */
-    val mirrorVertical: Boolean = false,
+    public val mirrorVertical: Boolean = false,
 ) {
     /** True for the neutral value, which keeps every geometry on its untouched fast path. */
     public val isIdentity: Boolean
@@ -80,6 +80,53 @@ public data class VideoTransform(
         /** The neutral value every player starts at. */
         public val Identity: VideoTransform = VideoTransform()
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is VideoTransform) return false
+        return aspectOverride == other.aspectOverride &&
+            zoom.compareTo(other.zoom) == 0 &&
+            panX.compareTo(other.panX) == 0 &&
+            panY.compareTo(other.panY) == 0 &&
+            rotationDegrees == other.rotationDegrees &&
+            mirrorHorizontal == other.mirrorHorizontal &&
+            mirrorVertical == other.mirrorVertical
+    }
+
+    override fun hashCode(): Int {
+        var result = aspectOverride.hashCode()
+        result = 31 * result + zoom.hashCode()
+        result = 31 * result + panX.hashCode()
+        result = 31 * result + panY.hashCode()
+        result = 31 * result + rotationDegrees.hashCode()
+        result = 31 * result + mirrorHorizontal.hashCode()
+        result = 31 * result + mirrorVertical.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "VideoTransform(aspectOverride=$aspectOverride, zoom=$zoom, panX=$panX, panY=$panY, " +
+            "rotationDegrees=$rotationDegrees, mirrorHorizontal=$mirrorHorizontal, " +
+            "mirrorVertical=$mirrorVertical)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        aspectOverride: Float? = this.aspectOverride,
+        zoom: Float = this.zoom,
+        panX: Float = this.panX,
+        panY: Float = this.panY,
+        rotationDegrees: Int = this.rotationDegrees,
+        mirrorHorizontal: Boolean = this.mirrorHorizontal,
+        mirrorVertical: Boolean = this.mirrorVertical,
+    ): VideoTransform = VideoTransform(
+        aspectOverride = aspectOverride,
+        zoom = zoom,
+        panX = panX,
+        panY = panY,
+        rotationDegrees = rotationDegrees,
+        mirrorHorizontal = mirrorHorizontal,
+        mirrorVertical = mirrorVertical,
+    )
 }
 
 /**

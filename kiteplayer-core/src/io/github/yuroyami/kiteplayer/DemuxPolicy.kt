@@ -36,13 +36,13 @@ public enum class CorruptPackets {
  * What an adaptive stream's picture is drawn into, which the player's choice of variant follows.
  * See [DemuxPolicy.fit].
  */
-public data class VariantFit(
+public class VariantFit(
     /** How wide the area the picture is drawn into is, in physical pixels, or null for no cap. */
-    val drawnWidth: Int? = null,
+    public val drawnWidth: Int? = null,
     /** How tall the area the picture is drawn into is, in physical pixels, or null for no cap. */
-    val drawnHeight: Int? = null,
+    public val drawnHeight: Int? = null,
     /** True when the output shows HDR as HDR, so an HDR variant is preferred over an SDR one. */
-    val showsHdr: Boolean = false,
+    public val showsHdr: Boolean = false,
 ) {
     init {
         require(drawnWidth == null || drawnWidth > 0) { "drawnWidth must be positive, was $drawnWidth" }
@@ -69,6 +69,35 @@ public data class VariantFit(
             scale <= 1.0 / 0.98
         }.minOfOrNull { it.width.toLong() * it.height }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is VariantFit) return false
+        return drawnWidth == other.drawnWidth &&
+            drawnHeight == other.drawnHeight &&
+            showsHdr == other.showsHdr
+    }
+
+    override fun hashCode(): Int {
+        var result = drawnWidth.hashCode()
+        result = 31 * result + drawnHeight.hashCode()
+        result = 31 * result + showsHdr.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "VariantFit(drawnWidth=$drawnWidth, drawnHeight=$drawnHeight, showsHdr=$showsHdr)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        drawnWidth: Int? = this.drawnWidth,
+        drawnHeight: Int? = this.drawnHeight,
+        showsHdr: Boolean = this.showsHdr,
+    ): VariantFit = VariantFit(
+        drawnWidth = drawnWidth,
+        drawnHeight = drawnHeight,
+        showsHdr = showsHdr,
+    )
 }
 
 /**
@@ -76,13 +105,13 @@ public data class VariantFit(
  * with a typed error. It never ignores one. Each default is the backend's own default, so
  * `DemuxPolicy()` changes nothing.
  */
-public data class DemuxPolicy(
+public class DemuxPolicy(
     /** How far to read before playback starts. */
-    val probe: ProbeDepth = ProbeDepth.Default,
+    public val probe: ProbeDepth = ProbeDepth.Default,
     /** What to do with a damaged packet. */
-    val corruptPackets: CorruptPackets = CorruptPackets.Keep,
+    public val corruptPackets: CorruptPackets = CorruptPackets.Keep,
     /** Rebuilds missing presentation timestamps from the decode order, for a file whose muxer wrote none. */
-    val generateTimestamps: Boolean = false,
+    public val generateTimestamps: Boolean = false,
     /**
      * Drops the packets read while probing instead of keeping them for playback, and does not wait
      * to reorder network packets. For a live source only: on a file, playback can start after the
@@ -92,9 +121,9 @@ public data class DemuxPolicy(
      * [BufferPolicy.readyDuration], which this does not change: lower that too for a stream that
      * should play close to the sender (#809).
      */
-    val lowLatency: Boolean = false,
+    public val lowLatency: Boolean = false,
     /** Bytes to skip before probing, for a file with junk in front of its header. */
-    val skipInitialBytes: Long = 0,
+    public val skipInitialBytes: Long = 0,
     /**
      * The highest bitrate, in bits per second, of the variant that an adaptive stream plays, or
      * null for no limit. An HLS master playlist offers the same media as several variants, and the
@@ -103,26 +132,26 @@ public data class DemuxPolicy(
      * higher variant never passes this limit either. Media with one variant has no choice to make,
      * so the limit does not apply to it.
      */
-    val maxBitrate: Long? = null,
+    public val maxBitrate: Long? = null,
     /**
      * The tallest picture, in pixels, of the variant that an adaptive stream plays, or null for no
      * limit. It works with [maxBitrate], and a variant that does not state its size passes.
      */
-    val maxVideoHeight: Int? = null,
+    public val maxVideoHeight: Int? = null,
     /**
      * The [StreamVariant.index] of the variant to play, or null to choose one by [maxBitrate] and
      * [maxVideoHeight]. An index that the master playlist does not have is ignored, and the choice
      * is made as for null. [KitePlayer.selectVariant] sets it on the item that plays. With null,
      * the player also steps down and up by itself as the network allows; a set index stays.
      */
-    val variant: Int? = null,
+    public val variant: Int? = null,
     /**
      * The [MediaProgram.number] of the channel to play from a multiplex, or null to play the first
      * one with a picture. The player then picks the picture, the sound and the subtitles from that
      * channel's tracks only. A number the media does not have is ignored, and the choice is made as
      * for null. [KitePlayer.selectProgram] sets it on the item that plays (#505).
      */
-    val program: Int? = null,
+    public val program: Int? = null,
     /**
      * What the picture is drawn into, which the player's own choice of variant follows (#447): HDR
      * over SDR when the output shows HDR, and no variant larger than the smallest one that fills the
@@ -132,20 +161,20 @@ public data class DemuxPolicy(
      * player, for example to plan for full screen before the view grows. `VariantFit()` keeps no
      * cap and prefers SDR.
      */
-    val fit: VariantFit? = null,
+    public val fit: VariantFit? = null,
     /**
      * The [MediaEdition.index] of the edition of a Matroska file's chapters to play, such as an
      * extended cut, or null for the one the file marks as the default (#501). An index the media
      * does not have is ignored, and the default plays. [KitePlayer.selectEdition] sets it on the
      * item that plays.
      */
-    val edition: Int? = null,
+    public val edition: Int? = null,
     /**
      * True, the default, plays an ordered edition as the timeline its chapters make, with the parts
      * of other files it names (#501). False plays every edition as marks on the main file, as FFmpeg
      * does, for a release whose links point at the wrong files.
      */
-    val orderedEditions: Boolean = true,
+    public val orderedEditions: Boolean = true,
 ) {
     init {
         require(skipInitialBytes >= 0) { "skipInitialBytes must not be negative, was $skipInitialBytes" }
@@ -154,4 +183,73 @@ public data class DemuxPolicy(
         require(variant == null || variant >= 0) { "variant must not be negative, was $variant" }
         require(program == null || program > 0) { "program must be positive, was $program" }
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DemuxPolicy) return false
+        return probe == other.probe &&
+            corruptPackets == other.corruptPackets &&
+            generateTimestamps == other.generateTimestamps &&
+            lowLatency == other.lowLatency &&
+            skipInitialBytes == other.skipInitialBytes &&
+            maxBitrate == other.maxBitrate &&
+            maxVideoHeight == other.maxVideoHeight &&
+            variant == other.variant &&
+            program == other.program &&
+            fit == other.fit &&
+            edition == other.edition &&
+            orderedEditions == other.orderedEditions
+    }
+
+    override fun hashCode(): Int {
+        var result = probe.hashCode()
+        result = 31 * result + corruptPackets.hashCode()
+        result = 31 * result + generateTimestamps.hashCode()
+        result = 31 * result + lowLatency.hashCode()
+        result = 31 * result + skipInitialBytes.hashCode()
+        result = 31 * result + maxBitrate.hashCode()
+        result = 31 * result + maxVideoHeight.hashCode()
+        result = 31 * result + variant.hashCode()
+        result = 31 * result + program.hashCode()
+        result = 31 * result + fit.hashCode()
+        result = 31 * result + edition.hashCode()
+        result = 31 * result + orderedEditions.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DemuxPolicy(probe=$probe, corruptPackets=$corruptPackets, " +
+            "generateTimestamps=$generateTimestamps, lowLatency=$lowLatency, " +
+            "skipInitialBytes=$skipInitialBytes, maxBitrate=$maxBitrate, " +
+            "maxVideoHeight=$maxVideoHeight, variant=$variant, program=$program, fit=$fit, " +
+            "edition=$edition, orderedEditions=$orderedEditions)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        probe: ProbeDepth = this.probe,
+        corruptPackets: CorruptPackets = this.corruptPackets,
+        generateTimestamps: Boolean = this.generateTimestamps,
+        lowLatency: Boolean = this.lowLatency,
+        skipInitialBytes: Long = this.skipInitialBytes,
+        maxBitrate: Long? = this.maxBitrate,
+        maxVideoHeight: Int? = this.maxVideoHeight,
+        variant: Int? = this.variant,
+        program: Int? = this.program,
+        fit: VariantFit? = this.fit,
+        edition: Int? = this.edition,
+        orderedEditions: Boolean = this.orderedEditions,
+    ): DemuxPolicy = DemuxPolicy(
+        probe = probe,
+        corruptPackets = corruptPackets,
+        generateTimestamps = generateTimestamps,
+        lowLatency = lowLatency,
+        skipInitialBytes = skipInitialBytes,
+        maxBitrate = maxBitrate,
+        maxVideoHeight = maxVideoHeight,
+        variant = variant,
+        program = program,
+        fit = fit,
+        edition = edition,
+        orderedEditions = orderedEditions,
+    )
 }

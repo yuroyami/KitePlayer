@@ -18,39 +18,105 @@ import kotlin.math.round
  * HLS can carry every one of them (#403). Xlink is out of this tier, and an encrypted set is
  * parsed for its `ContentProtection` schemes only, so the door can refuse it (#404).
  */
-public data class DashManifest(
-    val isDynamic: Boolean,
+public class DashManifest(
+    public val isDynamic: Boolean,
     /** mediaPresentationDuration, microseconds, null when absent (live). */
-    val durationMicros: Long?,
-    val periods: List<DashPeriod>,
+    public val durationMicros: Long?,
+    public val periods: List<DashPeriod>,
     /** The manifest-level BaseURL chain already applied onto the fetch URL. */
-    val baseUrl: String,
+    public val baseUrl: String,
     /** availabilityStartTime, in microseconds since 1970 UTC: the moment a live presentation's time 0 became available. */
-    val availabilityStartTimeMicros: Long? = null,
+    public val availabilityStartTimeMicros: Long? = null,
     /** minimumUpdatePeriod, microseconds: how long a live manifest stays current before it is fetched again. */
-    val minimumUpdatePeriodMicros: Long? = null,
+    public val minimumUpdatePeriodMicros: Long? = null,
     /** timeShiftBufferDepth, microseconds: how far behind the live edge a live presentation's segments stay available. */
-    val timeShiftBufferDepthMicros: Long? = null,
+    public val timeShiftBufferDepthMicros: Long? = null,
     /** suggestedPresentationDelay, microseconds: how far behind the live edge the manifest asks a player to play. */
-    val suggestedPresentationDelayMicros: Long? = null,
+    public val suggestedPresentationDelayMicros: Long? = null,
     /**
      * The `Location` element, resolved: where a live manifest is to be fetched from from now on,
      * or null when it names none or one the policy refuses.
      */
-    val location: String? = null,
+    public val location: String? = null,
     /**
      * The `UTCTiming` elements, in the manifest's order of preference: where a player reads the
      * time of day that a live manifest's clock counts against, rather than trusting the device's.
      */
-    val utcTimings: List<DashUtcTiming> = emptyList(),
+    public val utcTimings: List<DashUtcTiming> = emptyList(),
     /**
      * Every base address that the manifest names other locations for (#440): several `BaseURL`
      * elements at one level, which ISO/IEC 23009-1, 5.6 makes alternative locations of the same
      * segments, as broadcasters use them to fail over from one network to another. Empty for a
      * manifest that names one location at every level, which is most of them.
      */
-    val alternativeBaseUrls: List<DashBaseUrls> = emptyList(),
-)
+    public val alternativeBaseUrls: List<DashBaseUrls> = emptyList(),
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashManifest) return false
+        return isDynamic == other.isDynamic &&
+            durationMicros == other.durationMicros &&
+            periods == other.periods &&
+            baseUrl == other.baseUrl &&
+            availabilityStartTimeMicros == other.availabilityStartTimeMicros &&
+            minimumUpdatePeriodMicros == other.minimumUpdatePeriodMicros &&
+            timeShiftBufferDepthMicros == other.timeShiftBufferDepthMicros &&
+            suggestedPresentationDelayMicros == other.suggestedPresentationDelayMicros &&
+            location == other.location &&
+            utcTimings == other.utcTimings &&
+            alternativeBaseUrls == other.alternativeBaseUrls
+    }
+
+    override fun hashCode(): Int {
+        var result = isDynamic.hashCode()
+        result = 31 * result + durationMicros.hashCode()
+        result = 31 * result + periods.hashCode()
+        result = 31 * result + baseUrl.hashCode()
+        result = 31 * result + availabilityStartTimeMicros.hashCode()
+        result = 31 * result + minimumUpdatePeriodMicros.hashCode()
+        result = 31 * result + timeShiftBufferDepthMicros.hashCode()
+        result = 31 * result + suggestedPresentationDelayMicros.hashCode()
+        result = 31 * result + location.hashCode()
+        result = 31 * result + utcTimings.hashCode()
+        result = 31 * result + alternativeBaseUrls.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashManifest(isDynamic=$isDynamic, durationMicros=$durationMicros, periods=$periods, " +
+            "baseUrl=$baseUrl, availabilityStartTimeMicros=$availabilityStartTimeMicros, " +
+            "minimumUpdatePeriodMicros=$minimumUpdatePeriodMicros, " +
+            "timeShiftBufferDepthMicros=$timeShiftBufferDepthMicros, " +
+            "suggestedPresentationDelayMicros=$suggestedPresentationDelayMicros, location=$location, " +
+            "utcTimings=$utcTimings, alternativeBaseUrls=$alternativeBaseUrls)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        isDynamic: Boolean = this.isDynamic,
+        durationMicros: Long? = this.durationMicros,
+        periods: List<DashPeriod> = this.periods,
+        baseUrl: String = this.baseUrl,
+        availabilityStartTimeMicros: Long? = this.availabilityStartTimeMicros,
+        minimumUpdatePeriodMicros: Long? = this.minimumUpdatePeriodMicros,
+        timeShiftBufferDepthMicros: Long? = this.timeShiftBufferDepthMicros,
+        suggestedPresentationDelayMicros: Long? = this.suggestedPresentationDelayMicros,
+        location: String? = this.location,
+        utcTimings: List<DashUtcTiming> = this.utcTimings,
+        alternativeBaseUrls: List<DashBaseUrls> = this.alternativeBaseUrls,
+    ): DashManifest = DashManifest(
+        isDynamic = isDynamic,
+        durationMicros = durationMicros,
+        periods = periods,
+        baseUrl = baseUrl,
+        availabilityStartTimeMicros = availabilityStartTimeMicros,
+        minimumUpdatePeriodMicros = minimumUpdatePeriodMicros,
+        timeShiftBufferDepthMicros = timeShiftBufferDepthMicros,
+        suggestedPresentationDelayMicros = suggestedPresentationDelayMicros,
+        location = location,
+        utcTimings = utcTimings,
+        alternativeBaseUrls = alternativeBaseUrls,
+    )
+}
 
 /**
  * One base address and its other locations (#440). [primary] is the resolved base that the
@@ -58,7 +124,32 @@ public data class DashManifest(
  * segments, [primary] first, in the order the manifest asks for: DVB's priority, the lowest first,
  * then its weight, the highest first, then the document's order.
  */
-public data class DashBaseUrls(val primary: String, val locations: List<DashBaseUrl>)
+public class DashBaseUrls(public val primary: String, public val locations: List<DashBaseUrl>) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashBaseUrls) return false
+        return primary == other.primary &&
+            locations == other.locations
+    }
+
+    override fun hashCode(): Int {
+        var result = primary.hashCode()
+        result = 31 * result + locations.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashBaseUrls(primary=$primary, locations=$locations)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        primary: String = this.primary,
+        locations: List<DashBaseUrl> = this.locations,
+    ): DashBaseUrls = DashBaseUrls(
+        primary = primary,
+        locations = locations,
+    )
+}
 
 /**
  * One location of a manifest's segments, resolved. [serviceLocation] names the network it is on,
@@ -66,12 +157,46 @@ public data class DashBaseUrls(val primary: String, val locations: List<DashBase
  * and [weight] are DVB-DASH's (ETSI TS 103 285, 10.8.2.1), null when the manifest states none, which
  * DVB reads as 1.
  */
-public data class DashBaseUrl(
-    val url: String,
-    val serviceLocation: String? = null,
-    val priority: Int? = null,
-    val weight: Int? = null,
-)
+public class DashBaseUrl(
+    public val url: String,
+    public val serviceLocation: String? = null,
+    public val priority: Int? = null,
+    public val weight: Int? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashBaseUrl) return false
+        return url == other.url &&
+            serviceLocation == other.serviceLocation &&
+            priority == other.priority &&
+            weight == other.weight
+    }
+
+    override fun hashCode(): Int {
+        var result = url.hashCode()
+        result = 31 * result + serviceLocation.hashCode()
+        result = 31 * result + priority.hashCode()
+        result = 31 * result + weight.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashBaseUrl(url=$url, serviceLocation=$serviceLocation, priority=$priority, " +
+            "weight=$weight)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        url: String = this.url,
+        serviceLocation: String? = this.serviceLocation,
+        priority: Int? = this.priority,
+        weight: Int? = this.weight,
+    ): DashBaseUrl = DashBaseUrl(
+        url = url,
+        serviceLocation = serviceLocation,
+        priority = priority,
+        weight = weight,
+    )
+}
 
 /**
  * One `UTCTiming` element (ISO/IEC 23009-1, 5.8.4.11): a [schemeIdUri] that says how to read the
@@ -81,141 +206,511 @@ public data class DashBaseUrl(
 public data class DashUtcTiming(val schemeIdUri: String, val value: String)
 
 /** One `Period` of a manifest, with its BaseURL already resolved. */
-public data class DashPeriod(
-    val baseUrl: String,
-    val durationMicros: Long?,
-    val adaptationSets: List<DashAdaptationSet>,
+public class DashPeriod(
+    public val baseUrl: String,
+    public val durationMicros: Long?,
+    public val adaptationSets: List<DashAdaptationSet>,
     /** start, microseconds from the presentation's time 0, or null when the Period does not state it. */
-    val startMicros: Long? = null,
+    public val startMicros: Long? = null,
     /** id, which names the same Period across the fetches of a live manifest, or null. */
-    val id: String? = null,
-)
+    public val id: String? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashPeriod) return false
+        return baseUrl == other.baseUrl &&
+            durationMicros == other.durationMicros &&
+            adaptationSets == other.adaptationSets &&
+            startMicros == other.startMicros &&
+            id == other.id
+    }
+
+    override fun hashCode(): Int {
+        var result = baseUrl.hashCode()
+        result = 31 * result + durationMicros.hashCode()
+        result = 31 * result + adaptationSets.hashCode()
+        result = 31 * result + startMicros.hashCode()
+        result = 31 * result + id.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashPeriod(baseUrl=$baseUrl, durationMicros=$durationMicros, " +
+            "adaptationSets=$adaptationSets, startMicros=$startMicros, id=$id)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        baseUrl: String = this.baseUrl,
+        durationMicros: Long? = this.durationMicros,
+        adaptationSets: List<DashAdaptationSet> = this.adaptationSets,
+        startMicros: Long? = this.startMicros,
+        id: String? = this.id,
+    ): DashPeriod = DashPeriod(
+        baseUrl = baseUrl,
+        durationMicros = durationMicros,
+        adaptationSets = adaptationSets,
+        startMicros = startMicros,
+        id = id,
+    )
+}
 
 /** One `AdaptationSet`: the interchangeable representations of one kind of content. */
-public data class DashAdaptationSet(
-    val contentType: String?,
-    val mimeType: String?,
-    val segmentTemplate: DashSegmentTemplate?,
-    val representations: List<DashRepresentation>,
+public class DashAdaptationSet(
+    public val contentType: String?,
+    public val mimeType: String?,
+    public val segmentTemplate: DashSegmentTemplate?,
+    public val representations: List<DashRepresentation>,
     /** lang, the RFC 5646 language of the set, or null. */
-    val lang: String? = null,
+    public val lang: String? = null,
     /** id, which names the same content across Periods (ISO/IEC 23009-1, 5.3.3.1), or null. */
-    val id: String? = null,
+    public val id: String? = null,
     /** The text of the set's first `Label` element, a name to show for it, or null. */
-    val label: String? = null,
+    public val label: String? = null,
     /**
      * The values of the set's `Role` elements in the DASH role scheme (`urn:mpeg:dash:role:2011`),
      * such as `main`, `alternate`, `commentary`, `subtitle`, `caption` or `forced-subtitle`.
      */
-    val roles: List<String> = emptyList(),
+    public val roles: List<String> = emptyList(),
     /**
      * The `schemeIdUri` of every `ContentProtection` element of the set and of its
      * representations: empty for content that is not encrypted.
      */
-    val contentProtectionSchemes: List<String> = emptyList(),
-)
+    public val contentProtectionSchemes: List<String> = emptyList(),
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashAdaptationSet) return false
+        return contentType == other.contentType &&
+            mimeType == other.mimeType &&
+            segmentTemplate == other.segmentTemplate &&
+            representations == other.representations &&
+            lang == other.lang &&
+            id == other.id &&
+            label == other.label &&
+            roles == other.roles &&
+            contentProtectionSchemes == other.contentProtectionSchemes
+    }
+
+    override fun hashCode(): Int {
+        var result = contentType.hashCode()
+        result = 31 * result + mimeType.hashCode()
+        result = 31 * result + segmentTemplate.hashCode()
+        result = 31 * result + representations.hashCode()
+        result = 31 * result + lang.hashCode()
+        result = 31 * result + id.hashCode()
+        result = 31 * result + label.hashCode()
+        result = 31 * result + roles.hashCode()
+        result = 31 * result + contentProtectionSchemes.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashAdaptationSet(contentType=$contentType, mimeType=$mimeType, " +
+            "segmentTemplate=$segmentTemplate, representations=$representations, lang=$lang, id=$id, " +
+            "label=$label, roles=$roles, contentProtectionSchemes=$contentProtectionSchemes)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        contentType: String? = this.contentType,
+        mimeType: String? = this.mimeType,
+        segmentTemplate: DashSegmentTemplate? = this.segmentTemplate,
+        representations: List<DashRepresentation> = this.representations,
+        lang: String? = this.lang,
+        id: String? = this.id,
+        label: String? = this.label,
+        roles: List<String> = this.roles,
+        contentProtectionSchemes: List<String> = this.contentProtectionSchemes,
+    ): DashAdaptationSet = DashAdaptationSet(
+        contentType = contentType,
+        mimeType = mimeType,
+        segmentTemplate = segmentTemplate,
+        representations = representations,
+        lang = lang,
+        id = id,
+        label = label,
+        roles = roles,
+        contentProtectionSchemes = contentProtectionSchemes,
+    )
+}
 
 /** One `Representation`: one encoding of the content, with its segments addressed by a template or a list. */
-public data class DashRepresentation(
-    val id: String?,
-    val bandwidth: Long,
-    val codecs: String?,
-    val mimeType: String?,
-    val width: Int?,
-    val height: Int?,
-    val baseUrl: String,
-    val segmentTemplate: DashSegmentTemplate?,
+public class DashRepresentation(
+    public val id: String?,
+    public val bandwidth: Long,
+    public val codecs: String?,
+    public val mimeType: String?,
+    public val width: Int?,
+    public val height: Int?,
+    public val baseUrl: String,
+    public val segmentTemplate: DashSegmentTemplate?,
     /** SegmentList media URLs, already base-resolved, in order. */
-    val segmentUrls: List<String>,
+    public val segmentUrls: List<String>,
     /** SegmentList initialization URL, base-resolved. */
-    val initializationUrl: String?,
+    public val initializationUrl: String?,
     /** frameRate, of the representation or else its set, in frames per second, or null. */
-    val frameRate: Double? = null,
+    public val frameRate: Double? = null,
     /** The SegmentList in force, with its byte ranges and its timing, or null without one. */
-    val segmentList: DashSegmentList? = null,
+    public val segmentList: DashSegmentList? = null,
     /** The SegmentBase in force, for one file whose segment index names its segments, or null without one. */
-    val segmentBase: DashSegmentBase? = null,
+    public val segmentBase: DashSegmentBase? = null,
     /**
      * The number of audio channels its `AudioChannelConfiguration` states, of the representation
      * or else its set, in the schemes that state a count, or null.
      */
-    val audioChannels: Int? = null,
+    public val audioChannels: Int? = null,
     /**
      * The picture's dynamic range as HLS names it, `PQ` or `HLG`, from the
      * `urn:mpeg:mpegB:cicp:TransferCharacteristics` property of the representation or else its set
      * (#447), or null for standard range and for a manifest that states nothing.
      */
-    val videoRange: String? = null,
+    public val videoRange: String? = null,
     /**
      * The grid of a thumbnail image, columns by rows of tiles, from the DASH-IF
      * `http://dashif.org/thumbnail_tile` property of the representation or else its set (#433), or
      * null for a representation that is not one.
      */
-    val tiles: DashTiles? = null,
-)
+    public val tiles: DashTiles? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashRepresentation) return false
+        return id == other.id &&
+            bandwidth == other.bandwidth &&
+            codecs == other.codecs &&
+            mimeType == other.mimeType &&
+            width == other.width &&
+            height == other.height &&
+            baseUrl == other.baseUrl &&
+            segmentTemplate == other.segmentTemplate &&
+            segmentUrls == other.segmentUrls &&
+            initializationUrl == other.initializationUrl &&
+            frameRate == other.frameRate &&
+            segmentList == other.segmentList &&
+            segmentBase == other.segmentBase &&
+            audioChannels == other.audioChannels &&
+            videoRange == other.videoRange &&
+            tiles == other.tiles
+    }
+
+    override fun hashCode(): Int {
+        var result = id.hashCode()
+        result = 31 * result + bandwidth.hashCode()
+        result = 31 * result + codecs.hashCode()
+        result = 31 * result + mimeType.hashCode()
+        result = 31 * result + width.hashCode()
+        result = 31 * result + height.hashCode()
+        result = 31 * result + baseUrl.hashCode()
+        result = 31 * result + segmentTemplate.hashCode()
+        result = 31 * result + segmentUrls.hashCode()
+        result = 31 * result + initializationUrl.hashCode()
+        result = 31 * result + frameRate.hashCode()
+        result = 31 * result + segmentList.hashCode()
+        result = 31 * result + segmentBase.hashCode()
+        result = 31 * result + audioChannels.hashCode()
+        result = 31 * result + videoRange.hashCode()
+        result = 31 * result + tiles.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashRepresentation(id=$id, bandwidth=$bandwidth, codecs=$codecs, mimeType=$mimeType, " +
+            "width=$width, height=$height, baseUrl=$baseUrl, segmentTemplate=$segmentTemplate, " +
+            "segmentUrls=$segmentUrls, initializationUrl=$initializationUrl, frameRate=$frameRate, " +
+            "segmentList=$segmentList, segmentBase=$segmentBase, audioChannels=$audioChannels, " +
+            "videoRange=$videoRange, tiles=$tiles)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        id: String? = this.id,
+        bandwidth: Long = this.bandwidth,
+        codecs: String? = this.codecs,
+        mimeType: String? = this.mimeType,
+        width: Int? = this.width,
+        height: Int? = this.height,
+        baseUrl: String = this.baseUrl,
+        segmentTemplate: DashSegmentTemplate? = this.segmentTemplate,
+        segmentUrls: List<String> = this.segmentUrls,
+        initializationUrl: String? = this.initializationUrl,
+        frameRate: Double? = this.frameRate,
+        segmentList: DashSegmentList? = this.segmentList,
+        segmentBase: DashSegmentBase? = this.segmentBase,
+        audioChannels: Int? = this.audioChannels,
+        videoRange: String? = this.videoRange,
+        tiles: DashTiles? = this.tiles,
+    ): DashRepresentation = DashRepresentation(
+        id = id,
+        bandwidth = bandwidth,
+        codecs = codecs,
+        mimeType = mimeType,
+        width = width,
+        height = height,
+        baseUrl = baseUrl,
+        segmentTemplate = segmentTemplate,
+        segmentUrls = segmentUrls,
+        initializationUrl = initializationUrl,
+        frameRate = frameRate,
+        segmentList = segmentList,
+        segmentBase = segmentBase,
+        audioChannels = audioChannels,
+        videoRange = videoRange,
+        tiles = tiles,
+    )
+}
 
 /** The grid of a DASH thumbnail image: [columns] by [rows] tiles, in reading order (#433). */
 public data class DashTiles(val columns: Int, val rows: Int)
 
 /** A `SegmentTemplate`, merged from every level that declares one, the lowest level winning each attribute. */
-public data class DashSegmentTemplate(
-    val initialization: String?,
-    val media: String?,
-    val startNumber: Long,
-    val timescale: Long,
+public class DashSegmentTemplate(
+    public val initialization: String?,
+    public val media: String?,
+    public val startNumber: Long,
+    public val timescale: Long,
     /** Per-segment duration in [timescale] units; null when a timeline speaks instead. */
-    val duration: Long?,
-    val timeline: List<DashTimelineEntry>,
+    public val duration: Long?,
+    public val timeline: List<DashTimelineEntry>,
     /** presentationTimeOffset, in [timescale] units: the media time at which the Period starts. */
-    val presentationTimeOffset: Long = 0,
+    public val presentationTimeOffset: Long = 0,
     /** endNumber, the number of the last segment, or null when the template states none. */
-    val endNumber: Long? = null,
-)
+    public val endNumber: Long? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashSegmentTemplate) return false
+        return initialization == other.initialization &&
+            media == other.media &&
+            startNumber == other.startNumber &&
+            timescale == other.timescale &&
+            duration == other.duration &&
+            timeline == other.timeline &&
+            presentationTimeOffset == other.presentationTimeOffset &&
+            endNumber == other.endNumber
+    }
+
+    override fun hashCode(): Int {
+        var result = initialization.hashCode()
+        result = 31 * result + media.hashCode()
+        result = 31 * result + startNumber.hashCode()
+        result = 31 * result + timescale.hashCode()
+        result = 31 * result + duration.hashCode()
+        result = 31 * result + timeline.hashCode()
+        result = 31 * result + presentationTimeOffset.hashCode()
+        result = 31 * result + endNumber.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashSegmentTemplate(initialization=$initialization, media=$media, " +
+            "startNumber=$startNumber, timescale=$timescale, duration=$duration, timeline=$timeline, " +
+            "presentationTimeOffset=$presentationTimeOffset, endNumber=$endNumber)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        initialization: String? = this.initialization,
+        media: String? = this.media,
+        startNumber: Long = this.startNumber,
+        timescale: Long = this.timescale,
+        duration: Long? = this.duration,
+        timeline: List<DashTimelineEntry> = this.timeline,
+        presentationTimeOffset: Long = this.presentationTimeOffset,
+        endNumber: Long? = this.endNumber,
+    ): DashSegmentTemplate = DashSegmentTemplate(
+        initialization = initialization,
+        media = media,
+        startNumber = startNumber,
+        timescale = timescale,
+        duration = duration,
+        timeline = timeline,
+        presentationTimeOffset = presentationTimeOffset,
+        endNumber = endNumber,
+    )
+}
 
 /**
  * A `SegmentList`, with every URL base-resolved. A `SegmentURL` without `media` names a byte range
  * of the representation's own BaseURL.
  */
-public data class DashSegmentList(
-    val timescale: Long,
+public class DashSegmentList(
+    public val timescale: Long,
     /** Per-segment duration in [timescale] units; null when a timeline speaks instead, or nothing does. */
-    val duration: Long?,
-    val startNumber: Long,
-    val timeline: List<DashTimelineEntry>,
-    val initializationUrl: String?,
+    public val duration: Long?,
+    public val startNumber: Long,
+    public val timeline: List<DashTimelineEntry>,
+    public val initializationUrl: String?,
     /** The bytes of [initializationUrl] that hold the initialization, or null for all of it. */
-    val initializationRange: LongRange?,
-    val segments: List<DashSegmentUrl>,
+    public val initializationRange: LongRange?,
+    public val segments: List<DashSegmentUrl>,
     /** presentationTimeOffset, in [timescale] units: the media time at which the Period starts. */
-    val presentationTimeOffset: Long = 0,
-)
+    public val presentationTimeOffset: Long = 0,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashSegmentList) return false
+        return timescale == other.timescale &&
+            duration == other.duration &&
+            startNumber == other.startNumber &&
+            timeline == other.timeline &&
+            initializationUrl == other.initializationUrl &&
+            initializationRange == other.initializationRange &&
+            segments == other.segments &&
+            presentationTimeOffset == other.presentationTimeOffset
+    }
+
+    override fun hashCode(): Int {
+        var result = timescale.hashCode()
+        result = 31 * result + duration.hashCode()
+        result = 31 * result + startNumber.hashCode()
+        result = 31 * result + timeline.hashCode()
+        result = 31 * result + initializationUrl.hashCode()
+        result = 31 * result + initializationRange.hashCode()
+        result = 31 * result + segments.hashCode()
+        result = 31 * result + presentationTimeOffset.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashSegmentList(timescale=$timescale, duration=$duration, startNumber=$startNumber, " +
+            "timeline=$timeline, initializationUrl=$initializationUrl, " +
+            "initializationRange=$initializationRange, segments=$segments, " +
+            "presentationTimeOffset=$presentationTimeOffset)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        timescale: Long = this.timescale,
+        duration: Long? = this.duration,
+        startNumber: Long = this.startNumber,
+        timeline: List<DashTimelineEntry> = this.timeline,
+        initializationUrl: String? = this.initializationUrl,
+        initializationRange: LongRange? = this.initializationRange,
+        segments: List<DashSegmentUrl> = this.segments,
+        presentationTimeOffset: Long = this.presentationTimeOffset,
+    ): DashSegmentList = DashSegmentList(
+        timescale = timescale,
+        duration = duration,
+        startNumber = startNumber,
+        timeline = timeline,
+        initializationUrl = initializationUrl,
+        initializationRange = initializationRange,
+        segments = segments,
+        presentationTimeOffset = presentationTimeOffset,
+    )
+}
 
 /** One `SegmentURL`: a URL, and the bytes of it that hold the segment, or null for all of it. */
-public data class DashSegmentUrl(val url: String, val range: LongRange?)
+public class DashSegmentUrl(public val url: String, public val range: LongRange?) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashSegmentUrl) return false
+        return url == other.url &&
+            range == other.range
+    }
+
+    override fun hashCode(): Int {
+        var result = url.hashCode()
+        result = 31 * result + range.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashSegmentUrl(url=$url, range=$range)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        url: String = this.url,
+        range: LongRange? = this.range,
+    ): DashSegmentUrl = DashSegmentUrl(
+        url = url,
+        range = range,
+    )
+}
 
 /**
  * A `SegmentBase`: one file at the representation's BaseURL, whose own segment index (`sidx`)
  * names its segments. [indexRange] says where the index is; without it the index is looked for at
  * the start of the file.
  */
-public data class DashSegmentBase(
-    val timescale: Long,
-    val indexRange: LongRange?,
+public class DashSegmentBase(
+    public val timescale: Long,
+    public val indexRange: LongRange?,
     /** Where the initialization is, base-resolved; the representation's BaseURL when no `sourceURL` names another. */
-    val initializationUrl: String?,
-    val initializationRange: LongRange?,
+    public val initializationUrl: String?,
+    public val initializationRange: LongRange?,
     /** presentationTimeOffset, in [timescale] units: the media time at which the Period starts. */
-    val presentationTimeOffset: Long = 0,
-)
+    public val presentationTimeOffset: Long = 0,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashSegmentBase) return false
+        return timescale == other.timescale &&
+            indexRange == other.indexRange &&
+            initializationUrl == other.initializationUrl &&
+            initializationRange == other.initializationRange &&
+            presentationTimeOffset == other.presentationTimeOffset
+    }
+
+    override fun hashCode(): Int {
+        var result = timescale.hashCode()
+        result = 31 * result + indexRange.hashCode()
+        result = 31 * result + initializationUrl.hashCode()
+        result = 31 * result + initializationRange.hashCode()
+        result = 31 * result + presentationTimeOffset.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashSegmentBase(timescale=$timescale, indexRange=$indexRange, " +
+            "initializationUrl=$initializationUrl, initializationRange=$initializationRange, " +
+            "presentationTimeOffset=$presentationTimeOffset)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        timescale: Long = this.timescale,
+        indexRange: LongRange? = this.indexRange,
+        initializationUrl: String? = this.initializationUrl,
+        initializationRange: LongRange? = this.initializationRange,
+        presentationTimeOffset: Long = this.presentationTimeOffset,
+    ): DashSegmentBase = DashSegmentBase(
+        timescale = timescale,
+        indexRange = indexRange,
+        initializationUrl = initializationUrl,
+        initializationRange = initializationRange,
+        presentationTimeOffset = presentationTimeOffset,
+    )
+}
 
 /** One `S` element: an explicit start [t] (timescale units), duration [d], and [r] repeats. */
 public data class DashTimelineEntry(val t: Long?, val d: Long, val r: Long)
 
 /** The resolved segment plan for one representation: what to fetch, in order. */
-public data class DashSegmentPlan(
-    val initializationUrl: String?,
-    val mediaUrls: List<String>,
-)
+public class DashSegmentPlan(
+    public val initializationUrl: String?,
+    public val mediaUrls: List<String>,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashSegmentPlan) return false
+        return initializationUrl == other.initializationUrl &&
+            mediaUrls == other.mediaUrls
+    }
+
+    override fun hashCode(): Int {
+        var result = initializationUrl.hashCode()
+        result = 31 * result + mediaUrls.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashSegmentPlan(initializationUrl=$initializationUrl, mediaUrls=$mediaUrls)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        initializationUrl: String? = this.initializationUrl,
+        mediaUrls: List<String> = this.mediaUrls,
+    ): DashSegmentPlan = DashSegmentPlan(
+        initializationUrl = initializationUrl,
+        mediaUrls = mediaUrls,
+    )
+}
 
 /**
  * What a manifest is allowed to point this player at.
@@ -245,13 +740,13 @@ public data class DashSegmentPlan(
  * redirects by itself hides them from the policy. A browser follows a redirect by itself and does not show where it leads, so
  * in a browser [SameOrigin] refuses every redirect and [Default] lets the browser follow them.
  */
-public data class DashUrlPolicy(
+public class DashUrlPolicy(
     /** Lowercase schemes a resolved URL, or a redirect, may use. */
-    val allowedSchemes: Set<String> = setOf("http", "https"),
+    public val allowedSchemes: Set<String> = setOf("http", "https"),
     /** Whether an `https` manifest may name `http` resources, or redirect to them. */
-    val allowSchemeDowngrade: Boolean = false,
+    public val allowSchemeDowngrade: Boolean = false,
     /** Whether every resolved URL, and every redirect, must share the manifest's scheme, host and port. */
-    val sameOriginOnly: Boolean = false,
+    public val sameOriginOnly: Boolean = false,
 ) {
     /** The two policies most callers want. */
     public companion object {
@@ -261,6 +756,36 @@ public data class DashUrlPolicy(
         /** [Default] plus: nothing outside the manifest's own origin is ever fetched, redirects included. */
         public val SameOrigin: DashUrlPolicy = DashUrlPolicy(sameOriginOnly = true)
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashUrlPolicy) return false
+        return allowedSchemes == other.allowedSchemes &&
+            allowSchemeDowngrade == other.allowSchemeDowngrade &&
+            sameOriginOnly == other.sameOriginOnly
+    }
+
+    override fun hashCode(): Int {
+        var result = allowedSchemes.hashCode()
+        result = 31 * result + allowSchemeDowngrade.hashCode()
+        result = 31 * result + sameOriginOnly.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashUrlPolicy(allowedSchemes=$allowedSchemes, " +
+            "allowSchemeDowngrade=$allowSchemeDowngrade, sameOriginOnly=$sameOriginOnly)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        allowedSchemes: Set<String> = this.allowedSchemes,
+        allowSchemeDowngrade: Boolean = this.allowSchemeDowngrade,
+        sameOriginOnly: Boolean = this.sameOriginOnly,
+    ): DashUrlPolicy = DashUrlPolicy(
+        allowedSchemes = allowedSchemes,
+        allowSchemeDowngrade = allowSchemeDowngrade,
+        sameOriginOnly = sameOriginOnly,
+    )
 }
 
 /** A URL a manifest asked for and [DashUrlPolicy] refused. */

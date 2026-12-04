@@ -219,11 +219,11 @@ public interface AudioBuffer : AutoCloseable {
 }
 
 /** The shape of PCM: [sampleRate] sample frames a second, each holding [channels] samples of [sampleFormat]. */
-public data class AudioFormat(
-    val sampleRate: Int,
-    val channels: Int,
-    val sampleFormat: SampleFormat,
-    val channelLayout: ChannelLayout = ChannelLayout.forChannelCount(channels),
+public class AudioFormat(
+    public val sampleRate: Int,
+    public val channels: Int,
+    public val sampleFormat: SampleFormat,
+    public val channelLayout: ChannelLayout = ChannelLayout.forChannelCount(channels),
     /**
      * Which speaker each channel drives, as the native order mask: one bit per speaker, channels in
      * the order of those bits from the lowest upward.
@@ -234,7 +234,7 @@ public data class AudioFormat(
      * or declared one no mask can describe, which is a custom channel order or ambisonics. The engine
      * then falls back to the channel count and says so through a warning.
      */
-    val channelLayoutMask: Long? = null,
+    public val channelLayoutMask: Long? = null,
 ) {
     /** Bytes in one sample frame, one sample for every channel. */
     public val bytesPerFrame: Int get() = channels * sampleFormat.bytes
@@ -246,6 +246,44 @@ public data class AudioFormat(
     /** Sample frames in [duration] at this rate, rounded down. */
     public fun framesIn(duration: Pts): Int =
         (duration.micros * sampleRate / 1_000_000L).toInt()
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is AudioFormat) return false
+        return sampleRate == other.sampleRate &&
+            channels == other.channels &&
+            sampleFormat == other.sampleFormat &&
+            channelLayout == other.channelLayout &&
+            channelLayoutMask == other.channelLayoutMask
+    }
+
+    override fun hashCode(): Int {
+        var result = sampleRate.hashCode()
+        result = 31 * result + channels.hashCode()
+        result = 31 * result + sampleFormat.hashCode()
+        result = 31 * result + channelLayout.hashCode()
+        result = 31 * result + channelLayoutMask.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "AudioFormat(sampleRate=$sampleRate, channels=$channels, sampleFormat=$sampleFormat, " +
+            "channelLayout=$channelLayout, channelLayoutMask=$channelLayoutMask)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        sampleRate: Int = this.sampleRate,
+        channels: Int = this.channels,
+        sampleFormat: SampleFormat = this.sampleFormat,
+        channelLayout: ChannelLayout = this.channelLayout,
+        channelLayoutMask: Long? = this.channelLayoutMask,
+    ): AudioFormat = AudioFormat(
+        sampleRate = sampleRate,
+        channels = channels,
+        sampleFormat = sampleFormat,
+        channelLayout = channelLayout,
+        channelLayoutMask = channelLayoutMask,
+    )
 }
 
 /** How one sample is stored: [bytes] wide, as a float when [isFloat] and as a signed integer otherwise. */

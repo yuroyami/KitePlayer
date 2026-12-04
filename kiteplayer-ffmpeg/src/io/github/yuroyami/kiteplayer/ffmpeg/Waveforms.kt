@@ -14,10 +14,10 @@ import kotlinx.coroutines.withContext
  * mono-mixed. A bucket nothing was decoded into reads zero in both. Two waveforms are equal when
  * every field is, the contents of both arrays included.
  */
-public data class Waveform(
-    val bucketDuration: Duration,
-    val peaks: FloatArray,
-    val rms: FloatArray,
+public class Waveform(
+    public val bucketDuration: Duration,
+    public val peaks: FloatArray,
+    public val rms: FloatArray,
 ) {
     override fun equals(other: Any?): Boolean =
         this === other || other is Waveform && bucketDuration == other.bucketDuration &&
@@ -28,6 +28,21 @@ public data class Waveform(
         result = 31 * result + peaks.contentHashCode()
         return 31 * result + rms.contentHashCode()
     }
+
+    override fun toString(): String =
+        "Waveform(bucketDuration=$bucketDuration, peaks=${peaks.contentToString()}, " +
+            "rms=${rms.contentToString()})"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        bucketDuration: Duration = this.bucketDuration,
+        peaks: FloatArray = this.peaks,
+        rms: FloatArray = this.rms,
+    ): Waveform = Waveform(
+        bucketDuration = bucketDuration,
+        peaks = peaks,
+        rms = rms,
+    )
 }
 
 /** Audio apps draw the file. This decodes it into the shape they draw. */

@@ -8,27 +8,73 @@ import kotlin.time.Duration
  * this file or of a linked one, and leaves out the rest. [PlayerSnapshot.editions] lists them,
  * [PlayerSnapshot.edition] names the one that plays, and [KitePlayer.selectEdition] plays another.
  */
-public data class MediaEdition(
+public class MediaEdition(
     /**
      * Its position in [PlayerSnapshot.editions], which [KitePlayer.selectEdition] and
      * [DemuxPolicy.edition] take.
      */
-    val index: Int,
+    public val index: Int,
     /** The edition's first name in the file, or null when it names none. */
-    val title: String?,
+    public val title: String?,
     /** The `EditionUID` the file states, or null. The same edition keeps it from one open to the next. */
-    val uid: Long?,
+    public val uid: Long?,
     /** True for the edition the file marks to play unless told otherwise. */
-    val isDefault: Boolean,
+    public val isDefault: Boolean,
     /** True when the file asks a player not to offer it. It can still be selected. */
-    val isHidden: Boolean,
+    public val isHidden: Boolean,
     /** True when the edition is a timeline of its chapters, false when its chapters are only marks. */
-    val isOrdered: Boolean,
+    public val isOrdered: Boolean,
     /**
      * How long the edition plays: for an ordered one, the sum of the ranges its chapters state; for
      * one that is not, the length of the file. Null when that is not known. The edition that plays
      * reports its length as it is played in [PlayerSnapshot.duration], which leaves out a linked part
      * that was not found.
      */
-    val duration: Duration?,
-)
+    public val duration: Duration?,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MediaEdition) return false
+        return index == other.index &&
+            title == other.title &&
+            uid == other.uid &&
+            isDefault == other.isDefault &&
+            isHidden == other.isHidden &&
+            isOrdered == other.isOrdered &&
+            duration == other.duration
+    }
+
+    override fun hashCode(): Int {
+        var result = index.hashCode()
+        result = 31 * result + title.hashCode()
+        result = 31 * result + uid.hashCode()
+        result = 31 * result + isDefault.hashCode()
+        result = 31 * result + isHidden.hashCode()
+        result = 31 * result + isOrdered.hashCode()
+        result = 31 * result + duration.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "MediaEdition(index=$index, title=$title, uid=$uid, isDefault=$isDefault, " +
+            "isHidden=$isHidden, isOrdered=$isOrdered, duration=$duration)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        index: Int = this.index,
+        title: String? = this.title,
+        uid: Long? = this.uid,
+        isDefault: Boolean = this.isDefault,
+        isHidden: Boolean = this.isHidden,
+        isOrdered: Boolean = this.isOrdered,
+        duration: Duration? = this.duration,
+    ): MediaEdition = MediaEdition(
+        index = index,
+        title = title,
+        uid = uid,
+        isDefault = isDefault,
+        isHidden = isHidden,
+        isOrdered = isOrdered,
+        duration = duration,
+    )
+}

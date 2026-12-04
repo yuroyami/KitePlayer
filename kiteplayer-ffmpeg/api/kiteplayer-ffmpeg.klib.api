@@ -178,11 +178,6 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail { // io.github.yuroya
     final val width // io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail.width|{}width[0]
         final fun <get-width>(): kotlin/Int // io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail.width.<get-width>|<get-width>(){}[0]
 
-    final fun component1(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail.component1|component1(){}[0]
-    final fun component2(): kotlin/Int // io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail.component2|component2(){}[0]
-    final fun component3(): kotlin/Int // io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail.component3|component3(){}[0]
-    final fun component4(): kotlin/ByteArray // io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail.component4|component4(){}[0]
-    final fun component5(): io.github.yuroyami.kiteplayer.ffmpeg/SnapshotFormat // io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail.component5|component5(){}[0]
     final fun copy(kotlin.time/Duration = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/ByteArray = ..., io.github.yuroyami.kiteplayer.ffmpeg/SnapshotFormat = ...): io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail // io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail.copy|copy(kotlin.time.Duration;kotlin.Int;kotlin.Int;kotlin.ByteArray;io.github.yuroyami.kiteplayer.ffmpeg.SnapshotFormat){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail.hashCode|hashCode(){}[0]
@@ -199,9 +194,6 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/Waveform { // io.github.yuroyam
     final val rms // io.github.yuroyami.kiteplayer.ffmpeg/Waveform.rms|{}rms[0]
         final fun <get-rms>(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.ffmpeg/Waveform.rms.<get-rms>|<get-rms>(){}[0]
 
-    final fun component1(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.ffmpeg/Waveform.component1|component1(){}[0]
-    final fun component2(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.ffmpeg/Waveform.component2|component2(){}[0]
-    final fun component3(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.ffmpeg/Waveform.component3|component3(){}[0]
     final fun copy(kotlin.time/Duration = ..., kotlin/FloatArray = ..., kotlin/FloatArray = ...): io.github.yuroyami.kiteplayer.ffmpeg/Waveform // io.github.yuroyami.kiteplayer.ffmpeg/Waveform.copy|copy(kotlin.time.Duration;kotlin.FloatArray;kotlin.FloatArray){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/Waveform.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.ffmpeg/Waveform.hashCode|hashCode(){}[0]

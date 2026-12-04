@@ -47,7 +47,7 @@ import kotlin.time.TimeSource
  * anything in the second after a drop.
  */
 @AudioVizAuthoringApi
-public data class PostSpec(
+public class PostSpec(
     public val bloom: Float = 0.8f,
     public val bloomRadius: Float = 0.04f,
     public val threshold: Float = 0.4f,
@@ -87,13 +87,64 @@ public data class PostSpec(
         internal val DefaultCalm: PostSpec = Default.copy(glitch = false)
         internal val SoftCalm: PostSpec = Soft.copy(glitch = false)
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PostSpec) return false
+        return bloom.compareTo(other.bloom) == 0 &&
+            bloomRadius.compareTo(other.bloomRadius) == 0 &&
+            threshold.compareTo(other.threshold) == 0 &&
+            vignette.compareTo(other.vignette) == 0 &&
+            grain.compareTo(other.grain) == 0 &&
+            glitch == other.glitch &&
+            aberration.compareTo(other.aberration) == 0 &&
+            scanlines.compareTo(other.scanlines) == 0
+    }
+
+    override fun hashCode(): Int {
+        var result = bloom.hashCode()
+        result = 31 * result + bloomRadius.hashCode()
+        result = 31 * result + threshold.hashCode()
+        result = 31 * result + vignette.hashCode()
+        result = 31 * result + grain.hashCode()
+        result = 31 * result + glitch.hashCode()
+        result = 31 * result + aberration.hashCode()
+        result = 31 * result + scanlines.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "PostSpec(bloom=$bloom, bloomRadius=$bloomRadius, threshold=$threshold, " +
+            "vignette=$vignette, grain=$grain, glitch=$glitch, aberration=$aberration, " +
+            "scanlines=$scanlines)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        bloom: Float = this.bloom,
+        bloomRadius: Float = this.bloomRadius,
+        threshold: Float = this.threshold,
+        vignette: Float = this.vignette,
+        grain: Float = this.grain,
+        glitch: Boolean = this.glitch,
+        aberration: Float = this.aberration,
+        scanlines: Float = this.scanlines,
+    ): PostSpec = PostSpec(
+        bloom = bloom,
+        bloomRadius = bloomRadius,
+        threshold = threshold,
+        vignette = vignette,
+        grain = grain,
+        glitch = glitch,
+        aberration = aberration,
+        scanlines = scanlines,
+    )
 }
 
 /**
  * Parts of the finishing pass a person can switch off for every drawing at once, whatever each
  * drawing asks for.
  */
-public data class PostSwitches(
+public class PostSwitches(
     public val bloom: Boolean = true,
     public val aberration: Boolean = true,
     public val vignette: Boolean = true,
@@ -105,6 +156,48 @@ public data class PostSwitches(
         /** Everything as the drawings ask for it. */
         public val All: PostSwitches = PostSwitches()
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PostSwitches) return false
+        return bloom == other.bloom &&
+            aberration == other.aberration &&
+            vignette == other.vignette &&
+            grain == other.grain &&
+            glitch == other.glitch &&
+            scanlines == other.scanlines
+    }
+
+    override fun hashCode(): Int {
+        var result = bloom.hashCode()
+        result = 31 * result + aberration.hashCode()
+        result = 31 * result + vignette.hashCode()
+        result = 31 * result + grain.hashCode()
+        result = 31 * result + glitch.hashCode()
+        result = 31 * result + scanlines.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "PostSwitches(bloom=$bloom, aberration=$aberration, vignette=$vignette, grain=$grain, " +
+            "glitch=$glitch, scanlines=$scanlines)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        bloom: Boolean = this.bloom,
+        aberration: Boolean = this.aberration,
+        vignette: Boolean = this.vignette,
+        grain: Boolean = this.grain,
+        glitch: Boolean = this.glitch,
+        scanlines: Boolean = this.scanlines,
+    ): PostSwitches = PostSwitches(
+        bloom = bloom,
+        aberration = aberration,
+        vignette = vignette,
+        grain = grain,
+        glitch = glitch,
+        scanlines = scanlines,
+    )
 }
 
 /** This spec with whatever [switches] turns off taken out. */

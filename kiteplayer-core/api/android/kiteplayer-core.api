@@ -4333,6 +4333,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoRenderer 
 	public fun getAppliesRenderQuality ()Z
 	public abstract fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public fun getOutputSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
+	public fun getPresentLeadNanos ()J
 	public fun getRedrawsHeldPicture ()Z
 	public fun getShowsHdr ()Z
 	public abstract fun present (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -4349,6 +4350,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoRenderer 
 	public abstract fun supportedHardwareSurfaces ()Ljava/util/Set;
 	public abstract fun supports (Lio/github/yuroyami/kiteplayer/spi/PlayerPixelFormat;)Z
 	public fun videoDecoderFactories ()Ljava/util/List;
+	public fun vsyncAnchorNanos ()Ljava/lang/Long;
 	public abstract fun vsyncIntervalNanos ()Ljava/lang/Long;
 }
 
@@ -4358,6 +4360,7 @@ public final class io/github/yuroyami/kiteplayer/spi/VideoRenderer$DefaultImpls 
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getOutputSize (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Lio/github/yuroyami/kiteplayer/VideoSize;
+	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)J
 	public static fun getRedrawsHeldPicture (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getShowsHdr (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun projects (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
@@ -4369,6 +4372,7 @@ public final class io/github/yuroyami/kiteplayer/spi/VideoRenderer$DefaultImpls 
 	public static fun setScaleMode (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;Lio/github/yuroyami/kiteplayer/VideoScale;)V
 	public static fun setTransform (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;Lio/github/yuroyami/kiteplayer/VideoTransform;)V
 	public static fun videoDecoderFactories (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Ljava/util/List;
+	public static fun vsyncAnchorNanos (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Ljava/lang/Long;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoRendererFactory {

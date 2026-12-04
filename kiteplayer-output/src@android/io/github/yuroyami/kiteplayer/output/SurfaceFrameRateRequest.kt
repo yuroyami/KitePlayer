@@ -33,10 +33,11 @@ internal class SurfaceFrameRateRequest {
 
     /**
      * Takes the next frame's media time [ptsUs], its presentation target [targetUs] on the engine's
-     * monotonic clock, and its stream's [generation]. Returns a rate to request when one is due,
-     * otherwise null.
+     * monotonic clock, and its stream's [generation]. [targetSlackUs] is how far a target may sit
+     * from its frame's ideal time, one refresh when the targets are on refresh edges (#738).
+     * Returns a rate to request when one is due, otherwise null.
      */
-    fun offer(ptsUs: Long, targetUs: Long = ptsUs, generation: Long = 0L): Float? {
+    fun offer(ptsUs: Long, targetUs: Long = ptsUs, generation: Long = 0L, targetSlackUs: Long = 0L): Float? {
         if (generation != stream) {
             // Another stream, or a seek in this one: nothing measured before says anything now.
             stream = generation
@@ -57,7 +58,8 @@ internal class SurfaceFrameRateRequest {
             if (gapsInRun == 0) targetGapUs.toDouble() else (lastTarget - runStartTargetUs).toDouble() / gapsInRun
         if (gapUs !in MIN_GAP_US..MAX_GAP_US || abs(gapUs - meanGapUs) > GAP_TOLERANCE_US ||
             targetGapUs !in 1..MAX_TARGET_GAP_US ||
-            abs(targetGapUs - meanTargetGapUs) > maxOf(GAP_TOLERANCE_US.toDouble(), meanTargetGapUs * TARGET_GAP_TOLERANCE)
+            abs(targetGapUs - meanTargetGapUs) >
+            maxOf(GAP_TOLERANCE_US.toDouble(), meanTargetGapUs * TARGET_GAP_TOLERANCE) + targetSlackUs.coerceAtLeast(0L)
         ) {
             // A seek, a stall, a pause, a speed change or variable-rate content. Only a steady run
             // can be measured, or a run across a speed change asks for the speed between the two.

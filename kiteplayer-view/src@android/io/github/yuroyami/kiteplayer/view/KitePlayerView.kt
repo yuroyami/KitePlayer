@@ -5,6 +5,7 @@ import android.app.PictureInPictureParams
 import kotlin.time.Duration.Companion.milliseconds
 import android.content.Context
 import android.graphics.Rect
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -318,10 +319,29 @@ public open class KitePlayerView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * A display can change its mode with no surface change, for example when the frame rate the
+     * video asked for takes effect, so a mode change feeds the renderer again (#738).
+     */
+    private val displayModeListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (attached && displayId == display?.displayId) {
+                feedDisplayRefreshRate()
+                feedDisplayHdr()
+            }
+        }
+    }
+
+    private val displayManager: DisplayManager?
+        get() = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         attached = true
         displayAwake.onScreen = true
+        displayManager?.registerDisplayListener(displayModeListener, Handler(Looper.getMainLooper()))
         watchPlayer()
         // Built on the next turn of the loop: a child added while the attach is still being
         // handed to the children would be attached twice.
@@ -333,6 +353,7 @@ public open class KitePlayerView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         attached = false
         displayAwake.onScreen = false
+        displayManager?.unregisterDisplayListener(displayModeListener)
         watchPlayer()
         // The controls follow the player's state and progress, so a view out of its window drops
         // them rather than building a snapshot on every tick for nobody (#941).

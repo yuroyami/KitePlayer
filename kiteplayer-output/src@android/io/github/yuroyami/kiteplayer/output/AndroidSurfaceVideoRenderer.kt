@@ -7,6 +7,9 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
+import android.view.Choreographer
 import android.view.Display
 import android.view.Surface
 import java.util.concurrent.TimeUnit
@@ -521,6 +524,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
                     failed.incrementAndGet()
                 }
             }
+            directFrames.value = true
             if (!accepted) {
                 failWithLostSurface("there is no live Surface for the MediaCodec frame")
             } else {
@@ -529,6 +533,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             }
             return accepted
         }
+        directFrames.value = false
         if (!targetIsValid()) {
             frame.close()
             failWithLostSurface("the Surface is no longer valid")
@@ -933,6 +938,53 @@ public class AndroidSurfaceVideoRenderer internal constructor(
 
     override fun vsyncIntervalNanos(): Long? = displayVsyncNanos
 
+    /** True while the frames handed over are MediaCodec frames, which wait for their target (#738). */
+    private val directFrames = atomic(false)
+
+    /**
+     * Two refreshes while MediaCodec frames come, as the `releaseOutputBuffer` documentation
+     * advises: the codec gets the buffer with its target, and the display shows it at that refresh.
+     * A software frame is drawn at once, so it gets no lead.
+     */
+    override val presentLeadNanos: Long
+        get() = if (directFrames.value) (displayVsyncNanos ?: 0L) * 2 else 0L
+
+    /** The last refresh edge sampled, while MediaCodec frames come and the interval is known. */
+    override fun vsyncAnchorNanos(): Long? =
+        if (directFrames.value && displayVsyncNanos != null) vsyncAnchor else null
+
+    /**
+     * One past refresh edge, from the main thread's Choreographer, whose frame time is on the
+     * `System.nanoTime` base of the engine's clock. Sampled again each second, so a display that
+     * runs a little off its nominal rate cannot drift out of phase.
+     */
+    @Volatile private var vsyncAnchor: Long? = null
+    private val anchorSampling = atomic(false)
+    private val anchorCallback = Choreographer.FrameCallback { frameTimeNanos -> anchorSampled(frameTimeNanos) }
+
+    private fun startAnchorSampling() {
+        if (!anchorSampling.compareAndSet(expect = false, update = true)) return
+        val posted = runCatching { Handler(Looper.getMainLooper()).post { postAnchorSample(0L) } }.getOrDefault(false)
+        if (!posted) anchorSampling.value = false
+    }
+
+    /** Main thread only, because Choreographer belongs to the thread's looper. */
+    private fun postAnchorSample(delayMillis: Long) {
+        val _ = runCatching {
+            Choreographer.getInstance().postFrameCallbackDelayed(anchorCallback, delayMillis)
+        }.onFailure { anchorSampling.value = false }
+    }
+
+    private fun anchorSampled(frameTimeNanos: Long) {
+        if (closed.value || displayVsyncNanos == null) {
+            vsyncAnchor = null
+            anchorSampling.value = false
+            return
+        }
+        vsyncAnchor = frameTimeNanos
+        postAnchorSample(ANCHOR_RESAMPLE_MILLIS)
+    }
+
     /**
      * The display's interval, fed by whoever owns the Surface: the renderer itself cannot ask,
      * because a Surface does not know its display. `KitePlayerView` in `kiteplayer-view` calls
@@ -955,7 +1007,9 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     private fun matchFrameRate(ptsUs: Long, targetUs: Long, generation: Long) {
         if (android.os.Build.VERSION.SDK_INT < 30) return
         val surface = matchedSurface ?: return
-        val fps = frameRateRequest.offer(ptsUs, targetUs, generation) ?: return
+        // A target on a refresh edge sits up to half a refresh off the frame's ideal time (#738).
+        val slackUs = if (vsyncAnchorNanos() != null) (displayVsyncNanos ?: 0L) / 1_000L else 0L
+        val fps = frameRateRequest.offer(ptsUs, targetUs, generation, slackUs) ?: return
         val _ = runCatching {
             surface.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
         }
@@ -975,6 +1029,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         val changed = nanos != displayVsyncNanos
         displayVsyncNanos = nanos
         if (changed && nanos != null) eventFlow.tryEmit(RendererEvent.VsyncChanged(nanos))
+        if (nanos == null) vsyncAnchor = null else if (!closed.value) startAnchorSampling()
     }
 
     /**
@@ -1122,6 +1177,9 @@ public class AndroidSurfaceVideoRenderer internal constructor(
 
         /** A draw holds its canvas for tens of milliseconds, so only a stuck one outlasts this. */
         private const val SURFACE_FENCE_TIMEOUT_MS: Long = 1_000L
+
+        /** How often the refresh edge is sampled again: one main-thread callback a second. */
+        private const val ANCHOR_RESAMPLE_MILLIS: Long = 1_000L
     }
 }
 

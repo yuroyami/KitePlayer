@@ -225,8 +225,12 @@ public class AndroidGpuImageVideoRenderer(
     @Volatile
     private var displayVsyncNanos: Long? = null
 
+    /** A change while attached is announced as [RendererEvent.VsyncChanged], as on the surface renderer. */
     public fun setDisplayRefreshRate(hz: Float) {
-        displayVsyncNanos = if (hz > 0f) (1_000_000_000.0 / hz).toLong() else null
+        val nanos = if (hz > 0f) (1_000_000_000.0 / hz).toLong() else null
+        val changed = nanos != displayVsyncNanos
+        displayVsyncNanos = nanos
+        if (changed && nanos != null) eventFlow.tryEmit(RendererEvent.VsyncChanged(nanos))
     }
 
     override fun setViewport(width: Int, height: Int, scale: Float) {

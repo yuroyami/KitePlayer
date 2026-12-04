@@ -14,9 +14,8 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * The display's refresh interval reaches the schedule and is kept there. That is all it checks:
- * the schedule records the interval and does not pace by it yet, so this proves the value arrives,
- * not that frames land on refresh edges (#738).
+ * The display's refresh interval reaches the schedule and is kept there. `VsyncPacingTest` proves
+ * that the schedule then puts the targets on refresh edges (#738).
  */
 class VsyncAwarenessTest {
 

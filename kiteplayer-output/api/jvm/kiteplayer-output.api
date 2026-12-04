@@ -21,6 +21,7 @@ public final class io/github/yuroyami/kiteplayer/output/AwtCanvasVideoRenderer :
 	public fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getFailedFrames ()J
 	public fun getOutputSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
+	public fun getPresentLeadNanos ()J
 	public final fun getPresentedFrames ()J
 	public fun getRedrawsHeldPicture ()Z
 	public fun getShowsHdr ()Z
@@ -42,6 +43,7 @@ public final class io/github/yuroyami/kiteplayer/output/AwtCanvasVideoRenderer :
 	public fun supportedHardwareSurfaces ()Ljava/util/Set;
 	public fun supports (Lio/github/yuroyami/kiteplayer/spi/PlayerPixelFormat;)Z
 	public fun videoDecoderFactories ()Ljava/util/List;
+	public fun vsyncAnchorNanos ()Ljava/lang/Long;
 	public fun vsyncIntervalNanos ()Ljava/lang/Long;
 }
 

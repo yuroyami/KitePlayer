@@ -14,7 +14,7 @@ android {
     defaultConfig {
         applicationId = "io.github.yuroyami.kiteplayer.verification.network"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "probe"
     }

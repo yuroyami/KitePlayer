@@ -189,6 +189,26 @@ the server sends it as text, XML or bytes, by its root element.
   than the default, other size ceilings or other wait limits (`HttpReaderPolicy`). `Dash.manifest`
   reads a manifest without playing it.
 
+## Smooth Streaming
+
+A Smooth Streaming address plays as it is, through the same transport as DASH (#700). The player
+recognizes a client manifest by its `application/vnd.ms-sstr+xml` type, by a path that ends in
+`.ism/Manifest` or `.isml/Manifest`, or by its root element, `SmoothStreamingMedia`.
+
+- The manifest plays through the HLS path, as a DASH manifest does. Each video quality level is a
+  variant, and each audio stream is an audio rendition, named by its `Language`. A finished
+  presentation seeks, and a quality change happens in place.
+- Smooth Streaming fragments carry no initialization. The player writes one for each quality level
+  from its `CodecPrivateData`. Levels in H.264 and AAC play. A level in another codec is left out,
+  and so is a text stream.
+- Each fragment takes its decode time from its start in the manifest, not from a box inside it.
+- A live manifest is fetched again when the player loads a playlist and the length of the newest
+  fragment has passed since the last fetch. Its window is the fragments it lists, within its
+  `DVRWindowLength`. A manifest that is no longer live ends the stream.
+- A manifest with a `ProtectionHeader`, such as PlayReady, fails with
+  `PlaybackError.DrmUnsupported`, whose `system` names the protection.
+- `MediaItem.headers` and the `DashUrlPolicy` of the transport apply as for DASH.
+
 ## Segments on disk
 
 A player downloads the segments of an HLS or DASH presentation again at each open, unless it has a

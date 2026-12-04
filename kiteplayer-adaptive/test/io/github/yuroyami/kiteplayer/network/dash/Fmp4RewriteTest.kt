@@ -30,6 +30,19 @@ class Fmp4RewriteTest {
     }
 
     @Test
+    fun aSegmentWrittenInFullStatesItsDecodeTimeEvenWhenNothingChanges() {
+        // A Smooth Streaming fragment has no tfdt, so FFmpeg would date it from the fragment before (#700).
+        val init = track(Mp4Bytes.init(1, 1000, "soun", "mp4a"))
+        val segment = Mp4Bytes.defaultRuns(1, listOf(2), mdat = byteArrayOf(1, 2), tfhdSize = 1)
+        val written = Fmp4Rewrite.rewriteAll(segment, listOf(Fmp4Rewrite.Plan(init, init, shiftMicros = 0, endMicros = null)))
+        val traf = Fmp4.boxes(written, 0, written.size).single { it.type == "moof" }.let { moof ->
+            Fmp4.boxes(written, moof.dataStart, moof.end).single { it.type == "traf" }
+        }
+        assertTrue(Fmp4.boxes(written, traf.dataStart, traf.end).any { it.type == "tfdt" }, "the fragment states no decode time")
+        assertEquals(listOf(byteArrayOf(1).toList(), byteArrayOf(2).toList()), Fmp4.samples(written, init).map { it.data.toList() })
+    }
+
+    @Test
     fun aSegmentThatNeedsNothingIsNotReadAtAll() {
         // A run that asks for four billion samples is refused only when the samples must be read (#474).
         val init = track(Mp4Bytes.init(1, 1000, "soun", "mp4a"))

@@ -20,6 +20,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   reading the arrays (#840). `UploadPlanePool` and `uploadPlanesOrNull(pool)` reuse the arrays of
   software frames on that call, and `SoftwareConverter.toRgba` takes an array to reuse. The iOS
   native view uses them, so a software frame no longer makes new arrays.
+- Smooth Streaming plays (#700). The automatic transport recognizes a client manifest by its type,
+  by a path that ends in `.ism/Manifest` or `.isml/Manifest`, or by its root element, and plays it
+  through the HLS path, as it plays DASH. H.264 and AAC quality levels play, each fragment takes its
+  decode time from the manifest, a quality change happens in place, and a live manifest is fetched
+  again as its window moves. A manifest with a `ProtectionHeader` fails with
+  `PlaybackError.DrmUnsupported`.
 
 ### Changed
 

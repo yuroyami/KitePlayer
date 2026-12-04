@@ -3283,6 +3283,7 @@ public final class io/github/yuroyami/kiteplayer/mp4/Fmp4Rewrite {
 	public final fun micros (JJ)J
 	public final fun rewrite ([BLio/github/yuroyami/kiteplayer/mp4/Fmp4Rewrite$Plan;)[B
 	public final fun rewrite ([BLjava/util/List;)[B
+	public final fun rewriteAll ([BLjava/util/List;)[B
 	public final fun sameCodec (Lio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;Lio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;)Z
 	public final fun sameLayout (Lio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;Lio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;)Z
 	public final fun ticks (JJ)J

@@ -367,8 +367,8 @@ fonts.
 
 ### Streams
 
-HTTP, HTTPS, HLS and DASH URLs play directly, because every standard entry point includes
-`kiteplayer-network` (OkHttp on Android and the JVM, NSURLSession on Apple). An adaptive stream
+HTTP, HTTPS, HLS, DASH and Smooth Streaming URLs play directly, because every standard entry
+point includes `kiteplayer-network` (OkHttp on Android and the JVM, NSURLSession on Apple). An adaptive stream
 picks the quality that fits the screen. It steps down when the network slows, steps back up when
 the network recovers, and only downloads the audio language that you are listening to. A radio
 station's PLS or M3U link also plays directly, and shows each song's title as the station

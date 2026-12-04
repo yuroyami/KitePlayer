@@ -909,6 +909,30 @@ if ! ffmpeg -v error -y -i dash/subs.srt -c:s ttml -frag_duration 2000000 \
 fi
 rm -f "$stpp_log"
 
+echo "Smooth Streaming presentation in smooth/: two video quality levels and the sound"
+# Read by the Smooth Streaming tests (#700). Thirty seconds in two second fragments, written by
+# ffmpeg's smoothstreaming muxer, with a keyframe at the start of each fragment.
+rm -rf smooth
+ffmpeg -v error -y \
+  -f lavfi -i "testsrc2=size=640x360:rate=30:duration=30" \
+  -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=30" \
+  -filter_complex "[0:v]split=2[hi][lo0];[lo0]scale=320:180[lo]" \
+  -map "[lo]" -map "[hi]" -map 1:a \
+  "${dash_video[@]}" -b:v:0 300k -b:v:1 900k -c:a aac -b:a 96k \
+  -f smoothstreaming -min_frag_duration 2000000 smooth
+# The muxer names each fragment by its real start. The priming of the sound moves the start of the
+# picture to 21 ms, but the final manifest leaves out the start of the first fragment, which then
+# reads as zero. So the start of each stream's first fragment is written into the manifest.
+for type in video audio; do
+  start="$(find smooth -name "Fragments($type=*)" | sed -n "s/.*Fragments($type=\([0-9]*\))$/\1/p" | sort -n | head -1)"
+  awk -v type="$type" -v start="$start" '
+    /<StreamIndex / { current = ($0 ~ "Type=\"" type "\"") }
+    current && /<c n="0" / { sub(/<c n="0" /, "<c n=\"0\" t=\"" start "\" ") }
+    { print }
+  ' smooth/Manifest > smooth/Manifest.new
+  mv smooth/Manifest.new smooth/Manifest
+done
+
 echo "Matroska editions in editions/: a season with a linked opening and ending, two cuts of a film, links"
 # ffmpeg writes no ordered edition and no chapter that plays another file, so each file is made with
 # ffmpeg and then given its segment UID and its editions by scripts/mkv-rewrite.py (#501). Every

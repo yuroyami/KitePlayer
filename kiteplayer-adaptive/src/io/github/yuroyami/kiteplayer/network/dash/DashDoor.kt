@@ -7,6 +7,10 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.SourceRefusal
+import io.github.yuroyami.kiteplayer.network.smooth.SmoothDetection
+import io.github.yuroyami.kiteplayer.network.smooth.SmoothHls
+import io.github.yuroyami.kiteplayer.network.smooth.SmoothHlsMediaIo
+import io.github.yuroyami.kiteplayer.network.smooth.SmoothManifestParser
 import io.github.yuroyami.kiteplayer.network.xml.XmlLimits
 import io.github.yuroyami.kiteplayer.network.xml.XmlMini
 import kotlinx.coroutines.delay
@@ -155,6 +159,10 @@ public object DashDoor {
      * [io] with it. [openSegment] is [open] for a segment the manifest named, when the transport
      * keeps segments in a store (#547). [openRange] is [open] at a byte offset whose first request
      * carries the range (#619), or null to open and seek.
+     *
+     * A Smooth Streaming client manifest plays through the same door (#700). It is recognised by
+     * its content type, by a path that ends in `.ism/Manifest` or `.isml/Manifest`, or by its root
+     * element, `SmoothStreamingMedia`.
      */
     public suspend fun readerIfManifest(
         io: MediaIo,
@@ -168,16 +176,29 @@ public object DashDoor {
         openRange: (suspend (url: String, offset: Long, length: Long?) -> MediaIo?)? = null,
     ): MediaIo? {
         val location = io.location
-        if (!DashDetection.declared(io.contentType, location)) {
+        var smooth = SmoothDetection.declared(io.contentType, location)
+        if (!smooth && !DashDetection.declared(io.contentType, location)) {
             if (!DashDetection.worthSniffing(io.contentType)) return null
             val head = peek(DashDetection.SNIFF_BYTES)
-            if (!DashDetection.startsLikeMpd(head, head.size)) return null
+            when (DashDetection.rootElement(head, head.size)) {
+                "MPD" -> Unit
+                SmoothManifestParser.ROOT -> smooth = true
+                else -> return null
+            }
         }
         val mpdUrl = requireNotNull(location) { "a reader with no address cannot be a DASH manifest" }
         val shown = shownUri(mpdUrl)
         DashManifestParser.requireAllowedScheme(mpdUrl, policy)
         suspend fun openChecked(url: String): MediaIo =
             open(url) ?: throw DashUrlRefusedException("${shownUri(url)} is not an http or https address")
+        if (smooth) {
+            return smoothReader(
+                io, mpdUrl, policy, maxManifestBytes, ::openChecked,
+                openSegment?.let { segment ->
+                    { url -> segment(url) ?: throw DashUrlRefusedException("${shownUri(url)} is not an http or https address") }
+                },
+            )
+        }
         val manifest = manifest(readAllBounded(io, maxManifestBytes, "the manifest at $shown"), mpdUrl, policy, maxManifestBytes)
         val route = route(mpdUrl, manifest, policy, maxSegmentBytes)
         return route.reader(
@@ -206,6 +227,46 @@ public object DashDoor {
                     }
                 },
             ),
+        )
+    }
+
+    /**
+     * The reader of the Smooth Streaming client manifest that [io] answers with (#700). The manifest
+     * plays through the HLS path, as a DASH one does, and every fragment is fetched through [open], or
+     * through [openSegment] once the presentation has ended. A manifest with a `ProtectionHeader`
+     * is refused with [PlaybackError.DrmUnsupported] before any reader exists.
+     */
+    private suspend fun smoothReader(
+        io: MediaIo,
+        url: String,
+        policy: DashUrlPolicy,
+        maxManifestBytes: Long,
+        open: suspend (String) -> MediaIo,
+        openSegment: (suspend (String) -> MediaIo)?,
+    ): MediaIo {
+        val limits = XmlLimits(maxLength = maxManifestBytes.coerceIn(XmlMini.MAX_LENGTH.toLong(), Int.MAX_VALUE.toLong()).toInt())
+        val manifest = SmoothManifestParser.parse(readAllBounded(io, maxManifestBytes, "the manifest at ${shownUri(url)}").decodeToString(), limits)
+        manifest.protectionSystems.firstOrNull()?.let { id ->
+            // Digital rights management is out of scope by decision, so the refusal is the typed one (#624).
+            throw PlaybackException(PlaybackError.DrmUnsupported(url, drmSystemOfScheme("urn:uuid:$id") ?: id))
+        }
+        val presentation = SmoothHls.presentation(manifest, url)
+        return SmoothHlsMediaIo(
+            presentation = presentation,
+            manifest = manifest,
+            manifestUrl = url,
+            policy = policy,
+            open = open,
+            refetch = if (manifest.isLive) {
+                { address -> open(address).use { SmoothManifestParser.parse(readAllBounded(it, maxManifestBytes, "the manifest at ${shownUri(address)}").decodeToString(), limits) } }
+            } else {
+                null
+            },
+            nowMicros = ::wallClockMicros,
+            bitsPerSecond = io::networkBitsPerSecond,
+            release = io::close,
+            refusal = io::takeRefusal,
+            openSegment = openSegment,
         )
     }
 

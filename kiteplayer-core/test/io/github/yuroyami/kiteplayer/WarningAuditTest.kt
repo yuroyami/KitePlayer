@@ -68,6 +68,8 @@ class WarningAuditTest {
         is PlaybackWarning.StreamRunSkipped -> listOf(
             "PlaybackCore.buildSession, at an open of a stream in runs that plays its first run only: a clip " +
                 "that reaches past it, external audio, or a run of unknown length",
+            "PlaybackCore.openRun, when a later stream run fails to open with a content error and the run " +
+                "after it plays in its place",
         )
         is PlaybackWarning.QueueItemSkipped -> listOf(
             "PlaybackCore.openQueueItem, when a queue item fails to open under QueueItemFailure.Skip " +

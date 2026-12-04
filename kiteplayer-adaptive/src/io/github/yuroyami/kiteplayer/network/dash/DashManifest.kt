@@ -370,7 +370,35 @@ public class DashRepresentation(
      * null for a representation that is not one.
      */
     public val tiles: DashTiles? = null,
+    /**
+     * The sample rate of its sound, from `audioSamplingRate` of the representation or else its set,
+     * in hertz, or null. A rate stated as a range gives its first value.
+     */
+    public val audioSamplingRate: Int? = null,
 ) {
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        id: String?,
+        bandwidth: Long,
+        codecs: String?,
+        mimeType: String?,
+        width: Int?,
+        height: Int?,
+        baseUrl: String,
+        segmentTemplate: DashSegmentTemplate?,
+        segmentUrls: List<String>,
+        initializationUrl: String?,
+        frameRate: Double? = null,
+        segmentList: DashSegmentList? = null,
+        segmentBase: DashSegmentBase? = null,
+        audioChannels: Int? = null,
+        videoRange: String? = null,
+        tiles: DashTiles? = null,
+    ) : this(
+        id, bandwidth, codecs, mimeType, width, height, baseUrl, segmentTemplate, segmentUrls, initializationUrl,
+        frameRate, segmentList, segmentBase, audioChannels, videoRange, tiles, null,
+    )
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is DashRepresentation) return false
@@ -389,7 +417,8 @@ public class DashRepresentation(
             segmentBase == other.segmentBase &&
             audioChannels == other.audioChannels &&
             videoRange == other.videoRange &&
-            tiles == other.tiles
+            tiles == other.tiles &&
+            audioSamplingRate == other.audioSamplingRate
     }
 
     override fun hashCode(): Int {
@@ -409,6 +438,7 @@ public class DashRepresentation(
         result = 31 * result + audioChannels.hashCode()
         result = 31 * result + videoRange.hashCode()
         result = 31 * result + tiles.hashCode()
+        result = 31 * result + audioSamplingRate.hashCode()
         return result
     }
 
@@ -417,7 +447,7 @@ public class DashRepresentation(
             "width=$width, height=$height, baseUrl=$baseUrl, segmentTemplate=$segmentTemplate, " +
             "segmentUrls=$segmentUrls, initializationUrl=$initializationUrl, frameRate=$frameRate, " +
             "segmentList=$segmentList, segmentBase=$segmentBase, audioChannels=$audioChannels, " +
-            "videoRange=$videoRange, tiles=$tiles)"
+            "videoRange=$videoRange, tiles=$tiles, audioSamplingRate=$audioSamplingRate)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -437,6 +467,7 @@ public class DashRepresentation(
         audioChannels: Int? = this.audioChannels,
         videoRange: String? = this.videoRange,
         tiles: DashTiles? = this.tiles,
+        audioSamplingRate: Int? = this.audioSamplingRate,
     ): DashRepresentation = DashRepresentation(
         id = id,
         bandwidth = bandwidth,
@@ -454,6 +485,30 @@ public class DashRepresentation(
         audioChannels = audioChannels,
         videoRange = videoRange,
         tiles = tiles,
+        audioSamplingRate = audioSamplingRate,
+    )
+
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        id: String? = this.id,
+        bandwidth: Long = this.bandwidth,
+        codecs: String? = this.codecs,
+        mimeType: String? = this.mimeType,
+        width: Int? = this.width,
+        height: Int? = this.height,
+        baseUrl: String = this.baseUrl,
+        segmentTemplate: DashSegmentTemplate? = this.segmentTemplate,
+        segmentUrls: List<String> = this.segmentUrls,
+        initializationUrl: String? = this.initializationUrl,
+        frameRate: Double? = this.frameRate,
+        segmentList: DashSegmentList? = this.segmentList,
+        segmentBase: DashSegmentBase? = this.segmentBase,
+        audioChannels: Int? = this.audioChannels,
+        videoRange: String? = this.videoRange,
+        tiles: DashTiles? = this.tiles,
+    ): DashRepresentation = copy(
+        id, bandwidth, codecs, mimeType, width, height, baseUrl, segmentTemplate, segmentUrls, initializationUrl,
+        frameRate, segmentList, segmentBase, audioChannels, videoRange, tiles, audioSamplingRate,
     )
 }
 
@@ -1011,6 +1066,8 @@ public object DashManifestParser {
             initializationUrl = initializationUrl,
             frameRate = (rep.attr("frameRate") ?: set.attr("frameRate"))?.let(::parseFrameRate),
             audioChannels = (rep.child("AudioChannelConfiguration") ?: set.child("AudioChannelConfiguration"))?.let(::channelCount),
+            audioSamplingRate = (rep.attr("audioSamplingRate") ?: set.attr("audioSamplingRate"))
+                ?.trim()?.split(' ')?.firstOrNull()?.toIntOrNull()?.takeIf { it > 0 },
             // A representation that states its own transfer wins, standard range included.
             videoRange = if (transferOf(rep) != null) videoRangeOf(rep) else videoRangeOf(set),
             tiles = tilesOf(rep) ?: tilesOf(set),

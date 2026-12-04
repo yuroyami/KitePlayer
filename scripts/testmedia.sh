@@ -914,6 +914,35 @@ done
   done
   echo '</MPD>'
 } > dash/periods-ladder.mpd
+# A Period in another codec (#706): Period a's picture and sound again, the picture in HEVC, and a
+# manifest that plays Period a and then this one. The player plays the two as two stream runs.
+ffmpeg -v error -y \
+  -f lavfi -i "testsrc2=size=320x180:rate=30:duration=20" -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=20" \
+  -c:v libx265 -preset ultrafast -pix_fmt yuv420p -tag:v hvc1 \
+  -x265-params log-level=error:keyint=60:min-keyint=60:scenecut=0 -b:v 300k -c:a aac -b:a 96k \
+  -f dash -seg_duration 2 -use_template 1 -use_timeline 0 -adaptation_sets "id=0,streams=v id=1,streams=a" \
+  -init_seg_name "period-h-\$RepresentationID\$-init.m4s" \
+  -media_seg_name "period-h-\$RepresentationID\$-\$Number\$.m4s" "dash/period-h.mpd"
+{
+  echo '<?xml version="1.0" encoding="utf-8"?>'
+  echo '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT40S" minBufferTime="PT2S">'
+  start=0
+  for spec in "a|avc1.42c01e" "h|hvc1.1.6.L60.90"; do
+    IFS='|' read -r name codecs <<< "$spec"
+    echo "<Period id=\"$name\" start=\"PT${start}S\" duration=\"PT20S\">"
+    echo '<AdaptationSet id="0" contentType="video" mimeType="video/mp4">'
+    echo "<Representation id=\"0\" codecs=\"$codecs\" bandwidth=\"300000\" width=\"320\" height=\"180\">"
+    echo "<SegmentTemplate timescale=\"1000000\" duration=\"2000000\" startNumber=\"1\" media=\"period-$name-0-\$Number\$.m4s\" initialization=\"period-$name-0-init.m4s\"/>"
+    echo '</Representation></AdaptationSet>'
+    echo '<AdaptationSet id="1" contentType="audio" mimeType="audio/mp4" lang="en">'
+    echo '<Representation id="1" codecs="mp4a.40.2" bandwidth="96000" audioSamplingRate="48000">'
+    echo "<SegmentTemplate timescale=\"1000000\" duration=\"2000000\" startNumber=\"1\" media=\"period-$name-1-\$Number\$.m4s\" initialization=\"period-$name-1-init.m4s\"/>"
+    echo '</Representation></AdaptationSet>'
+    echo '</Period>'
+    start=$((start + 20))
+  done
+  echo '</MPD>'
+} > dash/codec-periods.mpd
 for spec in "a|testsrc2=size=320x180" "b|smptebars=size=640x360"; do
   IFS='|' read -r name picture <<< "$spec"
   ffmpeg -v error -y \

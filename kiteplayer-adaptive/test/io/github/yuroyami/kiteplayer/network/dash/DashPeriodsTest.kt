@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
@@ -94,8 +95,10 @@ class DashPeriodsTest {
     }
 
     /** A five second main Period, then a four second one in another timescale, track and configuration, whose media time starts at 90 s. */
-    private val joined = parse(
-        """
+    private val joined = parse(JOINED_XML)
+
+    private companion object {
+        val JOINED_XML = """
         <MPD type="static" mediaPresentationDuration="PT9S">
             <Period id="main" start="PT0S" duration="PT5S">
                 <AdaptationSet id="1" contentType="video" mimeType="video/mp4">
@@ -117,8 +120,8 @@ class DashPeriodsTest {
                 </AdaptationSet>
             </Period>
         </MPD>
-        """.trimIndent(),
-    )
+        """.trimIndent()
+    }
 
     private val avcA = Mp4Bytes.avc1(sps = byteArrayOf(0x67, 1), pps = byteArrayOf(0x68, 1))
     private val avcB = Mp4Bytes.avc1(sps = byteArrayOf(0x67, 2), pps = byteArrayOf(0x68, 2))
@@ -182,21 +185,66 @@ class DashPeriodsTest {
     }
 
     /**
-     * A Period in another codec than the stream began with is skipped, as FFmpeg's MP4 reader
-     * cannot read it against the first initialization, and the app hears so once, with both codecs
-     * named (#706). It was skipped with only a log line.
+     * A Period in another codec than the stream began with is a stream run of its own (#706). The
+     * first open plays the first run, whose playlists end where it ends. An open by the second
+     * run's key plays that run from its own initialization, with no warning. It was skipped.
      */
     @Test
-    fun aPeriodInAnotherCodecIsSkippedWithOneWarning() = runTest {
+    fun aPeriodInAnotherCodecIsAStreamRunOfItsOwn() = runTest {
         val hevc = files + ("b-init.mp4" to Mp4Bytes.init(2, 90_000, "vide", "hvc1"))
-        val presentation = DashHls.presentation(joined.periods.first())
-        val io = DashHlsMediaIo(presentation, joined, "https://cdn.test/vod/movie.mpd", DashUrlPolicy.Default, { url ->
+        fun open(): Pair<DashHlsPresentation, DashHlsMediaIo> {
+            val presentation = DashHls.presentation(joined.periods.first())
+            return presentation to DashHlsMediaIo(presentation, joined, "https://cdn.test/vod/movie.mpd", DashUrlPolicy.Default, { url ->
+                BytesMediaIo(checkNotNull(hevc[url.substringAfterLast('/')]) { "no $url" })
+            }, null, { 0L })
+        }
+        val root = "https://${DashHls.HOST}/0-0"
+        val (presentation, first) = open()
+        val warnings = mutableListOf<PlaybackWarning>()
+        first.setWarningSink { warnings += it }
+        val playlist = first.openRelated(presentation.tracks.single { it.role == DashHlsRole.Video }.address)!!.readAll().decodeToString()
+        assertTrue("$root/p0/1" in playlist && "p5000000" !in playlist, playlist)
+        assertTrue(playlist.trimEnd().endsWith("#EXT-X-ENDLIST"), playlist)
+        val runs = assertNotNull(first.runs())
+        assertEquals(listOf("p0", "p5000000"), runs.runs.map { it.key })
+        assertEquals(listOf(5_000_000L, 4_000_000L), runs.runs.map { it.duration?.micros })
+        assertEquals(0, runs.playing)
+        assertEquals(5_000_000L, runs.endsAt?.micros)
+
+        val (_, second) = open()
+        second.setWarningSink { warnings += it }
+        assertTrue(second.startAt("p5000000"))
+        val standIn = second.openRelated(DashHls.presentation(joined.periods.first()).masterAddress)!!.readAll().decodeToString()
+        val video = standIn.lines().first { it.startsWith("http") && "m3u8" in it }
+        val own = second.openRelated(video)!!.readAll().decodeToString()
+        assertTrue("$root/p5000000/45" in own && "$root/p0/" !in own, own)
+        assertTrue("#EXT-X-DISCONTINUITY" !in own, "the run starts with no discontinuity: $own")
+        assertContentEquals(hevc["b-init.mp4"], second.openRelated("$root/init")!!.readAll(), "the run's own initialization")
+        assertEquals(1, second.runs()?.playing)
+        assertTrue(warnings.isEmpty(), "a stream run warned: $warnings")
+    }
+
+    /**
+     * A Period whose manifest states the codec the stream began with, while its initialization is
+     * another, is still skipped, and the app hears so once, with both codecs named (#706).
+     */
+    @Test
+    fun aPeriodWhoseManifestHidesAnotherCodecIsSkippedWithOneWarning() = runTest {
+        val hevc = files + ("b-init.mp4" to Mp4Bytes.init(2, 90_000, "vide", "hvc1"))
+        val stated = parse(
+            JOINED_XML
+                .replace("""<Representation id="v" bandwidth="500000"/>""", """<Representation id="v" codecs="avc1.42c01e" bandwidth="500000"/>""")
+                .replace("""<Representation id="v" bandwidth="400000"/>""", """<Representation id="v" codecs="avc1.42c01e" bandwidth="400000"/>"""),
+        )
+        val presentation = DashHls.presentation(stated.periods.first())
+        val io = DashHlsMediaIo(presentation, stated, "https://cdn.test/vod/movie.mpd", DashUrlPolicy.Default, { url ->
             BytesMediaIo(checkNotNull(hevc[url.substringAfterLast('/')]) { "no $url" })
         }, null, { 0L })
         val warnings = mutableListOf<PlaybackWarning>()
         io.setWarningSink { warnings += it }
         val video = presentation.tracks.single { it.role == DashHlsRole.Video }
         io.openRelated(video.address)!!.readAll()
+        assertNull(io.runs(), "the manifest says one codec, so the presentation is one stream run")
         val root = "https://${DashHls.HOST}/0-0"
         io.openRelated("$root/init")!!.readAll()
         io.openRelated("$root/p0/1")!!.readAll()

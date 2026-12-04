@@ -12,6 +12,17 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A finished DASH manifest whose Periods change codec plays through (#706). Each stretch in
+  one codec is a stream run, which plays in an open of its own as a run of the item, as the
+  editions of a Matroska file do. The next stream run opens ahead and joins with no gap, the
+  position runs on, a seek reaches any stream run, and `Ended` comes once. Before, the player
+  skipped the Period with `SegmentSkipped`. A live manifest still skips it.
+- `PlayerMediaSource.streamRuns`, `SourceRun` and `SourceRuns` let a backend list the stream runs
+  of a stream, and `DemuxPolicy.streamRun` opens one of them. `PlaybackWarning.StreamRunSkipped`
+  says that a stream run could not play and was left out.
+- `DashRepresentation.audioSamplingRate` gives the sample rate a manifest states.
+- `Thumbnails.at`, `Waveforms.of` and `AudioAnalysis.measureLoudness` read every stream run of
+  such a stream.
 - The Metal renderer behind the native views of iOS and macOS draws a view into a 360 degree video
   (#586). It drew the picture flat and warned `ProjectionUnavailable`. The scale mode, the framing,
   linear-light scaling and the animation upscaler do not apply while a view is drawn. Android's

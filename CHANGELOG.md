@@ -27,6 +27,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   a project that uses KitePlayer on iOS, macOS, tvOS, watchOS, Linux, Windows, Android Native, JS or
   Wasm needs Kotlin 2.5.0 too. The JVM and Android artifacts still work with Kotlin 2.4.
 - The Compose artifacts depend on Compose Multiplatform 1.13.0 instead of 1.13.0-beta02 (#1003).
+- The libass web module, `kiteass.mjs` and `kiteass.wasm`, is linked with emscripten 7.0.1 instead
+  of 6.0.11 (#1003). Emscripten 7 raises its default browser floor to Chrome 93, Firefox 92 and
+  Safari 15.4. KitePlayer's Kotlin/Wasm code already needs newer browsers than that.
 - `kiteplayer-network` depends on Ktor 3.6.2 instead of 3.6.1 (#1003). Ktor 3.6.2 fixes, among
   others, a client that sent cookies and other sensitive headers to another host after a redirect
   (KTOR-9905), and a client that read an incomplete streamed response without failing (KTOR-6905).

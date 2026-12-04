@@ -58,6 +58,10 @@ internal class HlsSegment(
     /** Where the key of [key] is, and its IV when the tag states one. */
     val keyAddress: String? = null,
     val keyIv: ByteArray? = null,
+    /** The `EXT-X-MAP` before the segment, or null for a playlist with none (#621). */
+    val init: HlsInit? = null,
+    /** The discontinuity sequence number of RFC 8216, section 6.2.1, which numbers the parts between discontinuities. */
+    val discontinuitySequence: Long = 0,
 )
 
 /**
@@ -73,34 +77,52 @@ internal class HlsInit(
     val keyAddress: String? = null,
     val keyIv: ByteArray? = null,
     val sequence: Long = 0,
-)
+) {
+    /** True when [other] names the same bytes. */
+    fun sameBytes(other: HlsInit): Boolean = address == other.address && offset == other.offset && length == other.length
+}
 
 /** A media playlist the variant switch understands, and the text FFmpeg reads in its place. */
 internal class HlsMediaPlaylist(
     val segments: List<HlsSegment>,
+    /** The first `EXT-X-MAP`, the one FFmpeg is shown. Each segment names its own in [HlsSegment.init]. */
     val init: HlsInit?,
     val ended: Boolean,
     /** The playlist with every segment at an address of the switch, see [HlsVariantSwitch]. */
     val served: String,
     /**
-     * True when the playlist went on past what the switch understands, a second `EXT-X-MAP` or one
-     * after a segment, and this holds only the segments before it (#621).
+     * True when the playlist went on past what the switch understands, an `EXT-X-MAP` after a
+     * segment with none, or one the switch cannot write segments for, and this holds only the
+     * segments before it (#621).
      */
     val truncated: Boolean = false,
+    /** The served text up to each later `EXT-X-MAP`, by the index of the segment after it. */
+    private val cuts: Map<Int, String> = emptyMap(),
 ) {
     fun at(sequence: Long): HlsSegment? {
         val first = segments.firstOrNull()?.sequence ?: return null
         return segments.getOrNull((sequence - first).toInt())?.takeIf { it.sequence == sequence }
     }
+
+    /**
+     * This playlist up to the segment at [index], which a later `EXT-X-MAP` starts, served as a live
+     * playlist that goes on past it (#621). Null when no map starts that segment.
+     */
+    fun upTo(index: Int): HlsMediaPlaylist? =
+        cuts[index]?.let { HlsMediaPlaylist(segments.subList(0, index).toList(), init, ended = false, served = it, truncated = true) }
 }
 
 /**
  * Reads the media playlist [text], whose addresses resolve against [base], or answers null when
  * it is no media playlist or uses something the switch does not serve: variables (`EXT-X-DEFINE`
- * or a `{$name}`), more than one `EXT-X-MAP`, a segment before the `EXT-X-MAP`, or a key method other than
- * AES-128. Such a playlist reaches FFmpeg as the server sent it, and a variant change opens the
- * stream again. With [keepUpToAMap], a playlist that only goes on past a second `EXT-X-MAP` is read
- * up to it instead, and marked [HlsMediaPlaylist.truncated].
+ * or a `{$name}`), a segment before the first `EXT-X-MAP`, or a key method other than AES-128. Such
+ * a playlist reaches FFmpeg as the server sent it, and a variant change opens the stream again.
+ * With [keepUpToAMap], a playlist that only goes on past an `EXT-X-MAP` after segments with none
+ * is read up to it instead, and marked [HlsMediaPlaylist.truncated].
+ *
+ * Each `EXT-X-MAP` applies to the segments after it, up to the next one (RFC 8216, section
+ * 4.3.2.5), as an inserted advertisement writes one after a discontinuity (#621). The served text
+ * names only the first, because FFmpeg's MP4 reader keeps the first `moov` it reads.
  *
  * The served text of a playlist with an `EXT-X-MAP` names no key: the switch decrypts those
  * segments itself, because it must hold their plain bytes to write them again (#565).
@@ -119,12 +141,16 @@ internal fun readSwitchablePlaylist(text: String, base: String, keepUpToAMap: Bo
     var keyAddress: String? = null
     var keyIv: ByteArray? = null
     var init: HlsInit? = null
+    // The map of the segments read now, and the discontinuity sequence number of the next one.
+    var map: HlsInit? = null
+    var part = 0L
     var range: Pair<Long, Long?>? = null
     var start = 0L
     // Where the last byte range of each address ended, for a range that states no offset.
     val rangeEnds = HashMap<String, Long>()
     val segments = ArrayList<HlsSegment>()
     val served = StringBuilder(text.length + 256)
+    val cuts = HashMap<Int, String>()
     var truncated = false
     for (raw in text.removePrefix("﻿").lineSequence()) {
         val line = raw.trim()
@@ -167,21 +193,33 @@ internal fun readSwitchablePlaylist(text: String, base: String, keepUpToAMap: Bo
                 served.append(KEY_MARK).append(if (uri == null) line else withUri(line, uri)).append('\n')
             }
             line.startsWith("#EXT-X-MAP:") -> {
-                if (init != null || segments.isNotEmpty()) {
-                    // A reload with a second map, as an inserted advertisement brings (#621): the
-                    // segments before it are what the switch can still serve.
-                    if (!keepUpToAMap || segments.isEmpty()) return null
+                if (init == null && segments.isNotEmpty()) {
+                    // A map after segments with none: the segments before it are what the switch can still serve.
+                    if (!keepUpToAMap) return null
                     truncated = true
                     break
                 }
                 val attributes = parseHlsAttributes(line.substringAfter(':'))
                 val address = Playlists.resolve(base, attributes["URI"] ?: return null)
                 val bytes = attributes["BYTERANGE"]?.let { parseByteRange(it) ?: return null }
-                init = HlsInit(address, bytes?.second ?: 0L, bytes?.first, key, keyAddress, keyIv, sequence)
-                served.append("#EXT-X-MAP:URI=\"").append(HlsVariantSwitch.INIT).append(extensionOf(address)).append("\"\n")
+                map = HlsInit(address, bytes?.second ?: 0L, bytes?.first, key, keyAddress, keyIv, sequence)
+                if (init == null) {
+                    init = map
+                    served.append("#EXT-X-MAP:URI=\"").append(HlsVariantSwitch.INIT).append(extensionOf(address)).append("\"\n")
+                } else {
+                    // A later map, as an inserted advertisement brings (#621), is not shown to FFmpeg.
+                    cuts[segments.size] = served.toString()
+                }
+            }
+            line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE:") -> {
+                if (segments.isNotEmpty()) return null
+                part = line.substringAfter(':').trim().toLongOrNull() ?: return null
+                served.append(line).append('\n')
             }
             line == "#EXT-X-DISCONTINUITY" -> {
                 discontinuity = true
+                // The tag's number is the first segment's own, so only a later discontinuity counts.
+                if (segments.isNotEmpty()) part++
                 served.append(line).append('\n')
             }
             line == "#EXT-X-ENDLIST" -> {
@@ -195,7 +233,7 @@ internal fun readSwitchablePlaylist(text: String, base: String, keepUpToAMap: Bo
                 val offset = if (bytes == null) 0L else bytes.second ?: rangeEnds[address] ?: 0L
                 if (bytes != null) rangeEnds[address] = offset + bytes.first
                 val ownDate = date ?: carried.takeIf { !discontinuity }
-                segments += HlsSegment(sequence, address, offset, bytes?.first, duration, start, ownDate, discontinuity, key, keyAddress, keyIv)
+                segments += HlsSegment(sequence, address, offset, bytes?.first, duration, start, ownDate, discontinuity, key, keyAddress, keyIv, map, part)
                 served.append(HlsVariantSwitch.SEGMENT).append(sequence).append(extensionOf(address)).append('\n')
                 carried = ownDate?.plus(duration)
                 start += duration
@@ -208,13 +246,15 @@ internal fun readSwitchablePlaylist(text: String, base: String, keepUpToAMap: Bo
         }
     }
     if (!started) return null
-    val text = served.toString()
-    val shown = if (init == null) {
+    fun shown(text: String) = if (init == null) {
         text.replace(KEY_MARK.toString(), "")
     } else {
         text.lineSequence().filter { !it.startsWith(KEY_MARK) }.joinToString("\n")
     }
-    return HlsMediaPlaylist(segments, init, if (truncated) false else ended, shown, truncated)
+    return HlsMediaPlaylist(
+        segments, init, if (truncated) false else ended, shown(served.toString()), truncated,
+        cuts.mapValues { (_, text) -> shown(text) },
+    )
 }
 
 /** Starts an `EXT-X-KEY` line while a playlist is read. No playlist line holds it. */
@@ -286,13 +326,17 @@ private const val SEGMENT_TOLERANCE_MICROS = 50_000L
  * Serves one variant of a master playlist to FFmpeg at addresses of its own, and moves the stream
  * to another variant between two segments. See the note at the top of this file.
  *
+ * A playlist may name another `EXT-X-MAP` after a discontinuity, as an inserted advertisement or an
+ * encoder restart writes it (#621). FFmpeg's MP4 reader keeps the first `moov` it reads and skips
+ * every later one, so each segment after such a map is written for the first map, as a variant
+ * change writes it. Such a part usually starts its own times again, and FFmpeg's HLS reader does
+ * nothing at a discontinuity. So once a playlist has a second map, each part after the first one
+ * served moves its times to where the part before it ends.
+ *
  * A live playlist is read again at every reload. A reload that gains what the switch does not
- * serve, above all a second `EXT-X-MAP` after a discontinuity, as an inserted advertisement or an
- * encoder restart writes it, is served up to that map, and the stream holds its variant, refusing
- * every [request], until a reload reads whole again (#621). Failing the reload instead made FFmpeg
- * drop the playlist for good. The segments past the map are not served: FFmpeg's MP4 reader keeps
- * the first `moov` it reads and skips every later one, so it would not decode them with their own
- * initialization anyway.
+ * serve, such as a map in another codec, is served up to that map, and the stream holds its
+ * variant, refusing every [request], until a reload reads whole again. Failing the reload instead
+ * made FFmpeg drop the playlist for good.
  *
  * [addresses] are the variants' playlists, resolved, in the master's order, and [traits] their
  * `EXT-X-STREAM-INF` tags. [choose] answers the variant the player would open by itself.
@@ -336,11 +380,26 @@ internal class HlsVariantSwitch(
     /** What [init] holds, read at the first move of a stream that has one. */
     private var base: Held? = null
 
-    /** How each variant's segments are written for [init], for the variants a move has checked. */
-    private val fits = arrayOfNulls<Fit>(addresses.size)
+    /** How the segments of each variant under each map are written for [init], for the maps checked so far. */
+    private val fits = HashMap<FitKey, Fit>()
+
+    /** What each map read so far holds. */
+    private val helds = HashMap<MapKey, Held>()
 
     /** True once a stream with an initialization has moved, from when its segments are written again. */
     private var rewrites = false
+
+    /** True once a playlist had a map other than [init], from when each part's times move (#621). */
+    private var layered = false
+
+    /** The discontinuity sequence number of the first segment served, whose part keeps its times. */
+    private var anchor: Long? = null
+
+    /** How far each later part's times move, in microseconds, by its discontinuity sequence number. */
+    private val shifts = HashMap<Long, Long>()
+
+    /** The segment read whole last, and where its pictures end as served, in microseconds. */
+    private var lastEnd: Pair<Long, Long>? = null
 
     /** The segment served last and its variant, or null when it was served as it is. */
     private var written: Pair<Long, Int>? = null
@@ -362,6 +421,14 @@ internal class HlsVariantSwitch(
         class Plans(val plans: List<Fmp4Rewrite.Plan>) : Fit
         class Numbers(val numbers: Map<Long, Long>) : Fit
     }
+
+    /** The bytes a map names. */
+    private data class MapKey(val address: String, val offset: Long, val length: Long?)
+
+    /** A variant and one of its maps. */
+    private data class FitKey(val variant: Int, val map: MapKey)
+
+    private fun keyOf(map: HlsInit) = MapKey(map.address, map.offset, map.length)
 
     /** The variant whose segments FFmpeg is given from the next one it asks for. */
     val selected: Int get() = target.value
@@ -417,7 +484,7 @@ internal class HlsVariantSwitch(
             if (wanted !in addresses.indices) return false
             if (wanted == target.value) return true
             if (!sameKind(traits[target.value], traits[wanted])) return false
-            Start(current, wanted, target.value, init, base, fits.copyOf())
+            Start(current, wanted, target.value, init, base, HashMap(fits), HashMap(helds))
         }
         val next = try {
             load(start.wanted)
@@ -445,7 +512,8 @@ internal class HlsVariantSwitch(
             }
             if (planned != null) {
                 if (base == null) base = planned.base
-                planned.fits.forEachIndexed { variant, fit -> if (fit != null && fits[variant] == null) fits[variant] = fit }
+                for ((key, fit) in planned.fits) if (key !in fits) fits[key] = fit
+                for ((key, held) in planned.helds) if (key !in helds) helds[key] = held
                 rewrites = true
             }
             loaded[start.wanted] = next
@@ -461,33 +529,44 @@ internal class HlsVariantSwitch(
         val from: Int,
         val init: HlsInit?,
         val base: Held?,
-        val fits: Array<Fit?>,
+        val fits: Map<FitKey, Fit>,
+        val helds: Map<MapKey, Held>,
     )
 
-    /** The fits a move found, and the first initialization's contents, for [request] to keep. */
-    private class Planned(val base: Held, val fits: Array<Fit?>)
+    /** The fits a move found, the maps it read, and the first initialization's contents, for [request] to keep. */
+    private class Planned(val base: Held, val fits: Map<FitKey, Fit>, val helds: Map<MapKey, Held>)
 
     /**
-     * Finds how the segments of [next], and of the current variant when that is not known yet,
-     * are written for the first initialization, from what [start] read. Null when either cannot
-     * be written for it. Reads the network and changes no field.
+     * Finds how the segments of [next], and of the current variant where that is not known yet,
+     * are written for the first initialization, under each map they name, from what [start] read.
+     * Null when one cannot be written for it. Reads the network and changes no field.
      */
     private suspend fun planned(start: Start, next: Loaded): Planned? {
         val first = start.init ?: return null
-        val base = start.base ?: held(first)
-        val fits = start.fits
+        val helds = HashMap(start.helds)
+        val base = start.base?.also { helds[keyOf(first)] = it } ?: heldOf(first, helds)
+        val fits = HashMap<FitKey, Fit>()
         for (loaded in listOf(start.current, next)) {
-            if (fits[loaded.variant] != null) continue
             val own = loaded.playlist.init ?: return null
-            val held = if (own.address == first.address && own.offset == first.offset && own.length == first.length) base else held(own)
-            fits[loaded.variant] = when {
-                held is Held.Tracks && base is Held.Tracks -> plansFor(held.tracks, base.tracks)?.let(Fit::Plans)
-                held is Held.Header && base is Held.Header -> Webm.numbersFor(held.header, base.header)?.let(Fit::Numbers)
-                else -> null
-            } ?: return null
+            for (map in (listOf(own) + loaded.playlist.segments.mapNotNull { it.init }).distinctBy(::keyOf)) {
+                val key = FitKey(loaded.variant, keyOf(map))
+                if (key in start.fits || key in fits) continue
+                fits[key] = fitOf(heldOf(map, helds), base) ?: return null
+            }
         }
-        return Planned(base, fits)
+        return Planned(base, fits, helds)
     }
+
+    /** How segments under a map that holds [held] are written for a reader that holds [base], or null when they cannot be. */
+    private fun fitOf(held: Held, base: Held): Fit? = when {
+        held is Held.Tracks && base is Held.Tracks -> plansFor(held.tracks, base.tracks)?.let(Fit::Plans)
+        held is Held.Header && base is Held.Header -> Webm.numbersFor(held.header, base.header)?.let(Fit::Numbers)
+        else -> null
+    }
+
+    /** What [map] holds, from [cache] or read into it. A map that could not be read is read again next time. */
+    private suspend fun heldOf(map: HlsInit, cache: MutableMap<MapKey, Held>): Held =
+        cache[keyOf(map)] ?: held(map).also { if (it !is Held.Tracks || it.tracks.isNotEmpty()) cache[keyOf(map)] = it }
 
     /** What the initialization [of] holds, read whole. */
     private suspend fun held(of: HlsInit): Held {
@@ -552,9 +631,10 @@ internal class HlsVariantSwitch(
         } finally {
             reader.close()
         }
-        // A reload FFmpeg reads from this switch once it holds its addresses: one that gained a
-        // second map is served up to it, so the stream plays on rather than fail its reload (#621).
+        // A reload FFmpeg reads from this switch once it holds its addresses: one that gained a map
+        // it cannot serve is served up to it, so the stream plays on rather than fail its reload (#621).
         val playlist = readSwitchablePlaylist(bytes.decodeToString(), location, keepUpToAMap = listed != null)
+            ?.let { servable(variant, it) }
         if (playlist == null) {
             val last = listed
             if (last != null) {
@@ -585,6 +665,37 @@ internal class HlsVariantSwitch(
         BytesMediaIo(playlist.served.encodeToByteArray(), PLAYLIST)
     }
 
+    /**
+     * [playlist] of [variant] as the switch can serve it: whole, or up to the first later map whose
+     * segments cannot be written for the first map, such as one in another codec (#621). Null when
+     * that leaves no segment. Reads each map once, under the lock, as [playlist] itself is read.
+     */
+    private suspend fun servable(variant: Int, playlist: HlsMediaPlaylist): HlsMediaPlaylist? {
+        val first = init ?: playlist.init ?: return playlist
+        for ((index, segment) in playlist.segments.withIndex()) {
+            val map = segment.init ?: continue
+            if (map.sameBytes(first)) continue
+            layered = true
+            val key = FitKey(variant, keyOf(map))
+            if (key in fits) continue
+            val fit = try {
+                val held = base ?: heldOf(first, helds).also { base = it }
+                fitOf(heldOf(map, helds), held)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                null
+            }
+            if (fit != null) {
+                fits[key] = fit
+                continue
+            }
+            // A playlist that starts under such a map leaves nothing to serve.
+            return if (index == 0) null else playlist.upTo(index)
+        }
+        return playlist
+    }
+
     /** Reads the playlist of [variant], or null when it is not one this switch serves. */
     private suspend fun load(variant: Int): Loaded? {
         val address = addresses[variant]
@@ -597,54 +708,156 @@ internal class HlsVariantSwitch(
         return playlist?.let { Loaded(variant, it) }
     }
 
+    /** What [segment] read under the lock about the segment FFmpeg asked for, before any network read. */
+    private class Asked(
+        val owner: Loaded,
+        val segment: HlsSegment,
+        /** The map the segment is under. */
+        val map: HlsInit?,
+        /** Whether the segment is written for the first map, and how, when that is known already. */
+        val written: Boolean,
+        val fit: Fit?,
+        /** Whether the segment's part moves its times (#621). */
+        val moves: Boolean,
+        val encrypted: Boolean,
+        /** Whether the segment is read whole even when it is served as it is, to learn where it ends. */
+        val whole: Boolean,
+        val base: Held?,
+        val helds: Map<MapKey, Held>,
+        val timeline: Timeline?,
+    )
+
+    /** What places a part on the playlist's timeline: the first map, the part that keeps its times, the moves known and the last end served. */
+    private class Timeline(val first: HlsInit, val anchor: Long, val shifts: Map<Long, Long>, val lastEnd: Pair<Long, Long>?)
+
     private suspend fun segment(address: String): MediaIo? {
         val sequence = sequenceOf(address) ?: return null
-        var plan: List<Fmp4Rewrite.Plan>? = null
-        var numbers: Map<Long, Long>? = null
-        var encrypted = false
-        val segment = lock.withLock {
+        val asked = lock.withLock {
             val variant = target.value
-            val found = loaded[variant]?.playlist?.at(sequence)?.let { variant to it }
+            val found = loaded[variant]?.let { read -> read.playlist.at(sequence)?.let { read to it } }
                 // A live variant that had not listed the segment yet when the stream moved to it.
-                ?: reloaded(variant)?.playlist?.at(sequence)?.let { variant to it }
+                ?: reloaded(variant)?.let { read -> read.playlist.at(sequence)?.let { read to it } }
                 ?: find(sequence)
                 ?: return null
-            if (rewrites) {
-                when (val fit = fits[found.first] ?: return null) {
-                    is Fit.Plans -> {
-                        // Anything but the segment after the last one written, of the same variant, is a join.
-                        val joined = written != (sequence - 1 to found.first)
-                        plan = fit.plans.map { Fmp4Rewrite.Plan(it.source, it.target, it.shiftMicros, it.endMicros, joined) }
-                        written = sequence to found.first
-                    }
-                    // Clusters whose track numbers are the first header's own are served as they are.
-                    is Fit.Numbers -> numbers = fit.numbers.takeIf { map -> map.any { it.key != it.value } }
-                }
-            }
-            // FFmpeg decrypts a segment of a playlist with no initialization, whose key it was shown.
-            encrypted = init != null && found.second.key.isNotEmpty()
-            found.second
+            val segment = found.second
+            val map = segment.init ?: found.first.playlist.init
+            val first = init
+            val anchored = anchor ?: segment.discontinuitySequence.also { anchor = it }
+            // Each part but the first served moves its times once the stream has had a second map (#621).
+            val moves = layered && first != null && segment.discontinuitySequence != anchored
+            Asked(
+                owner = found.first,
+                segment = segment,
+                map = map,
+                written = rewrites || moves || (map != null && first != null && !map.sameBytes(first)),
+                fit = map?.let { fits[FitKey(variant, keyOf(it))] },
+                moves = moves,
+                // FFmpeg decrypts a segment of a playlist with no initialization, whose key it was shown.
+                encrypted = first != null && segment.key.isNotEmpty(),
+                whole = layered && first != null,
+                base = base,
+                helds = HashMap(helds),
+                timeline = first?.let { Timeline(it, anchored, HashMap(shifts), lastEnd) },
+            )
         }
+        val segment = asked.segment
+        val variant = asked.owner.variant
+        val read = HashMap(asked.helds)
+        // A map that no playlist read checked yet, or the first map of a variant that never moved.
+        val fit = if (!asked.written) {
+            null
+        } else {
+            asked.fit ?: run {
+                val first = asked.timeline?.first ?: return null
+                fitOf(heldOf(asked.map ?: return null, read), asked.base ?: heldOf(first, read))
+            } ?: return null
+        }
+        // Clusters whose track numbers are the first header's own are served as they are.
+        val renumbered = (fit as? Fit.Numbers)?.numbers?.takeIf { map -> map.any { it.key != it.value } }
         val reader = sliceOf(segment.address, segment.offset, segment.length) ?: return null
-        val plans = plan
-        val renumbered = numbers
-        if (plans == null && renumbered == null && !encrypted) return reader
+        if (fit !is Fit.Plans && renumbered == null && !asked.encrypted && !asked.whole) return reader
         val bytes = try {
             readWhole(reader, MAX_SEGMENT_BYTES, segment.address)
         } finally {
             reader.close()
         }
-        val plain = if (encrypted) {
+        val plain = if (asked.encrypted) {
             decrypted(bytes, segment.keyAddress, segment.keyIv, segment.sequence, segment.address) ?: return null
         } else {
             bytes
         }
+        val timeline = asked.timeline
+        val own = if (timeline != null && asked.whole) trackOf(segment, timeline.first, read) else null
+        val shift = if (fit is Fit.Plans && asked.moves && timeline != null) shiftOf(asked.owner.playlist.segments, segment, plain, timeline, read) else 0L
+        val end = own?.let { endMicros(plain, it) }
+        val joined = lock.withLock {
+            if (asked.moves && segment.discontinuitySequence !in shifts) shifts[segment.discontinuitySequence] = shift
+            for ((key, held) in read) if (key !in helds) helds[key] = held
+            val map = asked.map
+            if (fit != null && map != null && FitKey(variant, keyOf(map)) !in fits) fits[FitKey(variant, keyOf(map))] = fit
+            if (end != null) lastEnd = sequence to end + shift
+            // Anything but the segment after the last one written, of the same variant, is a join,
+            // and so is the first segment of a part.
+            (written != (sequence - 1 to variant) || segment.discontinuity).also {
+                written = if (fit is Fit.Plans) sequence to variant else null
+            }
+        }
         val served = when {
-            plans != null -> Fmp4Rewrite.rewrite(plain, plans)
+            fit is Fit.Plans -> Fmp4Rewrite.rewrite(plain, fit.plans.map { Fmp4Rewrite.Plan(it.source, it.target, shift, it.endMicros, joined) })
             renumbered != null -> Webm.retrack(plain, renumbered)
             else -> plain
         }
         return BytesMediaIo(served, segment.address)
+    }
+
+    /**
+     * How far the part of [segment] moves its times, in microseconds, so that it starts where the
+     * part before it ends as served (#621). The part's first segment and the one before it come
+     * from [segments], the playlist that lists [segment], whose own plain bytes are [plain]. Zero
+     * when the playlist no longer lists both.
+     */
+    private suspend fun shiftOf(
+        segments: List<HlsSegment>,
+        segment: HlsSegment,
+        plain: ByteArray,
+        timeline: Timeline,
+        helds: MutableMap<MapKey, Held>,
+        depth: Int = 0,
+    ): Long {
+        val part = segment.discontinuitySequence
+        if (part == timeline.anchor) return 0L
+        timeline.shifts[part]?.let { return it }
+        var at = segments.indexOfFirst { it.sequence == segment.sequence }
+        while (at > 0 && segments[at - 1].discontinuitySequence == part) at--
+        if (at <= 0 || depth > MAX_PARTS_BACK) return 0L
+        val first = segments[at]
+        val before = segments[at - 1]
+        val firstBytes = if (first.sequence == segment.sequence) plain else plainOf(first) ?: return 0L
+        val start = startMicros(firstBytes, trackOf(first, timeline.first, helds) ?: return 0L) ?: return 0L
+        val end = timeline.lastEnd?.takeIf { it.first == before.sequence }?.second ?: run {
+            val bytes = plainOf(before) ?: return 0L
+            val moved = shiftOf(segments, before, bytes, timeline, helds, depth + 1)
+            (endMicros(bytes, trackOf(before, timeline.first, helds) ?: return 0L) ?: return 0L) + moved
+        }
+        return end - start
+    }
+
+    /** The track that places [segment] in time: the picture track of its map, else its first track. */
+    private suspend fun trackOf(segment: HlsSegment, first: HlsInit, helds: MutableMap<MapKey, Held>): Fmp4.Track? {
+        val tracks = (heldOf(segment.init ?: first, helds) as? Held.Tracks)?.tracks ?: return null
+        return tracks.firstOrNull { it.handler == "vide" } ?: tracks.firstOrNull()
+    }
+
+    /** The plain bytes of [segment], decrypted as the switch decrypts a segment under a map. */
+    private suspend fun plainOf(segment: HlsSegment): ByteArray? {
+        val reader = sliceOf(segment.address, segment.offset, segment.length) ?: return null
+        val bytes = try {
+            readWhole(reader, MAX_SEGMENT_BYTES, segment.address)
+        } finally {
+            reader.close()
+        }
+        if (segment.key.isEmpty()) return bytes
+        return decrypted(bytes, segment.keyAddress, segment.keyIv, segment.sequence, segment.address)
     }
 
     /** The playlist of [variant] read again, kept as its newest, or null when it cannot be read now. */
@@ -663,10 +876,10 @@ internal class HlsVariantSwitch(
 
     private fun sequenceOf(address: String): Long? = address.substring(SEGMENT.length).substringBefore('.').toLongOrNull()
 
-    /** The segment [sequence] of the variant that plays, else of the playlist FFmpeg read it in, with its variant. */
-    private fun find(sequence: Long): Pair<Int, HlsSegment>? =
+    /** The segment [sequence] of the variant that plays, else of the playlist FFmpeg read it in, with the playlist that lists it. */
+    private fun find(sequence: Long): Pair<Loaded, HlsSegment>? =
         (sequenceOf(loaded[target.value]) + sequenceOf(listed) + loaded.asSequence())
-            .firstNotNullOfOrNull { read -> read?.playlist?.at(sequence)?.let { read.variant to it } }
+            .firstNotNullOfOrNull { read -> read?.playlist?.at(sequence)?.let { read to it } }
 
     companion object {
         /** A host no server has: RFC 2606 keeps `.invalid` out of the DNS. */
@@ -719,6 +932,22 @@ internal class HlsVariantSwitch(
 
         /** The most one segment may hold to be written again, as much as the DASH path reads. */
         private const val MAX_SEGMENT_BYTES: Long = 64L shl 20
+
+        /** How many parts back a part's move is looked for, after a seek past parts never served. */
+        private const val MAX_PARTS_BACK: Int = 16
+
+        /**
+         * Where the first sample of [segment] in [track] shows, in microseconds, as FFmpeg's MP4
+         * reader places it: its decode time and composition offset, less the edit list's offset.
+         */
+        private fun startMicros(segment: ByteArray, track: Fmp4.Track): Long? =
+            Fmp4.samples(segment, track).minOfOrNull { it.decodeTime + it.compositionOffset }
+                ?.let { Fmp4Rewrite.micros(it - track.timeOffset, track.timescale) }
+
+        /** Where the last sample of [segment] in [track] stops showing, in microseconds, placed as [startMicros] places one. */
+        private fun endMicros(segment: ByteArray, track: Fmp4.Track): Long? =
+            Fmp4.samples(segment, track).maxOfOrNull { it.decodeTime + it.compositionOffset + it.duration }
+                ?.let { Fmp4Rewrite.micros(it - track.timeOffset, track.timescale) }
     }
 }
 

@@ -102,9 +102,25 @@ class HlsSwitchingTest {
         assertNull(readSwitchablePlaylist(vod("seg", extra = "#EXT-X-DEFINE:NAME=\"a\",VALUE=\"b\"\n"), base), "variables")
         assertNull(readSwitchablePlaylist(vod("seg-{\$token}"), base), "a variable from the master")
         assertNull(readSwitchablePlaylist(vod("seg", extra = "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"\n"), base), "sample encryption")
-        val twoMaps = "#EXTM3U\n#EXT-X-MAP:URI=\"a.mp4\"\n#EXTINF:2,\na.m4s\n#EXT-X-MAP:URI=\"b.mp4\"\n#EXTINF:2,\nb.m4s\n"
-        assertNull(readSwitchablePlaylist(twoMaps, base), "two initializations")
+        val mapAfterSegment = "#EXTM3U\n#EXTINF:2,\na.m4s\n#EXT-X-MAP:URI=\"b.mp4\"\n#EXTINF:2,\nb.m4s\n"
+        assertNull(readSwitchablePlaylist(mapAfterSegment, base), "a map after a segment that has none")
         assertNull(readSwitchablePlaylist("not a playlist", base))
+    }
+
+    /**
+     * A playlist with a map for each part, as an inserted advertisement writes it, is read whole
+     * (#621). FFmpeg is shown only the first map, because its MP4 reader keeps the first `moov` it reads.
+     */
+    @Test
+    fun aPlaylistWithAMapForEachPartIsReadWholeAndShowsOnlyTheFirst() {
+        val text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI=\"main.mp4\"\n#EXTINF:2,\na.m4s\n" +
+            "#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"ad.mp4\"\n#EXTINF:2,\nb.m4s\n" +
+            "#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"main.mp4\"\n#EXTINF:2,\nc.m4s\n#EXT-X-ENDLIST\n"
+        val playlist = assertNotNull(readSwitchablePlaylist(text, base))
+        assertEquals(3, playlist.segments.size)
+        assertEquals(1, playlist.served.lines().count { it.startsWith("#EXT-X-MAP") }, playlist.served)
+        assertTrue(playlist.ended)
+        assertFalse(playlist.truncated)
     }
 
     @Test
@@ -393,6 +409,100 @@ class HlsSwitchingTest {
         val whole = assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
         assertTrue("segment/20.m4s" in whole, "the reload after the advertisement was not served whole: $whole")
         assertEquals("low 20", assertNotNull(switch.open("https://kite-hls.invalid/segment/20.m4s")).text())
+    }
+
+    /** An H.264 initialization of one picture track, told apart from others by its parameter set [sps]. */
+    private fun avcInit(id: Long, timescale: Long, sps: Int): ByteArray =
+        Mp4Bytes.init(id, timescale, "vide", Mp4Bytes.avc1(byteArrayOf(0x67, 0x64, 0, sps.toByte()), byteArrayOf(0x68, 1)))
+
+    /** Two live fMP4 variants at 90 kHz whose segment n starts at 2n seconds, and an advertisement's map. */
+    private fun liveWithAdvertisement(adInit: ByteArray): Stream {
+        val stream = Stream(mutableMapOf())
+        stream.files["https://cdn.test/low.m3u8"] = liveMp4("low", 10, 5)
+        stream.files["https://cdn.test/high.m3u8"] = liveMp4("high", 10, 5)
+        stream.bytes["https://cdn.test/low-init.mp4"] = avcInit(1, 90_000, sps = 1)
+        stream.bytes["https://cdn.test/high-init.mp4"] = avcInit(1, 90_000, sps = 2)
+        stream.bytes["https://cdn.test/ad-init.mp4"] = adInit
+        for (n in 10..20) {
+            stream.bytes["https://cdn.test/low-$n.m4s"] = Mp4Bytes.segment(1, n * 180_000L, count = 60, duration = 3_000)
+            stream.bytes["https://cdn.test/high-$n.m4s"] = Mp4Bytes.segment(1, n * 180_000L, count = 60, duration = 3_000)
+        }
+        // The advertisement counts its own time from zero, at 30 kHz, in a track of another number.
+        stream.bytes["https://cdn.test/ad-1.m4s"] = Mp4Bytes.segment(2, 0, count = 60, duration = 1_000)
+        return stream
+    }
+
+    /** An advertisement after segment 15, then the stream again from where it stopped, segment 16 of the files. */
+    private fun withAdvertisement(name: String) = liveMp4(
+        name, 11, 5,
+        "#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"ad-init.mp4\"\n#EXTINF:2.000000,\nad-1.m4s\n" +
+            "#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"$name-init.mp4\"\n#EXTINF:2.000000,\n$name-16.m4s\n",
+    )
+
+    /** The decode time of the first sample of [segment], read against the first initialization [init]. */
+    private fun firstDecode(segment: ByteArray, init: ByteArray): Long =
+        Fmp4.fragments(segment, Fmp4.tracks(init).single()).first().samples.first().decodeTime
+
+    /**
+     * A live reload that gains an advertisement with a map of its own is served whole (#621). Each
+     * segment after the map is written for the first map, with its times moved onto the playlist's
+     * timeline, and the stream still moves to another variant after the advertisement.
+     */
+    @Test
+    fun aLiveReloadWithAnAdvertisementOfItsOwnMapIsServedWrittenForTheFirstMap() = runTest {
+        val stream = liveWithAdvertisement(avcInit(2, 30_000, sps = 3))
+        val switch = switchOver(stream)
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+
+        stream.files["https://cdn.test/low.m3u8"] = withAdvertisement("low")
+        stream.files["https://cdn.test/high.m3u8"] = withAdvertisement("high")
+        val reloaded = assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertTrue("segment/16.m4s" in reloaded && "segment/17.m4s" in reloaded, "the advertisement was not served: $reloaded")
+        assertEquals(1, reloaded.lines().count { it.startsWith("#EXT-X-MAP") }, reloaded)
+        assertFalse("#EXT-X-ENDLIST" in reloaded, "a live playlist was ended")
+
+        val first = stream.bytes.getValue("https://cdn.test/low-init.mp4")
+        val before = assertNotNull(switch.open("https://kite-hls.invalid/segment/15.m4s")).bytes()
+        assertTrue(before.contentEquals(stream.bytes.getValue("https://cdn.test/low-15.m4s")), "the segment before the advertisement changed")
+        // Segment 15 ends at 32 s, so the advertisement starts there, at 90 kHz in track 1.
+        val ad = assertNotNull(switch.open("https://kite-hls.invalid/segment/16.m4s")).bytes()
+        assertEquals(32 * 90_000L, firstDecode(ad, first), "the advertisement was not moved onto the playlist's timeline")
+        assertEquals(60, Fmp4.fragments(ad, Fmp4.tracks(first).single()).single().samples.size)
+
+        // The stream resumes at its own 32 s after two seconds of advertisement, so it moves by two seconds.
+        assertTrue(switch.request(1), "the stream could not move after the advertisement")
+        val after = assertNotNull(switch.open("https://kite-hls.invalid/segment/17.m4s")).bytes()
+        assertEquals(34 * 90_000L, firstDecode(after, first), "the segment after the advertisement was not moved")
+    }
+
+    /**
+     * An advertisement whose map cannot be written for the first one, here in another codec, is
+     * served up to that map, and the stream holds its variant (#621). Playing it needs a fresh open.
+     */
+    @Test
+    fun anAdvertisementInAnotherCodecIsServedUpToItsMap() = runTest {
+        val hevc = Mp4Bytes.init(2, 30_000, "vide", Mp4Bytes.hvc1(byteArrayOf(0x40, 1), byteArrayOf(0x42, 1), byteArrayOf(0x44, 1)))
+        val stream = liveWithAdvertisement(hevc)
+        val switch = switchOver(stream)
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        stream.files["https://cdn.test/low.m3u8"] = withAdvertisement("low")
+        val reloaded = assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertTrue("segment/15.m4s" in reloaded, reloaded)
+        assertFalse("segment/16.m4s" in reloaded, "an advertisement in another codec reached FFmpeg: $reloaded")
+        assertFalse(switch.request(1), "the stream moved while its playlist went past a map")
+    }
+
+    private suspend fun MediaIo.bytes(): ByteArray = readWhole(this).also { close() }
+
+    private suspend fun readWhole(reader: MediaIo): ByteArray {
+        val out = ArrayList<Byte>()
+        val chunk = ByteArray(4096)
+        while (true) {
+            val count = reader.read(chunk, 0, chunk.size)
+            if (count < 0) break
+            for (i in 0 until count) out += chunk[i]
+        }
+        return out.toByteArray()
     }
 
     /**

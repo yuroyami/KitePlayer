@@ -74,6 +74,8 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource : io.github.yu
         final fun <get-separateAudioRenditions>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.separateAudioRenditions.<get-separateAudioRenditions>|<get-separateAudioRenditions>(){}[0]
     final val streamDivergences // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.streamDivergences|{}streamDivergences[0]
         final fun <get-streamDivergences>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/StreamDivergence> // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.streamDivergences.<get-streamDivergences>|<get-streamDivergences>(){}[0]
+    final val streamRuns // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.streamRuns|{}streamRuns[0]
+        final fun <get-streamRuns>(): io.github.yuroyami.kiteplayer.spi/SourceRuns? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.streamRuns.<get-streamRuns>|<get-streamRuns>(){}[0]
     final val streams // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.streams|{}streams[0]
         final fun <get-streams>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo> // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.streams.<get-streams>|<get-streams>(){}[0]
     final val suggestedStart // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.suggestedStart|{}suggestedStart[0]

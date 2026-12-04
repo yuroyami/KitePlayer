@@ -107,7 +107,7 @@ public class KiteFFmpegSourceFactory : MediaSourceFactory {
  * own and left out the variants, so the player listed no quality to choose or step to (#543).
  */
 internal fun OpenedItem.toSource(): KiteFFmpegSource =
-    KiteFFmpegSource(source, bridge, hls, variants, selectedVariant, realTimeScheme, listedTitle, growing, thumbnails, times, switch, suggestedStartUs, cancel)
+    KiteFFmpegSource(source, bridge, hls, variants, selectedVariant, realTimeScheme, listedTitle, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs)
 
 /**
  * Applies [media]'s filter chains to this source. An audio chain on a build without filter graphs,
@@ -154,7 +154,12 @@ public class KiteFFmpegSource internal constructor(
     private val suggestedStartUs: Long? = null,
     /** The open's cancel request, bound to [source] until its close has finished (#714). */
     private val cancel: io.github.yuroyami.kiteffmpeg.OpenInterrupt? = null,
+    /** The stream runs the item's reader cuts its stream into, which this open plays one of (#706). */
+    private val runs: io.github.yuroyami.kiteplayer.MediaIoRuns? = null,
 ) : PlayerMediaSource, RecordingCapable {
+
+    /** The reader's snapshot of the stream runs, read with no I/O and no lock (#706). */
+    override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns? get() = runs?.runs()
 
     override val suggestedStart: kotlin.time.Duration?
         get() = suggestedStartUs?.let { with(kotlin.time.Duration) { it.microseconds } }
@@ -262,6 +267,8 @@ public class KiteFFmpegSource internal constructor(
      * open's, scaled by how much the file has grown since, which is the open's own bit rate.
      */
     override val duration: Pts? get() {
+        // A live stream run has no length, even when its playlist ended (#706).
+        if (streamRuns?.live == true) return null
         val atOpen = openDuration ?: return null
         val growing = growing ?: return atOpen
         val from = growing.sizeAtOpen?.takeIf { it > 0 } ?: return atOpen
@@ -283,7 +290,7 @@ public class KiteFFmpegSource internal constructor(
      * playlist and an event playlist, the two it can seek in. The playlist's own bytes say nothing,
      * because a server may answer a playlist without byte ranges.
      */
-    override val seekable: Boolean = if (source.formatName == "hls") duration != null else source.isSeekable
+    override val seekable: Boolean = if (source.formatName == "hls") duration != null else source.isSeekable && streamRuns?.live != true
 
     /**
      * The container's tags as they stand, which a packet that brings new ones replaces (#423): a

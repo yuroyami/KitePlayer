@@ -41,6 +41,8 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The reader's ownership of its native storage (#476), on the real CoreVideo texture cache. */
@@ -145,6 +147,27 @@ class MetalPictureReaderTest {
                 reader.readRgba(TestFrame(), MetalPicture.CorePixelBuffer(buffer as COpaquePointer))
             }
             assertEquals(0, reader.heldTextureCaches, "a refused read creates nothing")
+        } finally {
+            CFRelease(buffer)
+        }
+    }
+
+    @Test
+    fun aReadFillsTheCallersArrayWhenItsSizeFits() {
+        val buffer = redPixelBuffer()
+        try {
+            val reader = MetalPictureReader()
+            val picture = MetalPicture.CorePixelBuffer(buffer as COpaquePointer)
+            val first = reader.readRgba(TestFrame(), picture, toneMapped = false, reuse = null)
+            first.fill(0)
+            val second = reader.readRgba(TestFrame(), picture, toneMapped = false, reuse = first)
+            assertSame(first, second, "a read of the same size fills the array it is given (#1002)")
+            assertRed(second)
+            val tooSmall = ByteArray(16)
+            val third = reader.readRgba(TestFrame(), picture, toneMapped = false, reuse = tooSmall)
+            assertNotSame(tooSmall, third, "an array of another size is left alone")
+            assertRed(third)
+            reader.close()
         } finally {
             CFRelease(buffer)
         }

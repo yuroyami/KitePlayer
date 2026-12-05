@@ -64,6 +64,21 @@ public class MetalPictureReader public constructor() : AutoCloseable {
          * instrument compares against the CPU converter. SDR frames are bit-exact either way.
          */
         toneMapped: Boolean = false,
+    ): ByteArray = readRgba(frame, picture, toneMapped, reuse = null)
+
+    /**
+     * [readRgba] into [reuse] when it is exactly `width * height * 4` bytes, and into a new array
+     * otherwise (#1002). A caller that passes back the array of its previous read allocates again
+     * only when the frame size changes. The bytes are overwritten in place, so the caller must be
+     * done with them.
+     *
+     * @throws IllegalStateException when the reader is closed.
+     */
+    public fun readRgba(
+        frame: VideoFrame,
+        picture: MetalPicture,
+        toneMapped: Boolean,
+        reuse: ByteArray?,
     ): ByteArray {
         check(!closed) { "the Metal picture reader is closed" }
         val width = frame.size.width
@@ -89,7 +104,7 @@ public class MetalPictureReader public constructor() : AutoCloseable {
             toneMapped = toneMapped,
         )
         commands.waitUntilCompleted()
-        val bytes = ByteArray(width * height * 4)
+        val bytes = reuse?.takeIf { it.size == width * height * 4 } ?: ByteArray(width * height * 4)
         bytes.usePinned { pinned ->
             texture.getBytes(
                 pinned.addressOf(0),

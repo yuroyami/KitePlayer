@@ -86,6 +86,7 @@ final class io.github.yuroyami.kiteplayer.output/MetalPictureReader : kotlin/Aut
 
     final fun close() // io.github.yuroyami.kiteplayer.output/MetalPictureReader.close|close(){}[0]
     final fun readRgba(io.github.yuroyami.kiteplayer.spi/VideoFrame, io.github.yuroyami.kiteplayer.output/MetalPicture, kotlin/Boolean = ...): kotlin/ByteArray // io.github.yuroyami.kiteplayer.output/MetalPictureReader.readRgba|readRgba(io.github.yuroyami.kiteplayer.spi.VideoFrame;io.github.yuroyami.kiteplayer.output.MetalPicture;kotlin.Boolean){}[0]
+    final fun readRgba(io.github.yuroyami.kiteplayer.spi/VideoFrame, io.github.yuroyami.kiteplayer.output/MetalPicture, kotlin/Boolean, kotlin/ByteArray?): kotlin/ByteArray // io.github.yuroyami.kiteplayer.output/MetalPictureReader.readRgba|readRgba(io.github.yuroyami.kiteplayer.spi.VideoFrame;io.github.yuroyami.kiteplayer.output.MetalPicture;kotlin.Boolean;kotlin.ByteArray?){}[0]
 }
 
 // Targets: [apple]

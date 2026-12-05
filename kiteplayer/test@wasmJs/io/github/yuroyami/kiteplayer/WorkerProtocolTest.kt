@@ -458,7 +458,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Warning(warning))
             assertEquals(message, message.roundTrip(), "the warning $warning changed on the way")
         }
-        assertEquals(49, warnings.map { it::class }.distinct().size, "every kind of warning is here")
+        assertEquals(50, warnings.map { it::class }.distinct().size, "every kind of warning is here")
     }
 
     @Test

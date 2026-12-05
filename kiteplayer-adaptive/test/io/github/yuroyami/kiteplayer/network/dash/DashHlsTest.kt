@@ -178,6 +178,52 @@ class DashHlsTest {
         assertTrue(variants.any { "RESOLUTION=2560x1440" in it }, "a representation's own size wins: ${variants.joinToString("\n")}")
     }
 
+    /**
+     * Each variant pairs with an audio tier (#859). Of three video representations and two audio
+     * ones, the lowest picture takes the lowest sound, and the two above it the highest. Each pair
+     * has its own group, and a variant's bandwidth counts its own sound.
+     */
+    @Test
+    fun eachVariantPairsWithTheAudioTierOfItsRank() {
+        val period = parse(
+            """
+            <MPD type="static" mediaPresentationDuration="PT4S">
+                <Period>
+                    <AdaptationSet contentType="video" mimeType="video/mp4" codecs="avc1.64001f">
+                        <SegmentTemplate media="v-${'$'}RepresentationID${'$'}-${'$'}Number${'$'}.m4s" initialization="v-${'$'}RepresentationID${'$'}.mp4" timescale="1" duration="2"/>
+                        <Representation id="hd" bandwidth="2000000" width="1280" height="720"/>
+                        <Representation id="sd" bandwidth="300000" width="320" height="180"/>
+                        <Representation id="md" bandwidth="900000" width="640" height="360"/>
+                    </AdaptationSet>
+                    <AdaptationSet contentType="audio" mimeType="audio/mp4" lang="en" codecs="mp4a.40.2">
+                        <SegmentTemplate media="a-${'$'}RepresentationID${'$'}-${'$'}Number${'$'}.m4s" initialization="a-${'$'}RepresentationID${'$'}.mp4" timescale="1" duration="2"/>
+                        <Representation id="a-hi" bandwidth="128000"/>
+                        <Representation id="a-lo" bandwidth="64000"/>
+                    </AdaptationSet>
+                </Period>
+            </MPD>
+            """.trimIndent(),
+        ).periods.single()
+        val presentation = DashHls.presentation(period)
+        val lines = presentation.master.lines()
+        val variants = lines.filter { it.startsWith("#EXT-X-STREAM-INF:") }
+        assertEquals(
+            listOf("BANDWIDTH=364000" to "audio-1", "BANDWIDTH=1028000" to "audio-2", "BANDWIDTH=2128000" to "audio-2"),
+            variants.map { it.substringAfter(':').substringBefore(',') to it.substringAfter("AUDIO=\"").substringBefore('"') },
+            presentation.master,
+        )
+        val renditions = lines.filter { it.startsWith("#EXT-X-MEDIA:TYPE=AUDIO") }
+        assertEquals(2, renditions.size, presentation.master)
+        fun tierOf(group: String): String? {
+            val line = renditions.single { "GROUP-ID=\"$group\"" in it }
+            assertTrue("NAME=\"en\"" in line && "LANGUAGE=\"en\"" in line, "a tier's counterpart is found by its name and language: $line")
+            val address = line.substringAfter("URI=\"").substringBefore('"')
+            return presentation.tracks.single { it.address == address }.representation.id
+        }
+        assertEquals("a-lo", tierOf("audio-1"))
+        assertEquals("a-hi", tierOf("audio-2"))
+    }
+
     @Test
     fun separateVideoAndAudioSetsBecomeVariantsAndOneRendition() {
         val period = parse(separateSets).periods.single()

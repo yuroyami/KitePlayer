@@ -32,6 +32,21 @@ internal object Mp4Bytes {
         return box("avc1", ByteArray(78) + box("avcC", avcC))
     }
 
+    /**
+     * An `mp4a` sample entry of [channels] channels at [sampleRate], whose `esds` states the bit
+     * rate [bitRate] and hands the decoder [setup].
+     */
+    fun mp4a(channels: Int = 2, sampleRate: Int = 48_000, bitRate: Long = 96_000, setup: ByteArray = byteArrayOf(0x11, 0x90.toByte())): ByteArray {
+        val specific = byteArrayOf(0x05, setup.size.toByte()) + setup
+        // The object type of AAC, an audio stream, a buffer size, then the largest and the average bit rate.
+        val config = byteArrayOf(0x40, 0x15, 0, 0, 0) + u32(bitRate) + u32(bitRate) + specific
+        val stream = byteArrayOf(0, 1, 0) + byteArrayOf(0x04, config.size.toByte()) + config + byteArrayOf(0x06, 1, 2)
+        val esds = fullBox("esds", 0, 0, byteArrayOf(0x03, stream.size.toByte()) + stream)
+        // Six reserved bytes and a data reference, eight reserved bytes, channels, sample size, four more, the rate.
+        val fields = ByteArray(6) + byteArrayOf(0, 1) + ByteArray(8) + byteArrayOf(0, channels.toByte(), 0, 16) + ByteArray(4) + u32(sampleRate.toLong() shl 16)
+        return box("mp4a", fields + esds + box("btrt", u32(0) + u32(bitRate) + u32(bitRate)))
+    }
+
     /** An `hvc1` sample entry whose `hvcC` holds [vps], [sps] and [pps] with NAL lengths of four bytes. */
     fun hvc1(vps: ByteArray, sps: ByteArray, pps: ByteArray): ByteArray {
         fun array(nalType: Int, unit: ByteArray) =

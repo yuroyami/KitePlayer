@@ -91,6 +91,12 @@ bytes, plays too.
 - WebM segments in VP8, VP9 or AV1 change as they are when the variants' headers use the same
   timestamp scale, which packagers do. Where only the track numbers differ, the player writes the
   first header's numbers into each cluster.
+- When the variants' `AUDIO` groups name other renditions, such as bit rate tiers of one sound,
+  the sound changes with the picture, at the same segment. A rendition of the new group stands for
+  the old one when both have the same `NAME` and `LANGUAGE`. Its fMP4 segments are written again
+  for the sound's first initialization, which works when only the bit rate differs. A group with
+  no such rendition, or a sound that the first decoder cannot take, such as another channel count,
+  makes the stream open again for the new variant.
 - A DASH manifest changes the same way, one of several Periods too.
 - An fMP4 playlist may give a part its own `EXT-X-MAP` after a discontinuity, as an inserted
   advertisement does. Each part plays in place, and its pictures follow the part before it with no
@@ -166,7 +172,10 @@ the server sends it as text, XML or bytes, by its root element.
 
 - A manifest whose picture and sound are fragmented MP4, MPEG-TS or WebM plays through the HLS
   path: each video representation is a variant, each audio set an audio rendition, and each
-  subtitle set a subtitle rendition. FFmpeg's HLS reader reads WebM segments although the HLS
+  subtitle set a subtitle rendition. An audio set with several representations gives a tier for
+  each. Of n variants ranked by bandwidth, the variant of rank i plays tier ⌈i·m/n⌉ of a set with m
+  tiers, so the lowest picture plays the lowest sound and the top picture the top sound. A
+  variant's `BANDWIDTH` counts its picture and its sound. FFmpeg's HLS reader reads WebM segments although the HLS
   specification names only the other two. Separate sets play together, a finished presentation
   seeks, and a live one plays from its live edge and fetches the manifest again after each update
   period.

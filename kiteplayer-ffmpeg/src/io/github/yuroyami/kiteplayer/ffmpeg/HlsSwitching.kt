@@ -1,12 +1,14 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.mp4.Fmp4
 import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
 import io.github.yuroyami.kiteplayer.network.HlsInit
 import io.github.yuroyami.kiteplayer.network.HlsMediaPlaylist
 import io.github.yuroyami.kiteplayer.network.HlsSegment
 import io.github.yuroyami.kiteplayer.network.HlsVariant
+import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import io.github.yuroyami.kiteplayer.network.readSwitchablePlaylist
 import io.github.yuroyami.kiteplayer.webm.Webm
 import kotlinx.atomicfu.atomic
@@ -38,6 +40,11 @@ import kotlin.math.abs
  * and counts time in the header's scale, so the clusters of another variant follow as they are
  * when those agree, and with the first header's track numbers written in when only those differ
  * (#566).
+ *
+ * An audio rendition moves with the variant (#859). When the variants' `AUDIO` groups name other
+ * renditions, a packager's bit rate tiers of one sound, the master FFmpeg reads names each moving
+ * rendition at an address of the player's own too. Its segments then come from the rendition that
+ * the variant playing names, written for the rendition's first initialization as a variant's are.
  *
  * The served playlist keeps its `EXT-X-KEY` lines for the whole playback, so FFmpeg decrypts every
  * segment itself, in C, as it streams (#866). Each address therefore gives bytes encrypted under the
@@ -74,6 +81,37 @@ internal fun sameSegments(from: HlsMediaPlaylist, to: HlsMediaPlaylist): Boolean
 
 /** How far two variants' segment boundaries may lie apart: under two frames at 30 frames a second. */
 private const val SEGMENT_TOLERANCE_MICROS = 50_000L
+
+/**
+ * An audio rendition that moves with the variant (#859): its `URI` as the master writes it, and for
+ * each variant, in the master's order, the resolved address of the rendition that stands for it in
+ * that variant's `AUDIO` group, or null when the group names none.
+ */
+internal class HlsAudioRendition(val written: String, val addresses: List<String?>)
+
+/**
+ * The audio renditions of [master] that a move between its [variants] changes (#859). Each
+ * rendition with an address in the `AUDIO` group of the variant at [chosen] stands for one in each
+ * other variant's group: the one of the same name and language, as a backup's does (#440). A
+ * rendition that every variant shares is left out, because it never moves. Addresses resolve
+ * against [base].
+ */
+internal fun hlsAudioRenditions(master: String, variants: List<HlsVariant>, chosen: Int, base: String): List<HlsAudioRendition> {
+    val group = variants.getOrNull(chosen)?.attributes?.get("AUDIO") ?: return emptyList()
+    val renditions = master.removePrefix("\uFEFF").split('\n').map { it.trim() }
+        .filter { it.startsWith("#EXT-X-MEDIA:") }
+        .map { parseHlsAttributes(it.substringAfter(':')) }
+        .filter { it["TYPE"] == "AUDIO" }
+    return renditions.filter { it["GROUP-ID"] == group }.mapNotNull { own ->
+        val written = own["URI"] ?: return@mapNotNull null
+        val addresses = variants.map { variant ->
+            val theirs = variant.attributes["AUDIO"] ?: return@map null
+            renditions.firstOrNull { it["GROUP-ID"] == theirs && it["NAME"] == own["NAME"] && it["LANGUAGE"] == own["LANGUAGE"] }
+                ?.get("URI")?.let { Playlists.resolve(base, it) }
+        }
+        HlsAudioRendition(written, addresses).takeIf { addresses.distinct().size > 1 }
+    }
+}
 
 /**
  * Serves one variant of a master playlist to FFmpeg at addresses of its own, and moves the stream
@@ -113,9 +151,31 @@ internal class HlsVariantSwitch(
      * only up to a map the switch cannot serve (#1016).
      */
     private val leftOut: (address: String, detail: String) -> Unit = { _, _ -> },
+    /** The audio renditions that move with the variant, from [hlsAudioRenditions] (#859). */
+    private val renditions: List<HlsAudioRendition> = emptyList(),
+    /** Where this switch's own addresses start. */
+    private val root: String = ROOT,
+    /** For an audio rendition, the switch of the variants, whose variant it follows. */
+    private val leader: HlsVariantSwitch? = null,
 ) {
     private val lock = Mutex()
     private val target = atomic(initial)
+
+    private val playlistAddress = "${root}variant.m3u8"
+    private val initAddress = "${root}init"
+    private val segmentAddress = "${root}segment/"
+
+    /** The variant whose segments FFmpeg is given, the leader's for an audio rendition. */
+    private val current: Int get() = leader?.selected ?: target.value
+
+    /** A switch for each moving audio rendition, at addresses of its own under [root]. */
+    private val lanes: List<HlsVariantSwitch> = renditions.mapIndexed { index, rendition ->
+        val first = rendition.addresses[initial] ?: rendition.addresses.firstNotNullOf { it }
+        HlsVariantSwitch(
+            rendition.addresses.map { it ?: first }, traits, initial, choose, openAddress, openAddressAt, leftOut,
+            root = "${root}audio/$index/", leader = this,
+        )
+    }
 
     /** True when the first playlist was not understood, so FFmpeg read it as the server sent it. */
     private var passedThrough = false
@@ -162,8 +222,8 @@ internal class HlsVariantSwitch(
     /** The segment read whole last, and where its pictures end as served, in microseconds. */
     private var lastEnd: Pair<Long, Long>? = null
 
-    /** The segment served last and its variant, or null when it was served as it is. */
-    private var written: Pair<Long, Int>? = null
+    /** The segment served last and the playlist address it came from, or null when it was served as it is. */
+    private var written: Pair<Long, String>? = null
 
     /** The keys read so far, by address, under a lock of their own: a move reads one with [lock] released. */
     private val keys = HashMap<String, ByteArray>()
@@ -195,14 +255,33 @@ internal class HlsVariantSwitch(
     val selected: Int get() = target.value
 
     /** True for an address this switch serves. */
-    fun owns(address: String): Boolean = address.startsWith(ROOT)
+    fun owns(address: String): Boolean = address.startsWith(root)
 
     /** Opens [address], one of this switch's own, or answers null when it names nothing. */
-    suspend fun open(address: String): MediaIo? = when {
-        address == PLAYLIST -> playlist()
-        address.startsWith(INIT) -> initialization()
-        address.startsWith(SEGMENT) -> segment(address)
-        else -> null
+    suspend fun open(address: String): MediaIo? {
+        laneOf(address)?.let { return it.open(address) }
+        return when {
+            address == playlistAddress -> playlist()
+            address.startsWith(initAddress) -> initialization()
+            address.startsWith(segmentAddress) -> segment(address)
+            else -> null
+        }
+    }
+
+    /** The audio rendition's switch that serves [address], if any. */
+    private fun laneOf(address: String): HlsVariantSwitch? = lanes.firstOrNull { it.owns(address) }
+
+    /**
+     * [master], the kept master FFmpeg reads, with each moving audio rendition at its own address
+     * of this switch (#859).
+     */
+    fun served(master: String): String {
+        if (renditions.isEmpty()) return master
+        return master.split('\n').joinToString("\n") { line ->
+            if (!line.startsWith("#EXT-X-MEDIA:")) return@joinToString line
+            val at = renditions.indexOfFirst { "URI=\"${it.written}\"" in line }
+            if (at < 0) line else line.replace("URI=\"${renditions[at].written}\"", "URI=\"${lanes[at].playlistAddress}\"")
+        }
     }
 
     /** A window of [length] bytes from [offset] of [address], or all of it, opened at its range (#619). */
@@ -216,13 +295,16 @@ internal class HlsVariantSwitch(
      * The address of the stream that [address], one of this switch's own, stands for now, for a
      * message a person reads. [address] itself when it stands for nothing.
      */
-    suspend fun nameOf(address: String): String = lock.withLock {
-        when {
-            address == PLAYLIST -> addresses[target.value]
-            address.startsWith(INIT) -> init?.address
-            address.startsWith(SEGMENT) -> sequenceOf(address)?.let(::find)?.second?.address
-            else -> null
-        } ?: address
+    suspend fun nameOf(address: String): String {
+        laneOf(address)?.let { return it.nameOf(address) }
+        return lock.withLock {
+            when {
+                address == playlistAddress -> addresses[current]
+                address.startsWith(initAddress) -> init?.address
+                address.startsWith(segmentAddress) -> sequenceOf(address)?.let(::find)?.second?.address
+                else -> null
+            } ?: address
+        }
     }
 
     /**
@@ -231,56 +313,101 @@ internal class HlsVariantSwitch(
      * open again for it: the variants do not share their segments, their codecs or their sound
      * differ, the playlist is one this switch does not serve, the segments are MP4 in another
      * codec than H.264, HEVC, AV1 and VP9, or laid out in other tracks, or they are WebM whose
-     * headers count time in different scales.
+     * headers count time in different scales. The same holds for each audio rendition that moves
+     * with the variant, and the new variant's group must name one for each (#859).
      */
     suspend fun request(index: Int?): Boolean {
-        // What the move starts from, read under the lock. The network reads that follow run with
-        // it released: the demux thread waits on this lock inside FFmpeg's segment open, and a
-        // playlist and two initializations from a slow origin held it for round trips at the
-        // moment the bandwidth was short (#860).
-        val start = lock.withLock {
-            val current = listed ?: return false
-            if (passedThrough || frozen) return false
+        val (from, wanted) = lock.withLock {
+            if (listed == null || passedThrough || frozen) return false
             val wanted = index ?: choose()
             if (wanted !in addresses.indices) return false
             if (wanted == target.value) return true
             if (!sameKind(traits[target.value], traits[wanted])) return false
-            Start(current, wanted, target.value, init, base, HashMap(fits), HashMap(helds))
+            // The new variant's group names no rendition for one that FFmpeg reads.
+            if (renditions.any { it.addresses[wanted] == null }) return false
+            target.value to wanted
+        }
+        // The network reads run with every lock released: the demux thread waits on a lock inside
+        // FFmpeg's segment open, and a playlist and two initializations from a slow origin held it
+        // for round trips at the moment the bandwidth was short (#860).
+        val own = prepared(from, wanted) ?: return false
+        val followers = lanes.map { lane -> lane.prepared(from, wanted) ?: return false }
+        return lock.withLock {
+            lanes.lockedAll {
+                // Another move, or a playlist that one of them stopped serving, while the locks were free.
+                if (target.value != from || !ready(own) || lanes.indices.any { !lanes[it].ready(followers[it]) }) return@lockedAll false
+                moveTo(own, from, wanted)
+                lanes.forEachIndexed { at, lane -> lane.moveTo(followers[at], from, wanted) }
+                target.value = wanted
+                true
+            }
+        }
+    }
+
+    /** [block] with the lock of each switch here held, taken in order, so two moves cannot cross. */
+    private suspend fun List<HlsVariantSwitch>.lockedAll(at: Int = 0, block: () -> Boolean): Boolean =
+        if (at == size) block() else this[at].lock.withLock { lockedAll(at + 1, block) }
+
+    /**
+     * What a move from [from] to [wanted] read with no lock held, for [ready] and [moveTo]: the
+     * state it started from, the new playlist and how its segments are written. A move with no
+     * [start] changes nothing that FFmpeg reads.
+     */
+    private class Move(val start: Start?, val next: Loaded?, val planned: Planned?)
+
+    /** Reads what a move from [from] to [wanted] needs, or null when this switch cannot follow it. */
+    private suspend fun prepared(from: Int, wanted: Int): Move? {
+        val start = lock.withLock {
+            // An audio rendition that both variants name, or whose playlist FFmpeg has not read yet,
+            // has nothing to move: FFmpeg reads the new variant's when it first asks (#859).
+            if (leader != null && (addresses[from] == addresses[wanted] || listed == null)) return Move(null, null, null)
+            val current = listed ?: return null
+            if (passedThrough || frozen) return null
+            Start(current, wanted, from, init, base, HashMap(fits), HashMap(helds))
         }
         val next = try {
-            load(start.wanted)
+            load(wanted)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
             null
-        } ?: return false
-        if (!sameSegments(start.current.playlist, next.playlist)) return false
+        } ?: return null
+        if (!sameSegments(start.current.playlist, next.playlist)) return null
         val planned = if (start.current.playlist.init == null) null else try {
-            planned(start, next) ?: return false
+            planned(start, next) ?: return null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
-            return false
+            return null
         }
-        return lock.withLock {
-            // Another move, or a playlist the switch stopped serving, while the lock was free.
-            if (passedThrough || frozen || target.value != start.from) return@withLock false
-            val now = listed ?: return@withLock false
-            // A live reload of the same variant is routine while the playlist was read; it still
-            // has to share its segments with the new one.
-            if (now !== start.current && (now.variant != start.current.variant || !sameSegments(now.playlist, next.playlist))) {
-                return@withLock false
-            }
-            if (planned != null) {
-                if (base == null) base = planned.base
-                for ((key, fit) in planned.fits) if (key !in fits) fits[key] = fit
-                for ((key, held) in planned.helds) if (key !in helds) helds[key] = held
-                rewrites = true
-            }
-            loaded[start.wanted] = next
-            target.value = start.wanted
-            true
+        return Move(start, next, planned)
+    }
+
+    /** True when [move] still holds. Called with [lock] held. */
+    private fun ready(move: Move): Boolean {
+        val start = move.start ?: return true
+        val next = move.next ?: return false
+        if (passedThrough || frozen) return false
+        val now = listed ?: return false
+        // A live reload of the same variant is routine while the playlist was read; it still has
+        // to share its segments with the new one.
+        return now === start.current || (now.variant == start.current.variant && sameSegments(now.playlist, next.playlist))
+    }
+
+    /** Makes [move] from [from] to [wanted]. Called with [lock] held, once [ready] said yes. */
+    private fun moveTo(move: Move, from: Int, wanted: Int) {
+        val start = move.start
+        if (start == null) {
+            if (addresses[from] == addresses[wanted]) loaded[from]?.let { loaded[wanted] = Loaded(wanted, it.playlist) }
+            return
         }
+        move.planned?.let { planned ->
+            if (base == null) base = planned.base
+            for ((key, fit) in planned.fits) if (key !in fits) fits[key] = fit
+            for ((key, held) in planned.helds) if (key !in helds) helds[key] = held
+            rewrites = true
+        }
+        loaded[wanted] = move.next
     }
 
     /** What [request] read under the lock before it went to the network. */
@@ -412,7 +539,7 @@ internal class HlsVariantSwitch(
     }
 
     private suspend fun playlist(): MediaIo? = lock.withLock {
-        val variant = target.value
+        val variant = current
         val address = addresses[variant]
         val reader = openAddress(address) ?: return null
         if (passedThrough) return reader
@@ -425,7 +552,7 @@ internal class HlsVariantSwitch(
         }
         // A reload FFmpeg reads from this switch once it holds its addresses: one that gained a map
         // it cannot serve is served up to it, so the stream plays on rather than fail its reload (#621).
-        val playlist = readSwitchablePlaylist(bytes.decodeToString(), location, INIT, SEGMENT, keepUpToAMap = listed != null)
+        val playlist = readSwitchablePlaylist(bytes.decodeToString(), location, initAddress, segmentAddress, keepUpToAMap = listed != null)
             ?.let { servable(variant, it) }
         if (playlist == null) {
             val last = listed
@@ -442,7 +569,7 @@ internal class HlsVariantSwitch(
                     )
                 }
                 frozen = true
-                return BytesMediaIo(last.playlist.served.encodeToByteArray(), PLAYLIST)
+                return BytesMediaIo(last.playlist.served.encodeToByteArray(), playlistAddress)
             }
             passedThrough = true
             return BytesMediaIo(bytes, location)
@@ -454,7 +581,7 @@ internal class HlsVariantSwitch(
         // Moves wait while the playlist goes past a map the switch cannot serve, and resume once
         // a reload reads whole again, the map gone from the window.
         frozen = playlist.truncated
-        BytesMediaIo(playlist.served.encodeToByteArray(), PLAYLIST)
+        BytesMediaIo(playlist.served.encodeToByteArray(), playlistAddress)
     }
 
     /**
@@ -503,7 +630,7 @@ internal class HlsVariantSwitch(
         val address = addresses[variant]
         val reader = openAddress(address) ?: return null
         val playlist = try {
-            readSwitchablePlaylist(readPlaylist(reader, address).decodeToString(), reader.location ?: address, INIT, SEGMENT)
+            readSwitchablePlaylist(readPlaylist(reader, address).decodeToString(), reader.location ?: address, initAddress, segmentAddress)
         } finally {
             reader.close()
         }
@@ -538,7 +665,7 @@ internal class HlsVariantSwitch(
     private suspend fun segment(address: String): MediaIo? {
         val sequence = sequenceOf(address) ?: return null
         val asked = lock.withLock {
-            val variant = target.value
+            val variant = current
             val found = loaded[variant]?.let { read -> read.playlist.at(sequence)?.let { read to it } }
                 // A live variant that had not listed the segment yet when the stream moved to it.
                 ?: reloaded(variant)?.let { read -> read.playlist.at(sequence)?.let { read to it } }
@@ -600,10 +727,10 @@ internal class HlsVariantSwitch(
             val map = asked.map
             if (fit != null && map != null && FitKey(variant, keyOf(map)) !in fits) fits[FitKey(variant, keyOf(map))] = fit
             if (end != null) lastEnd = sequence to end + shift
-            // Anything but the segment after the last one written, of the same variant, is a join,
+            // Anything but the segment after the last one written, of the same playlist, is a join,
             // and so is the first segment of a part.
-            (written != (sequence - 1 to variant) || segment.discontinuity).also {
-                written = if (fit is Fit.Plans) sequence to variant else null
+            (written != (sequence - 1 to addresses[variant]) || segment.discontinuity).also {
+                written = if (fit is Fit.Plans) sequence to addresses[variant] else null
             }
         }
         val served = when {
@@ -679,11 +806,11 @@ internal class HlsVariantSwitch(
         return read?.also { loaded[variant] = it }
     }
 
-    private fun sequenceOf(address: String): Long? = address.substring(SEGMENT.length).substringBefore('.').toLongOrNull()
+    private fun sequenceOf(address: String): Long? = address.substring(segmentAddress.length).substringBefore('.').toLongOrNull()
 
     /** The segment [sequence] of the variant that plays, else of the playlist FFmpeg read it in, with the playlist that lists it. */
     private fun find(sequence: Long): Pair<Loaded, HlsSegment>? =
-        (sequenceOf(loaded[target.value]) + sequenceOf(listed) + loaded.asSequence())
+        (sequenceOf(loaded[current]) + sequenceOf(listed) + loaded.asSequence())
             .firstNotNullOfOrNull { read -> read?.playlist?.at(sequence)?.let { read to it } }
 
     /**

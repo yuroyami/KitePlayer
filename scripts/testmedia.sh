@@ -725,6 +725,26 @@ ffmpeg -v error -y \
   "${hls_vod[@]}" -hls_segment_type fmp4 -hls_fmp4_init_filename "ladder-%v-init.mp4" \
   -hls_segment_filename "hls/ladder-%v-%d.m4s" -master_pl_name ladder.m3u8 \
   -var_stream_map "v:0,a:0 v:1,a:1 v:2,a:2" "hls/ladder-%v.m3u8"
+# Three fMP4 pictures with no sound of their own, 320x180, 640x360 and 1280x720, and one sound in
+# two bit rate tiers, 64 and 128 kbit/s, each in an AUDIO group of its own (#859). The smallest
+# picture names the lower tier and the two above it the higher, as the DASH stand-in pairs them.
+# ffmpeg lists each tier as a variant too and names the two renditions apart, so awk drops those
+# variants and gives both renditions one name, as a packager writes tiers of one sound.
+ffmpeg -v error -y \
+  -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=12" \
+  -f lavfi -i "sine=frequency=990:sample_rate=48000:duration=12" \
+  -filter_complex "[0:v]split=3[hi][mid0][lo0];[mid0]scale=640:360[mid];[lo0]scale=320:180[lo]" \
+  -map "[lo]" -map "[mid]" -map "[hi]" -map 1:a -map 1:a \
+  "${hls_video[@]}" -b:v:0 300k -b:v:1 900k -b:v:2 2000k -c:a aac -b:a:0 64k -b:a:1 128k \
+  "${hls_vod[@]}" -hls_segment_type fmp4 -hls_fmp4_init_filename "tiers-%v-init.mp4" \
+  -hls_segment_filename "hls/tiers-%v-%d.m4s" -master_pl_name tiers-all.m3u8 \
+  -var_stream_map "v:0,agroup:lo v:1,agroup:hi v:2,agroup:hi a:0,agroup:lo,language:en a:1,agroup:hi,language:en" "hls/tiers-%v.m3u8"
+awk '
+  /^#EXT-X-STREAM-INF:/ && !/RESOLUTION=/ { skip = 1; next }
+  skip { skip = 0; next }
+  { sub(/NAME="audio_[0-9]+"/, "NAME=\"English\""); print }
+' hls/tiers-all.m3u8 > hls/tiers.m3u8
+rm -f hls/tiers-all.m3u8
 # The ladder again under AES-128, which ffmpeg cannot write for fMP4, so openssl encrypts the
 # files above (#565). Each variant shows another way a playlist may state its key: the first after
 # the EXT-X-MAP and with no IV, so the initialization is plain and each segment's IV is its

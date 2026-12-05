@@ -89,7 +89,8 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     // FFmpeg reloads a media playlist from its own address, which is the base it reads it under.
     if (master == null) times.read(base, text)
     val nested = io.location != null && nestedOpensSupported
-    // With two variants or more, the kept one is served by a switch that can move to another (#464).
+    // With two variants or more, the kept one is served by a switch that can move to another (#464),
+    // and so is each audio rendition that changes with the variant (#859).
     val switch = if (master != null && nested && master.variants.size > 1) {
         HlsVariantSwitch(
             addresses = master.addresses.map { Playlists.resolve(base, it) },
@@ -110,13 +111,14 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
             },
             // The next byte delivered clears the ledger's count, so the stream still ends clean.
             leftOut = ledger::failed,
+            renditions = hlsAudioRenditions(text, master.variants, master.chosen, base),
         )
     } else {
         null
     }
     val playlist = when {
         master == null -> text
-        switch != null -> master.servedFrom(HlsVariantSwitch.PLAYLIST)
+        switch != null -> switch.served(master.servedFrom(HlsVariantSwitch.PLAYLIST))
         else -> master.playlist
     }.let { if (master == null) it else withoutStartTag(it) }
     // A master names its start in the kept variant's playlist, or in itself, and FFmpeg reads that

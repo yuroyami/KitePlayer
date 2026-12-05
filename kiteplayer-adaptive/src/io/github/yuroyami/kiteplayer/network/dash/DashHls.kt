@@ -104,11 +104,14 @@ internal object DashHls {
     /**
      * The stand-in for [period]. Video sets give variants, in ascending bandwidth. With no video, the
      * representations of the default audio set are the variants, and every other audio set is an
-     * audio rendition beside them, its highest bandwidth representation, so an audio only stream in
-     * several languages or mixes offers each one (#630). With video, each audio set offers its
-     * highest bandwidth representation as its rendition. A
-     * [live] presentation offers no subtitle file that has no segments, because such a file has
-     * no length to give. An encrypted set is not offered at all (#404).
+     * audio rendition beside them, so an audio only stream in several languages or mixes offers each
+     * one (#630). A [live] presentation offers no subtitle file that has no segments, because such a
+     * file has no length to give. An encrypted set is not offered at all (#404).
+     *
+     * Each audio rendition is a tier of its set: its representations ranked by bandwidth (#859). Of
+     * n variants ranked by bandwidth, the variant of rank i takes the tier of rank ⌈i·m/n⌉ of a set
+     * of m tiers. Variants that take the same tiers share one `AUDIO` group, and a variant's
+     * `BANDWIDTH` counts its picture and the largest sound of its group.
      *
      * A rendition is named by its set's `Label`, or else by its language and roles. Its DASH roles
      * become what HLS says of it: `caption` the accessibility characteristic of subtitles that
@@ -137,16 +140,15 @@ internal object DashHls {
         val textSets = sets.filter { roleOf(it.value) == DashHlsRole.Subtitles }
 
         val variants: List<DashHlsTrack>
-        val audio: List<DashHlsTrack>
+        // The audio sets that are renditions, each one's tiers from the lowest bandwidth up (#859).
+        val renditionSets: List<IndexedValue<DashAdaptationSet>>
         // With no video, the set whose sound the variants carry, which a rendition with no URI names.
         var soundOfVariants: DashHlsTrack? = null
         if (videoSets.isNotEmpty()) {
             variants = videoSets.flatMap { (setIndex, set) ->
                 set.representations.indices.map { track(DashHlsRole.Video, setIndex, set, it) }
             }.sortedBy { it.representation.bandwidth }
-            audio = audioSets.map { (setIndex, set) ->
-                track(DashHlsRole.Audio, setIndex, set, set.representations.indices.maxBy { set.representations[it].bandwidth })
-            }
+            renditionSets = audioSets
         } else {
             // The default sound by the rule the renditions follow, so a description listed first is
             // not the only thing a listener can hear (#630).
@@ -155,11 +157,18 @@ internal object DashHls {
             val (setIndex, set) = audioSets[chosen]
             variants = set.representations.indices.map { track(DashHlsRole.Audio, setIndex, set, it) }
                 .sortedBy { it.representation.bandwidth }
-            audio = audioSets.filterIndexed { index, _ -> index != chosen }.map { (otherIndex, other) ->
-                track(DashHlsRole.Audio, otherIndex, other, other.representations.indices.maxBy { other.representations[it].bandwidth })
-            }
-            if (audio.isNotEmpty()) soundOfVariants = variants.last()
+            renditionSets = audioSets.filterIndexed { index, _ -> index != chosen }
+            if (renditionSets.isNotEmpty()) soundOfVariants = variants.last()
         }
+        val tiers = renditionSets.map { (setIndex, set) ->
+            set.representations.indices.sortedBy { set.representations[it].bandwidth }.map { track(DashHlsRole.Audio, setIndex, set, it) }
+        }
+        // The variant of rank i of n takes the tier of rank ⌈i·m/n⌉ of each set of m tiers, ranks counted from 1.
+        val picks = variants.indices.map { rank -> tiers.map { tier -> tier[((rank + 1) * tier.size + variants.size - 1) / variants.size - 1] } }
+        val groups = picks.distinctBy { pick -> pick.map { it.address } }
+        fun groupOf(rank: Int): Int = groups.indexOfFirst { group -> group.map { it.address } == picks[rank].map { it.address } }
+        fun groupId(index: Int): String = if (groups.size == 1) AUDIO_GROUP else "$AUDIO_GROUP-${index + 1}"
+        val audio = groups.flatten().distinctBy { it.address }
         val variantSound = soundOfVariants
         val subtitles = textSets.mapNotNull { (setIndex, set) ->
             val rep = set.representations.firstOrNull() ?: return@mapNotNull null
@@ -184,29 +193,35 @@ internal object DashHls {
 
         val master = buildString {
             append("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n")
-            // With no set marked main, a description or a commentary is nobody's default sound.
-            val audioNames = names("audio", listOfNotNull(variantSound) + audio)
-            if (variantSound != null) {
-                // The variants' own sound is the default, and the other sets are its alternatives.
-                append(rendition("AUDIO", AUDIO_GROUP, variantSound, audioNames[0], isDefault = true, withUri = false))
-                for ((index, rendition) in audio.withIndex()) {
-                    append(rendition("AUDIO", AUDIO_GROUP, rendition, audioNames[index + 1], isDefault = false))
-                }
-            } else {
-                val mainAudio = audio.indexOfFirst { "main" in it.set.roles }.takeIf { it >= 0 }
-                    ?: audio.indexOfFirst { track -> track.set.roles.none { it == "description" || it == "commentary" } }.coerceAtLeast(0)
-                for ((index, rendition) in audio.withIndex()) {
-                    append(rendition("AUDIO", AUDIO_GROUP, rendition, audioNames[index], isDefault = index == mainAudio))
+            // Each group names its sets in the same order and by the same names, so a player finds
+            // a rendition's counterpart in another group by its name and language (#859).
+            for ((groupIndex, group) in groups.withIndex()) {
+                val id = groupId(groupIndex)
+                // With no set marked main, a description or a commentary is nobody's default sound.
+                val audioNames = names("audio", listOfNotNull(variantSound) + group)
+                if (variantSound != null) {
+                    // The variants' own sound is the default, and the other sets are its alternatives.
+                    append(rendition("AUDIO", id, variantSound, audioNames[0], isDefault = true, withUri = false))
+                    for ((index, rendition) in group.withIndex()) {
+                        append(rendition("AUDIO", id, rendition, audioNames[index + 1], isDefault = false))
+                    }
+                } else {
+                    val mainAudio = group.indexOfFirst { "main" in it.set.roles }.takeIf { it >= 0 }
+                        ?: group.indexOfFirst { track -> track.set.roles.none { it == "description" || it == "commentary" } }.coerceAtLeast(0)
+                    for ((index, rendition) in group.withIndex()) {
+                        append(rendition("AUDIO", id, rendition, audioNames[index], isDefault = index == mainAudio))
+                    }
                 }
             }
             val subtitleNames = names("subtitles", subtitles)
             for ((index, rendition) in subtitles.withIndex()) {
                 append(rendition("SUBTITLES", SUBTITLE_GROUP, rendition, subtitleNames[index], isDefault = false))
             }
-            // A variant that carries its own sound is not also paying for an alternative it replaces.
-            val audioBandwidth = if (variantSound != null) 0L else audio.maxOfOrNull { it.representation.bandwidth } ?: 0L
-            val audioCodecs = audio.mapNotNull { it.representation.codecs }.distinct()
-            for (variant in variants) {
+            for ((rank, variant) in variants.withIndex()) {
+                val group = groups.getOrNull(groupOf(rank)).orEmpty()
+                // A variant that carries its own sound is not also paying for an alternative it replaces.
+                val audioBandwidth = if (variantSound != null) 0L else group.maxOfOrNull { it.representation.bandwidth } ?: 0L
+                val audioCodecs = group.mapNotNull { it.representation.codecs }.distinct()
                 val rep = variant.representation
                 val attributes = mutableListOf("BANDWIDTH=${rep.bandwidth + audioBandwidth}")
                 val codecs = (listOfNotNull(rep.codecs) + audioCodecs).distinct()
@@ -215,7 +230,7 @@ internal object DashHls {
                 rep.frameRate?.let { attributes += "FRAME-RATE=${decimal(it, 3)}" }
                 // The variant choice reads the range here as it does in an HLS master (#447).
                 rep.videoRange?.let { attributes += "VIDEO-RANGE=$it" }
-                if (audio.isNotEmpty()) attributes += "AUDIO=\"$AUDIO_GROUP\""
+                if (audio.isNotEmpty()) attributes += "AUDIO=\"${groupId(groupOf(rank))}\""
                 if (subtitles.isNotEmpty()) attributes += "SUBTITLES=\"$SUBTITLE_GROUP\""
                 append("#EXT-X-STREAM-INF:").append(attributes.joinToString(",")).append('\n')
                 append(variant.address).append('\n')

@@ -75,14 +75,20 @@
             android:name="io.github.yuroyami.kiteplayer.session.KitePlayerMediaService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
-        <!-- Android's media resume card plays the last song again through this service after the
-             app was closed. Exported, because the system's media controls connect to it. -->
+        <!-- Shows the songs in Android Auto and Android Automotive, and plays the last song again
+             from Android's media resume card after the app was closed. Exported, because the car
+             and the system's media controls connect to it. Keep one browser service only: the
+             resume card binds the first one it finds. -->
         <service
-            android:name=".SampleResumptionService"
+            android:name=".SampleLibraryService"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!-- Lists the app in Android Auto as a media app. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
     </application>
 </manifest>

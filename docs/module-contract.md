@@ -363,6 +363,12 @@ Tests: host tests of the session lease rules, the picks and the idle state, the 
 root answer, the mapping of nodes to framework items and the sample's tree. The device test
 `LibraryBrowseTest` in the Android sample browses the service and picks a song.
 
+**CarPlay (#1021).** `kiteplayer-carplay` is an iOS-only module that exports `kiteplayer`.
+`KitePlayerCarPlay(library, player, labels = CarPlayLabels())` shows the same `MediaLibrary` in
+CarPlay. The app forwards `connect(interfaceController)` and `disconnect()` from its CarPlay scene
+delegate, declares the CarPlay scene in `Info.plist`, and holds Apple's CarPlay audio entitlement.
+The module has a klib dump only and no API pages.
+
 ## Default player controls
 
 The contract for #469. Everything lives in `kiteplayer-compose-ui`, in the

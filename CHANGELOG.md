@@ -19,6 +19,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   the system, callers trusted for media control and the known car, voice and watch apps may
   browse. The values `LibraryNode`, `LibraryRequest`, `LibraryLoad` and `LibraryPick` are plain
   classes. Android Auto is not proven on hardware yet; `docs/media-library.md` lists what is.
+- The new iOS module `kiteplayer-carplay` shows the same `MediaLibrary` in CarPlay through
+  `KitePlayerCarPlay` (#1021). The app forwards its CarPlay scene delegate to it. `CarPlayLabels`
+  holds the words it shows. CarPlay needs Apple's CarPlay audio entitlement and is not proven yet.
 
 - A finished DASH manifest whose Periods change codec plays through (#706). Each stretch in
   one codec is a stream run, which plays in an open of its own as a run of the item, as the

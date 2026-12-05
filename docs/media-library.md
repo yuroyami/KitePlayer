@@ -177,6 +177,84 @@ got first.
 
 Android Automotive shows no media notification. The session alone shows what plays there.
 
+## Set up on iOS
+
+`kiteplayer-carplay` is an iOS-only module. Add it to `iosMain`, then:
+
+1. Request the CarPlay audio entitlement from Apple at https://developer.apple.com/contact/carplay.
+   Add `com.apple.developer.carplay-audio` to the app's entitlements, with a manual provisioning
+   profile.
+2. Keep one `KitePlayerCarPlay` for the life of the process, in Kotlin:
+
+   ```kotlin
+   object AppCar {
+       private val car by lazy { KitePlayerCarPlay(MyLibrary.instance, player = { AppPlayer.current() }) }
+
+       fun connect(interfaceController: CPInterfaceController) = car.connect(interfaceController)
+       fun disconnect() = car.disconnect()
+   }
+   ```
+
+3. Forward the CarPlay scene from Swift:
+
+   ```swift
+   import CarPlay
+   import KotlinModules
+
+   final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
+       func templateApplicationScene(_ scene: CPTemplateApplicationScene,
+                                     didConnect interfaceController: CPInterfaceController) {
+           AppCar.shared.connect(interfaceController: interfaceController)
+       }
+
+       func templateApplicationScene(_ scene: CPTemplateApplicationScene,
+                                     didDisconnectInterfaceController interfaceController: CPInterfaceController) {
+           AppCar.shared.disconnect()
+       }
+   }
+   ```
+
+4. Declare the scene in `Info.plist`, under `UIApplicationSceneManifest` and
+   `UISceneConfigurations`. The phone needs a `UIWindowSceneSessionRoleApplication` entry of its
+   own, so the app must use scenes.
+
+   ```xml
+   <key>CPTemplateApplicationSceneSessionRoleApplication</key>
+   <array>
+       <dict>
+           <key>UISceneClassName</key>
+           <string>CPTemplateApplicationScene</string>
+           <key>UISceneConfigurationName</key>
+           <string>CarPlay</string>
+           <key>UISceneDelegateClassName</key>
+           <string>$(PRODUCT_MODULE_NAME).CarSceneDelegate</string>
+       </dict>
+   </array>
+   ```
+
+5. Keep `audio` in `UIBackgroundModes`.
+
+How CarPlay shows the tree:
+
+- The top level shows as tabs when it holds two or more folders and nothing else. Otherwise it is
+  one list.
+- A node that is a folder and also plays opens a list that starts with a "Play all" row.
+- A list keeps to the row, section and tab limits that the car gives at that moment.
+- A tapped row spins while its folder loads, or until the picked item plays, fails or 8 seconds
+  pass. Then the system's Now Playing screen shows. A refused or failed pick shows an alert.
+- `CarPlayLabels` holds the words for loading, empty, failed, the alert and "Play all". Pass
+  translated words.
+
+Rules for `player`:
+
+- It runs on the main thread when a pick needs a player.
+- It must return a player whose media session is attached with `attachMediaSession()`. Now Playing
+  shows what that session publishes.
+
+Write the library in Kotlin. Swift does not enforce Kotlin's abstract members, so a Swift subclass
+without `children` or `pick` compiles and ends the process at the first call. From Swift, every
+constructor argument must be passed, the ones with defaults too.
+
 ## Limits
 
 - At most three browse levels below the top level, on both platforms.
@@ -198,6 +276,8 @@ repeat buttons, CarPlay grids, CarPlay video, and Media3.
 | Picks in the session, the idle state, the caller check and the root answer | Host tests |
 | The sample's browse tree | Host tests |
 | The Android service with a real `MediaBrowser` | Device test `LibraryBrowseTest` written, not run yet |
+| The CarPlay screens, picks and reloads, against a fake car screen | Host test written and compiled, not run yet (CI runs it on the iOS simulator) |
+| `kiteplayer-carplay` compiles for the iOS simulator | Built once on a Mac |
 | Android Auto | Not proven: needs the Desktop Head Unit with a phone, then a real car |
 | Android Automotive | Not proven on hardware |
 | CarPlay | Not proven: needs Apple's CarPlay entitlement, then the CarPlay Simulator, then a real car |

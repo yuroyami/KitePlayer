@@ -95,6 +95,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `kiteplayer-network` can read a playlist too. `kiteplayer-ffmpeg` now depends on
   `kiteplayer-adaptive`. The moved code is internal API, and playback does not change.
 
+- The sound of a DASH presentation with several audio bit rates now steps with the picture
+  (#859). The player played the highest audio representation with every picture. Now each video
+  representation pairs with an audio tier by rank, so the lowest picture plays the lowest sound.
+  An HLS stream whose variants name other audio renditions changes its sound at the same segment
+  as its picture, without a new open. When the new sound cannot join the old one, the stream opens
+  again.
+
 - An AES-128 fMP4 HLS stream with two variants or more is decrypted by FFmpeg as it streams
   (#866). The player decrypted every segment whole, in Kotlin, from the first segment on, even
   when the quality never changed. It now passes each segment on as the server sent it until the

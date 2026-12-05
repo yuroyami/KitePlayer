@@ -56,7 +56,12 @@ before allocating or submitting more work. Native resources require explicit clo
 
 The reader borrows the frame and picture for `readRgba`; it does not close either input. They must
 remain valid until the call returns. The returned RGBA byte array belongs to the caller and
-remains valid after the reader closes.
+remains valid after the reader closes. A caller can pass that array back as `reuse`. The next read
+of the same size writes into it, so the reader allocates again only when the frame size changes.
+
+Each Compose video converter on iOS and macOS keeps the RGBA array of its last frame. The Metal
+reader and the CPU converter both write the next frame of the same size into that array (#1002).
+The renderer builds its image from the bytes before it converts the next frame.
 
 Each Compose video renderer owns its frame converter. On iOS, that converter creates its
 Metal reader lazily on its worker when a hardware frame needs it. Separate renderers own separate

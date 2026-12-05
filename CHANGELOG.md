@@ -43,6 +43,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   of a stream, and `DemuxPolicy.streamRun` opens one of them. `PlaybackWarning.StreamRunSkipped`
   says that a stream run could not play and was left out.
 - `DashRepresentation.audioSamplingRate` gives the sample rate a manifest states.
+- `MetalPictureReader.readRgba` takes an array to reuse (#1002). A read of the same size writes
+  into it, so a caller that passes back its last array allocates again only when the size changes.
 - `Thumbnails.at`, `Waveforms.of` and `AudioAnalysis.measureLoudness` read every stream run of
   such a stream.
 - The Metal renderer behind the native views of iOS and macOS draws a view into a 360 degree video
@@ -138,6 +140,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- `KiteVideo` on iOS and macOS writes each frame's RGBA bytes into the array of the frame before
+  (#1002). It made a new array for every frame, 8.3 MB at 1080p, through the Metal reader and
+  through the CPU converter alike. Skia still copies the bytes into a new raster for each frame.
 - The Metal renderer on iOS converts a standard range BT.2020 picture to BT.709 in its shader
   (#732). The iOS layer is untagged, so the system showed the picture as sRGB and it looked
   oversaturated. The conversion is checked on a Mac, and the look on an iPhone is not checked yet.

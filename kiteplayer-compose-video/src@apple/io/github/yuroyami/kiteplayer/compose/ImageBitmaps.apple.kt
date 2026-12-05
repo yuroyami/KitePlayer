@@ -45,8 +45,7 @@ internal actual fun kiteCodecRgbaConverter(): FrameConverter {
             // ONE pass with the same arithmetic (the shader is written to match it), tone mapping
             // included. The GPU roundtrip for software frames was strictly waste.
             val hardware = decoded.corePixelBufferOrNull()?.let { MetalPicture.CorePixelBuffer(it) }
-            (if (hardware != null) converter.readOrNull(frame, hardware) else null)
-                ?: SoftwareConverter.toRgba(decoded)
+            converter.convert(frame, hardware) { reuse -> SoftwareConverter.toRgba(decoded, reuse) }
         },
         close = converter::close,
     )
@@ -55,7 +54,11 @@ internal actual fun kiteCodecRgbaConverter(): FrameConverter {
 /**
  * One renderer's Metal reader (#476), made on the renderer's worker when the first hardware frame
  * needs it and closed there by the renderer. Two renderers never share one, so they never race
- * one Metal queue. The native converter and the reader allocate their own array each call.
+ * one Metal queue.
+ *
+ * It also keeps the RGBA array of the last frame, and the next frame of the same size is written
+ * into it, by the reader or by the CPU converter (#1002). The renderer builds its image from the
+ * bytes before it asks for the next frame, so the array is free again by then.
  */
 internal class HardwareFrameConverter(
     private val makeReader: () -> MetalPictureReader = ::MetalPictureReader,
@@ -63,6 +66,19 @@ internal class HardwareFrameConverter(
     private var reader: MetalPictureReader? = null
     private var unavailable = false
     private var closed = false
+
+    /** The array of the last frame, which the next frame of the same size fills. */
+    private var rgba: ByteArray? = null
+
+    /**
+     * [frame] as RGBA: through the Metal reader when [picture] is a hardware frame it can read, and
+     * through [software] otherwise. [software] gets the array of the last frame to fill.
+     */
+    fun convert(
+        frame: VideoFrame,
+        picture: MetalPicture.CorePixelBuffer?,
+        software: (reuse: ByteArray?) -> ByteArray,
+    ): ByteArray = (picture?.let { readOrNull(frame, it) } ?: software(rgba)).also { rgba = it }
 
     /**
      * The picture as the viewer should see it, an HDR one rolled off to SDR by the tone-mapping
@@ -76,7 +92,7 @@ internal class HardwareFrameConverter(
             unavailable = true
             return null
         }
-        return ready.readRgba(frame, picture, toneMapped = true)
+        return ready.readRgba(frame, picture, toneMapped = true, reuse = rgba).also { rgba = it }
     }
 
     /** Closes the reader, if one was made. A second call does nothing. */
@@ -84,6 +100,7 @@ internal class HardwareFrameConverter(
         closed = true
         reader?.close()
         reader = null
+        rgba = null
     }
 }
 

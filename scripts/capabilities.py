@@ -5,7 +5,8 @@ The README's platform tables were written by hand and drifted from the module fi
 two things that are facts of the code:
 
   - the platforms each published module's module.yaml declares, and
-  - the capability flags each video renderer overrides: appliesAdjustments, showsHdr and projects.
+  - the capability flags each video renderer overrides: appliesAdjustments, showsHdr, projects and
+    blendsFrames.
 
     python3 scripts/capabilities.py           # exits 1, naming the drift, when docs/capabilities.md is stale
     python3 scripts/capabilities.py --write   # writes docs/capabilities.md again
@@ -41,6 +42,7 @@ FLAGS = [
     ("appliesAdjustments", "picture controls", True),
     ("showsHdr", "HDR on an HDR screen", False),
     ("projects", "360 degree video", False),
+    ("blendsFrames", "smooth motion", False),
 ]
 
 # What the table says for a flag whose override is computed rather than a constant.
@@ -144,7 +146,8 @@ def build():
         "",
         "What each renderer says it does, which is what the engine reads to warn an app that a",
         "setting has no effect. `VideoRenderer` applies picture controls unless a renderer says",
-        "otherwise, and shows no HDR and no 360 degree view unless it says it does.",
+        "otherwise. It shows no HDR and no 360 degree view, and mixes no frames for smooth motion,",
+        "unless it says it does.",
         "",
         "| Renderer | Module | Source folder | " + " | ".join(label[0].upper() + label[1:] for _, label, _ in FLAGS) + " |",
         "| --- | --- | --- | " + " | ".join("---" for _ in FLAGS) + " |",

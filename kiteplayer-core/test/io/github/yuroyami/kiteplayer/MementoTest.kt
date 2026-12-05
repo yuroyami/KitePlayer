@@ -484,6 +484,7 @@ class MementoTest {
                 dither = true,
                 scaler = VideoScaler.CatmullRom,
                 animationUpscaler = AnimationUpscaler.Quality,
+                smoothMotion = true,
             ),
             hdrPolicy = HdrPolicy.ToneMap,
             videoEnabled = false,

@@ -178,6 +178,11 @@ internal class RecordingRenderer(
 
     override val appliesRenderQuality: Boolean get() = appliesRenderQualityOverride
 
+    /** Whether this renderer says it mixes frames for smooth motion (#696). */
+    var blendsFramesOverride: Boolean = false
+
+    override val blendsFrames: Boolean get() = blendsFramesOverride
+
     override val outputSize: io.github.yuroyami.kiteplayer.VideoSize?
         get() = outputSizeOverride
 

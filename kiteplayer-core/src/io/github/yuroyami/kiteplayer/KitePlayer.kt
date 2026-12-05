@@ -738,6 +738,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * renderer honours what it can and ignores the rest, so this never fails and never blocks. A
      * renderer with no shader of its own applies none of it, and the player then warns
      * [PlaybackWarning.RenderQualityUnavailable] once, rather than drop the value with nothing said.
+     * The same warning comes when [RenderQuality.smoothMotion] is on and the renderer cannot mix frames.
      * [RenderQuality.Off] reproduces the plain decoded picture byte for byte.
      *
      * @throws IllegalArgumentException on a non-finite or negative debanding parameter.

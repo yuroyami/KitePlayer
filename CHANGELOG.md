@@ -87,6 +87,14 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `OpenContext`: the stall timeout, the proxy and the segment store (#1005). The engine calls the
   new `MediaBackend.open(media, context)` and `MediaIoResolverProvider.createWith(context)`. Both
   have defaults, so an existing backend or provider works as before.
+- `RenderQuality.smoothMotion` asks the renderer to mix two neighbouring frames on a refresh where
+  the frame changes part way through, so a 24 fps film on a 60 Hz display moves evenly instead of
+  in a 3:2 stutter (#696). It is off by default. A renderer that can mix frames answers true to the
+  new `VideoRenderer.blendsFrames`, and `SmoothMotion` in the `spi` package gives it the mix of
+  each refresh. No built-in renderer mixes frames yet, so each one warns
+  `RenderQualityUnavailable` when smooth motion is on. The text of that warning now says the
+  renderer does not apply all of the quality, because a renderer that applies the other passes
+  can still lack this one. The web worker's protocol is now version 5.
 - `kiteplayer-io` has a small blocking TCP and UDP socket layer for KitePlayer's own readers
   (#1007): `Connection`, `openTcp`, `openUdp` and `listenUdp`, behind `KitePlayerInternalApi`. It
   uses `java.nio` on the JVM and Android, and POSIX sockets on Apple and Linux. The other platforms

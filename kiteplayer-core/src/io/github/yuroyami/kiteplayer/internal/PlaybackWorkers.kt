@@ -359,6 +359,8 @@ internal class AttachableRenderer : VideoRenderer {
 
     override val appliesRenderQuality: Boolean get() = delegate?.appliesRenderQuality ?: true
 
+    override val blendsFrames: Boolean get() = delegate?.blendsFrames ?: false
+
     override fun setFlashGuard(mode: io.github.yuroyami.kiteplayer.FlashGuard) {
         delegate?.setFlashGuard(mode)
     }

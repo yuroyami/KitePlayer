@@ -2637,10 +2637,14 @@ public final class io/github/yuroyami/kiteplayer/QueueItemFailure : java/lang/En
 public final class io/github/yuroyami/kiteplayer/RenderQuality {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/RenderQuality$Companion;
 	public fun <init> ()V
-	public fun <init> (ZZFFFLio/github/yuroyami/kiteplayer/VideoScaler;ZLio/github/yuroyami/kiteplayer/AnimationUpscaler;)V
+	public synthetic fun <init> (ZZFFFLio/github/yuroyami/kiteplayer/VideoScaler;ZLio/github/yuroyami/kiteplayer/AnimationUpscaler;)V
 	public synthetic fun <init> (ZZFFFLio/github/yuroyami/kiteplayer/VideoScaler;ZLio/github/yuroyami/kiteplayer/AnimationUpscaler;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (ZZFFFLio/github/yuroyami/kiteplayer/VideoScaler;ZLio/github/yuroyami/kiteplayer/AnimationUpscaler;)Lio/github/yuroyami/kiteplayer/RenderQuality;
+	public fun <init> (ZZFFFLio/github/yuroyami/kiteplayer/VideoScaler;ZLio/github/yuroyami/kiteplayer/AnimationUpscaler;Z)V
+	public synthetic fun <init> (ZZFFFLio/github/yuroyami/kiteplayer/VideoScaler;ZLio/github/yuroyami/kiteplayer/AnimationUpscaler;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final synthetic fun copy (ZZFFFLio/github/yuroyami/kiteplayer/VideoScaler;ZLio/github/yuroyami/kiteplayer/AnimationUpscaler;)Lio/github/yuroyami/kiteplayer/RenderQuality;
+	public final fun copy (ZZFFFLio/github/yuroyami/kiteplayer/VideoScaler;ZLio/github/yuroyami/kiteplayer/AnimationUpscaler;Z)Lio/github/yuroyami/kiteplayer/RenderQuality;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/RenderQuality;ZZFFFLio/github/yuroyami/kiteplayer/VideoScaler;ZLio/github/yuroyami/kiteplayer/AnimationUpscaler;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/RenderQuality;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/RenderQuality;ZZFFFLio/github/yuroyami/kiteplayer/VideoScaler;ZLio/github/yuroyami/kiteplayer/AnimationUpscaler;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/RenderQuality;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnimationUpscaler ()Lio/github/yuroyami/kiteplayer/AnimationUpscaler;
 	public final fun getDeband ()Z
@@ -2650,6 +2654,7 @@ public final class io/github/yuroyami/kiteplayer/RenderQuality {
 	public final fun getDither ()Z
 	public final fun getLinearLight ()Z
 	public final fun getScaler ()Lio/github/yuroyami/kiteplayer/VideoScaler;
+	public final fun getSmoothMotion ()Z
 	public fun hashCode ()I
 	public final fun isNeutral ()Z
 	public fun toString ()Ljava/lang/String;
@@ -4119,6 +4124,13 @@ public final class io/github/yuroyami/kiteplayer/spi/SampleFormat : java/lang/En
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/spi/SampleFormat;
 }
 
+public final class io/github/yuroyami/kiteplayer/spi/SmoothMotion {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/spi/SmoothMotion;
+	public final fun mixes (JJ)Z
+	public final fun nextFrameWeight (JJJJZZ)F
+	public static synthetic fun nextFrameWeight$default (Lio/github/yuroyami/kiteplayer/spi/SmoothMotion;JJJJZZILjava/lang/Object;)F
+}
+
 public abstract interface class io/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame : io/github/yuroyami/kiteplayer/spi/VideoFrame {
 	public abstract fun copyPlane (I[BI)V
 	public static synthetic fun copyPlane$default (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;I[BIILjava/lang/Object;)V
@@ -4425,6 +4437,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoRenderer 
 	public fun clearPicture ()V
 	public fun getAppliesAdjustments ()Z
 	public fun getAppliesRenderQuality ()Z
+	public fun getBlendsFrames ()Z
 	public abstract fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public fun getOutputSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
 	public fun getPresentLeadNanos ()J
@@ -4453,6 +4466,7 @@ public final class io/github/yuroyami/kiteplayer/spi/VideoRenderer$DefaultImpls 
 	public static fun clearPicture (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)V
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
+	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getOutputSize (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Lio/github/yuroyami/kiteplayer/VideoSize;
 	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)J
 	public static fun getRedrawsHeldPicture (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z

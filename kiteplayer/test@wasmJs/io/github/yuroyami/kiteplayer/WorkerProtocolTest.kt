@@ -147,7 +147,7 @@ class WorkerProtocolTest {
         loop = LoopMode.All,
         videoScale = VideoScale.Fill,
         videoAdjustments = VideoAdjustments(0.1f, 1.2f, 0.8f, -30f, 1.5f),
-        renderQuality = RenderQuality(true, true, 32f, 8f, 16f, VideoScaler.CatmullRom, true, AnimationUpscaler.Fast),
+        renderQuality = RenderQuality(true, true, 32f, 8f, 16f, VideoScaler.CatmullRom, true, AnimationUpscaler.Fast, true),
         videoTransform = VideoTransform(2.39f, 1.5f, -0.25f, 0.5f, rotationDegrees = 270, mirrorHorizontal = true, mirrorVertical = true),
         sphericalView = SphericalView(yaw = -135.5f, pitch = 45.25f, roll = 10f, fieldOfView = 100f, projected = false),
         subtitleDelay = (-1500).milliseconds,

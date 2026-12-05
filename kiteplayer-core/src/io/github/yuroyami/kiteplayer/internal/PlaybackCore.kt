@@ -1310,12 +1310,14 @@ internal class PlaybackCore(
     private val renderQualityWarned = mutableListOf<VideoRenderer>()
 
     /**
-     * Warns once for [renderer] when a render quality is set and it applies none of it (#769).
-     * The quality was stored, published and told to the renderer, and dropped with nothing said.
+     * Warns once for [renderer] when a render quality is set and it applies none of it (#769), or
+     * when smooth motion is on and it cannot mix frames (#696). The quality was stored, published
+     * and told to the renderer, and dropped with nothing said.
      */
     private fun warnIfRenderQualityIgnored(renderer: VideoRenderer?) {
         renderer ?: return
-        if (renderQuality.isNeutral || renderer.appliesRenderQuality) return
+        val ignoresSmoothMotion = renderQuality.smoothMotion && !renderer.blendsFrames
+        if (!ignoresSmoothMotion && (renderQuality.isNeutral || renderer.appliesRenderQuality)) return
         if (renderQualityWarned.any { it === renderer }) return
         renderQualityWarned += renderer
         val name = ((renderer as? AttachableRenderer)?.delegate ?: renderer)::class.simpleName ?: "renderer"

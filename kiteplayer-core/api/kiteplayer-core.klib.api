@@ -1068,6 +1068,8 @@ abstract interface io.github.yuroyami.kiteplayer.spi/VideoRenderer : kotlin/Auto
         open fun <get-appliesAdjustments>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.appliesAdjustments.<get-appliesAdjustments>|<get-appliesAdjustments>(){}[0]
     open val appliesRenderQuality // io.github.yuroyami.kiteplayer.spi/VideoRenderer.appliesRenderQuality|{}appliesRenderQuality[0]
         open fun <get-appliesRenderQuality>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.appliesRenderQuality.<get-appliesRenderQuality>|<get-appliesRenderQuality>(){}[0]
+    open val blendsFrames // io.github.yuroyami.kiteplayer.spi/VideoRenderer.blendsFrames|{}blendsFrames[0]
+        open fun <get-blendsFrames>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.blendsFrames.<get-blendsFrames>|<get-blendsFrames>(){}[0]
     open val outputSize // io.github.yuroyami.kiteplayer.spi/VideoRenderer.outputSize|{}outputSize[0]
         open fun <get-outputSize>(): io.github.yuroyami.kiteplayer/VideoSize? // io.github.yuroyami.kiteplayer.spi/VideoRenderer.outputSize.<get-outputSize>|<get-outputSize>(){}[0]
     open val presentLeadNanos // io.github.yuroyami.kiteplayer.spi/VideoRenderer.presentLeadNanos|{}presentLeadNanos[0]
@@ -4142,6 +4144,7 @@ final class io.github.yuroyami.kiteplayer/QueueConfigBuilder { // io.github.yuro
 
 final class io.github.yuroyami.kiteplayer/RenderQuality { // io.github.yuroyami.kiteplayer/RenderQuality|null[0]
     constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Float = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer/VideoScaler = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/AnimationUpscaler = ...) // io.github.yuroyami.kiteplayer/RenderQuality.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Float;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.VideoScaler;kotlin.Boolean;io.github.yuroyami.kiteplayer.AnimationUpscaler){}[0]
+    constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Float = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer/VideoScaler = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/AnimationUpscaler = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/RenderQuality.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Float;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.VideoScaler;kotlin.Boolean;io.github.yuroyami.kiteplayer.AnimationUpscaler;kotlin.Boolean){}[0]
 
     final val animationUpscaler // io.github.yuroyami.kiteplayer/RenderQuality.animationUpscaler|{}animationUpscaler[0]
         final fun <get-animationUpscaler>(): io.github.yuroyami.kiteplayer/AnimationUpscaler // io.github.yuroyami.kiteplayer/RenderQuality.animationUpscaler.<get-animationUpscaler>|<get-animationUpscaler>(){}[0]
@@ -4161,8 +4164,11 @@ final class io.github.yuroyami.kiteplayer/RenderQuality { // io.github.yuroyami.
         final fun <get-linearLight>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/RenderQuality.linearLight.<get-linearLight>|<get-linearLight>(){}[0]
     final val scaler // io.github.yuroyami.kiteplayer/RenderQuality.scaler|{}scaler[0]
         final fun <get-scaler>(): io.github.yuroyami.kiteplayer/VideoScaler // io.github.yuroyami.kiteplayer/RenderQuality.scaler.<get-scaler>|<get-scaler>(){}[0]
+    final val smoothMotion // io.github.yuroyami.kiteplayer/RenderQuality.smoothMotion|{}smoothMotion[0]
+        final fun <get-smoothMotion>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/RenderQuality.smoothMotion.<get-smoothMotion>|<get-smoothMotion>(){}[0]
 
     final fun copy(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Float = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer/VideoScaler = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/AnimationUpscaler = ...): io.github.yuroyami.kiteplayer/RenderQuality // io.github.yuroyami.kiteplayer/RenderQuality.copy|copy(kotlin.Boolean;kotlin.Boolean;kotlin.Float;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.VideoScaler;kotlin.Boolean;io.github.yuroyami.kiteplayer.AnimationUpscaler){}[0]
+    final fun copy(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Float = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer/VideoScaler = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/AnimationUpscaler = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/RenderQuality // io.github.yuroyami.kiteplayer/RenderQuality.copy|copy(kotlin.Boolean;kotlin.Boolean;kotlin.Float;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.VideoScaler;kotlin.Boolean;io.github.yuroyami.kiteplayer.AnimationUpscaler;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/RenderQuality.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/RenderQuality.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/RenderQuality.toString|toString(){}[0]
@@ -5954,6 +5960,11 @@ final object io.github.yuroyami.kiteplayer.mp4/Fmp4Rewrite { // io.github.yuroya
 
 final object io.github.yuroyami.kiteplayer.spi/MediaIoProviders { // io.github.yuroyami.kiteplayer.spi/MediaIoProviders|null[0]
     final fun register(io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider) // io.github.yuroyami.kiteplayer.spi/MediaIoProviders.register|register(io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider){}[0]
+}
+
+final object io.github.yuroyami.kiteplayer.spi/SmoothMotion { // io.github.yuroyami.kiteplayer.spi/SmoothMotion|null[0]
+    final fun mixes(kotlin/Long, kotlin/Long): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/SmoothMotion.mixes|mixes(kotlin.Long;kotlin.Long){}[0]
+    final fun nextFrameWeight(kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Boolean = ..., kotlin/Boolean = ...): kotlin/Float // io.github.yuroyami.kiteplayer.spi/SmoothMotion.nextFrameWeight|nextFrameWeight(kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Boolean;kotlin.Boolean){}[0]
 }
 
 final object io.github.yuroyami.kiteplayer.spi/SubtitleTypesetters { // io.github.yuroyami.kiteplayer.spi/SubtitleTypesetters|null[0]

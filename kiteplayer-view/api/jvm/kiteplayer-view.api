@@ -21,6 +21,7 @@ public final class io/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer$Defa
 	public static fun clearPicture (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)V
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
+	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
 	public static fun getOutputSize (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Lio/github/yuroyami/kiteplayer/VideoSize;
 	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)J
 	public static fun getRedrawsHeldPicture (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
@@ -282,6 +283,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun clearPicture (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)V
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
+	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getOutputSize (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Lio/github/yuroyami/kiteplayer/VideoSize;
 	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)J
 	public static fun getRedrawsHeldPicture (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z

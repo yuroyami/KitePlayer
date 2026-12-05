@@ -210,6 +210,8 @@ internal class PlaybackCore(
      * and every seek for all that time (#481).
      */
     private val recordTransitions: Boolean = false,
+    /** Whether a browser owns this player's connections, so the proxy is left out (#703). A test overrides it. */
+    private val browserOwnsSockets: Boolean = io.github.yuroyami.kiteplayer.internal.browserOwnsSockets,
 ) : AutoCloseable {
 
     private val clock = output.clock
@@ -550,7 +552,7 @@ internal class PlaybackCore(
         if (source.uri.startsWith("http://", true) || source.uri.startsWith("https://", true)) {
             val headers = if (parent != null && sameHttpOrigin(source.uri, parent.uri)) parent.headers else emptyMap()
             val opened = openSubtitleReader(stallLimit) {
-                resolveMediaIo(MediaItem(source.uri, headers = headers), config.network, config.openContext())
+                resolveMediaIo(MediaItem(source.uri, headers = headers), config.network, openContext())
             }
             val reader = when (opened) {
                 is SubtitleReader.Opened -> opened.reader ?: return SubtitleBytes.Refused(
@@ -1306,6 +1308,20 @@ internal class PlaybackCore(
         warn(PlaybackWarning.PictureControlsUnavailable(name))
     }
 
+    /** Whether [openContext] has told that the proxy is not applied (#703). */
+    private val proxyIgnoredTold = atomic(false)
+
+    /**
+     * The settings of an open (#1005). In a browser the proxy is left out, and the first open with
+     * one set warns [PlaybackWarning.ProxyIgnored] (#703).
+     */
+    private fun openContext(): io.github.yuroyami.kiteplayer.spi.OpenContext {
+        if (browserOwnsSockets && config.network.proxy != null && proxyIgnoredTold.compareAndSet(false, true)) {
+            warn(PlaybackWarning.ProxyIgnored("the browser makes every connection and applies its own proxy settings"))
+        }
+        return config.openContext(browserOwnsSockets)
+    }
+
     /** The renderers already warned that they apply no render quality pass (#769). */
     private val renderQualityWarned = mutableListOf<VideoRenderer>()
 
@@ -1826,7 +1842,7 @@ internal class PlaybackCore(
         range: io.github.yuroyami.kiteplayer.AudioScanRange?,
         sink: io.github.yuroyami.kiteplayer.AudioScanSink): io.github.yuroyami.kiteplayer.AudioScanResult {
         // The backend playback itself opens through, so a scan decodes exactly what playback would.
-        val context = config.openContext()
+        val context = openContext()
         val io = resolveMediaIo(media, config.network, context)
         val item = if (io == null) media else media.copy(io = { io })
         return try {
@@ -1846,7 +1862,7 @@ internal class PlaybackCore(
     /** Reads a file's own facts without opening playback. See [io.github.yuroyami.kiteplayer.KitePlayer.inspect]. */
     suspend fun inspect(media: MediaItem): MediaInspection {
         // The backend and the reader open would use, so an item that plays can be inspected (#202).
-        val context = config.openContext()
+        val context = openContext()
         val io = resolveMediaIo(media, config.network, context)
         val item = if (io == null) media else media.copy(io = { io })
         return try {
@@ -5043,14 +5059,14 @@ internal class PlaybackCore(
      * @throws OpenPreempted when a stop or a close cancelled the resolve.
      */
     private suspend fun resolveReader(item: MediaItem, preemptible: Boolean): MediaIo? {
-        if (!preemptible) return resolveMediaIo(item, config.network, config.openContext())
+        if (!preemptible) return resolveMediaIo(item, config.network, openContext())
         var outcome: Result<MediaIo?>? = null
         var abandoned = false
         try {
             supervisorScope {
                 val resolving = launch {
                     outcome = try {
-                        Result.success(resolveMediaIo(item, config.network, config.openContext()))
+                        Result.success(resolveMediaIo(item, config.network, openContext()))
                     } catch (failure: Throwable) {
                         Result.failure(failure)
                     }
@@ -5111,8 +5127,8 @@ internal class PlaybackCore(
                 val opening = launch(dispatchers.demux) {
                     outcome = try {
                         Result.success(
-                            openWithExternalAudio(backend, item, config.openContext()) { input ->
-                                resolveMediaIo(input, config.network, config.openContext())?.let { reader ->
+                            openWithExternalAudio(backend, item, openContext()) { input ->
+                                resolveMediaIo(input, config.network, openContext())?.let { reader ->
                                     reader.setWarningSink { warning -> report(warning) }
                                     ProgressReportingMediaIo(reader, watch)
                                 }

@@ -25,6 +25,17 @@ from `kiteplayer-view` without Compose:
 
 `Info.plist` sets `CADisableMinimumFrameDurationOnPhone`, which Compose's view controller needs.
 
+## CarPlay
+
+`CarSceneDelegate.swift` forwards the CarPlay scene to `SampleCarPlay`, which shows the songs
+through `KitePlayerCarPlay` from `kiteplayer-carplay`. The library is `SampleLibrary` from
+`kiteplayer-sample-shared`, the same one the Android sample shows. A pick plays on a player of its
+own, which shows in Now Playing.
+
+iOS shows the CarPlay scene only for an app that holds Apple's CarPlay audio entitlement. The
+sample does not hold it yet, so the CarPlay scene never starts. To try it, get the entitlement from
+Apple, add it to the app's signing, and run the app with the CarPlay Simulator.
+
 ## Before you build
 
 - Run every command from the KitePlayer repository root.

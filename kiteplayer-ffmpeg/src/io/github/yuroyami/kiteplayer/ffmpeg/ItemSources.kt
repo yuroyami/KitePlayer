@@ -324,7 +324,7 @@ internal suspend fun eachRun(
     read: suspend (RunPlace, MediaSource) -> Unit,
 ) {
     val opened = openItem(item)
-    val listed = opened.runs?.runs()?.takeIf { !it.live }
+    val listed = (opened.runs?.runs() ?: opened.switch?.runs())?.takeIf { !it.live }
     val lengths = listed?.runs?.map { run -> run.duration?.micros?.takeIf { it > 0L } }
     if (listed == null || lengths == null || null in lengths) {
         opened.source.use { source -> read(RunPlace(0L, null, null, first = true, last = true), source) }

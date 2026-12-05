@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.Playlists
+import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.mp4.Fmp4
 import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
 import io.github.yuroyami.kiteplayer.network.HlsInit
@@ -10,6 +11,8 @@ import io.github.yuroyami.kiteplayer.network.HlsSegment
 import io.github.yuroyami.kiteplayer.network.HlsVariant
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import io.github.yuroyami.kiteplayer.network.readSwitchablePlaylist
+import io.github.yuroyami.kiteplayer.spi.SourceRun
+import io.github.yuroyami.kiteplayer.spi.SourceRuns
 import io.github.yuroyami.kiteplayer.webm.Webm
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CancellationException
@@ -129,6 +132,9 @@ internal fun hlsAudioRenditions(master: String, variants: List<HlsVariant>, chos
  * variant, refusing every [request], until a reload reads whole again. Failing the reload instead
  * made FFmpeg drop the playlist for good.
  *
+ * A finished stream is cut into stream runs at such a map instead (#621), as `HlsRuns.kt` says. The
+ * switch serves one run, the one `streamRun` names, and [runs] lists them all.
+ *
  * [addresses] are the variants' playlists, resolved, in the master's order, and [traits] their
  * `EXT-X-STREAM-INF` tags. [choose] answers the variant the player would open by itself.
  * [openAddress] opens an address the stream names.
@@ -157,6 +163,12 @@ internal class HlsVariantSwitch(
     private val root: String = ROOT,
     /** For an audio rendition, the switch of the variants, whose variant it follows. */
     private val leader: HlsVariantSwitch? = null,
+    /** The stream run to serve, by its key, or null for the first (#621). See [HlsRun]. */
+    private val streamRun: String? = null,
+    /** The rendition playlists that FFmpeg reads as the server sends them, resolved, which are cut with the variant's (#621). */
+    private val passThrough: Set<String> = emptySet(),
+    /** Told when the stream's playlists number their discontinuities differently, so no run can be cut (#621). */
+    private val apart: () -> Unit = {},
 ) {
     private val lock = Mutex()
     private val target = atomic(initial)
@@ -176,6 +188,25 @@ internal class HlsVariantSwitch(
             root = "${root}audio/$index/", leader = this,
         )
     }
+
+    /** The switch that cuts the stream into runs: the leader of an audio rendition, else this one. */
+    private val head: HlsVariantSwitch get() = leader ?: this
+
+    /** Guards the plan of the stream runs, which is made once, before FFmpeg reads its first playlist (#621). */
+    private val planLock = Mutex()
+
+    @kotlin.concurrent.Volatile
+    private var planned = false
+
+    /** The run this open serves, or null for a stream of one run (#621). */
+    @kotlin.concurrent.Volatile
+    private var playing: HlsRun? = null
+
+    @kotlin.concurrent.Volatile
+    private var snapshot: SourceRuns? = null
+
+    /** The playlists the plan read, each with the address it came from, for the first read of each. Under [planLock]. */
+    private val prefetched = HashMap<String, Pair<ByteArray, String>>()
 
     /** True when the first playlist was not understood, so FFmpeg read it as the server sent it. */
     private var passedThrough = false
@@ -282,6 +313,106 @@ internal class HlsVariantSwitch(
             val at = renditions.indexOfFirst { "URI=\"${it.written}\"" in line }
             if (at < 0) line else line.replace("URI=\"${renditions[at].written}\"", "URI=\"${lanes[at].playlistAddress}\"")
         }
+    }
+
+    /** The stream runs as the plan left them, or null for a stream of one run (#621). A snapshot: no I/O and no lock. */
+    fun runs(): SourceRuns? = head.snapshot
+
+    /** True for a rendition playlist that FFmpeg reads as the server sends it, and that is cut with the variant's (#621). */
+    fun passesThrough(address: String): Boolean = address in passThrough
+
+    /**
+     * The rendition playlist at [address], one that [passesThrough], cut to the run this open serves
+     * (#621). It comes from [read] unless the plan read it already.
+     */
+    suspend fun passThrough(address: String, read: suspend () -> MediaIo?): MediaIo? {
+        plan()
+        val run = playing
+        val (bytes, location) = prefetch(address) ?: run?.let { fetched(address, read) } ?: return read()
+        val text = run?.let { hlsWindow(bytes.decodeToString(), it.parts) }
+        return BytesMediaIo(text?.encodeToByteArray() ?: bytes, location)
+    }
+
+    /** The whole text at [address] from [read], with the address it came from, or null when it opens nothing. */
+    private suspend fun fetched(address: String, read: suspend () -> MediaIo?): Pair<ByteArray, String>? {
+        val reader = read() ?: return null
+        return try {
+            readPlaylist(reader, address) to (reader.location ?: address)
+        } finally {
+            reader.close()
+        }
+    }
+
+    /** The text the plan read from [address], once, or null. */
+    private suspend fun prefetch(address: String): Pair<ByteArray, String>? = head.planLock.withLock { head.prefetched.remove(address) }
+
+    /** [text], a media playlist, cut to the run this open serves (#621). */
+    private fun windowed(text: String): String = head.playing?.let { hlsWindow(text, it.parts) } ?: text
+
+    /**
+     * Cuts the stream into runs, once, before FFmpeg reads its first playlist, and picks the run to
+     * serve (#621). It reads every playlist FFmpeg reads, and keeps each for that first read, so
+     * nothing is read twice. A live stream is not cut.
+     */
+    private suspend fun plan() {
+        leader?.let { return it.plan() }
+        if (planned) return
+        planLock.withLock {
+            if (planned) return
+            try {
+                planLocked()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                // The playlists are read again as FFmpeg asks, and the stream plays whole.
+            } finally {
+                planned = true
+            }
+        }
+    }
+
+    private suspend fun planLocked() {
+        val readers = listOf(this) + lanes + passThrough.map { this }
+        val sources = listOf(addresses[target.value]) + lanes.map { it.addresses[target.value] } + passThrough
+        val played = ArrayList<PlayedPlaylist>()
+        for ((index, address) in sources.withIndex()) {
+            val (bytes, location) = fetched(address) { openAddress(address) } ?: return
+            prefetched[address] = bytes to location
+            val playlist = readSwitchablePlaylist(bytes.decodeToString(), location, initAddress, segmentAddress)
+            // A live stream is not cut, and the variant's and each audio rendition's playlist must be understood.
+            if (playlist == null || index == 0 && !playlist.ended) {
+                if (index <= lanes.size) return
+                continue
+            }
+            // The maps are read here, so the plan itself reads nothing. One map alone needs no reading.
+            val by = readers[index]
+            val maps = playlist.segments.mapNotNull { it.init }.distinctBy(::keyOf)
+            val helds = HashMap<MapKey, Held?>()
+            if (maps.size > 1) {
+                for (map in maps) {
+                    helds[keyOf(map)] = try {
+                        heldOf(map, HashMap())
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Throwable) {
+                        null
+                    }
+                }
+            }
+            played += PlayedPlaylist(playlist) { map, base ->
+                // A map that cannot be read is left to the playlist's own reading, as before runs.
+                val held = helds[keyOf(map)]
+                val first = helds[keyOf(base)]
+                held == null || first == null || by.fitOf(held, first) != null
+            }
+        }
+        val plan = planHlsRuns(played)
+        if (plan.apart) apart()
+        if (plan.runs.size < 2) return
+        val index = plan.runs.indexOfFirst { it.key == streamRun }.coerceAtLeast(0)
+        val run = plan.runs[index]
+        playing = run
+        snapshot = SourceRuns(plan.runs.map { SourceRun(it.key, Pts(it.durationMicros)) }, index, Pts(run.durationMicros), live = false)
     }
 
     /** A window of [length] bytes from [offset] of [address], or all of it, opened at its range (#619). */
@@ -538,21 +669,25 @@ internal class HlsVariantSwitch(
         return key
     }
 
-    private suspend fun playlist(): MediaIo? = lock.withLock {
+    private suspend fun playlist(): MediaIo? {
+        plan()
+        return lock.withLock { servedPlaylist() }
+    }
+
+    /** The playlist FFmpeg reads now, cut to the run this open serves. Called with [lock] held. */
+    private suspend fun servedPlaylist(): MediaIo? {
         val variant = current
         val address = addresses[variant]
-        val reader = openAddress(address) ?: return null
-        if (passedThrough) return reader
-        val location: String
-        val bytes = try {
-            location = reader.location ?: address
-            readPlaylist(reader, address)
-        } finally {
-            reader.close()
+        val (whole, location) = prefetch(address)?.takeUnless { passedThrough } ?: run {
+            val reader = openAddress(address) ?: return null
+            if (passedThrough) return reader
+            fetched(address) { reader } ?: return null
         }
+        val text = windowed(whole.decodeToString())
+        val bytes = if (head.playing == null) whole else text.encodeToByteArray()
         // A reload FFmpeg reads from this switch once it holds its addresses: one that gained a map
         // it cannot serve is served up to it, so the stream plays on rather than fail its reload (#621).
-        val playlist = readSwitchablePlaylist(bytes.decodeToString(), location, initAddress, segmentAddress, keepUpToAMap = listed != null)
+        val playlist = readSwitchablePlaylist(text, location, initAddress, segmentAddress, keepUpToAMap = listed != null)
             ?.let { servable(variant, it) }
         if (playlist == null) {
             val last = listed
@@ -581,7 +716,7 @@ internal class HlsVariantSwitch(
         // Moves wait while the playlist goes past a map the switch cannot serve, and resume once
         // a reload reads whole again, the map gone from the window.
         frozen = playlist.truncated
-        BytesMediaIo(playlist.served.encodeToByteArray(), playlistAddress)
+        return BytesMediaIo(playlist.served.encodeToByteArray(), playlistAddress)
     }
 
     /**
@@ -611,7 +746,8 @@ internal class HlsVariantSwitch(
             }
             // A playlist that starts under such a map leaves nothing to serve.
             if (index == 0) return null
-            // A stream that has ended ends there, and what it leaves out is told once (#1016).
+            // A stream that has ended ends there, and what it leaves out is told once (#1016). With
+            // stream runs this happens only when the playlists disagree on where a run starts (#621).
             if (playlist.ended && !leftOutTold) {
                 leftOutTold = true
                 leftOut(
@@ -630,7 +766,7 @@ internal class HlsVariantSwitch(
         val address = addresses[variant]
         val reader = openAddress(address) ?: return null
         val playlist = try {
-            readSwitchablePlaylist(readPlaylist(reader, address).decodeToString(), reader.location ?: address, initAddress, segmentAddress)
+            readSwitchablePlaylist(windowed(readPlaylist(reader, address).decodeToString()), reader.location ?: address, initAddress, segmentAddress)
         } finally {
             reader.close()
         }

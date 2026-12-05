@@ -159,7 +159,7 @@ public class KiteFFmpegSource internal constructor(
 ) : PlayerMediaSource, RecordingCapable {
 
     /** The reader's snapshot of the stream runs, read with no I/O and no lock (#706). */
-    override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns? get() = runs?.runs()
+    override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns? get() = runs?.runs() ?: switch?.runs()
 
     override val suggestedStart: kotlin.time.Duration?
         get() = suggestedStartUs?.let { with(kotlin.time.Duration) { it.microseconds } }

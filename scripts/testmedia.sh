@@ -745,6 +745,12 @@ awk '
   { sub(/NAME="audio_[0-9]+"/, "NAME=\"English\""); print }
 ' hls/tiers-all.m3u8 > hls/tiers.m3u8
 rm -f hls/tiers-all.m3u8
+# An advertisement's sound alone: 4 seconds at 44.1 kHz in stereo, another rate and channel count
+# than the tiers' sound (#621). A test splices it into the tiers' audio rendition, where it starts a
+# stream run of its own.
+ffmpeg -v error -y -f lavfi -i "sine=frequency=660:sample_rate=44100:duration=4" -ac 2 -c:a aac -b:a 96k \
+  "${hls_vod[@]}" -hls_segment_type fmp4 -hls_fmp4_init_filename "ad-sound-init.mp4" \
+  -hls_segment_filename "hls/ad-sound-%d.m4s" hls/ad-sound.m3u8
 # The ladder again under AES-128, which ffmpeg cannot write for fMP4, so openssl encrypts the
 # files above (#565). Each variant shows another way a playlist may state its key: the first after
 # the EXT-X-MAP and with no IV, so the initialization is plain and each segment's IV is its

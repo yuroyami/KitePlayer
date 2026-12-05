@@ -90,8 +90,10 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     if (master == null) times.read(base, text)
     val nested = io.location != null && nestedOpensSupported
     // With two variants or more, the kept one is served by a switch that can move to another (#464),
-    // and so is each audio rendition that changes with the variant (#859).
+    // and so is each audio rendition that changes with the variant (#859). The switch also cuts the
+    // stream into stream runs where its codec changes, and serves the run the item asks for (#621).
     val switch = if (master != null && nested && master.variants.size > 1) {
+        val renditions = hlsAudioRenditions(text, master.variants, master.chosen, base)
         HlsVariantSwitch(
             addresses = master.addresses.map { Playlists.resolve(base, it) },
             traits = master.variants,
@@ -111,7 +113,10 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
             },
             // The next byte delivered clears the ledger's count, so the stream still ends clean.
             leftOut = ledger::failed,
-            renditions = hlsAudioRenditions(text, master.variants, master.chosen, base),
+            renditions = renditions,
+            streamRun = item.demux.streamRun,
+            passThrough = passedRenditions(master.playlist, base, renditions),
+            apart = ledger::apart,
         )
     } else {
         null
@@ -154,6 +159,17 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
         start = start,
     )
 }
+
+/**
+ * The rendition playlists of the kept [master] that FFmpeg reads as the server sends them,
+ * resolved against [base]: each audio and subtitle rendition that is not among [moving] (#621).
+ */
+private fun passedRenditions(master: String, base: String, moving: List<HlsAudioRendition>): Set<String> =
+    master.lineSequence().map { it.trim() }.filter { it.startsWith("#EXT-X-MEDIA:") }
+        .map { parseHlsAttributes(it.substringAfter(':')) }
+        .filter { it["TYPE"] == "AUDIO" || it["TYPE"] == "SUBTITLES" }
+        .mapNotNull { rendition -> rendition["URI"]?.takeIf { uri -> moving.none { it.written == uri } } }
+        .mapTo(HashSet()) { Playlists.resolve(base, it) }
 
 /**
  * [master] without its `EXT-X-START`. FFmpeg takes that tag for a media playlist's, and then refuses
@@ -216,6 +232,10 @@ private fun openRelatedBridge(
         val related = try {
             when {
                 owner != null -> owner.open(address)
+                // A rendition playlist FFmpeg reads as sent is cut to the run served (#621).
+                switch != null && switch.passesThrough(address) -> switch.passThrough(address) {
+                    if (failover.isEmpty) io.openRelated(address) else failover.open(address) { target -> io.openRelated(target) }
+                }
                 failover.isEmpty -> io.openRelated(address)
                 else -> failover.open(address) { target -> io.openRelated(target) }
             }
@@ -417,6 +437,14 @@ internal class HlsLedger(private val label: String) {
     private val lastFailure = atomic<String?>(null)
     private val lock = SynchronizedObject()
 
+    /** Whether the stream's playlists number their discontinuities differently, so none is cut into runs (#621). */
+    private val numberedApart = atomic(false)
+
+    /** The stream's playlists number their discontinuities differently: the stream ends where they part, with an error (#621). */
+    fun apart() {
+        numberedApart.value = true
+    }
+
     /** Warnings from before a sink was attached, which happens after the open. */
     private val early = ArrayList<PlaybackWarning>()
     private var sink: ((PlaybackWarning) -> Unit)? = null
@@ -450,6 +478,10 @@ internal class HlsLedger(private val label: String) {
     /** The error for a stream that ended while its last addresses failed, or null when it ended whole. */
     fun failureAtEnd(): PlaybackException? {
         refusal?.let { return it }
+        if (numberedApart.value) {
+            // Not a network failure, so nothing opens the stream again for it.
+            return PlaybackException(PlaybackError.NotMedia(label, "the stream's playlists number their discontinuities differently"))
+        }
         val failures = failuresInARow.value
         if (failures == 0) return null
         return PlaybackException(

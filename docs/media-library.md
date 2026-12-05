@@ -1,0 +1,109 @@
+# Media library for cars
+
+An app gives KitePlayer one browse tree. KitePlayer shows that tree in Android Auto, in Android
+Automotive and in CarPlay, and plays what the driver picks. This page is the contract: the types,
+the routes a pick takes, what the app must do, the limits, and what is proven so far.
+
+## The types
+
+The types live in common code, in the `io.github.yuroyami.kiteplayer.session` package of
+`kiteplayer`.
+
+```kotlin
+public abstract class MediaLibrary {
+    public abstract suspend fun children(parentId: String, request: LibraryRequest): LibraryLoad
+    public open suspend fun item(id: String): LibraryNode? = null
+    public abstract suspend fun pick(id: String): LibraryPick
+    public fun notifyChanged(parentId: String)
+    public companion object { public const val ROOT_ID: String = "kiteplayer.library" }
+}
+
+public class LibraryNode(
+    id: String, title: String, subtitle: String? = null, artworkUri: String? = null,
+    playable: Boolean = false, browsable: Boolean = false, childrenStyle: LibraryStyle? = null,
+    groupTitle: String? = null, progress: Double? = null, explicit: Boolean = false,
+)
+public enum class LibraryStyle { List, Grid }
+public class LibraryRequest(limit: Int = Int.MAX_VALUE, foldersOnly: Boolean = false, artworkSidePx: Int? = null)
+
+public sealed class LibraryLoad {
+    public class Loaded(nodes: List<LibraryNode>) : LibraryLoad()
+    public class Failed(message: String? = null) : LibraryLoad()
+}
+
+public sealed class LibraryPick {
+    public class Queue(items: List<MediaItem>, startIndex: Int = 0) : LibraryPick()
+    public data object Handled : LibraryPick()
+    public class Refused(message: String? = null) : LibraryPick()
+}
+```
+
+- `ROOT_ID` names the top level. `children(ROOT_ID, ...)` gives the top-level nodes.
+- A node is playable, browsable or both. A node that is neither is refused.
+- `progress` runs from 0.0 to 1.0. `explicit` marks content with explicit words.
+- `LibraryRequest` is what the car can show: at most `limit` nodes, only folders when
+  `foldersOnly` is true, and pictures of about `artworkSidePx` pixels.
+- Every value type is a plain class, so it can gain a property later without a binary break.
+- The constructors refuse a blank id, a progress outside 0.0 to 1.0, a limit below 1, an empty
+  queue and a start index outside the queue.
+
+## The platforms
+
+- **Android Auto and Android Automotive:** `KitePlayerLibraryService`, in `kiteplayer`. It is
+  built on the framework `MediaBrowserService`. It needs no Media3 and no androidx library.
+- **CarPlay:** `KitePlayerCarPlay`, in the new iOS-only module `kiteplayer-carplay`. The app keeps
+  a short Swift scene delegate that forwards to it.
+
+## How a pick plays
+
+1. The driver taps a playable node. The car sends its id.
+2. On Android, a `MediaRequest.MediaId` handler that the app registered wins. Without one, the
+   library takes the pick.
+3. The library calls `pick(id)`.
+4. For `Queue`, the library stops the player unless it is Idle, Ended or Failed, opens the queue
+   and plays.
+5. `Handled` means the app opened the item itself. `Refused` means nothing plays.
+
+The app makes its player only when a pick or a resume needs one. A car that connects or browses
+makes no player.
+
+## What the app must do
+
+- Answer `children`, `item` and `pick`. They run on `Dispatchers.Default`, possibly at the same
+  time, never on the main thread.
+- Answer within 8 seconds. A later answer counts as failed and is dropped.
+- Call `notifyChanged(parentId)` when a folder changes. Every car that shows it asks again.
+- Give artwork as a local address: a `content:` or `android.resource:` address on Android, and a
+  file path, a `file:` address, an asset name or a system symbol name on iOS.
+- On Android, register a `MediaRequest.Search` handler for voice requests.
+- On iOS, request the CarPlay audio entitlement from Apple and declare the CarPlay scene.
+
+## Limits
+
+- At most three browse levels below the top level, on both platforms.
+- No paging. Android Auto does not page, and the framework slices a full list for a client that
+  asks for a page.
+- CarPlay caps the number of rows, sections and tabs. The library reads the caps each time it
+  builds a screen.
+
+## Not in this version
+
+Paging, a common search call, error and sign-in states, the queue on the car screen, shuffle and
+repeat buttons, CarPlay grids, CarPlay video, and Media3.
+
+## Proven and not proven on hardware
+
+| What | State |
+|---|---|
+| Value types, the browse engine, the Android mapping and the session handover | Host tests |
+| The Android service with a real `MediaBrowser` | Device test written, not run yet |
+| Android Auto | Not proven: needs the Desktop Head Unit with a phone, then a real car |
+| Android Automotive | Not proven on hardware |
+| CarPlay | Not proven: needs Apple's CarPlay entitlement, then the CarPlay Simulator, then a real car |
+| Limits that vary by car | Not proven |
+| Bluetooth browsing (AVRCP) | Not proven |
+| Wear OS browsing | Not proven |
+| The Assistant in a car | Not proven |
+| Android 8.0 and 8.1 with the default caller check | Not proven |
+| A `MediaLibrary` subclass written in Swift | Not proven |
+| A static-framework iOS app that links `kiteplayer-carplay` | Not proven |

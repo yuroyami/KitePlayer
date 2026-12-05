@@ -17,6 +17,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
   the network drops.
 - [Background playback](background-playback.md): the Android media notification, and what each
   other platform does in the background.
+- [Media library for cars](media-library.md): one browse tree for Android Auto, Android
+  Automotive and CarPlay, and how a pick from the car plays.
 
 ## Building on KitePlayer
 

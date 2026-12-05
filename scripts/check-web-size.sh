@@ -101,6 +101,12 @@
 # over these, and no part of it could be taken out without losing a feature. The codec module kept
 # its 1,616,146 bytes.
 #
+# The worker budget is now 0.94 MiB. Live HLS streams that change codec at an inserted
+# advertisement play on as stream runs (#621). The variant switch cuts the stream again at each
+# reload, which grew the worker from 974,357 bytes to 975,916, 741 over the budget of 975,175. Two
+# passes over the new code saved 257 bytes, and the rest is the live plan itself. The codec module
+# kept its 1,616,146 bytes.
+#
 # Both budgets are ratchets: a new KiteFFmpeg pin, or player code, that grows a module past its
 # budget fails here, and raising a budget is a decision made in the same commit, with both numbers
 # in its message. Each file's SHA-256 is printed beside its size, so a failure names the exact bytes
@@ -115,8 +121,8 @@ cd "$ROOT"
 
 # 1.47 MiB.
 BUDGET_BYTES=1625293
-# 0.93 MiB.
-WORKER_BUDGET_BYTES=975175
+# 0.94 MiB.
+WORKER_BUDGET_BYTES=985661
 
 # Measures the files after the label gzipped, prints a table, and fails when the sum is over the budget.
 measure() { # <label> <budget bytes> <file>...

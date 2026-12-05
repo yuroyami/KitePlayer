@@ -20,6 +20,12 @@ internal expect val fallbackSchemes: Set<String>
 internal val realTimeSchemes: Set<String> = setOf("udp", "rtp", "rtsp", "rtmp")
 
 /**
+ * The schemes that a Kotlin reader serves from a live sender, such as `srt://` through
+ * kiteplayer-srt. A reader has no way to say that it is live, so its item's scheme says it.
+ */
+internal val realTimeReaderSchemes: Set<String> = setOf("srt")
+
+/**
  * The scheme of [uri] as FFmpeg reads it, in lower case: the run of letters, digits, `+`, `-` and
  * `.` before the first colon. An address with none, and a one-letter scheme, which is a Windows
  * drive, is a path, whose scheme is `file`.
@@ -72,6 +78,6 @@ private fun schemeAdvice(scheme: String): String? = when {
             "kiteplayer-network or a reader on the item"
     scheme == "https" -> "An https address plays through kiteplayer-network, or a reader on the item"
     scheme == "rtmps" || scheme == "rtsps" -> "It needs TLS, which FFmpeg here does not carry"
-    scheme == "srt" -> "SRT needs libsrt, which this build does not carry"
+    scheme == "srt" -> "An srt address plays through kiteplayer-srt, which this app does not include"
     else -> null
 }

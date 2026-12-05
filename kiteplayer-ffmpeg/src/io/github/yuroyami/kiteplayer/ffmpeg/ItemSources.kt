@@ -35,7 +35,10 @@ internal data class OpenedItem(
     /** The variants of an HLS master playlist and the index of the one kept, for the track table. */
     val variants: List<io.github.yuroyami.kiteplayer.StreamVariant> = emptyList(),
     val selectedVariant: Int? = null,
-    /** True when the URL fallback opened a scheme whose sender pushes media at the pace it plays. */
+    /**
+     * True when the URL fallback opened a scheme whose sender pushes media at the pace it plays, or
+     * when a reader serves an item of one of [realTimeReaderSchemes].
+     */
     val realTimeScheme: Boolean = false,
     /** The title a list of streams gave the stream it opened, for an item that named the list (#450). */
     val listedTitle: String? = null,
@@ -189,6 +192,7 @@ internal suspend fun openItem(item: MediaItem, listDepth: Int = 0): OpenedItem {
                 source, bridge, cancel, hls?.ledger, hls?.variants.orEmpty(), hls?.selectedVariant,
                 growing = growing, thumbnails = hls?.thumbnails, times = hls?.times, switch = hls?.switch,
                 suggestedStartUs = hls?.suggestedStartUs, runs = runs,
+                realTimeScheme = hls == null && fallbackScheme(item.uri) in realTimeReaderSchemes,
             )
         }
         // No protocol reads the descriptor now, so no protocol is left to consume its key.

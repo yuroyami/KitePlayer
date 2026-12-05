@@ -15,6 +15,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
+import io.github.yuroyami.kiteplayer.Progress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,10 @@ import kotlin.time.Duration.Companion.seconds
  *
  * A button press that arrives after the player closed does nothing.
  *
+ * Under a `KitePlayerLibraryService`, the session borrows the one framework session that the
+ * service keeps for the car, and gives it back when it closes. [tag] is then ignored. The newest
+ * such session drives the controls; when it closes, the one before it drives again.
+ *
  * @param skipInterval how far the skip back and skip forward buttons move, on the lock screen, the
  *        notification, a headset and a car. Positive.
  */
@@ -58,7 +63,6 @@ public class KitePlayerMediaSession(
         require(skipInterval.isPositive()) { "the skip interval must be positive, was $skipInterval" }
     }
 
-    private val session = MediaSession(context.applicationContext, tag)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val artwork = MutableStateFlow<Bitmap?>(null)
     private val artworkLoader = MutableStateFlow<(suspend (PlayerSnapshot) -> Bitmap?)?>(null)
@@ -79,6 +83,10 @@ public class KitePlayerMediaSession(
     private val mirror = MediaSessionMirror<Bitmap>(::pushMetadata, ::pushPlaybackState)
     private val callback = Callback()
 
+    /** This session's hold on a framework session: its own, or the one a library service keeps. */
+    private val lease: HostLease =
+        SessionHost.lease(callback, { sessionActivity }) { MediaSession(context.applicationContext, tag) }
+
     @Volatile
     private var customActionHandler: ((String) -> Unit)? = null
 
@@ -95,7 +103,7 @@ public class KitePlayerMediaSession(
     private var sessionActivity: PendingIntent? = null
 
     /** The token a `Notification.MediaStyle` needs. */
-    public val platformToken: MediaSession.Token get() = session.sessionToken
+    public val platformToken: MediaSession.Token get() = lease.session.sessionToken
 
     /** Always true here. Other platforms answer false when they have no session, so one check works everywhere. */
     public val isAvailable: Boolean = true
@@ -113,21 +121,36 @@ public class KitePlayerMediaSession(
     internal val controls: MediaSession.Callback get() = callback
 
     init {
-        session.setCallback(callback, Handler(Looper.getMainLooper()))
-        session.isActive = true
+        lease.write { session ->
+            session.setCallback(callback, Handler(Looper.getMainLooper()))
+            session.isActive = true
+        }
         // One collector writes both halves in order, so artwork a caller sets cannot be overwritten
         // by a write that started before it.
         scope.launch {
             var publishedActions = customActions.value to requestKinds.value
+            var publishedEpoch = lease.epoch.value
             combine(
                 player.state,
                 player.progress,
                 shownArtwork,
                 customActions,
                 requestKinds,
-            ) { snapshot, progress, image, actions, kinds ->
-                Triple(snapshot.toMediaSessionState(progress), image, actions to kinds)
-            }.collect { (state, image, actions) ->
+                lease.epoch,
+            ) { values ->
+                @Suppress("UNCHECKED_CAST")
+                PushInput(
+                    state = (values[0] as PlayerSnapshot).toMediaSessionState(values[1] as Progress),
+                    image = values[2] as Bitmap?,
+                    actions = (values[3] as List<MediaNotificationAction>) to (values[4] as Set<MediaRequestKind>),
+                    epoch = values[5] as Int,
+                )
+            }.collect { (state, image, actions, epoch) ->
+                // This session took the hosted session over: write everything again.
+                if (epoch != publishedEpoch) {
+                    publishedEpoch = epoch
+                    mirror.forget()
+                }
                 mirror.update(state, image)
                 // The mirror pushes the playback half only when the transport changes, and the
                 // custom actions and the offered requests are not part of it, so a change there
@@ -174,7 +197,7 @@ public class KitePlayerMediaSession(
      */
     public fun setSessionActivity(intent: PendingIntent?) {
         sessionActivity = intent
-        session.setSessionActivity(intent)
+        lease.write { it.setSessionActivity(intent) }
     }
 
     /**
@@ -239,7 +262,7 @@ public class KitePlayerMediaSession(
         }
     }
 
-    private fun pushMetadata(metadata: MediaSessionMetadata, image: Bitmap?) {
+    private fun pushMetadata(metadata: MediaSessionMetadata, image: Bitmap?) = lease.write { session ->
         session.setMetadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, metadata.title)
@@ -262,7 +285,7 @@ public class KitePlayerMediaSession(
             val custom = PlaybackState.CustomAction.Builder(action.id, action.label, action.icon).build()
             builder.addCustomAction(custom)
         }
-        session.setPlaybackState(builder.build())
+        lease.write { it.setPlaybackState(builder.build()) }
     }
 
     /** The notification and handlers that [KitePlayer.attachMediaSession] gave this session. */
@@ -277,8 +300,8 @@ public class KitePlayerMediaSession(
             parts.closeAll()
         } finally {
             scope.cancel()
-            session.isActive = false
-            session.release()
+            // Releases a session of its own, or hands the hosted one to the borrower before it.
+            lease.giveBack()
         }
     }
 
@@ -365,6 +388,14 @@ public class KitePlayerMediaSession(
     }
 
 }
+
+/** One reading of everything the session publishes, for its one collector. */
+private data class PushInput(
+    val state: MediaSessionState,
+    val image: Bitmap?,
+    val actions: Pair<List<MediaNotificationAction>, Set<MediaRequestKind>>,
+    val epoch: Int,
+)
 
 /** What the session does with one media key event. */
 internal enum class MediaKeyAction {

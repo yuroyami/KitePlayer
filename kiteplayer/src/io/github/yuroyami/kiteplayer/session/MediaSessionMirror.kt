@@ -18,6 +18,14 @@ internal class MediaSessionMirror<A : Any>(
     private var playback: MediaSessionState? = null
     private var playbackAt: TimeMark? = null
 
+    /** Forgets what was written, so the next [update] writes both halves, as after a session hand-over. */
+    fun forget() {
+        metadata = null
+        artwork = null
+        playback = null
+        playbackAt = null
+    }
+
     fun update(state: MediaSessionState, artwork: A?) {
         val metadata = state.metadata()
         if (metadata != this.metadata || artwork != this.artwork) {

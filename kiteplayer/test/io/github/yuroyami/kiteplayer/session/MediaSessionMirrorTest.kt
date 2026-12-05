@@ -76,4 +76,13 @@ class MediaSessionMirrorTest {
         assertEquals(listOf(null, "cover.png"), metadataWrites.map { it.second })
         assertEquals(1, playbackWrites.size)
     }
+
+    @Test
+    fun `after forget the same state writes both halves again`() {
+        mirror.update(state(), artwork = "cover.png")
+        mirror.forget()
+        mirror.update(state(), artwork = "cover.png")
+        assertEquals(2, metadataWrites.size)
+        assertEquals(2, playbackWrites.size)
+    }
 }

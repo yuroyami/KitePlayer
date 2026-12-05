@@ -78,6 +78,7 @@ class ComposedColourTagsTest {
         try {
             renderer.setOverlay(whiteSquare())
             kotlin.test.assertTrue(renderer.present(SampleTestFrame(64, 64, colorSpace), targetNanos = 0L))
+            renderer.awaitIdle()
             val sample = sink.samples.single()
             val description = assertNotNull(CMSampleBufferGetFormatDescription(sample))
             val primaries = CMFormatDescriptionGetExtension(description, kCMFormatDescriptionExtension_ColorPrimaries)

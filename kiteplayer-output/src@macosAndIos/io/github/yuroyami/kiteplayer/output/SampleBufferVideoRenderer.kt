@@ -27,9 +27,21 @@ import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.set
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CloseableCoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.newSingleThreadContext
+import kotlinx.coroutines.runBlocking
 import platform.AVFoundation.AVQueuedSampleBufferRenderingStatusFailed
 import platform.AVFoundation.AVSampleBufferDisplayLayer
 import platform.AVFoundation.AVSampleBufferVideoRenderer
@@ -120,9 +132,19 @@ import platform.posix.memcpy
  * a buffer as it is stored. Without a Metal device the text is left out, and the picture shows as
  * it is stored.
  *
- * On macOS 14, iOS 17 and later, the layer's own video renderer takes the samples on the calling
- * thread. Before that, the layer takes them itself, on the main queue. Apple asks for one of the two
- * per layer, never both.
+ * ### The worker
+ *
+ * [present] turns the frame into a pixel buffer, hands it to a worker thread and returns at once
+ * (#847). The worker measures the picture for the flash guard, composes it on the GPU when it needs
+ * that, and hands the sample to the layer. So the video schedule never waits on the GPU. The
+ * worker keeps only the newest request: a picture that a newer one replaces before the worker
+ * takes it is never shown. A subtitle change, a change of framing or of the flash guard asks the
+ * worker to draw the picture on screen again. Only the worker hands samples to the layer, so they
+ * reach it in order. A clear takes back what the worker has not shown yet.
+ *
+ * On macOS 14, iOS 17 and later, the layer's own video renderer takes the samples on the worker.
+ * Before that, the layer takes them itself, on the main queue. Apple asks for one of the two per
+ * layer, never both.
  *
  * Formats: NV12, planar 4:2:0 whose chroma is interleaved on the way in, and BGRA. Anything else
  * is refused, which the engine counts as a dropped frame rather than a failure.
@@ -131,11 +153,12 @@ import platform.posix.memcpy
  * the layer shows the decoded picture as it is.
  *
  * The flash guard works here as on the other renderers (#562, `docs/video-flash-guard.md`). While
- * it is on, each new picture is measured from a small copy drawn on the GPU. A picture inside a
- * flashing run is composed dimmed into a new pixel buffer, as a picture with text is, so the small
- * window shows it dimmed too. Outside a run the picture reaches the layer as it is stored. Without
- * a Metal device there is no guard.
+ * it is on, each picture the worker shows is measured from a small copy drawn on the GPU. A picture
+ * inside a flashing run is composed dimmed into a new pixel buffer, as a picture with text is, so
+ * the small window shows it dimmed too. Outside a run the picture reaches the layer as it is
+ * stored. Without a Metal device there is no guard.
  */
+@OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 public class SampleBufferVideoRenderer internal constructor(
     private val resolve: MetalPictureResolver,
     private val sink: SampleSink,
@@ -153,6 +176,7 @@ public class SampleBufferVideoRenderer internal constructor(
 
     private val presented = atomic(0L)
     private val failed = atomic(0L)
+    private val superseded = atomic(0L)
     private val closed = atomic(false)
     private val eventFlow = MutableSharedFlow<RendererEvent>(extraBufferCapacity = 8)
     private val hdrAnnouncer = HdrAnnouncer { eventFlow.tryEmit(it) }
@@ -160,15 +184,13 @@ public class SampleBufferVideoRenderer internal constructor(
     override val events: Flow<RendererEvent> = eventFlow.asSharedFlow()
 
     /**
-     * Guards everything below it. The engine presents from its video worker and publishes subtitles
-     * from another thread, and both end in the sink, so the lock also keeps the samples in order.
+     * Guards everything below it, and every call into the sink. The engine presents from its video
+     * worker and publishes subtitles from another thread, and the worker shows what they ask for.
      */
     private val lock = SynchronizedObject()
     private var overlay: SubtitleOverlay? = null
-    private var burner: SubtitleBurner? = null
-    private var burnerTried = false
 
-    /** The last picture without text, one reference held, so a subtitle change can redraw it. */
+    /** The last picture, one reference held, so a redraw can show it again. */
     private var lastPicture: PlainPicture? = null
 
     /** True when the sample on screen carries burned-in text. */
@@ -177,16 +199,25 @@ public class SampleBufferVideoRenderer internal constructor(
     /** True from a clear until the next frame, while the layer shows the text on black or nothing. */
     private var pictureCleared = false
 
-    /** True from a failed layer's flush until a frame finds it rendering again (#597). Guarded by [lock]. */
+    /** True from a failed layer's flush until a frame finds it rendering again (#597). */
     private var layerLost = false
 
-    /** The viewer's framing, of which this renderer draws the turn and mirror. Guarded by [lock]. */
+    /** The viewer's framing, of which this renderer draws the turn and mirror. */
     private var viewerTransform = io.github.yuroyami.kiteplayer.VideoTransform.Identity
 
-    private val flashGuardMode = atomic(io.github.yuroyami.kiteplayer.FlashGuard.FollowSystem)
+    /** What the worker shows next. Newest wins. */
+    private var pending: Show? = null
 
-    /** True while the last picture was measured for the flash guard. Guarded by [lock]. */
-    private var guarding = false
+    /** True while the worker shows a request it took. */
+    private var showing = false
+
+    /** Counts clears, so the worker drops a sample it composed before the latest one. */
+    private var clears = 0L
+
+    /** Counts what makes the flash guard start again: a change of mode and a clear. */
+    private var guardResets = 0L
+
+    private val flashGuardMode = atomic(io.github.yuroyami.kiteplayer.FlashGuard.FollowSystem)
 
     private fun guardWanted(): Boolean = when (flashGuardMode.value) {
         io.github.yuroyami.kiteplayer.FlashGuard.On -> true
@@ -194,26 +225,78 @@ public class SampleBufferVideoRenderer internal constructor(
         io.github.yuroyami.kiteplayer.FlashGuard.Off -> false
     }
 
+    /* Worker thread only, and close after the worker is joined. */
+    private var burner: SubtitleBurner? = null
+    private var burnerTried = false
+
+    /** True while the last picture was measured for the flash guard. */
+    private var guarding = false
+
+    /** The value of [guardResets] that the flash guard's history belongs to. */
+    private var guardHistory = 0L
+
+    /** Wakes the worker. Conflated, so a signal sent before it waits is kept rather than lost. */
+    private val signal = Channel<Unit>(capacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** The worker's thread, held so [close] can end it. */
+    private val dispatcher: CloseableCoroutineDispatcher = newSingleThreadContext("kiteplayer-sample-buffer")
+
+    private val worker = CoroutineScope(dispatcher + SupervisorJob())
+
+    private val workerJob: Job = worker.launch {
+        try {
+            while (!closed.value) {
+                signal.receive()
+                try {
+                    showPending()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    // A worker that dies shows nothing more, so one picture that fails to compose
+                    // counts as a failed frame and the next one gets its own try.
+                    failed.incrementAndGet()
+                }
+            }
+        } catch (_: ClosedReceiveChannelException) {
+            // close() closed the signal channel, which is the ordinary way out of this loop.
+        }
+    }
+
     /** Frames this renderer handed to the layer. */
     public val presentedFrames: Long get() = presented.value
 
-    /** Frames it could not turn into a pixel buffer at all. */
+    /** Frames it could not turn into a pixel buffer, or that met a failed layer. */
     public val failedFrames: Long get() = failed.value
+
+    /** Frames a newer frame or a clear replaced before the worker showed them. */
+    internal val supersededFrames: Long get() = superseded.value
+
+    /** True when the worker has shown everything it was asked to show. */
+    internal val idle: Boolean get() = synchronized(lock) { pending == null && !showing }
 
     override fun supportedHardwareSurfaces(): Set<HwSurfaceKind> =
         setOf(HwSurfaceKind.CoreVideoPixelBuffer)
 
     override fun supports(format: PlayerPixelFormat): Boolean = format in SUPPORTED
 
+    /**
+     * Turns [frame] into a pixel buffer and hands it to the worker. True when the worker took it,
+     * which is what the engine asks. False when the renderer is closed or the frame cannot become
+     * a pixel buffer.
+     */
     override suspend fun present(frame: VideoFrame, targetNanos: Long): Boolean {
         val picture = frame.use { open ->
-            if (closed.value) null else pixelBufferFor(open)?.let { PlainPicture(it, PictureFacts.of(open), targetNanos) }
+            if (closed.value) {
+                null
+            } else {
+                pixelBufferFor(open)?.let { PlainPicture(it, PictureFacts.of(open), targetNanos, flashNanos()) }
+            }
         }
         if (picture == null) {
             failed.incrementAndGet()
             return false
         }
-        val shown = synchronized(lock) {
+        val taken = synchronized(lock) {
             if (closed.value) {
                 CVPixelBufferRelease(picture.buffer)
                 false
@@ -221,12 +304,16 @@ public class SampleBufferVideoRenderer internal constructor(
                 lastPicture?.let { CVPixelBufferRelease(it.buffer) }
                 lastPicture = picture
                 pictureCleared = false
-                picture.dim = flashFactorFor(picture)
-                show(picture)
+                ask(Show.Picture)
+                true
             }
         }
-        if (shown) presented.incrementAndGet() else failed.incrementAndGet()
-        return shown
+        if (!taken) {
+            failed.incrementAndGet()
+            return false
+        }
+        signal.trySend(Unit)
+        return true
     }
 
     override fun vsyncIntervalNanos(): Long? = null
@@ -249,10 +336,11 @@ public class SampleBufferVideoRenderer internal constructor(
         synchronized(lock) {
             val before = viewerTransform
             viewerTransform = transform
-            if (closed.value || pictureCleared) return
-            val last = lastPicture ?: return
-            if (before.orient(0, false) != transform.orient(0, false)) show(last)
+            if (closed.value || pictureCleared || lastPicture == null) return
+            if (before.orient(0, false) == transform.orient(0, false)) return
+            ask(Show.Redraw)
         }
+        signal.trySend(Unit)
     }
 
     /**
@@ -263,13 +351,14 @@ public class SampleBufferVideoRenderer internal constructor(
         synchronized(lock) {
             this.overlay = overlay
             if (closed.value) return
-            if (pictureCleared) {
-                if (showingText || overlay.hasText()) showBackground()
-                return
+            if (!showingText && !overlay.hasText()) return
+            when {
+                pictureCleared -> ask(Show.Background)
+                lastPicture != null -> ask(Show.Redraw)
+                else -> return
             }
-            val last = lastPicture ?: return
-            if (showingText || overlay.hasText()) show(last)
         }
+        signal.trySend(Unit)
     }
 
     /**
@@ -280,13 +369,14 @@ public class SampleBufferVideoRenderer internal constructor(
         if (flashGuardMode.getAndSet(mode) == mode) return
         synchronized(lock) {
             if (closed.value) return
-            forgetFlashes()
+            guardResets++
             val last = lastPicture ?: return
-            if (last.dim < 1f) {
-                last.dim = 1f
-                if (!pictureCleared) show(last)
-            }
+            if (last.dim >= 1f) return
+            last.dim = 1f
+            if (pictureCleared) return
+            ask(Show.Redraw)
         }
+        signal.trySend(Unit)
     }
 
     /**
@@ -300,20 +390,35 @@ public class SampleBufferVideoRenderer internal constructor(
             lastPicture?.let { CVPixelBufferRelease(it.buffer) }
             lastPicture = null
             pictureCleared = true
-            forgetFlashes()
-            showBackground()
+            clears++
+            guardResets++
+            if (overlay.hasText()) {
+                ask(Show.Background)
+            } else {
+                takeBack()
+                sink.flushAndRemoveImage()
+                showingText = false
+                return
+            }
         }
+        signal.trySend(Unit)
     }
 
     override fun close() {
         if (!closed.compareAndSet(expect = false, update = true)) return
+        signal.close()
+        // Cancel before the join, so a worker woken by a signal sent before the close leaves at once.
+        worker.cancel()
+        runBlocking { workerJob.join() }
+        dispatcher.close()
         synchronized(lock) {
+            takeBack()
             lastPicture?.let { CVPixelBufferRelease(it.buffer) }
             lastPicture = null
-            burner?.close()
-            burner = null
             sink.flushAndRemoveImage()
         }
+        burner?.close()
+        burner = null
         // A buffer still in the layer keeps its own reference, which outlives the pool's.
         bufferPool.close()
     }
@@ -322,24 +427,138 @@ public class SampleBufferVideoRenderer internal constructor(
     private val bufferPool = SoftwareBufferPool()
 
     /**
-     * Builds the sample for [picture], with the text burned in while there is text, and hands it
-     * to the sink. Called under [lock]. False when no sample could be built.
+     * Gives the worker [show] to do next. A new picture or a background replaces what waits, and a
+     * redraw waits behind them, since they draw the newest state too. Called under [lock].
      */
-    private fun show(picture: PlainPicture): Boolean {
-        val text = overlay?.takeIf { it.hasText() }
-        val facts = picture.facts.orientedBy(viewerTransform)
-        val burned = if (text != null || facts.needsRedraw || picture.dim < 1f) burn(picture, facts, text, picture.dim) else null
+    private fun ask(show: Show) {
+        val waiting = pending
+        if (show is Show.Redraw && waiting != null) return
+        if (waiting is Show.Picture) superseded.incrementAndGet()
+        pending = show
+    }
+
+    /** Drops what the worker has not taken yet. Called under [lock]. */
+    private fun takeBack() {
+        if (pending is Show.Picture) superseded.incrementAndGet()
+        pending = null
+    }
+
+    /** What the worker reads under [lock] before it composes outside it. */
+    private class Taken(
+        val show: Show,
+        /** The picture, with one reference the worker holds and releases. Null for a background. */
+        val picture: PlainPicture?,
+        val dim: Float,
+        val overlay: SubtitleOverlay?,
+        val transform: io.github.yuroyami.kiteplayer.VideoTransform,
+        val clears: Long,
+        val guardResets: Long,
+    )
+
+    /** Shows what waits, if anything. Worker thread only. */
+    private fun showPending() {
+        val taken = synchronized(lock) {
+            val show = pending ?: return
+            pending = null
+            if (closed.value) return
+            val picture = if (show is Show.Background) null else (lastPicture ?: return)
+            picture?.let { CVPixelBufferRetain(it.buffer) }
+            showing = true
+            Taken(show, picture, picture?.dim ?: 1f, overlay, viewerTransform, clears, guardResets)
+        }
+        try {
+            if (taken.picture == null) showBackground(taken) else showPicture(taken.picture, taken)
+        } finally {
+            taken.picture?.let { CVPixelBufferRelease(it.buffer) }
+            synchronized(lock) { showing = false }
+        }
+    }
+
+    /**
+     * Measures a new picture for the flash guard, composes it when it needs that, and hands the
+     * sample to the layer. Worker thread only.
+     */
+    private fun showPicture(picture: PlainPicture, taken: Taken) {
+        val newPicture = taken.show is Show.Picture
+        var dim = taken.dim
+        if (newPicture) {
+            dim = flashFactorFor(picture, taken.guardResets)
+            synchronized(lock) { if (guardResets == taken.guardResets) picture.dim = dim }
+        }
+        val text = taken.overlay?.takeIf { it.hasText() }
+        val facts = picture.facts.orientedBy(taken.transform)
+        val burned = if (text != null || facts.needsRedraw || dim < 1f) burn(picture, facts, text, dim) else null
         val sample = sampleBufferFor(burned ?: picture.buffer, picture.targetNanos)
         // The sample holds its own reference to the image, so the burned buffer's can go now.
         burned?.let { CVPixelBufferRelease(it) }
-        if (sample == null) return false
-        markDisplayImmediately(sample)
-        val failure = recoverIfFailed()
-        sink.enqueue(sample)
-        showingText = burned != null && text != null
-        // A frame that met a failed layer is not counted as shown: the layer had dropped what it
-        // had, and only the next frame tells whether it renders again.
-        return failure == null
+        synchronized(lock) {
+            if (closed.value || clears != taken.clears) {
+                // Cleared or closed while it was composed: the layer must not show it.
+                sample?.let { CFRelease(it) }
+                if (newPicture) superseded.incrementAndGet()
+                return
+            }
+            if (sample == null) {
+                if (newPicture) failed.incrementAndGet()
+                return
+            }
+            markDisplayImmediately(sample)
+            val failure = recoverIfFailed()
+            sink.enqueue(sample)
+            showingText = burned != null && text != null
+            // A frame that met a failed layer is not counted as shown: the layer had dropped what it
+            // had, and only the next frame tells whether it renders again.
+            if (newPicture) {
+                if (failure == null) presented.incrementAndGet() else failed.incrementAndGet()
+            }
+            redrawIfChanged(taken, dim)
+        }
+    }
+
+    /**
+     * Asks for another redraw when the text, the framing or the flash guard changed while the
+     * worker composed the sample it just showed. Called under [lock].
+     */
+    private fun redrawIfChanged(taken: Taken, dim: Float) {
+        val last = lastPicture ?: return
+        val textChanged = overlay !== taken.overlay && (taken.overlay.hasText() || overlay.hasText())
+        val turnChanged = viewerTransform.orient(0, false) != taken.transform.orient(0, false)
+        if (textChanged || turnChanged || last.dim != dim) {
+            ask(Show.Redraw)
+            signal.trySend(Unit)
+        }
+    }
+
+    /**
+     * Shows the text on black while the overlay has text, and takes the picture off the layer
+     * otherwise. Without a Metal device the text is left out, as it is from a picture. Worker
+     * thread only.
+     */
+    private fun showBackground(taken: Taken) {
+        val text = taken.overlay?.takeIf { it.hasText() }
+        val burned = text?.let { burnBackground(it) }
+        val sample = burned?.let { sampleBufferFor(it, AppleHostClock.nanos()) }
+        // The sample holds its own reference to the image, so the burned buffer's can go now.
+        burned?.let { CVPixelBufferRelease(it) }
+        synchronized(lock) {
+            if (closed.value || !pictureCleared || clears != taken.clears) {
+                sample?.let { CFRelease(it) }
+                return
+            }
+            if (sample == null) {
+                sink.flushAndRemoveImage()
+                showingText = false
+                return
+            }
+            markDisplayImmediately(sample)
+            recoverIfFailed()
+            sink.enqueue(sample)
+            showingText = true
+            if (overlay !== taken.overlay) {
+                ask(Show.Background)
+                signal.trySend(Unit)
+            }
+        }
     }
 
     /**
@@ -365,65 +584,34 @@ public class SampleBufferVideoRenderer internal constructor(
         return failure
     }
 
-    /**
-     * Shows the text on black while the overlay has text, and takes the picture off the layer
-     * otherwise. Without a Metal device the text is left out, as it is from a picture. Called
-     * under [lock].
-     */
-    private fun showBackground() {
-        val text = overlay?.takeIf { it.hasText() }
-        val burned = text?.let { burnBackground(it) }
-        val sample = burned?.let { sampleBufferFor(it, AppleHostClock.nanos()) }
-        // The sample holds its own reference to the image, so the burned buffer's can go now.
-        burned?.let { CVPixelBufferRelease(it) }
-        if (sample == null) {
-            sink.flushAndRemoveImage()
-            showingText = false
-            return
-        }
-        markDisplayImmediately(sample)
-        recoverIfFailed()
-        sink.enqueue(sample)
-        showingText = true
-    }
-
-    /** The text drawn on black, or null when it cannot be. Called under [lock]. */
-    private fun burnBackground(text: SubtitleOverlay): CVPixelBufferRef? {
+    /** The burner, made the first time the worker needs it. Worker thread only. */
+    private fun burner(): SubtitleBurner? {
         if (!burnerTried) {
             burnerTried = true
             burner = makeBurner()
         }
-        return burner?.burnBackground(text)
+        return burner
     }
+
+    /** The text drawn on black, or null when it cannot be. Worker thread only. */
+    private fun burnBackground(text: SubtitleOverlay): CVPixelBufferRef? = burner()?.burnBackground(text)
 
     /**
      * The flash guard's factor for a new [picture], 1 while the guard is off or there is no Metal
-     * device. Called under [lock].
+     * device. [resets] is the count of resets the worker read with the picture. Worker thread only.
      */
-    private fun flashFactorFor(picture: PlainPicture): Float {
+    private fun flashFactorFor(picture: PlainPicture, resets: Long): Float {
         val wanted = guardWanted()
-        if (wanted != guarding) forgetFlashes()
+        if (wanted != guarding || resets != guardHistory) burner?.forgetFlashes()
         guarding = wanted
+        guardHistory = resets
         if (!wanted) return 1f
-        if (!burnerTried) {
-            burnerTried = true
-            burner = makeBurner()
-        }
-        return burner?.flashFactor(picture.buffer, picture.facts, flashNanos()) ?: 1f
+        return burner()?.flashFactor(picture.buffer, picture.facts, picture.flashNanos) ?: 1f
     }
 
-    /** Starts the flash guard's history afresh at the next picture. Called under [lock]. */
-    private fun forgetFlashes() {
-        burner?.forgetFlashes()
-    }
-
-    /** The composed picture, or null to show it as stored. Called under [lock]. */
+    /** The composed picture, or null to show it as stored. Worker thread only. */
     private fun burn(picture: PlainPicture, facts: PictureFacts, text: SubtitleOverlay?, dim: Float): CVPixelBufferRef? {
-        if (!burnerTried) {
-            burnerTried = true
-            burner = makeBurner()
-        }
-        val composed = burner?.burn(picture.buffer, facts, text, dim) ?: return null
+        val composed = burner()?.burn(picture.buffer, facts, text, dim) ?: return null
         if (facts.colorSpace.willToneMap()) hdrAnnouncer.announce(facts.colorSpace.transfer.name)
         return composed
     }
@@ -462,14 +650,28 @@ public class SampleBufferVideoRenderer internal constructor(
             if (status != 0) null else sample.value
         }
 
-    /** A picture as it left its frame: the pixels, the facts the composer needs, and its time. */
+    /** A picture as it left its frame: the pixels, the facts the composer needs, and its times. */
     private class PlainPicture(
         val buffer: CVPixelBufferRef,
         val facts: PictureFacts,
         val targetNanos: Long,
+        /** When it was presented, for the flash guard. */
+        val flashNanos: Long,
     ) {
-        /** The flash guard's factor this picture is shown with, kept for a redraw of it. */
+        /** The flash guard's factor this picture is shown with, kept for a redraw of it. Under the lock. */
         var dim: Float = 1f
+    }
+
+    /** A request to the worker. */
+    private sealed interface Show {
+        /** A new picture, the last one: measured for the flash guard, shown, and counted. */
+        data object Picture : Show
+
+        /** The last picture again, under the current text, framing and flash guard. */
+        data object Redraw : Show
+
+        /** The text on black, or nothing, after a clear. */
+        data object Background : Show
     }
 
     private companion object {

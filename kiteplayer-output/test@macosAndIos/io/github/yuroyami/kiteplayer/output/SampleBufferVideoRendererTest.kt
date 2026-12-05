@@ -193,11 +193,17 @@ class SampleBufferVideoRendererTest {
         val events = mutableListOf<io.github.yuroyami.kiteplayer.spi.RendererEvent>()
         val collector = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { renderer.events.collect { events += it } }
         assertTrue(renderer.present(SampleTestFrame(), targetNanos = 0L))
+        renderer.awaitIdle()
 
         sink.failing = "The operation was interrupted."
-        assertFalse(renderer.present(SampleTestFrame(), targetNanos = 0L), "a frame that met a failed layer counted as shown")
+        assertTrue(renderer.present(SampleTestFrame(), targetNanos = 0L))
+        renderer.awaitIdle()
+        assertEquals(1L, renderer.presentedFrames, "a frame that met a failed layer counted as shown")
+        assertEquals(1L, renderer.failedFrames)
         assertEquals(listOf("enqueue", "flush", "enqueue"), sink.calls, "the failed layer was not flushed before the sample")
         assertTrue(renderer.present(SampleTestFrame(), targetNanos = 0L))
+        renderer.awaitIdle()
+        assertEquals(2L, renderer.presentedFrames)
         yield()
         assertEquals(1, events.count { it is io.github.yuroyami.kiteplayer.spi.RendererEvent.SurfaceLost }, "$events")
         assertTrue(
@@ -220,6 +226,7 @@ class SampleBufferVideoRendererTest {
             sink = LayerSink(layer, onMain = { block -> block() }),
         )
         assertTrue(renderer.present(SampleTestFrame(), targetNanos = 0L))
+        renderer.awaitIdle()
         assertEquals(1L, renderer.presentedFrames)
         assertEquals(0L, renderer.failedFrames)
         // Failed is the layer's own verdict on what it was handed, and the only one it reports.
@@ -236,6 +243,7 @@ class SampleBufferVideoRendererTest {
             sink = VideoRendererSink(layer.sampleBufferRenderer),
         )
         assertTrue(renderer.present(SampleTestFrame(), targetNanos = 0L))
+        renderer.awaitIdle()
         val video = layer.sampleBufferRenderer
         assertTrue(video.status != AVQueuedSampleBufferRenderingStatusFailed, "renderer error: ${video.error}")
         renderer.close()
@@ -266,7 +274,10 @@ class SampleBufferVideoRendererTest {
         val picture = planarPicture()
         val renderer = SampleBufferVideoRenderer(resolve = { picture }, sink = sink)
         try {
-            repeat(3) { at -> assertTrue(renderer.present(SampleTestFrame(), targetNanos = at * 40_000_000L)) }
+            repeat(3) { at ->
+                assertTrue(renderer.present(SampleTestFrame(), targetNanos = at * 40_000_000L))
+                renderer.awaitIdle()
+            }
             assertEquals(3, sink.samples.size)
             sink.samples.forEachIndexed { at, sample ->
                 assertTrue(displaysImmediately(sample), "sample $at is not marked to display at once")
@@ -284,20 +295,25 @@ class SampleBufferVideoRendererTest {
         try {
             renderer.setOverlay(noText())
             assertTrue(renderer.present(SampleTestFrame(64, 64, limited709), targetNanos = 0L))
+            renderer.awaitIdle()
             val image = imageOf(sink.samples.single())
             assertEquals(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, CVPixelBufferGetPixelFormatType(image))
         } finally {
             renderer.close()
             sink.release()
         }
-    }    @Test
+    }
+
+    @Test
     fun anOverlayWithoutTextOverAPlainPictureRedrawsNothing() = runBlocking {
         val sink = RecordingSampleSink()
         val renderer = SampleBufferVideoRenderer(resolve = { redNv12(64, 64) }, sink = sink)
         try {
             assertTrue(renderer.present(SampleTestFrame(64, 64, limited709), targetNanos = 0L))
+            renderer.awaitIdle()
             renderer.setOverlay(noText())
             renderer.setOverlay(null)
+            renderer.awaitIdle()
             assertEquals(1, sink.samples.size)
         } finally {
             renderer.close()
@@ -316,6 +332,7 @@ class SampleBufferVideoRendererTest {
         try {
             renderer.setOverlay(whiteSquare())
             assertTrue(renderer.present(SampleTestFrame(64, 64, limited709), targetNanos = 0L))
+            renderer.awaitIdle()
             assertEquals(
                 kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
                 CVPixelBufferGetPixelFormatType(imageOf(sink.samples.single())),
@@ -332,13 +349,16 @@ class SampleBufferVideoRendererTest {
         val renderer = SampleBufferVideoRenderer(resolve = { redNv12(64, 64) }, sink = sink, makeBurner = { null })
         try {
             assertTrue(renderer.present(SampleTestFrame(64, 64, limited709), targetNanos = 0L))
+            renderer.awaitIdle()
             renderer.clearPicture()
             assertEquals(1, sink.flushes, "the picture left the layer")
             renderer.setOverlay(noText())
             renderer.setOverlay(null)
+            renderer.awaitIdle()
             assertEquals(1, sink.samples.size, "no subtitle change brings the old picture back")
 
             assertTrue(renderer.present(SampleTestFrame(64, 64, limited709), targetNanos = 40_000_000L))
+            renderer.awaitIdle()
             assertEquals(2, sink.samples.size, "the next frame shows")
             renderer.close()
             renderer.clearPicture()
@@ -356,6 +376,7 @@ class SampleBufferVideoRendererTest {
         val renderer = SampleBufferVideoRenderer(resolve = { picture }, sink = sink)
         try {
             assertTrue(renderer.present(SampleTestFrame(), targetNanos = 0L))
+            renderer.awaitIdle()
             renderer.close()
             assertEquals(1, sink.flushes)
             val late = SampleTestFrame()

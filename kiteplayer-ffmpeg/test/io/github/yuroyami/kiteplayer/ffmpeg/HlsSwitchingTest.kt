@@ -446,8 +446,9 @@ class HlsSwitchingTest {
 
     /**
      * A finished stream whose advertisement is in another codec is served up to that map with its
-     * end, and what it leaves out is told once (#1016). The cut was served as a live playlist with
-     * no end, so FFmpeg could not seek and reloaded it up to 100 times.
+     * end (#1016), and the rest of the stream is in later stream runs, so nothing is left out (#621).
+     * The cut was served as a live playlist with no end, so FFmpeg could not seek and reloaded it up
+     * to 100 times.
      */
     @Test
     fun aFinishedStreamCutAtAMapInAnotherCodecEndsThere() = runTest {
@@ -461,9 +462,8 @@ class HlsSwitchingTest {
         assertTrue("segment/15.m4s" in served, served)
         assertFalse("segment/16.m4s" in served, "an advertisement in another codec reached FFmpeg: $served")
         assertTrue(served.trimEnd().endsWith("#EXT-X-ENDLIST"), "the cut of a finished playlist lost its end: $served")
-        assertEquals(listOf("https://cdn.test/ad-1.m4s"), told, "what the cut leaves out is told once")
-        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
-        assertEquals(1, told.size, "told again")
+        assertEquals(emptyList(), told, "a run boundary left something out")
+        assertEquals(listOf("d0", "d1", "d2"), assertNotNull(switch.runs()).runs.map { it.key })
         // A live playlist keeps today's cut, which goes on past the map, and tells nothing.
         val live = liveWithAdvertisement(hevc)
         live.files["https://cdn.test/low.m3u8"] = withAdvertisement("low")

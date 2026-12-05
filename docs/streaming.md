@@ -101,10 +101,18 @@ bytes, plays too.
 - An fMP4 playlist may give a part its own `EXT-X-MAP` after a discontinuity, as an inserted
   advertisement does. Each part plays in place, and its pictures follow the part before it with no
   gap, even when the part counts its own time from zero. Its segments are written for the first
-  map, so a part in another codec than the first cannot play: a live stream plays up to that part
-  and holds its variant until the part leaves the playlist. A finished stream ends where that part
-  starts and can still seek. It warns `PlaybackWarning.SegmentSkipped` once, with the address of
-  the first segment it leaves out.
+  map.
+- In a finished stream, a part whose map cannot be written for the first one, such as a part in
+  another codec, starts a new stream run. A stream run plays in an open of its own, as the stream
+  runs of a DASH manifest do (see "DASH" below). The key of a stream run is `d` and the
+  discontinuity sequence number of its first segment, such as `d1`. Every playlist that the stream
+  plays is cut at the same discontinuity: the variant's, and each audio and subtitle rendition's.
+  A map in an audio rendition can start a stream run too.
+- Playlists that number their discontinuities differently are not cut. The stream plays up to the
+  map that cannot be written, warns `PlaybackWarning.SegmentSkipped` once, and ends with
+  `PlaybackError.NotMedia`, which the player does not retry.
+- A live stream plays up to a part in another codec and holds its variant until the part leaves
+  the playlist. A stream with one variant is not cut into stream runs.
 - Any other change opens the stream again, so the picture holds for a moment: a variant of another
   codec, profile, bit depth or dynamic range, and variants that do not share their segment
   boundaries. An automatic step also opens the stream again where the stream cannot change in

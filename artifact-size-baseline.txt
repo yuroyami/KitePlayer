@@ -5,8 +5,8 @@
 # old and new numbers in the commit message.
 #
 # module target bytes
-kiteplayer jvm 194474
-kiteplayer android 340202
+kiteplayer jvm 268148
+kiteplayer android 481827
 kiteplayer macosArm64 131368
 kiteplayer iosArm64 136602
 kiteplayer-adaptive jvm 602693

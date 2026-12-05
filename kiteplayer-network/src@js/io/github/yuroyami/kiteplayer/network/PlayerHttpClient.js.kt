@@ -1,8 +1,12 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.js.Js
 
-internal actual fun playerHttpClient(configure: HttpClientConfig<*>.() -> Unit): HttpClient =
+// The browser makes every connection and applies its own proxy settings, so the proxy changes nothing here.
+internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClientConfig<*>.() -> Unit): HttpClient =
     HttpClient(Js) { configure() }
+
+internal actual val clientSendsProxyLogin: Boolean = false

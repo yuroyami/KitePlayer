@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.MediaIoResolver
+import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SourceRefusal
@@ -760,6 +761,8 @@ public class KtorMediaIo private constructor(
             meter: DownloadMeter = DownloadMeter(),
             /** The segment store of this open (#547), or null to keep nothing. */
             reuse: SegmentReuse? = null,
+            /** The proxy that a client made here sends every request through (#703), or null. */
+            proxy: NetworkProxy? = null,
         ): KtorMediaIo {
             // A user name and password in the address become its login, sent to the item's own
             // origin as the item's headers are, and the address is requested without them (#448).
@@ -767,7 +770,7 @@ public class KtorMediaIo private constructor(
             val requested = login?.uri ?: uri
             val itemHeaders = login?.let { withLogin(headers, it) } ?: headers
             val related = RelatedRequests(requested, defaultHeaders, itemHeaders)
-            val http = client ?: itemClient()
+            val http = client ?: itemClient(proxy)
             keepHeadersOnServer(http)
             return open(requested, http, ownsClient = client == null, itemHeaders, related, policy, redirects, meter, reuse)
         }
@@ -1014,9 +1017,10 @@ private val STATION_HEADERS = listOf("icy-name", "icy-genre", "icy-description",
  * response sets a session cookie, and every segment must send it back, which FFmpeg's own HLS
  * reader does. A cookie goes back only to the hosts and paths its own rules name, and the store dies
  * with the client, so one item's session never reaches another item or another player. A cookie
- * the item sets in its headers is kept with the others.
+ * the item sets in its headers is kept with the others. With a [proxy], every request goes through
+ * it (#703).
  */
-internal fun itemClient(): HttpClient = playerHttpClient {
+internal fun itemClient(proxy: NetworkProxy? = null): HttpClient = playerHttpClient(proxy) {
     install(HttpCookies) { storage = AcceptAllCookiesStorage() }
 }
 

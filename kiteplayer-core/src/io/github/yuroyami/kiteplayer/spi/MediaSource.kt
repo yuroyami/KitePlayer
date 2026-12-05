@@ -244,6 +244,29 @@ public interface PlayerMediaSource : AutoCloseable {
     public fun interrupt(): Boolean = false
 
     /**
+     * True when [cancelRead] leaves this source able to read again after a seek. Fixed at open.
+     * Defaulted to false, so an existing source keeps today's behaviour.
+     */
+    public val recoversFromCancel: Boolean get() = false
+
+    /**
+     * Whether reads can go on: [ReadState.Ready], [ReadState.NeedsSeek] after a [cancelRead] of a
+     * source that [recoversFromCancel], or [ReadState.Stopped] after [interrupt] or a [cancelRead]
+     * of a source that does not. Safe from any thread, like [interrupt].
+     */
+    public val readState: ReadState get() = ReadState.Ready
+
+    /**
+     * Cuts the read or seek in flight short, so that the engine can seek during a slow read without
+     * opening the input again. Safe from any thread, never waits, and a second call changes nothing.
+     *
+     * When [recoversFromCancel] is true, the source moves to [ReadState.NeedsSeek], and every read
+     * fails until a seek succeeds. When it is false, this acts as [interrupt]. Defaulted to nothing,
+     * so an existing source keeps today's behaviour.
+     */
+    public fun cancelRead() {}
+
+    /**
      * Reads the next packet from any selected stream.
      *
      * @return the packet, or null at the end of the media. The engine turns that null into the

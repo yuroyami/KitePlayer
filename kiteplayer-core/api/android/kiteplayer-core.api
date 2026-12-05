@@ -3875,6 +3875,7 @@ public final class io/github/yuroyami/kiteplayer/spi/PicturePoint {
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerMediaSource : java/lang/AutoCloseable {
+	public fun cancelRead ()V
 	public fun decodesVariant (I)Z
 	public fun fromSegmentTime-tjdgUQw (J)J
 	public fun getAttachments ()Ljava/util/List;
@@ -3885,7 +3886,9 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerMediaSou
 	public fun getEditions ()Ljava/util/List;
 	public abstract fun getMetadata ()Ljava/util/Map;
 	public fun getPrograms ()Ljava/util/List;
+	public fun getReadState ()Lio/github/yuroyami/kiteplayer/spi/ReadState;
 	public fun getRealTime ()Z
+	public fun getRecoversFromCancel ()Z
 	public abstract fun getSeekable ()Z
 	public fun getSegmentUid ()Ljava/lang/String;
 	public fun getSelectedVariant ()Ljava/lang/Integer;
@@ -3911,6 +3914,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerMediaSou
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/PlayerMediaSource$DefaultImpls {
+	public static fun cancelRead (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)V
 	public static fun decodesVariant (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;I)Z
 	public static fun fromSegmentTime-tjdgUQw (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;J)J
 	public static fun getAttachments (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;
@@ -3918,7 +3922,9 @@ public final class io/github/yuroyami/kiteplayer/spi/PlayerMediaSource$DefaultIm
 	public static fun getDurationIsEstimate (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Z
 	public static fun getEditions (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;
 	public static fun getPrograms (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;
+	public static fun getReadState (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Lio/github/yuroyami/kiteplayer/spi/ReadState;
 	public static fun getRealTime (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Z
+	public static fun getRecoversFromCancel (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Z
 	public static fun getSegmentUid (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/lang/String;
 	public static fun getSelectedVariant (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/lang/Integer;
 	public static fun getSeparateAudioRenditions (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Z
@@ -4020,6 +4026,15 @@ public final class io/github/yuroyami/kiteplayer/spi/PlayerStreamInfo {
 public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerThumbnails {
 	public abstract fun at-2B_AeQs (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getSet ()Lio/github/yuroyami/kiteplayer/ThumbnailSet;
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/ReadState : java/lang/Enum {
+	public static final field NeedsSeek Lio/github/yuroyami/kiteplayer/spi/ReadState;
+	public static final field Ready Lio/github/yuroyami/kiteplayer/spi/ReadState;
+	public static final field Stopped Lio/github/yuroyami/kiteplayer/spi/ReadState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/spi/ReadState;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/spi/ReadState;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/RecordingCapable {

@@ -31,6 +31,16 @@ Each screen owns its own player. The view screen uses the view's default control
 screens use `KitePlayerControls`. Keeping the screens separate shows how each one attaches and
 releases its renderer.
 
+## In a car
+
+`SampleLibraryService` shows the songs in Android Auto and Android Automotive through
+`KitePlayerLibraryService`. The library is `SampleLibrary` in `kiteplayer-sample-shared`. It has a
+"Songs" folder and a "Collections" folder, and a pick plays every song from the one picked. The same
+service plays the last song again from Android's media resume card.
+
+To try it on a phone, run the Desktop Head Unit from the Android SDK with Android Auto's developer
+settings on. `LibraryBrowseTest` browses the service and picks a song without a car.
+
 ## Smoke test
 
 Launch `MainActivity` with `--ez s1c_smoke true` to run a short smoke test. It writes its result as

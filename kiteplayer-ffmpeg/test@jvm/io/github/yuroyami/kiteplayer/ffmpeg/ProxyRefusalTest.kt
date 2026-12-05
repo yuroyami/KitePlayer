@@ -21,8 +21,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * With a proxy set, the FFmpeg backend never lets FFmpeg's own network protocols connect, because
- * they do not go through the proxy (#1005). A local file and an item with a reader still open.
+ * With a proxy set, the FFmpeg backend never lets FFmpeg's own network protocols connect past it
+ * (#1005). Only the http reader goes through the proxy, which `ProxyHttpReaderTest` checks (#703).
+ * A local file and an item with a reader still open.
  */
 class ProxyRefusalTest {
 
@@ -32,7 +33,7 @@ class ProxyRefusalTest {
 
     @Test
     fun aStreamProtocolOfFFmpegIsRefusedWithoutAConnection() {
-        for (scheme in listOf("http", "tcp", "rtsp", "rtmp")) {
+        for (scheme in listOf("tcp", "rtsp", "rtmp")) {
             ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
                 server.soTimeout = 300
                 val detail = refusal(MediaItem("$scheme://127.0.0.1:${server.localPort}/live/kite"))
@@ -63,6 +64,13 @@ class ProxyRefusalTest {
                 assertFalse(received, "$scheme sent a datagram past the proxy")
             }
         }
+    }
+
+    @Test
+    fun anHttpItemThatSetsItsOwnProxyIsRefused() {
+        @OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
+        val detail = refusal(MediaItem("http://127.0.0.1:9/live.ts", openOptions = mapOf("http_proxy" to "http://elsewhere.test:8080")))
+        assertTrue("http_proxy" in detail, detail)
     }
 
     @Test

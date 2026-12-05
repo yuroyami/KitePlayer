@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.uri.FileUri
@@ -87,22 +88,73 @@ private fun schemeAdvice(scheme: String): String? = when {
 private val localFallbackSchemes: Set<String> = setOf("file", "fd", "pipe", "data")
 
 /**
- * Refuses [item] when FFmpeg would open a network connection for it itself, for a player with a
- * proxy set (#1005). FFmpeg's own readers do not go through the player's proxy, so such an item
- * fails with [PlaybackError.ConfigurationInvalid] before anything is sent. An item with a reader is
- * read through that reader. A local file is opened as before, unless it may reach the network: an
- * SDP file opens RTP, and an item that sets `protocol_whitelist` may name any protocol.
+ * [item] as it opens while a [proxy] is set (#1005, #703). An item with a reader is read through that
+ * reader, and a local file opens as before. An `http` item goes through the proxy: FFmpeg's own
+ * http reader takes it as its `http_proxy` option, and an HLS playlist hands that option on to
+ * each segment it opens.
+ *
+ * Every other item that FFmpeg would open over its own network protocols fails with
+ * [PlaybackError.ConfigurationInvalid] before anything is sent, because those protocols cannot go
+ * through the proxy. So does a local file that may reach the network: an SDP file opens RTP, and an
+ * item that sets `protocol_whitelist` may name any protocol. An `http` item fails too when it sets
+ * `http_proxy` itself, or when the `no_proxy` environment variable is set, which FFmpeg reads to
+ * connect past the proxy.
+ *
+ * @throws PlaybackException with [PlaybackError.ConfigurationInvalid] for such an item.
  */
 @OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
-internal fun requireNoDirectConnection(item: MediaItem) {
-    if (item.io != null) return
+internal fun throughProxy(item: MediaItem, proxy: NetworkProxy): MediaItem {
+    if (item.io != null) return item
     val scheme = fallbackScheme(item.uri)
     val detail = when {
+        scheme == "http" && "http_proxy" in item.openOptions ->
+            "MediaItem.openOptions sets http_proxy, and NetworkConfig.proxy sets it too"
+        scheme == "http" && !processEnvironment("no_proxy").isNullOrBlank() ->
+            "the no_proxy environment variable lets FFmpeg's own http reader connect past the proxy"
+        scheme == "http" -> return item.copy(openOptions = item.openOptions + ("http_proxy" to ffmpegProxyAddress(proxy)))
         scheme !in localFallbackSchemes -> "FFmpeg's own $scheme reader cannot go through the proxy"
         "protocol_whitelist" in item.openOptions -> "an item that sets protocol_whitelist may connect past the proxy"
         "protocol_whitelist" in urlFallbackOptions(item.uri, emptyMap(), item.formatHint) ->
             "an SDP file opens RTP, which cannot go through the proxy"
-        else -> return
+        else -> return item
     }
     throw PlaybackException(PlaybackError.ConfigurationInvalid(detail))
 }
+
+/**
+ * [proxy] as FFmpeg's `http_proxy` option takes it: `http://user:password@host:port`, with the port
+ * always written, because FFmpeg finds no default port for a proxy. FFmpeg decodes the percent
+ * escapes of the credentials before it sends them.
+ */
+internal fun ffmpegProxyAddress(proxy: NetworkProxy): String {
+    val authority = proxy.address.substring(PROXY_SCHEME.length).removeSuffix("/")
+    val bracket = authority.lastIndexOf(']')
+    val hasPort = authority.lastIndexOf(':') > bracket && (bracket >= 0 || authority.count { it == ':' } == 1)
+    val hostAndPort = if (hasPort) authority else "$authority:80"
+    val login = proxy.username?.let { user ->
+        percentEncoded(user) + (proxy.password?.let { ":" + percentEncoded(it) } ?: "") + "@"
+    } ?: ""
+    return "$PROXY_SCHEME$login$hostAndPort"
+}
+
+private const val PROXY_SCHEME = "http://"
+
+/** [text] with every byte outside the unreserved set of RFC 3986 written as a percent escape. */
+private fun percentEncoded(text: String): String = buildString {
+    for (byte in text.encodeToByteArray()) {
+        val c = byte.toInt() and 0xFF
+        val char = c.toChar()
+        if (char in 'A'..'Z' || char in 'a'..'z' || char in '0'..'9' || char == '-' || char == '.' || char == '_' || char == '~') {
+            append(char)
+        } else {
+            append('%')
+            append(HEX[c shr 4])
+            append(HEX[c and 0xF])
+        }
+    }
+}
+
+private const val HEX = "0123456789ABCDEF"
+
+/** The value of the environment variable [name] of this process, or null. Null on the web. */
+internal expect fun processEnvironment(name: String): String?

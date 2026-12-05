@@ -1,0 +1,37 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.yuroyami:kiteplayer-carplay>
+final class io.github.yuroyami.kiteplayer.carplay/CarPlayLabels { // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels|null[0]
+    constructor <init>(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ...) // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+
+    final val cannotPlay // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.cannotPlay|{}cannotPlay[0]
+        final fun <get-cannotPlay>(): kotlin/String // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.cannotPlay.<get-cannotPlay>|<get-cannotPlay>(){}[0]
+    final val dismiss // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.dismiss|{}dismiss[0]
+        final fun <get-dismiss>(): kotlin/String // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.dismiss.<get-dismiss>|<get-dismiss>(){}[0]
+    final val empty // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.empty|{}empty[0]
+        final fun <get-empty>(): kotlin/String // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.empty.<get-empty>|<get-empty>(){}[0]
+    final val failed // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.failed|{}failed[0]
+        final fun <get-failed>(): kotlin/String // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.failed.<get-failed>|<get-failed>(){}[0]
+    final val loading // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.loading|{}loading[0]
+        final fun <get-loading>(): kotlin/String // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.loading.<get-loading>|<get-loading>(){}[0]
+    final val playAll // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.playAll|{}playAll[0]
+        final fun <get-playAll>(): kotlin/String // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.playAll.<get-playAll>|<get-playAll>(){}[0]
+
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ...): io.github.yuroyami.kiteplayer.carplay/CarPlayLabels // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.carplay/CarPlayLabels.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.carplay/KitePlayerCarPlay : kotlin/AutoCloseable { // io.github.yuroyami.kiteplayer.carplay/KitePlayerCarPlay|null[0]
+    constructor <init>(io.github.yuroyami.kiteplayer.session/MediaLibrary, kotlin/Function0<io.github.yuroyami.kiteplayer/KitePlayer>, io.github.yuroyami.kiteplayer.carplay/CarPlayLabels = ...) // io.github.yuroyami.kiteplayer.carplay/KitePlayerCarPlay.<init>|<init>(io.github.yuroyami.kiteplayer.session.MediaLibrary;kotlin.Function0<io.github.yuroyami.kiteplayer.KitePlayer>;io.github.yuroyami.kiteplayer.carplay.CarPlayLabels){}[0]
+
+    final fun close() // io.github.yuroyami.kiteplayer.carplay/KitePlayerCarPlay.close|close(){}[0]
+    final fun connect(platform.CarPlay/CPInterfaceController) // io.github.yuroyami.kiteplayer.carplay/KitePlayerCarPlay.connect|connect(platform.CarPlay.CPInterfaceController){}[0]
+    final fun disconnect() // io.github.yuroyami.kiteplayer.carplay/KitePlayerCarPlay.disconnect|disconnect(){}[0]
+}

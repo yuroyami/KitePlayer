@@ -1,0 +1,46 @@
+# Shows a MediaLibrary of kiteplayer in CarPlay and plays what the driver picks (#1021). iOS only.
+# The app forwards its CarPlay scene delegate to KitePlayerCarPlay.
+product:
+  type: kmp/lib
+  platforms: [ iosArm64, iosSimulatorArm64 ]
+
+apply:
+  - //kiteplayer.module-template.yaml
+  - //library.module-template.yaml
+
+dependencies:
+  - //kiteplayer: exported
+
+settings:
+  kotlin:
+    optIns: [ io.github.yuroyami.kiteplayer.KitePlayerInternalApi, kotlinx.cinterop.ExperimentalForeignApi ]
+  publishing:
+    pom:
+      name: kiteplayer-carplay
+      description: Shows a KitePlayer MediaLibrary in CarPlay and plays what the driver picks. iOS only.
+
+plugins:
+  publication-check:
+    enabled: true
+  # The klib half of abi-check: this module has no JVM classes for abi-check's JVM dump.
+  klib-abi-check:
+    enabled: true
+    klibPlatforms: [ iosArm64, iosSimulatorArm64 ]
+
+# The klib keeps the group in its name, as every published module of this repository does.
+settings@iosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-carplay, -Xshort-module-name=kiteplayer-carplay ]
+
+settings@iosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-carplay, -Xshort-module-name=kiteplayer-carplay ]
+
+# The test klib needs a name of its own, or its link finds two klibs with the main one's name.
+test-settings@iosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer-carplay_test, -Xshort-module-name=kiteplayer-carplay_test ]
+
+test-settings@iosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer-carplay_test, -Xshort-module-name=kiteplayer-carplay_test ]

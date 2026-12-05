@@ -17,6 +17,7 @@ kiteplayer-audioviz jvm 1490840
 kiteplayer-audioviz android 1398431
 kiteplayer-audioviz macosArm64 2373280
 kiteplayer-audioviz iosArm64 2372387
+kiteplayer-carplay iosArm64 71579
 kiteplayer-compose jvm 4433
 kiteplayer-compose android 3658
 kiteplayer-compose macosArm64 9865

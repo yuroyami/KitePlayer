@@ -28,8 +28,8 @@ These are not style preferences. Each one exists because ignoring it cost someon
 - **Explicit API mode is on in every module.** Any public API change regenerates the ABI dumps in
   the same commit: `./kotlin do updateAbi` for the JVM dumps, `./kotlin do updateAndroidAbi` for
   the Android dumps after `./kotlin build -p android`, and `./kotlin do updateKlibAbi` for the klib
-  dumps after a `./kotlin build` of every platform. `kiteplayer-rt` has klibs only, so its klib dump
-  has its own command: `./kotlin do updateKlibOnlyAbi`.
+  dumps after a `./kotlin build` of every platform. `kiteplayer-rt` and `kiteplayer-carplay` have klibs only, so
+  their klib dumps have their own command: `./kotlin do updateKlibOnlyAbi`.
 - **A published artifact that grows more than ten percent fails CI.** The check is
   `./scripts/check-artifact-size.sh`, against `artifact-size-baseline.txt`. When the growth is
   intended, run the script with `--update` and commit the baseline with the change. Put the old
@@ -77,7 +77,7 @@ classes:
   `SphericalView`, `SubtitleStyleOverride`, `InterruptionPolicy`, `MediaNotificationOptions`,
   `MediaNotificationLabels`, `MediaNotificationAction`, `FloatingWindowOptions`,
   `FloatingWindowLabels`, `PostSpec`, `PostSwitches`, `LibraryNode`, `LibraryLoad.Loaded`,
-  `LibraryLoad.Failed`, `LibraryPick.Queue` and `LibraryPick.Refused`.
+  `LibraryLoad.Failed`, `LibraryPick.Queue`, `LibraryPick.Refused` and `CarPlayLabels`.
 - The service interface: `PlayerStreamInfo`, `AudioFormat`, `ColorSpaceInfo`, `SourceEdition`,
   `SourceEditionPart`, `SourceRun`, `SourceRuns`, `StreamDivergence`, `SubtitleOverlay` and
   `TypesetFrame`.

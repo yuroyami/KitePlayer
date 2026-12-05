@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PlaybackStatus
+import io.github.yuroyami.kiteplayer.TrackKind
 
 /**
  * The small part of a player a session guard actually touches.
@@ -16,7 +17,10 @@ internal interface SessionTarget {
     val transportMark: Long
     val videoEnabled: Boolean
 
-    /** Whether the item plays a picture, a selected video track, which the background policy parks (#834). */
+    /**
+     * Whether the item plays a picture, which the background policy parks (#834). Embedded cover art
+     * is selected as the video track of a song, and it is no picture to park (#1023).
+     */
     val hasPicture: Boolean
     fun play()
     fun pause()
@@ -43,7 +47,8 @@ internal class PlayerSessionTarget(private val player: KitePlayer) : SessionTarg
     override val playing: Boolean get() = player.state.value.playRequested
     override val transportMark: Long get() = player.transportMark
     override val videoEnabled: Boolean get() = player.state.value.videoEnabled
-    override val hasPicture: Boolean get() = player.state.value.tracks.selectedVideo != null
+    override val hasPicture: Boolean
+        get() = player.state.value.tracks.selectedTrack(TrackKind.Video)?.isCoverArt == false
     override fun play() = player.playFromRemote()
     override fun pause() = player.pauseFromRemote()
     override fun setDuckLevel(level: Float) = player.setDuckLevel(level)

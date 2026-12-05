@@ -256,6 +256,19 @@ public final class io/github/yuroyami/kiteplayer/session/InterruptionPolicy {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract class io/github/yuroyami/kiteplayer/session/KitePlayerLibraryService : io/github/yuroyami/kiteplayer/session/KitePlayerResumptionService {
+	public fun <init> ()V
+	public fun acceptsClient (Ljava/lang/String;I)Z
+	public abstract fun createLibrary ()Lio/github/yuroyami/kiteplayer/session/MediaLibrary;
+	public fun onCreate ()V
+	public fun onDestroy ()V
+	public final fun onGetRoot (Ljava/lang/String;ILandroid/os/Bundle;)Landroid/service/media/MediaBrowserService$BrowserRoot;
+	public final fun onLoadChildren (Ljava/lang/String;Landroid/service/media/MediaBrowserService$Result;)V
+	public final fun onLoadItem (Ljava/lang/String;Landroid/service/media/MediaBrowserService$Result;)V
+	public fun onResume (Lio/github/yuroyami/kiteplayer/PlayerMemento;)V
+	public abstract fun player ()Lio/github/yuroyami/kiteplayer/KitePlayer;
+}
+
 public final class io/github/yuroyami/kiteplayer/session/KitePlayerMediaService : android/app/Service {
 	public fun <init> ()V
 	public fun onBind (Landroid/content/Intent;)Landroid/os/IBinder;

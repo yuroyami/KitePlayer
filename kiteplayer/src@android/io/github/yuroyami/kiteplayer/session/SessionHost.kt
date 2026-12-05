@@ -7,6 +7,8 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.PlayerMemento
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -36,6 +38,12 @@ internal object SessionHost {
     /** The idle behaviour of the service that holds the host, or null. */
     val idleOwner: HostIdle? get() = synchronized(lock) { if (ledger.hostOpen) idle else null }
 
+    /** The library of the service that holds the host, or null. A session under it answers a car's picks. */
+    val library: HostLibrary? get() = idleOwner as? HostLibrary
+
+    /** The callback of the session that drives the hosted session, or null while it is idle. */
+    fun driverCallback(): MediaSession.Callback? = synchronized(lock) { if (ledger.hostOpen) ledger.driver?.callback else null }
+
     /** A lease for a new [KitePlayerMediaSession]: the hosted session when the host is open, else its own from [create]. */
     fun lease(callback: MediaSession.Callback, activity: () -> PendingIntent?, create: () -> MediaSession): HostLease =
         synchronized(lock) {
@@ -50,7 +58,8 @@ internal object SessionHost {
     fun open(context: Context, owner: HostIdle): MediaSession.Token = synchronized(lock) {
         idle = owner
         val opened = ledger.open { MediaSession(context.applicationContext, "KitePlayerLibrary") }
-        if (opened.driver == null) showIdle(opened.session, owner)
+        // An adopted session publishes again, now with the library's actions.
+        opened.driver?.handedOver() ?: showIdle(opened.session, owner)
         opened.session.sessionToken
     }
 
@@ -121,6 +130,31 @@ internal interface HostIdle {
     fun idleState(): PlaybackState
     fun idleMetadata(): MediaMetadata?
 }
+
+/** A [HostIdle] that also holds the app's [MediaLibrary], so a session under it plays a car's picks. */
+@OptIn(KitePlayerInternalApi::class)
+internal interface HostLibrary : HostIdle {
+    val browser: LibraryBrowser
+
+    /** What the resume card would play, for a search with no search handler. */
+    fun savedMemento(): PlayerMemento?
+}
+
+/**
+ * The playback state of an idle hosted session: paused on the saved item when there is one, so a
+ * car offers play, and none when nothing is saved. Both answer a play, a pick and a search.
+ */
+internal fun libraryIdlePlayback(saved: Boolean): SessionPlayback = SessionPlayback(
+    state = if (saved) PlaybackState.STATE_PAUSED else PlaybackState.STATE_NONE,
+    positionMillis = PlaybackState.PLAYBACK_POSITION_UNKNOWN,
+    speed = 0f,
+    actions = PlaybackState.ACTION_PLAY or LIBRARY_ACTIONS,
+    customActions = emptyList(),
+)
+
+/** Whether a play request that the app's own handler did not take goes to the library. A prepare never does. */
+internal fun libraryAnswers(delivered: Boolean, play: Boolean, libraryHosted: Boolean): Boolean =
+    !delivered && play && libraryHosted
 
 /**
  * One [KitePlayerMediaSession]'s hold on a framework session: its own, or the hosted one. Every

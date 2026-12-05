@@ -247,3 +247,10 @@ internal fun buildMediaNotification(
     }
     return builder.build()
 }
+
+/**
+ * [this] as Buffering while a car's pick is under way, so the notification keeps the service in the
+ * foreground while the pick stops the player and opens the new queue (#644).
+ */
+internal fun MediaNotificationContent.whilePicking(pending: Boolean): MediaNotificationContent =
+    if (pending) copy(status = PlaybackStatus.Buffering) else this

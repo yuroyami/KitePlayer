@@ -36,11 +36,13 @@ public object KitePlayerResumption {
         val editor = preferences(context).edit().clear()
         resumptionEntries(memento, title, subtitle).forEach { (key, value) -> editor.putString(key, value) }
         editor.apply()
+        SessionHost.refreshIdle()
     }
 
     /** Forgets what was saved, so the card offers nothing. */
     public fun clear(context: Context) {
         preferences(context).edit().clear().apply()
+        SessionHost.refreshIdle()
     }
 
     /** What was saved, or null. Something saved that cannot be read back is cleared. */

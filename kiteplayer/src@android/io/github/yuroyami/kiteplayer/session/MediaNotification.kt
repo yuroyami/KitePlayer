@@ -386,8 +386,9 @@ internal class MediaNotificationHandle(
                 session.player.state,
                 session.artworkState,
                 session.customActionsState,
-            ) { snapshot, artwork, actions ->
-                snapshot.toMediaNotificationContent(artwork, actions)
+                session.pickPendingState,
+            ) { snapshot, artwork, actions, pending ->
+                snapshot.toMediaNotificationContent(artwork, actions).whilePicking(pending)
             }.distinctUntilChanged().collect { next -> main.post { onContent(next) } }
         }
     }

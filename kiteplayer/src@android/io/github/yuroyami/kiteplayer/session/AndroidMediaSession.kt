@@ -1,3 +1,5 @@
+@file:OptIn(KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.session
 
 import android.app.PendingIntent
@@ -13,11 +15,15 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
+import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -27,8 +33,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -99,6 +107,18 @@ public class KitePlayerMediaSession(
     @Volatile
     private var mediaButtonHandler: ((KeyEvent) -> Boolean)? = null
 
+    /** True from a car's pick until the picked item plays or fails (#644). */
+    private val pickPending = MutableStateFlow(false)
+
+    /** Counts picks, so only the newest one ends the pending state. */
+    private val pickTicket = java.util.concurrent.atomic.AtomicLong()
+
+    @Volatile
+    private var pickJob: Job? = null
+
+    /** Logs a search with words but no search handler only once. */
+    private val loggedUnansweredSearch = java.util.concurrent.atomic.AtomicBoolean(false)
+
     @Volatile
     private var sessionActivity: PendingIntent? = null
 
@@ -120,6 +140,9 @@ public class KitePlayerMediaSession(
     /** The same door the system's controllers use, for the media notification's buttons. */
     internal val controls: MediaSession.Callback get() = callback
 
+    /** True while a car's pick is under way, so the media notification stays in the foreground. */
+    internal val pickPendingState: StateFlow<Boolean> get() = pickPending
+
     init {
         lease.write { session ->
             session.setCallback(callback, Handler(Looper.getMainLooper()))
@@ -130,6 +153,7 @@ public class KitePlayerMediaSession(
         scope.launch {
             var publishedActions = customActions.value to requestKinds.value
             var publishedEpoch = lease.epoch.value
+            var publishedPending = pickPending.value
             combine(
                 player.state,
                 player.progress,
@@ -137,6 +161,7 @@ public class KitePlayerMediaSession(
                 customActions,
                 requestKinds,
                 lease.epoch,
+                pickPending,
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 PushInput(
@@ -144,8 +169,9 @@ public class KitePlayerMediaSession(
                     image = values[2] as Bitmap?,
                     actions = (values[3] as List<MediaNotificationAction>) to (values[4] as Set<MediaRequestKind>),
                     epoch = values[5] as Int,
+                    pickPending = values[6] as Boolean,
                 )
-            }.collect { (state, image, actions, epoch) ->
+            }.collect { (state, image, actions, epoch, pending) ->
                 // This session took the hosted session over: write everything again.
                 if (epoch != publishedEpoch) {
                     publishedEpoch = epoch
@@ -155,8 +181,9 @@ public class KitePlayerMediaSession(
                 // The mirror pushes the playback half only when the transport changes, and the
                 // custom actions and the offered requests are not part of it, so a change there
                 // pushes on its own.
-                if (actions != publishedActions) {
+                if (actions != publishedActions || pending != publishedPending) {
                     publishedActions = actions
+                    publishedPending = pending
                     pushPlaybackState(state)
                 }
             }
@@ -239,6 +266,60 @@ public class KitePlayerMediaSession(
         mediaButtonHandler = handler
     }
 
+    /**
+     * A car picked [id] and the application registered no handler for it: the library's pick plays
+     * on this session's player (#644). A newer pick cancels this one.
+     */
+    private fun libraryPick(id: String) {
+        val library = SessionHost.library ?: return
+        val ticket = pickTicket.incrementAndGet()
+        pickPending.value = true
+        pickJob?.cancel()
+        pickJob = scope.launch {
+            try {
+                val outcome = LibraryBrowser.play(libraryPickTarget(player), library.browser.pick(id))
+                when (outcome) {
+                    LibraryPickOutcome.Started -> awaitPlayingOrFailed()
+                    LibraryPickOutcome.Handled -> Unit
+                    is LibraryPickOutcome.Refused -> KiteLog.log(LIBRARY_TAG, "the library refused $id: ${outcome.message}")
+                    is LibraryPickOutcome.Failed -> Unit
+                }
+            } finally {
+                if (pickTicket.get() == ticket) pickPending.value = false
+            }
+        }
+    }
+
+    /**
+     * A car asked for a search and the application registered no search handler (#644). The
+     * player plays what it has loaded, or the saved resume state, or nothing. A query with words is
+     * treated as an empty one.
+     */
+    private fun librarySearch(query: String) {
+        val library = SessionHost.library ?: return
+        if (query.isNotBlank() && loggedUnansweredSearch.compareAndSet(false, true)) {
+            KiteLog.log(LIBRARY_TAG, "a search arrived with no MediaRequest.Search handler, so it plays what it can")
+        }
+        if (player.state.value.media != null) {
+            player.playFromRemote()
+            return
+        }
+        val memento = library.savedMemento() ?: return
+        scope.launch {
+            val _ = runCatching {
+                player.restore(memento)
+                player.play()
+            }
+        }
+    }
+
+    private suspend fun awaitPlayingOrFailed() {
+        val ended = withTimeoutOrNull(LibraryBrowser.DEADLINE) {
+            player.state.first { it.status == PlaybackStatus.Playing || it.status == PlaybackStatus.Failed }
+        }
+        if (ended == null) KiteLog.log(LIBRARY_TAG, "the picked item did not start within ${LibraryBrowser.DEADLINE}")
+    }
+
     private suspend fun loadArtwork() {
         var loadedItem: Any? = null
         combine(artworkLoader, player.state.distinctUntilChangedBy(::artworkKey)) { loader, snapshot ->
@@ -277,7 +358,13 @@ public class KitePlayerMediaSession(
     }
 
     private fun pushPlaybackState(state: MediaSessionState) {
-        val playback = sessionPlaybackFor(state, customActions.value, requests.offered)
+        val playback = sessionPlaybackFor(
+            state,
+            customActions.value,
+            requests.offered,
+            library = SessionHost.library != null,
+            pickPending = pickPending.value,
+        )
         val builder = PlaybackState.Builder()
             .setActions(playback.actions)
             .setState(playback.state, playback.positionMillis, playback.speed)
@@ -366,13 +453,17 @@ public class KitePlayerMediaSession(
         }
 
         private fun search(query: String?, play: Boolean, extras: Bundle?) {
-            requests.deliver(MediaRequestKind.Search) { MediaRequest.Search(query.orEmpty(), play, extras ?: Bundle.EMPTY) }
+            val delivered = requests.deliver(MediaRequestKind.Search) {
+                MediaRequest.Search(query.orEmpty(), play, extras ?: Bundle.EMPTY)
+            }
+            if (libraryAnswers(delivered, play, SessionHost.library != null)) librarySearch(query.orEmpty())
         }
 
         private fun byId(mediaId: String?, play: Boolean, extras: Bundle?) {
-            requests.deliver(MediaRequestKind.MediaId) {
+            val delivered = requests.deliver(MediaRequestKind.MediaId) {
                 mediaId?.let { MediaRequest.MediaId(it, play, extras ?: Bundle.EMPTY) }
             }
+            if (mediaId != null && libraryAnswers(delivered, play, SessionHost.library != null)) libraryPick(mediaId)
         }
 
         private fun byAddress(uri: Uri?, play: Boolean, extras: Bundle?) {
@@ -389,12 +480,15 @@ public class KitePlayerMediaSession(
 
 }
 
+private const val LIBRARY_TAG = "MediaLibrary"
+
 /** One reading of everything the session publishes, for its one collector. */
 private data class PushInput(
     val state: MediaSessionState,
     val image: Bitmap?,
     val actions: Pair<List<MediaNotificationAction>, Set<MediaRequestKind>>,
     val epoch: Int,
+    val pickPending: Boolean,
 )
 
 /** What the session does with one media key event. */
@@ -463,19 +557,29 @@ internal data class SessionPlayback(
     val customActions: List<MediaNotificationAction>,
 )
 
+/**
+ * [library] is true while a library service holds the session, which then also answers a play by
+ * id and a search. [pickPending] is true from a car's pick until the picked item plays or fails,
+ * and shows as connecting, so the state of the player that the pick stops does not show.
+ */
 internal fun sessionPlaybackFor(
     state: MediaSessionState,
     customActions: List<MediaNotificationAction>,
     requests: Set<MediaRequestKind> = emptySet(),
+    library: Boolean = false,
+    pickPending: Boolean = false,
 ): SessionPlayback = SessionPlayback(
-    state = platformStateFor(state.phase),
+    state = if (pickPending) PlaybackState.STATE_CONNECTING else platformStateFor(state.phase),
     positionMillis = state.position.inWholeMilliseconds,
     // The platform walks the position on at this rate, so anything but playing must report zero or
     // the lock screen's position moves while nothing plays.
-    speed = if (state.playing) state.speed.toFloat() else 0f,
-    actions = actionsFor(state) or requestActionsFor(requests),
+    speed = if (state.playing && !pickPending) state.speed.toFloat() else 0f,
+    actions = actionsFor(state) or requestActionsFor(requests) or (if (library) LIBRARY_ACTIONS else 0L),
     customActions = customActions,
 )
+
+/** What a session under a library service answers on top of the application's own requests. */
+internal const val LIBRARY_ACTIONS: Long = PlaybackState.ACTION_PLAY_FROM_MEDIA_ID or PlaybackState.ACTION_PLAY_FROM_SEARCH
 
 /**
  * The buttons a session should offer for a given state.

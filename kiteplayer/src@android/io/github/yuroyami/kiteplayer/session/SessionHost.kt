@@ -85,6 +85,20 @@ internal object SessionHost {
         }
     }
 
+    /** A pick with no player yet: the idle hosted session shows connecting until a player attaches. */
+    fun showConnecting() {
+        synchronized(lock) {
+            val session = ledger.hostedSession ?: return
+            if (!ledger.hostOpen || ledger.driver != null) return
+            session.setPlaybackState(
+                PlaybackState.Builder()
+                    .setActions(PlaybackState.ACTION_PLAY or LIBRARY_ACTIONS)
+                    .setState(PlaybackState.STATE_CONNECTING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
+                    .build(),
+            )
+        }
+    }
+
     /** Runs [block] on the lease's session, only while the lease may write to it. */
     internal fun write(lease: HostLease, block: (MediaSession) -> Unit) {
         synchronized(lock) {

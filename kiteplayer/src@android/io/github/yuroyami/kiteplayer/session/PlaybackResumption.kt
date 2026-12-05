@@ -84,6 +84,15 @@ public abstract class KitePlayerResumptionService : MediaBrowserService() {
 
     private var session: MediaSession? = null
 
+    /** The idle behaviour this service gave the session host, when it holds the host. */
+    private var hosted: HostIdle? = null
+
+    /**
+     * The idle behaviour of a service that holds the session host for its whole life. Null keeps
+     * this service's own session, which closes after a resume.
+     */
+    internal open fun hostIdle(): HostIdle? = null
+
     /**
      * The resume card was pressed. On the main thread: build the player, `restore` [memento] on it,
      * attach its media session and play. This service's own session closes right after.
@@ -92,6 +101,11 @@ public abstract class KitePlayerResumptionService : MediaBrowserService() {
 
     override fun onCreate() {
         super.onCreate()
+        hostIdle()?.let { idle ->
+            hosted = idle
+            sessionToken = SessionHost.open(this, idle)
+            return
+        }
         val own = MediaSession(this, "KitePlayerResumption")
         own.setCallback(
             object : MediaSession.Callback() {
@@ -135,11 +149,14 @@ public abstract class KitePlayerResumptionService : MediaBrowserService() {
     }
 
     override fun onDestroy() {
+        hosted?.let(SessionHost::close)
+        hosted = null
         releaseSession()
         super.onDestroy()
     }
 
-    private fun resume() {
+    /** Plays the saved state through [onResume]. Does nothing when nothing is saved. */
+    internal fun resume() {
         val saved = KitePlayerResumption.load(this) ?: return
         try {
             onResume(saved.memento)
@@ -156,19 +173,20 @@ public abstract class KitePlayerResumptionService : MediaBrowserService() {
         session = null
     }
 
-    /** Whether the caller of this browser call is one Android trusts for media control. */
-    private fun callerIsTrusted(): Boolean {
+    /** Whether the caller of this browser call is one Android trusts for media control. Only inside a browser call. */
+    internal fun callerIsTrusted(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
         val caller = currentBrowserInfo
         val manager = getSystemService(MediaSessionManager::class.java) ?: return false
         return runCatching { manager.isTrustedForMediaControl(caller) }.getOrDefault(false)
     }
-
-    private companion object {
-        const val RECENT_ROOT = "io.github.yuroyami.kiteplayer.recent"
-        const val RESUME_ID = "io.github.yuroyami.kiteplayer.resume"
-    }
 }
+
+/** The root the resume card asks for. */
+internal const val RECENT_ROOT = "io.github.yuroyami.kiteplayer.recent"
+
+/** The id of the resume card's one item. */
+internal const val RESUME_ID = "io.github.yuroyami.kiteplayer.resume"
 
 /** What [KitePlayerResumption] saved: the state and the card's words. */
 internal class SavedResumption(val memento: PlayerMemento, val title: String, val subtitle: String?)

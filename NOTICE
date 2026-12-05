@@ -90,6 +90,15 @@ artifact under META-INF/licenses/kiteplayer-output/. The Apple klibs have no
 place for it, so for those the text is in this repository, under
 kiteplayer-output/resources@android/META-INF/licenses/kiteplayer-output/.
 
+Known car callers
+-----------------
+kiteplayer's KnownCallers.kt lists the signing certificate hashes of Android
+Auto, the Android Auto simulator and Wear OS as the file allowed_callers.xml of
+the Universal Android Music Player sample lists them on 2022-12-12
+(https://github.com/android/uamp, Copyright (C) 2018 The Android Open Source
+Project, Apache License 2.0). The hashes of Google and Google Assistant on
+Android Automotive come from https://developer.android.com/media/implement/assistant.
+
 Sample media
 ------------
 The five songs in kiteplayer-sample-shared/media are by Skullbeatz, from the

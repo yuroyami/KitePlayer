@@ -53,7 +53,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * A button press that arrives after the player closed does nothing.
  *
- * Under a `KitePlayerLibraryService`, the session borrows the one framework session that the
+ * Under a [KitePlayerLibraryService], the session borrows the one framework session that the
  * service keeps for the car, and gives it back when it closes. [tag] is then ignored. The newest
  * such session drives the controls; when it closes, the one before it drives again.
  *

@@ -550,7 +550,7 @@ internal class PlaybackCore(
         if (source.uri.startsWith("http://", true) || source.uri.startsWith("https://", true)) {
             val headers = if (parent != null && sameHttpOrigin(source.uri, parent.uri)) parent.headers else emptyMap()
             val opened = openSubtitleReader(stallLimit) {
-                resolveMediaIo(MediaItem(source.uri, headers = headers), config.network)
+                resolveMediaIo(MediaItem(source.uri, headers = headers), config.network, config.openContext())
             }
             val reader = when (opened) {
                 is SubtitleReader.Opened -> opened.reader ?: return SubtitleBytes.Refused(
@@ -1824,13 +1824,15 @@ internal class PlaybackCore(
         range: io.github.yuroyami.kiteplayer.AudioScanRange?,
         sink: io.github.yuroyami.kiteplayer.AudioScanSink): io.github.yuroyami.kiteplayer.AudioScanResult {
         // The backend playback itself opens through, so a scan decodes exactly what playback would.
-        val io = resolveMediaIo(media, config.network)
+        val context = config.openContext()
+        val io = resolveMediaIo(media, config.network, context)
         val item = if (io == null) media else media.copy(io = { io })
         return try {
             scanMediaAudio(
                 backend, item, track, config.audio.preferredLanguages, range, sink,
-                resolve = { input -> resolveMediaIo(input, config.network) },
+                resolve = { input -> resolveMediaIo(input, config.network, context) },
                 warn = ::reportWarning,
+                context = context,
             )
         } catch (failure: Throwable) {
             // A reader the backend never took over is closed here; close tolerates a second call.
@@ -1842,10 +1844,11 @@ internal class PlaybackCore(
     /** Reads a file's own facts without opening playback. See [io.github.yuroyami.kiteplayer.KitePlayer.inspect]. */
     suspend fun inspect(media: MediaItem): MediaInspection {
         // The backend and the reader open would use, so an item that plays can be inspected (#202).
-        val io = resolveMediaIo(media, config.network)
+        val context = config.openContext()
+        val io = resolveMediaIo(media, config.network, context)
         val item = if (io == null) media else media.copy(io = { io })
         return try {
-            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network) }, ::reportWarning)
+            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, context) }, ::reportWarning, context)
         } catch (failure: Throwable) {
             // A reader the backend never took over is closed here; close tolerates a second call.
             if (io != null) { val _ = runCatching { io.close() } }
@@ -5038,14 +5041,14 @@ internal class PlaybackCore(
      * @throws OpenPreempted when a stop or a close cancelled the resolve.
      */
     private suspend fun resolveReader(item: MediaItem, preemptible: Boolean): MediaIo? {
-        if (!preemptible) return resolveMediaIo(item, config.network)
+        if (!preemptible) return resolveMediaIo(item, config.network, config.openContext())
         var outcome: Result<MediaIo?>? = null
         var abandoned = false
         try {
             supervisorScope {
                 val resolving = launch {
                     outcome = try {
-                        Result.success(resolveMediaIo(item, config.network))
+                        Result.success(resolveMediaIo(item, config.network, config.openContext()))
                     } catch (failure: Throwable) {
                         Result.failure(failure)
                     }
@@ -5106,8 +5109,8 @@ internal class PlaybackCore(
                 val opening = launch(dispatchers.demux) {
                     outcome = try {
                         Result.success(
-                            openWithExternalAudio(backend, item) { input ->
-                                resolveMediaIo(input, config.network)?.let { reader ->
+                            openWithExternalAudio(backend, item, config.openContext()) { input ->
+                                resolveMediaIo(input, config.network, config.openContext())?.let { reader ->
                                     reader.setWarningSink { warning -> report(warning) }
                                     ProgressReportingMediaIo(reader, watch)
                                 }
@@ -17651,13 +17654,14 @@ internal suspend fun inspectMedia(
     media: MediaItem,
     resolve: suspend (MediaItem) -> io.github.yuroyami.kiteplayer.MediaIo? = { null },
     warn: (PlaybackWarning) -> Unit = {},
+    context: io.github.yuroyami.kiteplayer.spi.OpenContext = io.github.yuroyami.kiteplayer.spi.OpenContext(),
 ): MediaInspection =
     // A backend open may block its thread, so it never runs on the caller's (#202).
     withContext(blockingWorkDispatcher) {
         val session = try {
             // Each external input through the same reader rules as playback, and an input that
             // could not open is said, as at an open (#799).
-            openWithExternalAudio(backend, media, resolve).also { it.setWarningSink(warn) }
+            openWithExternalAudio(backend, media, context, resolve).also { it.setWarningSink(warn) }
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: PlaybackException) {

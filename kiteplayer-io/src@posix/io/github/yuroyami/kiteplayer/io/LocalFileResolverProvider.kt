@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.spi.MediaIoProviders
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import kotlin.native.EagerInitialization
 
 /**
@@ -22,6 +23,9 @@ internal class LocalFileResolverProvider : MediaIoResolverProvider {
     override fun create(): MediaIoResolver = object : MediaIoResolver {
         override suspend fun resolve(uri: String): MediaIo = MediaIo.ofPath(uri).open()
     }
+
+    // A local file never reaches a network, so a proxy has nothing to carry (#1005).
+    override fun createWith(context: OpenContext): MediaIoResolver = create()
 }
 
 // A pinned-toolchain hook, as the network module's registration is.

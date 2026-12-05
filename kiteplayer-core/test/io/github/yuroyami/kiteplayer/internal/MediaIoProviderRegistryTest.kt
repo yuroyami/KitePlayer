@@ -4,9 +4,13 @@ package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoResolver
+import io.github.yuroyami.kiteplayer.NetworkProxy
+import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -15,7 +19,10 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class MediaIoProviderRegistryTest {
     private class Provider(override val id: String, private val trace: MutableList<String>) : MediaIoResolverProvider {
@@ -129,11 +136,119 @@ class MediaIoProviderRegistryTest {
         val registry = MediaIoProviderRegistry()
         registry.register(Provider("a", trace))
         registry.register(keeping)
-        registry.resolve("https://host/media", emptyMap(), store)
+        registry.resolve("https://host/media", emptyMap(), OpenContext(segmentStore = store))
         assertEquals(listOf("a", "b with a store"), trace)
         assertEquals(listOf<SegmentStore>(store), given)
         // A player with no store gets the provider's plain resolver.
         registry.resolve("https://host/media", emptyMap())
         assertEquals(listOf("a", "b with a store", "a", "b"), trace)
+    }
+
+    private val proxied = OpenContext(proxy = NetworkProxy("http://proxy.test:3128"))
+
+    private val reader = object : MediaIo {
+        override val size: Long = 0
+        override val seekable: Boolean = false
+        override suspend fun read(into: ByteArray, offset: Int, length: Int): Int = -1
+        override suspend fun seek(position: Long) = Unit
+        override fun close() = Unit
+    }
+
+    /** A provider that carries the proxy, answering every address it is asked with [answer]. */
+    private class Carrier(override val id: String, private val trace: MutableList<String>, private val answer: MediaIo?) : MediaIoResolverProvider {
+        var creates = 0
+        override fun create(): MediaIoResolver {
+            creates++
+            return MediaIoResolver { trace += "$id direct"; answer }
+        }
+        override fun createWith(context: OpenContext): MediaIoResolver =
+            MediaIoResolver { uri -> trace += "$id through ${context.proxy}: $uri"; answer }
+    }
+
+    private suspend fun refusal(registry: MediaIoProviderRegistry, uri: String, context: OpenContext = proxied): String {
+        val failure = assertFailsWith<PlaybackException> { registry.resolve(uri, emptyMap(), context) }
+        return assertIs<PlaybackError.ConfigurationInvalid>(failure.error, "$uri failed with ${failure.error}").detail
+    }
+
+    @Test
+    fun withAProxyAnHttpItemWhoseProviderCannotCarryItFailsAndNeverConnects() = runTest {
+        val trace = mutableListOf<String>()
+        val network = Provider("network", trace)
+        val registry = MediaIoProviderRegistry()
+        registry.register(network)
+        val detail = refusal(registry, "https://host/media.m3u8")
+        assertTrue("network" in detail, detail)
+        assertEquals(0, network.creates, "the provider's direct resolver was made")
+        assertEquals(emptyList(), trace)
+    }
+
+    @Test
+    fun withAProxyEveryRefusedSchemeFailsBeforeAnyProviderIsAsked() = runTest {
+        val trace = mutableListOf<String>()
+        val registry = MediaIoProviderRegistry()
+        registry.register(Carrier("carrier", trace, reader))
+        for (scheme in listOf("rtmp", "rtmps", "rtsp", "rtsps", "rtp", "udp", "tcp", "srt", "smb")) {
+            val detail = refusal(registry, "$scheme://host:9000/live")
+            assertTrue(scheme in detail, detail)
+        }
+        // The scheme is read in any case.
+        for (uri in listOf("RTSP://host/live", "Srt://host:9000")) refusal(registry, uri)
+        assertEquals(emptyList(), trace, "a provider was asked for an item the proxy cannot carry")
+    }
+
+    @Test
+    fun withAProxyAProviderOfAnUnlistedSchemeThatCannotCarryItFailsTheItem() = runTest {
+        val trace = mutableListOf<String>()
+        val nfs = Provider("nfs", trace)
+        val registry = MediaIoProviderRegistry()
+        registry.register(nfs)
+        assertTrue("nfs" in refusal(registry, "nfs://server/films/a.mkv"))
+        assertEquals(0, nfs.creates)
+    }
+
+    @Test
+    fun withAProxyALocalItemGoesToTheBackendPastAProviderThatCannotCarryIt() = runTest {
+        val trace = mutableListOf<String>()
+        val network = Provider("network", trace)
+        val registry = MediaIoProviderRegistry()
+        registry.register(network)
+        for (uri in listOf("/media/a.ts", "file:///media/a.ts", "C:\\media\\a.ts", "fd:", "pipe:0", "data:video/mp4;base64,AAAA")) {
+            assertNull(registry.resolve(uri, emptyMap(), proxied), uri)
+        }
+        assertEquals(0, network.creates)
+        assertEquals(emptyList(), trace)
+    }
+
+    @Test
+    fun withAProxyAProviderThatCarriesItAnswersAndIsNeverAskedDirectly() = runTest {
+        val trace = mutableListOf<String>()
+        val first = Provider("a", trace)
+        val carrier = Carrier("b", trace, reader)
+        val registry = MediaIoProviderRegistry()
+        registry.register(first)
+        registry.register(carrier)
+        assertSame(reader, registry.resolve("jar:file:/app.jar!/clip.mp4", emptyMap(), proxied))
+        assertSame(reader, registry.resolve("https://host/media", emptyMap(), proxied))
+        assertEquals(0, first.creates + carrier.creates, "a direct resolver was made")
+        assertEquals(
+            listOf("b through NetworkProxy(host=proxy.test, port=3128): jar:file:/app.jar!/clip.mp4", "b through NetworkProxy(host=proxy.test, port=3128): https://host/media"),
+            trace,
+        )
+    }
+
+    @Test
+    fun withAProxyAndNoProviderAnHttpItemGoesToTheBackend() = runTest {
+        // The backend then carries the proxy itself or refuses the item.
+        assertNull(MediaIoProviderRegistry().resolve("http://host/media.ts", emptyMap(), proxied))
+    }
+
+    @Test
+    fun withoutAProxyAProviderThatCannotCarryOneStillAnswers() = runTest {
+        val trace = mutableListOf<String>()
+        val registry = MediaIoProviderRegistry()
+        registry.register(Provider("network", trace))
+        assertNull(registry.resolve("rtsp://host/live", emptyMap(), OpenContext()))
+        assertNull(registry.resolve("https://host/media", emptyMap(), OpenContext()))
+        assertEquals(listOf("network", "network"), trace)
     }
 }

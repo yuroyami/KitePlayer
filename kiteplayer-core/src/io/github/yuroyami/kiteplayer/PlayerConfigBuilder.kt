@@ -297,6 +297,9 @@ public class NetworkConfigBuilder(from: NetworkConfig = NetworkConfig()) {
     /** See [NetworkConfig.segmentStore]. */
     public var segmentStore: SegmentStore? = from.segmentStore
 
+    /** See [NetworkConfig.proxy]. */
+    public var proxy: NetworkProxy? = from.proxy
+
     /** Changes [ioCache] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun ioCache(build: IoCachePolicyBuilder.() -> Unit) {
@@ -311,6 +314,7 @@ public class NetworkConfigBuilder(from: NetworkConfig = NetworkConfig()) {
         autoResolve = autoResolve,
         recovery = recovery,
         segmentStore = segmentStore,
+        proxy = proxy,
     )
 }
 

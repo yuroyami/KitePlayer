@@ -272,7 +272,25 @@ public class NetworkConfig(
      * `docs/segment-cache.md` has the whole rule.
      */
     public val segmentStore: SegmentStore? = null,
+    /**
+     * The HTTP proxy that every network request goes through (#703), or null, the default, to
+     * connect directly. With a proxy set, an item that the proxy cannot carry fails with
+     * [PlaybackError.ConfigurationInvalid] rather than connect past it. [NetworkProxy] has the rule.
+     * An item's own [MediaItem.io] and an explicit [ioResolver] are the app's own, and the player
+     * does not route them.
+     */
+    public val proxy: NetworkProxy? = null,
 ) {
+    /** The constructor from before [proxy], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        ioResolver: MediaIoResolver? = null,
+        ioCache: IoCachePolicy = IoCachePolicy(),
+        autoResolve: Boolean = true,
+        recovery: NetworkRecovery? = null,
+        segmentStore: SegmentStore? = null,
+    ) : this(ioResolver, ioCache, autoResolve, recovery, segmentStore, proxy = null)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is NetworkConfig) return false
@@ -280,7 +298,8 @@ public class NetworkConfig(
             ioCache == other.ioCache &&
             autoResolve == other.autoResolve &&
             recovery == other.recovery &&
-            segmentStore == other.segmentStore
+            segmentStore == other.segmentStore &&
+            proxy == other.proxy
     }
 
     override fun hashCode(): Int {
@@ -289,12 +308,13 @@ public class NetworkConfig(
         result = 31 * result + autoResolve.hashCode()
         result = 31 * result + recovery.hashCode()
         result = 31 * result + segmentStore.hashCode()
+        result = 31 * result + proxy.hashCode()
         return result
     }
 
     override fun toString(): String =
         "NetworkConfig(ioResolver=$ioResolver, ioCache=$ioCache, autoResolve=$autoResolve, " +
-            "recovery=$recovery, segmentStore=$segmentStore)"
+            "recovery=$recovery, segmentStore=$segmentStore, proxy=$proxy)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -303,12 +323,31 @@ public class NetworkConfig(
         autoResolve: Boolean = this.autoResolve,
         recovery: NetworkRecovery? = this.recovery,
         segmentStore: SegmentStore? = this.segmentStore,
+        proxy: NetworkProxy? = this.proxy,
     ): NetworkConfig = NetworkConfig(
         ioResolver = ioResolver,
         ioCache = ioCache,
         autoResolve = autoResolve,
         recovery = recovery,
         segmentStore = segmentStore,
+        proxy = proxy,
+    )
+
+    /** The copy from before [proxy], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        ioResolver: MediaIoResolver? = this.ioResolver,
+        ioCache: IoCachePolicy = this.ioCache,
+        autoResolve: Boolean = this.autoResolve,
+        recovery: NetworkRecovery? = this.recovery,
+        segmentStore: SegmentStore? = this.segmentStore,
+    ): NetworkConfig = copy(
+        ioResolver = ioResolver,
+        ioCache = ioCache,
+        autoResolve = autoResolve,
+        recovery = recovery,
+        segmentStore = segmentStore,
+        proxy = proxy,
     )
 }
 

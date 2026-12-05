@@ -13,6 +13,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegMediaBackend :
 	public fun <init> (Lkotlin/jvm/functions/Function1;Ljava/util/Map;Z)V
 	public synthetic fun <init> (Lkotlin/jvm/functions/Function1;Ljava/util/Map;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun describeForDiagnostics ()Ljava/lang/String;
+	public fun open (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/spi/OpenContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun open (Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun subtitleFileParser ()Lio/github/yuroyami/kiteplayer/spi/SubtitleFileParser;
 }

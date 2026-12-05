@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.io
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import java.nio.file.Paths
 
 /**
@@ -21,4 +22,7 @@ internal class LocalFileResolverProvider : MediaIoResolverProvider {
     override fun create(): MediaIoResolver = object : MediaIoResolver {
         override suspend fun resolve(uri: String): MediaIo = MediaIo.ofPath(Paths.get(uri)).open()
     }
+
+    // A local file never reaches a network, so a proxy has nothing to carry (#1005).
+    override fun createWith(context: OpenContext): MediaIoResolver = create()
 }

@@ -143,6 +143,11 @@ Providers have stable identifiers; selection is sorted and registration is threa
 The built-in automatic HTTP provider is stateless and gives each reader ownership of its own
 lazy-created client, so reader close also releases the client.
 
+At each open, a provider gets the player's settings through `createWith(OpenContext)`. A provider
+that answers null while `OpenContext.proxy` is set cannot carry the proxy. The player then never
+asks it through `create()`, and an item of a network scheme that no other provider reads fails with
+`PlaybackError.ConfigurationInvalid`. `docs/streaming.md` has the whole proxy rule.
+
 ## Subtitles and compatibility
 
 Default playback continues to include the Kotlin subtitle parsers through the FFmpeg backend,

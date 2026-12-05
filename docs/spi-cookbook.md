@@ -26,6 +26,12 @@ dump. Throwing from `open` is how a backend refuses: the engine maps the failure
 `PlaybackError` and the player reports it. Nothing else about your backend is called until open
 succeeds.
 
+The engine calls the form `open(media, context)`. Its `OpenContext` carries the player's settings
+that an open needs: the stall timeout, the proxy and the segment store. The default ignores the
+context and calls `open(media)`. A backend that opens network addresses itself overrides it. With
+`context.proxy` set, it sends its requests through the proxy or refuses the item with
+`PlaybackError.ConfigurationInvalid`, and never connects past the proxy.
+
 ## What `open` receives
 
 `media.io` carries the bytes when the caller used a door: a function that turns a byte array, a

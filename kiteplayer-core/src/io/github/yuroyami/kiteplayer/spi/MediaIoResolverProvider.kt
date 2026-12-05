@@ -46,6 +46,19 @@ public interface MediaIoResolverProvider {
      * default, when this provider keeps none. Called at each such open, so it must be cheap.
      */
     public fun createWith(store: SegmentStore): MediaIoResolver? = null
+
+    /**
+     * A resolver for an open with the player's settings in [context] (#1005), or null. Called at
+     * each open, so it must be cheap.
+     *
+     * Null with no [OpenContext.proxy] has the player use the resolver of [create]. Null with a
+     * proxy says that this provider cannot carry it, and the player never falls back to [create]
+     * then: an item that only this provider could read fails with
+     * [io.github.yuroyami.kiteplayer.PlaybackError.ConfigurationInvalid]. The default answers null
+     * with a proxy, and otherwise passes the segment store to the form above.
+     */
+    public fun createWith(context: OpenContext): MediaIoResolver? =
+        if (context.proxy != null) null else context.segmentStore?.let(::createWith)
 }
 
 /**
@@ -63,9 +76,9 @@ public object MediaIoProviders {
     /** Installs a provider. Re-registering the same instance is harmless. */
     public fun register(provider: MediaIoResolverProvider): Unit = registry.register(provider)
 
-    internal suspend fun resolve(uri: String, headers: Map<String, String>, store: SegmentStore? = null): MediaIo? {
+    internal suspend fun resolve(uri: String, headers: Map<String, String>, context: OpenContext = OpenContext()): MediaIo? {
         discovered
-        return registry.resolve(uri, headers, store)
+        return registry.resolve(uri, headers, context)
     }
 
     internal suspend fun resolveLocalFile(path: String): MediaIo? {

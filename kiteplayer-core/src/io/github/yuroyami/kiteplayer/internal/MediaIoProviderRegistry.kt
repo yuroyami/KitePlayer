@@ -3,9 +3,12 @@
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.NetworkStatus
-import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
@@ -30,9 +33,34 @@ internal class MediaIoProviderRegistry {
         }
     }
 
-    /** A reader from the first provider that answers [uri], never one that serves local files. */
-    suspend fun resolve(uri: String, headers: Map<String, String>, store: SegmentStore? = null): MediaIo? =
-        firstAnswer(localFiles = false, uri, headers, store)
+    /**
+     * A reader from the first provider that answers [uri], never one that serves local files.
+     *
+     * With [OpenContext.proxy] set, nothing connects past the proxy (#1005). A scheme in
+     * [PROXY_REFUSED_SCHEMES] fails before any provider is asked. A provider that cannot carry the
+     * proxy is never asked through [MediaIoResolverProvider.create]. When no other provider answers,
+     * an item of a network scheme fails, naming that provider, and a local item goes to the backend.
+     *
+     * @throws PlaybackException with [PlaybackError.ConfigurationInvalid] for an item the proxy
+     *   cannot carry.
+     */
+    suspend fun resolve(uri: String, headers: Map<String, String>, context: OpenContext = OpenContext()): MediaIo? {
+        if (context.proxy == null) return firstAnswer(localFiles = false, uri, headers, context)
+        val scheme = schemeOf(uri)
+        if (scheme in PROXY_REFUSED_SCHEMES) refuse("an $scheme item cannot go through the proxy")
+        var declined: MediaIoResolverProvider? = null
+        for (entry in snapshot(localFiles = false)) {
+            val resolver = entry.provider.createWith(context)
+            if (resolver == null) {
+                if (declined == null) declined = entry.provider
+                continue
+            }
+            resolver.resolve(uri, headers)?.let { return it }
+        }
+        // A local item never reaches a network, so the backend opens it as before.
+        if (declined != null && scheme !in LOCAL_SCHEMES) refuse("${declined.id} cannot carry the proxy")
+        return null
+    }
 
     /**
      * A Kotlin reader of the local file [path], from the first provider that serves local files, for
@@ -50,18 +78,42 @@ internal class MediaIoProviderRegistry {
         localFiles: Boolean,
         uri: String,
         headers: Map<String, String>,
-        store: SegmentStore? = null,
+        context: OpenContext = OpenContext(),
     ): MediaIo? {
-        val snapshot = synchronized(lock) {
-            entries.entries.sortedBy { it.key }.map { it.value }.filter { it.provider.servesLocalFiles == localFiles }
-        }
-        for (entry in snapshot) {
+        for (entry in snapshot(localFiles)) {
             // A provider that keeps segments answers with the player's store (#547).
-            val resolver = store?.let { entry.provider.createWith(it) } ?: entry.resolver
+            val resolver: MediaIoResolver = entry.provider.createWith(context) ?: entry.resolver
             resolver.resolve(uri, headers)?.let { return it }
         }
         return null
     }
+
+    private fun snapshot(localFiles: Boolean): List<Entry> = synchronized(lock) {
+        entries.entries.sortedBy { it.key }.map { it.value }.filter { it.provider.servesLocalFiles == localFiles }
+    }
+
+    private fun refuse(detail: String): Nothing = throw PlaybackException(PlaybackError.ConfigurationInvalid(detail))
+}
+
+/**
+ * The schemes that no proxy carries (#1005). An item of one fails when a proxy is set, because its
+ * reader would connect to the sender directly.
+ */
+internal val PROXY_REFUSED_SCHEMES: Set<String> =
+    setOf("rtmp", "rtmps", "rtsp", "rtsps", "rtp", "udp", "tcp", "srt", "smb")
+
+/** The schemes of items that never leave the device. A proxy has nothing to carry for them. */
+private val LOCAL_SCHEMES: Set<String> = setOf("file", "fd", "pipe", "data")
+
+/**
+ * The scheme of [uri] in lower case: the run of letters, digits, `+`, `-` and `.` before the first
+ * colon. An address with none, and a one-letter scheme, which is a Windows drive, is a path, whose
+ * scheme is `file`. The FFmpeg backend reads schemes by the same rule.
+ */
+internal fun schemeOf(uri: String): String {
+    val end = uri.indexOfFirst { !(it.isLetterOrDigit() && it.code < 128) && it != '+' && it != '-' && it != '.' }
+    if (end < 2 || uri[end] != ':') return "file"
+    return uri.substring(0, end).lowercase()
 }
 
 /** JVM/Android use service metadata. Other targets register through eager module hooks. */

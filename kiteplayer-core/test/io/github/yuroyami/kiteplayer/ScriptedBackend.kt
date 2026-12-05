@@ -983,6 +983,14 @@ internal class ScriptedBackend(
     /** The exact item the engine handed over on the LAST open, resolver and cache applied. */
     var lastOpenedItem: MediaItem? = null
 
+    /** The settings the engine passed with each open, oldest first (#1005). */
+    val openContexts: MutableList<io.github.yuroyami.kiteplayer.spi.OpenContext> = mutableListOf()
+
+    override suspend fun open(media: MediaItem, context: io.github.yuroyami.kiteplayer.spi.OpenContext): BackendSession {
+        openContexts += context
+        return open(media)
+    }
+
     override suspend fun open(media: MediaItem): BackendSession {
         openCalls++
         lastOpenedItem = media

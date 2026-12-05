@@ -31,6 +31,7 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegMediaBackend : io.git
     final fun describeForDiagnostics(): kotlin/String // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegMediaBackend.describeForDiagnostics|describeForDiagnostics(){}[0]
     final fun subtitleFileParser(): io.github.yuroyami.kiteplayer.spi/SubtitleFileParser // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegMediaBackend.subtitleFileParser|subtitleFileParser(){}[0]
     final suspend fun open(io.github.yuroyami.kiteplayer/MediaItem): io.github.yuroyami.kiteplayer.spi/BackendSession // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegMediaBackend.open|open(io.github.yuroyami.kiteplayer.MediaItem){}[0]
+    final suspend fun open(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.spi/OpenContext): io.github.yuroyami.kiteplayer.spi/BackendSession // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegMediaBackend.open|open(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.spi.OpenContext){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegResampler : io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory { // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegResampler|null[0]

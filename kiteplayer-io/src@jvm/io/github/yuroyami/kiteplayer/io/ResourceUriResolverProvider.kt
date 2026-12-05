@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.io
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 
 /**
  * Plays a Compose Multiplatform resource's `jar:` address as it is (#457), through
@@ -17,4 +18,7 @@ internal class ResourceUriResolverProvider : MediaIoResolverProvider {
     override fun create(): MediaIoResolver = object : MediaIoResolver {
         override suspend fun resolve(uri: String): MediaIo? = MediaIo.ofResourceUri(uri)?.open()
     }
+
+    // A resource is read from the app itself, so a proxy has nothing to carry (#1005).
+    override fun createWith(context: OpenContext): MediaIoResolver = create()
 }

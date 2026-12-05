@@ -10,6 +10,7 @@ import android.net.Uri
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import kotlin.concurrent.Volatile
 
 /**
@@ -28,6 +29,9 @@ internal class ResourceUriResolverProvider : MediaIoResolverProvider {
             return MediaIo.ofResourceUri(context, uri)?.open()
         }
     }
+
+    // A resource is read from the app itself, so a proxy has nothing to carry (#1005).
+    override fun createWith(context: OpenContext): MediaIoResolver = create()
 }
 
 /**

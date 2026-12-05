@@ -90,17 +90,26 @@ class MediaIoResolutionTest {
         val asked = mutableListOf<String>()
         val local: suspend (String) -> MediaIo? = { path -> asked += path; reader }
         val growing = io.github.yuroyami.kiteplayer.FileGrowth()
-        assertSame(reader, resolveMediaIo(MediaItem("/rec/live.ts", growth = growing), NetworkConfig(), local) { _, _ -> null })
-        assertSame(reader, resolveMediaIo(MediaItem("file:///rec/live.ts", growth = growing), NetworkConfig(), local) { _, _ -> null })
+        assertSame(reader, resolveMediaIo(MediaItem("/rec/live.ts", growth = growing), NetworkConfig(), localFile = local) { _, _ -> null })
+        assertSame(reader, resolveMediaIo(MediaItem("file:///rec/live.ts", growth = growing), NetworkConfig(), localFile = local) { _, _ -> null })
         assertEquals(listOf("/rec/live.ts", "/rec/live.ts"), asked)
         // A complete local file stays on the backend's own reader.
-        assertNull(resolveMediaIo(MediaItem("/rec/done.ts"), NetworkConfig(), local) { _, _ -> null })
+        assertNull(resolveMediaIo(MediaItem("/rec/done.ts"), NetworkConfig(), localFile = local) { _, _ -> null })
         // An address of another scheme is never a local file.
-        assertNull(resolveMediaIo(MediaItem("https://host/live.ts", growth = growing), NetworkConfig(), local) { _, _ -> null })
+        assertNull(resolveMediaIo(MediaItem("https://host/live.ts", growth = growing), NetworkConfig(), localFile = local) { _, _ -> null })
         // An explicit resolver's answer stands, and so does turning automatic resolution off.
-        assertNull(resolveMediaIo(MediaItem("/rec/live.ts", growth = growing), NetworkConfig(ioResolver = MediaIoResolver { null }), local) { _, _ -> null })
-        assertNull(resolveMediaIo(MediaItem("/rec/live.ts", growth = growing), NetworkConfig(autoResolve = false), local) { _, _ -> null })
+        assertNull(resolveMediaIo(MediaItem("/rec/live.ts", growth = growing), NetworkConfig(ioResolver = MediaIoResolver { null }), localFile = local) { _, _ -> null })
+        assertNull(resolveMediaIo(MediaItem("/rec/live.ts", growth = growing), NetworkConfig(autoResolve = false), localFile = local) { _, _ -> null })
         assertEquals(2, asked.size)
+    }
+
+    /** A file still being written never reaches a network, so it plays with a proxy set (#1005). */
+    @Test
+    fun aGrowingLocalFileIsReadWithAProxySet() = runTest {
+        val config = NetworkConfig(proxy = io.github.yuroyami.kiteplayer.NetworkProxy("http://proxy.test:3128"))
+        val growing = io.github.yuroyami.kiteplayer.FileGrowth()
+        // Through the player's own registry, which core's test runtime leaves empty.
+        assertSame(reader, resolveMediaIo(MediaItem("/rec/live.ts", growth = growing), config, localFile = { reader }))
     }
 
     @Test

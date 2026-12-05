@@ -34,6 +34,17 @@ public interface MediaBackend {
     public suspend fun open(media: MediaItem): BackendSession
 
     /**
+     * Opens [media] with the player's settings in [context] (#1005). The engine calls only this
+     * form. The default ignores [context] and calls the form above.
+     *
+     * A backend that opens network addresses itself overrides this. With [OpenContext.proxy] set,
+     * it sends its requests through the proxy, or refuses the item with
+     * [io.github.yuroyami.kiteplayer.PlaybackError.ConfigurationInvalid]. It never connects past
+     * the proxy.
+     */
+    public suspend fun open(media: MediaItem, context: OpenContext): BackendSession = open(media)
+
+    /**
      * One line for the diagnostics dump: the backend's name and whatever configuration it
      * carries that a bug report would want. The default is the class name; a backend that takes
      * options overrides this to echo them, which is how its option pairs, as configured, reach

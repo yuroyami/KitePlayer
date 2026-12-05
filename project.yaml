@@ -27,6 +27,7 @@ modules:
   - kiteplayer-network
   - kiteplayer-output
   - kiteplayer-rt
+  - kiteplayer-srt
   - kiteplayer-sample
   - kiteplayer-sample-android
   - kiteplayer-sample-desktop

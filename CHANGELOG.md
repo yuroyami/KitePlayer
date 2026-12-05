@@ -69,6 +69,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   while MediaCodec frames come, and `KitePlayerView` feeds it again when the display changes its
   mode. A renderer that keeps both defaults is paced as before. The Compose renderer on Android
   and the Metal renderer keep the defaults for now.
+- The new optional module `kiteplayer-srt` plays `srt://` addresses on Android, iOS, macOS and
+  the desktop JVM (#1004). It calls a sender or waits for one to call, asks again for lost
+  packets, and decrypts a stream that has a passphrase with the platform's own crypto. It needs
+  no native library. The address takes FFmpeg's option names. The module registers itself, as
+  `kiteplayer-network` does. Without it, an `srt` address still fails with `SchemeUnsupported`,
+  and the reason now names `kiteplayer-srt` instead of libsrt.
 - `kiteplayer-io` has a small blocking TCP and UDP socket layer for KitePlayer's own readers
   (#1007): `Connection`, `openTcp`, `openUdp` and `listenUdp`, behind `KitePlayerInternalApi`. It
   uses `java.nio` on the JVM and Android, and POSIX sockets on Apple and Linux. The other platforms

@@ -2,7 +2,7 @@
 
 HTTP and HTTPS work as soon as `kiteplayer-network` is on the classpath, and every standard entry
 point includes it. You do not build a resolver or a Ktor client. This page describes how the player
-reads HTTP, HLS, DASH and radio streams, and how it recovers when the network drops.
+reads HTTP, HLS, DASH, radio and SRT streams, and how it recovers when the network drops.
 
 ## HTTP
 
@@ -255,6 +255,43 @@ recognizes a client manifest by its `application/vnd.ms-sstr+xml` type, by a pat
 - A manifest with a `ProtectionHeader`, such as PlayReady, fails with
   `PlaybackError.DrmUnsupported`, whose `system` names the protection.
 - `MediaItem.headers` and the `DashUrlPolicy` of the transport apply as for DASH.
+
+## SRT
+
+`kiteplayer-srt` plays `srt://` addresses on Android, iOS, macOS and the desktop JVM. It is
+optional, and no entry point includes it. Add the dependency to the source sets of those
+platforms, and the module registers itself the way `kiteplayer-network` does. Without the module,
+an `srt` address fails with `PlaybackError.SchemeUnsupported`, and the error names the module.
+
+```kotlin
+// Call a sender.
+player.open(MediaItem("srt://encoder.example.com:9000?passphrase=correct-horse-9"))
+// Wait on port 9000 for a sender to call.
+player.open(MediaItem("srt://:9000?mode=listener"))
+```
+
+- The stream is live MPEG-TS. It has no duration and no seek, and the player treats it as a
+  real-time source.
+- The address takes FFmpeg's option names and units, so an address written for FFmpeg works here:
+  - `mode`: `caller` or `listener`. With no mode, an address with no host listens and any other
+    address calls.
+  - `passphrase`: 10 to 79 characters. With a passphrase, the stream must be encrypted.
+  - `pbkeylen`: the key length in bytes, 16, 24 or 32, for a caller. A listener takes the
+    sender's.
+  - `latency` or `rcvlatency`: how long a lost packet may take to come again, in microseconds.
+    The default is 120 ms. The receiver uses the larger of its own latency and the sender's.
+  - `streamid`: the stream to ask a server for, as a caller.
+  - `connect_timeout`: how long a caller waits for an answer, in milliseconds. The default is 3 s.
+- A lost packet is asked for again at once and then at intervals. A packet that has not come back
+  within the latency is skipped, and the stream plays on.
+- Decryption uses the platform's own crypto: `javax.crypto` on Android and the JVM, and CommonCrypto
+  on Apple platforms. A wrong passphrase fails the open with a message that says so.
+- After the connection, a sender that sends nothing for 5 seconds fails the stream with an error.
+  A sender that ends the connection ends the stream.
+- Not supported: rendezvous mode, sending, file mode, the packet filter for error correction, and
+  connection groups. The web, Linux, Windows and Android Native targets have no `kiteplayer-srt`.
+
+On Android, the app declares the `INTERNET` permission.
 
 ## Segments on disk
 

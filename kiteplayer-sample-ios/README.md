@@ -1,9 +1,9 @@
 # iOS sample app
 
 A small iOS app module of the Kotlin Toolchain. Its Kotlin code builds into the `KotlinModules`
-framework, and `src/AppDelegate.swift` imports that framework. The app has no media code of its
-own. Swift creates the view controller that `SampleViewControllerKt.sampleViewController()`
-exports, and UIKit shows it.
+framework, and `src/SceneDelegate.swift` imports that framework. The app has no media code of its
+own. The scene manifest in `Info.plist` names `SceneDelegate`, which creates the window and the
+view controller that `SampleViewControllerKt.sampleViewController()` exports.
 
 This app is for local testing only. It is not published, and it is not a way to install
 KitePlayer: there is no CocoaPods setup and no downloadable framework. The framework is linked

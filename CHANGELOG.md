@@ -83,6 +83,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   addresses still play. The automatic transport and FFmpeg's `http` reader do not carry the proxy
   yet, so an `http` or `https` item fails while one is set. `NetworkProxy.toString` never prints
   the credentials.
+- `PlaybackWarning.ProxyIgnored` says that `NetworkConfig.proxy` is set for a player in a browser,
+  where the browser makes every connection and the setting changes nothing (#703). The web
+  worker's protocol is now version 6.
 - Backends and reader providers get the player's settings at each open through the new
   `OpenContext`: the stall timeout, the proxy and the segment store (#1005). The engine calls the
   new `MediaBackend.open(media, context)` and `MediaIoResolverProvider.createWith(context)`. Both

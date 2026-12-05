@@ -80,6 +80,7 @@ io.github.yuroyami.kiteplayer.PlaybackWarning.OptionsUnused
 io.github.yuroyami.kiteplayer.PlaybackWarning.PathologicalInterleaving
 io.github.yuroyami.kiteplayer.PlaybackWarning.PictureControlsUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.ProjectionUnavailable
+io.github.yuroyami.kiteplayer.PlaybackWarning.ProxyIgnored
 io.github.yuroyami.kiteplayer.PlaybackWarning.QueueItemSkipped
 io.github.yuroyami.kiteplayer.PlaybackWarning.Reconnecting
 io.github.yuroyami.kiteplayer.PlaybackWarning.RecordingStopped

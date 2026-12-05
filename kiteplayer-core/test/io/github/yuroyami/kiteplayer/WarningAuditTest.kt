@@ -60,11 +60,15 @@ class WarningAuditTest {
         PlaybackWarning.SegmentSkipped("https://cdn.example/seg-1.ts", "x"),
         PlaybackWarning.ExternalClockSilent("x"),
         PlaybackWarning.VariantLowered(0, 1, "x"),
+        PlaybackWarning.ProxyIgnored("x"),
         PlaybackWarning.QueueItemSkipped(1, "file:///music/x.flac", PlaybackError.NotMedia("file:///music/x.flac")),
         PlaybackWarning.StreamRunSkipped("https://cdn.example/a.mpd", kotlin.time.Duration.ZERO, PlaybackError.NotMedia("https://cdn.example/a.mpd")),
     )
 
     private fun documentedEmissionSites(warning: PlaybackWarning): List<String> = when (warning) {
+        is PlaybackWarning.ProxyIgnored -> listOf(
+            "PlaybackCore.openContext, at the first open of a player in a browser with NetworkConfig.proxy set",
+        )
         is PlaybackWarning.StreamRunSkipped -> listOf(
             "PlaybackCore.buildSession, at an open of a stream in runs that plays its first run only: a clip " +
                 "that reaches past it, external audio, or a run of unknown length",

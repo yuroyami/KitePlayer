@@ -836,4 +836,16 @@ public sealed class PlaybackWarning {
     public data class VariantLowered(val from: Int, val to: Int, val detail: String) : PlaybackWarning() {
         override val message: String get() = "stepped down from variant $from to variant $to: $detail"
     }
+
+    /**
+     * [NetworkConfig.proxy] is set and the player runs in a browser, which owns every connection
+     * and applies its own proxy settings (#703). The player changes nothing and plays as it would
+     * with no proxy. [detail] says why. Told once for each player.
+     */
+    public data class ProxyIgnored(val detail: String) : PlaybackWarning() {
+        override val fields: Map<String, String>
+            get() = super.fields + mapOf("detail" to detail)
+
+        override val message: String get() = "the proxy setting is not applied: $detail"
+    }
 }

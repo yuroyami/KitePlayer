@@ -239,6 +239,7 @@ class WorkerProtocolTest {
         PlaybackWarning.SubtitlesNotDrawn("too many cues"),
         PlaybackWarning.ResamplerUnavailable("none on the web"),
         PlaybackWarning.SegmentStoreFailed("the directory is gone"),
+        PlaybackWarning.ProxyIgnored("the browser owns the connections"),
         PlaybackWarning.CommandRefused("setSpeed", "speed must be within 0.25..4.0, was 10.0"),
         PlaybackWarning.StartupIncomplete("slow"),
         PlaybackWarning.ResourcesNotReleased("decoder"),

@@ -67,7 +67,8 @@ classes:
 - What the player reports: `PlayerSnapshot`, `Progress`, `PlaybackStats`, `PlayerMemento`,
   `Tracks`, `TrackInfo`, `StreamVariant`, `Chapter`, `Marker`, `MediaEdition`, `MediaProgram`,
   `MediaInspection`, `VideoProjection`, `AudioOutputDevice`, `SourceRefusal`, `ThumbnailSet`,
-  `LoudnessResult`, `MediaSessionState`, `PlayerControlsSnapshot` and `PlayerControlsOption`.
+  `LoudnessResult`, `MediaSessionState`, `PlayerControlsSnapshot`, `PlayerControlsOption` and
+  `LibraryRequest`.
 - What a caller passes in: `MediaItem`, `LinkedFile`, `AudioSource`, `SubtitleSource`,
   `ThumbnailSource`, `FileGrowth`, `PlayerConfig`, `Backends`, `AudioConfig`, `DownmixConfig`,
   `EqualizerSettings`, `SubtitleConfig`, `QueueConfig`, `BufferPolicy`, `IoCachePolicy`,
@@ -75,7 +76,8 @@ classes:
   `HttpReaderPolicy`, `DashUrlPolicy`, `VideoAdjustments`, `VideoTransform`, `RenderQuality`,
   `SphericalView`, `SubtitleStyleOverride`, `InterruptionPolicy`, `MediaNotificationOptions`,
   `MediaNotificationLabels`, `MediaNotificationAction`, `FloatingWindowOptions`,
-  `FloatingWindowLabels`, `PostSpec` and `PostSwitches`.
+  `FloatingWindowLabels`, `PostSpec`, `PostSwitches`, `LibraryNode`, `LibraryLoad.Loaded`,
+  `LibraryLoad.Failed`, `LibraryPick.Queue` and `LibraryPick.Refused`.
 - The service interface: `PlayerStreamInfo`, `AudioFormat`, `ColorSpaceInfo`, `SourceEdition`,
   `SourceEditionPart`, `SourceRun`, `SourceRuns`, `StreamDivergence`, `SubtitleOverlay` and
   `TypesetFrame`.

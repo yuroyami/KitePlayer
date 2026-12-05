@@ -244,6 +244,120 @@ public final class io/github/yuroyami/kiteplayer/session/KitePlayerMediaSession 
 	public final fun setArtwork (Ljava/awt/Image;)V
 }
 
+public abstract class io/github/yuroyami/kiteplayer/session/LibraryLoad {
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryLoad$Failed : io/github/yuroyami/kiteplayer/session/LibraryLoad {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/session/LibraryLoad$Failed;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/session/LibraryLoad$Failed;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/session/LibraryLoad$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryLoad$Loaded : io/github/yuroyami/kiteplayer/session/LibraryLoad {
+	public fun <init> (Ljava/util/List;)V
+	public final fun copy (Ljava/util/List;)Lio/github/yuroyami/kiteplayer/session/LibraryLoad$Loaded;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/session/LibraryLoad$Loaded;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/session/LibraryLoad$Loaded;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNodes ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryNode {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLio/github/yuroyami/kiteplayer/session/LibraryStyle;Ljava/lang/String;Ljava/lang/Double;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLio/github/yuroyami/kiteplayer/session/LibraryStyle;Ljava/lang/String;Ljava/lang/Double;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLio/github/yuroyami/kiteplayer/session/LibraryStyle;Ljava/lang/String;Ljava/lang/Double;Z)Lio/github/yuroyami/kiteplayer/session/LibraryNode;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/session/LibraryNode;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLio/github/yuroyami/kiteplayer/session/LibraryStyle;Ljava/lang/String;Ljava/lang/Double;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/session/LibraryNode;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArtworkUri ()Ljava/lang/String;
+	public final fun getBrowsable ()Z
+	public final fun getChildrenStyle ()Lio/github/yuroyami/kiteplayer/session/LibraryStyle;
+	public final fun getExplicit ()Z
+	public final fun getGroupTitle ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getPlayable ()Z
+	public final fun getProgress ()Ljava/lang/Double;
+	public final fun getSubtitle ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class io/github/yuroyami/kiteplayer/session/LibraryPick {
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryPick$Handled : io/github/yuroyami/kiteplayer/session/LibraryPick {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/session/LibraryPick$Handled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryPick$Queue : io/github/yuroyami/kiteplayer/session/LibraryPick {
+	public fun <init> (Ljava/util/List;I)V
+	public synthetic fun <init> (Ljava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/util/List;I)Lio/github/yuroyami/kiteplayer/session/LibraryPick$Queue;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/session/LibraryPick$Queue;Ljava/util/List;IILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/session/LibraryPick$Queue;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getItems ()Ljava/util/List;
+	public final fun getStartIndex ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryPick$Refused : io/github/yuroyami/kiteplayer/session/LibraryPick {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/session/LibraryPick$Refused;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/session/LibraryPick$Refused;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/session/LibraryPick$Refused;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryRequest {
+	public fun <init> ()V
+	public fun <init> (IZLjava/lang/Integer;)V
+	public synthetic fun <init> (IZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (IZLjava/lang/Integer;)Lio/github/yuroyami/kiteplayer/session/LibraryRequest;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/session/LibraryRequest;IZLjava/lang/Integer;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/session/LibraryRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArtworkSidePx ()Ljava/lang/Integer;
+	public final fun getFoldersOnly ()Z
+	public final fun getLimit ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryStyle : java/lang/Enum {
+	public static final field Grid Lio/github/yuroyami/kiteplayer/session/LibraryStyle;
+	public static final field List Lio/github/yuroyami/kiteplayer/session/LibraryStyle;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/session/LibraryStyle;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/session/LibraryStyle;
+}
+
+public abstract class io/github/yuroyami/kiteplayer/session/MediaLibrary {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/session/MediaLibrary$Companion;
+	public static final field ROOT_ID Ljava/lang/String;
+	public fun <init> ()V
+	public abstract fun children (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/session/LibraryRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun item (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun notifyChanged (Ljava/lang/String;)V
+	public abstract fun pick (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/MediaLibrary$Companion {
+}
+
 public final class io/github/yuroyami/kiteplayer/session/MediaSessionPhase : java/lang/Enum {
 	public static final field Buffering Lio/github/yuroyami/kiteplayer/session/MediaSessionPhase;
 	public static final field Paused Lio/github/yuroyami/kiteplayer/session/MediaSessionPhase;

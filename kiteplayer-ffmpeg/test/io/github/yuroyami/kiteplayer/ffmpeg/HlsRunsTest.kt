@@ -234,6 +234,125 @@ class HlsRunsTest {
         assertTrue("number their discontinuities differently" in failure.message.orEmpty(), failure.message)
     }
 
+    /** A live playlist from segment [first]: [count] segments of 2 seconds under `[name]-init.mp4`, then [tail]. */
+    private fun live(name: String, first: Int, count: Int, tail: String = "") = buildString {
+        append("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:$first\n#EXT-X-MAP:URI=\"$name-init.mp4\"\n")
+        for (n in first until first + count) append("#EXTINF:2.000000,\n$name-$n.m4s\n")
+        append(tail)
+    }
+
+    /** An advertisement of 3 seconds under `[ad]-init.mp4`, after a discontinuity. */
+    private fun adPart(ad: String) = "#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"$ad-init.mp4\"\n#EXTINF:3.000000,\n$ad-0.m4s\n"
+
+    /** The stream after an advertisement, from segment 13 of the files, under `[name]-init.mp4` again. */
+    private fun backAfter(name: String) = "#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"$name-init.mp4\"\n#EXTINF:2.000000,\n$name-13.m4s\n"
+
+    /**
+     * A live stream lists a run only once every playlist FFmpeg reads lists the discontinuity that
+     * starts it (#621). Until then the variant's playlist stops before it. Once the sound lists it
+     * too, the run that plays ends in every playlist.
+     */
+    @Test
+    fun aLiveRunIsListedOnlyOnceEveryPlayedPlaylistListsIt() = runTest {
+        val stream = stream()
+        stream[low] = live("low", 10, 3)
+        stream[sound] = live("sound", 10, 3)
+        stream.files["https://cdn.test/sound-init.mp4"] = Mp4Bytes.init(1, 48_000, "soun", Mp4Bytes.mp4a(channels = 2))
+        stream.files["https://cdn.test/ad-sound-init.mp4"] = Mp4Bytes.init(1, 48_000, "soun", Mp4Bytes.mp4a(channels = 6))
+        val switch = switchOver(stream, passThrough = setOf(sound))
+        val reread = { stream.files[sound]?.let { BytesMediaIo(it, sound) } }
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        assertNotNull(switch.passThrough(sound, reread)).close()
+        assertNotNull(switch.open("https://kite-hls.invalid/segment/11.m4s")).close()
+
+        // The picture lists the advertisement first.
+        stream[low] = live("low", 11, 2, adPart("ad"))
+        val early = assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertTrue("segment/12.m4s" in early && "segment/13" !in early, early)
+        assertFalse("#EXT-X-ENDLIST" in early, early)
+        assertNull(switch.runs(), "a run was listed before the sound listed it")
+
+        // The sound lists it too: the stream is cut, and the run that plays ends in every playlist.
+        stream[sound] = live("sound", 11, 2, adPart("ad-sound"))
+        val audio = assertNotNull(switch.passThrough(sound, reread)).text()
+        assertEquals(listOf("sound-11.m4s", "sound-12.m4s"), audio.lines().filter { it.endsWith(".m4s") })
+        assertTrue(audio.trimEnd().endsWith("#EXT-X-ENDLIST"), audio)
+        val runs = assertNotNull(switch.runs(), "the live stream was not cut")
+        assertTrue(runs.live)
+        assertEquals(listOf("d0", "d1"), runs.runs.map { it.key })
+        assertEquals(0, runs.playing)
+        assertNull(runs.runs[1].duration)
+        // Segments 11 and 12 are left from the first one FFmpeg asked for.
+        assertEquals(4_000_000L, runs.endsAt?.micros)
+        val ended = assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertTrue("segment/12.m4s" in ended && "segment/13" !in ended, ended)
+        assertTrue(ended.trimEnd().endsWith("#EXT-X-ENDLIST"), ended)
+    }
+
+    /**
+     * A live open that asks for a run by its key serves it from its first segment (#621). It ends
+     * when a run after it is listed, and goes on at the live edge. An open with no key serves the
+     * run at the live edge.
+     */
+    @Test
+    fun aLiveRunOpenedByKeyStartsAtItsFirstSegment() = runTest {
+        val stream = stream()
+        stream[low] = live("low", 10, 3, adPart("ad") + backAfter("low"))
+        stream[high] = live("high", 10, 3, adPart("ad") + backAfter("high"))
+        val ad = switchOver(stream, streamRun = "d1")
+        val served = assertNotNull(ad.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertTrue("#EXT-X-START:TIME-OFFSET=0\n" in served && "#EXT-X-MEDIA-SEQUENCE:13\n" in served, served)
+        assertEquals(listOf("https://kite-hls.invalid/segment/13.m4s"), served.lines().filter { it.startsWith("https://") })
+        assertTrue(served.trimEnd().endsWith("#EXT-X-ENDLIST"), served)
+        val runs = assertNotNull(ad.runs())
+        assertEquals(listOf("d0", "d1", "d2"), runs.runs.map { it.key })
+        assertEquals(1, runs.playing)
+        assertTrue(runs.live)
+
+        val edge = switchOver(stream, streamRun = "d2")
+        val going = assertNotNull(edge.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertTrue("#EXT-X-START:TIME-OFFSET=0\n" in going, going)
+        assertEquals(listOf("https://kite-hls.invalid/segment/14.m4s"), going.lines().filter { it.startsWith("https://") })
+        assertFalse("#EXT-X-ENDLIST" in going, going)
+        assertNull(assertNotNull(edge.runs()).endsAt)
+
+        val plain = switchOver(stream)
+        val atEdge = assertNotNull(plain.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertFalse("#EXT-X-START" in atEdge, atEdge)
+        assertEquals(listOf("https://kite-hls.invalid/segment/14.m4s"), atEdge.lines().filter { it.startsWith("https://") })
+        assertEquals(2, assertNotNull(plain.runs()).playing)
+    }
+
+    /**
+     * The run a live open serves keeps its key while the window moves on, also once the part it
+     * started with has left the window (#621). Once the whole run has left, the open lists no runs,
+     * and it never takes up a later run under the old key.
+     */
+    @Test
+    fun aLiveRunKeepsItsKeyAsTheWindowMovesOn() = runTest {
+        val stream = stream()
+        val restart = "#EXT-X-DISCONTINUITY\n#EXTINF:2.000000,\nlow-12.m4s\n"
+        stream[low] = live("low", 10, 2, restart + adPart("ad"))
+        val switch = switchOver(stream, streamRun = "d0")
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        assertEquals(listOf("d0", "d2"), assertNotNull(switch.runs()).runs.map { it.key })
+
+        // Part 0 leaves the window, and the run goes on in part 1 under its first key.
+        stream[low] = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:12\n#EXT-X-DISCONTINUITY-SEQUENCE:1\n" +
+            "#EXT-X-MAP:URI=\"low-init.mp4\"\n#EXTINF:2.000000,\nlow-12.m4s\n" + adPart("ad")
+        val moved = assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertEquals(listOf("https://kite-hls.invalid/segment/12.m4s"), moved.lines().filter { it.startsWith("https://") })
+        val runs = assertNotNull(switch.runs())
+        assertEquals(listOf("d0", "d2"), runs.runs.map { it.key })
+        assertEquals(0, runs.playing)
+
+        // The whole run leaves the window.
+        stream[low] = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:13\n#EXT-X-DISCONTINUITY-SEQUENCE:2\n" +
+            "#EXT-X-MAP:URI=\"ad-init.mp4\"\n#EXTINF:3.000000,\nad-0.m4s\n" + backAfter("low")
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        assertNull(switch.runs(), "the open took up a later run")
+    }
+
     /** A window states the map and key in force at its first segment, every byte range's offset, and keeps no start tag (#621). */
     @Test
     fun aWindowReadsAsTheWholePlaylistReadsAtItsSegments() {

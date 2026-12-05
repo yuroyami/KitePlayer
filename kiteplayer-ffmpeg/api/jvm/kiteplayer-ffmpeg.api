@@ -25,6 +25,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegResampler : io
 
 public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/github/yuroyami/kiteplayer/spi/PlayerMediaSource, io/github/yuroyami/kiteplayer/spi/RecordingCapable {
 	public final fun audioDecoderFactories ()Ljava/util/List;
+	public fun cancelRead ()V
 	public fun close ()V
 	public fun decodesVariant (I)Z
 	public fun fromSegmentTime-tjdgUQw (J)J
@@ -39,8 +40,10 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/gi
 	public fun getMetadata ()Ljava/util/Map;
 	public final fun getOnWarning ()Lkotlin/jvm/functions/Function1;
 	public fun getPrograms ()Ljava/util/List;
+	public fun getReadState ()Lio/github/yuroyami/kiteplayer/spi/ReadState;
 	public fun getRealTime ()Z
 	public fun getRecordingPath ()Ljava/lang/String;
+	public fun getRecoversFromCancel ()Z
 	public fun getSeekable ()Z
 	public fun getSegmentUid ()Ljava/lang/String;
 	public fun getSelectedVariant ()Ljava/lang/Integer;

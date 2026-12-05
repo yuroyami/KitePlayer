@@ -70,6 +70,15 @@ final enum class io.github.yuroyami.kiteplayer.session/MediaSessionPhase : kotli
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.session/MediaSessionPhase> // io.github.yuroyami.kiteplayer.session/MediaSessionPhase.values|values#static(){}[0]
 }
 
+abstract interface io.github.yuroyami.kiteplayer.session/LibraryPickTarget { // io.github.yuroyami.kiteplayer.session/LibraryPickTarget|null[0]
+    abstract val status // io.github.yuroyami.kiteplayer.session/LibraryPickTarget.status|{}status[0]
+        abstract fun <get-status>(): io.github.yuroyami.kiteplayer/PlaybackStatus // io.github.yuroyami.kiteplayer.session/LibraryPickTarget.status.<get-status>|<get-status>(){}[0]
+
+    abstract fun play() // io.github.yuroyami.kiteplayer.session/LibraryPickTarget.play|play(){}[0]
+    abstract suspend fun openQueue(kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem>, kotlin/Int) // io.github.yuroyami.kiteplayer.session/LibraryPickTarget.openQueue|openQueue(kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>;kotlin.Int){}[0]
+    abstract suspend fun stop() // io.github.yuroyami.kiteplayer.session/LibraryPickTarget.stop|stop(){}[0]
+}
+
 sealed interface io.github.yuroyami.kiteplayer/KitePlayerAvailability { // io.github.yuroyami.kiteplayer/KitePlayerAvailability|null[0]
     abstract val isAvailable // io.github.yuroyami.kiteplayer/KitePlayerAvailability.isAvailable|{}isAvailable[0]
         abstract fun <get-isAvailable>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/KitePlayerAvailability.isAvailable.<get-isAvailable>|<get-isAvailable>(){}[0]
@@ -135,6 +144,38 @@ final class io.github.yuroyami.kiteplayer.session/InterruptionPolicy { // io.git
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/InterruptionPolicy.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.session/LibraryBrowser : kotlin/AutoCloseable { // io.github.yuroyami.kiteplayer.session/LibraryBrowser|null[0]
+    constructor <init>(io.github.yuroyami.kiteplayer.session/MediaLibrary, kotlin.time/Duration = ..., kotlin.coroutines/CoroutineContext = ...) // io.github.yuroyami.kiteplayer.session/LibraryBrowser.<init>|<init>(io.github.yuroyami.kiteplayer.session.MediaLibrary;kotlin.time.Duration;kotlin.coroutines.CoroutineContext){}[0]
+
+    final val changes // io.github.yuroyami.kiteplayer.session/LibraryBrowser.changes|{}changes[0]
+        final fun <get-changes>(): kotlinx.coroutines.flow/Flow<kotlin/String> // io.github.yuroyami.kiteplayer.session/LibraryBrowser.changes.<get-changes>|<get-changes>(){}[0]
+    final val library // io.github.yuroyami.kiteplayer.session/LibraryBrowser.library|{}library[0]
+        final fun <get-library>(): io.github.yuroyami.kiteplayer.session/MediaLibrary // io.github.yuroyami.kiteplayer.session/LibraryBrowser.library.<get-library>|<get-library>(){}[0]
+
+    final fun cancel(kotlin/String) // io.github.yuroyami.kiteplayer.session/LibraryBrowser.cancel|cancel(kotlin.String){}[0]
+    final fun cancelAll() // io.github.yuroyami.kiteplayer.session/LibraryBrowser.cancelAll|cancelAll(){}[0]
+    final fun close() // io.github.yuroyami.kiteplayer.session/LibraryBrowser.close|close(){}[0]
+    final fun load(kotlin/String, kotlin/String, io.github.yuroyami.kiteplayer.session/LibraryRequest, kotlin/Function1<io.github.yuroyami.kiteplayer.session/LibraryLoad, kotlin/Unit>): kotlinx.coroutines/Job // io.github.yuroyami.kiteplayer.session/LibraryBrowser.load|load(kotlin.String;kotlin.String;io.github.yuroyami.kiteplayer.session.LibraryRequest;kotlin.Function1<io.github.yuroyami.kiteplayer.session.LibraryLoad,kotlin.Unit>){}[0]
+    final suspend fun children(kotlin/String, io.github.yuroyami.kiteplayer.session/LibraryRequest): io.github.yuroyami.kiteplayer.session/LibraryLoad // io.github.yuroyami.kiteplayer.session/LibraryBrowser.children|children(kotlin.String;io.github.yuroyami.kiteplayer.session.LibraryRequest){}[0]
+    final suspend fun item(kotlin/String): io.github.yuroyami.kiteplayer.session/LibraryNode? // io.github.yuroyami.kiteplayer.session/LibraryBrowser.item|item(kotlin.String){}[0]
+    final suspend fun pick(kotlin/String): io.github.yuroyami.kiteplayer.session/LibraryPick // io.github.yuroyami.kiteplayer.session/LibraryBrowser.pick|pick(kotlin.String){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer.session/LibraryBrowser.Companion|null[0]
+        final const val MAX_BROWSE_DEPTH // io.github.yuroyami.kiteplayer.session/LibraryBrowser.Companion.MAX_BROWSE_DEPTH|{}MAX_BROWSE_DEPTH[0]
+            final fun <get-MAX_BROWSE_DEPTH>(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryBrowser.Companion.MAX_BROWSE_DEPTH.<get-MAX_BROWSE_DEPTH>|<get-MAX_BROWSE_DEPTH>(){}[0]
+
+        final val DEADLINE // io.github.yuroyami.kiteplayer.session/LibraryBrowser.Companion.DEADLINE|{}DEADLINE[0]
+            final fun <get-DEADLINE>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.session/LibraryBrowser.Companion.DEADLINE.<get-DEADLINE>|<get-DEADLINE>(){}[0]
+
+        final fun opensFolders(kotlin/Int): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryBrowser.Companion.opensFolders|opensFolders(kotlin.Int){}[0]
+        final fun rootShape(kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode>, kotlin/Int): io.github.yuroyami.kiteplayer.session/LibraryRootShape // io.github.yuroyami.kiteplayer.session/LibraryBrowser.Companion.rootShape|rootShape(kotlin.collections.List<io.github.yuroyami.kiteplayer.session.LibraryNode>;kotlin.Int){}[0]
+        final fun sections(kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode>, kotlin/Int): kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibrarySection> // io.github.yuroyami.kiteplayer.session/LibraryBrowser.Companion.sections|sections(kotlin.collections.List<io.github.yuroyami.kiteplayer.session.LibraryNode>;kotlin.Int){}[0]
+        final fun shaped(kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode>, io.github.yuroyami.kiteplayer.session/LibraryRequest): kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode> // io.github.yuroyami.kiteplayer.session/LibraryBrowser.Companion.shaped|shaped(kotlin.collections.List<io.github.yuroyami.kiteplayer.session.LibraryNode>;io.github.yuroyami.kiteplayer.session.LibraryRequest){}[0]
+        final fun startsWithPlayAll(io.github.yuroyami.kiteplayer.session/LibraryNode): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryBrowser.Companion.startsWithPlayAll|startsWithPlayAll(io.github.yuroyami.kiteplayer.session.LibraryNode){}[0]
+        final suspend fun play(io.github.yuroyami.kiteplayer.session/LibraryPickTarget, io.github.yuroyami.kiteplayer.session/LibraryPick): io.github.yuroyami.kiteplayer.session/LibraryPickOutcome // io.github.yuroyami.kiteplayer.session/LibraryBrowser.Companion.play|play(io.github.yuroyami.kiteplayer.session.LibraryPickTarget;io.github.yuroyami.kiteplayer.session.LibraryPick){}[0]
+    }
+}
+
 final class io.github.yuroyami.kiteplayer.session/LibraryNode { // io.github.yuroyami.kiteplayer.session/LibraryNode|null[0]
     constructor <init>(kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer.session/LibraryStyle? = ..., kotlin/String? = ..., kotlin/Double? = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer.session/LibraryNode.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteplayer.session.LibraryStyle?;kotlin.String?;kotlin.Double?;kotlin.Boolean){}[0]
 
@@ -179,6 +220,19 @@ final class io.github.yuroyami.kiteplayer.session/LibraryRequest { // io.github.
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryRequest.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryRequest.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibraryRequest.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.session/LibrarySection { // io.github.yuroyami.kiteplayer.session/LibrarySection|null[0]
+    constructor <init>(kotlin/String?, kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode>) // io.github.yuroyami.kiteplayer.session/LibrarySection.<init>|<init>(kotlin.String?;kotlin.collections.List<io.github.yuroyami.kiteplayer.session.LibraryNode>){}[0]
+
+    final val nodes // io.github.yuroyami.kiteplayer.session/LibrarySection.nodes|{}nodes[0]
+        final fun <get-nodes>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode> // io.github.yuroyami.kiteplayer.session/LibrarySection.nodes.<get-nodes>|<get-nodes>(){}[0]
+    final val title // io.github.yuroyami.kiteplayer.session/LibrarySection.title|{}title[0]
+        final fun <get-title>(): kotlin/String? // io.github.yuroyami.kiteplayer.session/LibrarySection.title.<get-title>|<get-title>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibrarySection.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibrarySection.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibrarySection.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.session/MediaSessionState { // io.github.yuroyami.kiteplayer.session/MediaSessionState|null[0]
@@ -275,6 +329,53 @@ sealed class io.github.yuroyami.kiteplayer.session/LibraryPick { // io.github.yu
     }
 }
 
+sealed class io.github.yuroyami.kiteplayer.session/LibraryPickOutcome { // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome|null[0]
+    final class Failed : io.github.yuroyami.kiteplayer.session/LibraryPickOutcome { // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Failed|null[0]
+        constructor <init>(kotlin/Throwable) // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Failed.<init>|<init>(kotlin.Throwable){}[0]
+
+        final val error // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Failed.error|{}error[0]
+            final fun <get-error>(): kotlin/Throwable // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Failed.error.<get-error>|<get-error>(){}[0]
+    }
+
+    final class Refused : io.github.yuroyami.kiteplayer.session/LibraryPickOutcome { // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Refused|null[0]
+        constructor <init>(kotlin/String?) // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Refused.<init>|<init>(kotlin.String?){}[0]
+
+        final val message // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Refused.message|{}message[0]
+            final fun <get-message>(): kotlin/String? // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Refused.message.<get-message>|<get-message>(){}[0]
+    }
+
+    final object Handled : io.github.yuroyami.kiteplayer.session/LibraryPickOutcome { // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Handled|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Handled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Handled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Handled.toString|toString(){}[0]
+    }
+
+    final object Started : io.github.yuroyami.kiteplayer.session/LibraryPickOutcome { // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Started|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Started.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Started.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibraryPickOutcome.Started.toString|toString(){}[0]
+    }
+}
+
+sealed class io.github.yuroyami.kiteplayer.session/LibraryRootShape { // io.github.yuroyami.kiteplayer.session/LibraryRootShape|null[0]
+    abstract val nodes // io.github.yuroyami.kiteplayer.session/LibraryRootShape.nodes|{}nodes[0]
+        abstract fun <get-nodes>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode> // io.github.yuroyami.kiteplayer.session/LibraryRootShape.nodes.<get-nodes>|<get-nodes>(){}[0]
+
+    final class Rows : io.github.yuroyami.kiteplayer.session/LibraryRootShape { // io.github.yuroyami.kiteplayer.session/LibraryRootShape.Rows|null[0]
+        constructor <init>(kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode>) // io.github.yuroyami.kiteplayer.session/LibraryRootShape.Rows.<init>|<init>(kotlin.collections.List<io.github.yuroyami.kiteplayer.session.LibraryNode>){}[0]
+
+        final val nodes // io.github.yuroyami.kiteplayer.session/LibraryRootShape.Rows.nodes|{}nodes[0]
+            final fun <get-nodes>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode> // io.github.yuroyami.kiteplayer.session/LibraryRootShape.Rows.nodes.<get-nodes>|<get-nodes>(){}[0]
+    }
+
+    final class Tabs : io.github.yuroyami.kiteplayer.session/LibraryRootShape { // io.github.yuroyami.kiteplayer.session/LibraryRootShape.Tabs|null[0]
+        constructor <init>(kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode>) // io.github.yuroyami.kiteplayer.session/LibraryRootShape.Tabs.<init>|<init>(kotlin.collections.List<io.github.yuroyami.kiteplayer.session.LibraryNode>){}[0]
+
+        final val nodes // io.github.yuroyami.kiteplayer.session/LibraryRootShape.Tabs.nodes|{}nodes[0]
+            final fun <get-nodes>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode> // io.github.yuroyami.kiteplayer.session/LibraryRootShape.Tabs.nodes.<get-nodes>|<get-nodes>(){}[0]
+    }
+}
+
 final object io.github.yuroyami.kiteplayer/KitePlayerPlatform { // io.github.yuroyami.kiteplayer/KitePlayerPlatform|null[0]
     final val availability // io.github.yuroyami.kiteplayer/KitePlayerPlatform.availability|{}availability[0]
         final fun <get-availability>(): io.github.yuroyami.kiteplayer/KitePlayerAvailability // io.github.yuroyami.kiteplayer/KitePlayerPlatform.availability.<get-availability>|<get-availability>(){}[0]
@@ -295,6 +396,7 @@ final val io.github.yuroyami.kiteplayer/supportsPictureInPicture // io.github.yu
 
 final fun (io.github.yuroyami.kiteplayer/PlayerSnapshot).io.github.yuroyami.kiteplayer.session/toMediaSessionState(io.github.yuroyami.kiteplayer/Progress): io.github.yuroyami.kiteplayer.session/MediaSessionState // io.github.yuroyami.kiteplayer.session/toMediaSessionState|toMediaSessionState@io.github.yuroyami.kiteplayer.PlayerSnapshot(io.github.yuroyami.kiteplayer.Progress){}[0]
 final fun io.github.yuroyami.kiteplayer.mobile/mobileBackends(): io.github.yuroyami.kiteplayer/Backends // io.github.yuroyami.kiteplayer.mobile/mobileBackends|mobileBackends(){}[0]
+final fun io.github.yuroyami.kiteplayer.session/libraryPickTarget(io.github.yuroyami.kiteplayer/KitePlayer): io.github.yuroyami.kiteplayer.session/LibraryPickTarget // io.github.yuroyami.kiteplayer.session/libraryPickTarget|libraryPickTarget(io.github.yuroyami.kiteplayer.KitePlayer){}[0]
 final fun io.github.yuroyami.kiteplayer/KitePlayer(io.github.yuroyami.kiteplayer/PlayerConfig = ...): io.github.yuroyami.kiteplayer/KitePlayer // io.github.yuroyami.kiteplayer/KitePlayer|KitePlayer(io.github.yuroyami.kiteplayer.PlayerConfig){}[0]
 final fun io.github.yuroyami.kiteplayer/KitePlayer(kotlin/Function1<io.github.yuroyami.kiteplayer/PlayerConfigBuilder, kotlin/Unit>): io.github.yuroyami.kiteplayer/KitePlayer // io.github.yuroyami.kiteplayer/KitePlayer|KitePlayer(kotlin.Function1<io.github.yuroyami.kiteplayer.PlayerConfigBuilder,kotlin.Unit>){}[0]
 

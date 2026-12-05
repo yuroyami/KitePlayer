@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.NetworkStatus
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
@@ -10,8 +11,10 @@ import io.ktor.client.request.HttpRequestBuilder
  * system through the engine, and these platforms have none to delegate to. So no client can be
  * made, and a network item fails when it opens.
  */
-internal actual fun playerHttpClient(configure: HttpClientConfig<*>.() -> Unit): HttpClient =
+internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClientConfig<*>.() -> Unit): HttpClient =
     throw UnsupportedOperationException("kiteplayer-network has no HTTP engine on this platform")
+
+internal actual val clientSendsProxyLogin: Boolean = false
 
 internal actual fun HttpRequestBuilder.keepRedirectsVisible() = Unit
 

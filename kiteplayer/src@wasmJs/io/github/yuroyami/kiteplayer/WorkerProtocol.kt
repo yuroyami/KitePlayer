@@ -215,7 +215,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 5
+internal const val WORKER_PROTOCOL: Int = 6
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1230,6 +1230,10 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             kind("SegmentStoreFailed")
             put("detail", warning.detail)
         }
+        is PlaybackWarning.ProxyIgnored -> {
+            kind("ProxyIgnored")
+            put("detail", warning.detail)
+        }
         is PlaybackWarning.CommandRefused -> {
             kind("CommandRefused")
             put("member", warning.member)
@@ -1981,6 +1985,7 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
         "SubtitlesNotDrawn" -> PlaybackWarning.SubtitlesNotDrawn(detail)
         "ResamplerUnavailable" -> PlaybackWarning.ResamplerUnavailable(detail)
         "SegmentStoreFailed" -> PlaybackWarning.SegmentStoreFailed(detail)
+        "ProxyIgnored" -> PlaybackWarning.ProxyIgnored(detail)
         "CommandRefused" -> PlaybackWarning.CommandRefused(o.str("member").orEmpty(), detail)
         "StartupIncomplete" -> PlaybackWarning.StartupIncomplete(detail)
         "ResourcesNotReleased" -> PlaybackWarning.ResourcesNotReleased(detail)

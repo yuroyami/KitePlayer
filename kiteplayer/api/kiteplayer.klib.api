@@ -46,6 +46,17 @@ final enum class io.github.yuroyami.kiteplayer.session/InterruptionEvent : kotli
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.session/InterruptionEvent> // io.github.yuroyami.kiteplayer.session/InterruptionEvent.values|values#static(){}[0]
 }
 
+final enum class io.github.yuroyami.kiteplayer.session/LibraryStyle : kotlin/Enum<io.github.yuroyami.kiteplayer.session/LibraryStyle> { // io.github.yuroyami.kiteplayer.session/LibraryStyle|null[0]
+    enum entry Grid // io.github.yuroyami.kiteplayer.session/LibraryStyle.Grid|null[0]
+    enum entry List // io.github.yuroyami.kiteplayer.session/LibraryStyle.List|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer.session/LibraryStyle.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.session/LibraryStyle> // io.github.yuroyami.kiteplayer.session/LibraryStyle.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.session/LibraryStyle // io.github.yuroyami.kiteplayer.session/LibraryStyle.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.session/LibraryStyle> // io.github.yuroyami.kiteplayer.session/LibraryStyle.values|values#static(){}[0]
+}
+
 final enum class io.github.yuroyami.kiteplayer.session/MediaSessionPhase : kotlin/Enum<io.github.yuroyami.kiteplayer.session/MediaSessionPhase> { // io.github.yuroyami.kiteplayer.session/MediaSessionPhase|null[0]
     enum entry Buffering // io.github.yuroyami.kiteplayer.session/MediaSessionPhase.Buffering|null[0]
     enum entry Paused // io.github.yuroyami.kiteplayer.session/MediaSessionPhase.Paused|null[0]
@@ -88,6 +99,20 @@ sealed interface io.github.yuroyami.kiteplayer/KitePlayerAvailability { // io.gi
     }
 }
 
+abstract class io.github.yuroyami.kiteplayer.session/MediaLibrary { // io.github.yuroyami.kiteplayer.session/MediaLibrary|null[0]
+    constructor <init>() // io.github.yuroyami.kiteplayer.session/MediaLibrary.<init>|<init>(){}[0]
+
+    abstract suspend fun children(kotlin/String, io.github.yuroyami.kiteplayer.session/LibraryRequest): io.github.yuroyami.kiteplayer.session/LibraryLoad // io.github.yuroyami.kiteplayer.session/MediaLibrary.children|children(kotlin.String;io.github.yuroyami.kiteplayer.session.LibraryRequest){}[0]
+    abstract suspend fun pick(kotlin/String): io.github.yuroyami.kiteplayer.session/LibraryPick // io.github.yuroyami.kiteplayer.session/MediaLibrary.pick|pick(kotlin.String){}[0]
+    final fun notifyChanged(kotlin/String) // io.github.yuroyami.kiteplayer.session/MediaLibrary.notifyChanged|notifyChanged(kotlin.String){}[0]
+    open suspend fun item(kotlin/String): io.github.yuroyami.kiteplayer.session/LibraryNode? // io.github.yuroyami.kiteplayer.session/MediaLibrary.item|item(kotlin.String){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer.session/MediaLibrary.Companion|null[0]
+        final const val ROOT_ID // io.github.yuroyami.kiteplayer.session/MediaLibrary.Companion.ROOT_ID|{}ROOT_ID[0]
+            final fun <get-ROOT_ID>(): kotlin/String // io.github.yuroyami.kiteplayer.session/MediaLibrary.Companion.ROOT_ID.<get-ROOT_ID>|<get-ROOT_ID>(){}[0]
+    }
+}
+
 final class io.github.yuroyami.kiteplayer.session/InterruptionPolicy { // io.github.yuroyami.kiteplayer.session/InterruptionPolicy|null[0]
     constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Float = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer.session/AudioFocusKind = ...) // io.github.yuroyami.kiteplayer.session/InterruptionPolicy.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Float;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteplayer.session.AudioFocusKind){}[0]
 
@@ -108,6 +133,52 @@ final class io.github.yuroyami.kiteplayer.session/InterruptionPolicy { // io.git
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/InterruptionPolicy.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/InterruptionPolicy.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/InterruptionPolicy.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.session/LibraryNode { // io.github.yuroyami.kiteplayer.session/LibraryNode|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer.session/LibraryStyle? = ..., kotlin/String? = ..., kotlin/Double? = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer.session/LibraryNode.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteplayer.session.LibraryStyle?;kotlin.String?;kotlin.Double?;kotlin.Boolean){}[0]
+
+    final val artworkUri // io.github.yuroyami.kiteplayer.session/LibraryNode.artworkUri|{}artworkUri[0]
+        final fun <get-artworkUri>(): kotlin/String? // io.github.yuroyami.kiteplayer.session/LibraryNode.artworkUri.<get-artworkUri>|<get-artworkUri>(){}[0]
+    final val browsable // io.github.yuroyami.kiteplayer.session/LibraryNode.browsable|{}browsable[0]
+        final fun <get-browsable>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryNode.browsable.<get-browsable>|<get-browsable>(){}[0]
+    final val childrenStyle // io.github.yuroyami.kiteplayer.session/LibraryNode.childrenStyle|{}childrenStyle[0]
+        final fun <get-childrenStyle>(): io.github.yuroyami.kiteplayer.session/LibraryStyle? // io.github.yuroyami.kiteplayer.session/LibraryNode.childrenStyle.<get-childrenStyle>|<get-childrenStyle>(){}[0]
+    final val explicit // io.github.yuroyami.kiteplayer.session/LibraryNode.explicit|{}explicit[0]
+        final fun <get-explicit>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryNode.explicit.<get-explicit>|<get-explicit>(){}[0]
+    final val groupTitle // io.github.yuroyami.kiteplayer.session/LibraryNode.groupTitle|{}groupTitle[0]
+        final fun <get-groupTitle>(): kotlin/String? // io.github.yuroyami.kiteplayer.session/LibraryNode.groupTitle.<get-groupTitle>|<get-groupTitle>(){}[0]
+    final val id // io.github.yuroyami.kiteplayer.session/LibraryNode.id|{}id[0]
+        final fun <get-id>(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibraryNode.id.<get-id>|<get-id>(){}[0]
+    final val playable // io.github.yuroyami.kiteplayer.session/LibraryNode.playable|{}playable[0]
+        final fun <get-playable>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryNode.playable.<get-playable>|<get-playable>(){}[0]
+    final val progress // io.github.yuroyami.kiteplayer.session/LibraryNode.progress|{}progress[0]
+        final fun <get-progress>(): kotlin/Double? // io.github.yuroyami.kiteplayer.session/LibraryNode.progress.<get-progress>|<get-progress>(){}[0]
+    final val subtitle // io.github.yuroyami.kiteplayer.session/LibraryNode.subtitle|{}subtitle[0]
+        final fun <get-subtitle>(): kotlin/String? // io.github.yuroyami.kiteplayer.session/LibraryNode.subtitle.<get-subtitle>|<get-subtitle>(){}[0]
+    final val title // io.github.yuroyami.kiteplayer.session/LibraryNode.title|{}title[0]
+        final fun <get-title>(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibraryNode.title.<get-title>|<get-title>(){}[0]
+
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer.session/LibraryStyle? = ..., kotlin/String? = ..., kotlin/Double? = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.session/LibraryNode // io.github.yuroyami.kiteplayer.session/LibraryNode.copy|copy(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteplayer.session.LibraryStyle?;kotlin.String?;kotlin.Double?;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryNode.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryNode.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibraryNode.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.session/LibraryRequest { // io.github.yuroyami.kiteplayer.session/LibraryRequest|null[0]
+    constructor <init>(kotlin/Int = ..., kotlin/Boolean = ..., kotlin/Int? = ...) // io.github.yuroyami.kiteplayer.session/LibraryRequest.<init>|<init>(kotlin.Int;kotlin.Boolean;kotlin.Int?){}[0]
+
+    final val artworkSidePx // io.github.yuroyami.kiteplayer.session/LibraryRequest.artworkSidePx|{}artworkSidePx[0]
+        final fun <get-artworkSidePx>(): kotlin/Int? // io.github.yuroyami.kiteplayer.session/LibraryRequest.artworkSidePx.<get-artworkSidePx>|<get-artworkSidePx>(){}[0]
+    final val foldersOnly // io.github.yuroyami.kiteplayer.session/LibraryRequest.foldersOnly|{}foldersOnly[0]
+        final fun <get-foldersOnly>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryRequest.foldersOnly.<get-foldersOnly>|<get-foldersOnly>(){}[0]
+    final val limit // io.github.yuroyami.kiteplayer.session/LibraryRequest.limit|{}limit[0]
+        final fun <get-limit>(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryRequest.limit.<get-limit>|<get-limit>(){}[0]
+
+    final fun copy(kotlin/Int = ..., kotlin/Boolean = ..., kotlin/Int? = ...): io.github.yuroyami.kiteplayer.session/LibraryRequest // io.github.yuroyami.kiteplayer.session/LibraryRequest.copy|copy(kotlin.Int;kotlin.Boolean;kotlin.Int?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryRequest.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryRequest.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibraryRequest.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.session/MediaSessionState { // io.github.yuroyami.kiteplayer.session/MediaSessionState|null[0]
@@ -142,6 +213,66 @@ final class io.github.yuroyami.kiteplayer.session/MediaSessionState { // io.gith
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/MediaSessionState.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/MediaSessionState.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/MediaSessionState.toString|toString(){}[0]
+}
+
+sealed class io.github.yuroyami.kiteplayer.session/LibraryLoad { // io.github.yuroyami.kiteplayer.session/LibraryLoad|null[0]
+    final class Failed : io.github.yuroyami.kiteplayer.session/LibraryLoad { // io.github.yuroyami.kiteplayer.session/LibraryLoad.Failed|null[0]
+        constructor <init>(kotlin/String? = ...) // io.github.yuroyami.kiteplayer.session/LibraryLoad.Failed.<init>|<init>(kotlin.String?){}[0]
+
+        final val message // io.github.yuroyami.kiteplayer.session/LibraryLoad.Failed.message|{}message[0]
+            final fun <get-message>(): kotlin/String? // io.github.yuroyami.kiteplayer.session/LibraryLoad.Failed.message.<get-message>|<get-message>(){}[0]
+
+        final fun copy(kotlin/String? = ...): io.github.yuroyami.kiteplayer.session/LibraryLoad.Failed // io.github.yuroyami.kiteplayer.session/LibraryLoad.Failed.copy|copy(kotlin.String?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryLoad.Failed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryLoad.Failed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibraryLoad.Failed.toString|toString(){}[0]
+    }
+
+    final class Loaded : io.github.yuroyami.kiteplayer.session/LibraryLoad { // io.github.yuroyami.kiteplayer.session/LibraryLoad.Loaded|null[0]
+        constructor <init>(kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode>) // io.github.yuroyami.kiteplayer.session/LibraryLoad.Loaded.<init>|<init>(kotlin.collections.List<io.github.yuroyami.kiteplayer.session.LibraryNode>){}[0]
+
+        final val nodes // io.github.yuroyami.kiteplayer.session/LibraryLoad.Loaded.nodes|{}nodes[0]
+            final fun <get-nodes>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode> // io.github.yuroyami.kiteplayer.session/LibraryLoad.Loaded.nodes.<get-nodes>|<get-nodes>(){}[0]
+
+        final fun copy(kotlin.collections/List<io.github.yuroyami.kiteplayer.session/LibraryNode> = ...): io.github.yuroyami.kiteplayer.session/LibraryLoad.Loaded // io.github.yuroyami.kiteplayer.session/LibraryLoad.Loaded.copy|copy(kotlin.collections.List<io.github.yuroyami.kiteplayer.session.LibraryNode>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryLoad.Loaded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryLoad.Loaded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibraryLoad.Loaded.toString|toString(){}[0]
+    }
+}
+
+sealed class io.github.yuroyami.kiteplayer.session/LibraryPick { // io.github.yuroyami.kiteplayer.session/LibraryPick|null[0]
+    final class Queue : io.github.yuroyami.kiteplayer.session/LibraryPick { // io.github.yuroyami.kiteplayer.session/LibraryPick.Queue|null[0]
+        constructor <init>(kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem>, kotlin/Int = ...) // io.github.yuroyami.kiteplayer.session/LibraryPick.Queue.<init>|<init>(kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>;kotlin.Int){}[0]
+
+        final val items // io.github.yuroyami.kiteplayer.session/LibraryPick.Queue.items|{}items[0]
+            final fun <get-items>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> // io.github.yuroyami.kiteplayer.session/LibraryPick.Queue.items.<get-items>|<get-items>(){}[0]
+        final val startIndex // io.github.yuroyami.kiteplayer.session/LibraryPick.Queue.startIndex|{}startIndex[0]
+            final fun <get-startIndex>(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryPick.Queue.startIndex.<get-startIndex>|<get-startIndex>(){}[0]
+
+        final fun copy(kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> = ..., kotlin/Int = ...): io.github.yuroyami.kiteplayer.session/LibraryPick.Queue // io.github.yuroyami.kiteplayer.session/LibraryPick.Queue.copy|copy(kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryPick.Queue.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryPick.Queue.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibraryPick.Queue.toString|toString(){}[0]
+    }
+
+    final class Refused : io.github.yuroyami.kiteplayer.session/LibraryPick { // io.github.yuroyami.kiteplayer.session/LibraryPick.Refused|null[0]
+        constructor <init>(kotlin/String? = ...) // io.github.yuroyami.kiteplayer.session/LibraryPick.Refused.<init>|<init>(kotlin.String?){}[0]
+
+        final val message // io.github.yuroyami.kiteplayer.session/LibraryPick.Refused.message|{}message[0]
+            final fun <get-message>(): kotlin/String? // io.github.yuroyami.kiteplayer.session/LibraryPick.Refused.message.<get-message>|<get-message>(){}[0]
+
+        final fun copy(kotlin/String? = ...): io.github.yuroyami.kiteplayer.session/LibraryPick.Refused // io.github.yuroyami.kiteplayer.session/LibraryPick.Refused.copy|copy(kotlin.String?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryPick.Refused.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryPick.Refused.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibraryPick.Refused.toString|toString(){}[0]
+    }
+
+    final object Handled : io.github.yuroyami.kiteplayer.session/LibraryPick { // io.github.yuroyami.kiteplayer.session/LibraryPick.Handled|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.session/LibraryPick.Handled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.session/LibraryPick.Handled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.session/LibraryPick.Handled.toString|toString(){}[0]
+    }
 }
 
 final object io.github.yuroyami.kiteplayer/KitePlayerPlatform { // io.github.yuroyami.kiteplayer/KitePlayerPlatform|null[0]

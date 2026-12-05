@@ -56,7 +56,7 @@ class FallbackSchemeTest {
         val refusal = assertFailsWith<PlaybackException> { requireFallbackScheme("srt://contribution.test:9000") }
         val error = assertIs<PlaybackError.SchemeUnsupported>(refusal.error)
         assertEquals("srt", error.scheme)
-        if (fallbackSchemes.isNotEmpty()) assertTrue("libsrt" in assertNotNull(error.detail), "${error.detail}")
+        if (fallbackSchemes.isNotEmpty()) assertTrue("kiteplayer-srt" in assertNotNull(error.detail), "${error.detail}")
     }
 
     @Test

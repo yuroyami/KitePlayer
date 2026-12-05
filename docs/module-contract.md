@@ -346,6 +346,23 @@ recent hint, no hint, nothing saved and an untrusted caller. The device check, o
 the resume card appearing after the application is closed and playing the saved item at its saved
 position.
 
+**The car library (#644).** `KitePlayerLibraryService` extends `KitePlayerResumptionService` and
+shows a common `MediaLibrary` in Android Auto and Android Automotive. [Media library for
+cars](media-library.md) is the full contract.
+
+- `createLibrary(): MediaLibrary` and `player(): KitePlayer` are abstract. `acceptsClient(packageName,
+  uid)` and `onResume(memento)` are open. `onGetRoot`, `onLoadChildren` and `onLoadItem` are final.
+- The recent root answers exactly as the resumption service answers it.
+- While the service runs, it holds one framework session, and every `KitePlayerMediaSession` borrows
+  it. A resumption service used alone keeps its own session and releases it after a resume, as
+  before.
+- A pick or a search goes to the application's `MediaRequest` handler first. Without one, the
+  library's `pick` plays on the newest session's player.
+
+Tests: host tests of the session lease rules, the picks and the idle state, the caller check, the
+root answer, the mapping of nodes to framework items and the sample's tree. The device test
+`LibraryBrowseTest` in the Android sample browses the service and picks a song.
+
 ## Default player controls
 
 The contract for #469. Everything lives in `kiteplayer-compose-ui`, in the

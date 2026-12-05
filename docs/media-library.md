@@ -67,6 +67,18 @@ public sealed class LibraryPick {
 The app makes its player only when a pick or a resume needs one. A car that connects or browses
 makes no player.
 
+On Android, a few more rules apply:
+
+- A pick plays on the player whose session the car controls. That is the newest
+  `KitePlayerMediaSession`.
+- A newer pick cancels an older one that is still under way.
+- From the pick until the item plays or fails, the car shows that the item is loading, and the
+  media notification shows buffering. The app therefore stays in the foreground while the player
+  stops and opens the new queue.
+- A prepare request by id is not answered by the library.
+- A voice search with no `MediaRequest.Search` handler plays what the player has loaded, or what
+  the resume card saved. The words of the search are ignored, and the library logs that once.
+
 ## What the app must do
 
 - Answer `children`, `item` and `pick`. They run on `Dispatchers.Default`, possibly at the same
@@ -77,6 +89,93 @@ makes no player.
   file path, a `file:` address, an asset name or a system symbol name on iOS.
 - On Android, register a `MediaRequest.Search` handler for voice requests.
 - On iOS, request the CarPlay audio entitlement from Apple and declare the CarPlay scene.
+
+## Set up on Android
+
+1. Subclass `KitePlayerLibraryService`:
+
+   ```kotlin
+   class CarService : KitePlayerLibraryService() {
+       // Called once per service instance. Android can make the service many times in one
+       // process, so return the app's one library object.
+       override fun createLibrary(): MediaLibrary = MyLibrary.instance
+
+       // Called on the main thread, only when a pick or a resume finds no player.
+       override fun player(): KitePlayer {
+           val player = KitePlayer()
+           player.attachMediaSession(applicationContext, MediaNotificationOptions(smallIcon = R.drawable.ic_notification))
+           return player
+       }
+   }
+   ```
+
+2. Declare it, exported, in place of any `KitePlayerResumptionService`. Keep one browser service
+   only, because the media resume card binds the first one it finds. The library service answers
+   the resume card too.
+
+   ```xml
+   <service android:name=".CarService" android:exported="true">
+       <intent-filter>
+           <action android:name="android.media.browse.MediaBrowserService" />
+       </intent-filter>
+   </service>
+   <meta-data
+       android:name="com.google.android.gms.car.application"
+       android:resource="@xml/automotive_app_desc" />
+   ```
+
+3. Add `res/xml/automotive_app_desc.xml`:
+
+   ```xml
+   <automotiveApp>
+       <uses name="media" />
+   </automotiveApp>
+   ```
+
+4. Declare `KitePlayerMediaService` and its permissions, as the README shows under "Background
+   playback".
+
+Rules for `player()`:
+
+- It must attach a media session and register the app's request handlers before it returns.
+  Otherwise the pick is dropped and logged.
+- The app closes the player it made. The service never closes it.
+
+A subclass that overrides `onCreate` or `onDestroy` must call super.
+
+### Who may browse
+
+`acceptsClient(packageName, uid)` decides. By default it lets in:
+
+- the app itself and the system,
+- a caller that Android trusts for media control: from Android 9 the system's own check, and
+  before Android 9 a caller that holds `MEDIA_CONTENT_CONTROL`,
+- Android Auto, the Android Auto simulator, Wear OS, Google and Google Assistant on Android
+  Automotive, each by the SHA-256 of its one signing certificate.
+
+Any other app gets no root, so it cannot browse or control the session through this service.
+Override `acceptsClient` to let in more apps.
+
+The list of certificates comes from Google's Universal Android Music Player sample as of
+2022-12-12, and from the Google Assistant page on developer.android.com. The maintainer checks both
+sources at each release.
+
+### The session in a car
+
+The service holds one media session for its whole life, because a car keeps the session token it
+got first.
+
+- Each `KitePlayerMediaSession` made while the service runs borrows that session. Its `tag` is then
+  ignored.
+- The newest session drives the controls. When it closes, the one before it drives again. That
+  older player gets the session back, but not its media notification.
+- If a session was already open when the service started, the service takes it over, so a car
+  that connects during playback controls what plays.
+- With no session left, the car shows the item the resume card saved, paused. With nothing saved,
+  the car shows no item. A play then resumes the saved item, and a pick or a search calls
+  `player()`.
+
+Android Automotive shows no media notification. The session alone shows what plays there.
 
 ## Limits
 
@@ -96,7 +195,9 @@ repeat buttons, CarPlay grids, CarPlay video, and Media3.
 | What | State |
 |---|---|
 | Value types, the browse engine, the Android mapping and the session handover | Host tests |
-| The Android service with a real `MediaBrowser` | Device test written, not run yet |
+| Picks in the session, the idle state, the caller check and the root answer | Host tests |
+| The sample's browse tree | Host tests |
+| The Android service with a real `MediaBrowser` | Device test `LibraryBrowseTest` written, not run yet |
 | Android Auto | Not proven: needs the Desktop Head Unit with a phone, then a real car |
 | Android Automotive | Not proven on hardware |
 | CarPlay | Not proven: needs Apple's CarPlay entitlement, then the CarPlay Simulator, then a real car |

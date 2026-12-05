@@ -12,6 +12,14 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `MediaLibrary` describes the browse tree that a car shows, and `KitePlayerLibraryService` shows
+  it in Android Auto and Android Automotive (#644). The driver browses the tree, and a pick plays
+  through `MediaLibrary.pick`, unless the app's own `MediaRequest` handler takes it. The service
+  answers the media resume card too, so it replaces a `KitePlayerResumptionService`. Only the app,
+  the system, callers trusted for media control and the known car, voice and watch apps may
+  browse. The values `LibraryNode`, `LibraryRequest`, `LibraryLoad` and `LibraryPick` are plain
+  classes. Android Auto is not proven on hardware yet; `docs/media-library.md` lists what is.
+
 - A finished DASH manifest whose Periods change codec plays through (#706). Each stretch in
   one codec is a stream run, which plays in an open of its own as a run of the item, as the
   editions of a Matroska file do. The next stream run opens ahead and joins with no gap, the

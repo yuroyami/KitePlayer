@@ -35,6 +35,9 @@ does when the app is in the background.
   `notificationId`, the `contentIntent` that a tap opens, and the translated button `labels`.
 - KitePlayer declares no service and no permission for background playback. Your manifest declares
   the service and the three permissions that the README lists.
+- Android Automotive shows no media notification. There the media session alone shows what plays,
+  and a `KitePlayerLibraryService` keeps the app reachable. [Media library for cars](media-library.md)
+  shows how to set it up.
 
 ## Apple
 

@@ -13,3 +13,5 @@ dependencies:
   - //kiteplayer
   # The shared Compose screen, with the audio visualiser.
   - //kiteplayer-sample-shared
+  # The sample's songs in CarPlay.
+  - //kiteplayer-carplay

@@ -98,7 +98,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   the frame changes part way through, so a 24 fps film on a 60 Hz display moves evenly instead of
   in a 3:2 stutter (#696). It is off by default. A renderer that can mix frames answers true to the
   new `VideoRenderer.blendsFrames`, and `SmoothMotion` in the `spi` package gives it the mix of
-  each refresh. No built-in renderer mixes frames yet, so each one warns
+  each refresh. `MetalVideoRenderer` mixes frames where the display reports its refresh rate. It
+  asks for each frame one refresh early, draws on each refresh edge until the frame shows, and
+  mixes the refresh of the change in linear light. With smooth motion off it draws each frame as
+  before. The other built-in renderers do not mix frames, so each one warns
   `RenderQualityUnavailable` when smooth motion is on. The text of that warning now says the
   renderer does not apply all of the quality, because a renderer that applies the other passes
   can still lack this one. The web worker's protocol is now version 5.

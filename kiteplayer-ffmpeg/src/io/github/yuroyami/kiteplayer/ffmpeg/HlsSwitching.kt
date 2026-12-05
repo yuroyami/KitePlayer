@@ -555,7 +555,7 @@ internal class HlsVariantSwitch(
         if (at == size) block() else this[at].lock.withLock { lockedAll(at + 1, block) }
 
     /**
-     * What a move from [from] to [wanted] read with no lock held, for [ready] and [moveTo]: the
+     * What a move from one variant to another read with no lock held, for [ready] and [moveTo]: the
      * state it started from, the new playlist and how its segments are written. A move with no
      * [start] changes nothing that FFmpeg reads.
      */

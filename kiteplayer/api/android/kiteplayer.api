@@ -295,6 +295,36 @@ public abstract class io/github/yuroyami/kiteplayer/session/KitePlayerResumption
 	public abstract fun onResume (Lio/github/yuroyami/kiteplayer/PlayerMemento;)V
 }
 
+public final class io/github/yuroyami/kiteplayer/session/LibraryBrowser : java/lang/AutoCloseable {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/session/LibraryBrowser$Companion;
+	public static final field MAX_BROWSE_DEPTH I
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/session/MediaLibrary;JLkotlin/coroutines/CoroutineContext;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/session/MediaLibrary;JLkotlin/coroutines/CoroutineContext;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun cancel (Ljava/lang/String;)V
+	public final fun cancelAll ()V
+	public final fun children (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/session/LibraryRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun close ()V
+	public final fun getChanges ()Lkotlinx/coroutines/flow/Flow;
+	public final fun getLibrary ()Lio/github/yuroyami/kiteplayer/session/MediaLibrary;
+	public final fun item (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun load (Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/session/LibraryRequest;Lkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/Job;
+	public final fun pick (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryBrowser$Companion {
+	public final fun getDEADLINE-UwyO8pc ()J
+	public final fun opensFolders (I)Z
+	public final fun play (Lio/github/yuroyami/kiteplayer/session/LibraryPickTarget;Lio/github/yuroyami/kiteplayer/session/LibraryPick;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun rootShape (Ljava/util/List;I)Lio/github/yuroyami/kiteplayer/session/LibraryRootShape;
+	public final fun sections (Ljava/util/List;I)Ljava/util/List;
+	public final fun shaped (Ljava/util/List;Lio/github/yuroyami/kiteplayer/session/LibraryRequest;)Ljava/util/List;
+	public final fun startsWithPlayAll (Lio/github/yuroyami/kiteplayer/session/LibraryNode;)Z
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryBrowserKt {
+	public static final fun libraryPickTarget (Lio/github/yuroyami/kiteplayer/KitePlayer;)Lio/github/yuroyami/kiteplayer/session/LibraryPickTarget;
+}
+
 public abstract class io/github/yuroyami/kiteplayer/session/LibraryLoad {
 }
 
@@ -374,6 +404,40 @@ public final class io/github/yuroyami/kiteplayer/session/LibraryPick$Refused : i
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract class io/github/yuroyami/kiteplayer/session/LibraryPickOutcome {
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryPickOutcome$Failed : io/github/yuroyami/kiteplayer/session/LibraryPickOutcome {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getError ()Ljava/lang/Throwable;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryPickOutcome$Handled : io/github/yuroyami/kiteplayer/session/LibraryPickOutcome {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/session/LibraryPickOutcome$Handled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryPickOutcome$Refused : io/github/yuroyami/kiteplayer/session/LibraryPickOutcome {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getMessage ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryPickOutcome$Started : io/github/yuroyami/kiteplayer/session/LibraryPickOutcome {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/session/LibraryPickOutcome$Started;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/session/LibraryPickTarget {
+	public abstract fun getStatus ()Lio/github/yuroyami/kiteplayer/PlaybackStatus;
+	public abstract fun openQueue (Ljava/util/List;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun play ()V
+	public abstract fun stop (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/github/yuroyami/kiteplayer/session/LibraryRequest {
 	public fun <init> ()V
 	public fun <init> (IZLjava/lang/Integer;)V
@@ -384,6 +448,29 @@ public final class io/github/yuroyami/kiteplayer/session/LibraryRequest {
 	public final fun getArtworkSidePx ()Ljava/lang/Integer;
 	public final fun getFoldersOnly ()Z
 	public final fun getLimit ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class io/github/yuroyami/kiteplayer/session/LibraryRootShape {
+	public abstract fun getNodes ()Ljava/util/List;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryRootShape$Rows : io/github/yuroyami/kiteplayer/session/LibraryRootShape {
+	public fun <init> (Ljava/util/List;)V
+	public fun getNodes ()Ljava/util/List;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibraryRootShape$Tabs : io/github/yuroyami/kiteplayer/session/LibraryRootShape {
+	public fun <init> (Ljava/util/List;)V
+	public fun getNodes ()Ljava/util/List;
+}
+
+public final class io/github/yuroyami/kiteplayer/session/LibrarySection {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNodes ()Ljava/util/List;
+	public final fun getTitle ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

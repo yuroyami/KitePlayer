@@ -48,6 +48,10 @@ dependencies@wasmJs:
   - //kiteplayer-output: exported
   - //kiteplayer-view: exported
 
+# runTest and virtual time for the browse engine of the car library.
+test-dependencies:
+  - $libs.kotlinx.coroutines.test
+
 settings:
   kotlin:
     freeCompilerArgs: [ -Xexpect-actual-classes ]

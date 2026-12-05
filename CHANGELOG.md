@@ -80,9 +80,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   (#1005, #703). With a proxy set, the player never connects past it: an `rtmp`, `rtsp`, `rtp`,
   `udp`, `tcp`, `srt` or `smb` item fails with `ConfigurationInvalid`, and so does an item that a
   reader provider or FFmpeg's own protocols would read without the proxy. Local files and resource
-  addresses still play. The automatic transport and FFmpeg's `http` reader do not carry the proxy
-  yet, so an `http` or `https` item fails while one is set. `NetworkProxy.toString` never prints
-  the credentials.
+  addresses still play. Every `http` and `https` request goes through the proxy: the automatic
+  transport makes its OkHttp and Darwin clients with it, an `https` item goes through a CONNECT
+  tunnel, and FFmpeg's own `http` reader takes it as its `http_proxy` option. A proxy that answers
+  407 gets a Basic login, except from Darwin: NSURLSession cannot send one, so on Apple platforms
+  an item of the automatic transport fails with `ConfigurationInvalid` while the proxy has a
+  `username`. In a browser the setting changes nothing, and the player warns
+  `ProxyIgnored` once. `NetworkProxy.toString` never prints the credentials.
 - `PlaybackWarning.ProxyIgnored` says that `NetworkConfig.proxy` is set for a player in a browser,
   where the browser makes every connection and the setting changes nothing (#703). The web
   worker's protocol is now version 6.

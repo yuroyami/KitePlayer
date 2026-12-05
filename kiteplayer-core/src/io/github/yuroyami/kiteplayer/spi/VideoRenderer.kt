@@ -147,6 +147,14 @@ public interface VideoRenderer : AutoCloseable {
     public val appliesRenderQuality: Boolean get() = true
 
     /**
+     * True when this renderer draws on every refresh and mixes two frames for
+     * [io.github.yuroyami.kiteplayer.RenderQuality.smoothMotion] (#696), with [SmoothMotion] giving
+     * the mix. The engine warns `PlaybackWarning.RenderQualityUnavailable` when smooth motion is on
+     * while a renderer that answers false is attached. Defaulted to false.
+     */
+    public val blendsFrames: Boolean get() = false
+
+    /**
      * How HDR video reaches the screen. A renderer that can show HDR as HDR does so under
      * [io.github.yuroyami.kiteplayer.HdrPolicy.Auto] and reports [RendererEvent.HdrShown]. The
      * default ignores it, for a renderer that always tone maps.

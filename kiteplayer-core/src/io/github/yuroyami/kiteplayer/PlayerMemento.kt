@@ -193,6 +193,7 @@ public class PlayerMemento(
         put("quality.scaler", renderQuality.scaler.name)
         put("quality.linearLight", renderQuality.linearLight.toString())
         put("quality.animationUpscaler", renderQuality.animationUpscaler.name)
+        put("quality.smoothMotion", renderQuality.smoothMotion.toString())
         put("hdrPolicy", hdrPolicy.name)
         put("flashGuard", flashGuard.name)
         abLoopA?.let { put("abLoopA", it.inWholeMicroseconds.toString()) }
@@ -356,6 +357,7 @@ public class PlayerMemento(
                     linearLight = properties["quality.linearLight"]?.toBooleanStrict() ?: false,
                     animationUpscaler = properties["quality.animationUpscaler"]
                         ?.let { AnimationUpscaler.valueOf(it) } ?: AnimationUpscaler.Off,
+                    smoothMotion = properties["quality.smoothMotion"]?.toBooleanStrict() ?: false,
                 ),
                 hdrPolicy = properties["hdrPolicy"]?.let { HdrPolicy.valueOf(it) } ?: HdrPolicy.Auto,
                 flashGuard = properties["flashGuard"]?.let { FlashGuard.valueOf(it) } ?: FlashGuard.FollowSystem,

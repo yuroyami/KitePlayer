@@ -34,6 +34,43 @@ class RenderQualityWarningTest {
     }
 
     @Test
+    fun aRendererThatCannotMixFramesIsWarnedAboutSmoothMotionOnce() = runTest {
+        val harness = CoreHarness(this)
+        harness.openWithRenderer()
+        harness.core.post(CoreCommand.SetRenderQuality(RenderQuality.Standard, CompletableDeferred()))
+        harness.run(50.milliseconds)
+        assertTrue(harness.warned().isEmpty(), "a renderer that applies the passes was warned about")
+
+        harness.core.post(CoreCommand.SetRenderQuality(RenderQuality(smoothMotion = true), CompletableDeferred()))
+        harness.run(50.milliseconds)
+        harness.core.post(CoreCommand.SetRenderQuality(RenderQuality.Standard.copy(smoothMotion = true), CompletableDeferred()))
+        harness.run(50.milliseconds)
+        assertEquals(1, harness.warned().size, "the warning came ${harness.warned().size} times")
+        harness.close()
+    }
+
+    @Test
+    fun aRendererThatMixesFramesIsNotWarnedAboutSmoothMotion() = runTest {
+        val harness = CoreHarness(this)
+        harness.renderer!!.blendsFramesOverride = true
+        harness.openWithRenderer()
+        harness.core.post(CoreCommand.SetRenderQuality(RenderQuality(smoothMotion = true), CompletableDeferred()))
+        harness.run(50.milliseconds)
+        assertTrue(harness.warned().isEmpty())
+        harness.close()
+    }
+
+    @Test
+    fun theDefaultQualityIsNeutralAndSmoothMotionIsOff() {
+        assertEquals(RenderQuality.Off, RenderQuality())
+        assertTrue(RenderQuality().isNeutral)
+        assertEquals(false, RenderQuality().smoothMotion)
+        assertEquals(false, RenderQuality.Standard.smoothMotion)
+        assertEquals(false, RenderQuality(smoothMotion = true).isNeutral)
+        assertEquals(RenderQuality(dither = true), RenderQuality(dither = true, smoothMotion = true).copy(smoothMotion = false))
+    }
+
+    @Test
     fun aRendererThatAppliesTheQualityIsNotWarnedAbout() = runTest {
         val harness = CoreHarness(this)
         harness.openWithRenderer()

@@ -6,7 +6,8 @@ package io.github.yuroyami.kiteplayer
  * These are the passes a viewer notices and that FFmpeg cannot do for us, because they belong on
  * the GPU next to the draw: removing the banding an 8-bit write creates, removing the banding the
  * source already carries, scaling with something better than the sampler's bilinear, and enlarging
- * animation with a network trained on it.
+ * animation with a network trained on it. [smoothMotion] is the one pass that works across frames
+ * rather than inside one.
  *
  * Every field's default is the behaviour the engine had before this type existed, and a renderer
  * reads [isNeutral] to skip the work entirely. That is deliberate and is the ladder's first law:
@@ -87,11 +88,40 @@ public class RenderQuality(
      * range.
      */
     public val animationUpscaler: AnimationUpscaler = AnimationUpscaler.Off,
+    /**
+     * Mixes two neighbouring frames on a refresh where the frame changes part way through, so a
+     * film whose frame rate does not divide the display's refresh rate moves evenly (#696).
+     *
+     * A 24 fps film on a 60 Hz display otherwise shows its frames for three refreshes and then two,
+     * which reads as a stutter on a slow pan. With this on, each frame gets the same share of the
+     * light, and a refresh with no frame change in it still shows one frame, unmixed. The mix is in
+     * linear light. It never mixes two frames from either side of a seek or a track change, and it
+     * is off while paused and when the refresh rate is a whole multiple of the frame rate.
+     *
+     * This is not motion interpolation: no picture is invented. A renderer that cannot mix frames
+     * answers false to `VideoRenderer.blendsFrames`, and the engine then warns
+     * [PlaybackWarning.RenderQualityUnavailable] once for it. No built-in renderer mixes frames yet,
+     * so each of them warns. `SmoothMotion` in the `spi` package gives a renderer the mix of each
+     * refresh.
+     */
+    public val smoothMotion: Boolean = false,
 ) {
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        dither: Boolean = false,
+        deband: Boolean = false,
+        debandThreshold: Float = 48f,
+        debandRange: Float = 16f,
+        debandGrain: Float = 48f,
+        scaler: VideoScaler = VideoScaler.Bilinear,
+        linearLight: Boolean = false,
+        animationUpscaler: AnimationUpscaler = AnimationUpscaler.Off,
+    ) : this(dither, deband, debandThreshold, debandRange, debandGrain, scaler, linearLight, animationUpscaler, smoothMotion = false)
+
     /** True for the value that reproduces the plain decoded picture exactly, byte for byte. */
     public val isNeutral: Boolean
         get() = !dither && !deband && scaler == VideoScaler.Bilinear && !linearLight &&
-            animationUpscaler == AnimationUpscaler.Off
+            animationUpscaler == AnimationUpscaler.Off && !smoothMotion
 
     public companion object {
         /** Everything off: what the engine did before the ladder, and the default. */
@@ -117,7 +147,8 @@ public class RenderQuality(
             debandGrain.compareTo(other.debandGrain) == 0 &&
             scaler == other.scaler &&
             linearLight == other.linearLight &&
-            animationUpscaler == other.animationUpscaler
+            animationUpscaler == other.animationUpscaler &&
+            smoothMotion == other.smoothMotion
     }
 
     override fun hashCode(): Int {
@@ -129,13 +160,14 @@ public class RenderQuality(
         result = 31 * result + scaler.hashCode()
         result = 31 * result + linearLight.hashCode()
         result = 31 * result + animationUpscaler.hashCode()
+        result = 31 * result + smoothMotion.hashCode()
         return result
     }
 
     override fun toString(): String =
         "RenderQuality(dither=$dither, deband=$deband, debandThreshold=$debandThreshold, " +
             "debandRange=$debandRange, debandGrain=$debandGrain, scaler=$scaler, " +
-            "linearLight=$linearLight, animationUpscaler=$animationUpscaler)"
+            "linearLight=$linearLight, animationUpscaler=$animationUpscaler, smoothMotion=$smoothMotion)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -147,6 +179,7 @@ public class RenderQuality(
         scaler: VideoScaler = this.scaler,
         linearLight: Boolean = this.linearLight,
         animationUpscaler: AnimationUpscaler = this.animationUpscaler,
+        smoothMotion: Boolean = this.smoothMotion,
     ): RenderQuality = RenderQuality(
         dither = dither,
         deband = deband,
@@ -156,6 +189,29 @@ public class RenderQuality(
         scaler = scaler,
         linearLight = linearLight,
         animationUpscaler = animationUpscaler,
+        smoothMotion = smoothMotion,
+    )
+
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        dither: Boolean = this.dither,
+        deband: Boolean = this.deband,
+        debandThreshold: Float = this.debandThreshold,
+        debandRange: Float = this.debandRange,
+        debandGrain: Float = this.debandGrain,
+        scaler: VideoScaler = this.scaler,
+        linearLight: Boolean = this.linearLight,
+        animationUpscaler: AnimationUpscaler = this.animationUpscaler,
+    ): RenderQuality = copy(
+        dither = dither,
+        deband = deband,
+        debandThreshold = debandThreshold,
+        debandRange = debandRange,
+        debandGrain = debandGrain,
+        scaler = scaler,
+        linearLight = linearLight,
+        animationUpscaler = animationUpscaler,
+        smoothMotion = smoothMotion,
     )
 }
 

@@ -215,7 +215,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 4
+internal const val WORKER_PROTOCOL: Int = 5
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -799,6 +799,7 @@ private fun encodeRenderQuality(value: RenderQuality): JsAny = record {
     put("scaler", value.scaler)
     put("linearLight", value.linearLight)
     put("animationUpscaler", value.animationUpscaler)
+    put("smoothMotion", value.smoothMotion)
 }
 
 private fun encodeTransform(value: VideoTransform): JsAny = record {
@@ -1751,6 +1752,7 @@ private fun decodeRenderQuality(o: JsAny): RenderQuality {
         scaler = o.enum<VideoScaler>("scaler") ?: default.scaler,
         linearLight = o.flag("linearLight"),
         animationUpscaler = o.enum<AnimationUpscaler>("animationUpscaler") ?: default.animationUpscaler,
+        smoothMotion = o.flag("smoothMotion"),
     )
 }
 

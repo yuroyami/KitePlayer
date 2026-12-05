@@ -34,18 +34,19 @@ A tick is every target of the platform; otherwise the cell names the targets the
 
 What each renderer says it does, which is what the engine reads to warn an app that a
 setting has no effect. `VideoRenderer` applies picture controls unless a renderer says
-otherwise, and shows no HDR and no 360 degree view unless it says it does.
+otherwise. It shows no HDR and no 360 degree view, and mixes no frames for smooth motion,
+unless it says it does.
 
-| Renderer | Module | Source folder | Picture controls | HDR on an HDR screen | 360 degree video |
-| --- | --- | --- | --- | --- | --- |
-| `NoPictureRenderer` | `kiteplayer-compose-video` | `js` | no | no | no |
-| `KiteVideoRenderer` | `kiteplayer-compose-video` | `threaded` | yes | no | yes |
-| `WebKiteVideoRenderer` | `kiteplayer-compose-video` | `wasmJs` | yes | no | yes |
-| `AndroidGpuImageVideoRenderer` | `kiteplayer-output` | `android` | yes | no | no |
-| `AndroidSurfaceVideoRenderer` | `kiteplayer-output` | `android` | only without a MediaCodec target | when the screen and the stream allow | no |
-| `UIKitVideoRenderer` | `kiteplayer-output` | `ios` | yes | no | no |
-| `AwtCanvasVideoRenderer` | `kiteplayer-output` | `jvm` | no | no | yes |
-| `MetalVideoRenderer` | `kiteplayer-output` | `macosAndIos` | yes | when the screen and the stream allow | yes |
-| `SampleBufferVideoRenderer` | `kiteplayer-output` | `macosAndIos` | no | no | no |
-| `AppKitVideoRenderer` | `kiteplayer-output` | `macosArm64` | yes | no | no |
-| `WebCanvasVideoRenderer` | `kiteplayer-output` | `wasmJs` | no | no | no |
+| Renderer | Module | Source folder | Picture controls | HDR on an HDR screen | 360 degree video | Smooth motion |
+| --- | --- | --- | --- | --- | --- | --- |
+| `NoPictureRenderer` | `kiteplayer-compose-video` | `js` | no | no | no | no |
+| `KiteVideoRenderer` | `kiteplayer-compose-video` | `threaded` | yes | no | yes | no |
+| `WebKiteVideoRenderer` | `kiteplayer-compose-video` | `wasmJs` | yes | no | yes | no |
+| `AndroidGpuImageVideoRenderer` | `kiteplayer-output` | `android` | yes | no | no | no |
+| `AndroidSurfaceVideoRenderer` | `kiteplayer-output` | `android` | only without a MediaCodec target | when the screen and the stream allow | no | no |
+| `UIKitVideoRenderer` | `kiteplayer-output` | `ios` | yes | no | no | no |
+| `AwtCanvasVideoRenderer` | `kiteplayer-output` | `jvm` | no | no | yes | no |
+| `MetalVideoRenderer` | `kiteplayer-output` | `macosAndIos` | yes | when the screen and the stream allow | yes | no |
+| `SampleBufferVideoRenderer` | `kiteplayer-output` | `macosAndIos` | no | no | no | no |
+| `AppKitVideoRenderer` | `kiteplayer-output` | `macosArm64` | yes | no | no | no |
+| `WebCanvasVideoRenderer` | `kiteplayer-output` | `wasmJs` | no | no | no | no |

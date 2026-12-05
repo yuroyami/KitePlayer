@@ -575,12 +575,13 @@ public sealed class PlaybackWarning {
     /**
      * A render quality other than the neutral one is set with [KitePlayer.setRenderQuality], and
      * the attached [renderer] has no shader to apply any of it, so the picture shows as decoded
-     * (#769). Told once for each renderer while the quality is other than the neutral one. The
+     * (#769). Also told when [RenderQuality.smoothMotion] is on and the renderer cannot mix frames
+     * (#696). Told once for each renderer while the quality is other than the neutral one. The
      * snapshot still reports what was set.
      */
     public data class RenderQualityUnavailable(val renderer: String) : PlaybackWarning() {
         override val message: String
-            get() = "a render quality is set, and the renderer $renderer applies none of it"
+            get() = "a render quality is set, and the renderer $renderer does not apply all of it"
     }
 
     /**

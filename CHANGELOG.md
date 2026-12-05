@@ -103,6 +103,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   the protocol's own and not `BufferPolicy.stallTimeout`.
 - The flash guard of Apple's sample buffer renderer dims a flashing run one frame late, as the
   Metal renderer does (#847). It waited for the GPU on every picture to dim the first one.
+- Apple's sample buffer renderer composes subtitles and dimmed pictures on a worker thread of its
+  own (#847). `present` returns once the picture is handed over, so the video schedule no longer
+  waits on the GPU. When a newer picture arrives before the worker takes one, the worker shows
+  only the newer one. A frame that meets a failed layer now counts in `failedFrames` after the
+  worker hands it to the layer, and `present` returns true for it.
 - A stream that the backend's decoder options or low-delay decoding tune, as
   `PlaybackProfile.Scrubbing` and `PlaybackProfile.LowLatency` do, no longer decodes on a
   renderer's own decoder, such as the MediaCodec decoder of the Android views (#609). That decoder

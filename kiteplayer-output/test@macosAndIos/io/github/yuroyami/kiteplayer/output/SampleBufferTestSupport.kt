@@ -18,6 +18,7 @@ import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.get
 import kotlinx.cinterop.reinterpret
+import kotlinx.coroutines.delay
 import platform.CoreFoundation.CFArrayGetValueAtIndex
 import platform.CoreFoundation.CFBooleanGetValue
 import platform.CoreFoundation.CFBooleanRef
@@ -34,6 +35,8 @@ import platform.CoreVideo.CVPixelBufferLockBaseAddress
 import platform.CoreVideo.CVPixelBufferRef
 import platform.CoreVideo.CVPixelBufferUnlockBaseAddress
 import kotlin.test.assertNotNull
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 // What the sample buffer renderer tests share: the Apple tests and the macOS Metal tests.
 
@@ -91,6 +94,18 @@ internal fun bgraAt(buffer: CVPixelBufferRef, x: Int, y: Int): IntArray {
         return IntArray(4) { channel -> base[at + channel].toInt() and 0xFF }
     } finally {
         CVPixelBufferUnlockBaseAddress(buffer, 0uL)
+    }
+}
+
+/**
+ * Returns once the renderer's worker has shown everything it was given, or fails after ten
+ * seconds. The worker shows each picture and each redraw after the call that asked for it (#847).
+ */
+internal suspend fun SampleBufferVideoRenderer.awaitIdle() {
+    val deadline = TimeSource.Monotonic.markNow() + 10.seconds
+    while (!idle) {
+        check(deadline.hasNotPassedNow()) { "the sample buffer renderer's worker did not finish in ten seconds" }
+        delay(2)
     }
 }
 

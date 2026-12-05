@@ -70,9 +70,13 @@ import platform.Metal.MTLTextureUsageShaderRead
  * its pixel aspect, so a quarter turn gives a buffer with its sides exchanged. The text lands where
  * the engine laid it out.
  *
- * Not thread safe. The renderer calls it under its own lock.
+ * Not thread safe. The sample buffer renderer calls it from its worker thread only.
  */
-internal class SubtitleBurner private constructor(private val device: MTLDeviceProtocol) {
+internal class SubtitleBurner private constructor(
+    private val device: MTLDeviceProtocol,
+    /** Waits for a composed picture's commands; a test passes its own to hold the GPU. */
+    private val awaitCommands: (MTLCommandBufferProtocol) -> Unit,
+) {
 
     private val composer = MetalFrameComposer(device)
 
@@ -222,7 +226,7 @@ internal class SubtitleBurner private constructor(private val device: MTLDeviceP
         }
         try {
             val texture = CVMetalTextureGetTexture(textureRef) as? MTLTextureProtocol ?: return@memScoped false
-            encode(texture).waitUntilCompleted()
+            awaitCommands(encode(texture))
             true
         } finally {
             CFRelease(textureRef)
@@ -255,9 +259,11 @@ internal class SubtitleBurner private constructor(private val device: MTLDeviceP
         )
 
         /** Null on a machine with no Metal device, where subtitles are left out of the picture. */
-        fun createOrNull(): SubtitleBurner? {
+        fun createOrNull(
+            awaitCommands: (MTLCommandBufferProtocol) -> Unit = { it.waitUntilCompleted() },
+        ): SubtitleBurner? {
             val device = MTLCreateSystemDefaultDevice() ?: return null
-            return runCatching { SubtitleBurner(device) }.getOrNull()
+            return runCatching { SubtitleBurner(device, awaitCommands) }.getOrNull()
         }
     }
 }

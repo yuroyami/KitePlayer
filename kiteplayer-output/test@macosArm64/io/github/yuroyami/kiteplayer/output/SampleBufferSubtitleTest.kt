@@ -2,7 +2,16 @@
 
 package io.github.yuroyami.kiteplayer.output
 
+import kotlinx.atomicfu.atomic
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
+import platform.posix.usleep
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import platform.CoreVideo.CVPixelBufferGetHeight
 import platform.CoreVideo.CVPixelBufferGetPixelFormatType
 import platform.CoreVideo.CVPixelBufferGetWidth
@@ -27,6 +36,7 @@ class SampleBufferSubtitleTest {
         try {
             renderer.setOverlay(whiteSquare())
             assertTrue(renderer.present(SampleTestFrame(64, 64, limited709), targetNanos = 0L))
+            renderer.awaitIdle()
             val image = imageOf(sink.samples.single())
             assertEquals(kCVPixelFormatType_32BGRA, CVPixelBufferGetPixelFormatType(image))
             assertEquals(64uL, CVPixelBufferGetWidth(image))
@@ -37,6 +47,63 @@ class SampleBufferSubtitleTest {
             assertTrue(picture[2] > 150 && picture[0] < 100, "the picture pixel must be red, got ${picture.toList()}")
         } finally {
             renderer.close()
+            sink.release()
+        }
+    }
+
+    // The engine presents on its video schedule, and a picture with text is composed on the GPU.
+    // present used to wait for that GPU work, so the schedule waited with it (#847).
+    @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
+    @Test
+    fun presentReturnsWhileTheGpuStillComposesItsPicture() = runBlocking {
+        val held = atomic(true)
+        val composing = atomic(false)
+        val sink = RecordingSampleSink()
+        val renderer = SampleBufferVideoRenderer(
+            resolve = { redNv12(64, 64) },
+            sink = sink,
+            makeBurner = {
+                SubtitleBurner.createOrNull(
+                    awaitCommands = { commands ->
+                        composing.value = true
+                        while (held.value) usleep(1_000u)
+                        commands.waitUntilCompleted()
+                    },
+                )
+            },
+        )
+        val engine = newSingleThreadContext("test-video-schedule")
+        try {
+            renderer.setOverlay(whiteSquare())
+            val returned = atomic(false)
+            val presenting = launch(engine) {
+                assertTrue(renderer.present(SampleTestFrame(64, 64, limited709), targetNanos = 0L))
+                returned.value = true
+            }
+            val deadline = TimeSource.Monotonic.markNow() + 3.seconds
+            while (!returned.value && deadline.hasNotPassedNow()) delay(5)
+            val returnedWhileHeld = returned.value
+            if (returnedWhileHeld) {
+                // Two more pictures while the GPU still holds the first: the newest wins.
+                assertTrue(renderer.present(SampleTestFrame(64, 64, limited709), targetNanos = 40_000_000L))
+                assertTrue(renderer.present(SampleTestFrame(64, 64, limited709), targetNanos = 80_000_000L))
+            }
+            held.value = false
+            presenting.join()
+            assertTrue(returnedWhileHeld, "present waited for the GPU to compose the picture")
+            renderer.awaitIdle()
+            assertTrue(composing.value, "the picture with text was composed")
+            assertEquals(1L, renderer.supersededFrames, "the second picture was replaced before the worker took it")
+            assertEquals(2L, renderer.presentedFrames)
+            assertEquals(2, sink.samples.size, "the first picture and the newest one reach the layer")
+            sink.samples.forEach { sample ->
+                val text = bgraAt(imageOf(sample), 32, 32)
+                assertTrue(text.take(3).all { it > 200 }, "the text pixel must be white, got ${text.toList()}")
+            }
+        } finally {
+            held.value = false
+            renderer.close()
+            engine.close()
             sink.release()
         }
     }
@@ -60,6 +127,7 @@ class SampleBufferSubtitleTest {
         val renderer = SampleBufferVideoRenderer(resolve = { darkLeftBrightRight(64, 32) }, sink = sink)
         try {
             assertTrue(renderer.present(SampleTestFrame(64, 32, fullRange709, rotationDegrees = 90), targetNanos = 0L))
+            renderer.awaitIdle()
             val image = imageOf(sink.samples.single())
             assertEquals(32uL, CVPixelBufferGetWidth(image), "a quarter turn exchanges the sides")
             assertEquals(64uL, CVPixelBufferGetHeight(image))
@@ -78,6 +146,7 @@ class SampleBufferSubtitleTest {
         val renderer = SampleBufferVideoRenderer(resolve = { darkLeftBrightRight(64, 32) }, sink = sink)
         try {
             assertTrue(renderer.present(SampleTestFrame(64, 32, fullRange709, mirrored = true), targetNanos = 0L))
+            renderer.awaitIdle()
             val image = imageOf(sink.samples.single())
             assertEquals(64uL, CVPixelBufferGetWidth(image))
             assertTrue(bgraAt(image, 8, 16)[1] > 160, "the left must be the bright half, got ${bgraAt(image, 8, 16).toList()}")
@@ -95,7 +164,9 @@ class SampleBufferSubtitleTest {
         try {
             renderer.setOverlay(whiteSquare())
             assertTrue(renderer.present(SampleTestFrame(64, 64, limited709), targetNanos = 0L))
+            renderer.awaitIdle()
             renderer.clearPicture()
+            renderer.awaitIdle()
             assertEquals(2, sink.samples.size, "the text stays on the layer without the picture")
             val image = imageOf(sink.samples[1])
             assertEquals(kCVPixelFormatType_32BGRA, CVPixelBufferGetPixelFormatType(image))
@@ -106,6 +177,7 @@ class SampleBufferSubtitleTest {
             assertTrue(background.take(3).all { it == 0 }, "the picture must be gone, got ${background.toList()}")
 
             renderer.setOverlay(noText())
+            renderer.awaitIdle()
             assertEquals(1, sink.flushes, "with the text gone there is nothing left to show")
             assertEquals(2, sink.samples.size)
             assertTrue(sink.samples.all { displaysImmediately(it) }, "the text on black must show at once too")
@@ -121,12 +193,15 @@ class SampleBufferSubtitleTest {
         val renderer = SampleBufferVideoRenderer(resolve = { redNv12(64, 64) }, sink = sink)
         try {
             assertTrue(renderer.present(SampleTestFrame(64, 64, limited709), targetNanos = 0L))
+            renderer.awaitIdle()
             // Text arrives with no new frame, as it does while paused.
             renderer.setOverlay(whiteSquare())
+            renderer.awaitIdle()
             assertEquals(2, sink.samples.size, "the text must reach the layer without a new frame")
             assertEquals(kCVPixelFormatType_32BGRA, CVPixelBufferGetPixelFormatType(imageOf(sink.samples[1])))
             // And leaves the same way.
             renderer.setOverlay(noText())
+            renderer.awaitIdle()
             assertEquals(3, sink.samples.size, "the text must leave the layer without a new frame")
             assertEquals(
                 kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
@@ -177,8 +252,10 @@ class SampleBufferSubtitleTest {
                 luma = if (index / 3 % 2 == 0) 0 else 255
                 clock = index * 1_000_000_000L / 30
                 assertTrue(renderer.present(SampleTestFrame(64, 64, fullRange709), targetNanos = clock))
+                renderer.awaitIdle()
             }
             then(renderer, sink)
+            renderer.awaitIdle()
             // For each sample: whether it was composed, and the green of its centre when it was.
             sink.samples.map { sample ->
                 val image = imageOf(sample)
@@ -217,7 +294,10 @@ class SampleBufferSubtitleTest {
         val renderer = SampleBufferVideoRenderer(resolve = { greyNv12(200) }, sink = sink, flashNanos = { sink.samples.size * 33_000_000L })
         try {
             renderer.setFlashGuard(io.github.yuroyami.kiteplayer.FlashGuard.On)
-            repeat(30) { assertTrue(renderer.present(SampleTestFrame(64, 64, fullRange709), targetNanos = 0L)) }
+            repeat(30) {
+                assertTrue(renderer.present(SampleTestFrame(64, 64, fullRange709), targetNanos = 0L))
+                renderer.awaitIdle()
+            }
             assertTrue(sink.samples.all { CVPixelBufferGetPixelFormatType(imageOf(it)) != kCVPixelFormatType_32BGRA })
         } finally {
             renderer.close()

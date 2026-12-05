@@ -46,7 +46,7 @@ unless it says it does.
 | `AndroidSurfaceVideoRenderer` | `kiteplayer-output` | `android` | only without a MediaCodec target | when the screen and the stream allow | no | no |
 | `UIKitVideoRenderer` | `kiteplayer-output` | `ios` | yes | no | no | no |
 | `AwtCanvasVideoRenderer` | `kiteplayer-output` | `jvm` | no | no | yes | no |
-| `MetalVideoRenderer` | `kiteplayer-output` | `macosAndIos` | yes | when the screen and the stream allow | yes | no |
+| `MetalVideoRenderer` | `kiteplayer-output` | `macosAndIos` | yes | when the screen and the stream allow | yes | when the display reports its refresh rate |
 | `SampleBufferVideoRenderer` | `kiteplayer-output` | `macosAndIos` | no | no | no | no |
 | `AppKitVideoRenderer` | `kiteplayer-output` | `macosArm64` | yes | no | no | no |
 | `WebCanvasVideoRenderer` | `kiteplayer-output` | `wasmJs` | no | no | no | no |

@@ -49,6 +49,7 @@ FLAGS = [
 CONDITIONAL = {
     "appliesAdjustments": "only without a MediaCodec target",
     "showsHdr": "when the screen and the stream allow",
+    "blendsFrames": "when the display reports its refresh rate",
 }
 
 

@@ -620,6 +620,27 @@ fragment float4 kp_overlay_linear(
     }
     return float4(kp_to_light(c.rgb / c.a) * c.a, c.a);
 }
+
+/* Smooth motion (#696): two finished pictures of the target's size, the shown one and the next,
+ * mixed in linear light by the next one's weight in blend.x. The picture textures hold the target's
+ * encoding, so a standard range pair is decoded with the sRGB curve, as linear-light scaling does,
+ * and encoded again after the mix. blend.y is 1 for an extended-range target, whose texels are
+ * light already. */
+fragment float4 kp_mix(
+    VertexOut in [[stage_in]],
+    texture2d<float> shown [[texture(0)]],
+    texture2d<float> next [[texture(1)]],
+    constant float4 &blend [[buffer(4)]]
+) {
+    uint2 at = uint2(in.position.xy);
+    float3 a = shown.read(at).rgb;
+    float3 b = next.read(at).rgb;
+    if (blend.y > 0.5) {
+        return float4(max(mix(a, b, blend.x), 0.0), 1.0);
+    }
+    float3 light = mix(kp_to_light(a), kp_to_light(b), blend.x);
+    return float4(clamp(kp_from_light(light), 0.0, 1.0), 1.0);
+}
 """
 
 /**
@@ -896,8 +917,12 @@ internal class MetalPipelines private constructor(
     val measure: MTLRenderPipelineStateProtocol,
     private val device: MTLDeviceProtocol,
     private val library: MTLLibraryProtocol,
+    private val targetFormat: ULong,
 ) {
     private val upscales = mutableMapOf<Anime4kNetwork, MetalUpscalePipelines>()
+
+    /** Two finished pictures mixed in linear light, for smooth motion (#696). Made at its first use. */
+    val mix: MTLRenderPipelineStateProtocol by lazy { device.makePipeline(library, "kp_mix", targetFormat, blended = false) }
 
     /**
      * The animation upscaler's passes for [network], compiled the first time a picture needs them.
@@ -937,6 +962,7 @@ internal class MetalPipelines private constructor(
                         overlayLinear = device.makePipeline(library, "kp_overlay_linear", targetFormat, blended = true),
                         measure = if (targetFormat == MTLPixelFormatBGRA8Unorm) picture
                             else device.makePicturePipeline(library, MTLPixelFormatBGRA8Unorm),
+                        targetFormat = targetFormat,
                         device = device,
                         library = library,
                     )
@@ -1029,6 +1055,20 @@ internal fun MTLDeviceProtocol.makeLightTexture(width: Int, height: Int): MTLTex
     // Only the GPU reads and writes it.
     descriptor.storageMode = platform.Metal.MTLStorageModePrivate
     return checkNotNull(newTextureWithDescriptor(descriptor)) { "Metal refused a ${width}x$height light texture" }
+}
+
+/** A picture that smooth motion mixes with another, in the drawable's size and [format] (#696). */
+internal fun MTLDeviceProtocol.makeMixTexture(width: Int, height: Int, format: ULong): MTLTextureProtocol {
+    val descriptor = MTLTextureDescriptor.texture2DDescriptorWithPixelFormat(
+        pixelFormat = format,
+        width = width.toULong(),
+        height = height.toULong(),
+        mipmapped = false,
+    )
+    descriptor.usage = MTLTextureUsageRenderTarget or MTLTextureUsageShaderRead
+    // Only the GPU reads and writes it.
+    descriptor.storageMode = platform.Metal.MTLStorageModePrivate
+    return checkNotNull(newTextureWithDescriptor(descriptor)) { "Metal refused a ${width}x$height mix texture" }
 }
 
 /** An offscreen render target, which is also what the colour instrument reads back. */

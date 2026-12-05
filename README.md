@@ -379,6 +379,10 @@ the network recovers, and only downloads the audio language that you are listeni
 station's PLS or M3U link also plays directly, and shows each song's title as the station
 announces it.
 
+An `srt://` stream plays through the optional `kiteplayer-srt` module, on Android, iOS, macOS and
+the desktop JVM. It calls a sender or waits for one, asks again for lost packets, and decrypts a
+stream that has a passphrase.
+
 By default, every open downloads the segments of an HLS or DASH stream again. A segment store keeps
 them on disk for the next time:
 

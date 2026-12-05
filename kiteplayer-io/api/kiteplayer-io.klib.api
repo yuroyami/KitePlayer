@@ -8,9 +8,20 @@
 // - Show declarations: true
 
 // Library unique name: <io.github.yuroyami:kiteplayer-io>
+abstract interface io.github.yuroyami.kiteplayer.io/Connection : kotlin/AutoCloseable { // io.github.yuroyami.kiteplayer.io/Connection|null[0]
+    abstract fun cancel() // io.github.yuroyami.kiteplayer.io/Connection.cancel|cancel(){}[0]
+    abstract fun close() // io.github.yuroyami.kiteplayer.io/Connection.close|close(){}[0]
+    abstract fun read(kotlin/ByteArray, kotlin/Int, kotlin/Int, kotlin.time/Duration): kotlin/Int // io.github.yuroyami.kiteplayer.io/Connection.read|read(kotlin.ByteArray;kotlin.Int;kotlin.Int;kotlin.time.Duration){}[0]
+    abstract fun write(kotlin/ByteArray, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteplayer.io/Connection.write|write(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.io/MediaIoException : kotlin/Exception { // io.github.yuroyami.kiteplayer.io/MediaIoException|null[0]
     constructor <init>(kotlin/String) // io.github.yuroyami.kiteplayer.io/MediaIoException.<init>|<init>(kotlin.String){}[0]
 }
+
+final fun io.github.yuroyami.kiteplayer.io/listenUdp(kotlin/Int, kotlin/Int, kotlin/String? = ...): io.github.yuroyami.kiteplayer.io/Connection // io.github.yuroyami.kiteplayer.io/listenUdp|listenUdp(kotlin.Int;kotlin.Int;kotlin.String?){}[0]
+final fun io.github.yuroyami.kiteplayer.io/openTcp(kotlin/String, kotlin/Int, kotlin.time/Duration): io.github.yuroyami.kiteplayer.io/Connection // io.github.yuroyami.kiteplayer.io/openTcp|openTcp(kotlin.String;kotlin.Int;kotlin.time.Duration){}[0]
+final fun io.github.yuroyami.kiteplayer.io/openUdp(kotlin/String, kotlin/Int, kotlin/Int): io.github.yuroyami.kiteplayer.io/Connection // io.github.yuroyami.kiteplayer.io/openUdp|openUdp(kotlin.String;kotlin.Int;kotlin.Int){}[0]
 
 // Targets: [apple, linux]
 final fun (io.github.yuroyami.kiteplayer/MediaIo.Companion).io.github.yuroyami.kiteplayer.io/ofPath(kotlin/String): io.github.yuroyami.kiteplayer/MediaIoFactory // io.github.yuroyami.kiteplayer.io/ofPath|ofPath@io.github.yuroyami.kiteplayer.MediaIo.Companion(kotlin.String){}[0]

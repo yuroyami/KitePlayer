@@ -69,6 +69,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   while MediaCodec frames come, and `KitePlayerView` feeds it again when the display changes its
   mode. A renderer that keeps both defaults is paced as before. The Compose renderer on Android
   and the Metal renderer keep the defaults for now.
+- `kiteplayer-io` has a small blocking TCP and UDP socket layer for KitePlayer's own readers
+  (#1007): `Connection`, `openTcp`, `openUdp` and `listenUdp`, behind `KitePlayerInternalApi`. It
+  uses `java.nio` on the JVM and Android, and POSIX sockets on Apple and Linux. The other platforms
+  throw `UnsupportedOperationException`. It adds no dependency.
 
 ### Changed
 

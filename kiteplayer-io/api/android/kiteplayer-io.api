@@ -4,6 +4,13 @@ public final class io/github/yuroyami/kiteplayer/io/AndroidMediaIoKt {
 	public static final fun ofUri (Lio/github/yuroyami/kiteplayer/MediaIo$Companion;Landroid/content/ContentResolver;Landroid/net/Uri;)Lio/github/yuroyami/kiteplayer/MediaIoFactory;
 }
 
+public abstract interface class io/github/yuroyami/kiteplayer/io/Connection : java/lang/AutoCloseable {
+	public abstract fun cancel ()V
+	public abstract fun close ()V
+	public abstract fun read-Wn2Vu4Y ([BIIJ)I
+	public abstract fun write ([BII)V
+}
+
 public final class io/github/yuroyami/kiteplayer/io/FileChannelMediaIoKt {
 	public static final fun ofChannel (Lio/github/yuroyami/kiteplayer/MediaIo$Companion;Ljava/nio/channels/FileChannel;)Lio/github/yuroyami/kiteplayer/MediaIoFactory;
 	public static final fun ofFile (Lio/github/yuroyami/kiteplayer/MediaIo$Companion;Ljava/io/File;)Lio/github/yuroyami/kiteplayer/MediaIoFactory;
@@ -12,6 +19,13 @@ public final class io/github/yuroyami/kiteplayer/io/FileChannelMediaIoKt {
 
 public final class io/github/yuroyami/kiteplayer/io/InputStreamMediaIoKt {
 	public static final fun ofStream (Lio/github/yuroyami/kiteplayer/MediaIo$Companion;Lkotlin/jvm/functions/Function0;)Lio/github/yuroyami/kiteplayer/MediaIoFactory;
+}
+
+public final class io/github/yuroyami/kiteplayer/io/JvmConnectionKt {
+	public static final fun listenUdp (IILjava/lang/String;)Lio/github/yuroyami/kiteplayer/io/Connection;
+	public static synthetic fun listenUdp$default (IILjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/io/Connection;
+	public static final fun openTcp-SxA4cEA (Ljava/lang/String;IJ)Lio/github/yuroyami/kiteplayer/io/Connection;
+	public static final fun openUdp (Ljava/lang/String;II)Lio/github/yuroyami/kiteplayer/io/Connection;
 }
 
 public final class io/github/yuroyami/kiteplayer/io/MediaIoException : java/lang/Exception {

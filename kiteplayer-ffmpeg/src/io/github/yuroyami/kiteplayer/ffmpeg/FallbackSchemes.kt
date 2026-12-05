@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.uri.FileUri
@@ -80,4 +81,28 @@ private fun schemeAdvice(scheme: String): String? = when {
     scheme == "rtmps" || scheme == "rtsps" -> "It needs TLS, which FFmpeg here does not carry"
     scheme == "srt" -> "An srt address plays through kiteplayer-srt, which this app does not include"
     else -> null
+}
+
+/** The schemes whose FFmpeg protocol stays on the device. */
+private val localFallbackSchemes: Set<String> = setOf("file", "fd", "pipe", "data")
+
+/**
+ * Refuses [item] when FFmpeg would open a network connection for it itself, for a player with a
+ * proxy set (#1005). FFmpeg's own readers do not go through the player's proxy, so such an item
+ * fails with [PlaybackError.ConfigurationInvalid] before anything is sent. An item with a reader is
+ * read through that reader. A local file is opened as before, unless it may reach the network: an
+ * SDP file opens RTP, and an item that sets `protocol_whitelist` may name any protocol.
+ */
+@OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
+internal fun requireNoDirectConnection(item: MediaItem) {
+    if (item.io != null) return
+    val scheme = fallbackScheme(item.uri)
+    val detail = when {
+        scheme !in localFallbackSchemes -> "FFmpeg's own $scheme reader cannot go through the proxy"
+        "protocol_whitelist" in item.openOptions -> "an item that sets protocol_whitelist may connect past the proxy"
+        "protocol_whitelist" in urlFallbackOptions(item.uri, emptyMap(), item.formatHint) ->
+            "an SDP file opens RTP, which cannot go through the proxy"
+        else -> return
+    }
+    throw PlaybackException(PlaybackError.ConfigurationInvalid(detail))
 }

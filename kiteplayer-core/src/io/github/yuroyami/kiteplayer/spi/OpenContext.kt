@@ -1,0 +1,57 @@
+package io.github.yuroyami.kiteplayer.spi
+
+import io.github.yuroyami.kiteplayer.NetworkProxy
+import io.github.yuroyami.kiteplayer.SegmentStore
+import kotlin.time.Duration
+
+/**
+ * The player settings that an open needs beyond the item itself (#1005).
+ *
+ * The engine passes one to [MediaBackend.open] and to [MediaIoResolverProvider.createWith] at every
+ * open. A backend or a provider reads the fields it can apply and leaves the rest. [toString] prints
+ * the proxy's host and port only, never its credentials.
+ */
+public class OpenContext(
+    /**
+     * How long a read may wait for the source without a byte, from
+     * [io.github.yuroyami.kiteplayer.BufferPolicy.stallTimeout]. [Duration.INFINITE] waits for ever.
+     */
+    public val stallTimeout: Duration = Duration.INFINITE,
+    /**
+     * The proxy that every network request goes through, from
+     * [io.github.yuroyami.kiteplayer.NetworkConfig.proxy], or null to connect directly. A backend or a
+     * provider that cannot send a request through it must refuse rather than connect past it.
+     */
+    public val proxy: NetworkProxy? = null,
+    /** Where segments are kept, from [io.github.yuroyami.kiteplayer.NetworkConfig.segmentStore], or null. */
+    public val segmentStore: SegmentStore? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is OpenContext) return false
+        return stallTimeout == other.stallTimeout &&
+            proxy == other.proxy &&
+            segmentStore == other.segmentStore
+    }
+
+    override fun hashCode(): Int {
+        var result = stallTimeout.hashCode()
+        result = 31 * result + proxy.hashCode()
+        result = 31 * result + segmentStore.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "OpenContext(stallTimeout=$stallTimeout, proxy=$proxy, segmentStore=$segmentStore)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        stallTimeout: Duration = this.stallTimeout,
+        proxy: NetworkProxy? = this.proxy,
+        segmentStore: SegmentStore? = this.segmentStore,
+    ): OpenContext = OpenContext(
+        stallTimeout = stallTimeout,
+        proxy = proxy,
+        segmentStore = segmentStore,
+    )
+}

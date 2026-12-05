@@ -12,6 +12,7 @@ import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.spi.AudioDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.BackendSession
 import io.github.yuroyami.kiteplayer.spi.MediaBackend
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.github.yuroyami.kiteplayer.spi.SubtitleDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
@@ -76,6 +77,16 @@ public class KiteFFmpegMediaBackend(
             override suspend fun parseOther(bytes: ByteArray, text: String, uri: String) =
                 SubtitleFiles.read(bytes, text, uri)
         }
+
+    /**
+     * Opens [media] as [open] does. With [OpenContext.proxy] set, an item that FFmpeg would read
+     * over its own network protocols fails with [PlaybackError.ConfigurationInvalid] before
+     * anything connects (#1005). An item with a reader, a local file and a descriptor still open.
+     */
+    override suspend fun open(media: MediaItem, context: OpenContext): BackendSession {
+        if (context.proxy != null) requireNoDirectConnection(media)
+        return open(media)
+    }
 
     override suspend fun open(media: MediaItem): BackendSession {
         // MediaSource.open is where KiteFFmpeg's FFmpeg identity gate runs, before its first allocation.

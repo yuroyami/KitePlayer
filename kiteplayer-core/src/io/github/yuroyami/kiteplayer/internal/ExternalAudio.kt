@@ -12,6 +12,7 @@ import io.github.yuroyami.kiteplayer.spi.AudioDecoder
 import io.github.yuroyami.kiteplayer.spi.AudioDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.BackendSession
 import io.github.yuroyami.kiteplayer.spi.MediaBackend
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
@@ -49,7 +50,7 @@ internal fun externalAudioStreamIndex(input: Int, stream: Int): Int =
 
 /**
  * Opens [item] through [backend], and each of its external audio inputs beside it (#392). An item
- * with none opens exactly as [MediaBackend.open] opens it.
+ * with none opens exactly as [MediaBackend.open] opens it. Every open gets [context] (#1005).
  *
  * [resolve] gives the reader of one input, from the item made of it, or null to let the backend
  * open the address. The engine passes its network resolver. An input that cannot open, or holds no
@@ -59,10 +60,11 @@ internal fun externalAudioStreamIndex(input: Int, stream: Int): Int =
 internal suspend fun openWithExternalAudio(
     backend: MediaBackend,
     item: MediaItem,
+    context: OpenContext = OpenContext(),
     resolve: suspend (MediaItem) -> MediaIo? = { null },
 ): BackendSession {
-    if (item.externalAudio.isEmpty()) return backend.open(item)
-    val main = backend.open(item)
+    if (item.externalAudio.isEmpty()) return backend.open(item, context)
+    val main = backend.open(item, context)
     val inputs = ArrayList<ExternalAudioInput>()
     val leftOut = ArrayList<PlaybackWarning>()
     try {
@@ -78,7 +80,7 @@ internal suspend fun openWithExternalAudio(
             try {
                 reader = resolve(asItem)
                 val owned = reader
-                val session = backend.open(if (owned == null) asItem else asItem.copy(io = MediaIoFactory { owned }))
+                val session = backend.open(if (owned == null) asItem else asItem.copy(io = MediaIoFactory { owned }), context)
                 val input = ExternalAudioInput(number, declared, session, owned)
                 if (input.streams.isEmpty()) {
                     val _ = runCatching { input.close() }

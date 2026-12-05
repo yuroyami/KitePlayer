@@ -75,6 +75,17 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   no native library. The address takes FFmpeg's option names. The module registers itself, as
   `kiteplayer-network` does. Without it, an `srt` address still fails with `SchemeUnsupported`,
   and the reason now names `kiteplayer-srt` instead of libsrt.
+- `NetworkConfig.proxy` names one HTTP proxy, as a `NetworkProxy` with optional credentials
+  (#1005, #703). With a proxy set, the player never connects past it: an `rtmp`, `rtsp`, `rtp`,
+  `udp`, `tcp`, `srt` or `smb` item fails with `ConfigurationInvalid`, and so does an item that a
+  reader provider or FFmpeg's own protocols would read without the proxy. Local files and resource
+  addresses still play. The automatic transport and FFmpeg's `http` reader do not carry the proxy
+  yet, so an `http` or `https` item fails while one is set. `NetworkProxy.toString` never prints
+  the credentials.
+- Backends and reader providers get the player's settings at each open through the new
+  `OpenContext`: the stall timeout, the proxy and the segment store (#1005). The engine calls the
+  new `MediaBackend.open(media, context)` and `MediaIoResolverProvider.createWith(context)`. Both
+  have defaults, so an existing backend or provider works as before.
 - `kiteplayer-io` has a small blocking TCP and UDP socket layer for KitePlayer's own readers
   (#1007): `Connection`, `openTcp`, `openUdp` and `listenUdp`, behind `KitePlayerInternalApi`. It
   uses `java.nio` on the JVM and Android, and POSIX sockets on Apple and Linux. The other platforms

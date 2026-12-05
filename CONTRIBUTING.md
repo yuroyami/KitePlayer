@@ -76,9 +76,9 @@ classes:
   `HttpReaderPolicy`, `DashUrlPolicy`, `VideoAdjustments`, `VideoTransform`, `RenderQuality`,
   `SphericalView`, `SubtitleStyleOverride`, `InterruptionPolicy`, `MediaNotificationOptions`,
   `MediaNotificationLabels`, `MediaNotificationAction`, `FloatingWindowOptions`,
-  `FloatingWindowLabels`, `PostSpec`, `PostSwitches`, `LibraryNode`, `LibraryLoad.Loaded`,
+  `FloatingWindowLabels`, `NetworkProxy`, `PostSpec`, `PostSwitches`, `LibraryNode`, `LibraryLoad.Loaded`,
   `LibraryLoad.Failed`, `LibraryPick.Queue`, `LibraryPick.Refused` and `CarPlayLabels`.
-- The service interface: `PlayerStreamInfo`, `AudioFormat`, `ColorSpaceInfo`, `SourceEdition`,
+- The service interface: `PlayerStreamInfo`, `AudioFormat`, `ColorSpaceInfo`, `OpenContext`, `SourceEdition`,
   `SourceEditionPart`, `SourceRun`, `SourceRuns`, `StreamDivergence`, `SubtitleOverlay` and
   `TypesetFrame`.
 - Subtitle cues: `SubtitleCue.Text`, `SubtitleCue.Bitmap`, `CueStyle`, `CueLayout`, `CueRegion` and

@@ -2,7 +2,10 @@
 
 package io.github.yuroyami.kiteplayer.io
 
+import io.github.yuroyami.kiteplayer.MediaIoResolver
+import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.util.ServiceLoader
@@ -25,12 +28,23 @@ class LocalFileDiscoveryTest {
         file.delete()
     }
 
+    private val provider = ServiceLoader.load(MediaIoResolverProvider::class.java, MediaIoResolverProvider::class.java.classLoader)
+        .single { it.id == LOCAL_FILE_RESOLVER_ID }
+
     @Test
     fun theLocalFileProviderIsFoundAndReadsTheFile() = runTest {
-        val provider = ServiceLoader.load(MediaIoResolverProvider::class.java, MediaIoResolverProvider::class.java.classLoader)
-            .single { it.id == LOCAL_FILE_RESOLVER_ID }
         assertTrue(provider.servesLocalFiles)
-        val reader = assertNotNull(provider.create().resolve(file.path))
+        readsTheFile(provider.create())
+    }
+
+    /** A file still being written plays with a proxy set, because it never reaches a network (#1005). */
+    @Test
+    fun theLocalFileProviderReadsTheFileWithAProxySet() = runTest {
+        readsTheFile(assertNotNull(provider.createWith(OpenContext(proxy = NetworkProxy("http://proxy.test:3128")))))
+    }
+
+    private suspend fun readsTheFile(resolver: MediaIoResolver) {
+        val reader = assertNotNull(resolver.resolve(file.path))
         reader.use {
             assertEquals(64L, it.size)
             val out = ByteArray(64)

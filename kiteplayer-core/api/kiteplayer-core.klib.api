@@ -820,6 +820,7 @@ abstract interface io.github.yuroyami.kiteplayer.spi/BackendSession : kotlin/Aut
 abstract interface io.github.yuroyami.kiteplayer.spi/MediaBackend { // io.github.yuroyami.kiteplayer.spi/MediaBackend|null[0]
     abstract suspend fun open(io.github.yuroyami.kiteplayer/MediaItem): io.github.yuroyami.kiteplayer.spi/BackendSession // io.github.yuroyami.kiteplayer.spi/MediaBackend.open|open(io.github.yuroyami.kiteplayer.MediaItem){}[0]
     open fun describeForDiagnostics(): kotlin/String // io.github.yuroyami.kiteplayer.spi/MediaBackend.describeForDiagnostics|describeForDiagnostics(){}[0]
+    open suspend fun open(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.spi/OpenContext): io.github.yuroyami.kiteplayer.spi/BackendSession // io.github.yuroyami.kiteplayer.spi/MediaBackend.open|open(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.spi.OpenContext){}[0]
     open fun subtitleFileParser(): io.github.yuroyami.kiteplayer.spi/SubtitleFileParser? // io.github.yuroyami.kiteplayer.spi/MediaBackend.subtitleFileParser|subtitleFileParser(){}[0]
 }
 
@@ -831,6 +832,7 @@ abstract interface io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider { /
 
     abstract fun create(): io.github.yuroyami.kiteplayer/MediaIoResolver // io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider.create|create(){}[0]
     open fun createWith(io.github.yuroyami.kiteplayer/SegmentStore): io.github.yuroyami.kiteplayer/MediaIoResolver? // io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider.createWith|createWith(io.github.yuroyami.kiteplayer.SegmentStore){}[0]
+    open fun createWith(io.github.yuroyami.kiteplayer.spi/OpenContext): io.github.yuroyami.kiteplayer/MediaIoResolver? // io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider.createWith|createWith(io.github.yuroyami.kiteplayer.spi.OpenContext){}[0]
     open fun networkStatus(): io.github.yuroyami.kiteplayer/NetworkStatus? // io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider.networkStatus|networkStatus(){}[0]
 }
 
@@ -2004,6 +2006,22 @@ final class io.github.yuroyami.kiteplayer.spi/MediaAttachment { // io.github.yur
         final fun <get-mimeType>(): kotlin/String? // io.github.yuroyami.kiteplayer.spi/MediaAttachment.mimeType.<get-mimeType>|<get-mimeType>(){}[0]
 
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/MediaAttachment.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.spi/OpenContext { // io.github.yuroyami.kiteplayer.spi/OpenContext|null[0]
+    constructor <init>(kotlin.time/Duration = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ...) // io.github.yuroyami.kiteplayer.spi/OpenContext.<init>|<init>(kotlin.time.Duration;io.github.yuroyami.kiteplayer.NetworkProxy?;io.github.yuroyami.kiteplayer.SegmentStore?){}[0]
+
+    final val proxy // io.github.yuroyami.kiteplayer.spi/OpenContext.proxy|{}proxy[0]
+        final fun <get-proxy>(): io.github.yuroyami.kiteplayer/NetworkProxy? // io.github.yuroyami.kiteplayer.spi/OpenContext.proxy.<get-proxy>|<get-proxy>(){}[0]
+    final val segmentStore // io.github.yuroyami.kiteplayer.spi/OpenContext.segmentStore|{}segmentStore[0]
+        final fun <get-segmentStore>(): io.github.yuroyami.kiteplayer/SegmentStore? // io.github.yuroyami.kiteplayer.spi/OpenContext.segmentStore.<get-segmentStore>|<get-segmentStore>(){}[0]
+    final val stallTimeout // io.github.yuroyami.kiteplayer.spi/OpenContext.stallTimeout|{}stallTimeout[0]
+        final fun <get-stallTimeout>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.spi/OpenContext.stallTimeout.<get-stallTimeout>|<get-stallTimeout>(){}[0]
+
+    final fun copy(kotlin.time/Duration = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ...): io.github.yuroyami.kiteplayer.spi/OpenContext // io.github.yuroyami.kiteplayer.spi/OpenContext.copy|copy(kotlin.time.Duration;io.github.yuroyami.kiteplayer.NetworkProxy?;io.github.yuroyami.kiteplayer.SegmentStore?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/OpenContext.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/OpenContext.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/OpenContext.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.spi/OverlayImage { // io.github.yuroyami.kiteplayer.spi/OverlayImage|null[0]
@@ -3479,6 +3497,7 @@ final class io.github.yuroyami.kiteplayer/MediaProgram { // io.github.yuroyami.k
 
 final class io.github.yuroyami.kiteplayer/NetworkConfig { // io.github.yuroyami.kiteplayer/NetworkConfig|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer/MediaIoResolver? = ..., io.github.yuroyami.kiteplayer/IoCachePolicy = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/NetworkRecovery? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ...) // io.github.yuroyami.kiteplayer/NetworkConfig.<init>|<init>(io.github.yuroyami.kiteplayer.MediaIoResolver?;io.github.yuroyami.kiteplayer.IoCachePolicy;kotlin.Boolean;io.github.yuroyami.kiteplayer.NetworkRecovery?;io.github.yuroyami.kiteplayer.SegmentStore?){}[0]
+    constructor <init>(io.github.yuroyami.kiteplayer/MediaIoResolver? = ..., io.github.yuroyami.kiteplayer/IoCachePolicy = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/NetworkRecovery? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ...) // io.github.yuroyami.kiteplayer/NetworkConfig.<init>|<init>(io.github.yuroyami.kiteplayer.MediaIoResolver?;io.github.yuroyami.kiteplayer.IoCachePolicy;kotlin.Boolean;io.github.yuroyami.kiteplayer.NetworkRecovery?;io.github.yuroyami.kiteplayer.SegmentStore?;io.github.yuroyami.kiteplayer.NetworkProxy?){}[0]
 
     final val autoResolve // io.github.yuroyami.kiteplayer/NetworkConfig.autoResolve|{}autoResolve[0]
         final fun <get-autoResolve>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/NetworkConfig.autoResolve.<get-autoResolve>|<get-autoResolve>(){}[0]
@@ -3486,12 +3505,15 @@ final class io.github.yuroyami.kiteplayer/NetworkConfig { // io.github.yuroyami.
         final fun <get-ioCache>(): io.github.yuroyami.kiteplayer/IoCachePolicy // io.github.yuroyami.kiteplayer/NetworkConfig.ioCache.<get-ioCache>|<get-ioCache>(){}[0]
     final val ioResolver // io.github.yuroyami.kiteplayer/NetworkConfig.ioResolver|{}ioResolver[0]
         final fun <get-ioResolver>(): io.github.yuroyami.kiteplayer/MediaIoResolver? // io.github.yuroyami.kiteplayer/NetworkConfig.ioResolver.<get-ioResolver>|<get-ioResolver>(){}[0]
+    final val proxy // io.github.yuroyami.kiteplayer/NetworkConfig.proxy|{}proxy[0]
+        final fun <get-proxy>(): io.github.yuroyami.kiteplayer/NetworkProxy? // io.github.yuroyami.kiteplayer/NetworkConfig.proxy.<get-proxy>|<get-proxy>(){}[0]
     final val recovery // io.github.yuroyami.kiteplayer/NetworkConfig.recovery|{}recovery[0]
         final fun <get-recovery>(): io.github.yuroyami.kiteplayer/NetworkRecovery? // io.github.yuroyami.kiteplayer/NetworkConfig.recovery.<get-recovery>|<get-recovery>(){}[0]
     final val segmentStore // io.github.yuroyami.kiteplayer/NetworkConfig.segmentStore|{}segmentStore[0]
         final fun <get-segmentStore>(): io.github.yuroyami.kiteplayer/SegmentStore? // io.github.yuroyami.kiteplayer/NetworkConfig.segmentStore.<get-segmentStore>|<get-segmentStore>(){}[0]
 
     final fun copy(io.github.yuroyami.kiteplayer/MediaIoResolver? = ..., io.github.yuroyami.kiteplayer/IoCachePolicy = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/NetworkRecovery? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ...): io.github.yuroyami.kiteplayer/NetworkConfig // io.github.yuroyami.kiteplayer/NetworkConfig.copy|copy(io.github.yuroyami.kiteplayer.MediaIoResolver?;io.github.yuroyami.kiteplayer.IoCachePolicy;kotlin.Boolean;io.github.yuroyami.kiteplayer.NetworkRecovery?;io.github.yuroyami.kiteplayer.SegmentStore?){}[0]
+    final fun copy(io.github.yuroyami.kiteplayer/MediaIoResolver? = ..., io.github.yuroyami.kiteplayer/IoCachePolicy = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/NetworkRecovery? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ...): io.github.yuroyami.kiteplayer/NetworkConfig // io.github.yuroyami.kiteplayer/NetworkConfig.copy|copy(io.github.yuroyami.kiteplayer.MediaIoResolver?;io.github.yuroyami.kiteplayer.IoCachePolicy;kotlin.Boolean;io.github.yuroyami.kiteplayer.NetworkRecovery?;io.github.yuroyami.kiteplayer.SegmentStore?;io.github.yuroyami.kiteplayer.NetworkProxy?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/NetworkConfig.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/NetworkConfig.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/NetworkConfig.toString|toString(){}[0]
@@ -3509,6 +3531,9 @@ final class io.github.yuroyami.kiteplayer/NetworkConfigBuilder { // io.github.yu
     final var ioResolver // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.ioResolver|{}ioResolver[0]
         final fun <get-ioResolver>(): io.github.yuroyami.kiteplayer/MediaIoResolver? // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.ioResolver.<get-ioResolver>|<get-ioResolver>(){}[0]
         final fun <set-ioResolver>(io.github.yuroyami.kiteplayer/MediaIoResolver?) // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.ioResolver.<set-ioResolver>|<set-ioResolver>(io.github.yuroyami.kiteplayer.MediaIoResolver?){}[0]
+    final var proxy // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.proxy|{}proxy[0]
+        final fun <get-proxy>(): io.github.yuroyami.kiteplayer/NetworkProxy? // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.proxy.<get-proxy>|<get-proxy>(){}[0]
+        final fun <set-proxy>(io.github.yuroyami.kiteplayer/NetworkProxy?) // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.proxy.<set-proxy>|<set-proxy>(io.github.yuroyami.kiteplayer.NetworkProxy?){}[0]
     final var recovery // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.recovery|{}recovery[0]
         final fun <get-recovery>(): io.github.yuroyami.kiteplayer/NetworkRecovery? // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.recovery.<get-recovery>|<get-recovery>(){}[0]
         final fun <set-recovery>(io.github.yuroyami.kiteplayer/NetworkRecovery?) // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.recovery.<set-recovery>|<set-recovery>(io.github.yuroyami.kiteplayer.NetworkRecovery?){}[0]
@@ -3518,6 +3543,22 @@ final class io.github.yuroyami.kiteplayer/NetworkConfigBuilder { // io.github.yu
 
     final fun build(): io.github.yuroyami.kiteplayer/NetworkConfig // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.build|build(){}[0]
     final fun ioCache(kotlin/Function1<io.github.yuroyami.kiteplayer/IoCachePolicyBuilder, kotlin/Unit>) // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.ioCache|ioCache(kotlin.Function1<io.github.yuroyami.kiteplayer.IoCachePolicyBuilder,kotlin.Unit>){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer/NetworkProxy { // io.github.yuroyami.kiteplayer/NetworkProxy|null[0]
+    constructor <init>(kotlin/String, kotlin/String? = ..., kotlin/String? = ...) // io.github.yuroyami.kiteplayer/NetworkProxy.<init>|<init>(kotlin.String;kotlin.String?;kotlin.String?){}[0]
+
+    final val address // io.github.yuroyami.kiteplayer/NetworkProxy.address|{}address[0]
+        final fun <get-address>(): kotlin/String // io.github.yuroyami.kiteplayer/NetworkProxy.address.<get-address>|<get-address>(){}[0]
+    final val password // io.github.yuroyami.kiteplayer/NetworkProxy.password|{}password[0]
+        final fun <get-password>(): kotlin/String? // io.github.yuroyami.kiteplayer/NetworkProxy.password.<get-password>|<get-password>(){}[0]
+    final val username // io.github.yuroyami.kiteplayer/NetworkProxy.username|{}username[0]
+        final fun <get-username>(): kotlin/String? // io.github.yuroyami.kiteplayer/NetworkProxy.username.<get-username>|<get-username>(){}[0]
+
+    final fun copy(kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ...): io.github.yuroyami.kiteplayer/NetworkProxy // io.github.yuroyami.kiteplayer/NetworkProxy.copy|copy(kotlin.String;kotlin.String?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/NetworkProxy.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/NetworkProxy.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/NetworkProxy.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer/NetworkRecovery { // io.github.yuroyami.kiteplayer/NetworkRecovery|null[0]

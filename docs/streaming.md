@@ -307,8 +307,29 @@ HTTP client exists until network media opens, and the reader that created one cl
 
 ## Through a proxy
 
-The player has no proxy setting of its own yet (#703). What reaches a proxy today depends on the
-transport.
+`NetworkConfig.proxy` names one HTTP proxy for the player:
+
+```kotlin
+val player = KitePlayer {
+    network { proxy = NetworkProxy("http://proxy.example.com:3128", username = "ana", password = "...") }
+}
+```
+
+With a proxy set, the player never connects past it. An item that the proxy cannot carry fails with
+`PlaybackError.ConfigurationInvalid` before anything connects:
+
+- an `rtmp`, `rtmps`, `rtsp`, `rtsps`, `rtp`, `udp`, `tcp`, `srt` or `smb` item;
+- an item that a reader provider would read, when that provider cannot carry the proxy;
+- an item that FFmpeg would read over its own network protocols, plain `http` included, and a
+  local SDP file, which opens RTP.
+
+A local file, a resource address and a file that is still being written play as before. An item's
+own `io` source and an explicit `ioResolver` are yours, and the player does not route them.
+
+The automatic transport does not carry the proxy yet, so an `http` or `https` item fails while one
+is set (#703). Until it does, use a client of your own, as below.
+
+Without `NetworkConfig.proxy`, what reaches a proxy depends on the transport.
 
 - **The automatic transport** follows the platform's proxy settings, because it uses each
   engine's defaults. On Android and the JVM that is OkHttp, which asks Java's default

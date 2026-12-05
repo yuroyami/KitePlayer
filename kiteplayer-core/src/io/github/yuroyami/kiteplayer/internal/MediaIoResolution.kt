@@ -5,7 +5,9 @@ package io.github.yuroyami.kiteplayer.internal
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.NetworkConfig
+import io.github.yuroyami.kiteplayer.PlayerConfig
 import io.github.yuroyami.kiteplayer.spi.MediaIoProviders
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.uri.FileUri
 
 /**
@@ -14,14 +16,15 @@ import io.github.yuroyami.kiteplayer.uri.FileUri
  * A file still being written ([MediaItem.growth]) is read through Kotlin (#430), so a local path
  * that automatic resolution leaves to the backend goes to a provider that serves local files. An
  * explicit resolver's answer stands, as it does for every item, and so does turning automatic
- * resolution off.
+ * resolution off. The automatic providers get [context], which carries the proxy rule (#1005).
  */
 internal suspend fun resolveMediaIo(
     item: MediaItem,
     config: NetworkConfig,
+    context: OpenContext = OpenContext(proxy = config.proxy, segmentStore = config.segmentStore),
     localFile: suspend (String) -> MediaIo? = MediaIoProviders::resolveLocalFile,
     automatic: suspend (String, Map<String, String>) -> MediaIo? = { uri, headers ->
-        MediaIoProviders.resolve(uri, headers, config.segmentStore)
+        MediaIoProviders.resolve(uri, headers, context)
     },
 ): MediaIo? = when {
     item.io != null -> item.io.open()
@@ -36,3 +39,7 @@ internal suspend fun resolveMediaIo(
  * any other scheme (#655). See [FileUri.localPath].
  */
 internal fun localPathOf(uri: String): String? = FileUri.localPath(uri)
+
+/** The settings every open of a player with this config passes to its backend and providers (#1005). */
+internal fun PlayerConfig.openContext(): OpenContext =
+    OpenContext(stallTimeout = buffer.stallTimeout, proxy = network.proxy, segmentStore = network.segmentStore)

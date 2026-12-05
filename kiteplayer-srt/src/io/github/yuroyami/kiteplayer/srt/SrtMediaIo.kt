@@ -2,7 +2,10 @@ package io.github.yuroyami.kiteplayer.srt
 
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoResolver
+import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
@@ -67,4 +70,16 @@ internal class SrtMediaIoResolverProvider : MediaIoResolverProvider {
     override val id: String = "io.github.yuroyami.kiteplayer.srt"
 
     override fun create(): MediaIoResolver = MediaIoResolver { uri -> SrtAddress.parse(uri)?.let { SrtMediaIo.open(it) } }
+
+    /**
+     * With a proxy set, an SRT connection would go past it, so an `srt://` address fails with
+     * [PlaybackError.ConfigurationInvalid] and every other address is left to other providers
+     * (#1005). The player refuses such an item before it asks any provider, and this resolver
+     * refuses it again for a caller that asks it directly.
+     */
+    override fun createWith(context: OpenContext): MediaIoResolver? =
+        if (context.proxy == null) null else MediaIoResolver { uri -> if (SrtAddress.parse(uri) != null) refuseBehindProxy() else null }
+
+    private fun refuseBehindProxy(): Nothing =
+        throw PlaybackException(PlaybackError.ConfigurationInvalid("an srt item cannot go through the proxy"))
 }

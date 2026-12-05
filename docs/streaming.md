@@ -315,19 +315,40 @@ val player = KitePlayer {
 }
 ```
 
-With a proxy set, the player never connects past it. An item that the proxy cannot carry fails with
+With a proxy set, every `http` and `https` request goes through it:
+
+- The automatic transport of `kiteplayer-network` makes each item's client with the proxy, on
+  OkHttp (Android and the JVM) and on Darwin (Apple platforms). An `https` item goes through a
+  CONNECT tunnel of the proxy. Playlists, manifests and segments use the same client.
+- FFmpeg's own `http` reader, which reads plain `http` when `kiteplayer-network` is not there,
+  takes the proxy as its `http_proxy` option. An HLS playlist hands that option on to each segment.
+- A proxy that answers 407 gets the Basic login of `username` and `password`. OkHttp and FFmpeg
+  send it only after the 407.
+- Darwin cannot send a proxy login. NSURLSession hands the proxy's 407 back as the response and
+  never asks for the login. On Apple platforms, a proxy with a `username` therefore makes each
+  item of the automatic transport fail with `ConfigurationInvalid`. A proxy with no login works.
+
+The player never connects past the proxy. An item that the proxy cannot carry fails with
 `PlaybackError.ConfigurationInvalid` before anything connects:
 
 - an `rtmp`, `rtmps`, `rtsp`, `rtsps`, `rtp`, `udp`, `tcp`, `srt` or `smb` item;
-- an item that a reader provider would read, when that provider cannot carry the proxy;
-- an item that FFmpeg would read over its own network protocols, plain `http` included, and a
-  local SDP file, which opens RTP.
+- an item that a reader provider would read, when that provider cannot carry the proxy, for
+  example the automatic transport on Apple platforms with a proxy login;
+- an item that FFmpeg would read over its other network protocols, and a local SDP file, which
+  opens RTP;
+- a plain `http` item for FFmpeg's reader that sets `http_proxy` in `MediaItem.openOptions` itself,
+  or any such item while the `no_proxy` environment variable is set, because FFmpeg reads it to
+  connect past the proxy.
 
 A local file, a resource address and a file that is still being written play as before. An item's
 own `io` source and an explicit `ioResolver` are yours, and the player does not route them.
 
-The automatic transport does not carry the proxy yet, so an `http` or `https` item fails while one
-is set (#703). Until it does, use a client of your own, as below.
+In a browser the setting changes nothing. The browser makes every connection and applies its own
+proxy settings, so the player plays as it would with no proxy and warns
+`PlaybackWarning.ProxyIgnored` once.
+
+`NetworkProxy.toString` prints the host and the port only. The password is not in the player's
+dump, its memento, or the FFmpeg log lines that the player forwards.
 
 Without `NetworkConfig.proxy`, what reaches a proxy depends on the transport.
 
@@ -337,8 +358,8 @@ Without `NetworkConfig.proxy`, what reaches a proxy depends on the transport.
   `https.proxyHost` and `https.proxyPort` system properties, or the operating system's own
   settings with `-Djava.net.useSystemProxies=true`. On Apple platforms NSURLSession uses the
   system's proxy. A web worker's requests go through the browser, and so its proxy.
-- **A proxy of your choosing** needs a client of your own, handed to the player through
-  `KtorMediaIoResolver`:
+- **A client of your own** carries any proxy that its engine takes, a SOCKS proxy included. Hand
+  it to the player through `KtorMediaIoResolver`:
 
   ```kotlin
   val client = HttpClient(OkHttp) {   // HttpClient(Darwin) on Apple platforms

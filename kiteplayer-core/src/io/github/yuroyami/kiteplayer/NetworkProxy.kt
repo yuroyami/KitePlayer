@@ -6,10 +6,13 @@ package io.github.yuroyami.kiteplayer
  * The address is `http://host` or `http://host:port`, with no credentials, path or query in it. The
  * port is 80 when the address names none. The credentials go in [username] and [password].
  *
- * With a proxy set, the player never connects past it. An item that the proxy cannot carry fails
- * with [PlaybackError.ConfigurationInvalid]: an `rtmp`, `rtmps`, `rtsp`, `rtsps`, `rtp`, `udp`,
- * `tcp`, `srt` or `smb` item, and an item whose reader provider cannot carry the proxy. A local
- * file and a resource address still play. `docs/streaming.md` has the whole rule.
+ * With a proxy set, every `http` and `https` request goes through it, and the player never
+ * connects past it. A proxy that answers 407 gets a Basic login, except on Apple platforms, where
+ * the automatic transport cannot send one and fails closed instead. An item that the proxy cannot
+ * carry fails with [PlaybackError.ConfigurationInvalid]: an `rtmp`, `rtmps`, `rtsp`, `rtsps`,
+ * `rtp`, `udp`, `tcp`, `srt` or `smb` item, and an item whose reader provider cannot carry the
+ * proxy. A local file and a resource address still play. In a browser the proxy changes nothing,
+ * and the player warns [PlaybackWarning.ProxyIgnored]. `docs/streaming.md` has the whole rule.
  *
  * [toString] prints the host and the port only, never the credentials.
  */

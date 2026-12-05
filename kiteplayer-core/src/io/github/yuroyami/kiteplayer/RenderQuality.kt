@@ -100,9 +100,9 @@ public class RenderQuality(
      *
      * This is not motion interpolation: no picture is invented. A renderer that cannot mix frames
      * answers false to `VideoRenderer.blendsFrames`, and the engine then warns
-     * [PlaybackWarning.RenderQualityUnavailable] once for it. No built-in renderer mixes frames yet,
-     * so each of them warns. `SmoothMotion` in the `spi` package gives a renderer the mix of each
-     * refresh.
+     * [PlaybackWarning.RenderQualityUnavailable] once for it. Of the built-in renderers, only the
+     * Metal renderer mixes frames, where the display reports its refresh rate. `SmoothMotion` in
+     * the `spi` package gives a renderer the mix of each refresh.
      */
     public val smoothMotion: Boolean = false,
 ) {

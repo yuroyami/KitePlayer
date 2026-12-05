@@ -44,7 +44,8 @@ that cannot seek, and `setRenderQuality` asks the renderer for what it can do an
 A renderer with no shader of its own applies none of it, and the player then warns
 `PlaybackWarning.RenderQualityUnavailable` once, as it warns `PictureControlsUnavailable` for picture
 controls a renderer does not draw. The same warning comes when `RenderQuality.smoothMotion` is on
-and the renderer cannot mix frames. Two
+and the renderer cannot mix frames. Of the built-in renderers, only the Metal renderer mixes
+frames, where the display reports its refresh rate. Two
 players in one process work.
 
 ## Seeking

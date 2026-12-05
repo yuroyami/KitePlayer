@@ -21,7 +21,7 @@ import io.github.yuroyami.kiteplayer.uri.FileUri
 internal suspend fun resolveMediaIo(
     item: MediaItem,
     config: NetworkConfig,
-    context: OpenContext = OpenContext(proxy = config.proxy, segmentStore = config.segmentStore),
+    context: OpenContext = OpenContext(proxy = config.proxy.takeUnless { browserOwnsSockets }, segmentStore = config.segmentStore),
     localFile: suspend (String) -> MediaIo? = MediaIoProviders::resolveLocalFile,
     automatic: suspend (String, Map<String, String>) -> MediaIo? = { uri, headers ->
         MediaIoProviders.resolve(uri, headers, context)
@@ -40,6 +40,19 @@ internal suspend fun resolveMediaIo(
  */
 internal fun localPathOf(uri: String): String? = FileUri.localPath(uri)
 
-/** The settings every open of a player with this config passes to its backend and providers (#1005). */
-internal fun PlayerConfig.openContext(): OpenContext =
-    OpenContext(stallTimeout = buffer.stallTimeout, proxy = network.proxy, segmentStore = network.segmentStore)
+/**
+ * The settings every open of a player with this config passes to its backend and providers (#1005).
+ * In a browser, which owns every connection, the proxy is left out (#703).
+ */
+internal fun PlayerConfig.openContext(browser: Boolean = browserOwnsSockets): OpenContext = OpenContext(
+    stallTimeout = buffer.stallTimeout,
+    proxy = network.proxy.takeUnless { browser },
+    segmentStore = network.segmentStore,
+)
+
+/**
+ * True in a browser, where the page has no sockets of its own: the browser makes every connection
+ * and applies its own proxy settings, so [io.github.yuroyami.kiteplayer.NetworkConfig.proxy] has
+ * nothing to change (#703).
+ */
+internal val browserOwnsSockets: Boolean get() = playerPlatformName == "js" || playerPlatformName == "wasm"

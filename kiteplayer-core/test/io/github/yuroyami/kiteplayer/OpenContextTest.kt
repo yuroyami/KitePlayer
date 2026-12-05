@@ -77,6 +77,20 @@ class OpenContextTest {
         harness.close()
     }
 
+    /** In a browser the proxy changes nothing, and the player says so once (#703). */
+    @Test
+    fun inABrowserTheProxyIsLeftOutAndToldOnce() = runTest {
+        val harness = CoreHarness(this, config = config, browserOwnsSockets = true)
+        harness.attachRenderer()
+        harness.core.open(MediaItem("rtsp://camera.test/stream"))
+        harness.core.inspect(MediaItem("scripted://media"))
+        val direct = OpenContext(stallTimeout = 7.seconds, proxy = null, segmentStore = store)
+        assertEquals(listOf(direct, direct), harness.backend.openContexts)
+        val told = harness.core.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.ProxyIgnored>()
+        assertEquals(1, told.size, "told $told")
+        harness.close()
+    }
+
     @Test
     fun noTextOfTheSettingsHoldsTheProxyPassword() {
         listOf(proxy.toString(), expected.toString(), config.network.toString(), config.toString()).forEach { text ->

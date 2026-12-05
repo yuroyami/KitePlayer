@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.output
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteplayer.spi.RendererEvent
+import io.github.yuroyami.kiteplayer.spi.SmoothMotion
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
@@ -28,6 +29,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.nanoseconds
 import platform.Metal.MTLCreateSystemDefaultDevice
 import platform.QuartzCore.CAMetalLayer
 
@@ -66,12 +69,19 @@ import platform.QuartzCore.CAMetalLayer
  * while that is on, the renderer draws a small copy of each picture beside it, counts flashes on
  * the copy, and dims the picture while a flashing run lasts. The copy is read one frame later, so
  * the dimming starts one frame after the run does. Subtitles are not dimmed.
+ *
+ * Smooth motion (#696). With `RenderQuality.smoothMotion` on, the renderer asks for each frame one
+ * refresh before its target, holds it, and draws on each refresh edge until it shows. A refresh that
+ * the frame change falls inside shows the two frames mixed in linear light, by the weight that
+ * [SmoothMotion] gives. With smooth motion off, each frame is drawn when it arrives, as before.
  */
 public class MetalVideoRenderer internal constructor(
     private val layer: CAMetalLayer,
     private val resolver: MetalPictureResolver,
     /** Reads the system's Dim Flashing Lights setting; a test passes its own. */
     private val dimFlashingLights: () -> Boolean = { AppleDimFlashingLights.enabled },
+    /** Reads the display's refresh interval in nanoseconds; a test passes its own. */
+    private val refreshSource: () -> Long? = { displayRefreshNanos() },
     /** Makes the display's headroom reader; a test passes a fixed one. */
     headroomSource: ((onChange: () -> Unit) -> HeadroomSource)?,
 ) : VideoRenderer {
@@ -160,8 +170,11 @@ public class MetalVideoRenderer internal constructor(
     private val failed = atomic(0L)
     private val superseded = atomic(0L)
 
+    /** A frame and the target the engine gave it. */
+    private class Handed(val frame: VideoFrame, val targetNanos: Long)
+
     /** The single frame waiting to be drawn. Newest wins; the displaced one is closed here. */
-    private val pending = atomic<VideoFrame?>(null)
+    private val pending = atomic<Handed?>(null)
 
     /** Replaced wholesale by [setOverlay]; read by the render thread on every draw. */
     private val overlay = atomic<SubtitleOverlay?>(null)
@@ -310,7 +323,14 @@ public class MetalVideoRenderer internal constructor(
     private val workerJob: Job = worker.launch {
         try {
             while (!closed.value) {
-                signal.receive()
+                // A frame held for smooth motion wakes the thread at the next refresh edge too.
+                val wake = smoothWakeNanos
+                if (wake == null) {
+                    signal.receive()
+                } else {
+                    val wait = wake - AppleHostClock.nanos()
+                    if (wait > 0) withTimeoutOrNull(wait.nanoseconds) { signal.receive() }
+                }
                 // The clear comes first, so a frame presented after it is drawn over the
                 // background rather than under it.
                 if (clearWanted.getAndSet(false)) takeOffPicture()
@@ -321,6 +341,7 @@ public class MetalVideoRenderer internal constructor(
                 // blindly wrote false over a request that raced in after the read, and that
                 // request's queued token then found the flag already spent.
                 if (redrawWanted.getAndSet(false) && pending.value == null) drawRetained()
+                stepSmoothMotion()
             }
         } catch (_: ClosedReceiveChannelException) {
             // close() closed the signal channel; the ordinary way out, not a fault.
@@ -349,9 +370,9 @@ public class MetalVideoRenderer internal constructor(
             failed.incrementAndGet()
             return false
         }
-        val displaced = pending.getAndSet(frame)
+        val displaced = pending.getAndSet(Handed(frame, targetNanos))
         if (displaced != null) {
-            displaced.close()
+            displaced.frame.close()
             superseded.incrementAndGet()
         }
         if (closed.value) {
@@ -362,12 +383,22 @@ public class MetalVideoRenderer internal constructor(
         return true
     }
 
-    /** Draws whatever is in the slot. Render thread only. */
+    /** Draws whatever is in the slot, or holds it for smooth motion. Render thread only. */
     private fun drawPending() {
         // close() blocks its caller, which is the UI thread. A drawable wait
         // started after the close began is time that thread spends for nothing.
         if (closed.value) return
-        val frame = pending.getAndSet(null) ?: return
+        val handed = pending.getAndSet(null) ?: return
+        if (smoothMotionInterval() != null) return hold(handed)
+        dropUpcoming()
+        mixOnScreen = false
+        shownTargetNanos = handed.targetNanos
+        shownGeneration = handed.frame.generation
+        drawFrame(handed.frame)
+    }
+
+    /** Draws [frame] at once and keeps its picture for redraws. Render thread only. */
+    private fun drawFrame(frame: VideoFrame) {
         var resolved: MetalPicture? = null
         try {
             val picture = resolver.resolve(frame)
@@ -401,6 +432,7 @@ public class MetalVideoRenderer internal constructor(
             val pts = frame.pts
             io.github.yuroyami.kiteplayer.output.metal.kite_metal_on_presented(drawable) { seconds ->
                 presentedNanos(seconds)?.let { atNanos ->
+                    lastPresentedNanos.value = atNanos
                     eventFlow.tryEmit(RendererEvent.FramePresented(pts, atNanos = atNanos, exact = true))
                 }
             }
@@ -435,6 +467,7 @@ public class MetalVideoRenderer internal constructor(
                 sphere = sphereUniformsFor(frame, width, height),
             )
             guard?.submitted(commands, AppleHostClock.nanos())
+            drawnTap?.invoke(target, commands, null)
             shownFlashFactor.value = factor
             announceRange(frame, target)
             presented.incrementAndGet()
@@ -448,6 +481,310 @@ public class MetalVideoRenderer internal constructor(
             if (resolved !== retainedPicture) (resolved as? MetalPicture.SoftwarePlanes)?.release()
             frame.close()
         }
+    }
+
+    /* ── Smooth motion (#696), render-thread confined unless said otherwise. ──────────────── */
+
+    /** The refresh interval while smooth motion is on, or 0. Any thread. */
+    private val refreshNanos = atomic(0L)
+
+    /** The time the display last showed one of this renderer's drawables, or 0. Any thread. */
+    private val lastPresentedNanos = atomic(0L)
+
+    /** Refreshes drawn as a mix of two frames. */
+    private val mixed = atomic(0L)
+
+    /** Refreshes drawn as a mix of two frames, for tests. */
+    internal val mixedRefreshes: Long get() = mixed.value
+
+    /**
+     * Hears each drawable's target and commands after the encode, with the next frame's weight, or
+     * null for a frame drawn when it arrived. Tests only.
+     */
+    internal var drawnTap: ((target: platform.Metal.MTLTextureProtocol, commands: platform.Metal.MTLCommandBufferProtocol, nextWeight: Float?) -> Unit)? = null
+
+    /** The target and generation of the retained picture. */
+    private var shownTargetNanos = 0L
+    private var shownGeneration: io.github.yuroyami.kiteplayer.Generation? = null
+
+    /** A frame's picture held until it shows, with what the mix reads of it. */
+    private class Held(
+        val picture: MetalPicture,
+        val meta: RetainedFrameMeta,
+        val pts: io.github.yuroyami.kiteplayer.Pts,
+        val targetNanos: Long,
+        val generation: io.github.yuroyami.kiteplayer.Generation,
+    ) {
+        /** True once a drawable carried the picture, mixed or not. */
+        var drawn = false
+    }
+
+    /** The frame after the retained one, held until the refresh it shows on. */
+    private var upcoming: Held? = null
+
+    /** When the thread wakes to draw the next refresh for [upcoming], or null to wait for a signal. */
+    private var smoothWakeNanos: Long? = null
+
+    /** The refresh edge of the last mixed draw, so one refresh is mixed once. */
+    private var lastMixedEdge = Long.MIN_VALUE
+
+    /** True while the last drawable was a mix, so the shown picture is drawn alone again before it holds. */
+    private var mixOnScreen = false
+
+    /** A refresh edge to count the others from, when the display has shown no drawable yet. */
+    private var drawnEdgeAnchor = 0L
+
+    /** The two textures a mix reads, the size and format of the drawable. */
+    private var mixTextures: Pair<platform.Metal.MTLTextureProtocol, platform.Metal.MTLTextureProtocol>? = null
+
+    /** The refresh interval while smooth motion is on and the display reports one, else null. */
+    private fun smoothMotionInterval(): Long? = refreshNanos.value.takeIf { it > 0 && quality.value.smoothMotion }
+
+    /** Lets go of [picture], which a [Held] retained. */
+    private fun releaseHeld(picture: MetalPicture) {
+        when (picture) {
+            is MetalPicture.CorePixelBuffer -> platform.CoreVideo.CVPixelBufferRelease(picture.buffer.reinterpret())
+            is MetalPicture.SoftwarePlanes -> picture.release()
+        }
+    }
+
+    private fun dropUpcoming() {
+        val held = upcoming ?: return
+        upcoming = null
+        smoothWakeNanos = null
+        releaseHeld(held.picture)
+        if (!held.drawn) superseded.incrementAndGet()
+    }
+
+    /**
+     * Resolves [handed] and holds its picture as the next frame. The frame held before it becomes
+     * the shown one when its target has passed, and is let go when it has not. Render thread only.
+     */
+    private fun hold(handed: Handed) {
+        val frame = handed.frame
+        try {
+            val picture = resolver.resolve(frame)
+            if (picture == null) {
+                failed.incrementAndGet()
+                return
+            }
+            if (!composer.canEncode(picture)) {
+                (picture as? MetalPicture.SoftwarePlanes)?.release()
+                failed.incrementAndGet()
+                eventFlow.tryEmit(RendererEvent.Failed("the Metal renderer cannot wrap this picture's pixel format"))
+                return
+            }
+            if (picture is MetalPicture.CorePixelBuffer) platform.CoreVideo.CVPixelBufferRetain(picture.buffer.reinterpret())
+            val meta = RetainedFrameMeta(
+                frame.size, frame.rotationDegrees, frame.colorSpace, frame.hdr, frame.mirrored, frame.sceneMaxNits, frame.crop,
+            )
+            val before = upcoming
+            if (before != null && before.targetNanos <= AppleHostClock.nanos()) {
+                // Already due, and mixed onto the screen or late: it is the shown picture now.
+                upcoming = null
+                promote(before)
+            } else {
+                dropUpcoming()
+            }
+            upcoming = Held(picture, meta, frame.pts, handed.targetNanos, frame.generation)
+        } catch (failure: Throwable) {
+            failed.incrementAndGet()
+            eventFlow.tryEmit(RendererEvent.Failed(failure.message ?: "Metal hold failed"))
+        } finally {
+            frame.close()
+        }
+    }
+
+    /** Makes [held] the retained picture, which redraws and the next mix read. */
+    private fun promote(held: Held) {
+        if (!held.drawn) superseded.incrementAndGet()
+        releaseRetained()
+        retainedPicture = held.picture
+        retainedMeta = held.meta
+        shownTargetNanos = held.targetNanos
+        shownGeneration = held.generation
+        pictureCleared = false
+    }
+
+    /**
+     * Draws the refresh that has started for [upcoming]: the retained picture alone, the two mixed,
+     * or [upcoming] alone once it is due. Then sets the wake for the next refresh. Render thread only.
+     */
+    private fun stepSmoothMotion() {
+        smoothWakeNanos = null
+        val held = upcoming ?: return
+        if (closed.value) return
+        val interval = smoothMotionInterval() ?: return showUpcoming(held)
+        val now = AppleHostClock.nanos()
+        val anchor = lastPresentedNanos.value.takeIf { it > 0 }
+            ?: drawnEdgeAnchor.takeIf { it > 0 }
+            ?: now.also { drawnEdgeAnchor = it }
+        val edge = anchor + (now - anchor).floorDiv(interval) * interval
+        val sameGeneration = retainedPicture != null && !pictureCleared && shownGeneration == held.generation
+        val weight = SmoothMotion.nextFrameWeight(shownTargetNanos, held.targetNanos, edge, interval, sameGeneration)
+        when {
+            weight >= 1f -> return showUpcoming(held)
+            weight > 0f && edge != lastMixedEdge -> {
+                lastMixedEdge = edge
+                drawMix(held, weight)
+            }
+            // The frame before was due before its mix ended, so the screen still shows that mix.
+            weight <= 0f && mixOnScreen -> drawRetained()
+        }
+        smoothWakeNanos = edge + interval
+    }
+
+    /** Draws [held] alone, which also ends a mix it was part of, and makes it the shown picture. */
+    private fun showUpcoming(held: Held) {
+        upcoming = null
+        drawHeld(held)
+        promote(held)
+    }
+
+    /** Registers the presented-time handler on [drawable], which reports [pts] when given. */
+    private fun hearPresented(drawable: platform.QuartzCore.CAMetalDrawableProtocol, pts: io.github.yuroyami.kiteplayer.Pts?) {
+        io.github.yuroyami.kiteplayer.output.metal.kite_metal_on_presented(drawable) { seconds ->
+            presentedNanos(seconds)?.let { atNanos ->
+                lastPresentedNanos.value = atNanos
+                if (pts != null) eventFlow.tryEmit(RendererEvent.FramePresented(pts, atNanos = atNanos, exact = true))
+            }
+        }
+    }
+
+    /** The drawable's size from the viewport, or from the layer when no viewport was given. */
+    private fun drawSize(): Pair<Int, Int> {
+        val width = viewportWidth.value.takeIf { it > 0 }
+            ?: layer.drawableSize.useContents { width }.toInt().coerceAtLeast(1)
+        val height = viewportHeight.value.takeIf { it > 0 }
+            ?: layer.drawableSize.useContents { height }.toInt().coerceAtLeast(1)
+        return width to height
+    }
+
+    /** [drawFrame]'s encode for a held picture. Render thread only. */
+    private fun drawHeld(held: Held) {
+        mixOnScreen = false
+        try {
+            configureLayerFor(held.meta)
+            val drawable = layer.nextDrawable()
+            if (drawable == null) {
+                failed.incrementAndGet()
+                eventFlow.tryEmit(RendererEvent.SurfaceLost("CAMetalLayer produced no drawable"))
+                return
+            }
+            hearPresented(drawable, held.pts.takeUnless { held.drawn })
+            val (width, height) = drawSize()
+            val target = drawable.texture as platform.Metal.MTLTextureProtocol
+            val extendedHeadroom = headroomFor(target)
+            val factor = flashFactorForNext()
+            val guard = flashGuard.takeIf { guarding }
+            val commands = composerFor(target).encode(
+                target = target,
+                frame = held.meta,
+                picture = held.picture,
+                overlay = overlay.value,
+                viewportWidth = width,
+                viewportHeight = height,
+                presentDrawable = drawable,
+                scaleMode = scaleMode.value,
+                videoTransform = videoTransform.value,
+                adjustUniforms = dimAdjustUniforms(adjustUniforms.value, factor, linearLight = extendedHeadroom != null),
+                qualityUniforms = qualityUniformsFor(held.meta),
+                toneMapped = true,
+                convertsStandardGamut = !tagsStandardRangeLayer,
+                extendedRangeHeadroom = extendedHeadroom,
+                measureTarget = guard?.target,
+                upscaler = Anime4kNetwork.of(quality.value.animationUpscaler),
+                sphere = sphereUniformsFor(held.meta, width, height),
+            )
+            guard?.submitted(commands, AppleHostClock.nanos())
+            drawnTap?.invoke(target, commands, 1f)
+            shownFlashFactor.value = factor
+            announceRange(held.meta, target)
+            if (!held.drawn) {
+                held.drawn = true
+                presented.incrementAndGet()
+            }
+        } catch (failure: Throwable) {
+            failed.incrementAndGet()
+            eventFlow.tryEmit(RendererEvent.Failed(failure.message ?: "Metal encode failed"))
+        }
+    }
+
+    /**
+     * Draws the retained picture and [held] each into a texture of the drawable's size, and the two
+     * mixed by [weight] into the drawable, with the cues above. Render thread only.
+     */
+    private fun drawMix(held: Held, weight: Float) {
+        val shownPicture = retainedPicture ?: return
+        val shownMeta = retainedMeta ?: return
+        try {
+            configureLayerFor(held.meta)
+            val drawable = layer.nextDrawable() ?: return
+            hearPresented(drawable, held.pts.takeUnless { held.drawn })
+            val (width, height) = drawSize()
+            val target = drawable.texture as platform.Metal.MTLTextureProtocol
+            val composer = composerFor(target)
+            val extendedHeadroom = headroomFor(target)
+            // A mixed refresh is not measured: both pictures keep the factor the screen has now.
+            val adjust = dimAdjustUniforms(adjustUniforms.value, heldFlashFactor(), linearLight = extendedHeadroom != null)
+            val (shownTexture, nextTexture) = mixTexturesFor(target)
+            fun drawInto(texture: platform.Metal.MTLTextureProtocol, meta: RetainedFrameMeta, picture: MetalPicture) {
+                composer.encode(
+                    target = texture,
+                    frame = meta,
+                    picture = picture,
+                    overlay = null,
+                    viewportWidth = width,
+                    viewportHeight = height,
+                    scaleMode = scaleMode.value,
+                    videoTransform = videoTransform.value,
+                    adjustUniforms = adjust,
+                    qualityUniforms = qualityUniformsFor(meta),
+                    toneMapped = true,
+                    convertsStandardGamut = !tagsStandardRangeLayer,
+                    extendedRangeHeadroom = extendedHeadroom,
+                    upscaler = Anime4kNetwork.of(quality.value.animationUpscaler),
+                    sphere = sphereUniformsFor(meta, width, height),
+                )
+            }
+            drawInto(shownTexture, shownMeta, shownPicture)
+            drawInto(nextTexture, held.meta, held.picture)
+            val commands = composer.encodeMix(
+                target = target,
+                shown = shownTexture,
+                next = nextTexture,
+                nextWeight = weight,
+                overlay = overlay.value,
+                viewportWidth = width,
+                viewportHeight = height,
+                presentDrawable = drawable,
+                extendedRangeHeadroom = extendedHeadroom,
+            )
+            drawnTap?.invoke(target, commands, weight)
+            mixOnScreen = true
+            mixed.incrementAndGet()
+            if (!held.drawn) {
+                held.drawn = true
+                presented.incrementAndGet()
+            }
+        } catch (failure: Throwable) {
+            eventFlow.tryEmit(RendererEvent.Failed(failure.message ?: "Metal mix failed"))
+        }
+    }
+
+    /** The two mix textures for [target], made again when its size or format changes. */
+    private fun mixTexturesFor(target: platform.Metal.MTLTextureProtocol): Pair<platform.Metal.MTLTextureProtocol, platform.Metal.MTLTextureProtocol> {
+        val kept = mixTextures
+        if (kept != null && kept.first.width == target.width && kept.first.height == target.height &&
+            kept.first.pixelFormat == target.pixelFormat
+        ) {
+            return kept
+        }
+        val width = target.width.toInt()
+        val height = target.height.toInt()
+        val made = device.makeMixTexture(width, height, target.pixelFormat) to device.makeMixTexture(width, height, target.pixelFormat)
+        mixTextures = made
+        return made
     }
 
     /* ── The retained last picture, render-thread confined. ─────────────────────────────── */
@@ -505,6 +842,7 @@ public class MetalVideoRenderer internal constructor(
     private fun drawRetained() {
         // Nobody will ever see a picture drawn after the close began.
         if (closed.value) return
+        mixOnScreen = false
         if (pictureCleared) return drawBackground()
         val picture = retainedPicture ?: return
         val meta = retainedMeta ?: return
@@ -549,6 +887,8 @@ public class MetalVideoRenderer internal constructor(
      * until the next frame draws. Render thread only.
      */
     private fun takeOffPicture() {
+        dropUpcoming()
+        mixOnScreen = false
         releaseRetained()
         pictureCleared = true
         // Taking the picture off starts the guard's history afresh.
@@ -591,8 +931,8 @@ public class MetalVideoRenderer internal constructor(
      */
     override fun clearPicture() {
         if (closed.value) return
-        pending.getAndSet(null)?.let { frame ->
-            frame.close()
+        pending.getAndSet(null)?.let { handed ->
+            handed.frame.close()
             superseded.incrementAndGet()
         }
         clearWanted.value = true
@@ -600,6 +940,15 @@ public class MetalVideoRenderer internal constructor(
     }
 
     override fun vsyncIntervalNanos(): Long? = null
+
+    /**
+     * True where the display reports its refresh rate, which smooth motion needs (#696). A virtual
+     * display with no rate gets each frame unmixed, and the engine warns.
+     */
+    override val blendsFrames: Boolean get() = refreshSource() != null
+
+    /** One refresh while smooth motion is on, so a frame arrives before the refresh it changes in. */
+    override val presentLeadNanos: Long get() = smoothMotionInterval() ?: 0L
 
     override fun setScaleMode(mode: io.github.yuroyami.kiteplayer.VideoScale) {
         scaleMode.value = mode
@@ -669,6 +1018,7 @@ public class MetalVideoRenderer internal constructor(
      */
     override fun setRenderQuality(quality: io.github.yuroyami.kiteplayer.RenderQuality) {
         this.quality.value = quality
+        refreshNanos.value = if (quality.smoothMotion) refreshSource() ?: 0L else 0L
         // The old paused-picture limit is gone: the retained picture re-encodes now.
         requestRedraw()
     }
@@ -742,6 +1092,9 @@ public class MetalVideoRenderer internal constructor(
         runBlocking { workerJob.join() }
         // After the join the render thread is out; the retained picture's release cannot race
         // a redraw, which is the ownership half.
+        upcoming?.let { releaseHeld(it.picture) }
+        upcoming = null
+        mixTextures = null
         releaseRetained()
         flashGuard = null
         // After the join no draw is in flight from this renderer, so the composer can fence the
@@ -781,9 +1134,9 @@ public class MetalVideoRenderer internal constructor(
     }
 
     private fun drainPending() {
-        val frame = pending.getAndSet(null)
-        if (frame != null) {
-            frame.close()
+        val handed = pending.getAndSet(null)
+        if (handed != null) {
+            handed.frame.close()
             failed.incrementAndGet()
         }
     }

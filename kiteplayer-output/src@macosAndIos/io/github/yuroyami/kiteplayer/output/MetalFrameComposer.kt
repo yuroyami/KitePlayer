@@ -361,6 +361,58 @@ internal class MetalFrameComposer(
         return commands
     }
 
+    /**
+     * Mixes two finished pictures into [target] for smooth motion (#696), and draws [overlay] above
+     * the mix. [shown] and [next] are pictures that [encode] drew with no overlay into textures of
+     * [target]'s size and format. The mix is `shown * (1 - nextWeight) + next * nextWeight`, in
+     * linear light.
+     *
+     * @return the command buffer, already committed.
+     */
+    fun encodeMix(
+        target: MTLTextureProtocol,
+        shown: MTLTextureProtocol,
+        next: MTLTextureProtocol,
+        nextWeight: Float,
+        overlay: SubtitleOverlay?,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        presentDrawable: platform.QuartzCore.CAMetalDrawableProtocol? = null,
+        extendedRangeHeadroom: Float? = null,
+    ): MTLCommandBufferProtocol {
+        check(!closed) { "the Metal frame composer is closed" }
+        retireCompletedCommands()
+        val commands = checkNotNull(makeCommands(queue)) { "Metal refused a command buffer" }
+        val pass = MTLRenderPassDescriptor()
+        val attachment = pass.colorAttachments.objectAtIndexedSubscript(0u)
+        attachment.texture = target
+        attachment.loadAction = MTLLoadActionClear
+        attachment.storeAction = MTLStoreActionStore
+        val encoder = checkNotNull(commands.renderCommandEncoderWithDescriptor(pass)) {
+            "Metal refused a render encoder"
+        }
+        try {
+            encoder.setRenderPipelineState(pipelines.mix)
+            FULL_TARGET_QUAD.usePinned { pinned ->
+                encoder.setVertexBytes(pinned.addressOf(0), (FULL_TARGET_QUAD.size * 4).toULong(), atIndex = 0u)
+            }
+            val blend = floatArrayOf(nextWeight.coerceIn(0f, 1f), if (extendedRangeHeadroom != null) 1f else 0f, 0f, 0f)
+            blend.usePinned { pinned ->
+                encoder.setFragmentBytes(pinned.addressOf(0), (blend.size * 4).toULong(), atIndex = 4u)
+            }
+            encoder.setFragmentTexture(shown, atIndex = 0u)
+            encoder.setFragmentTexture(next, atIndex = 1u)
+            encoder.drawPrimitives(MTLPrimitiveTypeTriangleStrip, vertexStart = 0u, vertexCount = 4u)
+            drawOverlay(encoder, overlay, viewportWidth, viewportHeight, extendedRangeHeadroom)
+        } finally {
+            encoder.endEncoding()
+        }
+        if (presentDrawable != null) commands.presentDrawable(presentDrawable)
+        commands.commit()
+        submittedCommands.addLast(commands)
+        return commands
+    }
+
     /** Draws [overlay]'s quads into the pass [encoder] belongs to, above whatever it drew before. */
     private fun drawOverlay(
         encoder: platform.Metal.MTLRenderCommandEncoderProtocol,

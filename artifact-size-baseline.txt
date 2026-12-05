@@ -9,8 +9,8 @@ kiteplayer jvm 194474
 kiteplayer android 340202
 kiteplayer macosArm64 131368
 kiteplayer iosArm64 136602
-kiteplayer-adaptive jvm 421418
-kiteplayer-adaptive android 387423
+kiteplayer-adaptive jvm 602693
+kiteplayer-adaptive android 554777
 kiteplayer-adaptive macosArm64 365266
 kiteplayer-adaptive iosArm64 365253
 kiteplayer-audioviz jvm 1490840
@@ -37,8 +37,8 @@ kiteplayer-core jvm 2644400
 kiteplayer-core android 2394968
 kiteplayer-core macosArm64 2474029
 kiteplayer-core iosArm64 2474015
-kiteplayer-ffmpeg jvm 594855
-kiteplayer-ffmpeg android 551480
+kiteplayer-ffmpeg jvm 692201
+kiteplayer-ffmpeg android 640696
 kiteplayer-ffmpeg macosArm64 599918
 kiteplayer-ffmpeg iosArm64 599904
 kiteplayer-io jvm 35149

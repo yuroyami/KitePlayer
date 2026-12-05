@@ -379,18 +379,19 @@ jobs:
           . scripts/test-env.sh
           for module in kiteplayer-core kiteplayer-subtitles kiteplayer-io kiteplayer-rt kiteplayer-view \
             kiteplayer-adaptive kiteplayer-network kiteplayer-libass kiteplayer-audioviz kiteplayer \
-            kiteplayer-compose-video; do
+            kiteplayer-compose-video kiteplayer-carplay; do
             ./kotlin task ":${module}:linkIosSimulatorArm64TestDebug"
           done
           ./kotlin test -p iosSimulatorArm64 -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io \
             -m kiteplayer-rt -m kiteplayer-view -m kiteplayer-adaptive -m kiteplayer-network \
-            -m kiteplayer-libass -m kiteplayer-audioviz -m kiteplayer -m kiteplayer-compose-video
+            -m kiteplayer-libass -m kiteplayer-audioviz -m kiteplayer -m kiteplayer-compose-video \
+            -m kiteplayer-carplay
           ./scripts/run-native-tests.sh -m kiteplayer-output -p iosSimulatorArm64 --exclude-set simulator-audio
 
       - name: Compile the iOS device targets
         run: |
           ./kotlin build -p iosArm64 -m kiteplayer-core -m kiteplayer-output -m kiteplayer-ffmpeg \
-            -m kiteplayer-libass -m kiteplayer-view -m kiteplayer-audioviz
+            -m kiteplayer-libass -m kiteplayer-view -m kiteplayer-audioviz -m kiteplayer-carplay
 
       - name: The iOS sample app, built, installed and launched in its smoke mode
         run: ./scripts/ios-sample-smoke.sh

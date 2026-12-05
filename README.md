@@ -76,6 +76,11 @@ commonMain.dependencies {
     // Optional: a visualizer for media with no picture
     implementation("io.github.yuroyami:kiteplayer-audioviz:0.4.0")
 }
+
+iosMain.dependencies {
+    // Optional: your media library in CarPlay
+    implementation("io.github.yuroyami:kiteplayer-carplay:0.4.0")
+}
 ```
 
 You don't install FFmpeg (it comes inside the artifacts), and there is no Gradle plugin to apply.

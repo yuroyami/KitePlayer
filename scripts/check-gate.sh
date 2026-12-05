@@ -109,7 +109,7 @@ macos() {
 }
 ios_simulator() {
     kotlin test -p iosSimulatorArm64 -m kiteplayer-view -m kiteplayer-audioviz -m kiteplayer \
-        -m kiteplayer-compose-video
+        -m kiteplayer-compose-video -m kiteplayer-carplay
 }
 android_host() {
     # The Android unit tests on the JVM, the media session's among them, which no step ran (#637).

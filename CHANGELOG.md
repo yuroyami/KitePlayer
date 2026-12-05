@@ -74,7 +74,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   packets, and decrypts a stream that has a passphrase with the platform's own crypto. It needs
   no native library. The address takes FFmpeg's option names. The module registers itself, as
   `kiteplayer-network` does. Without it, an `srt` address still fails with `SchemeUnsupported`,
-  and the reason now names `kiteplayer-srt` instead of libsrt.
+  and the reason now names `kiteplayer-srt` instead of libsrt. With `NetworkConfig.proxy` set, an
+  `srt` item fails with `ConfigurationInvalid` and sends nothing.
 - `NetworkConfig.proxy` names one HTTP proxy, as a `NetworkProxy` with optional credentials
   (#1005, #703). With a proxy set, the player never connects past it: an `rtmp`, `rtsp`, `rtp`,
   `udp`, `tcp`, `srt` or `smb` item fails with `ConfigurationInvalid`, and so does an item that a

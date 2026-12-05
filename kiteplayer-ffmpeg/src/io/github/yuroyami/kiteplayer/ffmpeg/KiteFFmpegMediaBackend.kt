@@ -79,13 +79,14 @@ public class KiteFFmpegMediaBackend(
         }
 
     /**
-     * Opens [media] as [open] does. With [OpenContext.proxy] set, an item that FFmpeg would read
-     * over its own network protocols fails with [PlaybackError.ConfigurationInvalid] before
-     * anything connects (#1005). An item with a reader, a local file and a descriptor still open.
+     * Opens [media] as [open] does. With [OpenContext.proxy] set, an `http` item that FFmpeg reads
+     * itself goes through the proxy (#703). Any other item that FFmpeg would read over its own
+     * network protocols fails with [PlaybackError.ConfigurationInvalid] before anything connects
+     * (#1005). An item with a reader, a local file and a descriptor still open.
      */
     override suspend fun open(media: MediaItem, context: OpenContext): BackendSession {
-        if (context.proxy != null) requireNoDirectConnection(media)
-        return open(media)
+        val proxy = context.proxy ?: return open(media)
+        return open(throughProxy(media, proxy))
     }
 
     override suspend fun open(media: MediaItem): BackendSession {

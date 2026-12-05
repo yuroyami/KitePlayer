@@ -102,8 +102,8 @@ bytes, plays too.
   advertisement does. Each part plays in place, and its pictures follow the part before it with no
   gap, even when the part counts its own time from zero. Its segments are written for the first
   map.
-- In a finished stream, a part whose map cannot be written for the first one, such as a part in
-  another codec, starts a new stream run. A stream run plays in an open of its own, as the stream
+- A part whose map cannot be written for the first one, such as a part in another codec, starts a
+  new stream run. A stream run plays in an open of its own, as the stream
   runs of a DASH manifest do (see "DASH" below). The key of a stream run is `d` and the
   discontinuity sequence number of its first segment, such as `d1`. Every playlist that the stream
   plays is cut at the same discontinuity: the variant's, and each audio and subtitle rendition's.
@@ -111,8 +111,12 @@ bytes, plays too.
 - Playlists that number their discontinuities differently are not cut. The stream plays up to the
   map that cannot be written, warns `PlaybackWarning.SegmentSkipped` once, and ends with
   `PlaybackError.NotMedia`, which the player does not retry.
-- A live stream plays up to a part in another codec and holds its variant until the part leaves
-  the playlist. A stream with one variant is not cut into stream runs.
+- A live stream is cut again at each reload. A segment after a discontinuity is listed only once
+  every playlist that the stream plays lists that discontinuity. The stream run that plays ends
+  once the next stream run is listed, and the player opens the next one at its first segment. A
+  live stream opens at the stream run at its live edge. A live rendition playlist that never marks
+  the discontinuity holds the next stream run back, and the stream waits at the part.
+- A stream with one variant is not cut into stream runs.
 - Any other change opens the stream again, so the picture holds for a moment: a variant of another
   codec, profile, bit depth or dynamic range, and variants that do not share their segment
   boundaries. An automatic step also opens the stream again where the stream cannot change in

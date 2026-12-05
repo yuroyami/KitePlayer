@@ -15,10 +15,17 @@ import io.github.yuroyami.kiteplayer.network.HlsMediaPlaylist
  * Every playlist that FFmpeg reads is cut at the same numbers: the variant's, each audio rendition's
  * and each subtitle rendition's. A playlist that numbers its discontinuities otherwise is not cut.
  * It is served up to the map, and the stream ends there with an error.
+ *
+ * A live stream is cut again at each reload. A segment after a discontinuity is listed only once
+ * every playlist FFmpeg reads lists that discontinuity, so the playlists stay cut at the same
+ * numbers. The last run has no length until the run after it is listed.
  */
 
-/** One stream run of an HLS stream: its key, the discontinuity sequence numbers it holds, and its length. */
-internal class HlsRun(val key: String, val parts: LongRange, val durationMicros: Long)
+/**
+ * One stream run of an HLS stream: its key, the discontinuity sequence numbers it holds, and its
+ * length, or null for the last run of a live stream.
+ */
+internal class HlsRun(val key: String, val parts: LongRange, val durationMicros: Long?)
 
 /**
  * The stream runs of an HLS stream, at least one, and whether its playlists disagree on where one
@@ -32,15 +39,21 @@ internal class PlayedPlaylist(val playlist: HlsMediaPlaylist, val joins: (map: H
 /**
  * Cuts a stream whose playlists FFmpeg reads into stream runs. The first of [played] is the
  * variant's, which states the runs' lengths. A run starts at a discontinuity where the map of one
- * playlist cannot join that playlist's map at the start of the run.
+ * playlist cannot join that playlist's map at the start of the run. A [live] stream lists only the
+ * parts that every playlist lists, and its last run holds them up to the last of those.
  */
-internal fun planHlsRuns(played: List<PlayedPlaylist>): HlsRunPlan {
-    val lead = played.first().playlist.segments
+internal fun planHlsRuns(played: List<PlayedPlaylist>, live: Boolean = false): HlsRunPlan {
+    val lead = played[0].playlist.segments
+    val listing = played.map { one -> one.playlist.segments.map { it.discontinuitySequence }.distinct() }.filter { it.isNotEmpty() }
     if (lead.isEmpty()) return HlsRunPlan(emptyList(), false)
-    fun partsOf(playlist: HlsMediaPlaylist) = playlist.segments.map { it.discontinuitySequence }.distinct()
-    val parts = partsOf(played.first().playlist)
+    // A live window moves, so the playlists are compared where they all list parts.
+    val low = if (live) listing.maxOf { it[0] } else Long.MIN_VALUE
+    val high = if (live) listing.minOf { it.last() } else Long.MAX_VALUE
+    val parts = listing[0].filter { it <= high }
+    if (parts.isEmpty()) return HlsRunPlan(emptyList(), false)
     // Every playlist must number its parts as the variant's does before one can be cut.
-    val agree = played.all { it.playlist.segments.isEmpty() || partsOf(it.playlist) == parts }
+    val shared = parts.filter { it >= low }
+    val agree = listing.all { list -> list.filter { it in low..high } == shared }
     val bases = played.map { it.playlist.segments.firstOrNull()?.init }.toTypedArray()
     val runs = ArrayList<HlsRun>()
     var start = parts.first()
@@ -53,7 +66,8 @@ internal fun planHlsRuns(played: List<PlayedPlaylist>): HlsRunPlan {
     plan@ for (part in parts) {
         val firsts = played.map { it.playlist.segments.firstOrNull { segment -> segment.discontinuitySequence == part } }
         if (part != start && firsts.indices.any { foreign(it, firsts[it]?.init) }) {
-            if (!agree || firsts.any { it != null && !it.discontinuity }) {
+            // A live playlist's first segment may have lost its discontinuity tag with the segment before it.
+            if (!agree || firsts.indices.any { val one = firsts[it]; one != null && !one.discontinuity && one !== played[it].playlist.segments[0] }) {
                 endMicros = lengthOf(start, part)
                 break@plan
             }
@@ -69,7 +83,7 @@ internal fun planHlsRuns(played: List<PlayedPlaylist>): HlsRunPlan {
             break@plan
         }
     }
-    runs += HlsRun("d$start", start..Long.MAX_VALUE, endMicros ?: lengthOf(start, Long.MAX_VALUE))
+    runs += if (live && endMicros == null) HlsRun("d$start", start..high, null) else HlsRun("d$start", start..Long.MAX_VALUE, endMicros ?: lengthOf(start, Long.MAX_VALUE))
     return HlsRunPlan(runs, endMicros != null)
 }
 
@@ -78,9 +92,10 @@ internal fun planHlsRuns(played: List<PlayedPlaylist>): HlsRunPlan {
  * [parts], or null when it keeps none or is not a media playlist. The window states its first
  * segment's media and discontinuity sequence numbers, the `EXT-X-MAP` and `EXT-X-KEY` in force
  * there, and every byte range's offset, so it reads as the whole playlist reads at those segments.
- * An `EXT-X-START` stays only when the window starts at the playlist's first segment.
+ * An `EXT-X-START` stays only when the window starts at the playlist's first segment. With
+ * [fromStart] the window starts its playback at its first segment, and with [end] it ends.
  */
-internal fun hlsWindow(text: String, parts: LongRange): String? {
+internal fun hlsWindow(text: String, parts: LongRange, end: Boolean = false, fromStart: Boolean = false): String? {
     val out = StringBuilder(text.length)
     val lead = ArrayList<String>()
     var started = false
@@ -129,7 +144,7 @@ internal fun hlsWindow(text: String, parts: LongRange): String? {
                 val offset = range?.let { (length, at) -> (at ?: ends[line] ?: 0L).also { ends[line] = it + length } }
                 if (part in parts) {
                     if (kept == 0) {
-                        if (!seen) start?.let { out.append(it).append('\n') }
+                        if (fromStart) out.append("#EXT-X-START:TIME-OFFSET=0\n") else if (!seen) start?.let { out.append(it).append('\n') }
                         out.append("#EXT-X-MEDIA-SEQUENCE:").append(sequence).append('\n')
                         out.append("#EXT-X-DISCONTINUITY-SEQUENCE:").append(part).append('\n')
                         // The map is read under the key in force at its tag, and the segment under the one in force now.
@@ -154,7 +169,7 @@ internal fun hlsWindow(text: String, parts: LongRange): String? {
         }
     }
     if (kept == 0) return null
-    if (ended) out.append("#EXT-X-ENDLIST\n")
+    if (ended || end) out.append("#EXT-X-ENDLIST\n")
     return out.toString()
 }
 

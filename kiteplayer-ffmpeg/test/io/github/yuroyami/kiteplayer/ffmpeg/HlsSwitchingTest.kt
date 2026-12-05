@@ -428,20 +428,30 @@ class HlsSwitchingTest {
     }
 
     /**
-     * An advertisement whose map cannot be written for the first one, here in another codec, is
-     * served up to that map, and the stream holds its variant (#621). Playing it needs a fresh open.
+     * A live reload that gains an advertisement whose map cannot be written for the first one, here
+     * in another codec, cuts the stream into runs (#621). The run that plays is served up to that
+     * map with its end, so its open ends there, and it ends 4 seconds after the first segment read.
+     * The playlist was served up to the map with no end, and the stream never went on.
      */
     @Test
-    fun anAdvertisementInAnotherCodecIsServedUpToItsMap() = runTest {
+    fun aLiveAdvertisementInAnotherCodecEndsTheRunThatPlays() = runTest {
         val hevc = Mp4Bytes.init(2, 30_000, "vide", Mp4Bytes.hvc1(byteArrayOf(0x40, 1), byteArrayOf(0x42, 1), byteArrayOf(0x44, 1)))
         val stream = liveWithAdvertisement(hevc)
         val switch = switchOver(stream)
         assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        assertNotNull(switch.open("https://kite-hls.invalid/segment/14.m4s")).close()
+        assertNull(switch.runs(), "a stream of one run listed runs")
         stream.files["https://cdn.test/low.m3u8"] = withAdvertisement("low")
         val reloaded = assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
         assertTrue("segment/15.m4s" in reloaded, reloaded)
         assertFalse("segment/16.m4s" in reloaded, "an advertisement in another codec reached FFmpeg: $reloaded")
-        assertFalse(switch.request(1), "the stream moved while its playlist went past a map")
+        assertTrue(reloaded.trimEnd().endsWith("#EXT-X-ENDLIST"), "the run that plays did not end: $reloaded")
+        val runs = assertNotNull(switch.runs(), "the live stream was not cut into runs")
+        assertTrue(runs.live)
+        assertEquals(listOf("d0", "d1", "d2"), runs.runs.map { it.key })
+        assertEquals(0, runs.playing)
+        assertEquals(4_000_000L, runs.endsAt?.micros)
+        assertNull(runs.runs.last().duration, "the run at the live edge has a length")
     }
 
     /**
@@ -464,12 +474,15 @@ class HlsSwitchingTest {
         assertTrue(served.trimEnd().endsWith("#EXT-X-ENDLIST"), "the cut of a finished playlist lost its end: $served")
         assertEquals(emptyList(), told, "a run boundary left something out")
         assertEquals(listOf("d0", "d1", "d2"), assertNotNull(switch.runs()).runs.map { it.key })
-        // A live playlist keeps today's cut, which goes on past the map, and tells nothing.
+        // A live open serves the run at the live edge, which goes on, and tells nothing.
         val live = liveWithAdvertisement(hevc)
         live.files["https://cdn.test/low.m3u8"] = withAdvertisement("low")
         val quiet = mutableListOf<String>()
-        val cut = assertNotNull(switchOver(live, leftOut = { address, _ -> quiet += address }).open(HlsVariantSwitch.PLAYLIST)).text()
+        val edge = switchOver(live, leftOut = { address, _ -> quiet += address })
+        val cut = assertNotNull(edge.open(HlsVariantSwitch.PLAYLIST)).text()
         assertFalse("#EXT-X-ENDLIST" in cut, cut)
+        assertEquals(listOf("https://kite-hls.invalid/segment/17.m4s"), cut.lines().filter { it.startsWith("https://") })
+        assertEquals(2, assertNotNull(edge.runs()).playing)
         assertEquals(emptyList(), quiet)
     }
 

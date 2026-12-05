@@ -132,8 +132,10 @@ internal fun hlsAudioRenditions(master: String, variants: List<HlsVariant>, chos
  * variant, refusing every [request], until a reload reads whole again. Failing the reload instead
  * made FFmpeg drop the playlist for good.
  *
- * A finished stream is cut into stream runs at such a map instead (#621), as `HlsRuns.kt` says. The
- * switch serves one run, the one `streamRun` names, and [runs] lists them all.
+ * A stream is cut into stream runs at such a map instead (#621), as `HlsRuns.kt` says. The switch
+ * serves one run, the one `streamRun` names, and [runs] lists them all. A finished stream serves
+ * its first run by default, and a live one the run at its live edge. A live stream is cut again at
+ * each reload, and the served run's playlists end once the run after it is listed.
  *
  * [addresses] are the variants' playlists, resolved, in the master's order, and [traits] their
  * `EXT-X-STREAM-INF` tags. [choose] answers the variant the player would open by itself.
@@ -201,6 +203,37 @@ internal class HlsVariantSwitch(
     /** The run this open serves, or null for a stream of one run (#621). */
     @kotlin.concurrent.Volatile
     private var playing: HlsRun? = null
+
+    /** The key [playing] had when it was picked, which [runs] keeps while the stream lists the run. */
+    private var playingKey: String? = null
+
+    /** True once a live stream lists the run after [playing], from when its playlists end. */
+    @kotlin.concurrent.Volatile
+    private var ending = false
+
+    /** True when a live open serves the run it asked for, from its first segment. */
+    private var fromStart = false
+
+    /** True for a live stream whose playlists are cut again at each reload. */
+    @kotlin.concurrent.Volatile
+    private var streaming = false
+
+    /** The newest read of each playlist the plan reads: the variant's, each audio rendition's, then each in [passThrough]. Under [planLock]. */
+    private val latest = arrayOfNulls<PlayedPlaylist>(1 + renditions.size + passThrough.size)
+
+    /** What each map the plan read holds, or null when it could not be read. Under [planLock]. */
+    private val mapsRead = HashMap<MapKey, Held?>()
+
+    /** The last part a live stream listed before it had runs, which FFmpeg reads. Under [planLock]. */
+    private var reach: Long? = null
+
+    /** The sequence number of the first segment FFmpeg asked for. */
+    @kotlin.concurrent.Volatile
+    private var firstAsked: Long? = null
+
+    /** How long a live open's run lasts from [firstAsked] up to segment [heardTo], as listed so far. Under [planLock]. */
+    private var heardMicros = 0L
+    private var heardTo = -1L
 
     @kotlin.concurrent.Volatile
     private var snapshot: SourceRuns? = null
@@ -327,9 +360,9 @@ internal class HlsVariantSwitch(
      */
     suspend fun passThrough(address: String, read: suspend () -> MediaIo?): MediaIo? {
         plan()
-        val run = playing
-        val (bytes, location) = prefetch(address) ?: run?.let { fetched(address, read) } ?: return read()
-        val text = run?.let { hlsWindow(bytes.decodeToString(), it.parts) }
+        val (bytes, location) = prefetch(address) ?: fetched(address, read) ?: return null
+        relist(1 + lanes.size + passThrough.indexOf(address), bytes, location)
+        val text = playing?.let { windowed(bytes.decodeToString()) }
         return BytesMediaIo(text?.encodeToByteArray() ?: bytes, location)
     }
 
@@ -347,12 +380,17 @@ internal class HlsVariantSwitch(
     private suspend fun prefetch(address: String): Pair<ByteArray, String>? = head.planLock.withLock { head.prefetched.remove(address) }
 
     /** [text], a media playlist, cut to the run this open serves (#621). */
-    private fun windowed(text: String): String = head.playing?.let { hlsWindow(text, it.parts) } ?: text
+    private fun windowed(text: String): String = head.playing?.let { hlsWindow(text, it.parts, head.ending, head.fromStart) } ?: text
+
+    /** Cuts a live stream again with [bytes], the newest read of the playlist in [slot] (#621). */
+    private suspend fun relist(slot: Int, bytes: ByteArray, location: String) {
+        if (streaming) planLock.withLock { if (relisted(slot, bytes, location)) replan() }
+    }
 
     /**
-     * Cuts the stream into runs, once, before FFmpeg reads its first playlist, and picks the run to
-     * serve (#621). It reads every playlist FFmpeg reads, and keeps each for that first read, so
-     * nothing is read twice. A live stream is not cut.
+     * Cuts the stream into runs before FFmpeg reads its first playlist, and picks the run to serve
+     * (#621). It reads every playlist FFmpeg reads, and keeps each for that first read, so nothing
+     * is read twice.
      */
     private suspend fun plan() {
         leader?.let { return it.plan() }
@@ -372,47 +410,84 @@ internal class HlsVariantSwitch(
     }
 
     private suspend fun planLocked() {
-        val readers = listOf(this) + lanes + passThrough.map { this }
         val sources = listOf(addresses[target.value]) + lanes.map { it.addresses[target.value] } + passThrough
-        val played = ArrayList<PlayedPlaylist>()
-        for ((index, address) in sources.withIndex()) {
+        for ((slot, address) in sources.withIndex()) {
             val (bytes, location) = fetched(address) { openAddress(address) } ?: return
             prefetched[address] = bytes to location
-            val playlist = readSwitchablePlaylist(bytes.decodeToString(), location, initAddress, segmentAddress)
-            // A live stream is not cut, and the variant's and each audio rendition's playlist must be understood.
-            if (playlist == null || index == 0 && !playlist.ended) {
-                if (index <= lanes.size) return
-                continue
-            }
-            // The maps are read here, so the plan itself reads nothing. One map alone needs no reading.
-            val by = readers[index]
-            val maps = playlist.segments.mapNotNull { it.init }.distinctBy(::keyOf)
-            val helds = HashMap<MapKey, Held?>()
-            if (maps.size > 1) {
-                for (map in maps) {
-                    helds[keyOf(map)] = try {
-                        heldOf(map, HashMap())
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Throwable) {
-                        null
-                    }
+            // The variant's and each audio rendition's playlist must be understood.
+            if (!relisted(slot, bytes, location) && slot <= lanes.size) return
+        }
+        replan()
+    }
+
+    /** Keeps [bytes], read from [location], as the newest read of the playlist in [slot]. False when it is not understood. Under [planLock]. */
+    private suspend fun relisted(slot: Int, bytes: ByteArray, location: String): Boolean {
+        val by = lanes.getOrNull(slot - 1) ?: this
+        val playlist = readSwitchablePlaylist(bytes.decodeToString(), location, by.initAddress, by.segmentAddress) ?: return false
+        // The maps are read here, so the plan itself reads nothing. One map alone needs no reading.
+        val maps = playlist.segments.mapNotNull { it.init }.distinctBy(::keyOf)
+        if (maps.size > 1) {
+            for (map in maps) {
+                if (keyOf(map) in mapsRead) continue
+                mapsRead[keyOf(map)] = try {
+                    heldOf(map, HashMap()).takeUnless { it is Held.Tracks && it.tracks.isEmpty() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    null
                 }
             }
-            played += PlayedPlaylist(playlist) { map, base ->
-                // A map that cannot be read is left to the playlist's own reading, as before runs.
-                val held = helds[keyOf(map)]
-                val first = helds[keyOf(base)]
-                held == null || first == null || by.fitOf(held, first) != null
+        }
+        latest[slot] = PlayedPlaylist(playlist) { map, base ->
+            // A map that cannot be read is left to the playlist's own reading, as before runs.
+            val held = mapsRead[keyOf(map)]
+            val first = mapsRead[keyOf(base)]
+            held == null || first == null || by.fitOf(held, first) != null
+        }
+        return true
+    }
+
+    /**
+     * Cuts the stream from the newest read of each playlist, and picks the run to serve. The run an
+     * open serves stays the same as a live stream moves on. Under [planLock].
+     */
+    private fun replan() {
+        val lead = latest[0] ?: return
+        val live = !lead.playlist.ended
+        streaming = live
+        val plan = planHlsRuns(latest.filterNotNull(), live)
+        if (plan.apart) apart()
+        val runs = plan.runs
+        val was = playing
+        val known = reach
+        reach = runs.lastOrNull()?.parts?.last ?: known
+        val run = when {
+            // A run whose first part left the window goes on in the next one, and a run that left it keeps its parts.
+            was != null -> runs.lastOrNull { it.parts.first <= was.parts.first } ?: runs.firstOrNull()?.takeIf { it.parts.first <= was.parts.last } ?: was
+            runs.size < 2 -> null
+            known == null -> runs.firstOrNull { it.key == streamRun }?.also { fromStart = live } ?: if (live) runs.last() else runs[0]
+            // Runs came into a live stream FFmpeg is reading, so the run it reads is served.
+            else -> runs.lastOrNull { it.parts.first <= known } ?: runs[0]
+        }
+        // A live run ends in this open's time, from the first segment FFmpeg asked for, so its
+        // segments are counted as they are listed, before they leave the window.
+        val counted = run ?: runs.lastOrNull()
+        val first = firstAsked
+        if (live && counted != null && first != null) {
+            for (segment in lead.playlist.segments) {
+                if (segment.sequence < maxOf(first, heardTo + 1)) continue
+                if (segment.discontinuitySequence !in counted.parts) break
+                heardMicros += segment.durationMicros
+                heardTo = segment.sequence
             }
         }
-        val plan = planHlsRuns(played)
-        if (plan.apart) apart()
-        if (plan.runs.size < 2) return
-        val index = plan.runs.indexOfFirst { it.key == streamRun }.coerceAtLeast(0)
-        val run = plan.runs[index]
+        run ?: return
+        if (was == null) playingKey = run.key
         playing = run
-        snapshot = SourceRuns(plan.runs.map { SourceRun(it.key, Pts(it.durationMicros)) }, index, Pts(run.durationMicros), live = false)
+        val at = runs.indexOf(run)
+        ending = live && at in 0 until runs.lastIndex
+        val endsAt = if (!live) run.durationMicros else heardMicros.takeIf { ending && first != null }
+        snapshot = if (runs.size < 2 || at < 0) null else SourceRuns(runs.map { SourceRun(if (it === run) playingKey!! else it.key, it.durationMicros?.let(::Pts)) }, at, endsAt?.let(::Pts), live)
     }
 
     /** A window of [length] bytes from [offset] of [address], or all of it, opened at its range (#619). */
@@ -683,6 +758,7 @@ internal class HlsVariantSwitch(
             if (passedThrough) return reader
             fetched(address) { reader } ?: return null
         }
+        head.relist(head.lanes.indexOf(this) + 1, whole, location)
         val text = windowed(whole.decodeToString())
         val bytes = if (head.playing == null) whole else text.encodeToByteArray()
         // A reload FFmpeg reads from this switch once it holds its addresses: one that gained a map
@@ -811,6 +887,8 @@ internal class HlsVariantSwitch(
             val map = segment.init ?: found.first.playlist.init
             val first = init
             val anchored = anchor ?: segment.discontinuitySequence.also { anchor = it }
+            // The first segment of a live open dates the end of its run, from the next reload on (#621).
+            if (leader == null && firstAsked == null) firstAsked = sequence
             // Each part but the first served moves its times once the stream has had a second map (#621).
             val moves = layered && first != null && segment.discontinuitySequence != anchored
             Asked(

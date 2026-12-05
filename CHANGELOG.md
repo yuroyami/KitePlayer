@@ -19,13 +19,15 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   skipped the Period with `SegmentSkipped`. A live manifest plays on into such a Period too. The
   stream run that plays ends once a refresh lists a segment of the next one. The player opens the
   next stream run ahead, at its first segment, and joins it with no gap.
-- A finished fMP4 HLS stream whose codec changes at a part, as an inserted advertisement in
-  another codec does, plays through as stream runs (#621). A part whose map cannot be written for
-  the first map starts a new stream run, which plays in an open of its own. Every playlist that the
-  stream plays is cut at the same discontinuity. Before, the stream ended where that part starts.
-  Playlists that number their discontinuities differently are not cut: the stream ends at the part
-  with `NotMedia`, which the player does not retry. A live stream and a stream with one variant
-  are not cut yet.
+- An fMP4 HLS stream whose codec changes at a part, as an inserted advertisement in another codec
+  does, plays through as stream runs (#621). A part whose map cannot be written for the first map
+  starts a new stream run, which plays in an open of its own. Every playlist that the stream plays
+  is cut at the same discontinuity. Before, a finished stream ended where that part starts, and a
+  live stream stopped there. A live stream plays on into the part that a reload adds: the stream
+  run that plays ends once every playlist lists the part, and the player opens the next stream run
+  at its first segment. Playlists that number their discontinuities differently are not cut: the
+  stream ends at the part with `NotMedia`, which the player does not retry. A stream with one
+  variant is not cut yet.
 - `PlayerMediaSource.streamRuns`, `SourceRun` and `SourceRuns` let a backend list the stream runs
   of a stream, and `DemuxPolicy.streamRun` opens one of them. `PlaybackWarning.StreamRunSkipped`
   says that a stream run could not play and was left out.
@@ -143,8 +145,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   part's times to where the part before it ends. A stream with such a playlist still changes
   variant in place. Before, a live reload that gained a second map was served only up to that map,
   and a finished playlist with two maps reached FFmpeg as it was, where the advertisement did not
-  play. A live playlist with a map in another codec than the first is still served only up to
-  that map.
+  play. A map in another codec than the first starts a stream run (see above).
 - A finished fMP4 HLS stream with a part in another codec than its first part ends where that
   part starts (#1016). The player served it as a live stream there, so it could not seek, and
   FFmpeg kept reading a playlist that never changed. It now plays up to that part and can seek.

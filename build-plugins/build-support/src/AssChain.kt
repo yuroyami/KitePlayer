@@ -17,7 +17,7 @@ import java.util.zip.ZipInputStream
  * A local chain is checked against the pin, and a release refuses one that differs (#931).
  */
 object AssChain {
-    const val RELEASE_TAG: String = "ass-chain-r2"
+    const val RELEASE_TAG: String = "ass-chain-r3"
     const val RELEASE_BASE_URL: String = "https://github.com/yuroyami/KiteFFmpeg/releases/download"
     const val ARCHIVE_NAME: String = "libkiteass.a"
     val MEMBERS: List<String> = listOf("libass", "libharfbuzz", "libfreetype", "libfribidi")

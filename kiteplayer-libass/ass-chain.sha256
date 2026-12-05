@@ -3,13 +3,13 @@
 # build-plugins/build-support/src/AssChain.kt. A build
 # with no local chain for a target downloads the asset and refuses a digest that differs.
 # Produced by KiteFFmpeg's scripts/package-ass-chain.sh; a rebuilt chain means a new line here.
-f57087cd5124b88b1bb610a853796086051012c35f852131b4f1e583ff47e426  ass-chain-android-arm32.zip
-a13aa86bac517fae495a49ae39f7ed740b0fbb5015a3e3b4b08a115e45007edf  ass-chain-android-arm64.zip
-9220247fe54ad18e04c6cb53b7cc467e4c76aed6e94c0c0b42fe61bc0e9c4657  ass-chain-android-x64.zip
-b36004c881205ec6d32a724fabd58763d9f633d12bf9fcda1083f0c9f2f415dd  ass-chain-ios-arm64.zip
-6d85d807cda116eec69c9d582c8942ecbc180de790131414fc6a9b28c3cec07a  ass-chain-ios-simulator-arm64.zip
-762f9fbfa337cd403b14724c0ac1ffd59afb969b0abc5c8a5296085ac294acac  ass-chain-linux-arm64.zip
-4d5ff139c143d1d3bd93e245f0d28a3ae115210e477fde3ae8ddf234306ea8c7  ass-chain-linux-x64.zip
-8558d1cec8454023f7de361e21f0327577397fe8ac0268f0fd99e05c9a167c74  ass-chain-macos-arm64.zip
-d435043118739a7379311360e615e0ae2cb76f4a24ad0bf146dd29ad824d7b06  ass-chain-mingw-x64.zip
-713bd44fdf377d6a3dd07962677e46dbeffec9e8e21d9f365c64c450a8fdcecb  ass-chain-wasm32.zip
+f010b1b26f37e7a49e0ce7b1f64562d2cc6e053faa5e50dc0e23831066ea5257  ass-chain-android-arm32.zip
+d52a9fbf89db0ed167d0416a70b0a70ebd753b8c7bd8acbfca9d2eb232b66080  ass-chain-android-arm64.zip
+1497915dc2e36cd6a945cdbe1157347c226de31a6b9802becb01350bcc790188  ass-chain-android-x64.zip
+8670350ae7f7179e285f6cf50937310f381dda9cb6e8f8d11dea7ed37d6e7ae6  ass-chain-ios-arm64.zip
+2ae960d3072b0ac9b4935f5aac8b596114e7fe62c1037a0ce3c7ba52a4676e1e  ass-chain-ios-simulator-arm64.zip
+02bee63390645e1f7e4db4bf794dabe9453d6899aa1e243e6e2dbf92bff7b15a  ass-chain-linux-arm64.zip
+7ad61b6ca816985628fcd42fd265c784583c6db5bc6be42c4a91b2a6fa3530c1  ass-chain-linux-x64.zip
+07d7d958e4179926c8840a4f83172f7ccab4ab772b3bf250bd83ec42a20caa25  ass-chain-macos-arm64.zip
+4817d42808c4359e5cc58c3e12ef0af45c2e2e6ee15562c38bbe614d9339609e  ass-chain-mingw-x64.zip
+33fca9d2cb7d50cf4afd10a19785039702360ee7d7e612386d4ffb654b19b93c  ass-chain-wasm32.zip

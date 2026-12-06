@@ -79,8 +79,12 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/
 
 public final class io/github/yuroyami/kiteplayer/view/PictureInPictureEntryKt {
 	public static final fun enterPictureInPicture (Lio/github/yuroyami/kiteplayer/view/KitePlayerView;Landroid/app/Activity;)Z
+	public static final fun keepPictureInPictureParamsCurrent (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/app/Activity;Z)Ljava/lang/AutoCloseable;
 	public static final fun keepPictureInPictureParamsCurrent (Lio/github/yuroyami/kiteplayer/view/KitePlayerView;Landroid/app/Activity;Z)Ljava/lang/AutoCloseable;
+	public static synthetic fun keepPictureInPictureParamsCurrent$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/app/Activity;ZILjava/lang/Object;)Ljava/lang/AutoCloseable;
 	public static synthetic fun keepPictureInPictureParamsCurrent$default (Lio/github/yuroyami/kiteplayer/view/KitePlayerView;Landroid/app/Activity;ZILjava/lang/Object;)Ljava/lang/AutoCloseable;
+	public static final fun pictureInPictureParams (Lio/github/yuroyami/kiteplayer/KitePlayer;ZLandroid/graphics/Rect;)Landroid/app/PictureInPictureParams;
+	public static synthetic fun pictureInPictureParams$default (Lio/github/yuroyami/kiteplayer/KitePlayer;ZLandroid/graphics/Rect;ILjava/lang/Object;)Landroid/app/PictureInPictureParams;
 }
 
 public final class io/github/yuroyami/kiteplayer/view/PlayerControlsMenu : java/lang/Enum {

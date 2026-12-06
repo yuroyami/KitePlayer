@@ -58,4 +58,15 @@ class VideoTransformOrientTest {
         assertEquals(PictureOrientation(0, false), VideoTransform.Identity.orient(45, false))
         assertEquals(true, VideoTransform(mirrorVertical = true).turnsOrMirrors && !VideoTransform(mirrorVertical = true).isIdentity)
     }
+
+    @Test
+    fun anOverrideNoRendererUsesLeavesTheTurnedAspect() {
+        // A renderer ignores an override that is not a positive finite number (#936), so the shown aspect does too.
+        val stored = VideoSize(1920, 1080)
+        for (unusable in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            val shown = VideoTransform(aspectOverride = unusable).shownAspect(stored, 90, false)
+            assertEquals(9f / 16f, shown ?: -1f, 1e-4f, "an override of $unusable")
+        }
+        assertEquals(2.35f, VideoTransform(aspectOverride = 2.35f).shownAspect(stored, 90, false))
+    }
 }

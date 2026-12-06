@@ -76,6 +76,18 @@ public class VideoTransform(
     /** [orient] for [frame]'s own turn and mirror. */
     public fun orient(frame: VideoFrame): PictureOrientation = orient(frame.rotationDegrees, frame.mirrored)
 
+    /**
+     * The aspect of [size] as drawn under this transform, for a picture whose file asks for
+     * [rotationDegrees] and [mirrored] (#936). The override is already the aspect after the turn,
+     * as every renderer draws it, so only the picture's own aspect is turned. Renderers ignore an
+     * override that is not a positive finite number, and so does this.
+     */
+    internal fun shownAspect(size: VideoSize?, rotationDegrees: Int, mirrored: Boolean): Float? {
+        val own = size?.displayAspect?.takeIf { it > 0f } ?: return null
+        aspectOverride?.takeIf { it > 0f && it.isFinite() }?.let { return it }
+        return if (orient(rotationDegrees, mirrored).isQuarterTurn) 1f / own else own
+    }
+
     public companion object {
         /** The neutral value every player starts at. */
         public val Identity: VideoTransform = VideoTransform()

@@ -12,6 +12,17 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `TrackInfo.rotationDegrees` and `TrackInfo.mirrored` give the turn and the mirror of the
+  container's display matrix (#936). `PlayerSnapshot.shownAspect` gives the width over height of
+  the picture as it is shown. It is the aspect override when one is set, because every renderer
+  draws the override as the aspect after the turn. Otherwise it is the display aspect, inverted
+  when the file's turn and the viewer's turn together make a quarter turn. It is null while there
+  is no picture.
+  `kiteplayer-view` adds `KitePlayer.pictureInPictureParams` and
+  `KitePlayer.keepPictureInPictureParamsCurrent` for Android apps without a `KitePlayerView`, such
+  as Compose screens. A portrait clip now gets a portrait picture-in-picture window there.
+  `KitePlayerView.pictureInPictureParams` uses the same parameters.
+  The web worker protocol is now 8, so a worker file from an earlier release is refused.
 - `PlaybackStats.lostFrames` counts the frames that the renderer handed to the display and the
   display never showed (#139). It reads null when the renderer cannot tell, which is not the same
   as 0. On Android 14 and later the native video view counts each MediaCodec frame with no rendered

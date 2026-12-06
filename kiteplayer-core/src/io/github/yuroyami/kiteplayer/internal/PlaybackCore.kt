@@ -13843,6 +13843,10 @@ internal class PlaybackCore(
             videoDynamicRange = videoDynamicRange,
             videoTransform = videoTransform,
             sphericalView = sphericalView,
+            shownAspect = session?.let { active ->
+                val stream = active.videoStream
+                videoTransform.shownAspect(shownVideoSize(active), stream?.rotationDegrees ?: 0, stream?.mirrored ?: false)
+            },
             subtitleDelay = subtitleDelay,
             subtitleScale = subtitleScale,
             subtitleStyle = subtitleStyle,
@@ -17931,6 +17935,8 @@ private fun List<PlayerStreamInfo>.toTracks(): Tracks = Tracks(
             metadata = stream.metadata,
             dolbyVision = stream.dolbyVision,
             projection = stream.projection,
+            rotationDegrees = stream.rotationDegrees,
+            mirrored = stream.mirrored,
         )
     },
 )

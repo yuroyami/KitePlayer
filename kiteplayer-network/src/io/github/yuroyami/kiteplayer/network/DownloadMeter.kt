@@ -11,6 +11,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.math.pow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -65,9 +66,11 @@ internal class DownloadMeter {
  * setup and the wait for the first byte were inside the first chunk's time, and a fast link far
  * away read slower than it is, which kept the player below variants it could carry (#861).
  *
- * A write that waits for the reader ends the measure for this response. While it waits, the bytes
- * pile up in the client and the system below, and they would then arrive at once and read as a
- * faster network than the real one.
+ * A write that waits for the reader stops the measure. While it waits, the bytes pile up in the
+ * client and the system below, and they would then arrive at once and read as a faster network than
+ * the real one. The measure starts again after [RESUME_AFTER] of copying with no such wait, when the
+ * backlog has gone through. A network-paced read returns in under a millisecond, so only time can
+ * say that, not how slow one chunk was (#861).
  */
 internal suspend fun copyMeasured(
     body: ByteReadChannel,
@@ -80,6 +83,7 @@ internal suspend fun copyMeasured(
     var waitStarted = since
     var measuring = true
     var first = true
+    var lastPipeWait: TimeMark? = null
     while (true) {
         val count = body.readAvailable(chunk, 0, chunk.size)
         if (count < 0) return
@@ -88,7 +92,12 @@ internal suspend fun copyMeasured(
         first = false
         val writeStarted = clock.markNow()
         pipe.writeFully(chunk, 0, count)
-        if (writeStarted.elapsedNow() > PIPE_WAIT) measuring = false
+        if (writeStarted.elapsedNow() > PIPE_WAIT) {
+            measuring = false
+            lastPipeWait = clock.markNow()
+        } else if (!measuring && lastPipeWait!!.elapsedNow() >= RESUME_AFTER) {
+            measuring = true
+        }
         waitStarted = clock.markNow()
     }
 }
@@ -97,3 +106,6 @@ private const val COPY_CHUNK_BYTES = 65_536
 
 /** A write that takes longer than this waited for the reader. A busy machine only ends a measure early. */
 private val PIPE_WAIT: Duration = 10.milliseconds
+
+/** Copying this long with no write that waited for the reader ends a stop of the measure (#861). */
+private val RESUME_AFTER: Duration = 1.seconds

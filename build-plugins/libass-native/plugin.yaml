@@ -33,6 +33,17 @@ tasks:
       workDir: ${taskOutputDir}/work
       defFile: ${taskOutputDir}/libass.def
 
+  mergeIosX64:
+    action: !io.github.yuroyami.kiteplayer.build.libass.mergeAssChain
+      konanTarget: ios_x64
+      kotlinVersion: ${module.settings.kotlin.version}
+      repoRoot: ${project.rootDir}
+      pinFile: ${module.rootDir}/ass-chain.sha256
+      defTemplate: ${module.rootDir}/native/libass.def
+      driverDir: ${module.rootDir}/native/src
+      workDir: ${taskOutputDir}/work
+      defFile: ${taskOutputDir}/libass.def
+
   mergeLinuxX64:
     action: !io.github.yuroyami.kiteplayer.build.libass.mergeAssChain
       konanTarget: linux_x64
@@ -116,6 +127,8 @@ generated:
       fragment: "@iosArm64"
     - defFile: ${tasks.mergeIosSimulatorArm64.action.defFile}
       fragment: "@iosSimulatorArm64"
+    - defFile: ${tasks.mergeIosX64.action.defFile}
+      fragment: "@iosX64"
     - defFile: ${tasks.mergeLinuxX64.action.defFile}
       fragment: "@linuxX64"
     - defFile: ${tasks.mergeLinuxArm64.action.defFile}

@@ -27,6 +27,7 @@ object AssChain {
         "macos_arm64" to "macos-arm64",
         "ios_arm64" to "ios-arm64",
         "ios_simulator_arm64" to "ios-simulator-arm64",
+        "ios_x64" to "ios-x64",
         "linux_x64" to "linux-x64",
         "linux_arm64" to "linux-arm64",
         "mingw_x64" to "mingw-x64",

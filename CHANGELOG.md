@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `kiteplayer-libass` and `kiteplayer` build for `iosX64` (#983). The libass chain of iOS x64
+  comes from KiteFFmpeg's `ass-chain-r3` release, which is now pinned for it.
 - `MediaLibrary` describes the browse tree that a car shows, and `KitePlayerLibraryService` shows
   it in Android Auto and Android Automotive (#644). The driver browses the tree, and a pick plays
   through `MediaLibrary.pick`, unless the app's own `MediaRequest` handler takes it. The service

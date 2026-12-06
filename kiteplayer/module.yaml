@@ -2,12 +2,12 @@
 # libass and, where the platform has one, the HTTP and HTTPS transport.
 product:
   type: kmp/lib
-  platforms: [ jvm, android, js, wasmJs, macosArm64, iosArm64, iosSimulatorArm64, linuxX64, linuxArm64, mingwX64, androidNativeArm32, androidNativeArm64, androidNativeX64 ]
+  platforms: [ jvm, android, js, wasmJs, macosArm64, iosArm64, iosSimulatorArm64, iosX64, linuxX64, linuxArm64, mingwX64, androidNativeArm32, androidNativeArm64, androidNativeX64 ]
 
 aliases:
   - jvmAndAndroid: [ jvm, android ]
   # Every platform with a network transport. Linux, Windows and Android native have none yet.
-  - network: [ android, iosArm64, iosSimulatorArm64, macosArm64, jvm, js, wasmJs ]
+  - network: [ android, iosArm64, iosSimulatorArm64, iosX64, macosArm64, jvm, js, wasmJs ]
 
 apply:
   - //kiteplayer.module-template.yaml
@@ -116,6 +116,10 @@ settings@iosSimulatorArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer, -Xshort-module-name=kiteplayer ]
 
+settings@iosX64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer, -Xshort-module-name=kiteplayer ]
+
 settings@macosArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer, -Xshort-module-name=kiteplayer ]
@@ -159,6 +163,10 @@ test-settings@iosArm64:
     freeCompilerArgs: [ -module-name=kiteplayer_test, -Xshort-module-name=kiteplayer_test ]
 
 test-settings@iosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer_test, -Xshort-module-name=kiteplayer_test ]
+
+test-settings@iosX64:
   kotlin:
     freeCompilerArgs: [ -module-name=kiteplayer_test, -Xshort-module-name=kiteplayer_test ]
 

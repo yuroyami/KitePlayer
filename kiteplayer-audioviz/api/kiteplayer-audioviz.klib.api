@@ -99,9 +99,12 @@ final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizEnergy : kotlin/E
 final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed : kotlin/Enum<io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed> { // io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed|null[0]
     enum entry EchoBuffer // io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed.EchoBuffer|null[0]
     enum entry MemoryField // io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed.MemoryField|null[0]
+    enum entry MonoScope // io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed.MonoScope|null[0]
     enum entry RuntimeShader // io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed.RuntimeShader|null[0]
     enum entry ShaderLayers // io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed.ShaderLayers|null[0]
     enum entry SoftBuffer // io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed.SoftBuffer|null[0]
+    enum entry SpectrumBins // io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed.SpectrumBins|null[0]
+    enum entry StereoTraces // io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed.StereoTraces|null[0]
     enum entry WaveformHistory // io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed.WaveformHistory|null[0]
 
     final val entries // io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed.entries|#static{}entries[0]

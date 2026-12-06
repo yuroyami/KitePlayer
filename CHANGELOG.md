@@ -192,7 +192,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   when the quality never changed. It now passes each segment on as the server sent it until the
   first change of variant. After a change, it decrypts a segment of the new variant, writes it
   again and encrypts it again under the key that the served playlist names. On the JVM and Android
-  this uses the platform's own cipher.
+  this uses `javax.crypto`, and on iOS and macOS it uses CommonCrypto.
 
 ### Removed
 

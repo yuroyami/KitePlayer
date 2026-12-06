@@ -66,8 +66,9 @@ internal object Aes128Cbc {
         require(iv.size == BLOCK) { "an AES-128 IV has 16 bytes, not ${iv.size}" }
         require(data.size % BLOCK == 0 && (data.isNotEmpty() || !padded)) { "${data.size} encrypted bytes are not whole blocks of 16" }
         decrypted.incrementAndGet()
-        // The platform's own cipher where there is one, the JVM's on the JVM and Android, which
-        // runs the hardware's AES instructions; this Kotlin one is the fallback and the reference (#866).
+        // The platform's own cipher where there is one, javax.crypto on the JVM and Android and
+        // CommonCrypto on Apple, which run the hardware's AES instructions. This Kotlin one is the
+        // fallback and the reference (#866).
         val out = platformAesCbcDecrypt(data, key, iv) ?: decryptBlocks(data, key, iv)
         if (!padded) return out
         val padding = out[out.size - 1].toInt() and 0xFF

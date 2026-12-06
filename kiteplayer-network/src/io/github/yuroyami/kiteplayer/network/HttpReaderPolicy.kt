@@ -31,7 +31,24 @@ public class HttpReaderPolicy(
     public val initialBackoff: Duration = 500.milliseconds,
     /** The longest wait between two reconnects. */
     public val maxBackoff: Duration = 4.seconds,
+    /**
+     * When above zero, a read keeps reconnecting until this long has passed since the reader last
+     * received a byte, and [maxReconnects] does not limit it (#863). The open of a related reader,
+     * such as a segment, keeps trying for this long. [Duration.INFINITE] reconnects for ever. Zero,
+     * the default, counts reconnects with [maxReconnects] instead.
+     */
+    public val reconnectFor: Duration = Duration.ZERO,
 ) {
+    /** The constructor from before [reconnectFor], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        connectTimeout: Duration = 10.seconds,
+        readTimeout: Duration = 10.seconds,
+        maxReconnects: Int = 5,
+        initialBackoff: Duration = 500.milliseconds,
+        maxBackoff: Duration = 4.seconds,
+    ) : this(connectTimeout, readTimeout, maxReconnects, initialBackoff, maxBackoff, reconnectFor = Duration.ZERO)
+
     init {
         require(connectTimeout > Duration.ZERO) { "connectTimeout must be positive, was $connectTimeout" }
         require(readTimeout > Duration.ZERO) { "readTimeout must be positive, was $readTimeout" }
@@ -40,7 +57,15 @@ public class HttpReaderPolicy(
         require(maxBackoff >= initialBackoff) {
             "maxBackoff ($maxBackoff) must not be shorter than initialBackoff ($initialBackoff)"
         }
+        require(reconnectFor >= Duration.ZERO) { "reconnectFor must not be negative, was $reconnectFor" }
     }
+
+    /**
+     * True when a read may reconnect again after [reconnects] reconnects, [quiet] after the reader
+     * last received a byte.
+     */
+    internal fun mayReconnect(reconnects: Int, quiet: Duration): Boolean =
+        if (reconnectFor > Duration.ZERO) quiet < reconnectFor else reconnects < maxReconnects
 
     /** The wait before reconnect number [reconnect] of one read, counting from one. */
     internal fun backoff(reconnect: Int): Duration {
@@ -56,7 +81,8 @@ public class HttpReaderPolicy(
             readTimeout == other.readTimeout &&
             maxReconnects == other.maxReconnects &&
             initialBackoff == other.initialBackoff &&
-            maxBackoff == other.maxBackoff
+            maxBackoff == other.maxBackoff &&
+            reconnectFor == other.reconnectFor
     }
 
     override fun hashCode(): Int {
@@ -65,12 +91,14 @@ public class HttpReaderPolicy(
         result = 31 * result + maxReconnects.hashCode()
         result = 31 * result + initialBackoff.hashCode()
         result = 31 * result + maxBackoff.hashCode()
+        result = 31 * result + reconnectFor.hashCode()
         return result
     }
 
     override fun toString(): String =
         "HttpReaderPolicy(connectTimeout=$connectTimeout, readTimeout=$readTimeout, " +
-            "maxReconnects=$maxReconnects, initialBackoff=$initialBackoff, maxBackoff=$maxBackoff)"
+            "maxReconnects=$maxReconnects, initialBackoff=$initialBackoff, maxBackoff=$maxBackoff, " +
+            "reconnectFor=$reconnectFor)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -79,11 +107,30 @@ public class HttpReaderPolicy(
         maxReconnects: Int = this.maxReconnects,
         initialBackoff: Duration = this.initialBackoff,
         maxBackoff: Duration = this.maxBackoff,
+        reconnectFor: Duration = this.reconnectFor,
     ): HttpReaderPolicy = HttpReaderPolicy(
         connectTimeout = connectTimeout,
         readTimeout = readTimeout,
         maxReconnects = maxReconnects,
         initialBackoff = initialBackoff,
         maxBackoff = maxBackoff,
+        reconnectFor = reconnectFor,
+    )
+
+    /** The copy from before [reconnectFor], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        connectTimeout: Duration = this.connectTimeout,
+        readTimeout: Duration = this.readTimeout,
+        maxReconnects: Int = this.maxReconnects,
+        initialBackoff: Duration = this.initialBackoff,
+        maxBackoff: Duration = this.maxBackoff,
+    ): HttpReaderPolicy = copy(
+        connectTimeout = connectTimeout,
+        readTimeout = readTimeout,
+        maxReconnects = maxReconnects,
+        initialBackoff = initialBackoff,
+        maxBackoff = maxBackoff,
+        reconnectFor = reconnectFor,
     )
 }

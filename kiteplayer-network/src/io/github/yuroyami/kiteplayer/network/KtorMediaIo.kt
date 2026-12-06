@@ -173,6 +173,9 @@ public class KtorMediaIo private constructor(
      */
     private var closed = false
 
+    /** When this reader last received a byte, or opened, for [HttpReaderPolicy.reconnectFor]. */
+    private var lastBytes = TimeSource.Monotonic.markNow()
+
     /** The bytes [peek] read, which the reads give back before any other. Null once they are given back or a seek drops them. */
     private var peeked: ByteArray? = null
     private var peekedAt = 0
@@ -190,13 +193,15 @@ public class KtorMediaIo private constructor(
         var reconnects = 0
         while (true) {
             val failure = try {
-                return readOnce(into, offset, length)
+                val read = readOnce(into, offset, length)
+                if (read > 0) lastBytes = TimeSource.Monotonic.markNow()
+                return read
             } catch (failure: Throwable) {
                 // The caller's own cancellation ends the read. Anything else is the connection's.
                 currentCoroutineContext().ensureActive()
                 failure
             }
-            if (closed || reconnects >= policy.maxReconnects || !canResumeAfter(failure)) {
+            if (closed || !policy.mayReconnect(reconnects, lastBytes.elapsedNow()) || !canResumeAfter(failure)) {
                 // A station still gone once the reconnects are spent has ended.
                 if (failure is KtorMediaIoException && failure.streamEnded) return -1
                 throw failure
@@ -286,6 +291,7 @@ public class KtorMediaIo private constructor(
         if (!uri.isHttpUri()) return null
         // Only an address that a manifest or a finished playlist named as a segment meets the store (#547).
         val keeps = keeperFor(uri, segment).takeIf { from == 0L && until == null }
+        val started = TimeSource.Monotonic.markNow()
         var attempts = 0
         while (true) {
             val failure = try {
@@ -300,7 +306,7 @@ public class KtorMediaIo private constructor(
                 currentCoroutineContext().ensureActive()
                 failure
             }
-            if (closed || attempts >= policy.maxReconnects || !mayOpenAgainAfter(failure, rule)) throw failure
+            if (closed || !policy.mayReconnect(attempts, started.elapsedNow()) || !mayOpenAgainAfter(failure, rule)) throw failure
             attempts++
             warningSink(PlaybackWarning.SourceReconnecting(0, attempts, failure.message ?: failure.toString()))
             delay(policy.backoff(attempts))

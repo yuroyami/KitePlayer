@@ -18,6 +18,7 @@ import io.github.yuroyami.kiteplayer.spi.SubtitleDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
 import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
+import kotlin.time.Duration
 
 /**
  * The FFmpeg backend, as one session-shaped object.
@@ -83,22 +84,32 @@ public class KiteFFmpegMediaBackend(
      * itself goes through the proxy (#703). Any other item that FFmpeg would read over its own
      * network protocols fails with [PlaybackError.ConfigurationInvalid] before anything connects
      * (#1005). An item with a reader, a local file and a descriptor still open.
+     *
+     * An item that FFmpeg reads over its own network protocols waits [OpenContext.stallTimeout]
+     * for a quiet sender, in place of the 10 seconds of [open] (#863). udp and rtp wait one second
+     * more, so the player's stall watch ends their read first. [Duration.INFINITE] sets no
+     * timeout, and FFmpeg's own default applies. A timeout in `MediaItem.openOptions` still wins.
+     * An open that such a timeout ends fails with [PlaybackError.SourceStalled].
      */
     override suspend fun open(media: MediaItem, context: OpenContext): BackendSession {
-        val proxy = context.proxy ?: return open(media)
-        return open(throughProxy(media, proxy))
+        val item = context.proxy?.let { throughProxy(media, it) } ?: media
+        return open(item, stallReadTimeout(item.uri, context.stallTimeout))
     }
 
-    override suspend fun open(media: MediaItem): BackendSession {
+    override suspend fun open(media: MediaItem): BackendSession = open(media, URL_FALLBACK_READ_TIMEOUT)
+
+    private suspend fun open(media: MediaItem, readTimeout: Duration?): BackendSession {
         // MediaSource.open is where KiteFFmpeg's FFmpeg identity gate runs, before its first allocation.
         // A rejection there is not about this file and never will be: it means the linked FFmpeg does not
         // match the headers KiteFFmpeg was compiled against, so every open fails and retrying is pointless.
         // Mapping it here is what stops the engine from reporting it as SourceUnavailable, which would
         // say the bytes could not be reached. See FFmpegRuntimeCheck.kt. Media FFmpeg cannot read
         // becomes NotMedia there too, with FFmpeg's reason.
-        val source = typingOpenFailures(media) { openItem(media).toSource() }
+        val source = typingOpenFailures(media) {
+            stallingOpen(media, readTimeout) { openItem(media, readTimeout = readTimeout).toSource() }
+        }
         source.onWarning = onWarning
-        source.attachItemFilters(media)
+        source.attachItemFilters(media, readTimeout)
         // The option echo's honest half: a key the demuxer never consumed did nothing,
         // and the caller hears that once, typed, instead of discovering it by measurement.
         if (source.unusedOpenOptions.isNotEmpty()) {

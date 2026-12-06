@@ -94,7 +94,7 @@ public class KiteFFmpegSourceFactory : MediaSourceFactory {
         // openOptions, formatHint and videoFilter and skipped the FFmpeg identity mapping, so the
         // documented SPI door behaved differently from the backend door for the same MediaItem.
         val source = typingOpenFailures(media) {
-            openItem(media).toSource()
+            stallingOpen(media, URL_FALLBACK_READ_TIMEOUT) { openItem(media).toSource() }
         }
         source.attachItemFilters(media)
         return source
@@ -112,11 +112,11 @@ internal fun OpenedItem.toSource(): KiteFFmpegSource =
 /**
  * Applies [media]'s filter chains to this source. An audio chain on a build without filter graphs,
  * which is the web build, closes the source and refuses the open, typed, rather than playing the
- * item without the effect it asked for.
+ * item without the effect it asked for. [readTimeout] is the one the source was opened with.
  */
-internal fun KiteFFmpegSource.attachItemFilters(media: MediaItem) {
+internal fun KiteFFmpegSource.attachItemFilters(media: MediaItem, readTimeout: kotlin.time.Duration? = URL_FALLBACK_READ_TIMEOUT) {
     itemUri = media.uri
-    readTimeout = fallbackReadTimeout(media.uri, media.openOptions)
+    this.readTimeout = fallbackReadTimeout(media.uri, media.openOptions, readTimeout)
     videoFilterDescription = media.videoFilter
     val audioChain = media.audioFilter ?: return
     if (!io.github.yuroyami.kiteffmpeg.FFmpeg.hasFilter("abuffer")) {

@@ -78,8 +78,11 @@ internal data class OpenedItem(
  *
  * An HLS playlist read through the item's reader opens through [openHls]: the playlist is read
  * here, a master playlist keeps one variant, and the reader opens the addresses the playlist names.
+ *
+ * [readTimeout] is how long one network read of the URL fallback waits for bytes, unless the
+ * item's `openOptions` set it. Null sets no timeout, so FFmpeg's own default applies.
  */
-internal suspend fun openItem(item: MediaItem, listDepth: Int = 0): OpenedItem {
+internal suspend fun openItem(item: MediaItem, listDepth: Int = 0, readTimeout: Duration? = URL_FALLBACK_READ_TIMEOUT): OpenedItem {
     // Before anything native: a refused item never loads the codec library (#637).
     val options = preOpenOptions(item)
     FFmpegLogForwarding.install()
@@ -201,7 +204,7 @@ internal suspend fun openItem(item: MediaItem, listDepth: Int = 0): OpenedItem {
         else -> {
             // Refused before anything is opened, so a scheme with no protocol sends nothing anywhere.
             requireFallbackScheme(item.uri)
-            val source = openCancellably(cancel::interrupt) { openUrlFallback(item.uri, item.formatHint, options, cancel) }
+            val source = openCancellably(cancel::interrupt) { openUrlFallback(item.uri, item.formatHint, options, readTimeout, cancel) }
             OpenedItem(source, null, cancel, realTimeScheme = fallbackScheme(item.uri) in realTimeSchemes || source.formatName == "sdp")
         }
     }
@@ -304,6 +307,30 @@ internal inline fun <T> typingOpenFailures(item: MediaItem, open: () -> T): T = 
     throw PlaybackException(PlaybackError.NotMedia(item.uri, failure.message))
 }
 
+/**
+ * Runs [open] for [item], whose network reads wait [readTimeout], and reports an open that a quiet
+ * sender failed as [PlaybackError.SourceStalled], with the timeout as how long it waited (#863).
+ * Such an open fails once the timeout has passed: with FFmpeg's timeout error, with a generic
+ * input error on udp and rtp, because udp's timeout gives that, or with "invalid data" on rtsp,
+ * because FFmpeg's rtsp reader reports its own timeout that way. A failure that comes sooner is
+ * not the timeout, so it stays as it is: a server that answers garbage at once is `NotMedia`.
+ */
+@OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
+internal inline fun <T> stallingOpen(item: MediaItem, readTimeout: Duration?, open: () -> T): T {
+    val waits = fallbackReadTimeout(item.uri, item.openOptions, readTimeout) ?: return open()
+    val started = kotlin.time.TimeSource.Monotonic.markNow()
+    try {
+        return open()
+    } catch (failure: FFmpegException) {
+        val scheme = fallbackScheme(item.uri)
+        val timedOut = failure.error is FFmpegError.TimedOut ||
+            failure.error is FFmpegError.Io && scheme in datagramSchemes ||
+            failure.error is FFmpegError.InvalidData && scheme == "rtsp"
+        if (!timedOut || started.elapsedNow() < waits) throw failure
+        throw PlaybackException(PlaybackError.SourceStalled(item.uri, waits))
+    }
+}
+
 /** [openItem] for a caller that needs only the source, such as a test. It plays the first stream run of a stream cut into runs. */
 internal suspend fun openSource(item: MediaItem): MediaSource = openItem(item).source
 
@@ -359,18 +386,24 @@ internal suspend fun eachRun(
 /**
  * The URL fallback: FFmpeg's own protocols read the URI, for an item with no reader and no
  * resolver answer. The build's protocols are those [fallbackSchemes] names, so https needs the
- * network module. Every network read waits at most [URL_FALLBACK_READ_TIMEOUT], and FFmpeg limits
- * the connection itself to 5 seconds. The fallback does not reconnect. [cancel] stops the open
- * while it waits on the network.
+ * network module. Every network read waits at most [readTimeout], and FFmpeg limits the connection
+ * itself to 5 seconds. The fallback does not reconnect. [cancel] stops the open while it waits on
+ * the network.
  */
-private fun openUrlFallback(uri: String, formatHint: String?, options: Map<String, String>, cancel: OpenInterrupt): MediaSource =
+private fun openUrlFallback(
+    uri: String,
+    formatHint: String?,
+    options: Map<String, String>,
+    readTimeout: Duration?,
+    cancel: OpenInterrupt,
+): MediaSource =
     // Keys the demuxer did not consume come back from KiteFFmpeg instead of being dropped.
-    MediaSource.open(fallbackAddress(uri), urlFallbackOptions(uri, options, formatHint), cancel)
+    MediaSource.open(fallbackAddress(uri, readTimeout), urlFallbackOptions(uri, options, formatHint, readTimeout), cancel)
 
 /**
  * The options the URL fallback opens [uri] with: [options], plus what bounds a read on its scheme
  * and what an SDP file needs, each only where the item does not set it in `MediaItem.openOptions`.
- * Every timeout is in microseconds.
+ * Every timeout is [readTimeout] in microseconds. A null [readTimeout] sets no timeout.
  *
  * - http, tcp and rtmp take `rw_timeout`, which limits each read and which FFmpeg copies to the tcp
  *   connection under them.
@@ -381,12 +414,17 @@ private fun openUrlFallback(uri: String, formatHint: String?, options: Map<Strin
  * - An SDP file read from disk, by its `.sdp` name or [formatHint], may reach `udp` and `rtp`,
  *   because FFmpeg lets an input opened through `file` reach only `file`, `crypto` and `data`.
  */
-internal fun urlFallbackOptions(uri: String, options: Map<String, String>, formatHint: String? = null): Map<String, String> {
-    val timeout = URL_FALLBACK_READ_TIMEOUT.inWholeMicroseconds.toString()
+internal fun urlFallbackOptions(
+    uri: String,
+    options: Map<String, String>,
+    formatHint: String? = null,
+    readTimeout: Duration? = URL_FALLBACK_READ_TIMEOUT,
+): Map<String, String> {
+    val timeout = readTimeout?.inWholeMicroseconds?.toString()
     var result = options
     when (fallbackScheme(uri)) {
-        "http", "tcp", "rtmp" -> if ("rw_timeout" !in options) result = result + ("rw_timeout" to timeout)
-        "udp", "rtsp" -> if ("timeout" !in options) result = result + ("timeout" to timeout)
+        "http", "tcp", "rtmp" -> if (timeout != null && "rw_timeout" !in options) result = result + ("rw_timeout" to timeout)
+        "udp", "rtsp" -> if (timeout != null && "timeout" !in options) result = result + ("timeout" to timeout)
         "file" -> {
             val sdp = formatHint.equals("sdp", ignoreCase = true) ||
                 uri.substringBefore('?').endsWith(".sdp", ignoreCase = true)
@@ -396,22 +434,38 @@ internal fun urlFallbackOptions(uri: String, options: Map<String, String>, forma
     return result
 }
 
-/** How long one read of the URL fallback waits for bytes over the network. */
+/** How long one read of the URL fallback waits for bytes over the network, for an open with no stall timeout. */
 internal val URL_FALLBACK_READ_TIMEOUT: Duration = 10.seconds
+
+/** udp, whose read timeout ends a read with a generic input error, and rtp, which reads through udp. */
+internal val datagramSchemes = setOf("udp", "rtp")
+
+/**
+ * The read timeout of the URL fallback for [uri] in a player whose stall timeout is [stall], or
+ * null for an endless [stall] (#863). udp and rtp wait one second more: udp's timeout fails a
+ * read with a generic input error, so the player's own stall watch must end the read first and
+ * report it as stalled.
+ */
+internal fun stallReadTimeout(uri: String, stall: Duration): Duration? = when {
+    stall.isInfinite() -> null
+    fallbackScheme(uri) in datagramSchemes -> stall + 1.seconds
+    else -> stall
+}
 
 /**
  * How long a read of [uri] waits with [options] before FFmpeg gives up on a quiet sender, as
- * [urlFallbackOptions] sets it, or null for a scheme with no such timeout. A stalled read reports
- * at least this much silence (#863), because FFmpeg reads ahead and the packets it had buffered
- * keep arriving after the timeout fired.
+ * [urlFallbackOptions] sets it from [readTimeout], or null for a scheme with no such timeout. A
+ * stalled read reports at least this much silence (#863), because FFmpeg reads ahead and the
+ * packets it had buffered keep arriving after the timeout fired.
  */
-internal fun fallbackReadTimeout(uri: String, options: Map<String, String>): Duration? {
-    val key = when (fallbackScheme(uri)) {
-        "http", "tcp", "rtmp" -> "rw_timeout"
-        "udp", "rtsp" -> "timeout"
+internal fun fallbackReadTimeout(uri: String, options: Map<String, String>, readTimeout: Duration? = URL_FALLBACK_READ_TIMEOUT): Duration? {
+    val micros = when (fallbackScheme(uri)) {
+        "http", "tcp", "rtmp" -> options["rw_timeout"]
+        "udp", "rtsp" -> options["timeout"]
+        // An rtp address carries its timeout itself, as fallbackAddress writes it.
+        "rtp" -> uri.substringAfter('?', "").split('&').firstOrNull { it.startsWith("timeout=") }?.substringAfter('=')
         else -> return null
-    }
-    val micros = options[key]?.toLongOrNull() ?: return URL_FALLBACK_READ_TIMEOUT
+    }?.toLongOrNull() ?: return readTimeout
     return if (micros > 0) with(Duration) { micros.microseconds } else null
 }
 

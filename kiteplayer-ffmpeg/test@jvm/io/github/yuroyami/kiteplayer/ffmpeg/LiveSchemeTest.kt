@@ -170,7 +170,7 @@ class LiveSchemeTest {
     }
 
     /** Accepts every connection and never answers, like a camera that hangs. */
-    private class SilentServer : AutoCloseable {
+    internal class SilentServer : AutoCloseable {
         private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         private val accepted = mutableListOf<Socket>()
         val port: Int get() = server.localPort

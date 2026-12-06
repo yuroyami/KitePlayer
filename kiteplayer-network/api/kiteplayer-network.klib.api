@@ -8,6 +8,7 @@
 // Library unique name: <io.github.yuroyami:kiteplayer-network>
 final class io.github.yuroyami.kiteplayer.network/HttpReaderPolicy { // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy|null[0]
     constructor <init>(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ...) // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration){}[0]
+    constructor <init>(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ...) // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration){}[0]
 
     final val connectTimeout // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.connectTimeout|{}connectTimeout[0]
         final fun <get-connectTimeout>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.connectTimeout.<get-connectTimeout>|<get-connectTimeout>(){}[0]
@@ -19,8 +20,11 @@ final class io.github.yuroyami.kiteplayer.network/HttpReaderPolicy { // io.githu
         final fun <get-maxReconnects>(): kotlin/Int // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.maxReconnects.<get-maxReconnects>|<get-maxReconnects>(){}[0]
     final val readTimeout // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.readTimeout|{}readTimeout[0]
         final fun <get-readTimeout>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.readTimeout.<get-readTimeout>|<get-readTimeout>(){}[0]
+    final val reconnectFor // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.reconnectFor|{}reconnectFor[0]
+        final fun <get-reconnectFor>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.reconnectFor.<get-reconnectFor>|<get-reconnectFor>(){}[0]
 
     final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ...): io.github.yuroyami.kiteplayer.network/HttpReaderPolicy // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.copy|copy(kotlin.time.Duration;kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration){}[0]
+    final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ...): io.github.yuroyami.kiteplayer.network/HttpReaderPolicy // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.copy|copy(kotlin.time.Duration;kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.toString|toString(){}[0]

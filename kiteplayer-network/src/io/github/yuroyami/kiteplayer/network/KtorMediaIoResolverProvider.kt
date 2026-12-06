@@ -10,6 +10,8 @@ import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.network.dash.Dash
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
 import io.github.yuroyami.kiteplayer.spi.OpenContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** Public JVM bytecode and a no-argument constructor are required by ServiceLoader. */
 internal class KtorMediaIoResolverProvider : MediaIoResolverProvider {
@@ -22,26 +24,42 @@ internal class KtorMediaIoResolverProvider : MediaIoResolverProvider {
 
     // Each reader's own client sends every request through the player's proxy (#703). A client that
     // cannot send the proxy's login declines, so the item fails rather than connecting without it.
+    // The readers wait no longer than the player's stall timeout (#863).
     override fun createWith(context: OpenContext): MediaIoResolver? {
-        val proxy = context.proxy ?: return context.segmentStore?.let(::createWith)
-        if (proxy.username != null && !clientSendsProxyLogin) return null
-        return resolver(context.segmentStore, proxy)
+        val proxy = context.proxy
+        if (proxy?.username != null && !clientSendsProxyLogin) return null
+        return resolver(context.segmentStore, proxy, readerPolicy(context.stallTimeout))
     }
 
-    private fun resolver(store: SegmentStore?, proxy: NetworkProxy?): MediaIoResolver = object : MediaIoResolver {
+    private fun resolver(
+        store: SegmentStore?,
+        proxy: NetworkProxy?,
+        policy: HttpReaderPolicy = HttpReaderPolicy(),
+    ): MediaIoResolver = object : MediaIoResolver {
         override suspend fun resolve(uri: String): MediaIo? = resolve(uri, emptyMap())
 
         override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? {
             if (!uri.isHttpUri()) return null
             // Each session owns its reader and private client, including failed-open cleanup.
             return playableReader(
-                KtorMediaIo.open(uri, null, headers, HttpReaderPolicy(), redirects = null, reuse = store?.let { SegmentReuse(it) }, proxy = proxy),
+                KtorMediaIo.open(uri, null, headers, policy, redirects = null, reuse = store?.let { SegmentReuse(it) }, proxy = proxy),
             )
         }
     }
 
     // The platform's, for the player's wait after the network failed an item (#461).
     override fun networkStatus(): NetworkStatus? = platformNetworkStatus()
+}
+
+/**
+ * The policy of the automatic transport's readers in a player whose stall timeout is [stall]
+ * (#863). Each wait is at most 10 seconds and at most [stall]. A read keeps reconnecting for one
+ * wait past [stall], so the player's own stall watch ends the session first and reports it as
+ * stalled.
+ */
+internal fun readerPolicy(stall: Duration): HttpReaderPolicy {
+    val wait = minOf(10.seconds, stall)
+    return HttpReaderPolicy(connectTimeout = wait, readTimeout = wait, reconnectFor = stall + wait)
 }
 
 /**

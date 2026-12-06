@@ -505,6 +505,26 @@ public class KiteFFmpegSource internal constructor(
         return true
     }
 
+    override val recoversFromCancel: Boolean get() = source.recoversFromCancel
+
+    override val readState: io.github.yuroyami.kiteplayer.spi.ReadState
+        get() = when (source.readState) {
+            io.github.yuroyami.kiteffmpeg.ReadState.Ready -> io.github.yuroyami.kiteplayer.spi.ReadState.Ready
+            io.github.yuroyami.kiteffmpeg.ReadState.NeedsSeek -> io.github.yuroyami.kiteplayer.spi.ReadState.NeedsSeek
+            io.github.yuroyami.kiteffmpeg.ReadState.Stopped -> io.github.yuroyami.kiteplayer.spi.ReadState.Stopped
+        }
+
+    override fun cancelRead() {
+        // A source that cannot recover treats the cancel as an interrupt, so the bridge must end
+        // its wait as interrupt() makes it. A recovering source calls the bridge's own cancelRead,
+        // which ends only the read in flight.
+        if (!source.recoversFromCancel) {
+            interrupt()
+            return
+        }
+        source.cancelRead()
+    }
+
     /**
      * KiteFFmpeg's pause (#441): RTSP's PAUSE once and then its keepalive whenever one is due, or
      * RTMP's pause command. Every other input answers false.

@@ -181,6 +181,18 @@ final enum class io.github.yuroyami.kiteplayer.spi/PlayerPixelFormat : kotlin/En
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.spi/PlayerPixelFormat> // io.github.yuroyami.kiteplayer.spi/PlayerPixelFormat.values|values#static(){}[0]
 }
 
+final enum class io.github.yuroyami.kiteplayer.spi/ReadState : kotlin/Enum<io.github.yuroyami.kiteplayer.spi/ReadState> { // io.github.yuroyami.kiteplayer.spi/ReadState|null[0]
+    enum entry NeedsSeek // io.github.yuroyami.kiteplayer.spi/ReadState.NeedsSeek|null[0]
+    enum entry Ready // io.github.yuroyami.kiteplayer.spi/ReadState.Ready|null[0]
+    enum entry Stopped // io.github.yuroyami.kiteplayer.spi/ReadState.Stopped|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer.spi/ReadState.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.spi/ReadState> // io.github.yuroyami.kiteplayer.spi/ReadState.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.spi/ReadState // io.github.yuroyami.kiteplayer.spi/ReadState.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.spi/ReadState> // io.github.yuroyami.kiteplayer.spi/ReadState.values|values#static(){}[0]
+}
+
 final enum class io.github.yuroyami.kiteplayer.spi/SampleFormat : kotlin/Enum<io.github.yuroyami.kiteplayer.spi/SampleFormat> { // io.github.yuroyami.kiteplayer.spi/SampleFormat|null[0]
     enum entry F32 // io.github.yuroyami.kiteplayer.spi/SampleFormat.F32|null[0]
     enum entry S16 // io.github.yuroyami.kiteplayer.spi/SampleFormat.S16|null[0]
@@ -872,8 +884,12 @@ abstract interface io.github.yuroyami.kiteplayer.spi/PlayerMediaSource : kotlin/
         open fun <get-editions>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/SourceEdition> // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.editions.<get-editions>|<get-editions>(){}[0]
     open val programs // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.programs|{}programs[0]
         open fun <get-programs>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaProgram> // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.programs.<get-programs>|<get-programs>(){}[0]
+    open val readState // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.readState|{}readState[0]
+        open fun <get-readState>(): io.github.yuroyami.kiteplayer.spi/ReadState // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.readState.<get-readState>|<get-readState>(){}[0]
     open val realTime // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.realTime|{}realTime[0]
         open fun <get-realTime>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.realTime.<get-realTime>|<get-realTime>(){}[0]
+    open val recoversFromCancel // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.recoversFromCancel|{}recoversFromCancel[0]
+        open fun <get-recoversFromCancel>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.recoversFromCancel.<get-recoversFromCancel>|<get-recoversFromCancel>(){}[0]
     open val segmentUid // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.segmentUid|{}segmentUid[0]
         open fun <get-segmentUid>(): kotlin/String? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.segmentUid.<get-segmentUid>|<get-segmentUid>(){}[0]
     open val selectedVariant // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.selectedVariant|{}selectedVariant[0]
@@ -896,6 +912,7 @@ abstract interface io.github.yuroyami.kiteplayer.spi/PlayerMediaSource : kotlin/
     abstract fun selectStreams(kotlin.collections/Set<kotlin/Int>) // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.selectStreams|selectStreams(kotlin.collections.Set<kotlin.Int>){}[0]
     abstract suspend fun readPacket(): io.github.yuroyami.kiteplayer.spi/PlayerPacket? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.readPacket|readPacket(){}[0]
     abstract suspend fun seekToKeyframe(io.github.yuroyami.kiteplayer/Pts): io.github.yuroyami.kiteplayer/Pts? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.seekToKeyframe|seekToKeyframe(io.github.yuroyami.kiteplayer.Pts){}[0]
+    open fun cancelRead() // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.cancelRead|cancelRead(){}[0]
     open fun decodesVariant(kotlin/Int): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.decodesVariant|decodesVariant(kotlin.Int){}[0]
     open fun fromSegmentTime(io.github.yuroyami.kiteplayer/Pts): io.github.yuroyami.kiteplayer/Pts // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.fromSegmentTime|fromSegmentTime(io.github.yuroyami.kiteplayer.Pts){}[0]
     open fun interrupt(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.interrupt|interrupt(){}[0]

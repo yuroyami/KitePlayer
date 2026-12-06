@@ -5,7 +5,9 @@ import io.github.yuroyami.kiteffmpeg.MediaByteSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlin.concurrent.Volatile
 
 /**
  * The blocking bridge, for every target that has a blocking primitive.
@@ -18,6 +20,9 @@ import kotlinx.coroutines.runBlocking
  * receives an I/O error. Nothing that closes the reader may run on the demux lane while a read is in
  * flight, because this bridge holds that lane's thread; the engine closes a source only after its
  * reads have ended.
+ *
+ * [cancelRead] cancels only the read or seek in flight, not [lifetime], so the source can read
+ * again after a seek.
  */
 internal actual class BlockingMediaIo actual constructor(
     private val io: MediaIo,
@@ -30,7 +35,11 @@ internal actual class BlockingMediaIo actual constructor(
     actual override val location: String? get() = io.location
     actual override fun takeTags(): Map<String, String>? = io.takeTags()
 
-    actual override fun read(into: ByteArray, offset: Int, length: Int): Int = runBlocking(lifetime) {
+    /** The read or seek in flight, which [cancelRead] cancels. Null between calls. */
+    @Volatile
+    private var inFlight: Job? = null
+
+    actual override fun read(into: ByteArray, offset: Int, length: Int): Int = cuttable {
         var r = io.read(into, offset, length)
         // Each empty answer waits twice as long as the one before, up to a ceiling, so a reader that
         // waits a long time for its data does not wake the demux thread a thousand times a second
@@ -45,7 +54,27 @@ internal actual class BlockingMediaIo actual constructor(
     }
 
     actual override fun seek(position: Long) {
-        runBlocking(lifetime) { io.seek(position) }
+        cuttable { io.seek(position) }
+    }
+
+    /** Runs [block] as a child of [lifetime] that [cancelRead] can cancel alone. */
+    private fun <T> cuttable(block: suspend () -> T): T = runBlocking(lifetime) {
+        val call = coroutineContext.job
+        inFlight = call
+        try {
+            block()
+        } finally {
+            // Only this call clears the slot, so a late finally cannot hide the next call.
+            if (inFlight === call) inFlight = null
+        }
+    }
+
+    /**
+     * KiteFFmpeg's cut of a read (#1015): ends the reader's suspended call with a cancellation, and
+     * FFmpeg receives an I/O error. Later calls run as normal. Safe from any thread, never waits.
+     */
+    override fun cancelRead() {
+        inFlight?.cancel(CancellationException("the read was cut short"))
     }
 
     actual override fun close() = io.close()

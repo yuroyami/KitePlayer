@@ -109,9 +109,19 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   (#1007): `Connection`, `openTcp`, `openUdp` and `listenUdp`, behind `KitePlayerInternalApi`. It
   uses `java.nio` on the JVM and Android, and POSIX sockets on Apple and Linux. The other platforms
   throw `UnsupportedOperationException`. It adds no dependency.
+- `PlayerMediaSource` gains `cancelRead()`, `recoversFromCancel` and `readState`, with the new
+  enum `ReadState` (#1015). `cancelRead()` cuts a read in flight short, and a source that
+  `recoversFromCancel` reads again after a seek, so the engine can seek during a slow read without
+  opening the input again. The defaults keep today's behaviour, so a source of your own keeps
+  compiling. `KiteFFmpegSource` forwards the three members to KiteFFmpeg, and a cut also ends a
+  read that waits inside the item's own `MediaIo` reader.
 
 ### Changed
 
+- KitePlayer builds on KiteFFmpeg 0.7.0 (#1015). Its web module adds AV1 decoding through dav1d,
+  VP8 and MPEG-4 Part 2 decoding and more small demuxers, which made `kite.wasm` and `kite.mjs`
+  1,976,969 bytes after gzip against 1,616,146 for 0.6.0, so the web size check's budget for them
+  rose from 1.55 MiB to 1.89 MiB.
 - Breaking: KitePlayer is now built with Kotlin 2.5.0 (#1003). Its klibs have ABI version 2.5.0, so
   a project that uses KitePlayer on iOS, macOS, tvOS, watchOS, Linux, Windows, Android Native, JS or
   Wasm needs Kotlin 2.5.0 too. The JVM and Android artifacts still work with Kotlin 2.4.

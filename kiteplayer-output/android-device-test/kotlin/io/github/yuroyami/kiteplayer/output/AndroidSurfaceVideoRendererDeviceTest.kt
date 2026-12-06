@@ -224,4 +224,82 @@ class AndroidSurfaceVideoRendererDeviceTest {
             scenario.close()
         }
     }
+
+    /**
+     * Shows one picture whose left half is [left] and right half is [right] after each of
+     * [before], and returns the renderer's [flag] with the red channel just right of the centre of
+     * each screen (#722).
+     */
+    private fun centreAfter(
+        left: Int,
+        right: Int,
+        flag: (AndroidSurfaceVideoRenderer) -> Boolean,
+        vararg before: (AndroidSurfaceVideoRenderer) -> Unit,
+    ): Pair<Boolean, List<Int>> {
+        val scenario = ActivityScenario.launch(RendererTestActivity::class.java)
+        try {
+            var activity: RendererTestActivity? = null
+            scenario.onActivity { activity = it }
+            val host = activity!!
+            assertTrue(host.surfaceCreated.await(10, TimeUnit.SECONDS), "the Surface must be created")
+            val view = host.surfaceView
+            val renderer = AndroidSurfaceVideoRenderer(
+                surface = view.holder.surface,
+                convert = { frame ->
+                    val w = frame.size.width
+                    ByteArray(w * frame.size.height * 4) { at ->
+                        when {
+                            at % 4 == 3 -> -1
+                            at / 4 % w < w / 2 -> left.toByte()
+                            else -> right.toByte()
+                        }
+                    }
+                },
+            )
+            try {
+                return flag(renderer) to before.mapIndexed { index, step ->
+                    step(renderer)
+                    assertTrue(runBlocking { renderer.present(DeviceFrame(view.width, view.height, rotationDegrees = 0), 0) })
+                    val started = System.nanoTime()
+                    while (renderer.presentedFrames < index + 1 && System.nanoTime() - started < 5_000_000_000L) {
+                        Thread.sleep(10)
+                    }
+                    assertEquals(index + 1L, renderer.presentedFrames)
+                    Thread.sleep(100) /* one composition */
+                    Color.red(pixelCopy(view).getPixel(view.width / 2 + 2, view.height / 2))
+                }
+            } finally {
+                renderer.close()
+            }
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** The canvas path's flag matches what reaches the screen: grey 128 with a brightness of 0.3. */
+    @Test
+    fun appliesAdjustmentsSaysWhetherABrighterPictureReachesTheScreen() {
+        val (applies, read) = centreAfter(
+            128, 128,
+            { it.appliesAdjustments },
+            { it.setAdjustments(io.github.yuroyami.kiteplayer.VideoAdjustments()) },
+            { it.setAdjustments(io.github.yuroyami.kiteplayer.VideoAdjustments(brightness = 0.3f)) },
+        )
+        val (plain, brighter) = read
+        assertEquals(applies, brighter != plain, "appliesAdjustments is $applies and the screen read $plain then $brighter")
+    }
+
+    /** The flag matches the screen: a two-tone sphere seen from the front and from behind. */
+    @Test
+    fun projectsSaysWhetherTheViewTurnsThePicture() {
+        val whole = io.github.yuroyami.kiteplayer.VideoProjection(io.github.yuroyami.kiteplayer.ProjectionKind.Equirectangular)
+        val (projects, read) = centreAfter(
+            40, 220,
+            { it.projects(whole.kind) },
+            { it.setProjection(whole, io.github.yuroyami.kiteplayer.SphericalView(yaw = 90f, fieldOfView = 60f)) },
+            { it.setProjection(whole, io.github.yuroyami.kiteplayer.SphericalView(yaw = -90f, fieldOfView = 60f)) },
+        )
+        val (front, behind) = read
+        assertEquals(projects, front != behind, "projects is $projects and the two views read $front and $behind")
+    }
 }

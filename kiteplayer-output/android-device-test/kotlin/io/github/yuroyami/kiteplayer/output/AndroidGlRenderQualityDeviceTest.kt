@@ -591,6 +591,21 @@ class AndroidGlRenderQualityDeviceTest {
             "a gamma of 1 changed a picture the matrix alone had already written",
         )
     }
+
+    /**
+     * The GPU renderer's capability flag matches what its blit draws (#722). The engine warns about
+     * picture controls from the flag, and the renderer uploads [GlState.packGlAdjust] of its
+     * adjustments, so grey 128 with a brightness of 0.3 must change on screen exactly when the
+     * flag says yes.
+     */
+    @Test
+    fun appliesAdjustmentsSaysWhetherTheBlitDrawsABrighterPicture() = harness { gl ->
+        val source = IntArray(8 * 8) { grey(128) }
+        val plain = red(gl.render(source, 8, 8, adjust = GlState.packGlAdjust(VideoAdjustments()))[27])
+        val brighter = red(gl.render(source, 8, 8, adjust = GlState.packGlAdjust(VideoAdjustments(brightness = 0.3f)))[27])
+        val applies = AndroidGpuImageVideoRenderer(onImage = { it.close() }).use { it.appliesAdjustments }
+        assertEquals(applies, brighter != plain, "appliesAdjustments is $applies and the picture read $plain then $brighter")
+    }
 }
 
 /** The 8x8 Bayer matrix exactly as `MetalVideoSupport.kt` spells it out, row by row. */

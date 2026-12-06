@@ -34,6 +34,7 @@ class PlaybackProfileTest {
         assertEquals(5, config.buffer.readyPackets)
         assertEquals(1.seconds, config.buffer.softTarget)
         assertEquals(2, config.buffer.videoFrameQueue)
+        assertEquals(200.milliseconds, config.buffer.liveDelay)
     }
 
     @Test

@@ -2889,7 +2889,10 @@ final class io.github.yuroyami.kiteplayer/Backends { // io.github.yuroyami.kitep
 
 final class io.github.yuroyami.kiteplayer/BufferPolicy { // io.github.yuroyami.kiteplayer/BufferPolicy|null[0]
     constructor <init>(kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin/Long = ..., kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ...) // io.github.yuroyami.kiteplayer/BufferPolicy.<init>|<init>(kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.Long;kotlin.time.Duration;kotlin.Int;kotlin.time.Duration){}[0]
+    constructor <init>(kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin/Long = ..., kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ...) // io.github.yuroyami.kiteplayer/BufferPolicy.<init>|<init>(kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.Long;kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration?){}[0]
 
+    final val liveDelay // io.github.yuroyami.kiteplayer/BufferPolicy.liveDelay|{}liveDelay[0]
+        final fun <get-liveDelay>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/BufferPolicy.liveDelay.<get-liveDelay>|<get-liveDelay>(){}[0]
     final val readyDuration // io.github.yuroyami.kiteplayer/BufferPolicy.readyDuration|{}readyDuration[0]
         final fun <get-readyDuration>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/BufferPolicy.readyDuration.<get-readyDuration>|<get-readyDuration>(){}[0]
     final val readyPackets // io.github.yuroyami.kiteplayer/BufferPolicy.readyPackets|{}readyPackets[0]
@@ -2906,6 +2909,7 @@ final class io.github.yuroyami.kiteplayer/BufferPolicy { // io.github.yuroyami.k
         final fun <get-videoFrameQueue>(): kotlin/Int // io.github.yuroyami.kiteplayer/BufferPolicy.videoFrameQueue.<get-videoFrameQueue>|<get-videoFrameQueue>(){}[0]
 
     final fun copy(kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin/Long = ..., kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ...): io.github.yuroyami.kiteplayer/BufferPolicy // io.github.yuroyami.kiteplayer/BufferPolicy.copy|copy(kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.Long;kotlin.time.Duration;kotlin.Int;kotlin.time.Duration){}[0]
+    final fun copy(kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin/Long = ..., kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ...): io.github.yuroyami.kiteplayer/BufferPolicy // io.github.yuroyami.kiteplayer/BufferPolicy.copy|copy(kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.Long;kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/BufferPolicy.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/BufferPolicy.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/BufferPolicy.toString|toString(){}[0]
@@ -2914,6 +2918,9 @@ final class io.github.yuroyami.kiteplayer/BufferPolicy { // io.github.yuroyami.k
 final class io.github.yuroyami.kiteplayer/BufferPolicyBuilder { // io.github.yuroyami.kiteplayer/BufferPolicyBuilder|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer/BufferPolicy = ...) // io.github.yuroyami.kiteplayer/BufferPolicyBuilder.<init>|<init>(io.github.yuroyami.kiteplayer.BufferPolicy){}[0]
 
+    final var liveDelay // io.github.yuroyami.kiteplayer/BufferPolicyBuilder.liveDelay|{}liveDelay[0]
+        final fun <get-liveDelay>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/BufferPolicyBuilder.liveDelay.<get-liveDelay>|<get-liveDelay>(){}[0]
+        final fun <set-liveDelay>(kotlin.time/Duration?) // io.github.yuroyami.kiteplayer/BufferPolicyBuilder.liveDelay.<set-liveDelay>|<set-liveDelay>(kotlin.time.Duration?){}[0]
     final var readyDuration // io.github.yuroyami.kiteplayer/BufferPolicyBuilder.readyDuration|{}readyDuration[0]
         final fun <get-readyDuration>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/BufferPolicyBuilder.readyDuration.<get-readyDuration>|<get-readyDuration>(){}[0]
         final fun <set-readyDuration>(kotlin.time/Duration) // io.github.yuroyami.kiteplayer/BufferPolicyBuilder.readyDuration.<set-readyDuration>|<set-readyDuration>(kotlin.time.Duration){}[0]

@@ -118,8 +118,8 @@ public class DemuxPolicy(
      * true beginning.
      *
      * This reaches FFmpeg's demuxer only. How far the player itself stays behind a live sender is
-     * [BufferPolicy.readyDuration], which this does not change: lower that too for a stream that
-     * should play close to the sender (#809).
+     * [BufferPolicy.liveDelay], which this does not change: set that too for a stream that should
+     * play close to the sender, or use [PlaybackProfile.LowLatency] (#809).
      */
     public val lowLatency: Boolean = false,
     /** Bytes to skip before probing, for a file with junk in front of its header. */

@@ -12,6 +12,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `BufferPolicy.liveDelay` sets how far the player stays behind a live sender (#809). Null, the
+  default, keeps `readyDuration` there as before. When set, a stream of a real-time source is
+  ready once it holds that much, and `readyPackets` does not end the wait. The catch-up after a
+  stall aims at it too. `PlaybackProfile.LowLatency` sets 200 ms. `DemuxPolicy.lowLatency` does
+  not change it. A delay the read-ahead cannot hold starts once the read-ahead is full. Live
+  playlists do not use it yet.
 - `VideoRenderer.playbackEnded` tells a renderer that playback ended and the last picture stays
   (#598). The engine calls it once the status settles at `Ended`, or at `Failed` while the picture
   is kept. It is not called on a pause, between the items of a queue, or on a stop. On Android,

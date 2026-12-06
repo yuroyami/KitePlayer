@@ -41,7 +41,7 @@ internal fun PixelFormat.toPlayerFormat(): PlayerPixelFormat = when (name) {
     "rgb24" -> PlayerPixelFormat.Rgb24
     // Everything else, including every hardware format, is opaque to the engine. Only a renderer
     // matched to the decoder that produced it can draw it, and the engine does not need to know more.
-    // The software decoder converts palette and grey frames first, so they never arrive here (#740).
+    // The software decoder converts the YUV, palette, grey and RGB layouts it knows first (#740).
     else -> PlayerPixelFormat.Opaque
 }
 
@@ -49,20 +49,94 @@ internal fun PixelFormat.toPlayerFormat(): PlayerPixelFormat = when (name) {
  * The layout that a software frame in [pixelFormatName] is converted to before a renderer sees it,
  * or null when the frame passes as it is (#740).
  *
- * Only palette and grey layouts convert, and they go to RGBA. A conversion to RGB reads each
- * frame's own colour tags. A conversion between two YUV layouts does not yet, so the deep and
- * 4:4:4 YUV layouts that the engine does not model wait for that.
+ * A YUV layout goes to the nearest one the engine models with the same chroma: 4:2:0 and 4:1:0 to
+ * `yuv420p`, 4:2:2 and 4:1:1 to `yuv422p`, and 4:4:4 and 4:4:0 to `yuv444p`. A 4:2:0 or 4:2:2
+ * layout deeper than 8 bits goes to its 10-bit twin. The engine models no deep 4:4:4, so that keeps
+ * its chroma at 8 bits. Palette, grey and RGB layouts go to RGBA. The graph declares each frame's
+ * own matrix and range on its input, so a conversion between two YUV layouts keeps the colour.
  */
-internal fun convertedLayoutFor(pixelFormatName: String): String? = when {
-    pixelFormatName == "pal8" -> "rgba"
-    pixelFormatName == "monowhite" || pixelFormatName == "monoblack" -> "rgba"
-    pixelFormatName.startsWith("gray") || pixelFormatName.startsWith("ya") -> "rgba"
-    else -> null
+internal fun convertedLayoutFor(pixelFormatName: String): String? {
+    if (pixelFormatName in MODELLED_LAYOUTS) return null
+    yuvShapeOf(pixelFormatName)?.let { (chroma, bits) ->
+        return when (chroma) {
+            "420", "410" -> if (bits > 8) "yuv420p10le" else "yuv420p"
+            "422", "411" -> if (bits > 8) "yuv422p10le" else "yuv422p"
+            else -> "yuv444p"
+        }
+    }
+    return when {
+        pixelFormatName == "pal8" -> "rgba"
+        pixelFormatName == "monowhite" || pixelFormatName == "monoblack" -> "rgba"
+        pixelFormatName.startsWith("gray") || pixelFormatName.startsWith("ya") -> "rgba"
+        RGB_LAYOUT.matches(pixelFormatName) -> "rgba"
+        else -> null
+    }
 }
+
+/**
+ * [convertedLayoutFor] where FFmpeg builds a filter graph, and null on the web, which builds none
+ * and whose painter converts every layout itself (#740).
+ */
+internal expect fun platformConvertedLayoutFor(pixelFormatName: String): String?
+
+/** The layouts the engine models, which pass as they are: see [toPlayerFormat]. */
+private val MODELLED_LAYOUTS = setOf(
+    "yuv420p", "yuvj420p", "yuv422p", "yuvj422p", "yuv444p", "yuvj444p", "gbrp",
+    "yuv420p10le", "yuv422p10le", "nv12", "p010le", "rgba", "bgra", "rgb24",
+)
+
+/** Planar YUV, with or without alpha and in the JPEG range: `yuv444p10le`, `yuvj440p`, `yuva420p`. */
+private val PLANAR_YUV = Regex("""yuva?j?(4[1-4][0-4])p(\d+)?(?:le|be)?""")
+
+/** The other YUV layouts FFmpeg's decoders give, by chroma and bits a sample. */
+private val OTHER_YUV: Map<String, Pair<String, Int>> = mapOf(
+    "nv21" to ("420" to 8), "nv16" to ("422" to 8), "nv20le" to ("422" to 10), "nv20be" to ("422" to 10),
+    "nv24" to ("444" to 8), "nv42" to ("444" to 8),
+    "yuyv422" to ("422" to 8), "uyvy422" to ("422" to 8), "yvyu422" to ("422" to 8), "uyyvyy411" to ("411" to 8),
+    "vuya" to ("444" to 8), "vuyx" to ("444" to 8), "ayuv" to ("444" to 8),
+    "xv30le" to ("444" to 10), "xv30be" to ("444" to 10), "v30xle" to ("444" to 10), "v30xbe" to ("444" to 10),
+    "xv36le" to ("444" to 12), "xv36be" to ("444" to 12), "xv48le" to ("444" to 16), "xv48be" to ("444" to 16),
+    "ayuv64le" to ("444" to 16), "ayuv64be" to ("444" to 16),
+)
+
+/** The semi-planar and packed deep layouts named by chroma and depth: `p012le`, `p216le`, `y210le`. */
+private val DEEP_YUV = Regex("""([py])([024])(1[0-6])(?:le|be)""")
+
+/** The chroma, such as `420`, and the bits a sample of a YUV layout, or null for another layout. */
+internal fun yuvShapeOf(pixelFormatName: String): Pair<String, Int>? {
+    PLANAR_YUV.matchEntire(pixelFormatName)?.let { match ->
+        return match.groupValues[1] to (match.groupValues[2].toIntOrNull() ?: 8)
+    }
+    OTHER_YUV[pixelFormatName]?.let { return it }
+    val deep = DEEP_YUV.matchEntire(pixelFormatName) ?: return null
+    val chroma = when (deep.groupValues[2]) {
+        "0" -> "420"
+        "2" -> "422"
+        else -> if (deep.groupValues[1] == "y") return null else "444"
+    }
+    return chroma to deep.groupValues[3].toInt()
+}
+
+/** The RGB layouts the engine does not model: `bgr24`, `argb`, `rgb0`, `gbrp10le`, `rgb48le` and the like. */
+private val RGB_LAYOUT = Regex("""(?:a|0|x2)?(?:rgb|bgr)\w*|gbra?p\w*""")
 
 /** Whether a frame in [pixelFormatName] keeps more than 8 bits a channel, which a cut to RGBA loses. */
 internal fun deeperThanEightBits(pixelFormatName: String): Boolean =
-    (pixelFormatName.startsWith("gray") && pixelFormatName != "gray") || pixelFormatName.startsWith("ya16")
+    (pixelFormatName.startsWith("gray") && pixelFormatName != "gray") || pixelFormatName.startsWith("ya16") ||
+        (RGB_LAYOUT.matches(pixelFormatName) && DEEP_RGB.containsMatchIn(pixelFormatName)) ||
+        (yuvShapeOf(pixelFormatName)?.second ?: 8) > 8
+
+/** The part of an RGB layout's name that says it keeps more than 8 bits a channel. */
+private val DEEP_RGB = Regex("""(?:p9|p1[0-6]|48|64|f16|f32|x2(?:rgb|bgr)10)""")
+
+/** The bits a channel of [layout], one of the layouts [convertedLayoutFor] gives. */
+internal fun bitsOf(layout: String): Int = if (layout.endsWith("10le")) 10 else 8
+
+/** Whether converting [pixelFormatName] to [layout] keeps fewer bits a channel than it had. */
+internal fun conversionLosesBits(pixelFormatName: String, layout: String): Boolean {
+    val bits = yuvShapeOf(pixelFormatName)?.second ?: return deeperThanEightBits(pixelFormatName)
+    return bits > bitsOf(layout)
+}
 
 /**
  * The colour of a frame or stream in [pixelFormat].

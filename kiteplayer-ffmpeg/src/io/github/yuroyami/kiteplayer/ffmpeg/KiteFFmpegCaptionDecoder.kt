@@ -17,7 +17,8 @@ import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
  * such as a MOV `c608` track, whose CEA-608 byte pairs FFmpeg's caption decoder turns into timed
  * text, and SAMI, MicroDVD, SubViewer, MPL2, JACOsub, VPlayer, PJS, RealText and Spruce STL tracks
  * (#492). Captions carried inside the video stream decode through [InVideoCaptionDecoder] (#236),
- * their CC1 only; the CEA-708 services beside it are tracks of their own, which
+ * one CEA-608 channel per track, the one its title names (#892); the CEA-708 services beside them
+ * are tracks of their own, which
  * [io.github.yuroyami.kiteplayer.subtitle.Cea708DecoderFactory] decodes (#678).
  */
 internal class KiteFFmpegCaptionDecoderFactory(
@@ -28,14 +29,19 @@ internal class KiteFFmpegCaptionDecoderFactory(
 
     override suspend fun create(stream: PlayerStreamInfo): SubtitleDecoder? = when {
         // The captions inside a video stream have no stream of the container to decode (#236).
-        stream.codec == CLOSED_CAPTIONS_CODEC -> openInVideoCaptions()
+        stream.codec == CLOSED_CAPTIONS_CODEC -> openInVideoCaptions(channelOf(stream))
         stream.codec in CAPTION_CODECS -> source.newCaptionDecoder(stream)
         else -> null
     }
 
+    /** The channel the track's title names, CC1 for a track with no such title (#892). */
+    private fun channelOf(stream: PlayerStreamInfo): io.github.yuroyami.kiteffmpeg.CaptionChannel =
+        io.github.yuroyami.kiteffmpeg.CaptionChannel.entries.firstOrNull { it.name == stream.title }
+            ?: io.github.yuroyami.kiteffmpeg.CaptionChannel.CC1
+
     /** Null for a KiteFFmpeg build without FFmpeg's caption decoder, which leaves the track to another factory. */
-    private fun openInVideoCaptions(): SubtitleDecoder? = try {
-        InVideoCaptionDecoder(io.github.yuroyami.kiteffmpeg.ClosedCaptionDecoder.open(realTime = true))
+    private fun openInVideoCaptions(channel: io.github.yuroyami.kiteffmpeg.CaptionChannel): SubtitleDecoder? = try {
+        InVideoCaptionDecoder(io.github.yuroyami.kiteffmpeg.ClosedCaptionDecoder.open(channel, realTime = true))
     } catch (missing: io.github.yuroyami.kiteffmpeg.FFmpegException) {
         null
     }

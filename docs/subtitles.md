@@ -29,6 +29,10 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   route, still gives CC1 for H.264 and HEVC: the player reads the captions from the SEI of the
   packets it holds, and hands each picture those up to its time (#611). MPEG-2 decodes through
   FFmpeg and gives them with its pictures.
+- CC2, CC3 and CC4 are tracks of their own beside CC1, each from the first picture that carries a
+  control code of its channel (#892). US broadcasts often carry Spanish on CC3. Each track shows
+  only its own channel. Only CC1 takes the picture's language, because the stream names no
+  language for a CEA-608 channel.
 - The CEA-708 caption services in the same bytes become tracks of their own, Service 1, Service 2
   and so on, one for each service that carries data, read in Kotlin on every platform (#678). A
   broadcast often has its second language only there. Each visible window shows at the place its
@@ -100,7 +104,7 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
 - On the web, libass is a separate module (see the [web setup](../README.md#web-setup)). A browser
   has no system font, so supply fonts as attachments or through `SubtitleConfig.fonts`.
 - On the web, image subtitles (PGS, DVB, DVD and XSUB) and the CEA-608 captions inside the picture
-  (CC1) do not decode, because the web's FFmpeg has none of their decoders. The CEA-708 services
+  (CC1 to CC4) do not decode, because the web's FFmpeg has none of their decoders. The CEA-708 services
   are read in Kotlin, so they show there too.
 - On the web, the browser's own text engine and fonts draw SubRip, WebVTT, TTML and the built-in
   ASS styling, on the page and in the worker player. See

@@ -203,6 +203,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A song whose only picture is cover art plays on after `setVideoEnabled(false)` and
+  `setVideoEnabled(true)` (#1024). The switch sought to bring the picture back, which cover art
+  never answers, and the song stayed in Buffering. Cover art now counts as no picture there, so
+  the switch neither seeks nor drops a preloaded next item.
 - A WebVTT cue read through FFmpeg, from Matroska, an HLS stream or the DASH reader, keeps its
   `align`, `position`, `line` and `size` settings (#890). FFmpeg keeps them as packet side data,
   which the decoder now reads, so the cue sits where the same cue in a `.vtt` file sits. The new

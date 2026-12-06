@@ -54,6 +54,28 @@ class VideoEnabledTest {
         harness.close()
     }
 
+    /**
+     * Cover art is one picture at the start of the file, so a seek to bring it back never gets a
+     * picture, and the song stalled in Buffering after the switch came back on (#1024).
+     */
+    @Test
+    fun aPictureSwitchOnASongWithCoverArtSeeksNothingAndPlaysOn() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 5_000_000, videoIsCoverArt = true))
+        harness.open()
+        harness.core.play()
+        harness.run(500.milliseconds)
+        val seeks = harness.source.seeks
+        harness.setVideoEnabled(false)
+        harness.run(300.milliseconds)
+        harness.setVideoEnabled(true)
+        val positionAfter = harness.core.position()
+        harness.run(1_000.milliseconds)
+        assertEquals(seeks, harness.source.seeks, "a song's cover art was sought on the way back")
+        assertTrue(harness.events.none { it is PlayerEvent.SeekCompleted }, "a seek completed")
+        assertTrue(harness.core.position() > positionAfter + 500.milliseconds, "the song did not play on")
+        harness.close()
+    }
+
     @Test
     fun `parking stops the decoder while the clock keeps moving`() = runTest {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 5_000_000))

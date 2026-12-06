@@ -147,7 +147,7 @@ class ValueTypeContractTest {
         0L..1L, bitmap, ProjectionKind.Cubemap(1), MediaClip(1.seconds), VideoSize(2, 2),
         PlaybackError.Internal("x"), DolbyVisionInfo(8, 6, 1), DashTiles(2, 2),
         Vp9CodecConfiguration(null, null, null, null), HdrStaticMetadata(maxContentLightNits = 1000),
-        PictureCrop(top = 2),
+        PictureCrop(top = 2), NetworkProxy("http://proxy.test:8080"),
     )
 
     @Test

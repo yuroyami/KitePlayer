@@ -274,6 +274,16 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A live HLS stream whose subtitle or audio playlist never marks a discontinuity of the variant now
+  ends with `NotMedia` at the part before it, where it waited in Buffering for ever (#1022). A
+  playlist that lists a segment that starts at or after the discontinuity, by its program date,
+  never marks it. Otherwise, a playlist that is short of the variant by more than three of the
+  longest segments never marks it. A playlist that is only one reload behind is still waited for.
+- A live HLS stream with a correct subtitle or audio playlist plays on into its first advertisement
+  in another codec, where it waited in Buffering for ever (#1022). FFmpeg reloads such a playlist
+  only as it reads it, and it does not read past the variant that waits at the advertisement. At
+  each reload of the variant, the player now reads again each playlist that does not list the
+  variant's last discontinuity yet.
 - A seek during a slow network read lands, where it was refused after 2 seconds because the demux
   lane did not park (#713). When the read is still waiting 200 milliseconds into the seek, the
   engine cuts it short with `cancelRead()`, and the seek moves the reads. This works only on a

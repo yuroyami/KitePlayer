@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.network.HlsInit
 import io.github.yuroyami.kiteplayer.network.HlsMediaPlaylist
+import io.github.yuroyami.kiteplayer.network.HlsSegment
 
 /*
  * The stream runs of an HLS stream (#621, #706).
@@ -18,7 +19,8 @@ import io.github.yuroyami.kiteplayer.network.HlsMediaPlaylist
  *
  * A live stream is cut again at each reload. A segment after a discontinuity is listed only once
  * every playlist FFmpeg reads lists that discontinuity, so the playlists stay cut at the same
- * numbers. The last run has no length until the run after it is listed.
+ * numbers. The last run has no length until the run after it is listed. A playlist that plays past
+ * a discontinuity without listing it never will, and the stream ends before that part (#1022).
  */
 
 /**
@@ -29,9 +31,10 @@ internal class HlsRun(val key: String, val parts: LongRange, val durationMicros:
 
 /**
  * The stream runs of an HLS stream, at least one, and whether its playlists disagree on where one
- * starts. The plan stops at the first disagreement, so the last run then holds the rest.
+ * starts. The plan stops at the first disagreement, so the last run then holds the rest. [unmarked]
+ * is true when a live playlist never marks the next discontinuity, so the last run ends the stream.
  */
-internal class HlsRunPlan(val runs: List<HlsRun>, val apart: Boolean)
+internal class HlsRunPlan(val runs: List<HlsRun>, val apart: Boolean, val unmarked: Boolean)
 
 /** A playlist that FFmpeg reads, read whole, and whether a segment under [HlsInit] `map` can play after the map `base`. */
 internal class PlayedPlaylist(val playlist: HlsMediaPlaylist, val joins: (map: HlsInit, base: HlsInit) -> Boolean)
@@ -45,12 +48,12 @@ internal class PlayedPlaylist(val playlist: HlsMediaPlaylist, val joins: (map: H
 internal fun planHlsRuns(played: List<PlayedPlaylist>, live: Boolean = false): HlsRunPlan {
     val lead = played[0].playlist.segments
     val listing = played.map { one -> one.playlist.segments.map { it.discontinuitySequence }.distinct() }.filter { it.isNotEmpty() }
-    if (lead.isEmpty()) return HlsRunPlan(emptyList(), false)
+    if (lead.isEmpty()) return HlsRunPlan(emptyList(), false, false)
     // A live window moves, so the playlists are compared where they all list parts.
     val low = if (live) listing.maxOf { it[0] } else Long.MIN_VALUE
     val high = if (live) listing.minOf { it.last() } else Long.MAX_VALUE
     val parts = listing[0].filter { it <= high }
-    if (parts.isEmpty()) return HlsRunPlan(emptyList(), false)
+    if (parts.isEmpty()) return HlsRunPlan(emptyList(), false, false)
     // Every playlist must number its parts as the variant's does before one can be cut.
     val shared = parts.filter { it >= low }
     val agree = listing.all { list -> list.filter { it in low..high } == shared }
@@ -83,8 +86,28 @@ internal fun planHlsRuns(played: List<PlayedPlaylist>, live: Boolean = false): H
             break@plan
         }
     }
-    runs += if (live && endMicros == null) HlsRun("d$start", start..high, null) else HlsRun("d$start", start..Long.MAX_VALUE, endMicros ?: lengthOf(start, Long.MAX_VALUE))
-    return HlsRunPlan(runs, endMicros != null)
+    val unmarked = live && endMicros == null && (1 until played.size).any { neverMarks(lead, played[it].playlist) }
+    runs += when {
+        unmarked -> HlsRun("d$start", start..high, lengthOf(start, high + 1))
+        live && endMicros == null -> HlsRun("d$start", start..high, null)
+        else -> HlsRun("d$start", start..Long.MAX_VALUE, endMicros ?: lengthOf(start, Long.MAX_VALUE))
+    }
+    return HlsRunPlan(runs, endMicros != null || unmarked, unmarked)
+}
+
+/**
+ * True when [other], a live playlist, plays past the next discontinuity of the variant's segments
+ * [lead] without listing it (#1022). A playlist that is only behind lists it at a later reload.
+ * With program dates, a segment of [other] that starts at or after the discontinuity is past it.
+ * Otherwise the live edges are compared: one read a reload earlier is short by about a segment, so a playlist that
+ * is short by more than three of the longest segments never lists the discontinuity.
+ */
+internal fun neverMarks(lead: List<HlsSegment>, other: HlsMediaPlaylist): Boolean {
+    val last = other.segments.lastOrNull()?.discontinuitySequence ?: return false
+    val past = lead.filter { it.discontinuitySequence > last }
+    val at = past.firstOrNull()?.dateMicros
+    if (at != null && other.segments.any { (it.dateMicros ?: Long.MIN_VALUE) >= at }) return true
+    return past.sumOf { it.durationMicros } > 3 * (lead + other.segments).maxOf { it.durationMicros }
 }
 
 /**

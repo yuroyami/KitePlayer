@@ -1,3 +1,6 @@
 # Windows cmd needs CRLF line endings in batch files. Shells need LF in the kotlin script.
 *.bat text eol=crlf
 kotlin text eol=lf
+# Git Bash on a Windows runner reads a CR as part of each command, so shell and Python scripts keep LF.
+*.sh text eol=lf
+*.py text eol=lf

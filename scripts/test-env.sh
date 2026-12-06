@@ -11,6 +11,8 @@ if [ ! -f "$root/project.yaml" ]; then
     echo "test-env.sh: source it from the KitePlayer repository root" >&2
     return 1 2>/dev/null || exit 1
 fi
+# Git Bash on Windows: a native test reads D:/a/... and not the /d/a/... that bash shows.
+if command -v cygpath >/dev/null 2>&1; then root="$(cygpath -m "$root")"; fi
 
 # The clips that scripts/testmedia.sh generates.
 export KITEPLAYER_TESTMEDIA="$root/testmedia"

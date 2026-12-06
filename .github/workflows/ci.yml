@@ -11,7 +11,7 @@
 #         restore it.
 #       - `kotlin-linux-jvm-android-`: saved by linux-jvm-android. web, js and audioviz-survey.yml
 #         restore it.
-#       - `kotlin-mingw-x64-`: saved by windows-native, the one Windows job.
+#       - `kotlin-mingw-x64-`: saved by windows-native. windows-jvm restores it.
 #     A restore needs the same path list as the save, so a change to one list goes to every
 #     step that names the same key.
 #   - `~/.konan` holds the LLVM and the per-target sysroots that the C build plugins (kitert-c,
@@ -1239,15 +1239,97 @@ jobs:
           -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io -m kiteplayer-output -m kiteplayer-rt
           -m kiteplayer-libass -m kiteplayer -m kiteplayer-adaptive -m kiteplayer-view -m kiteplayer-network
 
-      - name: Link the FFmpeg backend for mingwX64
-        run: kotlin.bat task :kiteplayer-ffmpeg:linkMingwX64TestDebug
+      # kiteplayer-ffmpeg's suites read clips, so this job makes them with the ffmpeg that Chocolatey
+      # installs and runs the suite on the Windows native FFmpeg it links (#639). It was linked and
+      # never run. ffmpeg-full, because testmedia.sh asks for libsvtav1, libvpx, libopus and libvorbis
+      # too. No strict series check: Chocolatey's series moves on its own schedule, and the MANIFEST
+      # records which ffmpeg made the clips.
+      - name: Install the ffmpeg CLI for the clips
+        run: choco install ffmpeg-full -y --no-progress
+
+      - name: Generate the test clips
+        shell: bash
+        run: ./scripts/testmedia.sh
+
+      # The settings that every Linux test step sources, for the cmd steps below.
+      - name: Test settings
+        shell: bash
+        run: |
+          . scripts/test-env.sh
+          echo "KITEPLAYER_TESTMEDIA=$KITEPLAYER_TESTMEDIA" >> "$GITHUB_ENV"
+
+      - name: mingwX64 tests, the FFmpeg backend on real media
+        env:
+          KITEPLAYER_REQUIRE_TESTMEDIA: "1"
+        run: kotlin.bat test -p mingwX64 -m kiteplayer-ffmpeg
 
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: windows-native-reports
-          path: build/logs/**
+          path: |
+            build/logs/**
+            testmedia/MANIFEST.txt
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------------------------
+  # Windows x64 JVM: the FFmpeg backend on the Windows library of the published KiteFFmpeg jar.
+  # A job of its own, so the run's wall time does not grow by the length of windows-native (#639).
+  # NOT COVERED: kiteplayer and kiteplayer-libass. kiteplayer exports kiteplayer-libass, whose JVM
+  # build links the Windows libass adapter on this host, and that link has never run on Windows.
+  # Nothing here has a GPU, so Direct3D 11 decoding is not shown.
+  # ---------------------------------------------------------------------------------------------
+  windows-jvm:
+    name: Windows x64 (JVM, the FFmpeg backend on real media)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v7
+      # windows-native saves this cache, and this job saves none (#994).
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~\AppData\Local\JetBrains\Kotlin
+            ~\.konan
+          key: kotlin-mingw-x64-${{ hashFiles('kotlin.bat', 'project.yaml', '*.module-template.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
+          restore-keys: |
+            kotlin-mingw-x64-
+
+      # As in windows-native: Chocolatey's ffmpeg, no strict series check.
+      - name: Install the ffmpeg CLI for the clips
+        run: choco install ffmpeg-full -y --no-progress
+
+      - name: Generate the test clips
+        shell: bash
+        run: ./scripts/testmedia.sh
+
+      - name: Test settings
+        shell: bash
+        run: |
+          . scripts/test-env.sh
+          echo "KITEPLAYER_TESTMEDIA=$KITEPLAYER_TESTMEDIA" >> "$GITHUB_ENV"
+
+      # Loads windows-x64/kitecodec_jni.dll from the published jar, which no job loaded before. The
+      # job made the clips, so a test that finds one missing fails rather than skipping.
+      - name: JVM tests, the FFmpeg backend on the Windows library
+        env:
+          KITEPLAYER_REQUIRE_TESTMEDIA: "1"
+        run: kotlin.bat test -m kiteplayer-ffmpeg -p jvm
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-jvm-reports
+          path: |
+            build/reports/**
+            build/logs/**
+            testmedia/MANIFEST.txt
           retention-days: 14
           if-no-files-found: ignore
 

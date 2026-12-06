@@ -232,6 +232,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A TTML subtitle of DASH or HLS shows in the place its region names, such as the top of the
+  picture (#705). The player writes the region as WebVTT `line`, `position`, `size` and `align`
+  settings when it serves the TTML as WebVTT. Paragraphs of one region that start and end together
+  become one cue. A `wvtt` cue of DASH, and the region's background and clipping, are not placed
+  yet.
 - A live stream whose sender cannot pause, such as UDP, RTP or raw TCP, no longer loses a picture
   and a buffer of sound at each play after a pause (#800). Play now parks only the reading lane to
   check whether the sender took the pause, and the decode lanes keep running when it did not. A

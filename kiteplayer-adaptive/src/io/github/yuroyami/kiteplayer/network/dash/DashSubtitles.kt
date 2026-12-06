@@ -38,7 +38,7 @@ internal object DashSubtitles {
             for (cue in cues) {
                 val from = maxOf(cue.startMicros, start)
                 val until = minOf(cue.endMicros, end)
-                if (until > from) out += TimedCue(from, until, cue.text)
+                if (until > from) out += TimedCue(from, until, cue.text, cue.settings)
             }
         }
         return out
@@ -46,7 +46,7 @@ internal object DashSubtitles {
 
     /** [cues] moved by [offsetMicros], from their track's timeline onto the picture's. */
     fun shift(cues: List<TimedCue>, offsetMicros: Long): List<TimedCue> =
-        if (offsetMicros == 0L) cues else cues.map { TimedCue(it.startMicros + offsetMicros, it.endMicros + offsetMicros, it.text) }
+        if (offsetMicros == 0L) cues else cues.map { TimedCue(it.startMicros + offsetMicros, it.endMicros + offsetMicros, it.text, it.settings) }
 
     /**
      * A WebVTT document with every cue's start and end moved by [offsetMicros], which a WebVTT set

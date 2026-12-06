@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.KiteLog
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoRuns
 import io.github.yuroyami.kiteplayer.PlaybackWarning
@@ -400,12 +401,22 @@ internal class DashHlsMediaIo(
     /** A live segment's track, its start on the plan's timeline, and its start in the presentation's time. */
     private class SegmentStart(val track: String, val startMicros: Long, val presentationMicros: Long)
 
-    override suspend fun openRelated(uri: String): MediaIo? {
+    override suspend fun openRelated(uri: String): MediaIo? = openServed(uri, 0L, null)
+
+    /**
+     * [uri] from [offset] on. A byte range segment at its own server is asked for with its range in
+     * the first request, so FFmpeg's open of the range costs one request rather than a probe from
+     * byte 0 (#871). An address written here is in memory and is only positioned.
+     */
+    @KitePlayerInternalApi
+    override suspend fun openRelated(uri: String, offset: Long, length: Long?): MediaIo? = openServed(uri, offset, length)
+
+    private suspend fun openServed(uri: String, offset: Long, length: Long?): MediaIo? {
         if (closed) throw IllegalStateException("openRelated after close")
         // The first playlist FFmpeg asks for is written for the stream run this reader serves.
         if (!planned) choose(null)
-        if (uri == presentation.masterAddress) return MemoryMediaIo(master, uri)
-        presentation.track(uri)?.let { track -> return MemoryMediaIo(playlist(track).encodeToByteArray(), uri) }
+        if (uri == presentation.masterAddress) return MemoryMediaIo(master, uri).at(offset)
+        presentation.track(uri)?.let { track -> return MemoryMediaIo(playlist(track).encodeToByteArray(), uri).at(offset) }
         lock.withLock {
             segmentStarts[uri]?.let { listed ->
                 if (listed.startMicros > (readFrom[listed.track] ?: Long.MIN_VALUE)) readFrom[listed.track] = listed.startMicros
@@ -416,7 +427,7 @@ internal class DashHlsMediaIo(
             }
             conversions[uri]
         }?.let { conversion ->
-            return MemoryMediaIo(convert(conversion).encodeToByteArray(), uri, WEBVTT_MEDIA_TYPE)
+            return MemoryMediaIo(convert(conversion).encodeToByteArray(), uri, WEBVTT_MEDIA_TYPE).at(offset)
         }
         lock.withLock { pieces[uri] }?.let { piece ->
             val bytes = try {
@@ -427,14 +438,30 @@ internal class DashHlsMediaIo(
                 reportSkippedPeriod(uri, piece, refused)
                 throw refused
             }
-            return MemoryMediaIo(bytes, uri, null)
+            return MemoryMediaIo(bytes, uri, null).at(offset)
         }
         // Every other address came from a playlist written here, so from the manifest; it is
         // checked again all the same, because FFmpeg is free to ask for anything.
         if (uri.substringAfter("://").substringBefore('/').equals(DashHls.HOST, ignoreCase = true)) return null
         DashManifestParser.requireAllowed(manifestUrl, uri, policy)
         val segment = openSegment != null && lock.withLock { uri in named }
-        return openOriginal(uri, segment).also { it.setWarningSink(warningSink) }
+        // A segment store keeps whole responses, so a segment it may keep opens whole (#547).
+        val stored = segment && !manifest.isDynamic
+        val ranged = openRange?.takeIf { (offset != 0L || length != null) && !stored }
+        val opened = ranged?.invoke(uri, offset, length) ?: openOriginal(uri, segment).at(offset)
+        return opened.also { it.setWarningSink(warningSink) }
+    }
+
+    /** This reader at [offset], closed when the seek fails. */
+    private suspend fun MediaIo.at(offset: Long): MediaIo {
+        if (offset == 0L) return this
+        try {
+            seek(offset)
+        } catch (failure: Throwable) {
+            close()
+            throw failure
+        }
+        return this
     }
 
     /**

@@ -27,12 +27,9 @@ public data class TimedWarning(
  * history [KitePlayer.warningHistory] and printed by [KitePlayer.diagnosticsDump], sink or no sink.
  *
  * With the FFmpeg backend, FFmpeg's own warnings and errors arrive here under the tag `ffmpeg`.
- * FFmpeg has one log sink for the whole process, and KiteFFmpeg's `FFmpeg.setLogSink` replaces
- * it, so the two cannot share it (#670). The player installs its own the first time it opens an
- * item, at the warning level, which replaces a sink the application set with `FFmpeg.setLogSink`
- * before. A sink the application sets after that replaces the player's, and the `ffmpeg` lines stop
- * arriving here for the rest of the process. An application that wants FFmpeg's lines of its own
- * should take them from this sink, by the `ffmpeg` tag, rather than set FFmpeg's.
+ * The player adds a KiteFFmpeg log listener for them the first time it opens an item. A sink the
+ * application sets with `FFmpeg.setLogSink`, before or after that, keeps its own level and keeps
+ * receiving FFmpeg's lines (#670).
  */
 public object KiteLog {
 

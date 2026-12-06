@@ -199,6 +199,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The first player open no longer replaces an FFmpeg log sink that the app set with
+  `FFmpeg.setLogSink` (#670). The player now adds its own KiteFFmpeg log listener, so the app's sink
+  keeps its level and its lines, and the player's `ffmpeg` tag in `KiteLog` stays when the app sets
+  a sink later.
 - `KiteVideo` on iOS and macOS writes each frame's RGBA bytes into the array of the frame before
   (#1002). It made a new array for every frame, 8.3 MB at 1080p, through the Metal reader and
   through the CPU converter alike. Skia still copies the bytes into a new raster for each frame.

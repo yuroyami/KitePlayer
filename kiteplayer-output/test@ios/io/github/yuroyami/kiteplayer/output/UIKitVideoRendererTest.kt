@@ -584,6 +584,74 @@ class UIKitVideoRendererTest {
         layer.contents = null
     }
 
+    /**
+     * Draws one [width] by [height] picture whose left half is [left] and right half is [right]
+     * after each of [before], and returns the renderer's [flag] with the red channel just right of
+     * the centre of each drawn image (#722).
+     */
+    private suspend fun centreAfter(
+        width: Int,
+        height: Int,
+        left: Int,
+        right: Int,
+        flag: (UIKitVideoRenderer) -> Boolean,
+        vararg before: (UIKitVideoRenderer) -> Unit,
+    ): Pair<Boolean, List<Int>> {
+        val drawn = atomic<DrawnPixels?>(null)
+        val renderer = UIKitVideoRenderer(
+            convert = {
+                ByteArray(width * height * 4) { at ->
+                    when {
+                        at % 4 == 3 -> -1
+                        at / 4 % width < width / 2 -> left.toByte()
+                        else -> right.toByte()
+                    }
+                }
+            },
+            enqueueOnMain = { block -> block() },
+            deliverImage = { image -> drawn.value = image?.let(::readBack) },
+        )
+        try {
+            return flag(renderer) to before.mapIndexed { index, step ->
+                step(renderer)
+                drawn.value = null
+                assertTrue(renderer.present(FakeVideoFrame(Pts(index.toLong()), VideoSize(width, height), ledger = LeakLedger()), 0L))
+                awaitTrue("picture $index was drawn") { drawn.value != null }
+                val pixels = assertNotNull(drawn.value)
+                pixels.redAndGreenAt(pixels.width / 2 + 1, pixels.height / 2).first
+            }
+        } finally {
+            renderer.close()
+        }
+    }
+
+    @Test
+    fun `appliesAdjustments says whether a brighter picture is drawn`() = runBlocking {
+        val (applies, read) = centreAfter(
+            16, 16, 128, 128,
+            { it.appliesAdjustments },
+            { it.setAdjustments(io.github.yuroyami.kiteplayer.VideoAdjustments()) },
+            { it.setAdjustments(io.github.yuroyami.kiteplayer.VideoAdjustments(brightness = 0.3f)) },
+        )
+        val (plain, brighter) = read
+        assertEquals(applies, brighter != plain, "appliesAdjustments is $applies and the picture read $plain then $brighter")
+    }
+
+    @Test
+    fun `projects says whether the view turns the picture`() = runBlocking {
+        // Dark on the left half of the sphere, light on the right: the front view and the view
+        // behind look at different halves only when the view is drawn.
+        val whole = io.github.yuroyami.kiteplayer.VideoProjection(io.github.yuroyami.kiteplayer.ProjectionKind.Equirectangular)
+        val (projects, read) = centreAfter(
+            64, 32, 40, 220,
+            { it.projects(whole.kind) },
+            { it.setProjection(whole, io.github.yuroyami.kiteplayer.SphericalView(yaw = 90f, fieldOfView = 60f)) },
+            { it.setProjection(whole, io.github.yuroyami.kiteplayer.SphericalView(yaw = -90f, fieldOfView = 60f)) },
+        )
+        val (front, behind) = read
+        assertEquals(projects, front != behind, "projects is $projects and the two views read $front and $behind")
+    }
+
     private fun readBack(image: CGImageRef): DrawnPixels {
         val width = CGImageGetWidth(image).toInt()
         val height = CGImageGetHeight(image).toInt()

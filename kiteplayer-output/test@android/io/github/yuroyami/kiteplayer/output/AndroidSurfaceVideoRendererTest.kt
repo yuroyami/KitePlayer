@@ -1222,3 +1222,69 @@ class AndroidSurfacePlaybackEndedTest {
         assertEquals(emptyList(), rig.writes.toList())
     }
 }
+
+/**
+ * The canvas path's capability flag matches what it draws (#722). The canvas paints the picture
+ * through the colour matrix its target holds, so the pixel the paint writes is the drawn pixel
+ * under that matrix, in Android's 4 by 5 layout.
+ */
+class AndroidSurfaceCapabilityTest {
+
+    /** The red channel the paint writes for [argb] under [matrix], or [argb]'s own with no matrix. */
+    private fun painted(argb: Int, matrix: FloatArray?): Int {
+        val r = (argb shr 16 and 0xFF).toFloat()
+        val g = (argb shr 8 and 0xFF).toFloat()
+        val b = (argb and 0xFF).toFloat()
+        val a = (argb ushr 24).toFloat()
+        if (matrix == null) return r.toInt()
+        val red = matrix[0] * r + matrix[1] * g + matrix[2] * b + matrix[3] * a + matrix[4]
+        return red.coerceIn(0f, 255f).toInt()
+    }
+
+    @Test
+    fun `appliesAdjustments says whether a brighter picture is drawn`() {
+        val target = FakeTarget()
+        val renderer = renderer(target) { frame -> rgbaBytes(frame.size.width, frame.size.height) { Triple(128, 128, 128) } }
+        try {
+            fun drawn(adjustments: VideoAdjustments, count: Long): Int {
+                renderer.setAdjustments(adjustments)
+                assertTrue(runBlocking { renderer.present(TestFrame(), 0) })
+                awaitPresented(renderer, count)
+                val picture = synchronized(target.canvases) { target.canvases.last { it.drawnPictures.isNotEmpty() } }.drawnPictures.last()
+                return painted(picture[picture.size / 2], target.drawnColorMatrix)
+            }
+            val plain = drawn(VideoAdjustments.Identity, 1)
+            val brighter = drawn(VideoAdjustments(brightness = 0.3f), 2)
+            val applies = renderer.appliesAdjustments
+            assertEquals(applies, brighter != plain, "appliesAdjustments is $applies and the picture read $plain then $brighter")
+        } finally {
+            renderer.close()
+        }
+    }
+
+    @Test
+    fun `projects says whether the view turns the picture`() {
+        // Dark on the left half of the sphere, light on the right: the front view and the view
+        // behind look at different halves only when the view is drawn.
+        val target = FakeTarget()
+        val renderer = renderer(target) { frame ->
+            rgbaBytes(frame.size.width, frame.size.height) { x -> if (x < frame.size.width / 2) Triple(40, 40, 40) else Triple(220, 220, 220) }
+        }
+        val whole = io.github.yuroyami.kiteplayer.VideoProjection(io.github.yuroyami.kiteplayer.ProjectionKind.Equirectangular)
+        try {
+            fun drawn(yaw: Float, count: Long): Int {
+                renderer.setProjection(whole, io.github.yuroyami.kiteplayer.SphericalView(yaw = yaw, fieldOfView = 60f))
+                assertTrue(runBlocking { renderer.present(TestFrame(width = 64, height = 32), 0) })
+                awaitPresented(renderer, count)
+                val picture = synchronized(target.canvases) { target.canvases.last { it.drawnPictures.isNotEmpty() } }.drawnPictures.last()
+                return painted(picture[16 * 64 + 33], target.drawnColorMatrix)
+            }
+            val front = drawn(90f, 1)
+            val behind = drawn(-90f, 2)
+            val projects = renderer.projects(whole.kind)
+            assertEquals(projects, front != behind, "projects is $projects and the two views read $front and $behind")
+        } finally {
+            renderer.close()
+        }
+    }
+}

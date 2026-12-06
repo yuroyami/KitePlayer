@@ -53,6 +53,8 @@ internal class CoreHarness(
     sinkSessionId: Int? = null,
     /** The format the scripted device answers every open with. Null accepts what was asked. */
     sinkAccepts: io.github.yuroyami.kiteplayer.spi.AudioFormat? = null,
+    /** The output modes the scripted device can open, or null for one that reports none (#1008). */
+    sinkOutputModes: Set<AudioOutputMode>? = null,
     /** The dispatcher every engine worker runs on, over the test's own scheduler. */
     engineDispatcher: (TestCoroutineScheduler) -> CoroutineDispatcher = { StandardTestDispatcher(it) },
     /**
@@ -80,6 +82,7 @@ internal class CoreHarness(
         publishesEvents = publishesSinkEvents,
         latencyNanosAnswer = sinkLatencyNanos,
         sessionIdAnswer = sinkSessionId,
+        outputModes = sinkOutputModes,
     )
     val output: ScriptedOutput = ScriptedOutput(clock, sink)
 

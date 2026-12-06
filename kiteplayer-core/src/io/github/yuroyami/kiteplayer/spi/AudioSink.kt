@@ -1,6 +1,8 @@
 package io.github.yuroyami.kiteplayer.spi
 
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioOutputMode
+import io.github.yuroyami.kiteplayer.AudioOutputState
 import io.github.yuroyami.kiteplayer.LatencyQuality
 import io.github.yuroyami.kiteplayer.PlaybackError
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +51,19 @@ public interface AudioSink : AutoCloseable {
      * what it was opened with. A platform with no such setting ignores it, which is the default.
      */
     public fun setContent(content: AudioContent) {}
+
+    /**
+     * The kind of output the next open asks for (#1008). The engine calls this before every open,
+     * as it calls [setContent]. A sink that plays only PCM ignores it, which is the default.
+     */
+    public fun setOutputMode(mode: AudioOutputMode) {}
+
+    /**
+     * What the open device plays (#1008), or null for PCM in the format [open] returned, which is
+     * the default. A sink that opened the mode [setOutputMode] asked for reports it here. A sink that
+     * opened PCM instead reports null or [AudioOutputMode.Pcm], and the engine warns once.
+     */
+    public val outputState: AudioOutputState? get() = null
 
     /** Starts the device pulling samples through the render callback. */
     public suspend fun start()

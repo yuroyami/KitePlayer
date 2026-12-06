@@ -223,8 +223,14 @@ public class PlayerSnapshot(
      * picture-in-picture window or a Compose box sized from it matches the drawn picture.
      */
     public val shownAspect: Float? = null,
+    /**
+     * What the audio output that is open plays (#1008), or null until an output is open. This is
+     * what the system gave, which can differ from [AudioConfig.outputMode]: see
+     * [PlaybackWarning.AudioOutputModeRefused].
+     */
+    public val audioOutput: AudioOutputState? = null,
 ) {
-    /** The constructor from before [shownAspect], kept for compiled callers. */
+    /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
         status: PlaybackStatus = PlaybackStatus.Idle,
@@ -370,7 +376,8 @@ public class PlayerSnapshot(
             editions == other.editions &&
             edition == other.edition &&
             sphericalView == other.sphericalView &&
-            shownAspect == other.shownAspect
+            shownAspect == other.shownAspect &&
+            audioOutput == other.audioOutput
     }
 
     override fun hashCode(): Int {
@@ -431,6 +438,7 @@ public class PlayerSnapshot(
         result = 31 * result + edition.hashCode()
         result = 31 * result + sphericalView.hashCode()
         result = 31 * result + shownAspect.hashCode()
+        result = 31 * result + audioOutput.hashCode()
         return result
     }
 
@@ -455,7 +463,7 @@ public class PlayerSnapshot(
             "dialogueLevelDb=$dialogueLevelDb, pitchSemitones=$pitchSemitones, " +
             "skipSilence=$skipSilence, reconnecting=$reconnecting, flashGuard=$flashGuard, " +
             "editions=$editions, edition=$edition, sphericalView=$sphericalView, " +
-            "shownAspect=$shownAspect)"
+            "shownAspect=$shownAspect, audioOutput=$audioOutput)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -516,6 +524,7 @@ public class PlayerSnapshot(
         edition: Int? = this.edition,
         sphericalView: SphericalView = this.sphericalView,
         shownAspect: Float? = this.shownAspect,
+        audioOutput: AudioOutputState? = this.audioOutput,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -574,9 +583,10 @@ public class PlayerSnapshot(
         edition = edition,
         sphericalView = sphericalView,
         shownAspect = shownAspect,
+        audioOutput = audioOutput,
     )
 
-    /** The copy from before [shownAspect], kept for compiled callers. */
+    /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public fun copy(
         status: PlaybackStatus = this.status,

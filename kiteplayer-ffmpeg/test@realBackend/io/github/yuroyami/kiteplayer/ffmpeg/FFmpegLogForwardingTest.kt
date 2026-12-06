@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteffmpeg.FFmpeg
+import io.github.yuroyami.kiteffmpeg.FFmpegLogLevel
 import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
@@ -26,6 +28,27 @@ class FFmpegLogForwardingTest {
                 "FFmpeg's error did not reach KiteLog; it saw $ffmpeg",
             )
         } finally {
+            KiteLog.install(null)
+        }
+        Unit
+    }
+
+    /** An application's own FFmpeg sink, set before or after an open, shares FFmpeg's lines with the player (#670). */
+    @Test
+    fun anApplicationSinkKeepsRunningBesideThePlayer() = runBlocking {
+        val player = atomic(listOf<String>())
+        KiteLog.install { tag, message -> if (tag == FFmpegLogForwarding.TAG) player.value = player.value + message }
+        try {
+            for (order in listOf("before an open", "after an open")) {
+                val app = atomic(listOf<String>())
+                player.value = emptyList()
+                FFmpeg.setLogSink(FFmpegLogLevel.Info) { _, _, message -> app.value = app.value + message }
+                val _ = runCatching { openSource(MediaItem("memory://no-moov.mp4", io = MediaIo.ofBytes(noMoovMp4()))).close() }
+                assertTrue(app.value.any { it.contains("moov atom not found") }, "The app sink set $order saw ${app.value}")
+                assertTrue(player.value.any { it.contains("moov atom not found") }, "KiteLog, app sink set $order, saw ${player.value}")
+            }
+        } finally {
+            FFmpeg.setLogSink(sink = null)
             KiteLog.install(null)
         }
         Unit

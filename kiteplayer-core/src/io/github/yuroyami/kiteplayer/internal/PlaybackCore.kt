@@ -11598,7 +11598,6 @@ internal class PlaybackCore(
         }
     }
 
-    /** Opens an audio device for the selected audio lane of [target], as an open's output stage does. */
     /** A fresh sink for [content], asked for the configured output mode (#1008). */
     private suspend fun createAudioSink(content: AudioContent): AudioSink {
         val created = output.audioSink.create()
@@ -11619,6 +11618,7 @@ internal class PlaybackCore(
 
     private var outputModeRefusalWarned = false
 
+    /** Opens an audio device for the selected audio lane of [target], as an open's output stage does. */
     private suspend fun openAudioPathFor(target: OpenSession) {
         val lane = target.audioLane ?: return
         val createdSink = createAudioSink(target.audioContent)

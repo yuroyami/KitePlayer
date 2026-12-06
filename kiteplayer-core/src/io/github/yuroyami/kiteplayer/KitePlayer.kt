@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.CoreCommand
@@ -6,6 +8,8 @@ import io.github.yuroyami.kiteplayer.internal.SeekResult
 import io.github.yuroyami.kiteplayer.internal.SubtitleEncodings
 import io.github.yuroyami.kiteplayer.internal.platformPlaybackDispatchers
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
@@ -942,6 +946,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * stays as the application set it, and nothing of this reaches the snapshot or a memento. For
      * KitePlayer's default controls; an application that draws its own sets a safe area instead.
      */
+    @HiddenFromObjC
+    @JvmSynthetic
     @KitePlayerInternalApi
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun setControlsInset(bottom: Float) {

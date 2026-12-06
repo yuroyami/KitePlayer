@@ -175,6 +175,18 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- Every declaration marked `@KitePlayerInternalApi` now also carries `@HiddenFromObjC`, so it
+  leaves the Objective-C header that an app builds from the klibs (#919). A marked function or
+  property also carries `@JvmSynthetic`, so Java no longer sees it, `KitePlayer.setControlsInset`
+  among them. A marked class stays visible on the JVM, because `@JvmSynthetic` cannot go on a
+  class: Java callers must not use it. A declaration in a source folder that never builds for
+  Apple, such as `src@wasmJs` or `src@mingw`, keeps only the marker. No Objective-C header comes
+  from it, and on the web Kotlin refuses the annotation.
+  `scripts/check-internal-api.py` fails any other marked declaration without `@HiddenFromObjC`, in
+  the gate and in CI.
+- `MediaIo.openRelated(uri, offset, length)` is plain public API now, no longer behind
+  `@KitePlayerInternalApi` (#919). Every reader that wraps another, an application's own included,
+  forwards it as it forwards `openRelated(uri)`.
 - `BufferPolicy.stallTimeout` now sets how long the FFmpeg backend's own network protocols and the
   automatic HTTP reader wait for a quiet sender (#863). Both used a fixed 10 seconds before. The
   FFmpeg backend writes it into `rw_timeout` for http, tcp and rtmp, into `timeout` for udp and

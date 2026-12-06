@@ -1,7 +1,11 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.SubtitleEncodings
 import io.github.yuroyami.kiteplayer.internal.redactUri
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -574,11 +578,11 @@ public interface MediaIo : AutoCloseable {
      * A segment named by a byte range needs only that range, and a reader that sends its range
      * with its first request saves the probe [openRelated] then [seek] would cost, one request per
      * segment and on HTTP/1.1 a new connection. The default opens with [openRelated] and seeks, so
-     * a reader that cannot do better answers the same bytes. A reader that wraps another forwards
-     * this as it forwards [openRelated]. The reader may hand back more than [length] bytes; the
-     * caller stops reading where it means to.
+     * a reader that cannot do better answers the same bytes. Every reader that wraps another,
+     * an application's own included, forwards this as it forwards [openRelated]. Otherwise the
+     * wrapped reader's ranged opening is lost. The reader may hand back more than [length] bytes;
+     * the caller stops reading where it means to.
      */
-    @KitePlayerInternalApi
     public suspend fun openRelated(uri: String, offset: Long, length: Long?): MediaIo? {
         val opened = openRelated(uri) ?: return null
         if (offset != 0L) {
@@ -636,6 +640,8 @@ public interface MediaIo : AutoCloseable {
      * serves its stream whole (#706). A reader that wraps another forwards it, as it forwards
      * [openRelated].
      */
+    @HiddenFromObjC
+    @get:JvmSynthetic
     @KitePlayerInternalApi
     public val streamRuns: MediaIoRuns? get() = null
 }
@@ -643,7 +649,10 @@ public interface MediaIo : AutoCloseable {
 /**
  * What a reader that cuts its own stream into stream runs offers the backend (#706). See
  * [io.github.yuroyami.kiteplayer.spi.SourceRun].
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public interface MediaIoRuns {
     /**

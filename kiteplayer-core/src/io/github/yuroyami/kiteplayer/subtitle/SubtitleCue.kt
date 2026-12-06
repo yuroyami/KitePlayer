@@ -1,7 +1,11 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.subtitle
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import kotlin.concurrent.Volatile
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 
 /**
  * One subtitle event with a time window.
@@ -722,6 +726,8 @@ public class RgbaBitmap internal constructor(
      * handed over as an array. A renderer that reads the source itself, as the web renderers read
      * a JavaScript array, never builds [pixels] (#898).
      */
+    @property:HiddenFromObjC
+    @get:JvmSynthetic
     @property:KitePlayerInternalApi
     public val source: RgbaPixelSource?,
 ) {
@@ -767,7 +773,10 @@ public class RgbaBitmap internal constructor(
 
 /**
  * Fills an [RgbaBitmap]'s pixels on demand, for pixels that live outside the Kotlin heap (#898).
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public fun interface RgbaPixelSource {
     /** Copies all `width * height * 4` premultiplied RGBA bytes into [destination] from [destinationOffset]. */
@@ -775,6 +784,8 @@ public fun interface RgbaPixelSource {
 }
 
 /** A bitmap whose [RgbaBitmap.pixels] are built from [source] when something first reads them (#898). */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public fun rgbaBitmapFromSource(width: Int, height: Int, source: RgbaPixelSource): RgbaBitmap =
     RgbaBitmap(width, height, null, source)

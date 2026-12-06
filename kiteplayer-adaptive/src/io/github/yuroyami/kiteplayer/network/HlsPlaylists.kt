@@ -1,9 +1,13 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.VariantFit
 import io.github.yuroyami.kiteplayer.VideoSize
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 
 /*
  * The reader of HLS playlists, master and media, with no FFmpeg and no network (#1006). The FFmpeg
@@ -17,6 +21,8 @@ import io.github.yuroyami.kiteplayer.VideoSize
  * The attributes of an HLS tag, as RFC 8216, section 4.2, defines an attribute list: `NAME=value`
  * pairs separated by commas, where a quoted value may hold commas. Quotes are removed.
  */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public fun parseHlsAttributes(list: String): Map<String, String> {
     val attributes = LinkedHashMap<String, String>()
@@ -43,7 +49,12 @@ public fun parseHlsAttributes(list: String): Map<String, String> {
     return attributes
 }
 
-/** One variant of a master playlist: its `EXT-X-STREAM-INF` attributes and the lines it uses. */
+/**
+ * One variant of a master playlist: its `EXT-X-STREAM-INF` attributes and the lines it uses.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class HlsVariant(public val tagLine: Int, public val uriLine: Int, public val attributes: Map<String, String>) {
     /** The peak bitrate in bits per second, which RFC 8216 requires every variant to state. */
@@ -105,6 +116,8 @@ public class HlsVariant(public val tagLine: Int, public val uriLine: Int, public
  * [maxVideoHeight] and [fit]'s pixel cap plays, and the first one listed wins a tie.
  * When none fits, the one with the lowest bitrate plays.
  */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public fun chooseHlsVariant(
     variants: List<HlsVariant>,
@@ -136,7 +149,10 @@ public fun chooseHlsVariant(
 /**
  * A master playlist with one variant kept: the playlist FFmpeg reads, every variant it offered in
  * playlist order, the place of the kept one in that list, and the [backups] of what it kept.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class HlsMaster(
     public val playlist: String,
@@ -159,7 +175,10 @@ public class HlsMaster(
 /**
  * A playlist the kept master names, by its address as written, and the playlists of its backup
  * variants that stand in for it, in the master's order (#440).
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class HlsBackup(public val primary: String, public val alternatives: List<String>)
 
@@ -207,6 +226,8 @@ private fun backupsOf(chosen: HlsVariant, variants: List<HlsVariant>, lines: Lis
  * addresses stay as they are, so the playlist must be read against its own address. The chosen
  * variant's backups are kept apart, in [HlsMaster.backups], for the opener to fail over to (#440).
  */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public fun keepOneHlsVariant(
     text: String,
@@ -263,7 +284,12 @@ public fun keepOneHlsVariant(
     )
 }
 
-/** One segment of a media playlist: where its bytes are, when it plays, and what must match to stand in for another. */
+/**
+ * One segment of a media playlist: where its bytes are, when it plays, and what must match to stand in for another.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class HlsSegment(
     public val sequence: Long,
@@ -292,7 +318,10 @@ public class HlsSegment(
  * The initialization a playlist's `EXT-X-MAP` names. [key], [keyAddress] and [keyIv] are those of
  * the `EXT-X-KEY` before the tag, as in [HlsSegment], and [sequence] is the number of the segment
  * after it, which is the IV of a key that states none.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class HlsInit(
     public val address: String,
@@ -307,7 +336,12 @@ public class HlsInit(
     public fun sameBytes(other: HlsInit): Boolean = address == other.address && offset == other.offset && length == other.length
 }
 
-/** A media playlist the variant switch understands, and the text FFmpeg reads in its place. */
+/**
+ * A media playlist the variant switch understands, and the text FFmpeg reads in its place.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class HlsMediaPlaylist internal constructor(
     public val segments: List<HlsSegment>,
@@ -361,6 +395,8 @@ public class HlsMediaPlaylist internal constructor(
  * The served text keeps every `EXT-X-KEY` line, with its address resolved, so FFmpeg decrypts each
  * segment itself. The switch gives each address the bytes encrypted as the served text says (#866).
  */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public fun readSwitchablePlaylist(
     text: String,
@@ -521,11 +557,21 @@ private fun extensionOf(address: String): String {
     return if (extension.length in 1..5 && extension.all { it.isLetterOrDigit() }) ".$extension" else ""
 }
 
-/** One segment of a media playlist: its sequence number, address, length and date, if it has one. */
+/**
+ * One segment of a media playlist: its sequence number, address, length and date, if it has one.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class DatedSegment(public val sequence: Long, public val address: String, public val durationMicros: Long, public val dateMicros: Long?)
 
-/** A media playlist's segments, and whether it has ended, as `EXT-X-ENDLIST` says. */
+/**
+ * A media playlist's segments, and whether it has ended, as `EXT-X-ENDLIST` says.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class DatedPlaylist(public val segments: List<DatedSegment>, public val ended: Boolean)
 
@@ -535,6 +581,8 @@ public class DatedPlaylist(public val segments: List<DatedSegment>, public val e
  * a date of its own takes the date of the segment before it plus that segment's length, as RFC
  * 8216's clients do, except after `EXT-X-DISCONTINUITY`, where the media may have jumped.
  */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
     var started = false
@@ -583,6 +631,8 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
  * null for a value that is not one. A zone written without its colon, `+0200`, is read too,
  * because packagers write it, and a time with no zone is read as UTC.
  */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public fun parseProgramDateTimeMicros(raw: String): Long? {
     val match = PROGRAM_DATE_TIME.matchEntire(raw.trim()) ?: return null
@@ -625,6 +675,8 @@ private val PROGRAM_DATE_TIME = Regex(
  * `prefer_x_start`, and only to it, so a finished one started at zero. A [master] may name the
  * start for every playlist it lists, and the media playlist's own tag wins.
  */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public fun hlsSuggestedStartUs(text: String, master: String? = null): Long? {
     if (text.lineSequence().none { it.trim() == "#EXT-X-ENDLIST" }) return null

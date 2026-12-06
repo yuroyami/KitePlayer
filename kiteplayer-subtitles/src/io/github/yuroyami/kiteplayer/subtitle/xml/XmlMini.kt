@@ -1,6 +1,9 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.subtitle.xml
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import kotlin.native.HiddenFromObjC
 
 /**
  * The smallest XML reader that parses real DASH manifests and TTML subtitles: elements,
@@ -13,7 +16,10 @@ import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
  * (DASH manifests are single-namespace in practice), DOCTYPE internal subsets are skipped
  * unread, and processing instructions are ignored. A malformed document throws
  * [XmlSyntaxException] with the UTF-16 character offset, never a silent partial tree.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class XmlElement(
     public val name: String,
@@ -32,11 +38,21 @@ public class XmlElement(
     public fun attr(name: String): String? = attributes[name]
 }
 
-/** A piece of an element's content: a run of text, or an element. */
+/**
+ * A piece of an element's content: a run of text, or an element.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public sealed interface XmlNode
 
-/** A run of text inside an element, its entities decoded and its whitespace kept. */
+/**
+ * A run of text inside an element, its entities decoded and its whitespace kept.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class XmlText(public val value: String) : XmlNode {
     override fun toString(): String = "XmlText($value)"
@@ -45,10 +61,19 @@ public class XmlText(public val value: String) : XmlNode {
 /**
  * A document the reader refused: malformed, or past one of its limits. [reason] says what, and
  * [offset] is the UTF-16 character offset where the reader stopped.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class XmlSyntaxException(public val reason: String, public val offset: Int) : Exception("$reason at offset $offset")
 
+/**
+
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public object XmlMini {
 

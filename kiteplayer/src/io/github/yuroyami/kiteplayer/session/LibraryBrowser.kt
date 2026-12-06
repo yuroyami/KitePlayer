@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.KiteLog
@@ -5,6 +7,8 @@ import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackStatus
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +37,10 @@ import kotlin.time.Duration.Companion.seconds
  * - [load] keeps one job per key: a newer load with the same key cancels the older one.
  *
  * The Android service and `kiteplayer-carplay` share it.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class LibraryBrowser(
     public val library: MediaLibrary,
@@ -211,7 +218,12 @@ public class LibraryBrowser(
     }
 }
 
-/** A run of nodes under one section title, or under none. */
+/**
+ * A run of nodes under one section title, or under none.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class LibrarySection(public val title: String?, public val nodes: List<LibraryNode>) {
     override fun equals(other: Any?): Boolean =
@@ -222,7 +234,12 @@ public class LibrarySection(public val title: String?, public val nodes: List<Li
     override fun toString(): String = "LibrarySection(title=$title, nodes=${nodes.map { it.id }})"
 }
 
-/** How a car draws the top level. */
+/**
+ * How a car draws the top level.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public sealed class LibraryRootShape {
     public abstract val nodes: List<LibraryNode>
@@ -234,7 +251,12 @@ public sealed class LibraryRootShape {
     public class Rows(override val nodes: List<LibraryNode>) : LibraryRootShape()
 }
 
-/** The few player calls a pick makes, so a test can run a pick without a player. */
+/**
+ * The few player calls a pick makes, so a test can run a pick without a player.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public interface LibraryPickTarget {
     public val status: PlaybackStatus
@@ -244,6 +266,8 @@ public interface LibraryPickTarget {
 }
 
 /** [player] as the target of a pick. */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public fun libraryPickTarget(player: KitePlayer): LibraryPickTarget = object : LibraryPickTarget {
     override val status: PlaybackStatus get() = player.state.value.status
@@ -252,7 +276,12 @@ public fun libraryPickTarget(player: KitePlayer): LibraryPickTarget = object : L
     override fun play() = player.play()
 }
 
-/** What became of a pick. */
+/**
+ * What became of a pick.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public sealed class LibraryPickOutcome {
     /** The queue opened and play was asked for. */

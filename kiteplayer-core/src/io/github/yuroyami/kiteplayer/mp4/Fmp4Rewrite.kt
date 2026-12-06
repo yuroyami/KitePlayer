@@ -1,6 +1,9 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.mp4
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import kotlin.native.HiddenFromObjC
 
 /**
  * The fragments of an MP4 segment, written again for a stream that began with another
@@ -23,7 +26,10 @@ import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
  * such as its `sidx`, whose times would now be wrong, are left out, except the `styp` that opens
  * it. A Period of another codec than the stream began with cannot be read against its
  * initialization at all, and is refused.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public object Fmp4Rewrite {
 

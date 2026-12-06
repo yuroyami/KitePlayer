@@ -1,6 +1,9 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.uri
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import kotlin.native.HiddenFromObjC
 
 /**
  * The local file an address names, as one rule for every reader that opens one (#655).
@@ -9,7 +12,10 @@ import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
  * space or a non-ASCII letter arrives as `%20` or `%C3%A9`, which is how Android's `Uri.fromFile`,
  * Apple's `NSURL` and Java's `File.toURI` all write it. FFmpeg's file reader strips the `file:` and
  * opens the rest as it stands, so each reader decodes the address here first, as mpv does.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public object FileUri {
 

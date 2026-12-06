@@ -1,9 +1,13 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.network.xml.XmlElement
 import io.github.yuroyami.kiteplayer.network.xml.XmlLimits
 import io.github.yuroyami.kiteplayer.network.xml.XmlMini
+import kotlin.jvm.JvmSynthetic
 import kotlin.math.round
+import kotlin.native.HiddenFromObjC
 
 /**
  * A DASH MPD parsed in pure commonMain Kotlin, because libxml2 was refused as a dependency.
@@ -2056,6 +2060,8 @@ public object DashManifestParser {
         checkAgainst(UrlBase(manifestUrl), url, policy)
 
     /** The manifest URL itself goes through the scheme half of the policy before it is fetched. */
+    @HiddenFromObjC
+    @JvmSynthetic
     @io.github.yuroyami.kiteplayer.KitePlayerInternalApi
     public fun requireAllowedScheme(url: String, policy: DashUrlPolicy) {
         val scheme = schemeOf(url)

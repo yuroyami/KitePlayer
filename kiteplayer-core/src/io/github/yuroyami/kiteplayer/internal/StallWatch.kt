@@ -1,7 +1,11 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MonotonicClock
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 import kotlinx.atomicfu.atomic
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -69,6 +73,8 @@ internal class ProgressReportingMediaIo(
     override fun takeTags(): Map<String, String>? = upstream.takeTags()
 
     /** The upstream's stream runs, which this reader does not change (#706). */
+    @HiddenFromObjC
+    @get:JvmSynthetic
     @io.github.yuroyami.kiteplayer.KitePlayerInternalApi
     override val streamRuns: io.github.yuroyami.kiteplayer.MediaIoRuns? get() = upstream.streamRuns
 
@@ -79,7 +85,6 @@ internal class ProgressReportingMediaIo(
         return ProgressReportingMediaIo(opened, watch, related, isRelated = true)
     }
 
-    @io.github.yuroyami.kiteplayer.KitePlayerInternalApi
     override suspend fun openRelated(uri: String, offset: Long, length: Long?): MediaIo? {
         val opened = upstream.openRelated(uri, offset, length) ?: return null
         related.opens.incrementAndGet()

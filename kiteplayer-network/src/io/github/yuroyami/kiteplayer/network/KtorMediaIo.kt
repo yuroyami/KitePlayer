@@ -239,7 +239,6 @@ public class KtorMediaIo private constructor(
      * and positioned, because the store holds whole responses. A server that ignores the range
      * answers from byte 0, and the reader then seeks as before.
      */
-    @KitePlayerInternalApi
     override suspend fun openRelated(uri: String, offset: Long, length: Long?): MediaIo? =
         openRelatedAt(uri, redirects, offset, length)
 

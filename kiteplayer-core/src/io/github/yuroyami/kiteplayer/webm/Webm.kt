@@ -1,8 +1,16 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.webm
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import kotlin.native.HiddenFromObjC
 
-/** A WebM header or segment that cannot be read as asked: one that is not WebM, or that ends inside an element. */
+/**
+ * A WebM header or segment that cannot be read as asked: one that is not WebM, or that ends inside an element.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class WebmUnsupportedException(message: String) : IllegalArgumentException(message)
 
@@ -15,7 +23,10 @@ public class WebmUnsupportedException(message: String) : IllegalArgumentExceptio
  * their track by number and count their time in the header's timestamp scale, so clusters of
  * another file read correctly when those two agree, and a decoder plays them when the codec is set
  * up the same way. Where only the track numbers differ, [retrack] writes the other numbers.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public object Webm {
 

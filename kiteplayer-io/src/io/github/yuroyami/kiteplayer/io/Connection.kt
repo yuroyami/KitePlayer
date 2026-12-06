@@ -1,6 +1,10 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.io
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 import kotlin.time.Duration
 
 /**
@@ -12,7 +16,10 @@ import kotlin.time.Duration
  * sockets, and a desktop app runs on the JVM.
  *
  * One thread reads and one thread writes at a time. [cancel] and [close] may come from any thread.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public interface Connection : AutoCloseable {
     /**
@@ -56,6 +63,8 @@ public interface Connection : AutoCloseable {
  * @throws MediaIoException when no address accepts the connection in time.
  * @throws UnsupportedOperationException on a platform with no sockets.
  */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public expect fun openTcp(host: String, port: Int, timeout: Duration): Connection
 
@@ -69,6 +78,8 @@ public expect fun openTcp(host: String, port: Int, timeout: Duration): Connectio
  * @throws MediaIoException when [host] has no address or the socket cannot open.
  * @throws UnsupportedOperationException on a platform with no sockets.
  */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public expect fun openUdp(host: String, port: Int, receiveBufferBytes: Int): Connection
 
@@ -83,5 +94,7 @@ public expect fun openUdp(host: String, port: Int, receiveBufferBytes: Int): Con
  * @throws MediaIoException when the port is taken or the socket cannot open.
  * @throws UnsupportedOperationException on a platform with no sockets.
  */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public expect fun listenUdp(port: Int, receiveBufferBytes: Int, bindHost: String? = null): Connection

@@ -271,7 +271,7 @@ public final class io/github/yuroyami/kiteplayer/session/LibraryBrowser$Companio
 }
 
 public final class io/github/yuroyami/kiteplayer/session/LibraryBrowserKt {
-	public static final fun libraryPickTarget (Lio/github/yuroyami/kiteplayer/KitePlayer;)Lio/github/yuroyami/kiteplayer/session/LibraryPickTarget;
+	public static final synthetic fun libraryPickTarget (Lio/github/yuroyami/kiteplayer/KitePlayer;)Lio/github/yuroyami/kiteplayer/session/LibraryPickTarget;
 }
 
 public abstract class io/github/yuroyami/kiteplayer/session/LibraryLoad {

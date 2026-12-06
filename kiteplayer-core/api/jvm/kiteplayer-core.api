@@ -741,7 +741,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public static synthetic fun setAbLoop-NKUU228$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lkotlin/time/Duration;Lkotlin/time/Duration;ILjava/lang/Object;)V
 	public final fun setAudioDelay-LRDsOJo (J)V
 	public final fun setBalance (F)V
-	public final fun setControlsInset (F)V
+	public final synthetic fun setControlsInset (F)V
 	public final fun setDialogueLevel (F)V
 	public final fun setDuckLevel (F)V
 	public final fun setEqualizer (Lio/github/yuroyami/kiteplayer/EqualizerSettings;)V
@@ -944,7 +944,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/MediaIo : java/lan
 	public fun getLocation ()Ljava/lang/String;
 	public abstract fun getSeekable ()Z
 	public abstract fun getSize ()Ljava/lang/Long;
-	public fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/MediaIoRuns;
+	public synthetic fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/MediaIoRuns;
 	public fun networkBitsPerSecond ()Ljava/lang/Long;
 	public fun openRelated (Ljava/lang/String;JLjava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openRelated (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -961,7 +961,7 @@ public final class io/github/yuroyami/kiteplayer/MediaIo$Companion {
 public final class io/github/yuroyami/kiteplayer/MediaIo$DefaultImpls {
 	public static fun getContentType (Lio/github/yuroyami/kiteplayer/MediaIo;)Ljava/lang/String;
 	public static fun getLocation (Lio/github/yuroyami/kiteplayer/MediaIo;)Ljava/lang/String;
-	public static fun getStreamRuns (Lio/github/yuroyami/kiteplayer/MediaIo;)Lio/github/yuroyami/kiteplayer/MediaIoRuns;
+	public static synthetic fun getStreamRuns (Lio/github/yuroyami/kiteplayer/MediaIo;)Lio/github/yuroyami/kiteplayer/MediaIoRuns;
 	public static fun networkBitsPerSecond (Lio/github/yuroyami/kiteplayer/MediaIo;)Ljava/lang/Long;
 	public static fun openRelated (Lio/github/yuroyami/kiteplayer/MediaIo;Ljava/lang/String;JLjava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun openRelated (Lio/github/yuroyami/kiteplayer/MediaIo;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1213,7 +1213,7 @@ public final class io/github/yuroyami/kiteplayer/PipedMediaIo : io/github/yuroya
 	public fun getLocation ()Ljava/lang/String;
 	public fun getSeekable ()Z
 	public fun getSize ()Ljava/lang/Long;
-	public fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/MediaIoRuns;
+	public synthetic fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/MediaIoRuns;
 	public fun networkBitsPerSecond ()Ljava/lang/Long;
 	public fun openRelated (Ljava/lang/String;JLjava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openRelated (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -3337,7 +3337,7 @@ public final class io/github/yuroyami/kiteplayer/audio/LoudnessMeter {
 	public fun <init> (IILjava/lang/Long;)V
 	public final fun feed ([FI)V
 	public final fun result ()Lio/github/yuroyami/kiteplayer/audio/LoudnessResult;
-	public final fun resultWith (Ljava/util/List;)Lio/github/yuroyami/kiteplayer/audio/LoudnessResult;
+	public final synthetic fun resultWith (Ljava/util/List;)Lio/github/yuroyami/kiteplayer/audio/LoudnessResult;
 }
 
 public final class io/github/yuroyami/kiteplayer/audio/LoudnessResult {
@@ -4842,7 +4842,7 @@ public final class io/github/yuroyami/kiteplayer/subtitle/RgbaBitmap {
 	public fun <init> (II[B)V
 	public final fun getHeight ()I
 	public final fun getPixels ()[B
-	public final fun getSource ()Lio/github/yuroyami/kiteplayer/subtitle/RgbaPixelSource;
+	public final synthetic fun getSource ()Lio/github/yuroyami/kiteplayer/subtitle/RgbaPixelSource;
 	public final fun getWidth ()I
 }
 
@@ -4924,7 +4924,7 @@ public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text : io/
 }
 
 public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleCueKt {
-	public static final fun rgbaBitmapFromSource (IILio/github/yuroyami/kiteplayer/subtitle/RgbaPixelSource;)Lio/github/yuroyami/kiteplayer/subtitle/RgbaBitmap;
+	public static final synthetic fun rgbaBitmapFromSource (IILio/github/yuroyami/kiteplayer/subtitle/RgbaPixelSource;)Lio/github/yuroyami/kiteplayer/subtitle/RgbaBitmap;
 }
 
 public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleFont {

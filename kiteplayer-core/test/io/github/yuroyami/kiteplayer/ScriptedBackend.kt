@@ -302,6 +302,11 @@ internal class MediaScript(
      */
     val live: Boolean = false,
     /**
+     * True makes each audio buffer's samples carry its own index from the stream's start, as
+     * [audioIndexSample] writes it, so the device names every buffer it played (#800).
+     */
+    val audioIndexInSamples: Boolean = false,
+    /**
      * Stretches of the test's clock, in microseconds from the source's creation, in which nothing
      * arrives. The packets due inside one arrive together at its end, as they do from a network that
      * stalls and then delivers.
@@ -1893,6 +1898,11 @@ internal class ScriptedAudioDecoder(
                 channelMarkers = track.channelMarkers,
                 silent = (packet.pts?.micros ?: 0L).let { at -> script.audioSilentUs.any { at in it } },
                 toneHz = script.audioToneHz,
+                indexSample = if (script.audioIndexInSamples) {
+                    audioIndexSample((packet.pts?.micros ?: 0L) / script.audioBufferDurationUs)
+                } else {
+                    null
+                },
             ),
         )
         return true
@@ -1952,10 +1962,11 @@ internal class ScriptedAudioBuffer(
     private val channelMarkers: List<Float>? = null,
     private val silent: Boolean = false,
     private val toneHz: Double? = null,
+    private val indexSample: Float? = null,
 ) : AudioBuffer {
 
     private var isClosed = false
-    private val value: Float = if (silent) 0f else trackSample(generation, trackMarker)
+    private val value: Float = indexSample ?: if (silent) 0f else trackSample(generation, trackMarker)
 
     init {
         ledger?.onOpen()
@@ -1990,6 +2001,12 @@ internal class ScriptedAudioBuffer(
  */
 internal fun epochSample(generation: Generation): Float =
     (1f / (generation.value + 1).toFloat()) * if (generation.value % 2L == 0L) 1f else -1f
+
+/** The sample value that names audio buffer [index]: exact in a float, and far inside full scale. */
+internal fun audioIndexSample(index: Long): Float = (index + 1).toFloat() / (1 shl 24).toFloat()
+
+/** The buffer index a sample of [audioIndexSample] names. */
+internal fun audioIndexOf(sample: Float): Long = (sample * (1 shl 24).toFloat()).toLong() - 1
 
 /** Audio identity that retains the epoch sign while giving each track a distinct magnitude. */
 internal fun trackSample(generation: Generation, marker: Float): Float = epochSample(generation) * marker

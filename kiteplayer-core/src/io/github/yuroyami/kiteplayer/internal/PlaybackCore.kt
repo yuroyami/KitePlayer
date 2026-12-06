@@ -7840,7 +7840,10 @@ internal class PlaybackCore(
         if (!playRequested) {
             // A paused player tells the sender of a live stream, from the end of the open on, and the
             // demux lane keeps the session alive meanwhile (#441). Level-triggered like the restart.
-            if (session.source.realTime && !reopenPending) session.liveHold.wanted.value = true
+            // A source that refused a pause once is read on, and play has nothing to resume (#800).
+            if (session.source.realTime && !reopenPending && !session.liveHold.refused.value) {
+                session.liveHold.wanted.value = true
+            }
             return
         }
         if (session.liveHold.wanted.value) {
@@ -7904,15 +7907,23 @@ internal class PlaybackCore(
     }
 
     /**
-     * Plays a held live sender on (#441). The workers park first, so the demux lane is between two
-     * reads and holds no call on the source. A sender that took the pause is asked to play on, and
-     * what was buffered before the pause is dropped under a new epoch, as a seek drops it but with no
-     * container seek, because the sender plays on at the live edge. A sender that was never told
-     * goes on being read as it was. A session the sender ended, a resume it refused or that does not
-     * return, and workers that will not park while the sender is held, each open the stream again.
+     * Plays a held live sender on (#441). The demux lane parks first, so it is between two reads,
+     * holds no call on the source, and the hold can be read. A sender that was never told goes on
+     * being read with only that lane released: the decode lanes never park, so they lose no frame,
+     * packet or sound (#800). Otherwise the other workers park too. A sender that took the pause is
+     * asked to play on, and what was buffered before the pause is dropped under a new epoch, as a
+     * seek drops it but with no container seek, because the sender plays on at the live edge. A
+     * session the sender ended, a resume it refused or that does not return, and workers that will
+     * not park while the sender is held, each open the stream again.
      */
     private suspend fun resumeLiveSender(session: OpenSession) {
         val hold = session.liveHold
+        val demux = session.demuxWorker
+        if ((demux == null || demux.quiesce(QUIESCE_DEADLINE)) && !hold.held) {
+            hold.wanted.value = false
+            demux?.release(requestedEpoch)
+            return
+        }
         val unparked = unparkedWorkers(session)
         // Lifted before the release, so the lane reads on rather than holding again.
         hold.wanted.value = false

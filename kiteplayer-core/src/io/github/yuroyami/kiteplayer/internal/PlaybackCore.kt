@@ -3370,8 +3370,9 @@ internal class PlaybackCore(
                  * keyframe, so the picture returns at the right frame rather than at the next one
                  * the container happens to key. An unseekable source waits for that keyframe. */
                 // A session with no picture has nothing to bring back, and the seek would only
-                // flush the sound: a music app heard a break on every return to it (#834).
-                if (changed && command.value && session?.videoStream != null) {
+                // flush the sound: a music app heard a break on every return to it (#834). Cover art
+                // is one picture at the start, so a seek never brings it back and the song stalled (#1024).
+                if (changed && command.value && session?.let(::showsPicture) == true) {
                     session?.videoWaitingForKeyframe?.value = true
                     // A seek that waits lands on a keyframe of its own, which the returning picture
                     // takes, and is not replaced by one to the clock's position (#794).
@@ -11887,13 +11888,14 @@ internal class PlaybackCore(
 
     /**
      * Whether the picture switch reaches the current item or the next one, which it cannot when
-     * neither has a picture. A preload still being built counts as one that may (#834).
+     * neither has a picture. Cover art is no picture here (#1024). A preload still being built
+     * counts as one that may (#834).
      */
     private fun picturesAffected(): Boolean {
-        if (session?.videoStream != null) return true
+        if (session?.let(::showsPicture) == true) return true
         val next = pendingNext ?: return false
         val prepared = next.prepared ?: return true
-        return prepared.session.videoStream != null
+        return showsPicture(prepared.session)
     }
 
     /**

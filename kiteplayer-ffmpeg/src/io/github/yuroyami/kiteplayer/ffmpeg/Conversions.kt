@@ -217,17 +217,24 @@ internal fun ColorInfo.toPlayerColorSpace(): ColorSpaceInfo = ColorSpaceInfo(
     transferSpecified = transferSpecified,
 )
 
-/** Whether this route's frames stay in GPU memory until a renderer reads their planes (#846). */
-internal fun io.github.yuroyami.kiteplayer.HwdecKind.downloadsLazily(): Boolean =
-    this == io.github.yuroyami.kiteplayer.HwdecKind.VideoToolbox || this == io.github.yuroyami.kiteplayer.HwdecKind.D3d11va
+/** Whether this route's frames stay in GPU memory until a renderer reads their planes (#846, #695). */
+internal fun io.github.yuroyami.kiteplayer.HwdecKind.downloadsLazily(): Boolean = when (this) {
+    io.github.yuroyami.kiteplayer.HwdecKind.VideoToolbox, io.github.yuroyami.kiteplayer.HwdecKind.D3d11va,
+    io.github.yuroyami.kiteplayer.HwdecKind.Nvdec, io.github.yuroyami.kiteplayer.HwdecKind.Vaapi -> true
+    else -> false
+}
 
 /**
  * Whether this backend reads a frame of this kind through a downloaded copy in main memory, which
- * every renderer that reads planes can then draw. VideoToolbox and Direct3D 11 frames download
- * through FFmpeg; the other kinds have no download path here and need their own renderer.
+ * every renderer that reads planes can then draw. VideoToolbox, Direct3D 11, CUDA and VA-API
+ * frames download through FFmpeg. The other kinds have no download path here and need their own
+ * renderer.
  */
-internal fun HwSurfaceKind.downloadsToMemory(): Boolean =
-    this == HwSurfaceKind.CoreVideoPixelBuffer || this == HwSurfaceKind.D3d11Texture
+internal fun HwSurfaceKind.downloadsToMemory(): Boolean = when (this) {
+    HwSurfaceKind.CoreVideoPixelBuffer, HwSurfaceKind.D3d11Texture,
+    HwSurfaceKind.CudaDevicePointer, HwSurfaceKind.VaapiSurface -> true
+    else -> false
+}
 
 internal fun hardwareKindFor(pixelFormatName: String): HwSurfaceKind? = when (pixelFormatName) {
     "videotoolbox_vld" -> HwSurfaceKind.CoreVideoPixelBuffer

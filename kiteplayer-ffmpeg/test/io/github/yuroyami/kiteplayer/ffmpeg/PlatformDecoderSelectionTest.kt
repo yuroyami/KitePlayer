@@ -37,7 +37,7 @@ class PlatformDecoderSelectionTest {
     @Test
     fun autoUsesSoftwareDirectlyWhenIneligible() {
         assertEquals(
-            DecoderSelection(null, mayFallback = false, requiresHardware = false),
+            DecoderSelection(emptyList(), mayFallback = false, requiresHardware = false),
             decoderSelection(HwdecPolicy.Auto, route = null),
         )
     }
@@ -71,5 +71,34 @@ class PlatformDecoderSelectionTest {
         assertNull(ineligible.hardware)
         assertFalse(ineligible.mayFallback)
         assertTrue(ineligible.requiresHardware)
+    }
+
+    private val nvdec = HardwareRoute.Accel(HardwareAccel.Cuda, HwdecKind.Nvdec)
+    private val vaapi = HardwareRoute.Accel(HardwareAccel.Vaapi, HwdecKind.Vaapi)
+    private val linux = listOf(nvdec, vaapi)
+
+    /** A platform with several routes, the desktop JVM on Linux, keeps their order under each policy (#695). */
+    @Test
+    fun severalRoutesRideThePolicyTableInOrder() {
+        assertEquals(DecoderSelection(linux, mayFallback = true, requiresHardware = false), decoderSelection(HwdecPolicy.Auto, linux))
+        assertEquals(DecoderSelection(linux, mayFallback = false, requiresHardware = true), decoderSelection(HwdecPolicy.Require, linux))
+        assertEquals(DecoderSelection(emptyList(), mayFallback = false, requiresHardware = false), decoderSelection(HwdecPolicy.Off, linux))
+        assertEquals(nvdec, decoderSelection(HwdecPolicy.Auto, linux).hardware)
+    }
+
+    @Test
+    fun preferKeepsOnlyItsKindsInItsOwnOrder() {
+        assertEquals(
+            DecoderSelection(listOf(vaapi, nvdec), mayFallback = true, requiresHardware = false),
+            decoderSelection(HwdecPolicy.Prefer(listOf(HwdecKind.Vaapi, HwdecKind.Nvdec)), linux),
+        )
+        assertEquals(
+            listOf(vaapi),
+            decoderSelection(HwdecPolicy.Prefer(listOf(HwdecKind.VideoToolbox, HwdecKind.Vaapi)), linux).routes,
+        )
+        assertEquals(
+            DecoderSelection(emptyList(), mayFallback = false, requiresHardware = false),
+            decoderSelection(HwdecPolicy.Prefer(listOf(HwdecKind.D3d11va)), linux),
+        )
     }
 }

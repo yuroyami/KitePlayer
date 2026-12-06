@@ -478,6 +478,7 @@ jobs:
     name: Linux x64 (JVM + Android host tests)
     runs-on: ubuntu-26.04
     timeout-minutes: 90
+    env: { KITEPLAYER_NO_GPU: "1" } # No GPU here, so the Linux hardware routes must fall back (#695).
     steps:
       - uses: actions/checkout@v7
       # Saved by the last step, not by actions/cache at the end of the job: that saves only when

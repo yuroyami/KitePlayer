@@ -22,6 +22,10 @@ internal const val DECODER_REPLAY_LIMIT_BYTES: Int = 16 * 1024 * 1024
 /**
  * Opens the selected decoder and installs the replay driver only when policy permits fallback.
  *
+ * The routes are tried in order (#695). A refusal at open warns, naming the route, before the next
+ * route or software is tried. A required selection whose last route refuses returns null. Once a
+ * route opens, a later failure falls back to software, never to the next route.
+ *
  * [open] is deliberately the whole platform seam. Tests can make either decoder refuse, or return
  * a decoder whose send/receive schedule fails, without loading a codec process.
  */
@@ -34,24 +38,25 @@ internal suspend fun openDecoderWithFallback(
     prepareReplay: () -> Unit = {},
     warn: (PlaybackWarning) -> Unit,
 ): VideoDecoder? {
-    val route = selection.hardware
-    if (route == null) {
-        return if (selection.requiresHardware) null else open(null)
+    val routes = selection.routes
+    var hardware: VideoDecoder? = null
+    for ((index, route) in routes.withIndex()) {
+        hardware = try {
+            open(route)
+        } catch (failure: Throwable) {
+            failure.rethrowCancellation()
+            if (index == routes.lastIndex && !selection.mayFallback) return null
+            warn(
+                PlaybackWarning.HardwareDecodeUnavailable(
+                    codec = stream.codec,
+                    reason = "${route.kind} hardware decoder refused to open: ${failure.failureDetail()}",
+                ),
+            )
+            null
+        } ?: continue
+        break
     }
-
-    val hardware = try {
-        open(route)
-    } catch (failure: Throwable) {
-        failure.rethrowCancellation()
-        if (!selection.mayFallback) return null
-        warn(
-            PlaybackWarning.HardwareDecodeUnavailable(
-                codec = stream.codec,
-                reason = "hardware decoder refused to open: ${failure.failureDetail()}",
-            ),
-        )
-        return open(null)
-    }
+    if (hardware == null) return if (selection.requiresHardware) null else open(null)
 
     if (!selection.mayFallback) return hardware
     return ReplayFallbackDecoder(

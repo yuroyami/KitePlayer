@@ -220,6 +220,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- In a web worker, a byte range segment of an HLS stream is read from its own range (#546). Each
+  segment of a large single-file stream asked for the first MiB of the file and then for its range,
+  so every segment cost a request it did not need. The first request now starts at the range, with
+  the usual first window.
 - A song whose only picture is cover art plays on after `setVideoEnabled(false)` and
   `setVideoEnabled(true)` (#1024). The switch sought to bring the picture back, which cover art
   never answers, and the song stayed in Buffering. Cover art now counts as no picture there, so

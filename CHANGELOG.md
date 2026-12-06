@@ -137,6 +137,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   that destructured one. Read the properties by name instead. From now on, a new field in one of
   these types keeps compiled callers working. Sizes, points, records that a specification fixes,
   and the cases of the event, warning and error types stay data classes.
+- `kiteplayer-libass` links the libass chain of KiteFFmpeg's `ass-chain-r3` release (#974): HarfBuzz
+  15.2.0 instead of 14.5.0, FreeType 2.15.0 instead of 2.14.3 and FriBidi 1.0.18 instead of 1.0.17,
+  with libass 0.17.5 as before. `NOTICE` names these versions, and the artifacts carry FriBidi's
+  licence text as its 1.0.18 release ships it.
 - The Compose artifacts depend on Compose Multiplatform 1.13.0 instead of 1.13.0-beta02 (#1003).
 - The libass web module, `kiteass.mjs` and `kiteass.wasm`, is linked with emscripten 7.0.1 instead
   of 6.0.11 (#1003). Emscripten 7 raises its default browser floor to Chrome 93, Firefox 92 and

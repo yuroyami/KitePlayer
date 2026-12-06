@@ -75,7 +75,42 @@ public class TrackInfo(
      * See [KitePlayer.setSphericalView].
      */
     public val projection: VideoProjection? = null,
+    /**
+     * The clockwise turn the container asks for, in degrees, from its display matrix (#936). A phone
+     * that recorded upright stores a landscape picture with 90 here. Zero for a track that is not
+     * turned, and for anything but video.
+     */
+    public val rotationDegrees: Int = 0,
+    /** True when the container's display matrix also mirrors the picture, before the turn (#936). */
+    public val mirrored: Boolean = false,
 ) {
+    /** The constructor from before [rotationDegrees] and [mirrored], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        id: TrackId,
+        kind: TrackKind,
+        codec: String,
+        language: String? = null,
+        title: String? = null,
+        isDefault: Boolean = false,
+        isForced: Boolean = false,
+        isAccessibility: Boolean = false,
+        bitrate: Long? = null,
+        videoSize: VideoSize? = null,
+        frameRate: Double? = null,
+        sampleRate: Int? = null,
+        channels: Int? = null,
+        isCoverArt: Boolean = false,
+        metadata: Map<String, String> = emptyMap(),
+        dolbyVision: DolbyVisionInfo? = null,
+        projection: VideoProjection? = null,
+    ) : this(
+        id, kind, codec, language, title, isDefault, isForced, isAccessibility, bitrate, videoSize,
+        frameRate, sampleRate, channels, isCoverArt, metadata, dolbyVision, projection,
+        rotationDegrees = 0,
+        mirrored = false,
+    )
+
     /** A label suitable for a track menu, built from whatever the container actually provided. */
     public val label: String
         get() = buildString {
@@ -119,7 +154,9 @@ public class TrackInfo(
             isCoverArt == other.isCoverArt &&
             metadata == other.metadata &&
             dolbyVision == other.dolbyVision &&
-            projection == other.projection
+            projection == other.projection &&
+            rotationDegrees == other.rotationDegrees &&
+            mirrored == other.mirrored
     }
 
     override fun hashCode(): Int {
@@ -140,6 +177,8 @@ public class TrackInfo(
         result = 31 * result + metadata.hashCode()
         result = 31 * result + dolbyVision.hashCode()
         result = 31 * result + projection.hashCode()
+        result = 31 * result + rotationDegrees
+        result = 31 * result + mirrored.hashCode()
         return result
     }
 
@@ -148,7 +187,8 @@ public class TrackInfo(
             "isDefault=$isDefault, isForced=$isForced, isAccessibility=$isAccessibility, " +
             "bitrate=$bitrate, videoSize=$videoSize, frameRate=$frameRate, sampleRate=$sampleRate, " +
             "channels=$channels, isCoverArt=$isCoverArt, metadata=$metadata, " +
-            "dolbyVision=$dolbyVision, projection=$projection)"
+            "dolbyVision=$dolbyVision, projection=$projection, rotationDegrees=$rotationDegrees, " +
+            "mirrored=$mirrored)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -169,6 +209,8 @@ public class TrackInfo(
         metadata: Map<String, String> = this.metadata,
         dolbyVision: DolbyVisionInfo? = this.dolbyVision,
         projection: VideoProjection? = this.projection,
+        rotationDegrees: Int = this.rotationDegrees,
+        mirrored: Boolean = this.mirrored,
     ): TrackInfo = TrackInfo(
         id = id,
         kind = kind,
@@ -187,6 +229,35 @@ public class TrackInfo(
         metadata = metadata,
         dolbyVision = dolbyVision,
         projection = projection,
+        rotationDegrees = rotationDegrees,
+        mirrored = mirrored,
+    )
+
+    /** The copy from before [rotationDegrees] and [mirrored], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        id: TrackId = this.id,
+        kind: TrackKind = this.kind,
+        codec: String = this.codec,
+        language: String? = this.language,
+        title: String? = this.title,
+        isDefault: Boolean = this.isDefault,
+        isForced: Boolean = this.isForced,
+        isAccessibility: Boolean = this.isAccessibility,
+        bitrate: Long? = this.bitrate,
+        videoSize: VideoSize? = this.videoSize,
+        frameRate: Double? = this.frameRate,
+        sampleRate: Int? = this.sampleRate,
+        channels: Int? = this.channels,
+        isCoverArt: Boolean = this.isCoverArt,
+        metadata: Map<String, String> = this.metadata,
+        dolbyVision: DolbyVisionInfo? = this.dolbyVision,
+        projection: VideoProjection? = this.projection,
+    ): TrackInfo = copy(
+        id = id, kind = kind, codec = codec, language = language, title = title, isDefault = isDefault,
+        isForced = isForced, isAccessibility = isAccessibility, bitrate = bitrate, videoSize = videoSize,
+        frameRate = frameRate, sampleRate = sampleRate, channels = channels, isCoverArt = isCoverArt,
+        metadata = metadata, dolbyVision = dolbyVision, projection = projection,
     )
 }
 

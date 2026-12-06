@@ -1,25 +1,32 @@
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.PlaybackStatus
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** A width to height ratio as the integer pair `android.util.Rational` wants. */
 internal data class PipAspect(val numerator: Int, val denominator: Int)
 
 /**
- * The aspect a picture-in-picture window should ask for: the video's display size, turned with
- * its rotation, reduced, and clamped to the widest and tallest the OS accepts (2.39:1 either
- * way). A size that is not a size answers 16:9 rather than throwing at the moment the viewer is
- * leaving the app.
+ * The aspect a picture-in-picture window should ask for, from the player's shown aspect (#936):
+ * the smallest whole pair within one part in ten thousand of it, clamped to the widest and tallest
+ * the OS accepts (2.39:1 either way). No aspect yet answers 16:9 rather than throwing at the
+ * moment the viewer is leaving the app.
  */
-internal fun pictureInPictureAspect(width: Int, height: Int, rotationDegrees: Int): PipAspect {
-    if (width <= 0 || height <= 0) return PipAspect(16, 9)
-    val turn = ((rotationDegrees % 360) + 360) % 360
-    val (w, h) = if (turn == 90 || turn == 270) height to width else width to height
+internal fun pictureInPictureAspect(shownAspect: Float?): PipAspect {
+    if (shownAspect == null || !shownAspect.isFinite() || shownAspect <= 0f) return PipAspect(16, 9)
     // The limits as the OS states them: no wider than 2.39:1, no taller than 1:2.39.
-    if (w.toLong() * 100 > h.toLong() * 239) return PipAspect(239, 100)
-    if (h.toLong() * 100 > w.toLong() * 239) return PipAspect(100, 239)
-    val divisor = gcd(w, h)
-    return PipAspect(w / divisor, h / divisor)
+    if (shownAspect > 2.39f) return PipAspect(239, 100)
+    if (shownAspect < 1f / 2.39f) return PipAspect(100, 239)
+    var denominator = 1
+    while (denominator < 10_000) {
+        val numerator = (shownAspect * denominator).roundToInt()
+        if (abs(numerator.toFloat() / denominator - shownAspect) <= shownAspect * 1e-4f) break
+        denominator++
+    }
+    val numerator = (shownAspect * denominator).roundToInt()
+    val divisor = gcd(numerator, denominator)
+    return PipAspect(numerator / divisor, denominator / divisor)
 }
 
 private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
@@ -38,9 +45,9 @@ internal class PipUpdatePump(private val autoEnterWhilePlaying: Boolean) {
     private var last: PipUpdate? = null
 
     /** The update to push, or null when nothing a window would notice has changed. */
-    fun next(width: Int, height: Int, rotationDegrees: Int, status: PlaybackStatus): PipUpdate? {
+    fun next(shownAspect: Float?, status: PlaybackStatus): PipUpdate? {
         val update = PipUpdate(
-            aspect = pictureInPictureAspect(width, height, rotationDegrees),
+            aspect = pictureInPictureAspect(shownAspect),
             autoEnter = autoEnterWhilePlaying && status == PlaybackStatus.Playing,
         )
         if (update == last) return null

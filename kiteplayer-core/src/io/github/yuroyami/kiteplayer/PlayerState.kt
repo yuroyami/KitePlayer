@@ -214,7 +214,87 @@ public class PlayerSnapshot(
     public val edition: Int? = null,
     /** The view into a 360 degree video (#460). See [KitePlayer.setSphericalView]. */
     public val sphericalView: SphericalView = SphericalView(),
+    /**
+     * The width over height of the picture as it is shown, or null while there is no picture (#936).
+     *
+     * The aspect override of [videoTransform] when the app set one, because every renderer draws
+     * that override as the aspect after any turn. Otherwise the display aspect of [videoSize],
+     * inverted when the file's turn and the viewer's own turn together make a quarter turn. A
+     * picture-in-picture window or a Compose box sized from it matches the drawn picture.
+     */
+    public val shownAspect: Float? = null,
 ) {
+    /** The constructor from before [shownAspect], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        status: PlaybackStatus = PlaybackStatus.Idle,
+        media: MediaItem? = null,
+        duration: Duration? = null,
+        seekable: Boolean = false,
+        videoSize: VideoSize? = null,
+        tracks: Tracks = Tracks.Empty,
+        chapters: List<Chapter> = emptyList(),
+        markers: List<Marker> = emptyList(),
+        metadata: Map<String, String> = emptyMap(),
+        speed: Double = 1.0,
+        volume: Float = 1.0f,
+        muted: Boolean = false,
+        loop: LoopMode = LoopMode.Off,
+        videoScale: VideoScale = VideoScale.Fit,
+        videoAdjustments: VideoAdjustments = VideoAdjustments.Identity,
+        renderQuality: RenderQuality = RenderQuality.Off,
+        videoTransform: VideoTransform = VideoTransform.Identity,
+        subtitleDelay: Duration = Duration.ZERO,
+        subtitleScale: Float = 1.0f,
+        subtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = null,
+        subtitlePosition: Float = 1.0f,
+        forcedPicturesOnly: Boolean = false,
+        subtitleTypesetter: String? = null,
+        audioDelay: Duration = Duration.ZERO,
+        abLoopA: Duration? = null,
+        abLoopB: Duration? = null,
+        preservePitch: Boolean = true,
+        error: PlaybackError? = null,
+        generation: Generation = Generation.Initial,
+        queue: List<MediaItem> = emptyList(),
+        queueIndex: Int = -1,
+        audioSessionId: Int? = null,
+        appliedReplayGainDb: Float? = null,
+        balance: Float = 0f,
+        videoEnabled: Boolean = true,
+        sleepTimer: SleepTimer? = null,
+        equalizer: EqualizerSettings = EqualizerSettings.Flat,
+        shuffle: Boolean = false,
+        queueOrder: List<Int> = emptyList(),
+        failedQueueItems: Set<Int> = emptySet(),
+        playRequested: Boolean = false,
+        preloadedIndex: Int? = null,
+        hdrPolicy: HdrPolicy = HdrPolicy.Auto,
+        videoDynamicRange: VideoDynamicRange = VideoDynamicRange.Standard,
+        durationIsEstimate: Boolean = false,
+        stereoMode: StereoMode = StereoMode.Stereo,
+        lyrics: String? = null,
+        nightMode: Boolean = false,
+        dialogueLevelDb: Float = 0f,
+        pitchSemitones: Double = 0.0,
+        skipSilence: Boolean = false,
+        reconnecting: Boolean = false,
+        flashGuard: FlashGuard = FlashGuard.FollowSystem,
+        editions: List<MediaEdition> = emptyList(),
+        edition: Int? = null,
+        sphericalView: SphericalView = SphericalView(),
+    ) : this(
+        status, media, duration, seekable, videoSize, tracks, chapters, markers, metadata, speed, volume,
+        muted, loop, videoScale, videoAdjustments, renderQuality, videoTransform, subtitleDelay,
+        subtitleScale, subtitleStyle, subtitlePosition, forcedPicturesOnly, subtitleTypesetter, audioDelay,
+        abLoopA, abLoopB, preservePitch, error, generation, queue, queueIndex, audioSessionId,
+        appliedReplayGainDb, balance, videoEnabled, sleepTimer, equalizer, shuffle, queueOrder,
+        failedQueueItems, playRequested, preloadedIndex, hdrPolicy, videoDynamicRange, durationIsEstimate,
+        stereoMode, lyrics, nightMode, dialogueLevelDb, pitchSemitones, skipSilence, reconnecting,
+        flashGuard, editions, edition, sphericalView,
+        shownAspect = null,
+    )
+
     /**
      * [duration] in milliseconds, or null when it is unknown. For Java, which cannot read a
      * [Duration] (#394).
@@ -289,7 +369,8 @@ public class PlayerSnapshot(
             flashGuard == other.flashGuard &&
             editions == other.editions &&
             edition == other.edition &&
-            sphericalView == other.sphericalView
+            sphericalView == other.sphericalView &&
+            shownAspect == other.shownAspect
     }
 
     override fun hashCode(): Int {
@@ -349,6 +430,7 @@ public class PlayerSnapshot(
         result = 31 * result + editions.hashCode()
         result = 31 * result + edition.hashCode()
         result = 31 * result + sphericalView.hashCode()
+        result = 31 * result + shownAspect.hashCode()
         return result
     }
 
@@ -372,7 +454,8 @@ public class PlayerSnapshot(
             "stereoMode=$stereoMode, lyrics=$lyrics, nightMode=$nightMode, " +
             "dialogueLevelDb=$dialogueLevelDb, pitchSemitones=$pitchSemitones, " +
             "skipSilence=$skipSilence, reconnecting=$reconnecting, flashGuard=$flashGuard, " +
-            "editions=$editions, edition=$edition, sphericalView=$sphericalView)"
+            "editions=$editions, edition=$edition, sphericalView=$sphericalView, " +
+            "shownAspect=$shownAspect)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -432,7 +515,127 @@ public class PlayerSnapshot(
         editions: List<MediaEdition> = this.editions,
         edition: Int? = this.edition,
         sphericalView: SphericalView = this.sphericalView,
+        shownAspect: Float? = this.shownAspect,
     ): PlayerSnapshot = PlayerSnapshot(
+        status = status,
+        media = media,
+        duration = duration,
+        seekable = seekable,
+        videoSize = videoSize,
+        tracks = tracks,
+        chapters = chapters,
+        markers = markers,
+        metadata = metadata,
+        speed = speed,
+        volume = volume,
+        muted = muted,
+        loop = loop,
+        videoScale = videoScale,
+        videoAdjustments = videoAdjustments,
+        renderQuality = renderQuality,
+        videoTransform = videoTransform,
+        subtitleDelay = subtitleDelay,
+        subtitleScale = subtitleScale,
+        subtitleStyle = subtitleStyle,
+        subtitlePosition = subtitlePosition,
+        forcedPicturesOnly = forcedPicturesOnly,
+        subtitleTypesetter = subtitleTypesetter,
+        audioDelay = audioDelay,
+        abLoopA = abLoopA,
+        abLoopB = abLoopB,
+        preservePitch = preservePitch,
+        error = error,
+        generation = generation,
+        queue = queue,
+        queueIndex = queueIndex,
+        audioSessionId = audioSessionId,
+        appliedReplayGainDb = appliedReplayGainDb,
+        balance = balance,
+        videoEnabled = videoEnabled,
+        sleepTimer = sleepTimer,
+        equalizer = equalizer,
+        shuffle = shuffle,
+        queueOrder = queueOrder,
+        failedQueueItems = failedQueueItems,
+        playRequested = playRequested,
+        preloadedIndex = preloadedIndex,
+        hdrPolicy = hdrPolicy,
+        videoDynamicRange = videoDynamicRange,
+        durationIsEstimate = durationIsEstimate,
+        stereoMode = stereoMode,
+        lyrics = lyrics,
+        nightMode = nightMode,
+        dialogueLevelDb = dialogueLevelDb,
+        pitchSemitones = pitchSemitones,
+        skipSilence = skipSilence,
+        reconnecting = reconnecting,
+        flashGuard = flashGuard,
+        editions = editions,
+        edition = edition,
+        sphericalView = sphericalView,
+        shownAspect = shownAspect,
+    )
+
+    /** The copy from before [shownAspect], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        status: PlaybackStatus = this.status,
+        media: MediaItem? = this.media,
+        duration: Duration? = this.duration,
+        seekable: Boolean = this.seekable,
+        videoSize: VideoSize? = this.videoSize,
+        tracks: Tracks = this.tracks,
+        chapters: List<Chapter> = this.chapters,
+        markers: List<Marker> = this.markers,
+        metadata: Map<String, String> = this.metadata,
+        speed: Double = this.speed,
+        volume: Float = this.volume,
+        muted: Boolean = this.muted,
+        loop: LoopMode = this.loop,
+        videoScale: VideoScale = this.videoScale,
+        videoAdjustments: VideoAdjustments = this.videoAdjustments,
+        renderQuality: RenderQuality = this.renderQuality,
+        videoTransform: VideoTransform = this.videoTransform,
+        subtitleDelay: Duration = this.subtitleDelay,
+        subtitleScale: Float = this.subtitleScale,
+        subtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = this.subtitleStyle,
+        subtitlePosition: Float = this.subtitlePosition,
+        forcedPicturesOnly: Boolean = this.forcedPicturesOnly,
+        subtitleTypesetter: String? = this.subtitleTypesetter,
+        audioDelay: Duration = this.audioDelay,
+        abLoopA: Duration? = this.abLoopA,
+        abLoopB: Duration? = this.abLoopB,
+        preservePitch: Boolean = this.preservePitch,
+        error: PlaybackError? = this.error,
+        generation: Generation = this.generation,
+        queue: List<MediaItem> = this.queue,
+        queueIndex: Int = this.queueIndex,
+        audioSessionId: Int? = this.audioSessionId,
+        appliedReplayGainDb: Float? = this.appliedReplayGainDb,
+        balance: Float = this.balance,
+        videoEnabled: Boolean = this.videoEnabled,
+        sleepTimer: SleepTimer? = this.sleepTimer,
+        equalizer: EqualizerSettings = this.equalizer,
+        shuffle: Boolean = this.shuffle,
+        queueOrder: List<Int> = this.queueOrder,
+        failedQueueItems: Set<Int> = this.failedQueueItems,
+        playRequested: Boolean = this.playRequested,
+        preloadedIndex: Int? = this.preloadedIndex,
+        hdrPolicy: HdrPolicy = this.hdrPolicy,
+        videoDynamicRange: VideoDynamicRange = this.videoDynamicRange,
+        durationIsEstimate: Boolean = this.durationIsEstimate,
+        stereoMode: StereoMode = this.stereoMode,
+        lyrics: String? = this.lyrics,
+        nightMode: Boolean = this.nightMode,
+        dialogueLevelDb: Float = this.dialogueLevelDb,
+        pitchSemitones: Double = this.pitchSemitones,
+        skipSilence: Boolean = this.skipSilence,
+        reconnecting: Boolean = this.reconnecting,
+        flashGuard: FlashGuard = this.flashGuard,
+        editions: List<MediaEdition> = this.editions,
+        edition: Int? = this.edition,
+        sphericalView: SphericalView = this.sphericalView,
+    ): PlayerSnapshot = copy(
         status = status,
         media = media,
         duration = duration,

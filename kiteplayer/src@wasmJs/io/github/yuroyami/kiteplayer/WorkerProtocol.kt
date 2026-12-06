@@ -215,7 +215,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 7
+internal const val WORKER_PROTOCOL: Int = 8
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -658,6 +658,7 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("durationIsEstimate", snapshot.durationIsEstimate)
     put("lyrics", snapshot.lyrics)
     put("reconnecting", snapshot.reconnecting)
+    put("shownAspect", snapshot.shownAspect)
 }
 
 private fun encodeVideoSize(size: VideoSize): JsAny = record {
@@ -704,6 +705,8 @@ private fun encodeTrack(track: TrackInfo): JsAny = record {
     put("metadata", track.metadata.toJsObject())
     put("dolbyVision", track.dolbyVision?.let(::encodeDolbyVision))
     put("projection", track.projection?.let(::encodeProjection))
+    put("rotationDegrees", track.rotationDegrees)
+    put("mirrored", track.mirrored)
 }
 
 private fun encodeProjection(value: VideoProjection): JsAny = record {
@@ -1631,6 +1634,7 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         durationIsEstimate = o.flag("durationIsEstimate"),
         lyrics = o.str("lyrics"),
         reconnecting = o.flag("reconnecting"),
+        shownAspect = o.float("shownAspect"),
     )
 }
 
@@ -1672,6 +1676,8 @@ private fun decodeTrack(o: JsAny): TrackInfo = TrackInfo(
     metadata = o.map("metadata"),
     dolbyVision = o.child("dolbyVision")?.let(::decodeDolbyVision),
     projection = o.child("projection")?.let(::decodeProjection),
+    rotationDegrees = o.int("rotationDegrees") ?: 0,
+    mirrored = o.flag("mirrored"),
 )
 
 private fun decodeProjection(o: JsAny): VideoProjection = VideoProjection(

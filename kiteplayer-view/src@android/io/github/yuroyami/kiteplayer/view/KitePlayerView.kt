@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
-import android.util.Rational
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -64,7 +63,6 @@ public open class KitePlayerView @JvmOverloads constructor(
     private val surfaceView = SurfaceView(context)
     private val subtitleView = SubtitleOverlayView(context)
     private var videoAspect: Float = 0f
-    private var videoRotation: Int = 0
     private var videoCrop: CropShare? = null
     private var videoScale: VideoScale = VideoScale.Fit
     private var rendererGeneration: Long = 0L
@@ -445,31 +443,19 @@ public open class KitePlayerView @JvmOverloads constructor(
             }
         }
 
-    /** The turn last reported for the picture, for the parameter keeper beside this class. */
-    internal val videoRotationDegrees: Int get() = videoRotation
-
     /**
-     * Parameters for `Activity.enterPictureInPictureMode`: the video's own aspect, turned with its
-     * rotation and clamped to what the OS accepts, this view's video area as the source rectangle
-     * so the transition starts from the picture, and on API 31 and later auto-enter armed while
-     * the player is playing when [autoEnterWhilePlaying] is set. The activity owns the transition
-     * and the manifest; rebuild these whenever the picture or the play state changes, because the
-     * OS reads auto-enter from the parameters once rather than watching anything.
+     * Parameters for `Activity.enterPictureInPictureMode`: the picture's shape as it is shown, from
+     * [io.github.yuroyami.kiteplayer.PlayerSnapshot.shownAspect], clamped to what the OS accepts,
+     * this view's video area as the source rectangle so the transition starts from the picture, and
+     * on API 31 and later auto-enter armed while the player is playing when [autoEnterWhilePlaying]
+     * is set. The activity owns the transition and the manifest; rebuild these whenever the picture
+     * or the play state changes, because the OS reads auto-enter from the parameters once rather
+     * than watching anything.
      */
     public fun pictureInPictureParams(autoEnterWhilePlaying: Boolean = true): PictureInPictureParams {
-        val snapshot = player?.state?.value
-        val size = snapshot?.videoSize
-        val aspect = pictureInPictureAspect(size?.displayWidth ?: 0, size?.height ?: 0, videoRotation)
-        val builder = PictureInPictureParams.Builder()
-            .setAspectRatio(Rational(aspect.numerator, aspect.denominator))
-        val sourceRect = Rect()
-        if (surfaceView.getGlobalVisibleRect(sourceRect) && !sourceRect.isEmpty) {
-            builder.setSourceRectHint(sourceRect)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(autoEnterWhilePlaying && snapshot?.status == PlaybackStatus.Playing)
-        }
-        return builder.build()
+        val sourceRect = Rect().takeIf { surfaceView.getGlobalVisibleRect(it) }
+        return player?.pictureInPictureParams(autoEnterWhilePlaying, sourceRect)
+            ?: buildPictureInPictureParams(null, autoEnterWhilePlaying, sourceRect)
     }
 
     /**
@@ -625,7 +611,6 @@ public open class KitePlayerView @JvmOverloads constructor(
         } else {
             displayAspect
         }
-        videoRotation = turn
         videoCrop = if (size != null && applied != null) CropShare.of(applied, size, turn) else null
         // The Surface's buffer follows the picture alone, so a new scale mode or view size only
         // moves and scales it in the compositor (#1001). See surfaceBufferSize.

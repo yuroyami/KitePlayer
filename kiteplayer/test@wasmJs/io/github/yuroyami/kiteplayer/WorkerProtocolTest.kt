@@ -87,6 +87,8 @@ class WorkerProtocolTest {
                     pitch = -12.25,
                     roll = 7.0,
                 ),
+                rotationDegrees = 270,
+                mirrored = true,
             ),
             TrackInfo(
                 TrackId(1), TrackKind.Audio, "aac", language = "jpn", isForced = true, isAccessibility = true,
@@ -186,6 +188,7 @@ class WorkerProtocolTest {
         skipSilence = true,
         reconnecting = true,
         lyrics = "A line\nAnother line",
+        shownAspect = 0.5625f,
     )
 
     private val stats = PlaybackStats(

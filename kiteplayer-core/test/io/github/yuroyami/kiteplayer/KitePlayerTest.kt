@@ -385,6 +385,37 @@ class KitePlayerTest {
     }
 
     @Test
+    fun `the shown aspect follows the file's turn and keeps an override as given`() = runTest {
+        // A 1920x1080 picture that the file turns a quarter shows portrait (#936).
+        val harness = CoreHarness(this, script = MediaScript(videoRotationDegrees = 90))
+        val player = player(harness)
+        player.open(MediaItem("scripted://shown-aspect"))
+        harness.run(100.milliseconds)
+        assertEquals(90, player.state.value.tracks.selectedTrack(TrackKind.Video)?.rotationDegrees, "the track says its turn")
+        assertEquals(9f / 16f, assertNotNull(player.state.value.shownAspect), 1e-4f, "a quarter turn shows the picture portrait")
+
+        // Every renderer draws the override as the aspect after the turn, so it is not inverted.
+        player.setVideoTransform(VideoTransform(aspectOverride = 2.35f))
+        harness.run(100.milliseconds)
+        assertEquals(2.35f, player.state.value.shownAspect, "the override is the shape on screen, as given")
+        harness.close()
+    }
+
+    @Test
+    fun `a viewer's quarter turn flips the shown aspect`() = runTest {
+        val harness = CoreHarness(this)
+        val player = player(harness)
+        player.open(MediaItem("scripted://viewer-turn"))
+        harness.run(100.milliseconds)
+        assertEquals(16f / 9f, assertNotNull(player.state.value.shownAspect), 1e-4f, "an upright picture shows at its own aspect")
+
+        player.setVideoTransform(VideoTransform(rotationDegrees = 270))
+        harness.run(100.milliseconds)
+        assertEquals(9f / 16f, assertNotNull(player.state.value.shownAspect), 1e-4f, "the viewer's quarter turn shows it portrait")
+        harness.close()
+    }
+
+    @Test
     fun `the pitch law is published and a live toggle is accepted on seekable media`() = runTest {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 30_000_000))
         val player = player(harness)

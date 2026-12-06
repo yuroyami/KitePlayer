@@ -108,6 +108,51 @@ class LivePauseTest {
         harness.close()
     }
 
+    /**
+     * A play after a pause of a sender that cannot pause parks only the demux lane, so the decode
+     * lanes lose nothing (#800). Every picture from before the pause to after the play is shown.
+     */
+    @Test
+    fun aSenderThatCannotPauseShowsEveryPictureAcrossThePause() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 120_000_000, live = true, seekable = false))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(3.seconds)
+        harness.core.pause()
+        harness.run(1.seconds)
+        val beforePlay = harness.renderer!!.count
+        harness.core.play()
+        harness.run(2.seconds)
+        assertEquals(PlaybackStatus.Playing, harness.status(), harness.failure())
+        val shown = harness.renderer!!.timestamps.map { it.micros }.distinct()
+        assertTrue(harness.renderer!!.count > beforePlay + 10, "too few pictures after the play")
+        val gaps = shown.zipWithNext().filter { (a, b) -> b - a != FRAME_US }
+        assertEquals(emptyList(), gaps, "pictures missing between these pts")
+        harness.close()
+    }
+
+    /** The same for the sound: the device plays every buffer from before the pause to after the play (#800). */
+    @Test
+    fun aSenderThatCannotPausePlaysEverySoundAcrossThePause() = runTest {
+        val script = MediaScript(durationUs = 120_000_000, live = true, seekable = false, audioIndexInSamples = true)
+        val harness = CoreHarness(this, script = script)
+        harness.sink.recordsSamples = true
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(3.seconds)
+        harness.core.pause()
+        harness.run(1.seconds)
+        harness.core.play()
+        harness.run(2.seconds)
+        assertEquals(PlaybackStatus.Playing, harness.status(), harness.failure())
+        // A set, because the catch-up's tempo stage blends neighbouring buffers into each other.
+        val heard = harness.sink.recorded.toFloatArray().map { audioIndexOf(it) }.toSortedSet()
+        assertTrue(heard.size > 200, "too little sound was heard: ${heard.size} buffers")
+        val missing = (heard.first()..heard.last()).filter { it !in heard }
+        assertEquals(emptyList(), missing, "buffers never heard")
+        harness.close()
+    }
+
     /** The sender ends the session in the middle of the pause, so a keepalive fails. */
     @Test
     fun aSessionThatEndedDuringThePauseIsOpenedAgainOnPlay() = runTest {
@@ -161,6 +206,9 @@ class LivePauseTest {
     }
 
     private companion object {
+        /** The scripted stream's picture length. */
+        const val FRAME_US = 40_000L
+
         /** The scripted sender's session timeout. */
         const val TIMEOUT_US = 2_000_000L
 

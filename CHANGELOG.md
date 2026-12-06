@@ -226,6 +226,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A live stream whose sender cannot pause, such as UDP, RTP or raw TCP, no longer loses a picture
+  and a buffer of sound at each play after a pause (#800). Play now parks only the reading lane to
+  check whether the sender took the pause, and the decode lanes keep running when it did not. A
+  sender that refused a pause once is not asked again in that session.
 - In a web worker, a byte range segment of an HLS stream is read from its own range (#546). Each
   segment of a large single-file stream asked for the first MiB of the file and then for its range,
   so every segment cost a request it did not need. The first request now starts at the range, with

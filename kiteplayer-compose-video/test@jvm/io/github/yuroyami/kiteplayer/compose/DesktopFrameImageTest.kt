@@ -13,10 +13,11 @@ import kotlin.test.assertTrue
  * engine now and it renders through here, so this seam carries the whole picture.
  *
  * Decoding is proven elsewhere (`DesktopPlaybackTest` opens a real device and plays). What this
- * suite covers is the hand-off nothing else touches: RGBA bytes to a Skia raster to a Compose
+ * suite covers is the hand-off nothing else touches: RGBA bytes to a live image to a Compose
  * `ImageBitmap`, at the exact sizes and strides the renderer uses.
  */
 class DesktopFrameImageTest {
+    init { useSkiaGraphics() }
 
     private fun rgba(width: Int, height: Int, tint: Int): ByteArray =
         ByteArray(width * height * 4) { i ->
@@ -53,10 +54,9 @@ class DesktopFrameImageTest {
     }
 
     @Test
-    fun `each frame is its own image, because Skia copies at construction`() {
-        // The jvm pool documents that there is nothing to reuse: Skia takes the bytes when the
-        // image is made. If that ever changed to a shared buffer, two frames would alias and the
-        // picture would show the newest frame everywhere at once.
+    fun `two frames in a row are two images`() {
+        // The pool writes two live images in turn. If two frames in a row shared one, the picture
+        // would show the newest frame under the facts of the frame before it.
         val pool = FrameImagePool()
         try {
             val first = pool.imageFor(rgba(64, 64, 10), 64, 64)
@@ -72,6 +72,47 @@ class DesktopFrameImageTest {
         val overlay = overlayImageBitmap(rgba(200, 40, 128), 200, 40)
         assertEquals(200, overlay.width)
         assertEquals(40, overlay.height)
+    }
+
+    @Test
+    fun `a published frame keeps its own pixels after the next frame is written`() {
+        val pool = FrameImagePool()
+        try {
+            val first = pool.imageFor(rgba(4, 4, 10), 4, 4)
+            val second = pool.imageFor(rgba(4, 4, 250), 4, 4)
+            assertEquals(10, red(first.image), "the first frame draws its own pixels, not the newest")
+            assertEquals(250, red(second.image))
+            // The third frame goes into the first image again, so no frame allocates.
+            val third = pool.imageFor(rgba(4, 4, 99), 4, 4)
+            assertTrue(third.image === first.image, "the pool writes its two images in turn")
+            assertEquals(99, red(third.image))
+        } finally {
+            pool.release()
+        }
+    }
+
+    @Test
+    fun `an overlay keeps its premultiplied pixels and is not premultiplied again`() {
+        // White at half alpha, premultiplied: every byte is 0x80.
+        val overlay = overlayImageBitmap(ByteArray(2 * 2 * 4) { 0x80.toByte() }, 2, 2)
+        val target = androidx.compose.ui.graphics.ImageBitmap(2, 2)
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+            androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr,
+            androidx.compose.ui.graphics.Canvas(target), androidx.compose.ui.geometry.Size(2f, 2f),
+        ) {
+            drawRect(androidx.compose.ui.graphics.Color.Black)
+            drawImage(overlay)
+        }
+        val pixels = IntArray(4)
+        target.readPixels(pixels)
+        val grey = (pixels[0] shr 16) and 0xFF
+        assertTrue(grey in 127..129, "half-alpha white over black is mid grey, got $grey")
+    }
+
+    private fun red(image: androidx.compose.ui.graphics.ImageBitmap): Int {
+        val pixels = IntArray(image.width * image.height)
+        image.readPixels(pixels)
+        return (pixels[0] shr 16) and 0xFF
     }
 
     @Test

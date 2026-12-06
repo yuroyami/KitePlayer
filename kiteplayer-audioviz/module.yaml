@@ -20,6 +20,8 @@ dependencies:
   - $compose.ui: exported
   - $compose.foundation
   - $libs.kite3d
+  # The live textures of PixelImage.
+  - $libs.kitecanvas.pixels.compose
 
 test-dependencies@jvm:
   - $compose.desktop.currentOs

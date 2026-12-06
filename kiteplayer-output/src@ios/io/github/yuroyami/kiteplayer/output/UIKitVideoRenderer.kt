@@ -125,7 +125,7 @@ public class UIKitVideoRenderer internal constructor(
     private val overlaySlot = atomic<SubtitleOverlay?>(null)
 
     /** Overlay CGImages, rebuilt only when the cue changes. Worker-owned. */
-    private val overlayImages = OverlayImageCache(::rgbaImage)
+    private val overlayImages = OverlayImageCache(::overlayCgImage)
 
     /** The picture controls, read by the worker on every draw. */
     private val adjustSlot = atomic(io.github.yuroyami.kiteplayer.VideoAdjustments.Identity)
@@ -586,35 +586,6 @@ public class UIKitVideoRenderer internal constructor(
             val drawHeight = image.bitmap.height * sy
             val cgY = outputHeight - image.y * sy - drawHeight
             CGContextDrawImage(context, CGRectMake(image.x * sx, cgY, drawWidth, drawHeight), cg)
-        }
-    }
-
-    /** An overlay bitmap as a CGImage. The pixels are premultiplied, which is what CG blends. */
-    private fun rgbaImage(bitmap: io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap): CGImageRef? {
-        val rowBytes = bitmap.width * 4
-        // RgbaBitmap promises AT LEAST this many bytes, never exactly this many.
-        // Core Graphics reads only the rows it is given, so slack past them is harmless.
-        if (bitmap.pixels.size < rowBytes * bitmap.height) return null
-        val colorSpace = CGColorSpaceCreateDeviceRGB() ?: return null
-        try {
-            return bitmap.pixels.usePinned { pinned ->
-                val context = CGBitmapContextCreate(
-                    data = pinned.addressOf(0),
-                    width = bitmap.width.toULong(),
-                    height = bitmap.height.toULong(),
-                    bitsPerComponent = 8u,
-                    bytesPerRow = rowBytes.toULong(),
-                    space = colorSpace,
-                    bitmapInfo = CGImageAlphaInfo.kCGImageAlphaPremultipliedLast.value,
-                ) ?: return@usePinned null
-                try {
-                    CGBitmapContextCreateImage(context)
-                } finally {
-                    CGContextRelease(context)
-                }
-            }
-        } finally {
-            CGColorSpaceRelease(colorSpace)
         }
     }
 

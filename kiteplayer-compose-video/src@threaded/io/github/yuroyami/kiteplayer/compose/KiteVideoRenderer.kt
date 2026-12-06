@@ -34,7 +34,8 @@ import kotlinx.coroutines.runBlocking
  * crop.
  */
 internal class KiteVideoFrame(
-    val image: ImageBitmap,
+    /** Gives the image. A software frame's live image installs its pixels on this call, so make it in the draw phase. */
+    private val imageSource: () -> ImageBitmap,
     val size: VideoSize,
     val rotationDegrees: Int,
     val requiresCommitFence: Boolean = false,
@@ -52,6 +53,20 @@ internal class KiteVideoFrame(
      */
     val dim: Float = 1f,
 ) : AutoCloseable {
+    constructor(
+        image: ImageBitmap,
+        size: VideoSize,
+        rotationDegrees: Int,
+        requiresCommitFence: Boolean = false,
+        release: () -> Unit = {},
+        mirrored: Boolean = false,
+        crop: PictureCrop? = null,
+        dim: Float = 1f,
+    ) : this({ image }, size, rotationDegrees, requiresCommitFence, release, mirrored, crop, dim)
+
+    /** The image to draw. Read it in the draw phase only. */
+    val image: ImageBitmap get() = imageSource()
+
     /** The size of what is shown: [size] less [crop]. */
     val shownSize: VideoSize get() = size.cropped(crop)
 
@@ -436,7 +451,7 @@ internal class KiteVideoRenderer(
         }
         cost.record(started.elapsedNow().inWholeNanoseconds)
         val finished = KiteVideoFrame(
-            image = image.image,
+            imageSource = { image.image },
             size = size,
             rotationDegrees = rotation,
             requiresCommitFence = image.requiresCommitFence,

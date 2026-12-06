@@ -207,6 +207,7 @@ class AwtCanvasVideoRendererTest {
         assertEquals(2L, cache.cueImagesBuilt)
         val raw = (next.single()!!.raster.dataBuffer as java.awt.image.DataBufferInt).data
         assertEquals(0x40404040, raw[0], "the new cue's own premultiplied pixels")
+        assertEquals(java.awt.image.BufferedImage.TYPE_INT_ARGB_PRE, next.single()!!.type, "drawn as premultiplied, not premultiplied again")
     }
 
     @Test

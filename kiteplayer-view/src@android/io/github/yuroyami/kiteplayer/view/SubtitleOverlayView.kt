@@ -1,5 +1,9 @@
 package io.github.yuroyami.kiteplayer.view
 
+import io.github.yuroyami.kitecanvas.pixels.AlphaKind
+import io.github.yuroyami.kitecanvas.pixels.PixelBuffer
+import io.github.yuroyami.kitecanvas.pixels.PixelLayout
+import io.github.yuroyami.kitecanvas.pixels.toAndroidBitmap
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -67,9 +71,7 @@ internal class SubtitleOverlayView(context: Context) : View(context) {
         // 2026-08-17 audit) and ARGB_8888 stores premultiplied, so any conversion here is one
         // premultiply too many; the old straight-colour path darkened every antialiased edge
         // Mutable but written exactly once, before HWUI ever samples it.
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(rgba))
-        return bitmap
+        return PixelBuffer.ofBytes(rgba, width, height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied).toAndroidBitmap()
     }
 
     private fun retireBitmaps() {

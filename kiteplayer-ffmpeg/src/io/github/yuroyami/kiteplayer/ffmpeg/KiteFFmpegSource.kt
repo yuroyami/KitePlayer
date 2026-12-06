@@ -994,7 +994,7 @@ internal class VideoDecoderContinuity {
         return true
     }
 
-    /** The latch of the warning that a conversion to RGBA cut a deep frame to 8 bits (#740). */
+    /** The latch of the warning that a layout conversion cut a deep frame's bits (#740). */
     internal fun claimConversionWarning(): Boolean {
         if (conversionWarningClaimed) return false
         conversionWarningClaimed = true
@@ -1459,8 +1459,9 @@ private class KiteFFmpegVideoDecoder(
      * follows its frame through the graph by time, so a chain that drops or makes frames gives an
      * output the peak of the input at its own time, as [scenePeakOf] describes.
      *
-     * A software frame in a palette or grey layout, which the engine does not model, gets a graph
-     * even with no chain, whose last step converts it to RGBA (#740). Hardware frames never do.
+     * A software frame in a layout the engine does not model gets a graph even with no chain, whose
+     * last step converts it to the nearest layout the engine models (#740). Hardware frames never do,
+     * and nor does any frame on the web, which builds no graph: its painter converts every layout.
      */
     private fun nextDecodedFrame(): DecodedPicture? {
         while (filteredPending.isEmpty()) {
@@ -1477,7 +1478,8 @@ private class KiteFFmpegVideoDecoder(
             val picture = readDolbyVision(decoded)
             val raw = picture.picture
             val info = raw.info
-            val input = listOf(info.width, info.height, info.pixelFormat, info.sampleAspectRatio)
+            // The colour is part of the input the graph declares, so a frame whose matrix or range moves gets a new graph.
+            val input = listOf(info.width, info.height, info.pixelFormat, info.sampleAspectRatio, info.color.matrix, info.color.fullRange)
             val description = try {
                 graphDescription(info)
             } catch (failure: Throwable) {
@@ -1509,6 +1511,8 @@ private class KiteFFmpegVideoDecoder(
                     timeBase = info.timeBase,
                     frameRate = frameRateRational(),
                     sampleAspectRatio = info.sampleAspectRatio,
+                    // What the frames carry, so a YUV to YUV step keeps the matrix and the range (#740).
+                    inputColor = info.color,
                 )
             } catch (failure: Throwable) {
                 // Only feedInput takes the frame, so a graph that cannot be built leaves it here (#263).
@@ -1614,10 +1618,10 @@ private class KiteFFmpegVideoDecoder(
     private fun graphDescription(info: io.github.yuroyami.kiteffmpeg.FrameInfo): String? {
         if (info.isHardware) return filterDescription
         val source = info.pixelFormat.name
-        val layout = convertedLayoutFor(source) ?: return filterDescription
-        if (deeperThanEightBits(source) && continuity.claimConversionWarning()) {
+        val layout = platformConvertedLayoutFor(source) ?: return filterDescription
+        if (conversionLosesBits(source, layout) && continuity.claimConversionWarning()) {
             // Latched before the callback runs, as the colour warning is.
-            warn(PlaybackWarning.ColorApproximated("$source converted to $layout, 8 bits a channel, on stream ${stream.index}"))
+            warn(PlaybackWarning.ColorApproximated("$source converted to $layout, ${bitsOf(layout)} bits a channel, on stream ${stream.index}"))
         }
         val step = "format=$layout"
         return if (filterDescription == null) step else "$filterDescription,$step"

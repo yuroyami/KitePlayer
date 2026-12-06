@@ -237,6 +237,15 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- Video in a deep or uncommon YUV layout shows its picture (#740). The FFmpeg decoder converts a
+  software frame to the nearest YUV layout the engine models with the same chroma. 4:2:0 and 4:2:2
+  deeper than 8 bits go to their 10-bit layouts, such as `yuv420p12le` to `yuv420p10le`. 4:4:4 and
+  4:4:0 go to `yuv444p`, which keeps 8 bits, because the engine models no deep 4:4:4. RGB layouts
+  that the engine does not model, such as `bgr24` and `gbrp10le`, go to RGBA. The graph declares
+  each frame's own matrix and range, so the colour does not shift. A conversion that drops bits
+  warns `ColorApproximated` once. The step runs on the JVM, Android and native targets. The web
+  builds no filter graph and its painter converts every layout itself, so the web decoder converts
+  nothing, the palette and grey step included.
 - A TTML subtitle of DASH or HLS shows in the place its region names, such as the top of the
   picture (#705). The player writes the region as WebVTT `line`, `position`, `size` and `align`
   settings when it serves the TTML as WebVTT. Paragraphs of one region that start and end together
@@ -289,10 +298,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   FFmpeg kept reading a playlist that never changed. It now plays up to that part and can seek.
   The part plays as a stream run of its own (#621).
 - Paletted and grey video shows its picture (#740). The FFmpeg decoder converts a software frame
-  in a palette, grey, grey with alpha or 1-bit layout to RGBA before a renderer sees it. Before,
+  in a palette, grey, grey with alpha or 1-bit layout to RGBA before a renderer sees it, on every
+  target but the web. Before,
   these frames reached the engine as `Opaque`, and no renderer outside the web drew them. Grey
-  deeper than 8 bits warns `ColorApproximated` once, because RGBA keeps 8 bits a channel. The deep
-  and 4:4:4 YUV layouts, such as `yuv444p10le` and `yuv420p12le`, still show no picture.
+  deeper than 8 bits warns `ColorApproximated` once, because RGBA keeps 8 bits a channel.
 
 ## [0.4.0] - 2026-11-21
 

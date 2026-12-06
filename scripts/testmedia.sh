@@ -359,6 +359,17 @@ for layout in pal8 gray gray16be; do
   ffmpeg -v error -y -i "colors-$layout.mkv" -frames:v 1 -vf "format=rgba" -f rawvideo "colors-$layout.rgba"
 done
 
+echo "Deep and 4:4:0 YUV clips plus their reference dumps"
+# The engine models none of these layouts either, so the decoder converts each to the nearest YUV
+# layout it models (#740). FFV1 stores each picture exactly, tagged BT.709 so that a conversion
+# which loses the tags shows as a colour error. Each reference is ffmpeg's own RGBA conversion.
+for layout in yuv444p10le yuv420p12le yuv440p; do
+  ffmpeg -v error -y -f lavfi -i "testsrc2=size=320x240:rate=25:duration=1" -frames:v 3 \
+    -vf "scale=out_color_matrix=bt709:out_range=tv,format=$layout" \
+    -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -c:v ffv1 "colors-$layout.mkv"
+  ffmpeg -v error -y -i "colors-$layout.mkv" -frames:v 1 -vf "format=rgba" -f rawvideo "colors-$layout.rgba"
+done
+
 echo "Rotated clip, for the renderer's quarter turn"
 # What a phone writes: the pixels are stored landscape and a display matrix in the container tells the
 # player to turn them. -display_rotation is an INPUT option and its own unit is counter-clockwise

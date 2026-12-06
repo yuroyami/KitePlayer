@@ -24,10 +24,32 @@ class ConvertedLayoutTest {
     }
 
     @Test
-    fun deepYuvLayoutsWaitForTheColourTagsOfTheGraphInput() {
-        for (name in listOf("yuv444p10le", "yuv420p12le", "yuvj440p", "yuva420p")) {
-            assertNull(convertedLayoutFor(name), name)
+    fun yuvLayoutsConvertToTheNearestModelledLayoutWithTheSameChroma() {
+        val expected = mapOf(
+            "yuv420p12le" to "yuv420p10le", "yuv420p9le" to "yuv420p10le", "p016le" to "yuv420p10le", "yuva420p" to "yuv420p",
+            "nv21" to "yuv420p", "yuv410p" to "yuv420p",
+            "yuv422p12le" to "yuv422p10le", "y210le" to "yuv422p10le", "yuyv422" to "yuv422p", "yuvj411p" to "yuv422p",
+            "yuv444p10le" to "yuv444p", "yuv444p16le" to "yuv444p", "yuvj440p" to "yuv444p", "yuv440p" to "yuv444p",
+            "nv24" to "yuv444p", "xv30le" to "yuv444p",
+        )
+        for ((name, layout) in expected) assertEquals(layout, convertedLayoutFor(name), name)
+    }
+
+    @Test
+    fun rgbLayoutsTheEngineDoesNotModelConvertToRgba() {
+        for (name in listOf("bgr24", "argb", "abgr", "rgb0", "bgr0", "0rgb", "gbrp10le", "gbrap", "rgb48le", "rgba64le", "x2rgb10le")) {
+            assertEquals("rgba", convertedLayoutFor(name), name)
         }
+    }
+
+    @Test
+    fun aConversionLosesBitsOnlyWhenTheTargetIsShallower() {
+        assertTrue(conversionLosesBits("yuv444p10le", "yuv444p"))
+        assertTrue(conversionLosesBits("yuv420p12le", "yuv420p10le"))
+        assertFalse(conversionLosesBits("yuv420p9le", "yuv420p10le"))
+        assertFalse(conversionLosesBits("yuv440p", "yuv444p"))
+        assertTrue(conversionLosesBits("gbrp10le", "rgba"))
+        assertFalse(conversionLosesBits("bgr24", "rgba"))
     }
 
     @Test

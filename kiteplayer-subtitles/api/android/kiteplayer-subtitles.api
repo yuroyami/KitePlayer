@@ -58,6 +58,8 @@ public final class io/github/yuroyami/kiteplayer/subtitle/WebVttParser {
 }
 
 public final class io/github/yuroyami/kiteplayer/subtitle/WebVttTrackParser {
+	public final fun parseCue (Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
+	public static synthetic fun parseCue$default (Lio/github/yuroyami/kiteplayer/subtitle/WebVttTrackParser;Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
 	public final fun parseCueBody (Ljava/lang/String;)Ljava/util/List;
 }
 

@@ -203,6 +203,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A WebVTT cue read through FFmpeg, from Matroska, an HLS stream or the DASH reader, keeps its
+  `align`, `position`, `line` and `size` settings (#890). FFmpeg keeps them as packet side data,
+  which the decoder now reads, so the cue sits where the same cue in a `.vtt` file sits. The new
+  `WebVttTrackParser.parseCue` takes the settings and the cue identifier beside the body.
 - The first player open no longer replaces an FFmpeg log sink that the app set with
   `FFmpeg.setLogSink` (#670). The player now adds its own KiteFFmpeg log listener, so the app's sink
   keeps its level and its lines, and the player's `ffmpeg` tag in `KiteLog` stays when the app sets

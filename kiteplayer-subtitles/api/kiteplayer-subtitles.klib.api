@@ -67,6 +67,7 @@ final class io.github.yuroyami.kiteplayer.subtitle/TeletextPageReader { // io.gi
 }
 
 final class io.github.yuroyami.kiteplayer.subtitle/WebVttTrackParser { // io.github.yuroyami.kiteplayer.subtitle/WebVttTrackParser|null[0]
+    final fun parseCue(kotlin/String, kotlin/Long, kotlin/Long, kotlin/String = ..., kotlin/String? = ...): io.github.yuroyami.kiteplayer.subtitle/SubtitleCue.Text? // io.github.yuroyami.kiteplayer.subtitle/WebVttTrackParser.parseCue|parseCue(kotlin.String;kotlin.Long;kotlin.Long;kotlin.String;kotlin.String?){}[0]
     final fun parseCueBody(kotlin/String): kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/StyledSpan> // io.github.yuroyami.kiteplayer.subtitle/WebVttTrackParser.parseCueBody|parseCueBody(kotlin.String){}[0]
 }
 

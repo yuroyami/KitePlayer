@@ -947,6 +947,7 @@ abstract interface io.github.yuroyami.kiteplayer.spi/PlayerPacket : kotlin/AutoC
         open fun <get-newStreams>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo>? // io.github.yuroyami.kiteplayer.spi/PlayerPacket.newStreams.<get-newStreams>|<get-newStreams>(){}[0]
 
     abstract fun copyBytes(): kotlin/ByteArray // io.github.yuroyami.kiteplayer.spi/PlayerPacket.copyBytes|copyBytes(){}[0]
+    open fun copyInto(kotlin/ByteArray, kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...): kotlin/Int // io.github.yuroyami.kiteplayer.spi/PlayerPacket.copyInto|copyInto(kotlin.ByteArray;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
 }
 
 abstract interface io.github.yuroyami.kiteplayer.spi/PlayerThumbnails { // io.github.yuroyami.kiteplayer.spi/PlayerThumbnails|null[0]

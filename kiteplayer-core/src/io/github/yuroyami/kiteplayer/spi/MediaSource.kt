@@ -691,6 +691,33 @@ public interface PlayerPacket : AutoCloseable {
      */
     public fun copyBytes(): ByteArray
 
+    /**
+     * Copies [length] bytes of the payload, from [offset], into [destination] at
+     * [destinationOffset], and returns [length]. Use it to read a packet into an array that is used
+     * again for each packet, as the engine's caption scan does on a hardware decoder (#889).
+     *
+     * The default copies through [copyBytes]. A source whose packets can copy part of their payload
+     * directly should override it.
+     *
+     * @throws IndexOutOfBoundsException when the range is not inside the payload or not inside
+     *         [destination].
+     */
+    public fun copyInto(
+        destination: ByteArray,
+        destinationOffset: Int = 0,
+        offset: Int = 0,
+        length: Int = sizeBytes - offset,
+    ): Int {
+        if (offset < 0 || length < 0 || offset + length > sizeBytes) {
+            throw IndexOutOfBoundsException("range $offset..${offset + length} is outside a payload of $sizeBytes bytes")
+        }
+        if (destinationOffset < 0 || destinationOffset + length > destination.size) {
+            throw IndexOutOfBoundsException("range $destinationOffset..${destinationOffset + length} is outside a destination of ${destination.size} bytes")
+        }
+        copyBytes().copyInto(destination, destinationOffset, offset, offset + length)
+        return length
+    }
+
     /** Byte offset in the container, when known. Used for progress on streams with broken times. */
     public val bytePosition: Long?
 

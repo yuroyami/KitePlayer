@@ -60,13 +60,16 @@ internal class FakePacket(
     override val pts: Pts?,
     override val duration: Pts? = 40.milliseconds.let { Pts(it.inWholeMicroseconds) },
     override val isKeyframe: Boolean = false,
-    override val sizeBytes: Int = 1024,
+    sizeBytes: Int = 1024,
     override val dts: Pts? = pts,
     override val bytePosition: Long? = null,
     private val ledger: LeakLedger? = null,
     private val packetBytes: ByteArray? = null,
 ) : PlayerPacket {
     private var isClosed = false
+
+    // A packet with bytes is as long as its bytes, as a real packet is (#889).
+    override val sizeBytes: Int = packetBytes?.size ?: sizeBytes
 
     override var newStreams: List<io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo>? = null
     override var newPrograms: List<io.github.yuroyami.kiteplayer.MediaProgram>? = null

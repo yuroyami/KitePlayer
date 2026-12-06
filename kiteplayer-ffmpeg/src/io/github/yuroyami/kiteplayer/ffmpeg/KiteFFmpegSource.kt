@@ -1205,6 +1205,8 @@ internal class KiteFFmpegPacket(
     override val isKeyframe: Boolean get() = native.isKeyframe
     override val sizeBytes: Int get() = native.sizeBytes
     override fun copyBytes(): ByteArray = native.copyBytes()
+    override fun copyInto(destination: ByteArray, destinationOffset: Int, offset: Int, length: Int): Int =
+        native.copyInto(destination, destinationOffset, offset, length)
     override val bytePosition: Long? get() = native.bytePosition.takeIf { it >= 0 }
     internal fun copyForReplay(): KiteFFmpegPacket = KiteFFmpegPacket(native.copy(), mapper, index = index)
     override fun close() = native.close()

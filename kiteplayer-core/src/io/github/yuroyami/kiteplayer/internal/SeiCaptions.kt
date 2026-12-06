@@ -18,16 +18,17 @@ package io.github.yuroyami.kiteplayer.internal
 internal object SeiCaptions {
 
     /**
-     * The caption triplets of [packet], or null when it carries none. [nalLengthSize] 0 is start codes.
+     * The caption triplets of the first [size] bytes of [packet], or null when they carry none.
+     * [nalLengthSize] 0 is start codes.
      *
      * For H.264 the walk ends at the first slice: an access unit's SEI comes before its slices
      * (ITU-T H.264, 7.4.1.2.3), and the slices are nearly all of the packet, which a start code
      * search would otherwise read byte by byte for every packet of the stream (#889). HEVC reads
      * on, because its suffix SEI comes after the slices.
      */
-    fun extract(packet: ByteArray, hevc: Boolean, nalLengthSize: Int): ByteArray? {
+    fun extract(packet: ByteArray, hevc: Boolean, nalLengthSize: Int, size: Int = packet.size): ByteArray? {
         var out: ByteArray? = null
-        forEachNal(packet, nalLengthSize, stopAt = { header -> !hevc && isAvcSlice(header) }) { from, to ->
+        forEachNal(packet, size, nalLengthSize, stopAt = { header -> !hevc && isAvcSlice(header) }) { from, to ->
             if (isSei(packet, from, to, hevc)) {
                 val headerSize = if (hevc) 2 else 1
                 captionsOfSei(unescape(packet, from + headerSize, to))?.let { found ->
@@ -54,30 +55,30 @@ internal object SeiCaptions {
     }
 
     /**
-     * Hands each unit of [data] to [block] in order, and ends at the first whose header byte
-     * [stopAt] answers true for, before searching past it.
+     * Hands each unit of the first [end] bytes of [data] to [block] in order, and ends at the first
+     * whose header byte [stopAt] answers true for, before searching past it.
      */
-    private inline fun forEachNal(data: ByteArray, nalLengthSize: Int, stopAt: (header: Byte) -> Boolean, block: (from: Int, to: Int) -> Unit) {
+    private inline fun forEachNal(data: ByteArray, end: Int, nalLengthSize: Int, stopAt: (header: Byte) -> Boolean, block: (from: Int, to: Int) -> Unit) {
         if (nalLengthSize > 0) {
             var at = 0
-            while (at + nalLengthSize <= data.size) {
+            while (at + nalLengthSize <= end) {
                 var length = 0L
                 for (i in 0 until nalLengthSize) length = (length shl 8) or (data[at + i].toLong() and 0xFF)
                 at += nalLengthSize
-                if (length <= 0 || length > data.size - at) return
+                if (length <= 0 || length > end - at) return
                 if (stopAt(data[at])) return
                 block(at, at + length.toInt())
                 at += length.toInt()
             }
             return
         }
-        var start = nextStartCode(data, 0)
+        var start = nextStartCode(data, 0, end)
         while (start >= 0) {
             val from = start + 3
             // A unit the walk stops at is never searched past, which is where the saving is.
-            if (from < data.size && stopAt(data[from])) return
-            val next = nextStartCode(data, from)
-            var to = if (next < 0) data.size else next
+            if (from < end && stopAt(data[from])) return
+            val next = nextStartCode(data, from, end)
+            var to = if (next < 0) end else next
             // A four byte start code leaves its leading zero on the unit before it.
             while (to > from && data[to - 1].toInt() == 0) to--
             if (to > from) block(from, to)
@@ -85,10 +86,10 @@ internal object SeiCaptions {
         }
     }
 
-    /** The offset of the next `00 00 01` at or after [from], or -1. */
-    private fun nextStartCode(data: ByteArray, from: Int): Int {
+    /** The offset of the next `00 00 01` at or after [from] and before [end], or -1. */
+    private fun nextStartCode(data: ByteArray, from: Int, end: Int): Int {
         var i = from
-        while (i + 2 < data.size) {
+        while (i + 2 < end) {
             if (data[i].toInt() == 0 && data[i + 1].toInt() == 0 && data[i + 2].toInt() == 1) return i
             i++
         }
@@ -186,10 +187,12 @@ internal object SeiCaptions {
  * frames may give no captions; once a frame gives its own, the packets are read no more, so a
  * decoder that gives them is never read twice and pays no copy.
  */
-internal class PacketCaptions private constructor(private val hevc: Boolean, private val nalLengthSize: Int) {
+internal class PacketCaptions(private val hevc: Boolean, private val nalLengthSize: Int) {
     private val pending = ArrayList<Pair<Long, ByteArray>>()
     private var epoch: io.github.yuroyami.kiteplayer.Generation? = null
     private var framesCarryThem = false
+    // The lane's packets are read into this one array, which grows to the largest packet (#889).
+    private var scratch = ByteArray(0)
 
     /** Reads [packet]'s captions for [epoch], the lane's epoch. */
     fun read(packet: io.github.yuroyami.kiteplayer.spi.PlayerPacket, epoch: io.github.yuroyami.kiteplayer.Generation) {
@@ -199,7 +202,10 @@ internal class PacketCaptions private constructor(private val hevc: Boolean, pri
             pending.clear()
             this.epoch = epoch
         }
-        val captions = SeiCaptions.extract(packet.copyBytes(), hevc, nalLengthSize) ?: return
+        val size = packet.sizeBytes
+        if (scratch.size < size) scratch = ByteArray(maxOf(size, scratch.size * 2))
+        packet.copyInto(scratch, length = size)
+        val captions = SeiCaptions.extract(scratch, hevc, nalLengthSize, size) ?: return
         var at = pending.size
         while (at > 0 && pending[at - 1].first > ptsUs) at--
         pending.add(at, ptsUs to captions)

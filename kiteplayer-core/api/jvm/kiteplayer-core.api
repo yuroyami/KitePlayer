@@ -3945,6 +3945,8 @@ public final class io/github/yuroyami/kiteplayer/spi/PlayerMediaSource$DefaultIm
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerPacket : java/lang/AutoCloseable {
 	public abstract fun copyBytes ()[B
+	public fun copyInto ([BIII)I
+	public static synthetic fun copyInto$default (Lio/github/yuroyami/kiteplayer/spi/PlayerPacket;[BIIIILjava/lang/Object;)I
 	public abstract fun getBytePosition ()Ljava/lang/Long;
 	public abstract fun getDts-VcJ3hEI ()Lio/github/yuroyami/kiteplayer/Pts;
 	public abstract fun getDuration-VcJ3hEI ()Lio/github/yuroyami/kiteplayer/Pts;
@@ -3958,6 +3960,8 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerPacket :
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/PlayerPacket$DefaultImpls {
+	public static fun copyInto (Lio/github/yuroyami/kiteplayer/spi/PlayerPacket;[BIII)I
+	public static synthetic fun copyInto$default (Lio/github/yuroyami/kiteplayer/spi/PlayerPacket;[BIIIILjava/lang/Object;)I
 	public static fun getNewContainerTags (Lio/github/yuroyami/kiteplayer/spi/PlayerPacket;)Ljava/util/Map;
 	public static fun getNewPrograms (Lio/github/yuroyami/kiteplayer/spi/PlayerPacket;)Ljava/util/List;
 	public static fun getNewStreams (Lio/github/yuroyami/kiteplayer/spi/PlayerPacket;)Ljava/util/List;

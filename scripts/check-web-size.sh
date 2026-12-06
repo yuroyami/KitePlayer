@@ -18,6 +18,9 @@
 # added beside it, from the Dolby Vision RPU to Matroska editions (#523). KiteFFmpeg 0.6.0 raised it
 # to 1.55 MiB: its module gained the small readers and decoders that common web media needs, and
 # measured 1,616,146 bytes against 1,538,723 for 0.5.1.
+# KiteFFmpeg 0.7.0 raised it to 1.89 MiB: its module added AV1 decoding through dav1d, VP8 and
+# MPEG-4 Part 2 decoding and more small demuxers (yuroyami/KiteFFmpeg#211), and measured 1,976,969
+# bytes against 1,616,146 for 0.6.0 (#1015).
 #
 # The worker budget was 0.61 MiB (#554), and 0.53 MiB before: the 0.50 MiB the binary measured once
 # its zip took Binaryen's optimised build and the worker stopped linking the network transport it
@@ -120,7 +123,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 # 1.47 MiB.
-BUDGET_BYTES=1625293
+BUDGET_BYTES=1981808
 # 0.94 MiB.
 WORKER_BUDGET_BYTES=985661
 

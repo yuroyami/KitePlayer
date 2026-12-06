@@ -399,6 +399,10 @@ internal class AttachableRenderer : VideoRenderer {
         delegate?.clearPicture()
     }
 
+    override fun playbackEnded() {
+        delegate?.playbackEnded()
+    }
+
     override val events: Flow<RendererEvent> = emptyFlow()
 
     /** Closes nothing: the application owns what it attached, and the engine never took it over. */

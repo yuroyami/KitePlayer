@@ -4475,6 +4475,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoRenderer 
 	public fun getPresentLeadNanos ()J
 	public fun getRedrawsHeldPicture ()Z
 	public fun getShowsHdr ()Z
+	public fun playbackEnded ()V
 	public abstract fun present (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun projects (Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public fun setAdjustments (Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
@@ -4503,6 +4504,7 @@ public final class io/github/yuroyami/kiteplayer/spi/VideoRenderer$DefaultImpls 
 	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)J
 	public static fun getRedrawsHeldPicture (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getShowsHdr (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
+	public static fun playbackEnded (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)V
 	public static fun projects (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public static fun setAdjustments (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public static fun setFlashGuard (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;Lio/github/yuroyami/kiteplayer/FlashGuard;)V

@@ -192,6 +192,15 @@ public interface VideoRenderer : AutoCloseable {
     public suspend fun setOverlay(overlay: SubtitleOverlay?)
 
     /**
+     * Playback ended and the last picture stays on screen (#598). The engine calls this once the
+     * status settles at `Ended`, or at `Failed` while the picture is kept. It is not called on a
+     * pause, between the items of a queue, or on a stop, where [clearPicture] comes instead. A
+     * renderer that asked the display for a frame rate withdraws the request here. Defaulted to
+     * nothing. A renderer that wraps another forwards it, as it forwards [clearPicture].
+     */
+    public fun playbackEnded() {}
+
+    /**
      * No picture plays any more, so the one on screen must go.
      *
      * The engine calls this when a picture stops and nothing takes its place: the picture is

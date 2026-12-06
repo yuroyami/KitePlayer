@@ -27,6 +27,7 @@ public final class io/github/yuroyami/kiteplayer/output/AwtCanvasVideoRenderer :
 	public fun getRedrawsHeldPicture ()Z
 	public fun getShowsHdr ()Z
 	public final fun getSupersededFrames ()J
+	public fun playbackEnded ()V
 	public fun present (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun projects (Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public final fun repaint ()V

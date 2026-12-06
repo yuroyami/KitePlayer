@@ -301,6 +301,18 @@ internal class RecordingRenderer(
     override fun clearPicture() {
         clearFailure?.let { throw it }
         clearedAt += received.size
+        pictureCalls += "clearPicture"
+    }
+
+    /** [clearPicture] and [playbackEnded] calls, in the order they came (#598). */
+    val pictureCalls: MutableList<String> = mutableListOf()
+
+    /** Thrown by every [playbackEnded] while set. */
+    var endedFailure: Exception? = null
+
+    override fun playbackEnded() {
+        endedFailure?.let { throw it }
+        pictureCalls += "playbackEnded"
     }
 
     /** True while the last thing this renderer was told is a picture, not that none plays (#530). */

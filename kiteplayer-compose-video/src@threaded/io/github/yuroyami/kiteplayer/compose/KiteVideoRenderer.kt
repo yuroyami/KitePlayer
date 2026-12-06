@@ -494,6 +494,12 @@ internal class KiteVideoRenderer(
         guardForgets.value = true
     }
 
+    /** Forwarded to the hardware renderer, which may hold a frame rate request (#598). */
+    override fun playbackEnded() {
+        if (closed.value) return
+        hardwareRenderer?.playbackEnded()
+    }
+
     /** Counts the frame and reports why. */
     private fun failFrame(detail: String) {
         failed.incrementAndGet()

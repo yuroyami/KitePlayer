@@ -187,6 +187,7 @@ private class AndroidKiteVideoHardwareRenderer(
     override fun setFlashGuard(mode: io.github.yuroyami.kiteplayer.FlashGuard) = delegate.setFlashGuard(mode)
     override suspend fun setOverlay(overlay: SubtitleOverlay?) = delegate.setOverlay(overlay)
     override fun clearPicture() = delegate.clearPicture()
+    override fun playbackEnded() = delegate.playbackEnded()
     override val events get() = delegate.events
 
     override fun close() {

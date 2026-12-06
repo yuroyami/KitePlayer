@@ -252,9 +252,9 @@ file's pose, and reads the picture at that direction's longitude and latitude:
 
 The turns are computed once per draw on the processor, from the view and the pose, and reach the
 shader as one 3 by 3 matrix, so the shader takes no sine or cosine of its own; only the longitude
-and the latitude need trigonometry per pixel. `SphericalLens`, in the core's `spi` package and
-behind `KitePlayerInternalApi`, is that law in plain Kotlin: a renderer builds one for each draw
-and hands its `rotation`, `scale`, centre and bounds to its shader, and its `pictureAt` is the
+and the latitude need trigonometry per pixel. `SphericalLens`, public in the core's `spi` package, is
+that law in plain Kotlin: a renderer builds one for each draw and hands the turn from
+`copyRotationInto`, `scale`, centre and bounds to its shader, and its `pictureAt` is the
 oracle each renderer's tests compare the drawn view against.
 
 ### Which renderers draw the view

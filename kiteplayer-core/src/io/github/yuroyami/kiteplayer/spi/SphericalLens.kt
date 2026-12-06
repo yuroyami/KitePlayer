@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteplayer.spi
 
-import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.ProjectionKind
 import io.github.yuroyami.kiteplayer.SphericalView
 import io.github.yuroyami.kiteplayer.VideoProjection
@@ -19,17 +18,20 @@ import kotlin.math.tan
  *
  * A pixel at (x, y) of the area the view fills, counted in pixels from its top left corner, looks
  * along `(scale * (x - width / 2), scale * (height / 2 - y), -1)`. The axes are OpenGL's: x to the
- * right, y up and z toward the viewer, so the view looks along -z. [rotation] turns that direction
+ * right, y up and z toward the viewer, so the view looks along -z. The turn of [copyRotationInto] turns that direction
  * into one on the picture's own sphere: the view's roll, pitch and yaw turn it into the world, and
  * undoing the file's pose turns the world into the picture's sphere. The picture is read at that
  * direction's longitude across, wrapping round for the whole sphere, and its latitude down, as
  * [pictureAt] does.
  *
- * A renderer computes this once for each draw, on the processor, and hands [rotation], [scale],
- * the centre and the bounds to its shader, which takes only the longitude and the latitude itself.
- * A shader is handed each pixel's centre, so the pixel at column x reads [pictureAt] of x + 0.5.
+ * A renderer computes this once for each draw, on the processor, and hands the turn, [scale], the
+ * centre and the bounds to its shader, which takes only the longitude and the latitude itself. A
+ * shader is handed each pixel's centre, so the pixel at column x reads [pictureAt] of x + 0.5.
+ *
+ * This is service interface API for renderers outside this repository (#848). The law it states
+ * is the contract of `docs/spherical-video.md`, so its results change only with that contract;
+ * new members may be added in a minor version.
  */
-@KitePlayerInternalApi
 public class SphericalLens(
     projection: VideoProjection,
     view: SphericalView,
@@ -43,11 +45,7 @@ public class SphericalLens(
         require(width > 0f && height > 0f) { "the view has no area: $width by $height" }
     }
 
-    /**
-     * The turn from a direction the view looks in to the same direction on the picture's sphere, as
-     * a 3 by 3 matrix row by row: the first three entries make the x of the turned direction.
-     */
-    public val rotation: DoubleArray = transposedTimes(
+    private val rotation: DoubleArray = transposedTimes(
         turn(yaw = -projection.yaw, pitch = projection.pitch, roll = -projection.roll),
         turn(yaw = -view.yaw.toDouble(), pitch = view.pitch.toDouble(), roll = -view.roll.toDouble()),
     )
@@ -82,6 +80,15 @@ public class SphericalLens(
     }
 
     /**
+     * Copies the turn from a direction the view looks in to the same direction on the picture's
+     * sphere into [destination] from [destinationOffset]: a 3 by 3 matrix, nine values row by row,
+     * whose first three make the x of the turned direction.
+     */
+    public fun copyRotationInto(destination: DoubleArray, destinationOffset: Int = 0) {
+        rotation.copyInto(destination, destinationOffset)
+    }
+
+    /**
      * Where the view at ([x], [y]) of its area reads the picture, as shares of the picture's width
      * across and its height down, each from 0 to 1, or null where a tile has no picture.
      */
@@ -111,7 +118,6 @@ public class SphericalLens(
 }
 
 /** A point of a picture, as shares of its width [across] and of its height [down], each from 0 to 1 (#460). */
-@KitePlayerInternalApi
 public data class PicturePoint(val across: Double, val down: Double)
 
 /**

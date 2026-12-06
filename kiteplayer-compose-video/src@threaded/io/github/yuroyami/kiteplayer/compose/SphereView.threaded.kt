@@ -75,7 +75,7 @@ internal inline fun sphereViewUniforms(
     height: Int,
     set: (name: String, values: FloatArray) -> Unit,
 ) {
-    val m = lens.rotation
+    val m = DoubleArray(9).also(lens::copyRotationInto)
     set("center", floatArrayOf(lens.width / 2f, lens.height / 2f))
     set("scale", floatArrayOf(lens.scale.toFloat()))
     set("row0", floatArrayOf(m[0].toFloat(), m[1].toFloat(), m[2].toFloat()))

@@ -147,6 +147,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- The network rate for a variant step up keeps measuring after the reader stalls (#861). A
+  stall used to stop the measure for the rest of the response, and a byte-range stream is one
+  response for the whole item. The measure now starts again after 1 s of copying with no wait for
+  the reader, so the burst of bytes that piled up during the stall does not count as a faster link.
+  A test with a 2 s stall and a steady 2 Mbit/s server keeps the estimate at or below 1.1 times the
+  link and within 20 % of it 5 s after the stall, on OkHttp and on Darwin.
 - A byte range HLS segment that FFmpeg opens through the item's reader asks for its range in the
   first request (#871). FFmpeg's nested open now hands over the range, through KiteFFmpeg 0.7.0, and
   the reader opens with `openRelated(address, offset, length)`. Before, the first request started at

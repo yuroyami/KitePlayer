@@ -116,6 +116,46 @@ class DownloadMeterTest {
         assertTrue(meter.measuredBytes() in 524_288L until 2_097_152L, "${meter.measuredBytes()}")
     }
 
+    /**
+     * After a stall, the measure starts again once the copy has gone 1 s with no wait for the reader,
+     * so the rest of a long response still counts (#861). The backlog right after the stall does not.
+     */
+    @Test
+    fun measuringStartsAgainAfterOneSecondWithNoWaitForTheReader() = runTest {
+        val body = ByteChannel(autoFlush = true)
+        val pipe = ByteChannel(autoFlush = true)
+        val meter = DownloadMeter()
+        // A fast start fills the pipe, then a steady 64 KiB every 50 ms, which piles up while the copy waits.
+        launch {
+            repeat(32) {
+                delay(1)
+                body.writeFully(ByteArray(65_536))
+            }
+            repeat(160) {
+                delay(50)
+                body.writeFully(ByteArray(65_536))
+            }
+            body.flushAndClose()
+        }
+        val reader = launch {
+            delay(5_000)
+            drain(pipe)
+        }
+        var stalled = 0L
+        val watch = launch {
+            delay(5_500)
+            stalled = meter.measuredBytes()
+        }
+        copyMeasured(body, pipe, meter, testTimeSource.markNow(), testTimeSource)
+        pipe.flushAndClose()
+        reader.join()
+        watch.join()
+        val after = meter.measuredBytes() - stalled
+        assertTrue(after >= 1_048_576L * 6, "only $after bytes measured after the stall")
+        // 64 KiB every 50 ms is 10,485,760 bits per second, and the backlog did not count.
+        assertEquals(10_485_760.0, assertNotNull(meter.bitsPerSecond()).toDouble(), 10_485_760 * 0.10)
+    }
+
     private suspend fun drain(pipe: ByteChannel) {
         val sink = ByteArray(65_536)
         while (pipe.readAvailable(sink, 0, sink.size) >= 0) Unit

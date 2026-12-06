@@ -2,6 +2,10 @@
 
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kitecanvas.pixels.AlphaKind
+import io.github.yuroyami.kitecanvas.pixels.PixelBuffer
+import io.github.yuroyami.kitecanvas.pixels.PixelLayout
+import io.github.yuroyami.kitecanvas.pixels.toCGImage
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -39,4 +43,16 @@ internal class OverlayImageCache(
         images = emptyList()
         key = Long.MIN_VALUE
     }
+}
+
+/**
+ * An overlay bitmap as a CGImage that the caller owns. The pixels are premultiplied, which is what
+ * Core Graphics blends. Null for an empty bitmap or one with fewer bytes than its size needs.
+ */
+internal fun overlayCgImage(bitmap: RgbaBitmap): CGImageRef? {
+    // RgbaBitmap promises AT LEAST width * height * 4 bytes. The image copies only the rows it needs.
+    if (bitmap.width <= 0 || bitmap.height <= 0 || bitmap.pixels.size < bitmap.width * bitmap.height * 4) return null
+    return runCatching {
+        PixelBuffer.ofBytes(bitmap.pixels, bitmap.width, bitmap.height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied).toCGImage()
+    }.getOrNull()
 }

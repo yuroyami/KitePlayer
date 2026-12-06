@@ -1,5 +1,9 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kitecanvas.pixels.AlphaKind
+import io.github.yuroyami.kitecanvas.pixels.PixelBuffer
+import io.github.yuroyami.kitecanvas.pixels.PixelLayout
+import io.github.yuroyami.kitecanvas.pixels.toAndroidBitmap
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -1461,8 +1465,7 @@ internal class SurfaceCanvasTarget(private val surface: Surface) : CanvasTarget 
         }
         overlayBitmaps.getOrNull(imageIndex)?.let { return it }
         check(imageIndex == overlayBitmaps.size) { "overlay images must be drawn in index order" }
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(rgba))
+        val bitmap = PixelBuffer.ofBytes(rgba, width, height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied).toAndroidBitmap()
         overlayBitmaps += bitmap
         return bitmap
     }

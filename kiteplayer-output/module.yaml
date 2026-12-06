@@ -28,6 +28,8 @@ aliases:
   # the common types only.
   - macosAndIos: [ macosArm64, iosArm64, iosSimulatorArm64, iosX64 ]
   - androidAndApple: [ android, macosArm64, iosArm64, iosSimulatorArm64, iosX64 ]
+  # The targets whose subtitle overlays go through kitecanvas-pixels, which has no Android native target.
+  - pixelOverlays: [ jvm, android, macosArm64, iosArm64, iosSimulatorArm64, iosX64 ]
 
 apply:
   - //kiteplayer.module-template.yaml
@@ -37,6 +39,10 @@ apply:
 dependencies:
   - //kiteplayer-core: exported
   - $libs.kotlinx.atomicfu
+
+# Subtitle overlays to BufferedImage, Bitmap and CGImage.
+dependencies@pixelOverlays:
+  - $libs.kitecanvas.pixels
 
 test-dependencies@jvm:
   - $libs.kotlinx.coroutines.test

@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteplayer.compose
 
-import android.graphics.Bitmap
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -11,7 +10,6 @@ import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
 import io.github.yuroyami.kiteplayer.Generation
@@ -26,20 +24,20 @@ import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.VideoDecoder
 import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
-import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-/** Immutable software images cannot be overwritten if Window completion metrics disappear. */
+/**
+ * The live images of [LiveFrames]. The worker never writes a bitmap HWUI may sample: the draw
+ * installs each frame on the UI thread, while it records.
+ */
 internal actual class FrameImagePool actual constructor() {
-    actual fun imageFor(rgba: ByteArray, width: Int, height: Int): FrameImage {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(rgba))
-        return FrameImage(bitmap.asImageBitmap())
-    }
+    private val frames = LiveFrames()
 
-    actual fun release() = Unit
+    actual fun imageFor(rgba: ByteArray, width: Int, height: Int): FrameImage = frames.imageFor(rgba, width, height)
+
+    actual fun release() = frames.release()
 }
 
 internal actual fun kiteCodecRgbaConverter(): FrameConverter {
@@ -48,12 +46,6 @@ internal actual fun kiteCodecRgbaConverter(): FrameConverter {
 }
 
 internal actual fun kiteCodecToneMaps(frame: VideoFrame): Boolean = SoftwareConverter.toneMapsHdr(frame.colorSpace)
-
-internal actual fun overlayImageBitmap(rgba: ByteArray, width: Int, height: Int): ImageBitmap {
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(rgba))
-    return bitmap.asImageBitmap()
-}
 
 /**
  * Remembers an Android video state bound to the exact [Window] that will host [KiteVideo].

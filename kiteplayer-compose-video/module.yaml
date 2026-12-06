@@ -21,6 +21,8 @@ dependencies:
   - $compose.ui: exported
   - $compose.foundation
   - $libs.kotlinx.atomicfu
+  # Software frames and subtitle overlays to Compose images.
+  - $libs.kitecanvas.pixels.compose
 
 dependencies@android:
   - //kiteplayer-ffmpeg

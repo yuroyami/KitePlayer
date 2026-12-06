@@ -2,29 +2,70 @@ package io.github.yuroyami.kiteplayer.compose
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
+import io.github.yuroyami.kitecanvas.pixels.AlphaKind
+import io.github.yuroyami.kitecanvas.pixels.ExperimentalKiteCanvasApi
+import io.github.yuroyami.kitecanvas.pixels.PixelBuffer
+import io.github.yuroyami.kitecanvas.pixels.PixelLayout
+import io.github.yuroyami.kitecanvas.pixels.compose.LiveImage
+import io.github.yuroyami.kitecanvas.pixels.compose.toImageBitmap
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 
 /**
+ * A drawable image and its lease. [image] is read in the draw phase: a live image installs its
+ * newest pixels on that read.
+ */
+internal class FrameImage(
+    private val source: () -> ImageBitmap,
+    val requiresCommitFence: Boolean = false,
+    val release: () -> Unit = {},
+) {
+    constructor(image: ImageBitmap, requiresCommitFence: Boolean = false, release: () -> Unit = {}) :
+        this({ image }, requiresCommitFence, release)
+
+    val image: ImageBitmap get() = source()
+}
+
+/**
  * Builds drawable images from tightly packed RGBA bytes, one byte per component, no row padding.
- *
- * The Android software fallback deliberately creates immutable storage. Reusing even a small ring
- * is unsafe when its Window detaches or drops completion metrics: HWUI may still sample a bitmap
- * after the worker wants to refill it. The normal Android tier never reaches this fallback.
  *
  * Every `imageFor` call comes from the renderer's single worker thread. [release] is called by
  * the renderer's close AFTER that worker has been joined, so the two never race; the join is the
  * happens-before edge.
  */
-internal class FrameImage(
-    val image: ImageBitmap,
-    val requiresCommitFence: Boolean = false,
-    val release: () -> Unit = {},
-)
-
 internal expect class FrameImagePool() {
     fun imageFor(rgba: ByteArray, width: Int, height: Int): FrameImage
     fun release()
+}
+
+/**
+ * The software frames of one renderer as two opaque live images of the frame size, written in turn.
+ *
+ * The worker copies a frame into the image that the published frame does not show, and the draw
+ * installs it. So a frame always draws its own pixels with its own dim, crop and turn: with one
+ * image, a draw could show the next frame's pixels under this frame's facts. Two images cost one
+ * frame of memory and no allocation per frame. A new frame size makes two new images.
+ */
+@OptIn(ExperimentalKiteCanvasApi::class)
+internal class LiveFrames {
+    private var images: Array<LiveImage>? = null
+    private var next = 0
+
+    fun imageFor(rgba: ByteArray, width: Int, height: Int): FrameImage {
+        val pair = images?.takeIf { it[0].width == width && it[0].height == height }
+            ?: Array(2) { LiveImage(width, height, opaque = true) }.also {
+                images = it
+                next = 0
+            }
+        val live = pair[next]
+        next = 1 - next
+        live.write(PixelBuffer.ofBytes(rgba, width, height, PixelLayout.RgbaBytes, AlphaKind.Opaque))
+        return FrameImage({ live.bitmap })
+    }
+
+    fun release() {
+        images = null
+    }
 }
 
 /**
@@ -57,7 +98,8 @@ internal expect fun kiteCodecToneMaps(frame: VideoFrame): Boolean
  * overlays carry alpha, change about once a second, and pooling them would hand the draw phase
  * a bitmap the next cue overwrites.
  */
-internal expect fun overlayImageBitmap(rgba: ByteArray, width: Int, height: Int): ImageBitmap
+internal fun overlayImageBitmap(rgba: ByteArray, width: Int, height: Int): ImageBitmap =
+    PixelBuffer.ofBytes(rgba, width, height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied).toImageBitmap()
 
 /** A platform renderer that can publish GPU-native images into the software renderer's state slot. */
 internal interface KiteVideoHardwareRenderer : VideoRenderer {

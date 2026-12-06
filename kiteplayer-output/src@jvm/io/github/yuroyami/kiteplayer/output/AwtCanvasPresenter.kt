@@ -1,5 +1,9 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kitecanvas.pixels.AlphaKind
+import io.github.yuroyami.kitecanvas.pixels.PixelBuffer
+import io.github.yuroyami.kitecanvas.pixels.PixelLayout
+import io.github.yuroyami.kitecanvas.pixels.toBufferedImage
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import java.awt.Canvas
 import java.awt.Color
@@ -238,20 +242,12 @@ internal class CueImageCache {
         val built = images.map { cue ->
             val bitmap = cue.bitmap
             if (bitmap.width <= 0 || bitmap.height <= 0) return@map null
-            // The cue contract is PREMULTIPLIED rgba bytes; TYPE_INT_ARGB_PRE is the matching
-            // AWT model, so the bytes are reinterpreted rather than converted a second time.
-            val premultiplied = BufferedImage(bitmap.width, bitmap.height, BufferedImage.TYPE_INT_ARGB_PRE)
-            val target = (premultiplied.raster.dataBuffer as java.awt.image.DataBufferInt).data
-            val source = bitmap.pixels
-            var i = 0
-            while (i < target.size && (i * 4 + 3) < source.size) {
-                val r = source[i * 4].toInt() and 0xFF
-                val gg = source[i * 4 + 1].toInt() and 0xFF
-                val b = source[i * 4 + 2].toInt() and 0xFF
-                val a = source[i * 4 + 3].toInt() and 0xFF
-                target[i] = (a shl 24) or (r shl 16) or (gg shl 8) or b
-                i++
-            }
+            // The cue contract is PREMULTIPLIED rgba bytes, so the image is TYPE_INT_ARGB_PRE and
+            // the bytes are reordered, not premultiplied a second time. A short array draws nothing.
+            val premultiplied = runCatching {
+                PixelBuffer.ofBytes(bitmap.pixels, bitmap.width, bitmap.height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied)
+                    .toBufferedImage()
+            }.getOrNull() ?: return@map null
             cueImagesBuilt++
             premultiplied
         }

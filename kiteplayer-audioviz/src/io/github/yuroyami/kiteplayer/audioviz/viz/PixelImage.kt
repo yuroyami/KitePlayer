@@ -1,6 +1,10 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz
 
 import androidx.compose.ui.graphics.ImageBitmap
+import io.github.yuroyami.kitecanvas.pixels.AlphaKind
+import io.github.yuroyami.kitecanvas.pixels.ExperimentalKiteCanvasApi
+import io.github.yuroyami.kitecanvas.pixels.PixelBuffer
+import io.github.yuroyami.kitecanvas.pixels.compose.LiveImage
 
 /**
  * A small picture whose pixels are written one by one, for drawings worked out on the processor a
@@ -8,17 +12,16 @@ import androidx.compose.ui.graphics.ImageBitmap
  *
  * Fill [pixels] with opaque ARGB colours, row by row, call [upload], then draw [image].
  */
+@OptIn(ExperimentalKiteCanvasApi::class)
 internal class PixelImage(val width: Int, val height: Int) {
     val pixels: IntArray = IntArray(width * height)
-    val image: ImageBitmap = ImageBitmap(width, height)
-    private val uploader = PixelUpload(image)
+    private val buffer = PixelBuffer.ofInts(pixels, width, height, AlphaKind.Opaque)
+    private val live = LiveImage(width, height, opaque = true)
+
+    /** The picture with the last upload. Read it in each draw: the read installs that upload. */
+    val image: ImageBitmap get() = live.bitmap
 
     fun upload() {
-        uploader.write(pixels)
+        live.write(buffer)
     }
-}
-
-/** Copies the pixels given to [write], opaque ARGB and row by row, into this picture. */
-internal expect class PixelUpload(image: ImageBitmap) {
-    fun write(pixels: IntArray)
 }

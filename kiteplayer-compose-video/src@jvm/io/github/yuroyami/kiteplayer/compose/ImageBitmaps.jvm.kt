@@ -1,34 +1,23 @@
 package io.github.yuroyami.kiteplayer.compose
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegVideoFrame
 import io.github.yuroyami.kiteplayer.ffmpeg.SoftwareConverter
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
-import org.jetbrains.skia.ColorAlphaType
-import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
-import org.jetbrains.skia.ImageInfo
 
-/**
- * One Skia raster per frame, the same seam as the Apple software path: Skia copies the bytes at
- * construction, so there is nothing to reuse here. A GPU desktop tier would replace this whole
- * file, which is why no ring is built.
- */
+/** The live images of [LiveFrames], the same seam as the Apple and Android software paths. */
 internal actual class FrameImagePool actual constructor() {
+    private val frames = LiveFrames()
 
     actual fun imageFor(rgba: ByteArray, width: Int, height: Int): FrameImage {
-        val info = ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.OPAQUE)
-        val image = Image.makeRaster(info, rgba, width * 4).toComposeImageBitmap()
+        val image = frames.imageFor(rgba, width, height)
         // The far end of the measured upload window. Off, this is one volatile read.
         KiteVideoUploadProfiler.frameFinished()
-        return FrameImage(image)
+        return image
     }
 
-    actual fun release() {
-        // Nothing pooled.
-    }
+    actual fun release() = frames.release()
 }
 
 /**
@@ -48,11 +37,6 @@ internal actual fun kiteCodecRgbaConverter(): FrameConverter {
 }
 
 internal actual fun kiteCodecToneMaps(frame: VideoFrame): Boolean = SoftwareConverter.toneMapsHdr(frame.colorSpace)
-
-internal actual fun overlayImageBitmap(rgba: ByteArray, width: Int, height: Int): ImageBitmap {
-    val info = ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.PREMUL)
-    return Image.makeRaster(info, rgba, width * 4).toComposeImageBitmap()
-}
 
 @Composable
 internal actual fun rememberKiteVideoFrameCommitter(

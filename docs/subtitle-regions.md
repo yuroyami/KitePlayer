@@ -130,10 +130,18 @@ paragraph's base direction follows the platform's own bidi of its text.
 
 ## The network path
 
-DASH sidecar and `stpp` subtitles and HLS TTML keep their behaviour: their TTML still becomes
-WebVTT text with italic, bold, underline and line breaks, which FFmpeg's WebVTT reader plays. The
-region model does not cross that conversion, and this change does not claim to fix regional
-placement there.
+DASH sidecar and `stpp` subtitles and HLS TTML still become WebVTT text with italic, bold,
+underline and line breaks, which FFmpeg's WebVTT reader plays. The region crosses that conversion
+as WebVTT cue settings:
+
+- `line` is the top, the middle or the bottom of the region, by its `displayAlign`, inside its
+  padding.
+- `size` is the region's width, and `position` with `align` places that width and the text
+  inside it.
+- Paragraphs of one region that start and end together become one cue, so they stay stacked.
+
+FFmpeg hands the settings beside each packet, and the decoder places the cue with them as it
+places a cue of a WebVTT file. The region's background and its clipping do not cross.
 
 ## Where the reader lives
 

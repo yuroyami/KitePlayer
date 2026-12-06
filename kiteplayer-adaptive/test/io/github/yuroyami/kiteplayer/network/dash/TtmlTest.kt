@@ -1,10 +1,12 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.WebVttParser
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * TTML documents read as cues, and cues written as WebVTT (#402). The reader itself is
@@ -155,5 +157,53 @@ class TtmlTest {
             "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nkept\n\n",
             webVtt(listOf(TimedCue(0, 1_000_000, "kept"), TimedCue(1_000_000, 2_000_000, "\n \n"))),
         )
+    }
+
+    private val regions = """
+        <layout>
+          <region xml:id="top" tts:origin="10% 5%" tts:extent="80% 20%" tts:displayAlign="before" tts:textAlign="center"/>
+          <region xml:id="bottom" tts:origin="10% 75%" tts:extent="80% 20%" tts:displayAlign="after" tts:textAlign="left"/>
+        </layout>
+    """
+
+    /** A region's place crosses the WebVTT conversion as cue settings (#705). */
+    @Test
+    fun aRegionBecomesWebVttCueSettings() {
+        val xml = tt(
+            """<div>
+                <p region="top" begin="1s" end="2s">Up here</p>
+                <p region="bottom" begin="1s" end="2s">Down here</p>
+                <p begin="3s" end="4s">No region</p>
+            </div>""",
+            head = regions,
+        )
+        val vtt = webVtt(Ttml.cues(xml))
+        assertTrue("00:00:01.000 --> 00:00:02.000 line:5%,start position:50% size:80% align:center\nUp here" in vtt, vtt)
+        assertTrue("00:00:01.000 --> 00:00:02.000 line:95%,end position:10% size:80% align:left\nDown here" in vtt, vtt)
+        assertTrue("00:00:03.000 --> 00:00:04.000\nNo region" in vtt, vtt)
+        // The WebVTT reader, which the decoder shares (#890), puts them back at the top and the bottom.
+        val placed = WebVttParser.parse(vtt).associate { it.plainText to it.layout }
+        assertEquals(CueAlignment.TopCenter, placed.getValue("Up here").alignment)
+        assertEquals(0.05f, placed.getValue("Up here").positionY!!, 1e-4f)
+        assertEquals(CueAlignment.BottomLeft, placed.getValue("Down here").alignment)
+        assertEquals(0.95f, placed.getValue("Down here").positionY!!, 1e-4f)
+        assertEquals(0.1f, placed.getValue("Down here").marginLeft, 1e-4f)
+        assertEquals(CueAlignment.BottomCenter, placed.getValue("No region").alignment)
+        assertEquals(null, placed.getValue("No region").positionY)
+    }
+
+    /** Two paragraphs of one region at the same time flow one under the other, so they become one cue. */
+    @Test
+    fun paragraphsOfOneRegionAtOneTimeAreOneCue() {
+        val xml = tt(
+            """<div>
+                <p region="top" begin="1s" end="2s">first</p>
+                <p region="top" begin="1s" end="2s">second</p>
+            </div>""",
+            head = regions,
+        )
+        val cues = Ttml.cues(xml)
+        assertEquals(listOf("first\nsecond"), cues.map { it.text })
+        assertEquals("line:5%,start position:50% size:80% align:center", cues.single().settings)
     }
 }

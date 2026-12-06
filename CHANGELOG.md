@@ -282,6 +282,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- On Android the clock no longer runs ahead of the sound after a resume or a seek, until the
+  device gives a timestamp (#821). Until then the sink dates each block from the play head, which
+  leaves out the delay after the mixer. It now adds the delay it measured at the last timestamp
+  before the pause. A new track starts from the delay last measured on the same output device in
+  this process. A change of output device drops the kept delay.
 - A live HLS stream whose subtitle or audio playlist never marks a discontinuity of the variant now
   ends with `NotMedia` at the part before it, where it waited in Buffering for ever (#1022). A
   playlist that lists a segment that starts at or after the discontinuity, by its program date,

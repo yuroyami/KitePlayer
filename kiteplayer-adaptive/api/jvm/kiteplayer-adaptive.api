@@ -53,16 +53,16 @@ public final class io/github/yuroyami/kiteplayer/network/HlsMediaPlaylist {
 }
 
 public final class io/github/yuroyami/kiteplayer/network/HlsPlaylistsKt {
-	public static final fun chooseHlsVariant (Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/network/HlsVariant;
+	public static final synthetic fun chooseHlsVariant (Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/network/HlsVariant;
 	public static synthetic fun chooseHlsVariant$default (Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HlsVariant;
-	public static final fun hlsSuggestedStartUs (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Long;
+	public static final synthetic fun hlsSuggestedStartUs (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Long;
 	public static synthetic fun hlsSuggestedStartUs$default (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/Long;
-	public static final fun keepOneHlsVariant (Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/network/HlsMaster;
+	public static final synthetic fun keepOneHlsVariant (Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/network/HlsMaster;
 	public static synthetic fun keepOneHlsVariant$default (Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HlsMaster;
-	public static final fun parseHlsAttributes (Ljava/lang/String;)Ljava/util/Map;
-	public static final fun parseProgramDateTimeMicros (Ljava/lang/String;)Ljava/lang/Long;
-	public static final fun readDatedPlaylist (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/network/DatedPlaylist;
-	public static final fun readSwitchablePlaylist (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Lio/github/yuroyami/kiteplayer/network/HlsMediaPlaylist;
+	public static final synthetic fun parseHlsAttributes (Ljava/lang/String;)Ljava/util/Map;
+	public static final synthetic fun parseProgramDateTimeMicros (Ljava/lang/String;)Ljava/lang/Long;
+	public static final synthetic fun readDatedPlaylist (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/network/DatedPlaylist;
+	public static final synthetic fun readSwitchablePlaylist (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Lio/github/yuroyami/kiteplayer/network/HlsMediaPlaylist;
 	public static synthetic fun readSwitchablePlaylist$default (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HlsMediaPlaylist;
 }
 
@@ -165,7 +165,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/network/dash/DashD
 }
 
 public final class io/github/yuroyami/kiteplayer/network/dash/DashDoorKt {
-	public static final fun readAllBounded (Lio/github/yuroyami/kiteplayer/MediaIo;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final synthetic fun readAllBounded (Lio/github/yuroyami/kiteplayer/MediaIo;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/dash/DashManifest {
@@ -193,7 +193,7 @@ public final class io/github/yuroyami/kiteplayer/network/dash/DashManifestParser
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/network/dash/DashManifestParser;
 	public final fun parse (Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/dash/DashUrlPolicy;)Lio/github/yuroyami/kiteplayer/network/dash/DashManifest;
 	public static synthetic fun parse$default (Lio/github/yuroyami/kiteplayer/network/dash/DashManifestParser;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/dash/DashUrlPolicy;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/dash/DashManifest;
-	public final fun requireAllowedScheme (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/dash/DashUrlPolicy;)V
+	public final synthetic fun requireAllowedScheme (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/dash/DashUrlPolicy;)V
 	public final fun segmentPlan (Lio/github/yuroyami/kiteplayer/network/dash/DashManifest;Lio/github/yuroyami/kiteplayer/network/dash/DashPeriod;Lio/github/yuroyami/kiteplayer/network/dash/DashRepresentation;Lio/github/yuroyami/kiteplayer/network/dash/DashUrlPolicy;)Lio/github/yuroyami/kiteplayer/network/dash/DashSegmentPlan;
 	public static synthetic fun segmentPlan$default (Lio/github/yuroyami/kiteplayer/network/dash/DashManifestParser;Lio/github/yuroyami/kiteplayer/network/dash/DashManifest;Lio/github/yuroyami/kiteplayer/network/dash/DashPeriod;Lio/github/yuroyami/kiteplayer/network/dash/DashRepresentation;Lio/github/yuroyami/kiteplayer/network/dash/DashUrlPolicy;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/dash/DashSegmentPlan;
 }

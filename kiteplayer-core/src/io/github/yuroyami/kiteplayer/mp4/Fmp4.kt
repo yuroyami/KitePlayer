@@ -1,12 +1,18 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.mp4
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import kotlin.native.HiddenFromObjC
 
 /**
  * A fragment that cannot be read or written as asked: one that names more samples than any real
  * segment holds, one in another codec than its stream began in, or one whose media lies before
  * the stream's start.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class Fmp4UnsupportedException(message: String) : IllegalArgumentException(message)
 
@@ -19,7 +25,10 @@ public class Fmp4UnsupportedException(message: String) : IllegalArgumentExceptio
  *
  * A box is a 32-bit size, a four-character type, and its data; a size of 1 is followed by a 64-bit
  * size, and a size of 0 runs to the end of its parent.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public object Fmp4 {
 

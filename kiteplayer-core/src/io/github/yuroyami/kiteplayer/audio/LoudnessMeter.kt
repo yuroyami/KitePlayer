@@ -1,10 +1,14 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.audio
 
 import io.github.yuroyami.kiteplayer.internal.MixLayout
+import kotlin.jvm.JvmSynthetic
 import kotlin.math.PI
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.tan
+import kotlin.native.HiddenFromObjC
 
 /** What a measurement found. [integratedLufs] is negative infinity when nothing was loud enough to count. */
 public class LoudnessResult(
@@ -185,6 +189,8 @@ public class LoudnessMeter(
      * Each meter measures a stretch in a format of its own, such as a stream run in another codec
      * (#706). The gates judge the blocks of all of them together. Reading it ends every meter.
      */
+    @HiddenFromObjC
+    @JvmSynthetic
     @io.github.yuroyami.kiteplayer.KitePlayerInternalApi
     public fun resultWith(others: List<LoudnessMeter>): LoudnessResult = measure(listOf(this) + others)
 

@@ -1,9 +1,11 @@
 // ssize_t, socklen_t and nfds_t differ in width between these targets, and every use below converts them.
-@file:OptIn(ExperimentalForeignApi::class, UnsafeNumber::class, KitePlayerInternalApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalForeignApi::class, UnsafeNumber::class, KitePlayerInternalApi::class, ExperimentalAtomicApi::class, kotlin.experimental.ExperimentalObjCRefinement::class)
 
 package io.github.yuroyami.kiteplayer.io
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -61,6 +63,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public actual fun openTcp(host: String, port: Int, timeout: Duration): Connection {
     requirePort(port)
@@ -86,6 +90,8 @@ public actual fun openTcp(host: String, port: Int, timeout: Duration): Connectio
     throw MediaIoException("Cannot connect to $host port $port within $timeout: $lastFailure")
 }
 
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public actual fun openUdp(host: String, port: Int, receiveBufferBytes: Int): Connection {
     requirePort(port)
@@ -102,6 +108,8 @@ public actual fun openUdp(host: String, port: Int, receiveBufferBytes: Int): Con
     }
 }
 
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public actual fun listenUdp(port: Int, receiveBufferBytes: Int, bindHost: String?): Connection {
     requirePort(port)

@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
@@ -13,6 +15,8 @@ import io.github.yuroyami.kiteplayer.network.smooth.SmoothHlsMediaIo
 import io.github.yuroyami.kiteplayer.network.smooth.SmoothManifestParser
 import io.github.yuroyami.kiteplayer.network.xml.XmlLimits
 import io.github.yuroyami.kiteplayer.network.xml.XmlMini
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 import kotlinx.coroutines.delay
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -20,7 +24,10 @@ import kotlin.time.ExperimentalTime
 /**
  * Where the readers of one DASH item get their bytes: the client of `Dash.mediaItemFor` in
  * `kiteplayer-network`, or the reader a transport found the manifest with (#400).
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public class DashTransport(
     /** A reader of a URL the manifest names, with every redirect checked. */
@@ -102,6 +109,8 @@ private class ReleasingMediaIo(private val inner: MediaIo, private val release: 
 }
 
 /** Everything [io] reads, at most [limit] bytes of it, refused typed the moment it passes. */
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public suspend fun readAllBounded(io: MediaIo, limit: Long, what: String): ByteArray {
     io.size?.let { declared ->
@@ -134,7 +143,10 @@ public suspend fun readAllBounded(io: MediaIo, limit: Long, what: String): ByteA
  * The DASH door without a transport: it recognises a manifest, decides how the manifest plays and
  * builds the reader, and a [DashTransport] makes every request. `kiteplayer-network` gives it Ktor's
  * requests, and the player in a Web Worker gives it synchronous ones (#546).
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @KitePlayerInternalApi
 public object DashDoor {
 

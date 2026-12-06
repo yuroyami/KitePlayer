@@ -408,7 +408,6 @@ internal class DashHlsMediaIo(
      * the first request, so FFmpeg's open of the range costs one request rather than a probe from
      * byte 0 (#871). An address written here is in memory and is only positioned.
      */
-    @KitePlayerInternalApi
     override suspend fun openRelated(uri: String, offset: Long, length: Long?): MediaIo? = openServed(uri, offset, length)
 
     private suspend fun openServed(uri: String, offset: Long, length: Long?): MediaIo? {

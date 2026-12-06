@@ -1,4 +1,4 @@
-@file:OptIn(KitePlayerInternalApi::class)
+@file:OptIn(KitePlayerInternalApi::class, kotlin.experimental.ExperimentalObjCRefinement::class)
 
 package io.github.yuroyami.kiteplayer.io
 
@@ -17,9 +17,13 @@ import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 import kotlin.time.Duration
 import kotlin.time.TimeSource
 
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public actual fun openTcp(host: String, port: Int, timeout: Duration): Connection {
     requirePort(port)
@@ -45,6 +49,8 @@ public actual fun openTcp(host: String, port: Int, timeout: Duration): Connectio
     )
 }
 
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public actual fun openUdp(host: String, port: Int, receiveBufferBytes: Int): Connection {
     requirePort(port)
@@ -61,6 +67,8 @@ public actual fun openUdp(host: String, port: Int, receiveBufferBytes: Int): Con
     }
 }
 
+@HiddenFromObjC
+@JvmSynthetic
 @KitePlayerInternalApi
 public actual fun listenUdp(port: Int, receiveBufferBytes: Int, bindHost: String?): Connection {
     requirePort(port)

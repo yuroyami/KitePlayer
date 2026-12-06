@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.KiteLog
@@ -9,6 +11,7 @@ import io.github.yuroyami.kiteplayer.network.dash.Ttml
 import io.github.yuroyami.kiteplayer.network.dash.readAllBounded
 import io.github.yuroyami.kiteplayer.network.dash.shownUri
 import io.github.yuroyami.kiteplayer.network.dash.webVtt
+import kotlin.native.HiddenFromObjC
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -362,7 +365,10 @@ internal class HlsTtmlMediaIo(
  * The door to the reader that serves the TTML subtitles of an HLS stream as WebVTT (#439), for a
  * transport: `kiteplayer-network` asks it about every reader it opens. The `peek` a transport
  * gives reads the start of the answer, which its reader then keeps for the backend.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
+@HiddenFromObjC
 @io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 public object HlsTtml {
     /** True when a response says it is an HLS playlist, by its type or by an address ending in `.m3u8`. */

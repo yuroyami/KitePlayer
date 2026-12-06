@@ -280,6 +280,10 @@ Canceling a future cancels its call. The other calls, such as `play()`, `pause()
 `setVolume(float)`, are on `getPlayer()`. A listener only receives the events that happen after you
 add it.
 
+Do not use a type marked `@KitePlayerInternalApi` from Java. Those types are shared between
+KitePlayer's own modules and can change in any release. Java sees the types, but not the marked
+functions and properties.
+
 </details>
 
 ### Control it and read its state

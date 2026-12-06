@@ -1,7 +1,11 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.IoCachePolicy
 import io.github.yuroyami.kiteplayer.MediaIo
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 import kotlinx.atomicfu.atomic
 
 /**
@@ -39,7 +43,6 @@ internal class CachingMediaIo(
 
     /** A related reader skips this cache: a segment is read once, from start to end. */
     override suspend fun openRelated(uri: String): MediaIo? = upstream.openRelated(uri)
-    @io.github.yuroyami.kiteplayer.KitePlayerInternalApi
     override suspend fun openRelated(uri: String, offset: Long, length: Long?): MediaIo? = upstream.openRelated(uri, offset, length)
 
     /**
@@ -118,6 +121,8 @@ internal class CachingMediaIo(
     override fun takeTags(): Map<String, String>? = pendingTags.also { pendingTags = null }
 
     /** The upstream's stream runs, which the cache does not change (#706). */
+    @HiddenFromObjC
+    @get:JvmSynthetic
     @io.github.yuroyami.kiteplayer.KitePlayerInternalApi
     override val streamRuns: io.github.yuroyami.kiteplayer.MediaIoRuns? get() = upstream.streamRuns
 

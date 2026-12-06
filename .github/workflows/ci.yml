@@ -515,6 +515,11 @@ jobs:
       - name: No KDoc block followed by another
         run: python3 scripts/check-lost-kdoc.py
 
+      # Only the Kotlin compiler reads @KitePlayerInternalApi, so each marked declaration is also
+      # kept out of the Objective-C header (#919).
+      - name: Internal API is hidden from Objective-C
+        run: python3 scripts/check-internal-api.py
+
       - name: JVM tests, media-free modules
         run: |
           . scripts/test-env.sh

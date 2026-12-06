@@ -64,7 +64,10 @@ public class PlaybackProfile internal constructor(
             transform = { config -> config.copy(frameDrop = FrameDropPolicy.LateOnly) },
         )
 
-        /** Small buffers and low-delay decoding: freshness over smoothness. */
+        /**
+         * Small buffers and low-delay decoding: freshness over smoothness. The player holds 200 ms
+         * behind a live sender ([BufferPolicy.liveDelay]).
+         */
         public val LowLatency: PlaybackProfile = PlaybackProfile(
             name = "LowLatency",
             decoderOptions = emptyMap(),
@@ -76,6 +79,7 @@ public class PlaybackProfile internal constructor(
                         readyPackets = 5,
                         softTarget = 1.seconds,
                         videoFrameQueue = 2,
+                        liveDelay = 200.milliseconds,
                     ),
                 )
             },

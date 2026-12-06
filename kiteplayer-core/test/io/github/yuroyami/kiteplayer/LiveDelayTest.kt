@@ -66,6 +66,80 @@ class LiveDelayTest {
         harness.close()
     }
 
+    /** Plays a live sender with [liveDelay] and returns the delay readings from 10 s to 20 s of the sender's time. */
+    private suspend fun kotlinx.coroutines.test.TestScope.settledDelays(
+        liveDelay: kotlin.time.Duration,
+        vararg holds: LongRange,
+    ): List<Long> {
+        val harness = CoreHarness(
+            this,
+            config = PlayerConfig(buffer = BufferPolicy(liveDelay = liveDelay)),
+            script = liveScript(*holds),
+        )
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.runUntilSenderAt(10_000_000)
+        val readings = (1..40).map {
+            harness.run(250.milliseconds)
+            harness.delayUs()
+        }
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        harness.close()
+        return readings
+    }
+
+    /**
+     * The player settles at the live delay it was given, not at the ready duration (#809): at least
+     * that far behind, and no further than the half second the player lets build, plus one frame.
+     * The harness reads about 0.4 s above the target, which is the decoded picture and sound held
+     * past the packet queues.
+     */
+    @Test
+    fun theDelaySettlesAtTheGivenLiveDelay() = runTest {
+        for (liveDelay in listOf(500.milliseconds, 2.seconds, 5.seconds)) {
+            val targetUs = liveDelay.inWholeMicroseconds
+            val readings = settledDelays(liveDelay)
+            assertTrue(
+                readings.all { it in targetUs..(targetUs + 500_000 + 40_000) },
+                "with a live delay of $liveDelay the delay read ${readings.map { it / 1000 }} ms",
+            )
+        }
+    }
+
+    /** A stall is caught up to the given live delay, not to the ready duration (#809). */
+    @Test
+    fun aStallIsCaughtUpToTheGivenLiveDelay() = runTest {
+        val targetUs = 500_000L
+        val readings = settledDelays(500.milliseconds, 4_000_000L until 5_000_000L)
+        assertTrue(
+            readings.takeLast(8).all { it <= targetUs + 100_000 + 40_000 },
+            "the delay after the stall read ${readings.map { it / 1000 }} ms",
+        )
+    }
+
+    /**
+     * A live delay the read-ahead cannot hold starts once the read-ahead is full (#809). The
+     * scripted stream is about 73 KB a second, so 128 KiB holds under two of the five seconds asked
+     * for. Without the rule the gate waits for time that can never be buffered.
+     */
+    @Test
+    fun aLiveDelayTheReadAheadCannotHoldStartsWhenItIsFull() = runTest {
+        val harness = CoreHarness(
+            this,
+            config = PlayerConfig(buffer = BufferPolicy(liveDelay = 5.seconds, totalBytes = 128L * 1024)),
+            script = liveScript(),
+        )
+        harness.openWithRenderer()
+        harness.core.play()
+        var waited = kotlin.time.Duration.ZERO
+        while (harness.core.snapshots.value.status != PlaybackStatus.Playing && waited < 10.seconds) {
+            harness.run(100.milliseconds)
+            waited += 100.milliseconds
+        }
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status, "not playing after $waited")
+        harness.close()
+    }
+
     /** A file is read as fast as the policy allows, so what is read ahead is no delay at all. */
     @Test
     fun aFileIsNeverSpedUp() = runTest {

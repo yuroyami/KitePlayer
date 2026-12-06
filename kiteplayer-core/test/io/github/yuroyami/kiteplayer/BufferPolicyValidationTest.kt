@@ -2,6 +2,9 @@ package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.PacketQueue
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -44,5 +47,17 @@ class BufferPolicyValidationTest {
     @Test
     fun `the documented defaults construct`() {
         BufferPolicy()
+    }
+
+    @Test
+    fun `a live delay is optional and never negative`() {
+        assertEquals(null, BufferPolicy().liveDelay)
+        val policy = BufferPolicy(liveDelay = 2.seconds)
+        assertEquals(policy, BufferPolicy().copy(liveDelay = 2.seconds))
+        assertNotEquals(BufferPolicy(), policy)
+        assertTrue("liveDelay=2s" in policy.toString())
+        assertFailsWith<IllegalArgumentException> { BufferPolicy(liveDelay = (-1).seconds) }
+        // Legal: a delay the read-ahead cannot hold starts once the read-ahead is full.
+        BufferPolicy(liveDelay = 40.seconds, totalDuration = 30.seconds)
     }
 }

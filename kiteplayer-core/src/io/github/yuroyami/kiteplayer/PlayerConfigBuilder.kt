@@ -367,6 +367,9 @@ public class BufferPolicyBuilder(from: BufferPolicy = BufferPolicy()) {
     /** See [BufferPolicy.stallTimeout]. */
     public var stallTimeout: Duration = from.stallTimeout
 
+    /** See [BufferPolicy.liveDelay]. */
+    public var liveDelay: Duration? = from.liveDelay
+
     /** The [BufferPolicy] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)
     public fun build(): BufferPolicy = BufferPolicy(
@@ -377,6 +380,7 @@ public class BufferPolicyBuilder(from: BufferPolicy = BufferPolicy()) {
         totalDuration = totalDuration,
         videoFrameQueue = videoFrameQueue,
         stallTimeout = stallTimeout,
+        liveDelay = liveDelay,
     )
 }
 

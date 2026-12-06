@@ -9748,8 +9748,8 @@ internal class PlaybackCore(
      * Holds the delay behind a sender that pushes in real time (#395). What has arrived and not been
      * heard is that delay, less the network's own transit. A stall that the network later makes good
      * grows it by as long as the player waited, because the sender went on sending and its media
-     * arrives late but whole. While the delay is more than [LIVE_CATCH_UP_ABOVE_US] over the buffer
-     * policy's ready duration, the player plays [LIVE_CATCH_UP_SPEED] times faster through the tempo
+     * arrives late but whole. While the delay is more than [LIVE_CATCH_UP_ABOVE_US] over the live
+     * delay ([readyUs]: the buffer policy's `liveDelay`, else its ready duration, #809), the player plays [LIVE_CATCH_UP_SPEED] times faster through the tempo
      * stage, which keeps the pitch, until it is back within [LIVE_CATCH_UP_UNTIL_US] of it. A
      * second of excess clears in ten seconds, and the ready duration that every resume waits for is
      * the delay the player keeps.
@@ -9779,7 +9779,7 @@ internal class PlaybackCore(
         wakeIn(LIVE_DELAY_CHECK_NANOS.nanoseconds)
         val newestUs = active.readRate.newestUs() ?: return
         val delayUs = newestUs - currentPosition().micros
-        val readyUs = config.buffer.readyDuration.inWholeMicroseconds
+        val readyUs = readyUs(active)
         when {
             // Saturating: an infinite totalDuration is Long.MAX_VALUE microseconds, and doubling it
             // wrapped negative, which took this branch on every pass and switched the catch-up off
@@ -11317,8 +11317,7 @@ internal class PlaybackCore(
 
     /** True when the preloaded item can start at once: its queues are ready and decoded sound waits. */
     private fun pendingPrimed(incoming: OpenSession): Boolean {
-        val readyUs = config.buffer.readyDuration.inWholeMicroseconds
-        if (!incoming.selectedQueues().all { it.isReady(readyUs, config.buffer.readyPackets) }) return false
+        if (!queuesReady(incoming)) return false
         val video = incoming.video
         val videoReady = video == null || video.queuedFrames > 0 ||
             incoming.videoQueue?.isEndOfStream == true || incoming.videoParked.value ||
@@ -14190,9 +14189,45 @@ internal class PlaybackCore(
         return position ?: Pts(publishedPositionMicros.value)
     }
 
+    /**
+     * What a stream of [session] needs buffered to be ready: the buffer policy's `liveDelay` for a
+     * real-time source when it is set (#809), else its `readyDuration`. The gate, the stream
+     * statuses, the interleaving relief and the live trim all read this, so they agree.
+     */
+    private fun readyUs(session: OpenSession): Long {
+        val live = config.buffer.liveDelay?.takeIf { session.source.realTime }
+        return (live ?: config.buffer.readyDuration).inWholeMicroseconds
+    }
+
+    /**
+     * The packet count that also makes a stream of [session] ready. A live delay counts time only:
+     * 25 packets are a second of a 25 fps picture, so the count would end the wait before a longer
+     * delay is reached (#809).
+     */
+    private fun readyPackets(session: OpenSession): Int =
+        if (config.buffer.liveDelay != null && session.source.realTime) Int.MAX_VALUE else config.buffer.readyPackets
+
+    /**
+     * Whether the packet queues of [session] count as ready: each one by [readyUs] and
+     * [readyPackets], or, for a live delay, all of them once the read-ahead is full. Without the
+     * count, a delay the read-ahead cannot hold would wait for ever, as the budget stops the reads
+     * and nothing plays to drain it (#809). The interleaving relief does not use this: there a full
+     * budget with one queue empty is the starved stream it exists for (#570).
+     */
+    private fun queuesReady(session: OpenSession): Boolean {
+        val readyUs = readyUs(session)
+        val packets = readyPackets(session)
+        if (session.selectedQueues().all { it.isReady(readyUs, packets) }) return true
+        return config.buffer.liveDelay != null && session.source.realTime && overBudget(session)
+    }
+
+    /** [queuesReady] for one queue, so the stream statuses agree with the gate. */
+    private fun queueReady(session: OpenSession, queue: PacketQueue): Boolean =
+        queue.isReady(readyUs(session), readyPackets(session)) ||
+            (config.buffer.liveDelay != null && session.source.realTime && overBudget(session))
+
     private fun everySelectedStreamReady(session: OpenSession): Boolean {
-        val readyUs = config.buffer.readyDuration.inWholeMicroseconds
-        if (!session.selectedQueues().all { it.isReady(readyUs, config.buffer.readyPackets) }) return false
+        if (!queuesReady(session)) return false
         // Decoded output too: a queue full of compressed packets proves nothing about a decoder
         // that is producing nothing, and declaring readiness on packets alone started playback
         // into an underrun or a blank first frame. A stream that already ended is
@@ -14225,16 +14260,15 @@ internal class PlaybackCore(
     }
 
     private fun updateStreamStatuses(session: OpenSession) {
-        val readyUs = config.buffer.readyDuration.inWholeMicroseconds
         session.videoQueue?.let { queue ->
             session.videoStatus = streamStatusOf(
-                queue.isReady(readyUs, config.buffer.readyPackets),
+                queueReady(session, queue),
                 session.videoDecoder?.isDrained == true && queue.count == 0,
             )
         }
         session.audioQueue?.let { queue ->
             session.audioStatus = streamStatusOf(
-                queue.isReady(readyUs, config.buffer.readyPackets),
+                queueReady(session, queue),
                 session.audioDecoder?.isDrained == true && queue.count == 0,
             )
         }
@@ -14758,8 +14792,8 @@ internal class PlaybackCore(
         // eat the switch caches of every healthily paused session sitting at its duration cap.
         // A selected queue held UNDER readiness by the budget is the deadlock: playback cannot
         // start, so nothing will ever drain, so the budget can never free itself.
-        val readyUs = config.buffer.readyDuration.inWholeMicroseconds
-        if (queues.none { !it.isReady(readyUs, config.buffer.readyPackets) }) return Relief.None
+        val readyUs = readyUs(session)
+        if (queues.none { !it.isReady(readyUs, readyPackets(session)) }) return Relief.None
         queues.firstOrNull { it.count == 0 && !it.isEndOfStream && it.streamIndex in everRead }?.let { over ->
             // How much of the other streams was read since this one last gave a packet. A stream
             // with no packet since the reads moved counts from where they started.

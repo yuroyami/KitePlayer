@@ -492,7 +492,8 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
      *
      * Behind a live sender this is also the delay the player holds: it waits for this much at the
      * start and after every resume, and lets the delay grow to this plus half a second before it
-     * catches up to this plus a tenth. [DemuxPolicy.lowLatency] does not lower it (#809).
+     * catches up to this plus a tenth. [liveDelay] replaces it there when set (#809), and
+     * [DemuxPolicy.lowLatency] does not lower it.
      */
     public val readyDuration: Duration = 1.seconds,
     public val readyPackets: Int = 25,
@@ -531,7 +532,32 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
      * still runs out is asked once more at a quarter of its size before the read stalls.
      */
     public val stallTimeout: Duration = 30.seconds,
+    /**
+     * The delay the player holds behind a live sender (#809), or null, the default, to hold
+     * [readyDuration]. A stream of a real-time source is ready when it has this much buffered, at
+     * the start and after every resume, and [readyPackets] does not end that wait. The player lets
+     * the delay grow to this plus half a second before it catches up to this plus a tenth.
+     * [PlaybackProfile.LowLatency] sets 200 ms. A delay the read-ahead cannot hold, by [totalBytes]
+     * or [totalDuration], starts once the read-ahead is full. A live playlist does not use it yet.
+     */
+    public val liveDelay: Duration? = null,
 ) {
+    /** The constructor from before [liveDelay], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public constructor(
+        readyDuration: Duration = 1.seconds,
+        readyPackets: Int = 25,
+        softTarget: Duration = 5.seconds,
+        totalBytes: Long = 32L * 1024 * 1024,
+        totalDuration: Duration = 30.seconds,
+        videoFrameQueue: Int = 4,
+        stallTimeout: Duration = 30.seconds,
+    ) : this(
+        readyDuration, readyPackets, softTarget, totalBytes, totalDuration, videoFrameQueue, stallTimeout,
+        liveDelay = null,
+    )
+
     init {
         // A budget of zero or less never admits a packet and wedges the demuxer before the first
         // read; an empty frame queue can never present. Refused here, before any native resource
@@ -546,6 +572,7 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
         require(videoFrameQueue >= 2) { "videoFrameQueue must hold at least two frames, was $videoFrameQueue" }
         // Zero would end every session on its first read.
         require(stallTimeout > Duration.ZERO) { "stallTimeout must be positive, was $stallTimeout" }
+        require(liveDelay == null || liveDelay >= Duration.ZERO) { "liveDelay must not be negative, was $liveDelay" }
     }
 
     override fun equals(other: Any?): Boolean {
@@ -557,7 +584,8 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
             totalBytes == other.totalBytes &&
             totalDuration == other.totalDuration &&
             videoFrameQueue == other.videoFrameQueue &&
-            stallTimeout == other.stallTimeout
+            stallTimeout == other.stallTimeout &&
+            liveDelay == other.liveDelay
     }
 
     override fun hashCode(): Int {
@@ -568,13 +596,14 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + totalDuration.hashCode()
         result = 31 * result + videoFrameQueue.hashCode()
         result = 31 * result + stallTimeout.hashCode()
+        result = 31 * result + liveDelay.hashCode()
         return result
     }
 
     override fun toString(): String =
         "BufferPolicy(readyDuration=$readyDuration, readyPackets=$readyPackets, " +
             "softTarget=$softTarget, totalBytes=$totalBytes, totalDuration=$totalDuration, " +
-            "videoFrameQueue=$videoFrameQueue, stallTimeout=$stallTimeout)"
+            "videoFrameQueue=$videoFrameQueue, stallTimeout=$stallTimeout, liveDelay=$liveDelay)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -586,6 +615,7 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
         totalDuration: Duration = this.totalDuration,
         videoFrameQueue: Int = this.videoFrameQueue,
         stallTimeout: Duration = this.stallTimeout,
+        liveDelay: Duration? = this.liveDelay,
     ): BufferPolicy = BufferPolicy(
         readyDuration = readyDuration,
         readyPackets = readyPackets,
@@ -594,6 +624,29 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
         totalDuration = totalDuration,
         videoFrameQueue = videoFrameQueue,
         stallTimeout = stallTimeout,
+        liveDelay = liveDelay,
+    )
+
+    /** The copy from before [liveDelay], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        readyDuration: Duration = this.readyDuration,
+        readyPackets: Int = this.readyPackets,
+        softTarget: Duration = this.softTarget,
+        totalBytes: Long = this.totalBytes,
+        totalDuration: Duration = this.totalDuration,
+        videoFrameQueue: Int = this.videoFrameQueue,
+        stallTimeout: Duration = this.stallTimeout,
+    ): BufferPolicy = copy(
+        readyDuration = readyDuration,
+        readyPackets = readyPackets,
+        softTarget = softTarget,
+        totalBytes = totalBytes,
+        totalDuration = totalDuration,
+        videoFrameQueue = videoFrameQueue,
+        stallTimeout = stallTimeout,
+        liveDelay = liveDelay,
     )
 }
 

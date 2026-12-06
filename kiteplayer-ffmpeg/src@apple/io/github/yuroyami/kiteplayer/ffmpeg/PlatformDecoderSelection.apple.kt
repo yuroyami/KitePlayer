@@ -10,7 +10,10 @@ import io.github.yuroyami.kiteffmpeg.DecoderId
  * a refusal is one more cause the measured fallback path already handles.
  */
 internal actual fun platformDecoderSelection(codec: String, policy: HwdecPolicy): DecoderSelection =
-    decoderSelection(policy, route = codec.videoToolboxRoute())
+    decoderSelection(policy, route = codec.videoToolboxRoute(vp9 = videoToolboxDecodesVp9))
+
+/** True when VideoToolbox decodes VP9 in hardware on this device (#643). Only macOS can answer true. */
+internal expect val videoToolboxDecodesVp9: Boolean
 
 /**
  * AudioToolbox, Apple's own audio decoders, for the four codecs where the offload is worth having.

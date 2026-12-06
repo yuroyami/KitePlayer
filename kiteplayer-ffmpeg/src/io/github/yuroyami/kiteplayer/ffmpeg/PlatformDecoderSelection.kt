@@ -105,16 +105,18 @@ internal fun decoderSelection(
  * name and its host's hardware; the two must never be read as one. Positive proof needs an
  * A17 Pro / M3 or newer machine and is still owed.
  *
- * vp9 stays out on purpose. The hwaccel symbol exists, but no Apple silicon carries a VP9 decode
- * block, so every attach would fail and pay for the attempt; FFmpeg's native VP9 decoder is real
- * software and already handles those files. prores and the mpeg-family hwaccels are the same shape
- * as AV1 and are eligible in principle, but no fixture exercises them yet, and this project does
- * not advertise a route it has never measured.
+ * vp9 routes only when [vp9] is true (#643). VideoToolbox decodes VP9 through a supplemental
+ * decoder that macOS 11 and later registers on request, and KiteFFmpeg builds the VP9 hwaccel for
+ * macOS only. The caller passes the answer of VideoToolbox itself after that registration. A
+ * MacBook Air M2 answers true. prores and the mpeg-family hwaccels are the same shape as AV1 and
+ * are eligible in principle, but no fixture exercises them yet, and this project does not
+ * advertise a route it has never measured.
  */
-internal fun String.videoToolboxRoute(): HardwareRoute? = when (trim().lowercase()) {
+internal fun String.videoToolboxRoute(vp9: Boolean = false): HardwareRoute? = when (trim().lowercase()) {
     "h264", "avc1", "hevc", "h265", "hev1" ->
         HardwareRoute.Accel(HardwareAccel.VideoToolbox, HwdecKind.VideoToolbox)
     "av1" -> HardwareRoute.Accel(HardwareAccel.VideoToolbox, HwdecKind.VideoToolbox, decoder = DecoderId("av1"))
+    "vp9", "vp09" -> if (vp9) HardwareRoute.Accel(HardwareAccel.VideoToolbox, HwdecKind.VideoToolbox) else null
     else -> null
 }
 
@@ -126,11 +128,13 @@ internal fun String.videoToolboxRoute(): HardwareRoute? = when (trim().lowercase
  * refuses at open, a stream the GPU cannot take comes back as software frames, and the measured
  * fallback handles both, as it does for VideoToolbox.
  *
- * AV1 stays out although FFmpeg has a D3D11VA AV1 hwaccel: the library does not offer it behind
- * `av1`, and FFmpeg finds dav1d first for that codec, which cannot take the attach.
+ * The AV1 route names FFmpeg's own `av1` decoder, as the VideoToolbox one does (#643). KiteFFmpeg
+ * 0.7.0 builds the D3D11VA AV1 hwaccel, and FFmpeg finds dav1d first for that codec, which cannot
+ * take the attach. No Windows machine with AV1 decode has run this route yet.
  */
 internal fun String.d3d11vaRoute(): HardwareRoute? = when (trim().lowercase()) {
     "h264", "avc1", "hevc", "h265", "hev1", "vp9", "mpeg2video", "vc1", "wmv3" ->
         HardwareRoute.Accel(HardwareAccel.D3d11va, HwdecKind.D3d11va)
+    "av1" -> HardwareRoute.Accel(HardwareAccel.D3d11va, HwdecKind.D3d11va, decoder = DecoderId("av1"))
     else -> null
 }

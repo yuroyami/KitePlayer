@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.HwdecKind
+import io.github.yuroyami.kiteffmpeg.DecoderId
 import io.github.yuroyami.kiteffmpeg.HardwareAccel
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,14 +18,15 @@ class DesktopJvmRouteTest {
         listOf("Windows 11", "Windows 10", "Windows Server 2022").forEach { os ->
             assertEquals(direct3d, desktopJvmRoute("h264", os), os)
             assertEquals(direct3d, desktopJvmRoute("vc1", os), os)
-            assertNull(desktopJvmRoute("av1", os), os)
+            assertEquals(direct3d.copy(decoder = DecoderId("av1")), desktopJvmRoute("av1", os), os)
         }
     }
 
     @Test
     fun macAsksVideoToolboxAsBefore() {
         assertEquals(videoToolbox, desktopJvmRoute("hevc", "Mac OS X"))
-        assertNull(desktopJvmRoute("vp9", "Mac OS X"), "no Apple silicon decodes VP9")
+        // The JVM cannot ask VideoToolbox whether it decodes VP9, so VP9 stays software there (#643).
+        assertNull(desktopJvmRoute("vp9", "Mac OS X"))
     }
 
     @Test

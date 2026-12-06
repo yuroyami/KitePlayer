@@ -7,7 +7,8 @@ import kotlin.math.sqrt
  * One analysed moment of audio, ready to draw.
  *
  * It is published whole and never written afterwards: every analysis allocates new arrays, so a
- * frame a drawing holds does not change underneath it. Several views share one frame, and the
+ * frame a drawing holds does not change underneath it. An output that no drawing on screen reads
+ * is a shared array of zeros that nothing writes (see `VizNeed`). Several views share one frame, and the
  * array properties are plain arrays for compatibility, so treat them as read-only and copy an
  * array before changing it. Most values are in 0..1. The waveforms ([scope], [scopeLeft] and
  * [scopeRight]) are raw amplitude with nominal full scale one, and [ptsMicros], [bpm], [trend] and [beatInSeconds]

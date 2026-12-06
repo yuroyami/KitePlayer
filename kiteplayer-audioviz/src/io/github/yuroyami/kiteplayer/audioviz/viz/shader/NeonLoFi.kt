@@ -95,6 +95,7 @@ internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEne
         // A section is also a morph: the lanes relay or the towers swap sides over a cycle.
         VizDrive(VizDriver.Section, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(1f)),
         silence = VizSilence.Still, silenceSettleSeconds = 3f,
+        reads = setOf(VizNeed.MonoScope),
     )
 
     /** Preview is an independent simulation with the same selected recipe, not shared actors/history. */

@@ -19,7 +19,9 @@ import kotlin.math.roundToInt
  * Mono mixing is only for the decorative scope; opposite channel polarities retain their energy.
  *
  * Each analysis publishes new snapshot storage. Readers may retain an old frame while analysis
- * continues. The recognition helpers are separate from the calibrated power and display paths.
+ * continues. An output that no drawing on screen reads (#949) is a shared array of zeros, which
+ * nothing writes either. The recognition helpers are separate from the calibrated power and
+ * display paths.
  */
 @AudioVizAuthoringApi
 public class SpectrumAnalyzer(
@@ -117,6 +119,18 @@ public class SpectrumAnalyzer(
      */
     internal var onScan: ((ScanReading) -> Unit)? = null
     private val scanReading = ScanReading()
+
+    /**
+     * Which of the three large outputs the next analyses fill, as [AnalyserOutputs] bits (#949).
+     * The feed writes it from the needs of the drawings on screen. An output left out reads zero.
+     */
+    @Volatile
+    internal var outputs: Int = AnalyserOutputs.ALL
+
+    // What an output left out reads. Nothing ever writes into these, so frames may share them.
+    private val noBins by lazy { FloatArray(spectralPower.bins.size) }
+    private val noScope by lazy { FloatArray(this.scopePoints) }
+    private val noStereo by lazy { FloatArray(stereoLength) }
 
     /**
      * Takes [frames] sample frames of [channels]-channel interleaved audio and analyses whatever
@@ -361,8 +375,7 @@ public class SpectrumAnalyzer(
             bandPowers = spectralPower.bands,
             totalPower = spectralPower.totalPower,
             programmeMeanSquare = programme.meanSquare.takeIf { programme.supported && programme.ready },
-            onsetMicros = detections?.let { batch -> (0 until batch.size).map { batch[it] }
-                .firstOrNull { it.kind == AudioEventKind.Onset }?.ptsMicros },
+            onsetMicros = detections?.let(::firstOnsetMicros),
             onsetStrength = beat,
             overallFast = drivers.overall.fast,
             centreMicros = windowPts,
@@ -386,6 +399,9 @@ public class SpectrumAnalyzer(
         }
         val monoStart = triggerStart(scopePoints)
         val stereoStart = triggerStart(stereoLength)
+        // Read once, so one frame never mixes two answers of the feed.
+        val wanted = outputs
+        val stereo = wanted and AnalyserOutputs.STEREO_TRACES != 0
         val frame = SpectrumFrame(
             ptsMicros = windowPts ?: -1L,
             hasTimestamp = windowPts != null,
@@ -405,9 +421,10 @@ public class SpectrumAnalyzer(
                 channelLayout = checkNotNull(inputFormat).channelLayout,
                 channelLayoutMask = inputFormat?.channelLayoutMask,
                 totalMeanSquare = spectralPower.totalPower,
-                bins = spectralPower.bins.copyOf(),
+                bins = if (wanted and AnalyserOutputs.BINS != 0) spectralPower.bins.copyOf() else noBins,
                 bands = spectralPower.bands.copyOf(),
-                edges = spectralPower.edgesHz.copyOf(),
+                // Set once, when the analyser is made, and never written again.
+                edges = spectralPower.edgesHz,
             ),
             programme = ProgrammeLoudness(
                 availability = when {
@@ -427,7 +444,7 @@ public class SpectrumAnalyzer(
             drivers = drivers,
             bands = smoothed,
             peaks = peaks,
-            scope = readTriggeredScope(monoStart),
+            scope = if (wanted and AnalyserOutputs.MONO_SCOPE != 0) readTriggeredScope(monoStart) else noScope,
             scopeMetadata = traceMetadata(monoStart, scopePoints, channels, WaveformChannels.MeanAll),
             stereoScopeMetadata = traceMetadata(stereoStart, stereoLength, channels, WaveformChannels.FirstPair),
             level = drivers.overall.fast,
@@ -474,8 +491,8 @@ public class SpectrumAnalyzer(
             centroid = timbre.centroid,
             flatness = timbre.flatness,
             width = smoothWidth,
-            scopeLeft = readChannel(ringLeft, stereoStart),
-            scopeRight = readChannel(ringRight, stereoStart),
+            scopeLeft = if (stereo) readChannel(ringLeft, stereoStart) else noStereo,
+            scopeRight = if (stereo) readChannel(ringRight, stereoStart) else noStereo,
         )
         onAnalysis?.invoke(frame)
         latest = frame
@@ -547,6 +564,15 @@ public class SpectrumAnalyzer(
 
 }
 
+/** The time of the first onset in [batch], with no list built for it. */
+private fun firstOnsetMicros(batch: AudioDetections): Long? {
+    for (index in 0 until batch.size) {
+        val detection = batch[index]
+        if (detection.kind == AudioEventKind.Onset) return detection.ptsMicros
+    }
+    return null
+}
+
 /** Largest supported power of two whose window spans at most 50 ms. */
 internal fun transientFftSize(sampleRate: Int): Int {
     require(sampleRate in 1_000..768_000) { "supported sample rates are 1000..768000 Hz" }
@@ -572,4 +598,12 @@ internal class ScanReading {
     var structure: AudioDetections? = null
     var key: KeyEstimate? = null
     var chroma: FloatArray = FloatArray(0)
+}
+
+/** The bits of [SpectrumAnalyzer.outputs], one for each large output a drawing can declare (#949). */
+internal object AnalyserOutputs {
+    const val BINS: Int = 1
+    const val STEREO_TRACES: Int = 2
+    const val MONO_SCOPE: Int = 4
+    const val ALL: Int = BINS or STEREO_TRACES or MONO_SCOPE
 }

@@ -15,6 +15,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizDrive
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizEnergy
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizMapping
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizNeed
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
@@ -95,6 +96,7 @@ internal class Lines : Visualization {
             // The mood sets the pace of the camera's glide on the slow cycle.
             VizDrive(VizDriver.Mood, VizProperty.Camera, response = VizResponse.Rate),
         ),
+        needs = setOf(VizNeed.SpectrumBins, VizNeed.StereoTraces),
         silence = VizSilence.Still,
     )
 

@@ -65,7 +65,8 @@ public class PowerSpectrum internal constructor(
         return PowerSpectrum(
             window, generation, analysisRevision, channelCount, channelLayout, channelLayoutMask,
             totalMeanSquare + (other.totalMeanSquare - totalMeanSquare) * t,
-            FloatArray(bins.size) { bins[it] + (other.bins[it] - bins[it]) * t },
+            // Bins no drawing reads are one shared array of zeros, which needs no blend (#949).
+            if (bins === other.bins) bins else FloatArray(bins.size) { bins[it] + (other.bins[it] - bins[it]) * t },
             FloatArray(bands.size) { bands[it] + (other.bands[it] - bands[it]) * t },
             edges,
         )

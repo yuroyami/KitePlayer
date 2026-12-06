@@ -17,6 +17,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizDrive
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizEnergy
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizMapping
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizNeed
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
@@ -78,6 +79,7 @@ internal class Alchemy : ShaderPreset(
         // The flows are paced by the music's motion rate, which mood is part of, but a steady frame
         // draws a picture that stands still, so no speed is declared that a probe could not see.
         silence = VizSilence.Fade,
+        reads = setOf(VizNeed.StereoTraces, VizNeed.MonoScope),
     )
 
     // Sharp ink and black space are the look; the shader puts its own glow on the core.

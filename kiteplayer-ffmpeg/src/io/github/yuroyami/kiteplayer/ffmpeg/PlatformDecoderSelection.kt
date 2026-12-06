@@ -31,12 +31,19 @@ internal sealed class HardwareRoute {
     ) : HardwareRoute()
 }
 
-/** The exact hardware route to open, if any, and the recovery contract attached to that choice. */
+/**
+ * The hardware routes to open, tried in order, and the recovery contract attached to that choice.
+ * Every platform offers one route at most, except the desktop JVM on Linux, which offers NVDEC and
+ * then VA-API (#695).
+ */
 internal data class DecoderSelection(
-    val hardware: HardwareRoute?,
+    val routes: List<HardwareRoute>,
     val mayFallback: Boolean,
     val requiresHardware: Boolean,
-)
+) {
+    /** The first route, or null to decode in software. */
+    val hardware: HardwareRoute? get() = routes.firstOrNull()
+}
 
 /** Resolves [policy] against the hardware routes the current platform can actually open. */
 internal expect fun platformDecoderSelection(codec: String, policy: HwdecPolicy): DecoderSelection
@@ -58,31 +65,26 @@ internal expect fun platformAudioDecoder(codec: String): DecoderId?
 /**
  * The policy table shared by the platform actuals and its exhaustive common test.
  *
- * [route] is null when the codec is ineligible on this platform. A required but ineligible
+ * [routes] is empty when the codec is ineligible on this platform. A required but ineligible
  * request stays distinguishable from an ordinary software choice through
- * [DecoderSelection.requiresHardware].
+ * [DecoderSelection.requiresHardware]. `Prefer` keeps only the kinds in its order, in its order.
  */
 internal fun decoderSelection(
     policy: HwdecPolicy,
-    route: HardwareRoute?,
-): DecoderSelection = when (policy) {
-    HwdecPolicy.Off -> DecoderSelection(null, mayFallback = false, requiresHardware = false)
-    HwdecPolicy.Auto -> if (route == null) {
-        DecoderSelection(null, mayFallback = false, requiresHardware = false)
-    } else {
-        DecoderSelection(route, mayFallback = true, requiresHardware = false)
+    routes: List<HardwareRoute>,
+): DecoderSelection {
+    val chosen = when (policy) {
+        HwdecPolicy.Off -> emptyList()
+        HwdecPolicy.Auto, HwdecPolicy.Require -> routes
+        is HwdecPolicy.Prefer -> policy.order.mapNotNull { kind -> routes.firstOrNull { it.kind == kind } }.distinct()
     }
-    HwdecPolicy.Require -> DecoderSelection(
-        hardware = route,
-        mayFallback = false,
-        requiresHardware = true,
-    )
-    is HwdecPolicy.Prefer -> if (route != null && route.kind in policy.order) {
-        DecoderSelection(route, mayFallback = true, requiresHardware = false)
-    } else {
-        DecoderSelection(null, mayFallback = false, requiresHardware = false)
-    }
+    val required = policy == HwdecPolicy.Require
+    return DecoderSelection(chosen, mayFallback = !required && chosen.isNotEmpty(), requiresHardware = required)
 }
+
+/** [decoderSelection] for a platform that offers one [route] at most. */
+internal fun decoderSelection(policy: HwdecPolicy, route: HardwareRoute?): DecoderSelection =
+    decoderSelection(policy, listOfNotNull(route))
 
 /**
  * The codecs VideoToolbox decodes, for the Apple native targets and for the desktop JVM on macOS.

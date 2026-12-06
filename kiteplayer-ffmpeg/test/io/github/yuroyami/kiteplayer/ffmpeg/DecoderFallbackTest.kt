@@ -428,7 +428,7 @@ class DecoderFallbackTest {
     fun offDoesNotProbeHardware() = runTest {
         val h = Harness().apply { hardwareFactory = { error("must not probe") } }
         val decoder = requireNotNull(
-            h.open(DecoderSelection(null, mayFallback = false, requiresHardware = false)),
+            h.open(DecoderSelection(emptyList(), mayFallback = false, requiresHardware = false)),
         )
         assertEquals(listOf<DecoderId?>(null), h.opens)
         decoder.close()
@@ -719,14 +719,73 @@ class DecoderFallbackTest {
         return actual
     }
 
+    /** NVDEC, then VA-API: the two Linux routes of the desktop JVM, in the order it tries them (#695). */
+    private val linuxRoutes = listOf(
+        HardwareRoute.Accel(io.github.yuroyami.kiteffmpeg.HardwareAccel.Cuda, HwdecKind.Nvdec),
+        HardwareRoute.Accel(io.github.yuroyami.kiteffmpeg.HardwareAccel.Vaapi, HwdecKind.Vaapi),
+    )
+
+    private fun refusingNvdec(h: Harness): (HardwareRoute) -> ScriptDecoder = { route ->
+        check(route.kind != HwdecKind.Nvdec) { "no CUDA device" }
+        ScriptDecoder(h.ledger, HwdecStatus.HardwareWithDownload(route.kind))
+    }
+
+    @Test
+    fun aRefusedFirstRouteWarnsAndTheSecondRouteOpens() = runTest {
+        val h = Harness()
+        h.hardwareFactory = refusingNvdec(h)
+        val decoder = requireNotNull(h.open(DecoderSelection(linuxRoutes, mayFallback = true, requiresHardware = false)))
+        assertEquals(listOf(HwdecKind.Nvdec, HwdecKind.Vaapi), h.routesTried)
+        assertEquals(HwdecStatus.HardwareWithDownload(HwdecKind.Vaapi), decoder.hardware)
+        val warning = assertIs<PlaybackWarning.HardwareDecodeUnavailable>(h.warnings.single())
+        assertTrue("Nvdec" in warning.reason, warning.reason)
+        assertDelivered(decoder, h.packet(1, keyframe = true), 1)
+        decoder.close()
+        h.assertLedgerZero()
+    }
+
+    @Test
+    fun everyRefusedRouteWarnsBeforeSoftwareOpens() = runTest {
+        val h = Harness().apply { hardwareFactory = { route -> error("no ${route.kind} device") } }
+        val decoder = requireNotNull(h.open(DecoderSelection(linuxRoutes, mayFallback = true, requiresHardware = false)))
+        assertEquals(listOf(HwdecKind.Nvdec, HwdecKind.Vaapi), h.routesTried)
+        assertEquals(listOf<DecoderId?>(null, null, null), h.opens)
+        assertEquals(HwdecStatus.Software, decoder.hardware)
+        val reasons = h.warnings.map { assertIs<PlaybackWarning.HardwareDecodeUnavailable>(it).reason }
+        assertEquals(2, reasons.size, "$reasons")
+        assertTrue("Nvdec" in reasons[0] && "Vaapi" in reasons[1], "$reasons")
+        assertDelivered(decoder, h.packet(1, keyframe = true), 1)
+        decoder.close()
+        h.assertLedgerZero()
+    }
+
+    @Test
+    fun requireWithEveryRouteRefusedOpensNothing() = runTest {
+        val h = Harness().apply { hardwareFactory = { route -> error("no ${route.kind} device") } }
+        assertNull(h.open(DecoderSelection(linuxRoutes, mayFallback = false, requiresHardware = true)))
+        assertEquals(listOf(HwdecKind.Nvdec, HwdecKind.Vaapi), h.routesTried)
+        assertEquals(listOf<DecoderId?>(null, null), h.opens, "Require must never open software")
+        h.assertLedgerZero()
+    }
+
+    @Test
+    fun requireTakesTheSecondRouteWhenTheFirstRefuses() = runTest {
+        val h = Harness()
+        h.hardwareFactory = refusingNvdec(h)
+        val decoder = requireNotNull(h.open(DecoderSelection(linuxRoutes, mayFallback = false, requiresHardware = true)))
+        assertEquals(HwdecStatus.HardwareWithDownload(HwdecKind.Vaapi), decoder.hardware)
+        decoder.close()
+        h.assertLedgerZero()
+    }
+
     private fun autoSelection(): DecoderSelection = DecoderSelection(
-        HardwareRoute.NamedDecoder(DecoderId.H264MediaCodec, HwdecKind.MediaCodec),
+        listOf(HardwareRoute.NamedDecoder(DecoderId.H264MediaCodec, HwdecKind.MediaCodec)),
         mayFallback = true,
         requiresHardware = false,
     )
 
     private fun requireSelection(): DecoderSelection = DecoderSelection(
-        HardwareRoute.NamedDecoder(DecoderId.H264MediaCodec, HwdecKind.MediaCodec),
+        listOf(HardwareRoute.NamedDecoder(DecoderId.H264MediaCodec, HwdecKind.MediaCodec)),
         mayFallback = false,
         requiresHardware = true,
     )
@@ -739,7 +798,11 @@ private class Harness {
     val hardwareStatus = HwdecStatus.HardwareWithDownload(HwdecKind.MediaCodec)
     var warningSink: (PlaybackWarning) -> Unit = {}
 
-    var hardwareFactory: () -> ScriptDecoder = { ScriptDecoder(ledger, hardwareStatus) }
+    /** Opens the hardware decoder of a route, or throws to refuse it. */
+    var hardwareFactory: (HardwareRoute) -> ScriptDecoder = { ScriptDecoder(ledger, hardwareStatus) }
+
+    /** Every hardware route asked for, in order (#695). */
+    val routesTried = mutableListOf<HwdecKind>()
     var softwareFactory: () -> ScriptDecoder = { ScriptDecoder(ledger, HwdecStatus.Software) }
 
     private val openedHardware = mutableListOf<ScriptDecoder>()
@@ -753,7 +816,7 @@ private class Harness {
             // the named-decoder shape, so the existing assertions keep their vocabulary.
             opens += (route as? HardwareRoute.NamedDecoder)?.decoder
             if (route == null) softwareFactory().also(openedSoftware::add)
-            else hardwareFactory().also(openedHardware::add)
+            else hardwareFactory(route.also { routesTried += it.kind }).also(openedHardware::add)
         },
         copyPacket = {
             val packet = it as TestPacket

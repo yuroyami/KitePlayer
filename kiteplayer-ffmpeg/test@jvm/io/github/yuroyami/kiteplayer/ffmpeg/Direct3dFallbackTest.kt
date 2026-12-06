@@ -32,7 +32,7 @@ class Direct3dFallbackTest {
 
         val plain = decode(clip, selection = null)
         val warnings = Collections.synchronizedList(ArrayList<PlaybackWarning>())
-        val routed = decode(clip, DecoderSelection(HardwareRoute.Accel(HardwareAccel.D3d11va, HwdecKind.D3d11va), mayFallback = true, requiresHardware = false), warnings)
+        val routed = decode(clip, DecoderSelection(listOf(HardwareRoute.Accel(HardwareAccel.D3d11va, HwdecKind.D3d11va)), mayFallback = true, requiresHardware = false), warnings)
 
         val refusal = assertIs<PlaybackWarning.HardwareDecodeUnavailable>(warnings.singleOrNull(), "warnings: $warnings")
         assertTrue("refused to open" in refusal.reason, refusal.reason)

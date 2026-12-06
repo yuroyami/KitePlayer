@@ -1252,8 +1252,8 @@ public class KiteFFmpegVideoDecoderFactory internal constructor(
         }
 
         // MediaCodec hands back pictures without the RPU, so a stream whose base layer needs it
-        // plays in software. VideoToolbox and Direct3D frames keep the RPU, and are downloaded
-        // for the composer.
+        // plays in software. VideoToolbox, Direct3D, CUDA and VA-API frames keep the RPU, and are
+        // downloaded for the composer.
         val dolbyVision = stream.dolbyVision
         if (dolbyVision != null && !dolbyVision.baseLayerPlaysAlone && selection.hardware?.kind == HwdecKind.MediaCodec) {
             source.onWarning(
@@ -1289,9 +1289,9 @@ public class KiteFFmpegVideoDecoderFactory internal constructor(
                         null -> null
                     },
                     hardwareAccel = (route as? HardwareRoute.Accel)?.accel,
-                    // A VideoToolbox or Direct3D 11 frame is downloaded only when a renderer reads
-                    // its planes, so the decoder says zero copy until the first download happens and
-                    // with download after it (#846). The Metal and sample buffer renderers draw the
+                    // A VideoToolbox, Direct3D 11, CUDA or VA-API frame is downloaded only when a
+                    // renderer reads its planes, so the decoder says zero copy until the first download
+                    // happens and with download after it (#846). The Metal and sample buffer renderers draw the
                     // CVPixelBuffer itself and never download. Every other route downloads inside
                     // FFmpeg's wrapper, as mediacodec does, so it says so from the start.
                     hardware = when {
@@ -2022,8 +2022,8 @@ public class KiteFFmpegVideoFrame internal constructor(
     }
 
     /**
-     * The software twin of a VideoToolbox or Direct3D 11 frame, downloaded ONCE on first need and
-     * owned by this wrapper. Lazy on purpose: a newest-wins renderer supersedes most frames without ever
+     * The software twin of a VideoToolbox, Direct3D 11, CUDA or VA-API frame, downloaded ONCE on
+     * first need and owned by this wrapper. Lazy on purpose: a newest-wins renderer supersedes most frames without ever
      * reading pixels, and an eager download would pay 3 to 25 MB of copying for every one of
      * them. A renderer that can draw the CVPixelBuffer itself never triggers this.
      */
@@ -2031,9 +2031,9 @@ public class KiteFFmpegVideoFrame internal constructor(
 
     /**
      * The frame whose planes may be read: the frame itself when it is software, its downloaded
-     * twin when it is a VideoToolbox or Direct3D 11 frame. Other hardware kinds refuse here,
-     * because nothing in this backend downloads them and pretending otherwise would hide a wiring
-     * bug.
+     * twin when it is a VideoToolbox, Direct3D 11, CUDA or VA-API frame. Other hardware kinds refuse
+     * here, because nothing in this backend downloads them and pretending otherwise would hide a
+     * wiring bug.
      */
     internal fun readableFrame(): KiteFrame {
         if (!info.isHardware) return frame

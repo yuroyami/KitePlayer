@@ -57,12 +57,29 @@ class Direct3dRouteTest {
         assertNull(decoderSelection(HwdecPolicy.Off, "h264".d3d11vaRoute()).hardware)
     }
 
-    /** A frame of these kinds is read through its downloaded copy, so a renderer that reads planes can draw it. */
+    /**
+     * A frame of these kinds is read through its downloaded copy, so a renderer that reads planes
+     * can draw it. CUDA and VA-API joined with the Linux routes (#695).
+     */
     @Test
-    fun onlyVideoToolboxAndDirect3dFramesDownloadToMemory() {
+    fun videoToolboxDirect3dCudaAndVaapiFramesDownloadToMemory() {
+        val downloading = setOf(
+            HwSurfaceKind.CoreVideoPixelBuffer,
+            HwSurfaceKind.D3d11Texture,
+            HwSurfaceKind.CudaDevicePointer,
+            HwSurfaceKind.VaapiSurface,
+        )
         HwSurfaceKind.entries.forEach { kind ->
-            val downloads = kind == HwSurfaceKind.CoreVideoPixelBuffer || kind == HwSurfaceKind.D3d11Texture
-            assertEquals(downloads, kind.downloadsToMemory(), "$kind")
+            assertEquals(kind in downloading, kind.downloadsToMemory(), "$kind")
+        }
+    }
+
+    /** The Linux routes download lazily, as Direct3D 11 does, so the status says zero copy until a renderer reads (#695). */
+    @Test
+    fun theLinuxRoutesDownloadLazily() {
+        HwdecKind.entries.forEach { kind ->
+            val lazily = kind in setOf(HwdecKind.VideoToolbox, HwdecKind.D3d11va, HwdecKind.Nvdec, HwdecKind.Vaapi)
+            assertEquals(lazily, kind.downloadsLazily(), "$kind")
         }
     }
 }

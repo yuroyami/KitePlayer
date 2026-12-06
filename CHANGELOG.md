@@ -12,6 +12,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
+  second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream
+  plays in software and the player warns `HardwareDecodeUnavailable` once for each route, naming it.
+  `PlaybackStats.hardwareDecode` names the route that opened. The AWT and Compose renderers draw
+  its frames from a copy in main memory. No Linux machine with a GPU has run either route yet.
 - `AudioConfig.outputMode` asks for an `AudioOutputMode`: `Pcm`, `Passthrough` or `BitPerfect`
   (#1008). `PlayerSnapshot.audioOutput` gives an `AudioOutputState` with what the open output plays:
   the mode, the channels, the sample rate, the codec sent to a receiver and whether the system

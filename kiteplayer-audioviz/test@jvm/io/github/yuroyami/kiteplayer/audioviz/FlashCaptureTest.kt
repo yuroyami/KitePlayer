@@ -68,9 +68,9 @@ class FlashCaptureTest {
      * flash. This keeps the last turning frame and asks how much of the picture has since moved
      * the same way by at least the step.
      *
-     * The area that counts here is [AREA], a tenth of the picture. WCAG excuses a flash under a
-     * quarter of a ten degree field and the project's policy refuses that excuse, so this sits well
-     * below it rather than at zero.
+     * The area that counts here is [AREA], a tenth of the picture. That is more than WCAG excuses,
+     * a quarter of a ten degree field or 2.8 % of the screen, so this reading relies on an area
+     * exception that the policy refuses. The captured-output survey reads [CellFlashes] (#971).
      */
     internal class AreaFlashes(
         /** The change that is one leg of a flash. */
@@ -174,6 +174,123 @@ class FlashCaptureTest {
         }
     }
 
+    /**
+     * Counts flashes per cell of the flash guard's grid, with the pixels of a cell turning together
+     * (#971).
+     *
+     * Each pixel turns as in [AreaFlashes]: it swings by at least the step against the picture of
+     * [QUICK] ago, the other way from its last swing. A cell of the 16 by 9 grid makes one leg of a
+     * flash when a quarter of its pixels turn the same way within two frames. A frame gives a cell
+     * at most one leg, and the turns that made it are used up, so two groups that turn opposite
+     * ways at once are one leg, not a flash. Legs of a cell alternate, and two legs are a flash.
+     *
+     * [recent] is the most flashes of any one cell in the last second. A quarter of a cell is
+     * 0.17 % of the picture, far under the 2.8 % that WCAG excuses. Pixels that flash at different
+     * moments do not add up, so moving detail is not a flash.
+     */
+    internal class CellFlashes(
+        private val width: Int,
+        private val height: Int,
+        /** The change that turns a pixel. */
+        private val step: Float = STEP,
+        /** A change whose darker state is at or above this does not count; above 1 counts every one. */
+        private val dark: Float = DARK,
+    ) {
+        private val cells = GRID_COLUMNS * GRID_ROWS
+        private val cellOf = IntArray(width * height) { index ->
+            val column = (index % width) * GRID_COLUMNS / width
+            val row = (index / width) * GRID_ROWS / height
+            row * GRID_COLUMNS + column
+        }
+        /** A quarter of each cell's pixels, rounded up. */
+        private val quarter = IntArray(cells).also { counts ->
+            for (cell in cellOf) counts[cell]++
+            for (cell in counts.indices) counts[cell] = (counts[cell] + 3) / 4
+        }
+
+        private var ring: Array<FloatArray>? = null
+        private var written = 0
+        private var seconds = 0f
+        private val ways = ByteArray(width * height)
+
+        // Turns of each cell this frame and last frame, by way, that no leg has used yet.
+        private val upNow = IntArray(cells)
+        private val downNow = IntArray(cells)
+        private val upBefore = IntArray(cells)
+        private val downBefore = IntArray(cells)
+
+        /** Each cell's last leg, 1 up, -1 down, 0 none yet. */
+        private val lastLeg = ByteArray(cells)
+        private val legTimes = FloatArray(cells * TURNS_KEPT)
+        private val legCounts = IntArray(cells)
+
+        var widest = 0f
+            private set
+
+        /** The most flashes of any one cell in the last second. */
+        var recent: Int = 0
+            private set
+
+        fun add(light: FloatArray, deltaSeconds: Float) {
+            require(light.size == width * height) { "a frame of ${light.size} pixels, not $width by $height" }
+            seconds += deltaSeconds
+            val depth = (QUICK / deltaSeconds).toInt().coerceAtLeast(1)
+            val frames = ring ?: Array(depth + 1) { FloatArray(light.size) }.also { ring = it }
+            light.copyInto(frames[written % frames.size])
+            written++
+            if (written <= depth) {
+                recent = 0
+                return
+            }
+            val then = frames[(written - 1 - depth) % frames.size]
+            upNow.fill(0)
+            downNow.fill(0)
+            var up = 0
+            var down = 0
+            for (index in light.indices) {
+                val was = then[index]
+                val now = light[index]
+                if (minOf(was, now) >= dark) continue
+                val swing: Byte = when {
+                    now - was >= step -> 1
+                    was - now >= step -> -1
+                    else -> 0
+                }
+                if (swing.toInt() == 0) continue
+                if (swing > 0) up++ else down++
+                if (ways[index].toInt() != 0 && ways[index] != swing) {
+                    if (swing > 0) upNow[cellOf[index]]++ else downNow[cellOf[index]]++
+                }
+                ways[index] = swing
+            }
+            val share = (up - down).toFloat() / light.size
+            if (kotlin.math.abs(share) > widest) widest = kotlin.math.abs(share)
+            recent = 0
+            for (cell in 0 until cells) {
+                val ups = upNow[cell] + upBefore[cell]
+                val downs = downNow[cell] + downBefore[cell]
+                val last = lastLeg[cell].toInt()
+                val upLeg = ups >= quarter[cell] && last != 1
+                val downLeg = downs >= quarter[cell] && last != -1
+                if (upLeg || downLeg) {
+                    lastLeg[cell] = if (upLeg && (!downLeg || ups >= downs)) 1 else -1
+                    legTimes[cell * TURNS_KEPT + legCounts[cell] % TURNS_KEPT] = seconds
+                    legCounts[cell]++
+                    // The turns that made this leg are used up, both ways.
+                    upBefore[cell] = 0
+                    downBefore[cell] = 0
+                } else {
+                    upBefore[cell] = upNow[cell]
+                    downBefore[cell] = downNow[cell]
+                }
+                var inSecond = 0
+                val kept = minOf(legCounts[cell], TURNS_KEPT)
+                for (k in 0 until kept) if (seconds - legTimes[cell * TURNS_KEPT + k] < SECOND) inSecond++
+                if (inSecond / 2 > recent) recent = inSecond / 2
+            }
+        }
+    }
+
     /** Flashes in the busiest rolling second of a run of [drawing] against [samples]. */
     private fun busiest(drawing: Visualization, samples: FloatArray, reducedMotion: Boolean = false): Int {
         val player = SongPlayer(samples)
@@ -187,8 +304,8 @@ class FlashCaptureTest {
                 reducedMotion = reducedMotion,
             )
         })
-        val counter = AreaFlashes()
-        val redCounter = redFlashes()
+        val counter = CellFlashes(width, height)
+        val redCounter = redCellFlashes(width, height)
         var most = 0
         var mostRed = 0
         val light = FloatArray(width * height)
@@ -257,6 +374,10 @@ class FlashCaptureTest {
         /** A counter for [redness] traces, with the red rule's own step and no bright-state limit. */
         fun redFlashes(): AreaFlashes = AreaFlashes(step = RED_STEP, dark = Float.MAX_VALUE)
 
+        /** The per-cell counter for [redness] traces, with the red rule's step and no bright-state limit. */
+        fun redCellFlashes(width: Int, height: Int): CellFlashes =
+            CellFlashes(width, height, step = RED_STEP, dark = Float.MAX_VALUE)
+
         /** How saturated a red one sRGB pixel is: R - G - B in linear light when red is saturated, else 0. */
         fun redness(pixel: Int): Float {
             val r = LINEAR[pixel shr 16 and 0xFF]
@@ -265,6 +386,10 @@ class FlashCaptureTest {
             val sum = r + g + b
             return if (sum > 0f && r / sum >= RED_SHARE) maxOf(0f, r - g - b) else 0f
         }
+
+        /** The flash guard's grid, `VideoFlashGuard.COLUMNS` by `VideoFlashGuard.ROWS` (#971). */
+        const val GRID_COLUMNS = 16
+        const val GRID_ROWS = 9
 
         /** Turns kept per pixel: sixteen, so up to eight flashes a second read as what they are. */
         const val TURNS_KEPT = 16

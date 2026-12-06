@@ -450,6 +450,50 @@ class KitePlayerWorkerBrowserTest {
     }
 
     /**
+     * A byte range stream of several MiB is read from each range's own offset in the worker (#546).
+     * `hls/fmp4-large.m3u8` names its segments as ranges of `hls/fmp4-large.m4s`, about 4.5 MiB, so
+     * the seek lands past the reader's first window of 1 MiB. Each open asks for its range with its
+     * first request. Before, every open asked for `bytes=0-1048575` and then moved to its range.
+     */
+    @Test
+    fun aLargeByteRangeStreamIsReadFromEachRangeInTheWorker() = runTest(timeout = 3.minutes) {
+        val setup = karmaWorkerConfig()?.split("\n")
+        if (setup == null) {
+            println("skipped: the worker player runs only in the browser half, where karma serves the worker")
+            return@runTest
+        }
+        val (workerUrl, codecUrl, media) = setup
+        val probe = probeOf(media)
+        withContext(Dispatchers.Default) {
+            fetchText("$probe/reset").await<JsString>()
+            val player = KitePlayerWorker.start(pageCanvas(320, 180), workerUrl, codecUrl)
+            try {
+                player.setViewport(320, 180, 1f)
+                player.open(MediaItem("$media/hls/fmp4-large.m3u8"))
+                val opened = withTimeout(30.seconds) { player.state.first { it.duration != null } }
+                player.play()
+                withTimeout(60.seconds) { player.progress.first { it.position >= 1.seconds } }
+                val late = assertNotNull(opened.duration) - 3.seconds
+                player.seek(late)
+                withTimeout(60.seconds) { player.progress.first { it.position >= late + 1.seconds } }
+                assertNull(player.state.value.error, "the stream plays on after the seek")
+            } finally {
+                player.closeAndAwait()
+            }
+            val reads = asked(probe).requests.filter { it.clip == "hls/fmp4-large.m4s" }
+            println("WORKER large byte-range reads: ${reads.size}, ${reads.map { it.range }}")
+            val spans = reads.map { read ->
+                val (from, to) = assertNotNull(Regex("bytes=(\\d+)-(\\d+)").find(read.range), "a read took the whole file: $read").destructured
+                from.toLong() to to.toLong()
+            }
+            assertTrue(spans.any { it.first >= 1L shl 20 }, "no read reached past the first MiB: $spans")
+            // Only the initialization starts at byte 0, and it is a few KiB.
+            val fromStart = spans.filter { it.first == 0L }
+            assertTrue(fromStart.all { it.second < 64 * 1024 }, "an open read from byte 0 before it moved to its range: $spans")
+        }
+    }
+
+    /**
      * An HLS master with a WebVTT subtitle set opens in the worker, and the set's file is read once
      * its track is chosen (#546). The web codec module had no WebVTT reader, and FFmpeg's HLS reader
      * then failed the whole open on the subtitle playlist. The test server serves the master, the

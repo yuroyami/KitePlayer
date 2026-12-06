@@ -45,6 +45,23 @@ class SyncWindowsTest {
         assertTrue(SyncWindows.timeout(window, 8_000, stall) > 160.seconds)
     }
 
+    /**
+     * A reader opened for a byte range starts at the range with the first window of any fresh reader,
+     * and never asks more than the range (#546). FFmpeg names a run of ranges up to the end of the
+     * file, and a synchronous request gives no byte until all of it has arrived.
+     */
+    @Test
+    fun aRangedOpenStartsWithTheFirstWindow() {
+        assertEquals(SyncWindows.FIRST_BYTES, SyncWindows.ranged(4_765_002, bitsPerSecond = null, stall = stall))
+        assertEquals(SyncWindows.FIRST_BYTES, SyncWindows.ranged(100L shl 20, bitsPerSecond = null, stall = stall))
+        assertEquals(
+            SyncWindows.next(SyncWindows.FIRST_BYTES, forward = false, bitsPerSecond = 100_000, stall = stall),
+            SyncWindows.ranged(100L shl 20, bitsPerSecond = 100_000, stall = stall),
+        )
+        assertTrue(SyncWindows.ranged(100L shl 20, bitsPerSecond = 100_000, stall = stall) < SyncWindows.FIRST_BYTES, "a slow link asks what fits")
+        assertEquals(1_355L, SyncWindows.ranged(1_355, bitsPerSecond = null, stall = stall))
+    }
+
     @Test
     fun aTimedOutWindowIsAskedAgainAtAQuarterUntilTheSmallest() {
         // #853: 16 MiB at an unmeasured 3 Mbit/s timed out; 4 MiB finishes in about 11 s.

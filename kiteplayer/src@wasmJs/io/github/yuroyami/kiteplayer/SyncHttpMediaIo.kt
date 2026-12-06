@@ -102,6 +102,9 @@ internal class SyncHttpMediaIo(
     private var nextWindow = SyncWindows.FIRST_BYTES
     private var closed = false
 
+    /** The size of the first request when the opener named the range it reads, or null (#546). */
+    private var firstWindow: Long? = null
+
     /** False until the first request was made, which [start] or the first use of the answer does. */
     private var asked = false
 
@@ -182,6 +185,30 @@ internal class SyncHttpMediaIo(
     override suspend fun openRelated(uri: String): MediaIo? = openRelated(uri, eager = true, redirected)
 
     /**
+     * A reader for [uri] whose first request starts at [offset], with the usual first window and no
+     * more than [length] bytes (#546). A byte range segment of a large file then costs no first
+     * window from byte 0 before the request at its range.
+     */
+    override suspend fun openRelated(uri: String, offset: Long, length: Long?): MediaIo? {
+        val related = openRelated(uri, eager = false, redirected) ?: return null
+        try {
+            related.startAt(offset, length)
+        } catch (failure: Throwable) {
+            related.close()
+            throw failure
+        }
+        return related
+    }
+
+    /** Moves an unstarted reader to [offset] and makes its first request there, for [length] bytes when known. */
+    private fun startAt(offset: Long, length: Long?) {
+        check(!asked) { "the reader for $url already asked for its first bytes" }
+        position = offset
+        firstWindow = length?.takeIf { it > 0 }
+        start()
+    }
+
+    /**
      * [openRelated], with [rule] told of every redirect of the new reader's requests. With [eager]
      * false the new reader makes no request until something reads its answer.
      */
@@ -217,7 +244,13 @@ internal class SyncHttpMediaIo(
 
     private fun fetch(from: Long) {
         val rate = meter.bitsPerSecond()
-        nextWindow = SyncWindows.next(nextWindow, forward = from == windowEnd && from > 0, rate, timeout)
+        val ranged = firstWindow
+        firstWindow = null
+        nextWindow = if (ranged != null) {
+            SyncWindows.ranged(ranged, rate, timeout)
+        } else {
+            SyncWindows.next(nextWindow, forward = from == windowEnd && from > 0, rate, timeout)
+        }
         var asked = TimeSource.Monotonic.markNow()
         var status = xhrFetch(state, url, from.toDouble(), nextWindow.toDouble(), SyncWindows.timeout(nextWindow, rate, timeout).inWholeMilliseconds.toDouble())
         // A window the link could not finish in time is asked once more at a quarter of its size,
@@ -303,6 +336,14 @@ internal object SyncWindows {
         val fits = (rate / 8.0 * stall.inWholeMilliseconds / 1000.0 * FIT_SHARE).toLong()
         return grown.coerceAtMost(fits.coerceAtLeast(SMALLEST_BYTES))
     }
+
+    /**
+     * The first window of a reader opened for [length] bytes: the first window of any fresh reader,
+     * never more than [length] (#546). A synchronous request gives no byte until it is complete, and
+     * FFmpeg names a run of ranges up to the end of the file, so the ramp of [next] still applies.
+     */
+    fun ranged(length: Long, bitsPerSecond: Long?, stall: Duration): Long =
+        next(FIRST_BYTES, forward = false, bitsPerSecond, stall).coerceAtMost(length)
 
     /** The window to ask once more after [window] timed out, a quarter of it, or null when it is already the smallest. */
     fun retry(window: Long): Long? = if (window <= SMALLEST_BYTES) null else (window / 4).coerceAtLeast(SMALLEST_BYTES)

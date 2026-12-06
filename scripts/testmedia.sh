@@ -712,6 +712,13 @@ ffmpeg -v error -y \
   -f lavfi -i "sine=frequency=770:sample_rate=48000:duration=12" \
   "${hls_video[@]}" -b:v 300k -c:a aac -b:a 96k \
   "${hls_vod[@]}" -hls_segment_type fmp4 -hls_flags single_file hls/fmp4.m3u8
+# The same shape at several MiB, so a read lands past a reader's first window of 1 MiB (#546). The
+# noise keeps the picture from compressing below the asked rate.
+ffmpeg -v error -y \
+  -f lavfi -i "testsrc2=size=640x360:rate=30:duration=12,noise=alls=30:allf=t" \
+  -f lavfi -i "sine=frequency=770:sample_rate=48000:duration=12" \
+  "${hls_video[@]}" -b:v 3000k -maxrate 3000k -bufsize 3000k -c:a aac -b:a 96k \
+  "${hls_vod[@]}" -hls_segment_type fmp4 -hls_flags single_file hls/fmp4-large.m3u8
 # A master playlist of three fMP4 variants, 640x360, 1280x720 and 1920x1080, each with its own
 # muxed sound, for a variant change with no new open (#464). The smallest has no B-frames and the
 # other two have, so their edit lists and their decode times differ, as a real ladder's do.

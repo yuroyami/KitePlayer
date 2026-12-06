@@ -135,7 +135,14 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
         else -> HlsStart(null, null, null)
     }
     val opener = if (nested) {
-        MediaByteOpener { address -> openRelatedBridge(io, address, lifetime, ledger, failover, times, switch, start) }
+        object : MediaByteOpener {
+            override fun open(url: String): MediaByteSource? =
+                openRelatedBridge(io, url, 0L, null, lifetime, ledger, failover, times, switch, start)
+
+            // FFmpeg's byte range segment, so its first request asks for the range only (#871).
+            override fun open(url: String, offset: Long, length: Long?): MediaByteSource? =
+                openRelatedBridge(io, url, offset, length, lifetime, ledger, failover, times, switch, start)
+        }
     } else {
         // No segment open will say where FFmpeg starts, which for a playlist that has ended is its first.
         times.anchorAtStart(base)
@@ -217,6 +224,8 @@ internal class HlsStart(private val variantAddress: String?, private val master:
 private fun openRelatedBridge(
     io: MediaIo,
     address: String,
+    offset: Long,
+    length: Long?,
     lifetime: Job,
     ledger: HlsLedger,
     failover: HlsFailover,
@@ -229,6 +238,10 @@ private fun openRelatedBridge(
         val owner = switch?.takeIf { it.owns(address) }
         // The address a warning names is the stream's, never one the switch made up.
         suspend fun named(): String = owner?.nameOf(address) ?: address
+        // A byte range opens at its offset, as KiteFFmpeg then seeks there, or whole from byte 0.
+        val ranged = offset != 0L || length != null
+        suspend fun openAt(target: String): MediaIo? =
+            if (ranged) io.openRelated(target, offset, length) else io.openRelated(target)
         val related = try {
             when {
                 owner != null -> owner.open(address)
@@ -236,8 +249,8 @@ private fun openRelatedBridge(
                 switch != null && switch.passesThrough(address) -> switch.passThrough(address) {
                     if (failover.isEmpty) io.openRelated(address) else failover.open(address) { target -> io.openRelated(target) }
                 }
-                failover.isEmpty -> io.openRelated(address)
-                else -> failover.open(address) { target -> io.openRelated(target) }
+                failover.isEmpty -> openAt(address)
+                else -> failover.open(address) { target -> openAt(target) }
             }
         } catch (failure: Throwable) {
             if (failure is CancellationException) throw failure

@@ -118,6 +118,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- A byte range HLS segment that FFmpeg opens through the item's reader asks for its range in the
+  first request (#871). FFmpeg's nested open now hands over the range, through KiteFFmpeg 0.7.0, and
+  the reader opens with `openRelated(address, offset, length)`. Before, the first request started at
+  byte 0 and was cancelled at FFmpeg's seek. The DASH reader opens the range at its server the same
+  way.
 - `SphericalLens` and `PicturePoint` in the `spi` package are public service interface API and need
   no opt-in (#848). A renderer outside this repository can use the 360 degree view law that the
   built-in renderers use. Breaking: the shared array `SphericalLens.rotation` is gone. Call

@@ -187,14 +187,79 @@ class WebPictureInPictureTest {
     }
 
     @Test
-    fun withoutTheDocumentWindowTheVideoIsPreparedWhenBuilt() {
+    fun withoutTheDocumentWindowTheVideoIsPreparedWhenBuilt() = runTest {
         val world = fakeWorld(videoElementAllowed = true)
         val pip = assertNotNull(build(world, documentPictureInPicture = null))
         assertEquals(WebPictureInPictureMode.VideoElement, pip.mode)
         assertTrue(videoIsMuted(world), "the capture must never play sound")
-        assertTrue(videoPlaysTheCapture(world), "the video plays a capture of the canvas")
+        assertTrue(videoPlaysTheCapture(world), "the video shows a capture of the canvas")
         assertEquals(1, videoPlayCalls(world), "it plays before any click, so start has nothing to wait for")
+        settle()
         assertEquals(0, plays, "the video's own start is not the viewer's")
+        assertEquals(0, pauses, "nor its pause")
+    }
+
+    /** While no window shows, the capture is idle: rate 0, one frame asked for, and the video paused (#944). */
+    @Test
+    fun whileIdleTheCaptureRunsAtRateZeroAndTheVideoIsPaused() = runTest {
+        val world = fakeWorld(videoElementAllowed = true)
+        assertNotNull(build(world, documentPictureInPicture = null))
+        settle()
+        assertEquals(0, captureRate(world, 0), "a live capture costs about 8 CPU seconds a minute")
+        assertEquals(1, idleFrameRequests(world), "one frame, so a click finds the video ready")
+        assertTrue(videoPaused(world), "the video waits paused for the click")
+    }
+
+    /** Inside the click, a live track replaces the idle one in the same stream before the request (#944). */
+    @Test
+    fun startSwapsALiveTrackIntoTheSameStreamBeforeItAsks() = runTest {
+        val world = fakeWorld(videoElementAllowed = true)
+        val pip = assertNotNull(build(world, documentPictureInPicture = null))
+        settle()
+        clearLog(world)
+        pip.start()
+        assertEquals("addTrack,removeTrack,play,request", callLog(world), "all inside start, the request last")
+        assertEquals(2, captureCount(world))
+        assertEquals(-1, captureRate(world, 1), "the window shows a live capture")
+        assertEquals("1", tracksShown(world), "only the live track is in the stream")
+        assertTrue(sameSource(world), "the video's source never changes")
+        browserOpensVideoWindow(world)
+        assertTrue(pip.isActive)
+        assertFalse(trackStopped(world, 0), "the idle track waits for the next time")
+    }
+
+    /** Leaving the window puts the idle track back, stops the live one and pauses (#944). */
+    @Test
+    fun leavingTheWindowSwapsTheIdleTrackBack() = runTest {
+        val world = fakeWorld(videoElementAllowed = true)
+        val pip = assertNotNull(build(world, documentPictureInPicture = null))
+        settle()
+        pip.start()
+        browserOpensVideoWindow(world)
+        pip.stop()
+        assertFalse(pip.isActive)
+        assertEquals("0", tracksShown(world), "the idle track is back")
+        assertTrue(trackStopped(world, 1), "the live capture stops")
+        assertTrue(videoPaused(world))
+        assertTrue(sameSource(world))
+        assertEquals(0, pauses, "that pause is not the viewer's")
+
+        pip.start()
+        assertEquals(3, captureCount(world), "the next window gets a new live capture")
+        assertEquals("2", tracksShown(world))
+    }
+
+    /** A refused window puts the idle track back, so no live capture is left running (#944). */
+    @Test
+    fun aRefusedVideoWindowSwapsTheIdleTrackBack() = runTest {
+        val world = fakeWorld(videoElementAllowed = true, refuseWindows = true)
+        val pip = assertNotNull(build(world, documentPictureInPicture = null))
+        settle()
+        pip.start()
+        settle()
+        assertEquals("0", tracksShown(world))
+        assertTrue(trackStopped(world, 1))
+        assertTrue(videoPaused(world))
     }
 
     @Test
@@ -225,27 +290,17 @@ class WebPictureInPictureTest {
     }
 
     @Test
-    fun theVideoIsKeptPlayingAfterTheWindowCloses() {
+    fun closingTheVideoPathReleasesTheCapture() {
         val world = fakeWorld(videoElementAllowed = true)
         val pip = assertNotNull(build(world, documentPictureInPicture = null))
         pip.start()
         browserOpensVideoWindow(world)
-        fireOnVideo(world, "pause")
-        pauseVideo(world)
-        pip.stop()
-        assertEquals(2, videoPlayCalls(world), "a capture paused in the window plays on for the next start")
-        assertEquals(0, plays, "and that is not the viewer pressing play")
-    }
-
-    @Test
-    fun closingTheVideoPathReleasesTheCapture() {
-        val world = fakeWorld(videoElementAllowed = true)
-        val pip = assertNotNull(build(world, documentPictureInPicture = null))
         pip.close()
-        assertTrue(captureStopped(world))
+        assertEquals(2, captureCount(world))
+        assertTrue(captureStopped(world), "the idle and the live track both stop")
         assertNull(pip.mode)
         pip.start()
-        assertEquals(0, videoWindowRequests(world))
+        assertEquals(1, videoWindowRequests(world), "no request after close")
     }
 
     @Test
@@ -274,6 +329,7 @@ class WebPictureInPictureTest {
  */
 @JsFun(
     """(videoElementAllowed, refuseWindows) => {
+      const log = [];
       const element = (doc, tag) => {
         const el = { tagName: tag, ownerDocument: doc, parentNode: null, children: [], style: { cssText: '' },
           className: '', listeners: {}, offsetWidth: 0, offsetHeight: 0 };
@@ -304,8 +360,13 @@ class WebPictureInPictureTest {
         el.fire = (type) => { (el.listeners[type] || []).slice().forEach((f) => f({ type: type })); };
         if (tag === 'video') {
           el.paused = true; el.readyState = 0; el.playCalls = 0; el.windowRequests = 0;
-          el.play = () => { el.playCalls++; el.paused = false; el.fire('play'); return Promise.resolve(); };
-          el.requestPictureInPicture = () => { el.windowRequests++; return Promise.resolve({}); };
+          el.play = () => { log.push('play'); el.playCalls++; el.paused = false; el.fire('play'); return Promise.resolve(); };
+          el.pause = () => { el.paused = true; el.fire('pause'); };
+          el.requestPictureInPicture = () => {
+            log.push('request');
+            el.windowRequests++;
+            return refuseWindows ? Promise.reject(new Error('refused')) : Promise.resolve({});
+          };
         }
         return el;
       };
@@ -321,8 +382,19 @@ class WebPictureInPictureTest {
       const canvas = element(doc, 'canvas');
       canvas.width = 1280; canvas.height = 720; canvas.offsetWidth = 640; canvas.offsetHeight = 360;
       canvas.style.cssText = 'border: 1px solid red';
-      const track = { stopped: false, stop() { this.stopped = true; } };
-      canvas.captureStream = () => ({ getTracks: () => [track] });
+      // Each capture records its rate and holds one track; a stream adds and removes tracks in place.
+      const captures = [];
+      canvas.captureStream = (rate) => {
+        const track = { kind: 'video', stopped: false, frameRequests: 0, stop() { this.stopped = true; },
+          requestFrame() { this.frameRequests++; } };
+        const stream = { tracks: [track] };
+        stream.getTracks = () => stream.tracks.slice();
+        stream.getVideoTracks = () => stream.tracks.slice();
+        stream.addTrack = (t) => { log.push('addTrack'); if (!stream.tracks.includes(t)) stream.tracks.push(t); };
+        stream.removeTrack = (t) => { log.push('removeTrack'); stream.tracks = stream.tracks.filter((x) => x !== t); };
+        captures.push({ rate: rate, stream: stream, track: track });
+        return stream;
+      };
       page.append(element(doc, 'p'));
       page.append(canvas);
       page.append(element(doc, 'p'));
@@ -341,7 +413,7 @@ class WebPictureInPictureTest {
         dpip.windows.push(win);
         return Promise.resolve(win);
       };
-      return { doc: doc, page: page, canvas: canvas, dpip: dpip, track: track };
+      return { doc: doc, page: page, canvas: canvas, dpip: dpip, captures: captures, log: log };
     }""",
 )
 private external fun fakeWorldOf(videoElementAllowed: Boolean, refuseWindows: Boolean): JsAny
@@ -410,8 +482,41 @@ private external fun windowClosed(world: JsAny): Boolean
 @JsFun("(w) => { const v = w.doc.created.find((e) => e.tagName === 'video'); return !!v && v.muted === true; }")
 private external fun videoIsMuted(world: JsAny): Boolean
 
-@JsFun("(w) => { const v = w.doc.created.find((e) => e.tagName === 'video'); return !!v && !!v.srcObject && v.srcObject.getTracks()[0] === w.track; }")
+@JsFun("(w) => { const v = w.doc.created.find((e) => e.tagName === 'video'); return !!v && !!v.srcObject && v.srcObject.getTracks()[0] === w.captures[0].track; }")
 private external fun videoPlaysTheCapture(world: JsAny): Boolean
+
+/** The rate of capture [index], or -1 for a capture made with no rate, which is a live one. */
+@JsFun("(w, index) => { const r = w.captures[index].rate; return r === undefined ? -1 : r; }")
+private external fun captureRate(world: JsAny, index: Int): Int
+
+@JsFun("(w) => w.captures.length")
+private external fun captureCount(world: JsAny): Int
+
+@JsFun("(w) => w.captures[0].track.frameRequests")
+private external fun idleFrameRequests(world: JsAny): Int
+
+@JsFun("(w) => w.doc.created.find((e) => e.tagName === 'video').paused")
+private external fun videoPaused(world: JsAny): Boolean
+
+/** Which captures' tracks the video's stream holds now, by index, such as "1". */
+@JsFun(
+    """(w) => { const v = w.doc.created.find((e) => e.tagName === 'video');
+      return v.srcObject.getTracks().map((t) => w.captures.findIndex((c) => c.track === t)).join(','); }""",
+)
+private external fun tracksShown(world: JsAny): String
+
+/** True while the video's source is still the stream of the first capture. */
+@JsFun("(w) => w.doc.created.find((e) => e.tagName === 'video').srcObject === w.captures[0].stream")
+private external fun sameSource(world: JsAny): Boolean
+
+@JsFun("(w, index) => w.captures[index].track.stopped === true")
+private external fun trackStopped(world: JsAny, index: Int): Boolean
+
+@JsFun("(w) => w.log.join(',')")
+private external fun callLog(world: JsAny): String
+
+@JsFun("(w) => { w.log.length = 0; }")
+private external fun clearLog(world: JsAny)
 
 @JsFun("(w) => w.doc.created.find((e) => e.tagName === 'video').playCalls")
 private external fun videoPlayCalls(world: JsAny): Int
@@ -426,8 +531,5 @@ private external fun browserOpensVideoWindow(world: JsAny)
 @JsFun("(w, type) => { w.doc.created.find((e) => e.tagName === 'video').fire(type); }")
 private external fun fireOnVideo(world: JsAny, type: String)
 
-@JsFun("(w) => { w.doc.created.find((e) => e.tagName === 'video').paused = true; }")
-private external fun pauseVideo(world: JsAny)
-
-@JsFun("(w) => w.track.stopped === true")
+@JsFun("(w) => w.captures.every((c) => c.track.stopped === true)")
 private external fun captureStopped(world: JsAny): Boolean

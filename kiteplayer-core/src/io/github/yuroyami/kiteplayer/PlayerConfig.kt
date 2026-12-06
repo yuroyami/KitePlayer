@@ -520,9 +520,14 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
      * reads through a [MediaIo], or the read of an external subtitle file. A packet from the source
      * or bytes from the reader start it again, so a slow source that still delivers never stalls.
      * An item that the backend reads with its own protocols, such as rtsp, udp, rtmp, tcp, and
-     * http without `kiteplayer-network`, is bounded by those protocols' timeouts instead: 10
-     * seconds a read in the FFmpeg backend, or what `MediaItem.openOptions` sets. A read that runs
-     * out of it ends the session with [PlaybackError.SourceStalled] too.
+     * http without `kiteplayer-network`, gets this time as those protocols' read timeout in the
+     * FFmpeg backend, and udp and rtp one second more (#863). A timeout in `MediaItem.openOptions`
+     * still wins, and [Duration.INFINITE] sets none. The open of such an item is bounded by that
+     * timeout alone, and a silent sender fails it with [PlaybackError.SourceStalled]. On the loopback, at 2 and at 20 seconds, a sender of each of these schemes
+     * that went silent ended the session with [PlaybackError.SourceStalled] within 0.15 seconds
+     * of this time. A silent TCP sender failed a read after one timeout, not two. The automatic
+     * HTTP reader of `kiteplayer-network` waits at most 10 seconds, and at most this time, for each
+     * answer, and reconnects until one more wait past this time, so its session stalls too.
      * An external subtitle file that stalls is skipped with a warning instead. Ending a read needs
      * a source that can interrupt; the FFmpeg backend can.
      *

@@ -2,8 +2,10 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteplayer.Backends
+import io.github.yuroyami.kiteplayer.BufferPolicy
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlaybackWarning
@@ -160,41 +162,61 @@ class LivePlaybackTest {
         }
     }
 
-    /** A silent sender ends the playback once one read has waited the read timeout. */
+    /** A silent UDP sender ends the playback as stalled near a short stall timeout. */
     @Test
-    fun aUdpSenderThatGoesSilentFailsThePlaybackWithinTheReadTimeout() = live { clip ->
+    fun aUdpSenderThatGoesSilentStallsThePlaybackNearAShortStallTimeout() = udpGoesSilent(2.seconds)
+
+    /** The same with a stall timeout past the fallback's old fixed 10 seconds (#863). */
+    @Test
+    fun aUdpSenderThatGoesSilentStallsThePlaybackNearALongStallTimeout() = udpGoesSilent(20.seconds)
+
+    @Test
+    fun anRtspCameraThatGoesSilentStallsThePlaybackNearAShortStallTimeout() = rtspGoesSilent(2.seconds)
+
+    @Test
+    fun anRtspCameraThatGoesSilentStallsThePlaybackNearALongStallTimeout() = rtspGoesSilent(20.seconds)
+
+    /** A sender that stops and keeps its connection, as the RTSP camera above. */
+    @Test
+    fun anRtmpSenderThatGoesSilentStallsThePlaybackNearAShortStallTimeout() = rtmpGoesSilent(2.seconds)
+
+    @Test
+    fun anRtmpSenderThatGoesSilentStallsThePlaybackNearALongStallTimeout() = rtmpGoesSilent(20.seconds)
+
+    @Test
+    fun aTcpSenderThatGoesSilentStallsThePlaybackNearAShortStallTimeout() = tcpGoesSilent(2.seconds)
+
+    @Test
+    fun aTcpSenderThatGoesSilentStallsThePlaybackNearALongStallTimeout() = tcpGoesSilent(20.seconds)
+
+    private fun udpGoesSilent(stall: Duration) = live { clip ->
         val port = freePort()
-        val item = MediaItem("udp://127.0.0.1:$port")
-        endsAfterSilence("udp", item, PlaybackStatus.Failed, URL_FALLBACK_READ_TIMEOUT + 5.seconds, startSender = {
+        endsAfterSilence("udp", MediaItem("udp://127.0.0.1:$port"), PlaybackStatus.Failed, stall + 3.seconds, stall = stall, startSender = {
             sender(clip, "udp-silent", listOf("-f", "mpegts", "udp://127.0.0.1:$port?pkt_size=1316"))
         })
     }
 
-    /**
-     * Over a TCP connection FFmpeg waits for the network a second time after the first read times
-     * out, so a camera that keeps its connection and stops sending fails the playback after two
-     * read timeouts: 6.3 seconds with a timeout of 3, and 20.2 with the fallback's 10. The command
-     * line does the same, giving up on a frozen RTMP sender 6.2 seconds after it froze with
-     * `-rw_timeout` at 3 seconds.
-     */
-    @Test
-    fun anRtspCameraThatGoesSilentFailsThePlaybackWithinTwoReadTimeouts() = live { clip ->
+    private fun rtspGoesSilent(stall: Duration) = live { clip ->
         RtspRelay().use { relay ->
             sender(clip, "rtsp-silent", listOf("-f", "rtsp", "-rtsp_transport", "tcp", relay.url)).use { publisher ->
                 check(relay.awaitAnnounced(15)) { "nothing was published: ${publisher.logText()}" }
                 val item = MediaItem(relay.url, openOptions = mapOf("rtsp_transport" to "tcp"))
-                endsAfterSilence("rtsp", item, PlaybackStatus.Failed, URL_FALLBACK_READ_TIMEOUT * 2 + 5.seconds, silence = relay::hold)
+                endsAfterSilence("rtsp", item, PlaybackStatus.Failed, stall + 3.seconds, stall = stall, silence = relay::hold)
             }
         }
     }
 
-    /** A sender that stops and keeps its connection, as the RTSP camera above. */
-    @Test
-    fun anRtmpSenderThatGoesSilentFailsThePlaybackWithinTwoReadTimeouts() = live { clip ->
+    private fun rtmpGoesSilent(stall: Duration) = live { clip ->
         val url = "rtmp://127.0.0.1:${freePort()}/live/kite"
         sender(clip, "rtmp-silent", listOf("-f", "flv", "-listen", "1", "-timeout", "15", url)).use { publisher ->
-            val within = URL_FALLBACK_READ_TIMEOUT * 2 + 5.seconds
-            endsAfterSilence("rtmp", MediaItem(url), PlaybackStatus.Failed, within, retryOpen = true, silence = publisher::freeze)
+            endsAfterSilence("rtmp", MediaItem(url), PlaybackStatus.Failed, stall + 3.seconds, stall = stall, retryOpen = true, silence = publisher::freeze)
+        }
+    }
+
+    private fun tcpGoesSilent(stall: Duration) = live { clip ->
+        val port = freePort()
+        sender(clip, "tcp-silent", listOf("-f", "mpegts", "tcp://127.0.0.1:$port?listen=1&listen_timeout=15000")).use { publisher ->
+            endsAfterSilence("tcp", MediaItem("tcp://127.0.0.1:$port"), PlaybackStatus.Failed, stall + 3.seconds, stall = stall, retryOpen = true, silence = publisher::freeze)
         }
     }
 
@@ -218,19 +240,25 @@ class LivePlaybackTest {
     /**
      * Plays [item] for three seconds, then stops the sender, by closing the one [startSender]
      * started or through [silence], and checks that the playback stops being active within
-     * [within], ending as [expected] when that is not null.
+     * [within], ending as [expected] when that is not null. With [stall] set, the player has that
+     * stall timeout, and the playback must end as stalled no sooner than it.
      */
     private suspend fun endsAfterSilence(
         name: String,
         item: MediaItem,
         expected: PlaybackStatus?,
         within: Duration,
+        stall: Duration? = null,
         retryOpen: Boolean = false,
         startSender: (() -> FFmpegProcess)? = null,
         silence: () -> Unit = {},
     ) {
         val player = KitePlayer.create(
-            PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput()), progressInterval = 50.milliseconds),
+            PlayerConfig(
+                backends = Backends(KiteFFmpegMediaBackend(), PacedOutput()),
+                progressInterval = 50.milliseconds,
+                buffer = stall?.let { BufferPolicy(stallTimeout = it) } ?: BufferPolicy(),
+            ),
         )
         var sender: FFmpegProcess? = null
         try {
@@ -257,6 +285,10 @@ class LivePlaybackTest {
             println("LivePlaybackTest: $name went silent and the player was ${state.status} after $took, error ${state.error}")
             assertTrue(took != null && took <= within, "$name: the player was still ${state.status} after ${took ?: (within + 10.seconds)}")
             if (expected != null) assertEquals(expected, state.status, "$name: error ${state.error}")
+            if (stall != null) {
+                assertTrue(state.error is PlaybackError.SourceStalled, "$name: error ${state.error}")
+                assertTrue(checkNotNull(took) >= stall - 0.5.seconds, "$name: the player ended after $took, before the stall timeout of $stall")
+            }
         } finally {
             player.closeAndAwait()
             sender?.close()

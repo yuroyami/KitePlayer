@@ -147,6 +147,21 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- `BufferPolicy.stallTimeout` now sets how long the FFmpeg backend's own network protocols and the
+  automatic HTTP reader wait for a quiet sender (#863). Both used a fixed 10 seconds before. The
+  FFmpeg backend writes it into `rw_timeout` for http, tcp and rtmp, into `timeout` for udp and
+  rtsp, and into the address for rtp. udp and rtp get one second more, because udp's timeout fails
+  a read with a generic input error, so the player's stall watch must end the read first. An open
+  that the timeout ends now fails with `SourceStalled`, where it failed with `SourceUnavailable`,
+  and with `NotMedia` on rtsp. FFmpeg's rtsp reader reports its own timeout as invalid data, so on
+  rtsp an invalid answer that comes only after the timeout counts as the timeout. A timeout in
+  `MediaItem.openOptions` still wins. With `Duration.INFINITE` the backend sets no timeout. The
+  default of 30 seconds therefore makes a silent live sender fail after 30 seconds, not 10. The
+  automatic HTTP reader waits at most 10 seconds, and at most the stall timeout, for each answer.
+  It keeps reconnecting until one more wait past the stall timeout, so the session ends as
+  `SourceStalled` and not as `SourceUnavailable`. `HttpReaderPolicy.reconnectFor` is the new
+  setting behind this. Above zero it replaces the count of `maxReconnects` with a time since the
+  last byte.
 - The live audio analyser fills the FFT bins, the stereo traces and the mono scope only when a
   drawing on screen reads them (#949). `VizNeed` gains `SpectrumBins`, `StereoTraces` and
   `MonoScope`, and every built-in drawing declares the ones it reads. A drawing that declares none

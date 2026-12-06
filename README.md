@@ -499,9 +499,9 @@ capabilities, built from the code, are in [docs/capabilities.md](docs/capabiliti
 | **Web** (`wasmJs`) | ✓ | ✓ | ✓ |
 | **Linux, Windows and Android Native** | No audio output | | |
 
-- On iOS, these three modules target `iosArm64` and `iosSimulatorArm64`. They have no `iosX64`,
-  because Compose Multiplatform publishes none and the libass chain has no `iosX64` build yet. The
-  modules without Compose also build for `iosX64`, except `kiteplayer-libass`.
+- On iOS, `kiteplayer` targets `iosArm64`, `iosSimulatorArm64` and `iosX64`. `kiteplayer-compose`
+  and `kiteplayer-audioviz` have no `iosX64`, because Compose Multiplatform publishes none. The
+  other modules without Compose also build for `iosX64`.
 - The desktop JVM build carries FFmpeg and libass for macOS on Apple silicon, Linux (x64 and
   arm64) and Windows (x64). It runs on Java 11 or later.
 - On Linux, Windows and Android Native, KitePlayer has no audio output and no HTTPS. `KitePlayer()`

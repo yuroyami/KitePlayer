@@ -299,6 +299,8 @@ internal class AttachableRenderer : VideoRenderer {
     /** Frames presented with nothing attached to draw them. */
     val headlessFrames: Long get() = headlessCount.value
 
+    override val lostFrames: Long? get() = delegate?.lostFrames
+
     private val lastSize = atomic<io.github.yuroyami.kiteplayer.VideoSize?>(null)
 
     /** The stored size of the last frame presented, attached or not, or null before the first (#464). */

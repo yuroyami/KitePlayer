@@ -1388,8 +1388,12 @@ public final class io/github/yuroyami/kiteplayer/PlaybackProfile$Companion {
 public final class io/github/yuroyami/kiteplayer/PlaybackStats {
 	public fun <init> ()V
 	public synthetic fun <init> (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLjava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLjava/lang/Long;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-P9NtZbE (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;J)Lio/github/yuroyami/kiteplayer/PlaybackStats;
+	public final fun copy-FCmynso (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLjava/lang/Long;)Lio/github/yuroyami/kiteplayer/PlaybackStats;
+	public static synthetic fun copy-FCmynso$default (Lio/github/yuroyami/kiteplayer/PlaybackStats;JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLjava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackStats;
+	public final synthetic fun copy-P9NtZbE (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;J)Lio/github/yuroyami/kiteplayer/PlaybackStats;
 	public static synthetic fun copy-P9NtZbE$default (Lio/github/yuroyami/kiteplayer/PlaybackStats;JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackStats;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAudioLatency-UwyO8pc ()J
@@ -1409,6 +1413,7 @@ public final class io/github/yuroyami/kiteplayer/PlaybackStats {
 	public final fun getHeadlessFrames ()J
 	public final fun getIoBytesPerSecond ()J
 	public final fun getIoBytesTotal ()J
+	public final fun getLostFrames ()Ljava/lang/Long;
 	public final fun getMasterClock ()Lio/github/yuroyami/kiteplayer/MasterClock;
 	public final fun getPresentLatenessP95-UwyO8pc ()J
 	public final fun getRebuffers ()J
@@ -4478,6 +4483,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoRenderer 
 	public fun getAppliesRenderQuality ()Z
 	public fun getBlendsFrames ()Z
 	public abstract fun getEvents ()Lkotlinx/coroutines/flow/Flow;
+	public fun getLostFrames ()Ljava/lang/Long;
 	public fun getOutputSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
 	public fun getPresentLeadNanos ()J
 	public fun getRedrawsHeldPicture ()Z
@@ -4507,6 +4513,7 @@ public final class io/github/yuroyami/kiteplayer/spi/VideoRenderer$DefaultImpls 
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
+	public static fun getLostFrames (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Ljava/lang/Long;
 	public static fun getOutputSize (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Lio/github/yuroyami/kiteplayer/VideoSize;
 	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)J
 	public static fun getRedrawsHeldPicture (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z

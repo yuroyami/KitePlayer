@@ -21,6 +21,7 @@ public final class io/github/yuroyami/kiteplayer/output/AwtCanvasVideoRenderer :
 	public fun getBlendsFrames ()Z
 	public fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getFailedFrames ()J
+	public fun getLostFrames ()Ljava/lang/Long;
 	public fun getOutputSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
 	public fun getPresentLeadNanos ()J
 	public final fun getPresentedFrames ()J

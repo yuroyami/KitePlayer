@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Choreographer
@@ -118,6 +119,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     private val toneMapped: (VideoFrame) -> Boolean = { false },
     /** The flash guard's clock, in nanoseconds: when each picture is drawn. A host test passes its own. */
     private val flashNanos: () -> Long = System::nanoTime,
+    /** The Android version, which decides whether MediaCodec reports each shown frame. A host test passes its own. */
+    sdkInt: Int = Build.VERSION.SDK_INT,
 ) : VideoRenderer {
 
     /**
@@ -179,6 +182,11 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     private val presented = atomic(0L)
     private val superseded = atomic(0L)
     private val failed = atomic(0L)
+    private val reportsEveryRender = mediaCodecReportsEveryRender(sdkInt)
+    private val lost = atomic(0L)
+
+    /** Set once a frame with no report for each frame was shown: a posted canvas, or MediaCodec before Android 14. */
+    private val unreported = atomic(false)
     private val closed = atomic(false)
 
     /** The single frame waiting to be drawn. Newest wins, and the displaced one is closed here. */
@@ -369,6 +377,15 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      */
     public val failedFrames: Long get() = failed.value
 
+    /**
+     * MediaCodec frames released to the Surface that the display never showed, counted in
+     * [failedFrames] too (#139). From Android 14 MediaCodec reports each frame the display showed,
+     * so a released frame with no report was lost. Before Android 14 no such report is promised,
+     * so this reads null: a loss there goes unseen. A software frame gets no such report either.
+     * Once this renderer has shown one, this reads null for the rest of the renderer's life.
+     */
+    override val lostFrames: Long? get() = if (reportsEveryRender && !unreported.value) lost.value else null
+
     override fun videoDecoderFactories(): List<VideoDecoderFactory> =
         codecTarget?.let { target ->
             listOf(
@@ -502,7 +519,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             val framePtsUs = frame.pts.micros
             // Where MediaCodec reports every shown frame, a frame counts as presented when the
             // display showed it, and one the display dropped counts as failed (#139).
-            val exact = mediaCodecReportsEveryRender()
+            val exact = reportsEveryRender
             val report = if (!exact) null else object : MediaCodecDisplayReport {
                 override fun displayed(atNanos: Long) {
                     presented.incrementAndGet()
@@ -510,13 +527,16 @@ public class AndroidSurfaceVideoRenderer internal constructor(
                 }
 
                 override fun lost() {
-                    if (!closed.value) failed.incrementAndGet()
+                    if (closed.value) return
+                    failed.incrementAndGet()
+                    lost.incrementAndGet()
                 }
             }
             val accepted = frame.renderAt(targetNanos, displayReport = report) { rendered ->
                 if (rendered) {
                     noteSurfaceAvailable()
                     if (!exact) {
+                        unreported.value = true
                         presented.incrementAndGet()
                         // Best effort before Android 14: the codec released the buffer toward the
                         // Surface, and the display may still drop it.
@@ -857,6 +877,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             noteSurfaceAvailable()
             return true
         }
+        unreported.value = true
         presented.incrementAndGet()
         // A clear that came while this was drawn keeps the cleared state for the blank that follows.
         synchronized(pictureLock) { if (pictureEpoch == epoch) pictureCleared = false }

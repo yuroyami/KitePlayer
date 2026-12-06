@@ -638,9 +638,8 @@ public class Progress(
  * outcomes itself: the Core Graphics renderer in `kiteplayer-output` publishes `presentedFrames`,
  * `supersededFrames` and `failedFrames`, whose sum is what the engine submitted to it. Read the pair
  * of numbers side by side: submitted against drawn is the difference between the engine keeping up
- * and the output keeping up, and copying the second group into this class would only invent a figure
- * the engine cannot know, because no member of the renderer interface reports one. Per-submission
- * terminal feedback is the tracked work that would change that.
+ * and the output keeping up. The one renderer figure here is [lostFrames], because the renderer
+ * interface reports it.
  */
 public class PlaybackStats(
     public val decodedVideoFrames: Long = 0,
@@ -775,7 +774,55 @@ public class PlaybackStats(
      * the mix is too hot for the output.
      */
     public val audioLimitedFrames: Long = 0,
+    /**
+     * Frames the renderer handed to the display that the display never showed, or null when the
+     * renderer cannot tell (#139).
+     *
+     * The renderer's own total, read from the renderer that draws now. Null with no renderer, and
+     * with a renderer that gets no report for each frame: Android's native video view before
+     * Android 14, the Compose video, the web and Apple renderers. Null is not zero. Zero says no
+     * frame was lost, and null says a loss would go unseen.
+     */
+    public val lostFrames: Long? = null,
 ) {
+    /** The constructor from before [lostFrames], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        decodedVideoFrames: Long = 0,
+        submittedFrames: Long = 0,
+        headlessFrames: Long = 0,
+        droppedFramesLate: Long = 0,
+        refusedFrames: Long = 0,
+        droppedFramesDecode: Long = 0,
+        repeatedFrames: Long = 0,
+        audioUnderruns: Long = 0,
+        rebuffers: Long = 0,
+        droppedEvents: Long = 0,
+        avDrift: Duration = ZERO,
+        videoDecodeFps: Double = 0.0,
+        videoQueueDepth: Duration = ZERO,
+        audioQueueDepth: Duration = ZERO,
+        audioLatency: Duration = ZERO,
+        audioLatencyQuality: LatencyQuality = LatencyQuality.Unreliable,
+        hardwareDecode: HwdecStatus = HwdecStatus.Software,
+        ioBytesTotal: Long = 0,
+        ioBytesPerSecond: Long = 0,
+        decodeTimeP50: Duration = ZERO,
+        decodeTimeP95: Duration = ZERO,
+        presentLatenessP95: Duration = ZERO,
+        containerBitrate: Long? = null,
+        syncMode: SyncMode = SyncMode.Auto,
+        masterClock: MasterClock = MasterClock.None,
+        audioLimitedFrames: Long = 0,
+    ) : this(
+        decodedVideoFrames, submittedFrames, headlessFrames, droppedFramesLate, refusedFrames,
+        droppedFramesDecode, repeatedFrames, audioUnderruns, rebuffers, droppedEvents, avDrift,
+        videoDecodeFps, videoQueueDepth, audioQueueDepth, audioLatency, audioLatencyQuality,
+        hardwareDecode, ioBytesTotal, ioBytesPerSecond, decodeTimeP50, decodeTimeP95,
+        presentLatenessP95, containerBitrate, syncMode, masterClock, audioLimitedFrames,
+        lostFrames = null,
+    )
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is PlaybackStats) return false
@@ -804,7 +851,8 @@ public class PlaybackStats(
             containerBitrate == other.containerBitrate &&
             syncMode == other.syncMode &&
             masterClock == other.masterClock &&
-            audioLimitedFrames == other.audioLimitedFrames
+            audioLimitedFrames == other.audioLimitedFrames &&
+            lostFrames == other.lostFrames
     }
 
     override fun hashCode(): Int {
@@ -834,6 +882,7 @@ public class PlaybackStats(
         result = 31 * result + syncMode.hashCode()
         result = 31 * result + masterClock.hashCode()
         result = 31 * result + audioLimitedFrames.hashCode()
+        result = 31 * result + lostFrames.hashCode()
         return result
     }
 
@@ -849,7 +898,7 @@ public class PlaybackStats(
             "ioBytesPerSecond=$ioBytesPerSecond, decodeTimeP50=$decodeTimeP50, " +
             "decodeTimeP95=$decodeTimeP95, presentLatenessP95=$presentLatenessP95, " +
             "containerBitrate=$containerBitrate, syncMode=$syncMode, masterClock=$masterClock, " +
-            "audioLimitedFrames=$audioLimitedFrames)"
+            "audioLimitedFrames=$audioLimitedFrames, lostFrames=$lostFrames)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -879,6 +928,7 @@ public class PlaybackStats(
         syncMode: SyncMode = this.syncMode,
         masterClock: MasterClock = this.masterClock,
         audioLimitedFrames: Long = this.audioLimitedFrames,
+        lostFrames: Long? = this.lostFrames,
     ): PlaybackStats = PlaybackStats(
         decodedVideoFrames = decodedVideoFrames,
         submittedFrames = submittedFrames,
@@ -906,6 +956,66 @@ public class PlaybackStats(
         syncMode = syncMode,
         masterClock = masterClock,
         audioLimitedFrames = audioLimitedFrames,
+        lostFrames = lostFrames,
+    )
+
+    /** The copy from before [lostFrames], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        decodedVideoFrames: Long = this.decodedVideoFrames,
+        submittedFrames: Long = this.submittedFrames,
+        headlessFrames: Long = this.headlessFrames,
+        droppedFramesLate: Long = this.droppedFramesLate,
+        refusedFrames: Long = this.refusedFrames,
+        droppedFramesDecode: Long = this.droppedFramesDecode,
+        repeatedFrames: Long = this.repeatedFrames,
+        audioUnderruns: Long = this.audioUnderruns,
+        rebuffers: Long = this.rebuffers,
+        droppedEvents: Long = this.droppedEvents,
+        avDrift: Duration = this.avDrift,
+        videoDecodeFps: Double = this.videoDecodeFps,
+        videoQueueDepth: Duration = this.videoQueueDepth,
+        audioQueueDepth: Duration = this.audioQueueDepth,
+        audioLatency: Duration = this.audioLatency,
+        audioLatencyQuality: LatencyQuality = this.audioLatencyQuality,
+        hardwareDecode: HwdecStatus = this.hardwareDecode,
+        ioBytesTotal: Long = this.ioBytesTotal,
+        ioBytesPerSecond: Long = this.ioBytesPerSecond,
+        decodeTimeP50: Duration = this.decodeTimeP50,
+        decodeTimeP95: Duration = this.decodeTimeP95,
+        presentLatenessP95: Duration = this.presentLatenessP95,
+        containerBitrate: Long? = this.containerBitrate,
+        syncMode: SyncMode = this.syncMode,
+        masterClock: MasterClock = this.masterClock,
+        audioLimitedFrames: Long = this.audioLimitedFrames,
+    ): PlaybackStats = copy(
+        decodedVideoFrames = decodedVideoFrames,
+        submittedFrames = submittedFrames,
+        headlessFrames = headlessFrames,
+        droppedFramesLate = droppedFramesLate,
+        refusedFrames = refusedFrames,
+        droppedFramesDecode = droppedFramesDecode,
+        repeatedFrames = repeatedFrames,
+        audioUnderruns = audioUnderruns,
+        rebuffers = rebuffers,
+        droppedEvents = droppedEvents,
+        avDrift = avDrift,
+        videoDecodeFps = videoDecodeFps,
+        videoQueueDepth = videoQueueDepth,
+        audioQueueDepth = audioQueueDepth,
+        audioLatency = audioLatency,
+        audioLatencyQuality = audioLatencyQuality,
+        hardwareDecode = hardwareDecode,
+        ioBytesTotal = ioBytesTotal,
+        ioBytesPerSecond = ioBytesPerSecond,
+        decodeTimeP50 = decodeTimeP50,
+        decodeTimeP95 = decodeTimeP95,
+        presentLatenessP95 = presentLatenessP95,
+        containerBitrate = containerBitrate,
+        syncMode = syncMode,
+        masterClock = masterClock,
+        audioLimitedFrames = audioLimitedFrames,
+        lostFrames = lostFrames,
     )
 }
 

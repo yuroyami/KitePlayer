@@ -274,6 +274,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A seek during a slow network read lands, where it was refused after 2 seconds because the demux
+  lane did not park (#713). When the read is still waiting 200 milliseconds into the seek, the
+  engine cuts it short with `cancelRead()`, and the seek moves the reads. This works only on a
+  source that `recoversFromCancel`, such as a seekable MP4, Matroska or MPEG-TS input on
+  KiteFFmpeg. Any other source keeps the old wait. When another lane refuses the seek after the
+  cut, the reads go back to where they were, so playback goes on without a jump.
 - Video in a deep or uncommon YUV layout shows its picture (#740). The FFmpeg decoder converts a
   software frame to the nearest YUV layout the engine models with the same chroma. 4:2:0 and 4:2:2
   deeper than 8 bits go to their 10-bit layouts, such as `yuv420p12le` to `yuv420p10le`. 4:4:4 and

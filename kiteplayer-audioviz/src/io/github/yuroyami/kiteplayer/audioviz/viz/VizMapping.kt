@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz
 
+import io.github.yuroyami.kiteplayer.audioviz.AnalyserOutputs
 import io.github.yuroyami.kiteplayer.audioviz.AudioVizAuthoringApi
 
 /**
@@ -277,4 +278,17 @@ public class VizMapping(
 
     /** Every driver this drawing declares. */
     public val drivers: Set<VizDriver> get() = drives.mapTo(LinkedHashSet()) { it.driver }
+}
+
+/**
+ * The analyser outputs [visualization] reads, as [AnalyserOutputs] bits (#949). A drawing that
+ * declares none of the three, or no mapping at all, gets all three.
+ */
+internal fun analyserOutputsOf(visualization: Visualization): Int {
+    val needs = visualization.mapping?.needs ?: return AnalyserOutputs.ALL
+    var bits = 0
+    if (VizNeed.SpectrumBins in needs) bits = bits or AnalyserOutputs.BINS
+    if (VizNeed.StereoTraces in needs) bits = bits or AnalyserOutputs.STEREO_TRACES
+    if (VizNeed.MonoScope in needs) bits = bits or AnalyserOutputs.MONO_SCOPE
+    return if (bits == 0) AnalyserOutputs.ALL else bits
 }

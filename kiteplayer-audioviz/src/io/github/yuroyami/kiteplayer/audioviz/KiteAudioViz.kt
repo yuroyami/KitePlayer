@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.LaunchedEffect
@@ -53,40 +54,41 @@ internal fun KiteAudioVizOf(
     // This surface may draw less often than the display refreshes, so it reads through a source of
     // its own. Reading state.frame would lose the events of the display frames it skips.
     val source = remember(state) { state.frameSource() }
-    if (!first) {
-        MirroredSurface(state, source, modifier, post, makeCopies)
-        return
-    }
-    if (state.directed) {
-        DirectedVisualizerSurface(
-            director = state.director,
-            frame = { source.take() },
-            palette = state.palette,
-            modifier = modifier,
-            future = state.future,
-            post = post,
-            switches = state.switches,
-            stats = state.stats,
-            quality = state.quality,
-            reducedMotion = state.reducedMotion,
-            visible = state.visible,
-            framesPerSecond = state.framesPerSecond,
-        )
-    } else {
-        VisualizerSurface(
-            visualization = state.drawing,
-            frame = { source.take() },
-            palette = state.palette,
-            modifier = modifier,
-            future = state.future,
-            post = post,
-            switches = state.switches,
-            stats = state.stats,
-            quality = state.quality,
-            reducedMotion = state.reducedMotion,
-            visible = state.visible,
-            framesPerSecond = state.framesPerSecond,
-        )
+    // Each surface below tells the feed what its drawings read, and the analyser fills only that (#949).
+    CompositionLocalProvider(LocalAnalyserFeed provides state.boundFeed) {
+        if (!first) {
+            MirroredSurface(state, source, modifier, post, makeCopies)
+        } else if (state.directed) {
+            DirectedVisualizerSurface(
+                director = state.director,
+                frame = { source.take() },
+                palette = state.palette,
+                modifier = modifier,
+                future = state.future,
+                post = post,
+                switches = state.switches,
+                stats = state.stats,
+                quality = state.quality,
+                reducedMotion = state.reducedMotion,
+                visible = state.visible,
+                framesPerSecond = state.framesPerSecond,
+            )
+        } else {
+            VisualizerSurface(
+                visualization = state.drawing,
+                frame = { source.take() },
+                palette = state.palette,
+                modifier = modifier,
+                future = state.future,
+                post = post,
+                switches = state.switches,
+                stats = state.stats,
+                quality = state.quality,
+                reducedMotion = state.reducedMotion,
+                visible = state.visible,
+                framesPerSecond = state.framesPerSecond,
+            )
+        }
     }
 }
 

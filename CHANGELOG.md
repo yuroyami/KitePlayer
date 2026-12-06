@@ -147,6 +147,16 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- The live audio analyser fills the FFT bins, the stereo traces and the mono scope only when a
+  drawing on screen reads them (#949). `VizNeed` gains `SpectrumBins`, `StereoTraces` and
+  `MonoScope`, and every built-in drawing declares the ones it reads. A drawing that declares none
+  of the three gets all three, so a drawing from outside the library keeps the same frame as
+  before. An output that no drawing reads is a shared array of zeros. A change of drawing counts
+  both drawings, and with no view on screen all three are filled. The band edges are now shared
+  between frames. Each 10 ms analysis used to allocate about 13.2 KB on the analysis thread. It now
+  allocates about 12.7 KB with all three outputs, 8.5 KB without the stereo traces, and 3.4 KB with
+  none of them. A drawing that comes on screen reads zeros in the outputs it adds until the sound
+  analysed after it came catches up, which is the depth of the audio output's buffer.
 - Web picture in picture on a browser without Document Picture-in-Picture keeps an idle capture
   of the canvas until the window opens (#944). The prepared video used to play a live capture from
   creation to close, which cost about 8 CPU seconds a minute in headless Chrome. It now holds one

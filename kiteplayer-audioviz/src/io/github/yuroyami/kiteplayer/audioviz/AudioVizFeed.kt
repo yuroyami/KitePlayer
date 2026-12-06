@@ -2,11 +2,16 @@
 
 package io.github.yuroyami.kiteplayer.audioviz
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import io.github.yuroyami.kiteplayer.AudioTap
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.MonotonicClock
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.math.abs
@@ -30,6 +35,9 @@ internal class AudioVizFeed(
     private class Epoch(val generation: Generation, val revision: Long)
 
     val timeline = SpectrumTimeline(TIMELINE_CAPACITY)
+
+    /** The surfaces that draw from this feed, each with the outputs its drawings read (#949). */
+    private val demands = AtomicReference(emptyArray<AnalyserDemand>())
     private val epoch = AtomicReference(Epoch(Generation.Initial, 0L))
     private val closed = AtomicBoolean(false)
     private val queue = AtomicReference<AudioPcmQueue?>(pcmQueue)
@@ -230,6 +238,7 @@ internal class AudioVizFeed(
         }
         if (sanitised > 0) { val _ = stats.sanitized.fetchAndAdd(sanitised) }
         applyMap(active)
+        active.outputs = wantedOutputs()
         active.feed(slot.samples, slot.frames, nextFormat, slot.ptsMicros)
         expectedMicros = slot.ptsMicros + slot.frames * 1_000_000L / nextFormat.sampleRate
         val _ = stats.analysisTime.fetchAndAdd((clock.nanos() - started).coerceAtLeast(0L))
@@ -267,11 +276,66 @@ internal class AudioVizFeed(
         scope.cancel()
     }
 
+    /** A say in what the analyser fills, for one surface. Release it when the surface leaves. */
+    fun demand(): AnalyserDemand {
+        val demand = AnalyserDemand(this)
+        while (true) {
+            val old = demands.load()
+            if (demands.compareAndSet(old, old + demand)) return demand
+        }
+    }
+
+    internal fun release(demand: AnalyserDemand) {
+        while (true) {
+            val old = demands.load()
+            if (demand !in old || demands.compareAndSet(old, old.filter { it !== demand }.toTypedArray())) return
+        }
+    }
+
+    /**
+     * The union of what every surface asks for. With no surface, an application may read frames
+     * on its own, so all three outputs are filled.
+     */
+    internal fun wantedOutputs(): Int {
+        val all = demands.load()
+        if (all.isEmpty()) return AnalyserOutputs.ALL
+        var bits = 0
+        for (demand in all) bits = bits or demand.outputs
+        return bits
+    }
+
     private fun newAnalyzer(rate: Int) = SpectrumAnalyzer(
         bandCount = BAND_COUNT,
         scopePoints = SCOPE_POINTS,
         sampleRate = rate,
     )
+}
+
+/**
+ * What one surface's drawings read of the analyser, as [AnalyserOutputs] bits (#949). The surface
+ * writes it on every drawn frame, and the feed reads it before each block of audio.
+ */
+internal class AnalyserDemand(private val feed: AudioVizFeed) {
+    @Volatile
+    var outputs: Int = AnalyserOutputs.ALL
+
+    fun release() {
+        feed.release(this)
+    }
+}
+
+/** The feed that the surfaces below report their drawings' needs to (#949). */
+internal val LocalAnalyserFeed = compositionLocalOf<AudioVizFeed?> { null }
+
+/** A demand on the feed above this surface, released when the surface leaves or the feed changes. */
+@Composable
+internal fun rememberAnalyserDemand(): AnalyserDemand? {
+    val feed = LocalAnalyserFeed.current
+    val demand = remember(feed) { feed?.demand() }
+    DisposableEffect(demand) {
+        onDispose { demand?.release() }
+    }
+    return demand
 }
 
 internal const val BAND_COUNT = 40

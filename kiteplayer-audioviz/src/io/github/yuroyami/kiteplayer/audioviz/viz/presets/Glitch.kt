@@ -16,6 +16,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizDrive
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizEnergy
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizMapping
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizNeed
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
@@ -69,6 +70,7 @@ internal class Glitch : Layered(
         VizDrive(VizDriver.Drop, VizProperty.Shape, VizCurve.Discrete),
         VizDrive(VizDriver.Breakdown, VizProperty.Shape, VizCurve.Discrete),
         silence = VizSilence.Still,
+        reads = setOf(VizNeed.MonoScope),
     )
 
     /**

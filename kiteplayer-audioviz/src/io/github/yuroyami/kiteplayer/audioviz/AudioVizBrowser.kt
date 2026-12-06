@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -117,15 +118,17 @@ internal fun AudioVizBrowserOf(
                         }
                         .padding(6.dp),
                 ) {
-                    VisualizerSurface(
-                        visualization = tile,
-                        frame = { tileSource.take() },
-                        palette = state.palette,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)),
-                        post = false,
-                        reducedMotion = state.reducedMotion,
-                        framesPerSecond = tileRate,
-                    )
+                    CompositionLocalProvider(LocalAnalyserFeed provides state.boundFeed) {
+                        VisualizerSurface(
+                            visualization = tile,
+                            frame = { tileSource.take() },
+                            palette = state.palette,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)),
+                            post = false,
+                            reducedMotion = state.reducedMotion,
+                            framesPerSecond = tileRate,
+                        )
+                    }
                     Note(tile.name, Modifier.padding(top = 4.dp))
                 }
             }

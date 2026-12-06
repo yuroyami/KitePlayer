@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import io.github.yuroyami.kiteplayer.audioviz.AudioVizAuthoringApi
 import io.github.yuroyami.kiteplayer.audioviz.SpectrumFrame
+import io.github.yuroyami.kiteplayer.audioviz.rememberAnalyserDemand
 import io.github.yuroyami.kiteplayer.audioviz.viz.ground.drawDetail
 import io.github.yuroyami.kiteplayer.audioviz.viz.ground.drawGround
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.TransitionBlend
@@ -127,6 +128,7 @@ private fun VisualizerCanvas(
     val calmReading = remember { CalmReading() }
     // Buffers of its own for each drawing, so no redraw lays another drawing's echoes under it.
     val buffers = remember(visualization) { FeedbackBuffers() }
+    val demand = rememberAnalyserDemand()
     val fade = remember { PaletteFade() }
     // Read at every step, so a replaced analysis source is followed without restarting the drawing.
     val currentFrame by rememberUpdatedState(frame)
@@ -149,6 +151,8 @@ private fun VisualizerCanvas(
         val fresh = clock.firstDraw(tick)
         // A redraw of a step already drawn passes no time, so nothing below counts it twice.
         val deltaSeconds = if (fresh) tick?.deltaSeconds ?: 0f else 0f
+        // The analyser fills only what the drawing on screen reads (#949).
+        demand?.outputs = analyserOutputsOf(visualization)
         val heard = tick?.frame ?: Snapshot.withoutReadObservation { frame() }
         val current = calmReading.of(heard, motionScale, deltaSeconds)
         // The palette asked for, faded in over eight usable pulses or three seconds, leaning towards the key.
@@ -695,6 +699,7 @@ private fun DirectedCanvas(
     val stage = remember(director) { Stage() }
     val blend = remember { TransitionBlend() }
     val fade = remember { PaletteFade() }
+    val demand = rememberAnalyserDemand()
     // Read at every step, so a replaced analysis source is followed without restarting anything.
     val currentFrame by rememberUpdatedState(frame)
 
@@ -722,6 +727,8 @@ private fun DirectedCanvas(
         val next = director.incoming
         val scale = quality?.stepped ?: 1f
         val showing = director.current
+        // Both drawings of a change read the analysis, so the analyser fills what either reads (#949).
+        demand?.outputs = analyserOutputsOf(showing) or (next?.let(::analyserOutputsOf) ?: 0)
 
         if (next == null) {
             val started = TimeSource.Monotonic.markNow()

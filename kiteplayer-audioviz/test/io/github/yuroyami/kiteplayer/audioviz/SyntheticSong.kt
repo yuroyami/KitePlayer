@@ -146,10 +146,13 @@ internal class SongPlayer(
     private val side: FloatArray? = null,
     /** A fixed loudness reference, as a song map supplies, so two levels can be compared. */
     referencePower: Double? = null,
+    /** Which of the three large outputs the analyser fills, as [AnalyserOutputs] bits (#949). */
+    outputs: Int = AnalyserOutputs.ALL,
 ) {
     private val timeline = SpectrumTimeline(capacity = 512)
     private val analyzer = SpectrumAnalyzer(bandCount = bandCount, sampleRate = sampleRate).apply {
         onAnalysis = timeline::push
+        this.outputs = outputs
     }
     private val events = timeline.eventCursor()
     private val source = mono

@@ -121,6 +121,8 @@ internal abstract class Layered(
      * drawing is fully built before its own properties are asked for:
      * `override val mapping: VizMapping by mappingOf(...)`.
      * [echoes] and [softBuffer] also declare effects a person's controls can enable later.
+     * [reads] names the analyser outputs the drawing's own code reads (#949). A shader layer reads
+     * the mono scope, so that one is added for it.
      */
     protected fun mappingOf(
         vararg drives: VizDrive,
@@ -128,6 +130,7 @@ internal abstract class Layered(
         silenceSettleSeconds: Float = 2f,
         echoes: Boolean = false,
         softBuffer: Boolean = false,
+        reads: Set<VizNeed> = emptySet(),
     ): Lazy<VizMapping> = lazy {
         val needs = LinkedHashSet<VizNeed>()
         val quality = ArrayList<VizQualityControl>()
@@ -139,6 +142,9 @@ internal abstract class Layered(
             quality += VizQualityControl.EchoResolution
         }
         if (softBuffer || bloom > 0) needs += VizNeed.SoftBuffer
+        needs += reads
+        // Every shader input set writes the mono scope and its history into the shader's data.
+        if (isRuntimeShader || warp != null || ground != null || detail != null) needs += VizNeed.MonoScope
         quality += VizQualityControl.BoundedPool
         VizMapping(drives.toList(), needs, silence, quality, silenceSettleSeconds)
     }

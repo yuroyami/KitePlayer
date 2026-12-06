@@ -19,6 +19,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizDrive
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizEnergy
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizMapping
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizNeed
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
@@ -99,6 +100,7 @@ internal class Contour : ShaderPreset(
         VizDrive(VizDriver.Drop, VizProperty.Brightness, VizCurve.Discrete, VizResponse.envelope(0.5f)),
         VizDrive(VizDriver.Key, VizProperty.Colour),
         silence = VizSilence.Still,
+        reads = setOf(VizNeed.MonoScope),
     )
 
     // Sharp lines on black are the look, so the only glow is the one the shader puts on the summits.

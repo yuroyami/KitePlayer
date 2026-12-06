@@ -290,6 +290,101 @@ class HlsRunsTest {
     }
 
     /**
+     * A live subtitle playlist of [count] segments of 2 seconds that never marks a discontinuity,
+     * dated from [dateMicros] when it is not null.
+     */
+    private fun unmarkedSubs(count: Int, dateMicros: Long? = null) = buildString {
+        append("#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:20\n")
+        if (dateMicros != null) append("#EXT-X-PROGRAM-DATE-TIME:${isoOf(dateMicros)}\n")
+        for (n in 0 until count) append("#EXTINF:2.000000,\nsubs-$n.vtt\n")
+    }
+
+    /** [micros] since the epoch as a program date-time in UTC. */
+    private fun isoOf(micros: Long): String {
+        val seconds = micros / 1_000_000
+        val millis = (micros / 1_000) % 1_000
+        return "1970-01-01T00:00:${(seconds).toString().padStart(2, '0')}.${millis.toString().padStart(3, '0')}Z"
+    }
+
+    /**
+     * A live subtitle playlist that lists 18 seconds without the discontinuity the variant marked
+     * 11 seconds ago never marks it, so the stream ends at the part before it with an error
+     * (#1022). It used to wait there for ever.
+     */
+    @Test
+    fun aLiveSubtitlePlaylistThatNeverMarksTheDiscontinuityEndsTheStream() = runTest {
+        val stream = stream()
+        val after = backAfter("low") + (14..17).joinToString("") { "#EXTINF:2.000000,\nlow-$it.m4s\n" }
+        stream[low] = live("low", 10, 3, adPart("ad") + after)
+        stream[subs] = unmarkedSubs(9)
+        var apart = 0
+        val switch = switchOver(stream, passThrough = setOf(subs), apart = { apart++ })
+        val served = assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertTrue(apart > 0, "the stream was not told that a playlist never marks the discontinuity")
+        assertTrue("segment/12.m4s" in served && "segment/13" !in served, served)
+        assertTrue(served.trimEnd().endsWith("#EXT-X-ENDLIST"), served)
+    }
+
+    /**
+     * A live subtitle playlist that marks the advertisement is read again by the switch when the
+     * variant lists the advertisement, because FFmpeg does not reload it past a held variant
+     * (#1022). The stream used to wait at the advertisement for ever. A reload with nothing new
+     * reads it no more.
+     */
+    @Test
+    fun aLiveSubtitlePlaylistIsReadAgainWhenTheVariantListsAnAd() = runTest {
+        val stream = stream()
+        stream[low] = live("low", 10, 3)
+        val part0 = "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:20\n" + (0..2).joinToString("") { "#EXTINF:2.000000,\nsubs-$it.vtt\n" }
+        stream[subs] = part0
+        var apart = 0
+        val switch = switchOver(stream, passThrough = setOf(subs), apart = { apart++ })
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        val reads = { stream.asked.count { it == subs } }
+        val atOpen = reads()
+
+        stream[low] = live("low", 10, 3, adPart("ad") + backAfter("low"))
+        stream[subs] = part0 + "#EXT-X-DISCONTINUITY\n#EXTINF:3.000000,\nsubs-ad.vtt\n#EXT-X-DISCONTINUITY\n#EXTINF:2.000000,\nsubs-3.vtt\n"
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        assertEquals(0, apart, "the subtitle playlist marks the advertisement")
+        assertEquals(listOf("d0", "d1", "d2"), assertNotNull(switch.runs(), "the advertisement's run was held back").runs.map { it.key })
+        assertEquals(atOpen + 1, reads(), "the subtitle playlist is read once more for the reload")
+
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        assertEquals(atOpen + 1, reads(), "a reload with no new discontinuity reads the subtitle playlist again")
+    }
+
+    /** A live subtitle playlist that is only one reload behind the discontinuity is waited for, as before (#1022). */
+    @Test
+    fun aLiveSubtitlePlaylistThatIsBehindIsWaitedFor() = runTest {
+        val stream = stream()
+        stream[low] = live("low", 10, 3, adPart("ad"))
+        stream[subs] = unmarkedSubs(4)
+        var apart = 0
+        val switch = switchOver(stream, passThrough = setOf(subs), apart = { apart++ })
+        val served = assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertEquals(0, apart)
+        assertFalse("#EXT-X-ENDLIST" in served, served)
+    }
+
+    /**
+     * With program dates, a subtitle segment that starts after the discontinuity without the tag is
+     * enough, even one reload after the variant marked it (#1022).
+     */
+    @Test
+    fun aDatedSubtitleSegmentPastTheDiscontinuityEndsTheStream() = runTest {
+        val stream = stream()
+        val dated = "#EXT-X-PROGRAM-DATE-TIME:${isoOf(6_000_000)}\n"
+        stream[low] = live("low", 10, 3, adPart("ad").replace("#EXT-X-MAP", dated + "#EXT-X-MAP")).replace("#EXT-X-MAP:URI=\"low-init.mp4\"\n", "#EXT-X-MAP:URI=\"low-init.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:${isoOf(0)}\n")
+        stream[subs] = unmarkedSubs(4, dateMicros = 0)
+        var apart = 0
+        val switch = switchOver(stream, passThrough = setOf(subs), apart = { apart++ })
+        val served = assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertTrue(apart > 0, "the dated subtitle segment at 6 s did not count as past the discontinuity")
+        assertTrue(served.trimEnd().endsWith("#EXT-X-ENDLIST"), served)
+    }
+
+    /**
      * A live open that asks for a run by its key serves it from its first segment (#621). It ends
      * when a run after it is listed, and goes on at the live edge. An open with no key serves the
      * run at the live edge.

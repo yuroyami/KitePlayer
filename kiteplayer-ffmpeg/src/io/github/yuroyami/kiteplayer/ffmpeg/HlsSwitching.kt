@@ -384,7 +384,27 @@ internal class HlsVariantSwitch(
 
     /** Cuts a live stream again with [bytes], the newest read of the playlist in [slot] (#621). */
     private suspend fun relist(slot: Int, bytes: ByteArray, location: String) {
-        if (streaming) planLock.withLock { if (relisted(slot, bytes, location)) replan() }
+        if (!streaming) return
+        planLock.withLock {
+            if (!relisted(slot, bytes, location)) return@withLock
+            if (slot == 0) {
+                // FFmpeg reloads a rendition only as it reads it, and it does not read past a held
+                // variant, so the plan reads the copy itself (#1022).
+                for ((at, address) in sources().withIndex()) {
+                    val copy = lastPart(at) ?: continue
+                    if (copy >= (lastPart(0) ?: continue)) continue
+                    try {
+                        val (fresh, from) = fetched(address) { openAddress(address) } ?: continue
+                        relisted(at, fresh, from)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Throwable) {
+                        // A failed read keeps the old copy.
+                    }
+                }
+            }
+            replan()
+        }
     }
 
     /**
@@ -409,9 +429,13 @@ internal class HlsVariantSwitch(
         }
     }
 
+    /** The variant served now, each audio rendition for it, then each other playlist, by slot. */
+    private fun sources() = listOf(addresses[current]) + lanes.map { it.addresses[current] } + passThrough
+
+    private fun lastPart(slot: Int) = latest[slot]?.playlist?.segments?.lastOrNull()?.discontinuitySequence
+
     private suspend fun planLocked() {
-        val sources = listOf(addresses[target.value]) + lanes.map { it.addresses[target.value] } + passThrough
-        for ((slot, address) in sources.withIndex()) {
+        for ((slot, address) in sources().withIndex()) {
             val (bytes, location) = fetched(address) { openAddress(address) } ?: return
             prefetched[address] = bytes to location
             // The variant's and each audio rendition's playlist must be understood.
@@ -464,6 +488,8 @@ internal class HlsVariantSwitch(
         val run = when {
             // A run whose first part left the window goes on in the next one, and a run that left it keeps its parts.
             was != null -> runs.lastOrNull { it.parts.first <= was.parts.first } ?: runs.firstOrNull()?.takeIf { it.parts.first <= was.parts.last } ?: was
+            // A playlist never marks the next discontinuity, so the stream ends before it (#1022).
+            plan.unmarked -> runs.last()
             runs.size < 2 -> null
             known == null -> runs.firstOrNull { it.key == streamRun }?.also { fromStart = live } ?: if (live) runs.last() else runs[0]
             // Runs came into a live stream FFmpeg is reading, so the run it reads is served.
@@ -485,7 +511,7 @@ internal class HlsVariantSwitch(
         if (was == null) playingKey = run.key
         playing = run
         val at = runs.indexOf(run)
-        ending = live && at in 0 until runs.lastIndex
+        ending = live && (at in 0 until runs.lastIndex || plan.unmarked)
         val endsAt = if (!live) run.durationMicros else heardMicros.takeIf { ending && first != null }
         snapshot = if (runs.size < 2 || at < 0) null else SourceRuns(runs.map { SourceRun(if (it === run) playingKey!! else it.key, it.durationMicros?.let(::Pts)) }, at, endsAt?.let(::Pts), live)
     }

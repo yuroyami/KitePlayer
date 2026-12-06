@@ -124,11 +124,22 @@ encoder_siting() {
 expect_siting() {
     command -v ffprobe >/dev/null 2>&1 || return 0
     local actual
-    actual="$(ffprobe -v error -select_streams v:0 -show_entries stream=chroma_location -of csv=p=0 "$1")"
+    # A Windows ffprobe may end its line with CR LF, and the CR would fail the comparison.
+    actual="$(ffprobe -v error -select_streams v:0 -show_entries stream=chroma_location -of csv=p=0 "$1" | tr -d '\r')"
     if [ "$actual" != "$2" ]; then
         echo "testmedia.sh: $1 reads back with chroma siting '$actual', not '$2'. This ffmpeg takes the siting neither from setparams nor from the encoder." >&2
         exit 1
     fi
+}
+
+# The Python that runs the helpers below. On a Windows runner it is named python, and python3 can be
+# the Microsoft Store stub, which runs nothing.
+python=python3
+if ! python3 -c "" >/dev/null 2>&1; then python=python; fi
+
+# The SHA-256 of file $1. Git Bash on Windows may have sha256sum and no shasum.
+sha256_of() {
+    if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1"; else sha256sum "$1"; fi | cut -d' ' -f1
 }
 
 # Fixtures this ffmpeg cannot make, one "path: reason" line each, which the MANIFEST lists.
@@ -548,7 +559,7 @@ echo "Torture cases, from bytes rather than encoders, deterministic"
 sync_bytes=$(wc -c < sync1080p30.mp4)
 head -c $((sync_bytes * 2 / 5)) sync1080p30.mp4 > torture-truncated.mp4
 # Not media at all: a repeating deterministic pattern behind a media extension.
-python3 -c "import sys; sys.stdout.buffer.write(bytes(range(256)) * 4096)" > torture-garbage.mp4
+"$python" -c "import sys; sys.stdout.buffer.write(bytes(range(256)) * 4096)" > torture-garbage.mp4
 
 ls -la
 
@@ -1099,9 +1110,9 @@ mkv_part editions/recap.raw.mkv 2 288x162 330 -c:a aac -b:a 96k
 mkv_part editions/loop.raw.mkv 2 320x180 770 -c:a aac -b:a 96k
 # The episode plays 0.5 s to 3.5 s of the opening, 0 s to 4 s of itself, and 1 s to 3 s of the
 # ending: nine seconds, whose joins sit at 3 s and 7 s.
-python3 "$rewrite_tool" editions/op.raw.mkv editions/season/op.mkv --uid $uid_op
-python3 "$rewrite_tool" editions/ed.raw.mkv editions/season/ed.mkv --uid $uid_ed
-python3 "$rewrite_tool" editions/episode.raw.mkv editions/season/episode.mkv --uid $uid_episode --editions "[
+"$python" "$rewrite_tool" editions/op.raw.mkv editions/season/op.mkv --uid $uid_op
+"$python" "$rewrite_tool" editions/ed.raw.mkv editions/season/ed.mkv --uid $uid_ed
+"$python" "$rewrite_tool" editions/episode.raw.mkv editions/season/episode.mkv --uid $uid_episode --editions "[
   {\"uid\": 100, \"name\": \"Episode\", \"default\": true, \"ordered\": true, \"chapters\": [
     {\"uid\": 101, \"name\": \"Opening\", \"start\": 0.5, \"end\": 3.5, \"segment\": \"$uid_op\"},
     {\"uid\": 102, \"name\": \"Part A\", \"start\": 0, \"end\": 4},
@@ -1109,7 +1120,7 @@ python3 "$rewrite_tool" editions/episode.raw.mkv editions/season/episode.mkv --u
 cp editions/season/episode.mkv editions/season/ed.mkv editions/season-no-op/
 # The film's theatrical cut plays 0 s to 3 s and 5 s to 8 s, past a disabled chapter, and its last
 # chapter is hidden, so it plays and is not listed. The extended cut plays the scene between.
-python3 "$rewrite_tool" editions/film.raw.mkv editions/film.mkv --uid $uid_film --editions "[
+"$python" "$rewrite_tool" editions/film.raw.mkv editions/film.mkv --uid $uid_film --editions "[
   {\"uid\": 200, \"name\": \"Theatrical\", \"default\": true, \"ordered\": true, \"chapters\": [
     {\"uid\": 201, \"name\": \"Act one\", \"start\": 0, \"end\": 3},
     {\"uid\": 203, \"name\": \"Outtakes\", \"start\": 3, \"end\": 5, \"enabled\": false},
@@ -1119,17 +1130,17 @@ python3 "$rewrite_tool" editions/film.raw.mkv editions/film.mkv --uid $uid_film 
     {\"uid\": 212, \"name\": \"Deleted scene\", \"start\": 3, \"end\": 5},
     {\"uid\": 213, \"name\": \"Act three\", \"start\": 5, \"end\": 8}]}]"
 # The recap plays its own two seconds and then the film's theatrical cut whole: eight seconds.
-python3 "$rewrite_tool" editions/recap.raw.mkv editions/recap.mkv --uid $uid_recap --editions "[
+"$python" "$rewrite_tool" editions/recap.raw.mkv editions/recap.mkv --uid $uid_recap --editions "[
   {\"uid\": 300, \"name\": \"Recap\", \"default\": true, \"ordered\": true, \"chapters\": [
     {\"uid\": 301, \"name\": \"Previously\", \"start\": 0, \"end\": 2},
     {\"uid\": 302, \"name\": \"The film\", \"start\": 0, \"end\": 6, \"segment\": \"$uid_film\", \"edition\": 200}]}]"
 # Two files whose editions play each other whole: A plays itself and then B, and B plays one second
 # of itself and then A again, a loop the player refuses after B's second.
-python3 "$rewrite_tool" editions/loop.raw.mkv editions/loop-a.mkv --uid $uid_loop_a --editions "[
+"$python" "$rewrite_tool" editions/loop.raw.mkv editions/loop-a.mkv --uid $uid_loop_a --editions "[
   {\"uid\": 400, \"name\": \"A\", \"default\": true, \"ordered\": true, \"chapters\": [
     {\"uid\": 401, \"name\": \"A\", \"start\": 0, \"end\": 2},
     {\"uid\": 402, \"name\": \"B\", \"start\": 0, \"end\": 1, \"segment\": \"$uid_loop_b\", \"edition\": 500}]}]"
-python3 "$rewrite_tool" editions/loop.raw.mkv editions/loop-b.mkv --uid $uid_loop_b --editions "[
+"$python" "$rewrite_tool" editions/loop.raw.mkv editions/loop-b.mkv --uid $uid_loop_b --editions "[
   {\"uid\": 500, \"name\": \"B\", \"default\": true, \"ordered\": true, \"chapters\": [
     {\"uid\": 501, \"name\": \"B\", \"start\": 0, \"end\": 1},
     {\"uid\": 502, \"name\": \"Back to A\", \"start\": 0, \"end\": 2, \"segment\": \"$uid_loop_a\", \"edition\": 400}]}]"
@@ -1159,10 +1170,10 @@ sphere_video=(-c:v libx264 -preset ultrafast -pix_fmt yuv420p -crf 12 -g 30 -wri
 ffmpeg -v error -y -f lavfi -i "$sphere_bands" "${sphere_video[@]}" spherical/equirect.raw.mkv
 # The tile is the middle half of the width, from -90 to 90 degrees, and the whole height.
 ffmpeg -v error -y -f lavfi -i "$sphere_bands,crop=256:256:128:0" "${sphere_video[@]}" spherical/equirect-tile.raw.mkv
-python3 "$rewrite_tool" spherical/equirect.raw.mkv spherical/equirect.mkv --projection '{"type": "equirectangular"}'
-python3 "$rewrite_tool" spherical/equirect.raw.mkv spherical/equirect-yaw30.mkv \
+"$python" "$rewrite_tool" spherical/equirect.raw.mkv spherical/equirect.mkv --projection '{"type": "equirectangular"}'
+"$python" "$rewrite_tool" spherical/equirect.raw.mkv spherical/equirect-yaw30.mkv \
   --projection '{"type": "equirectangular", "yaw": 30}'
-python3 "$rewrite_tool" spherical/equirect-tile.raw.mkv spherical/equirect-tile.mkv \
+"$python" "$rewrite_tool" spherical/equirect-tile.raw.mkv spherical/equirect-tile.mkv \
   --projection '{"type": "equirectangular", "left": 0.25, "right": 0.25}'
 rm -f spherical/*.raw.mkv
 
@@ -1207,7 +1218,7 @@ MANIFEST=MANIFEST.txt
     printf "%-64s %12s  %s\n" "FILE" "BYTES" "SHA256"
     for f in $(ls | grep -v "^${MANIFEST}$" | sort); do
         [ -f "$f" ] || continue
-        printf "%-64s %12s  %s\n" "$f" "$(wc -c < "$f" | tr -d ' ')" "$(shasum -a 256 "$f" | cut -d' ' -f1)"
+        printf "%-64s %12s  %s\n" "$f" "$(wc -c < "$f" | tr -d ' ')" "$(sha256_of "$f")"
     done
 } > "$MANIFEST"
 

@@ -49,8 +49,6 @@ COMMON_PLATFORMS = (
 EXCUSED = {
     ("kiteplayer-ffmpeg", "iosSimulatorArm64"):
         "the simulator cannot start the CoreAudio output unit or give a VideoToolbox frame (#155)",
-    ("kiteplayer-ffmpeg", "mingwX64"):
-        "the Windows job links the FFmpeg backend's tests but has no media to run them on",
     ("kiteplayer-ffmpeg", "js"):
         "KiteFFmpeg's js build is a placeholder whose media calls throw FFmpegError.Unsupported; "
         "the wasmJs jobs run the backend's tests on the web",

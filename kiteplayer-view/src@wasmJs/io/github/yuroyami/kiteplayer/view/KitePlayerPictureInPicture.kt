@@ -20,7 +20,7 @@ public enum class WebPictureInPictureMode {
 
     /**
      * The picture in picture of a video element: a hidden, muted video plays a live capture of the
-     * canvas, and the browser shows that video. Chrome, Edge and Safari.
+     * canvas while the window shows, and the browser shows that video. Chrome, Edge and Safari.
      */
     VideoElement,
 }
@@ -266,8 +266,14 @@ internal class DocumentWindowPictureInPicture(
 }
 
 /**
- * The video element: [video] plays a live capture of the canvas from the moment it is made, so
- * [start] only has to ask for the window, inside the viewer's click.
+ * The video element: [video] shows a capture of the canvas, held in one `MediaStream` that stays
+ * its `srcObject` for its whole life.
+ *
+ * A browser refuses the window unless the video has a frame when the click asks, so the video is
+ * prepared when this is made: a capture at rate 0 gives it one frame, and the video is paused. That
+ * idle capture costs almost nothing, where a live one cost about 8 CPU seconds a minute in headless
+ * Chrome (#944). [start] adds a live capture track to the same stream, removes the idle one, plays
+ * and asks for the window, all inside the click. Leaving the window swaps the idle track back.
  */
 internal class VideoElementPictureInPicture(
     private val video: JsAny,
@@ -281,8 +287,8 @@ internal class VideoElementPictureInPicture(
         webListen(video, "enterpictureinpicture") { if (!closed) active.value = true }
         webListen(video, "leavepictureinpicture") {
             active.value = false
-            // Kept playing outside the window, so the next start finds the capture live.
-            if (!closed) webKeepPlaying(video)
+            // Back to the idle capture, which keeps the frame the next start needs.
+            if (!closed) webSwapToIdle(video)
         }
         // Forwarded only while the window shows: outside it the video plays and pauses for this
         // class's own reasons, not the viewer's.
@@ -409,19 +415,25 @@ private external fun webListen(target: JsAny, type: String, handler: () -> Unit)
 private external fun webCloseWindow(window: JsAny)
 
 /**
- * A muted video element that plays a live capture of the canvas, or null when the canvas refuses
- * to be captured. It stays out of the page: the browser shows it only in its window.
+ * A muted, paused video element that holds one frame of an idle capture of the canvas, at rate 0,
+ * or null when the canvas refuses to be captured. It stays out of the page: the browser shows it
+ * only in its window. It plays once so that the frame arrives, then pauses.
  */
 @JsFun(
     """(canvas) => {
       let stream;
-      try { stream = canvas.captureStream(); } catch (e) { return null; }
+      try { stream = canvas.captureStream(0); } catch (e) { return null; }
+      const idle = stream.getVideoTracks()[0];
+      if (!idle) return null;
+      if (typeof idle.requestFrame === 'function') idle.requestFrame();
       const video = canvas.ownerDocument.createElement('video');
       video.muted = true;
       video.playsInline = true;
       video.srcObject = stream;
+      video.kiteCapture = { canvas: canvas, stream: stream, idle: idle, live: null };
       const playing = video.play();
-      if (playing && playing.catch) playing.catch(() => {});
+      const settle = () => { if (!video.kiteCapture.live) video.pause(); };
+      if (playing && playing.then) playing.then(settle, () => {}); else settle();
       return video;
     }""",
 )
@@ -431,12 +443,37 @@ private external fun webPrepareVideo(canvas: JsAny): JsAny?
 @JsFun("(v) => { const doc = v.ownerDocument; return !!(doc && doc.pictureInPictureEnabled) && v.readyState >= 1; }")
 private external fun webVideoCanOpen(video: JsAny): Boolean
 
+/**
+ * Swaps a live capture track into the video's stream in place of the idle one, plays, and asks for
+ * the window, with nothing awaited in between. A refused window swaps the idle track back.
+ */
 @JsFun(
     """(v) => {
+      const c = v.kiteCapture;
+      const back = () => {
+        const live = c.live;
+        if (!live) return;
+        c.live = null;
+        c.stream.addTrack(c.idle);
+        c.stream.removeTrack(live);
+        live.stop();
+        v.pause();
+      };
+      if (!c.live) {
+        let live = null;
+        try { live = c.canvas.captureStream().getVideoTracks()[0] || null; } catch (e) {}
+        if (live) {
+          c.live = live;
+          c.stream.addTrack(live);
+          c.stream.removeTrack(c.idle);
+        }
+      }
+      const playing = v.play();
+      if (playing && playing.catch) playing.catch(() => {});
       try {
         const request = v.requestPictureInPicture();
-        if (request && request.catch) request.catch(() => {});
-      } catch (e) {}
+        if (request && request.catch) request.catch(back);
+      } catch (e) { back(); }
     }""",
 )
 private external fun webRequestVideoWindow(video: JsAny)
@@ -453,13 +490,30 @@ private external fun webRequestVideoWindow(video: JsAny)
 )
 private external fun webExitVideoWindow(video: JsAny)
 
-@JsFun("(v) => { if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } }")
-private external fun webKeepPlaying(video: JsAny)
-
+/** Puts the idle track back in place of the live one, stops the live one, and pauses. */
 @JsFun(
     """(v) => {
-      const stream = v.srcObject;
-      if (stream && stream.getTracks) stream.getTracks().forEach((track) => track.stop());
+      const c = v.kiteCapture;
+      const live = c.live;
+      if (!live) return;
+      c.live = null;
+      c.stream.addTrack(c.idle);
+      c.stream.removeTrack(live);
+      live.stop();
+      v.pause();
+    }""",
+)
+private external fun webSwapToIdle(video: JsAny)
+
+/** Stops every track of the capture, the idle and the live one included, and lets go of the stream. */
+@JsFun(
+    """(v) => {
+      const c = v.kiteCapture;
+      const tracks = new Set(c.stream.getTracks());
+      tracks.add(c.idle);
+      if (c.live) tracks.add(c.live);
+      tracks.forEach((track) => track.stop());
+      c.live = null;
       v.srcObject = null;
     }""",
 )

@@ -147,6 +147,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- Web picture in picture on a browser without Document Picture-in-Picture keeps an idle capture
+  of the canvas until the window opens (#944). The prepared video used to play a live capture from
+  creation to close, which cost about 8 CPU seconds a minute in headless Chrome. It now holds one
+  frame of a capture at rate 0, paused. The click swaps a live track into the same stream before it
+  asks for the window, and leaving the window swaps the idle track back. The video's source never
+  changes. A real window with the swap has not been opened on headed Chrome or Safari yet.
 - The network rate for a variant step up keeps measuring after the reader stalls (#861). A
   stall used to stop the measure for the rest of the response, and a byte-range stream is one
   response for the whole item. The measure now starts again after 1 s of copying with no wait for

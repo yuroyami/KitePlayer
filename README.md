@@ -44,7 +44,7 @@ device has one) a hardware decoder. Here is what each platform gives you today:
 
 | | Android | iOS | macOS | Desktop JVM | Web |
 | --- | :---: | :---: | :---: | :---: | :---: |
-| **Hardware decoding** | H.264, HEVC, VP9, AV1 | H.264, HEVC, AV1 | H.264, HEVC, AV1 | On a Mac, and Direct3D 11 on Windows | |
+| **Hardware decoding** | H.264, HEVC, VP9, AV1 | H.264, HEVC, AV1 | H.264, HEVC, VP9, AV1 | On a Mac, and Direct3D 11 on Windows | |
 | **HDR on an HDR screen** | In `KitePlayerView` | In the native view | In the native view | | |
 | **HLS and DASH** | ✓ | ✓ | ✓ | ✓ | In a web worker |
 | **Video in** | Compose, `View` | Compose, `UIView` | AppKit | Compose, AWT | `<canvas>` |
@@ -55,8 +55,10 @@ An empty cell means the player falls back to something else: software decoding, 
 for a standard screen. HDR shows as HDR only through the native view path, the Metal renderer on
 Apple platforms and the surface renderer on Android. `KiteRenderPath.ComposeCanvas` and the 360
 degree view tone map on every platform, so a 360 degree HDR video shows tone mapped. On Android, VP9 and AV1 decode in hardware through the view's direct
-MediaCodec path, and H.264 and HEVC through FFmpeg as well. The Direct3D 11 route on Windows is on
-by default but has not yet run on a real Windows GPU, which #101 tracks. The engine alone also builds for Linux and Windows native, tvOS, watchOS and
+MediaCodec path, and H.264 and HEVC through FFmpeg as well. On macOS, VP9 decodes in hardware
+when VideoToolbox reports that it can, which a MacBook Air M2 does. iOS and the desktop JVM decode
+VP9 in software. The Direct3D 11 route on Windows, AV1 included, is on by default but has not yet run on
+a real Windows GPU, which #101 tracks. The engine alone also builds for Linux and Windows native, tvOS, watchOS and
 Android Native, where your app supplies the missing parts ([Platforms](#platforms) lists them).
 
 > [!NOTE]

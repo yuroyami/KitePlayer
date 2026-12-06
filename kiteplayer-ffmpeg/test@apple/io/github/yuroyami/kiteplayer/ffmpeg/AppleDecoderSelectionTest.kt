@@ -5,7 +5,10 @@ import io.github.yuroyami.kiteplayer.HwdecPolicy
 import io.github.yuroyami.kiteffmpeg.DecoderId
 import io.github.yuroyami.kiteffmpeg.HardwareAccel
 import kotlin.test.Test
+import kotlin.native.OsFamily
+import kotlin.native.Platform
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -54,10 +57,26 @@ class AppleDecoderSelectionTest {
         assertTrue(required.requiresHardware)
     }
 
+    /**
+     * VP9 routes to VideoToolbox only where VideoToolbox says it decodes VP9 after the supplemental
+     * decoder is registered (#643). That is never on iOS, because the VP9 hwaccel is built for macOS only.
+     */
+    @Test
+    fun vp9FollowsTheVideoToolboxProbe() {
+        @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+        val macos = Platform.osFamily == OsFamily.MACOSX
+        println("VideoToolbox decodes VP9 in hardware: $videoToolboxDecodesVp9")
+        if (!macos) assertFalse(videoToolboxDecodesVp9, "only macOS builds the VP9 hwaccel")
+        listOf("vp9", "VP9", "vp09").forEach { codec ->
+            assertEquals(if (videoToolboxDecodesVp9) videoToolbox else null, routeOf(codec), codec)
+        }
+        assertNull("vp9".videoToolboxRoute(), "the table alone never claims VP9")
+        assertEquals(videoToolbox, "vp9".videoToolboxRoute(vp9 = true))
+    }
+
     @Test
     fun ineligibleCodecsAndDisabledPolicyStaySoftware() {
-        // vp9's hwaccel compiles but no Apple silicon decodes VP9, so the table must not claim it.
-        listOf("vp9", "vp8", "mpeg4", "mpeg2video", "prores").forEach { codec ->
+        listOf("vp8", "mpeg4", "mpeg2video", "prores").forEach { codec ->
             assertNull(routeOf(codec), "$codec must stay software on Apple")
         }
         assertNull(routeOf("av1", HwdecPolicy.Off))

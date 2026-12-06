@@ -115,6 +115,23 @@ class VideoToolboxDecodeTest {
         }
     }
 
+    /**
+     * A VP9 frame comes from VideoToolbox where VideoToolbox decodes VP9, and from FFmpeg's own
+     * decoder elsewhere (#643). A MacBook Air M2 takes the hardware arm.
+     */
+    @Test
+    fun aVp9FrameComesFromVideoToolboxWhereItDecodesVp9() = runBlocking {
+        val (source, decoder, frame) = firstVideoFrameAuto("vp9.webm")
+        try {
+            val expected = if (videoToolboxDecodesVp9) HwdecStatus.HardwareZeroCopy(HwdecKind.VideoToolbox) else HwdecStatus.Software
+            assertEquals(expected, decoder.hardware, "the status must name the decoder that made the frame")
+            assertEquals(videoToolboxDecodesVp9, frame.hardwareSurface == HwSurfaceKind.CoreVideoPixelBuffer)
+        } finally {
+            frame.close()
+            source.close()
+        }
+    }
+
     /** True inside a virtual machine, where the kernel reports a hypervisor. */
     private fun inVirtualMachine(): Boolean = memScoped {
         val present = alloc<IntVar>()

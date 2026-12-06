@@ -12,6 +12,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- VP9 decodes through VideoToolbox on native macOS only, when VideoToolbox reports that it can (#643). The
+  player registers the supplemental VP9 decoder and then asks, as FFmpeg does. A MacBook Air M2
+  answers yes. iOS and the desktop JVM decode VP9 in software.
+- AV1 decodes through Direct3D 11 on Windows, on FFmpeg's own `av1` decoder, with dav1d as the
+  fallback (#643). KiteFFmpeg 0.7.0 builds that hwaccel. No Windows machine with AV1 decode has
+  run it yet.
 - `PlayerPacket.copyInto` copies a range of a packet's payload into an array of the caller's (#889).
   A source that can copy part of a packet directly overrides it, as `KiteFFmpegSource` does, and
   the default copies through `copyBytes`. On a hardware decoder of H.264 or HEVC, the caption scan

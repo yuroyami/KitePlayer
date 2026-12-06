@@ -5,7 +5,8 @@ import io.github.yuroyami.kiteffmpeg.DecoderId
 
 /**
  * On macOS the desktop JVM attaches VideoToolbox for the same codecs as the Apple native targets,
- * because KiteFFmpeg's macOS library carries the same hwaccels. On Windows it attaches Direct3D 11
+ * because KiteFFmpeg's macOS library carries the same hwaccels. VP9 is the exception: the JVM
+ * cannot ask VideoToolbox whether this Mac decodes VP9, so it stays in software (#643). On Windows it attaches Direct3D 11
  * (#101), which KiteFFmpeg's Windows library carries. The software renderers read each frame of
  * either through its downloaded copy.
  *

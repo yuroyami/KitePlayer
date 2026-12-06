@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 import io.github.yuroyami.kiteplayer.HwdecKind
 import io.github.yuroyami.kiteplayer.HwdecPolicy
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
+import io.github.yuroyami.kiteffmpeg.DecoderId
 import io.github.yuroyami.kiteffmpeg.HardwareAccel
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,9 +26,17 @@ class Direct3dRouteTest {
         }
     }
 
+    /** By name, because FFmpeg finds dav1d first for AV1 and dav1d cannot take the attach (#643). */
+    @Test
+    fun av1ReachesDirect3dOnFFmpegsOwnDecoder() {
+        val av1 = HardwareRoute.Accel(HardwareAccel.D3d11va, HwdecKind.D3d11va, decoder = DecoderId("av1"))
+        listOf("av1", "AV1", " av1 ").forEach { codec -> assertEquals(av1, codec.d3d11vaRoute(), codec) }
+        assertTrue(decoderSelection(HwdecPolicy.Auto, "av1".d3d11vaRoute()).mayFallback, "dav1d must still play it")
+    }
+
     @Test
     fun codecsTheLibraryDoesNotAttachStaySoftware() {
-        listOf("av1", "vp8", "mpeg4", "prores", "mjpeg", "theora", "").forEach { codec ->
+        listOf("vp8", "mpeg4", "prores", "mjpeg", "theora", "").forEach { codec ->
             assertNull(codec.d3d11vaRoute(), "$codec must decode in software on Windows")
         }
     }

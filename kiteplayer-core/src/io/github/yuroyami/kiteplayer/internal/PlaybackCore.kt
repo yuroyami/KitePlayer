@@ -86,6 +86,7 @@ import kotlin.math.sin
 import io.github.yuroyami.kiteplayer.spi.OutputBackend
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
+import io.github.yuroyami.kiteplayer.spi.ReadState
 import io.github.yuroyami.kiteplayer.spi.RecordingCapable
 import io.github.yuroyami.kiteplayer.KeyframeChoice
 import io.github.yuroyami.kiteplayer.KiteTrace
@@ -12588,7 +12589,7 @@ internal class PlaybackCore(
         session.schedulerMode.value = SCHEDULER_IDLE
         // A playing device fades out before it stops, so the seek does not cut the wave (#486).
         stopAudioDevice(session)
-        val unparked = unparkedWorkers(session)
+        val unparked = unparkedWorkers(session, cutSlowRead = true)
         if (unparked.isNotEmpty()) {
             // Quiescence is the precondition of every mutation below. Without it, flushing a
             // decoder or clearing a queue mutates state a still-running worker may be using, so
@@ -12839,14 +12840,37 @@ internal class PlaybackCore(
 
     private suspend fun quiesceWorkers(session: OpenSession): Boolean = unparkedWorkers(session).isEmpty()
 
-    /** Parks every worker and returns the names of those that missed the deadline. */
-    private suspend fun unparkedWorkers(session: OpenSession): List<String> {
+    /**
+     * Parks every worker and returns the names of those that missed the deadline. With
+     * [cutSlowRead], a demux read still waiting after [SEEK_READ_CUT_AFTER] is cut short, so a seek
+     * does not wait for a slow network read (#713).
+     */
+    private suspend fun unparkedWorkers(session: OpenSession, cutSlowRead: Boolean = false): List<String> {
         // Every flag first, then every acknowledgement: the workers park in parallel, so the whole
         // pipeline costs one worker's residual nap rather than the sum of all of them.
         // One deadline for all of them, not one each (#712).
-        val unparked = quiesceAll(session.workers, QUIESCE_DEADLINE).map { it.name }
+        // The two waits share the one deadline, and the cut comes between them.
+        val first = quiesceAll(session.workers, if (cutSlowRead) SEEK_READ_CUT_AFTER else QUIESCE_DEADLINE)
+        val unparked = if (cutSlowRead && first.isNotEmpty()) {
+            cutDemuxRead(session)
+            quiesceAll(first, QUIESCE_DEADLINE - SEEK_READ_CUT_AFTER)
+        } else {
+            first
+        }.map { it.name }
         seekFlushCycles++
         return unparked
+    }
+
+    /**
+     * Cuts the demux read in flight short, when the source can read again after a seek. The demux
+     * lane then parks, and the seek moves the reads. A source that cannot recover is left alone,
+     * because its cut would end the session.
+     */
+    private fun cutDemuxRead(session: OpenSession) {
+        val demux = session.demuxWorker ?: return
+        if (demux.isParked || demux.isFinished || session.stallWatch.stalledFor() == null) return
+        if (!session.source.recoversFromCancel) return
+        val _ = runCatching { session.source.cancelRead() }
     }
 
     /**
@@ -14427,6 +14451,8 @@ internal class PlaybackCore(
         val overForNow = HashSet<Int>()
         // The time of the first packet read since the reads last moved.
         var readsFromUs = NO_POSITION
+        // Where each stream had read when a seek cut a read short (#713).
+        var cutAt: Map<Int, Long>? = null
         val queueOf = { index: Int ->
             session.audioQueues[index] ?: session.subtitleQueues[index] ?: session.pictureQueues[index]
         }
@@ -14436,6 +14462,9 @@ internal class PlaybackCore(
             // Every restart voids what this loop remembers, and a restart is not the same thing as an
             // epoch change: one seek can flush and restart the pipeline several times under one epoch.
             if (worker.releases != restarts) {
+                // A seek after a cut moved the reads. A cut whose seek was refused keeps where the
+                // reads were, even when the cut came between two reads (#713).
+                cutAt = if (session.source.readState == ReadState.NeedsSeek) cutAt ?: HashMap(lastRead) else null
                 restarts = worker.releases
                 epoch = worker.epoch
                 ended = false
@@ -14481,11 +14510,26 @@ internal class PlaybackCore(
                     Relief.ReadOn -> Unit
                 }
             }
+            if (session.source.readState == ReadState.NeedsSeek) {
+                // A seek cut a read short and was then refused, so the reads go back to where they
+                // were, and each stream drops what it already has, as after a change of sound (#713).
+                // With nothing read since the reads last moved, they go back to the position heard.
+                val at = cutAt ?: HashMap(lastRead)
+                cutAt = null
+                readAgainUpTo.clear()
+                readAgainUpTo.putAll(at)
+                session.source.seekToKeyframe(Pts(at.values.minOrNull() ?: publishedPositionMicros.value.coerceAtLeast(0L)))
+            }
             // Marked for the stall timeout: the actor measures how long this read waits.
             session.stallWatch.begin()
             val readStartedNanos = clock.nanos()
             val packet = try {
                 session.source.readPacket()
+            } catch (failure: Throwable) {
+                throwIfOwnCancellation(failure)
+                // A seek cut this read short (#713). The lane parks at its checkpoint.
+                if (session.source.readState != ReadState.NeedsSeek) throw failure
+                continue
             } finally {
                 session.stallWatch.end()
             }
@@ -16862,6 +16906,12 @@ internal class PlaybackCore(
 
         /** How long an interrupted seek is given to actually return before the session fails. */
         val SEEK_INTERRUPT_GRACE = 2.seconds
+
+        /**
+         * How long a seek lets the demux read in flight finish before it cuts that read short
+         * (#713). A read from a fast input ends well before, so its packet is kept.
+         */
+        val SEEK_READ_CUT_AFTER = 200.milliseconds
 
         /** How long a source's close waits for a call into it that outlived its grace time (#711). */
         val SOURCE_CALL_JOIN = 5.seconds

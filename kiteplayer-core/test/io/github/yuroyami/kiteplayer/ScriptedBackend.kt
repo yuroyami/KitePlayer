@@ -10,6 +10,7 @@ import io.github.yuroyami.kiteplayer.spi.AudioSinkBuffer
 import io.github.yuroyami.kiteplayer.spi.AudioSinkEvent
 import io.github.yuroyami.kiteplayer.spi.AudioSinkFactory
 import io.github.yuroyami.kiteplayer.spi.BackendSession
+import io.github.yuroyami.kiteplayer.spi.ReadState
 import io.github.yuroyami.kiteplayer.spi.MediaBackend
 import io.github.yuroyami.kiteplayer.spi.OutputBackend
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
@@ -657,6 +658,12 @@ internal class FaultPlan(
 
     /** False models a source whose interrupt() cannot help. */
     var interruptSupported: Boolean = true
+
+    /**
+     * True models a source that reads again after a cancelRead() and a seek, as KiteFFmpeg's
+     * seekable inputs do. A cut ends a wedged read, and later reads do not wedge (#713).
+     */
+    var recoversFromCancel: Boolean = false
 
     /**
      * True models a source whose interrupt() answers that it can help and then does not: a wedged
@@ -1414,6 +1421,28 @@ internal class ScriptedSource(
     /** Runs inside [interrupt] before it does anything: an interrupt a test holds in flight. */
     var interrupting: (() -> Unit)? = null
 
+    /** True from a cut until a seek succeeds. */
+    @kotlin.concurrent.Volatile
+    private var cut = false
+
+    /** How many times the engine called [cancelRead]. */
+    var cancelCalls: Int = 0
+        private set
+
+    override val recoversFromCancel: Boolean get() = faults.recoversFromCancel
+
+    override val readState: ReadState
+        get() = if (cut) ReadState.NeedsSeek else ReadState.Ready
+
+    override fun cancelRead() {
+        cancelCalls++
+        if (!faults.recoversFromCancel) {
+            val _ = interrupt()
+            return
+        }
+        cut = true
+    }
+
     override fun interrupt(): Boolean {
         interrupting?.invoke()
         interruptCalls++
@@ -1444,7 +1473,7 @@ internal class ScriptedSource(
         wedgedCalls++
         try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                while (!interruptGate.isCompleted && !wedgeReleased.isCompleted) {
+                while (!interruptGate.isCompleted && !wedgeReleased.isCompleted && !cut) {
                     kotlinx.coroutines.delay(10)
                 }
             }
@@ -1452,6 +1481,10 @@ internal class ScriptedSource(
             wedgedCalls--
         }
         if (interruptGate.isCompleted) error("the scripted $what was interrupted")
+        if (cut) {
+            wedgeReleased.complete(Unit)
+            error("the scripted $what was cut")
+        }
     }
     val selectionHistory: MutableList<Set<Int>> = mutableListOf()
     var closed: Boolean = false
@@ -1557,6 +1590,7 @@ internal class ScriptedSource(
         check(selectCalls > 0) { "selectStreams must be called before readPacket" }
         reads++
         check(!senderPaused) { "read while the live sender was paused" }
+        check(!cut) { "read after a cut, before a seek" }
         hear("read")
         // What a real demuxer does and this one otherwise would not: pull bytes. Without it the
         // engine's byte cache is handed a reader nobody ever calls, and anything measuring what a
@@ -1661,6 +1695,8 @@ internal class ScriptedSource(
             before()
             throw PlaybackException(PlaybackError.SourceUnavailable("https://cdn.test/seg-7.ts", null, "HTTP 403"))
         }
+        // Only a seek that worked ends a cut, as in KiteFFmpeg.
+        cut = false
         seekTargets += target.micros
         seekChoices += choice
         trace.record("source.seek")

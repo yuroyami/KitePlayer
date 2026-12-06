@@ -118,6 +118,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- `SphericalLens` and `PicturePoint` in the `spi` package are public service interface API and need
+  no opt-in (#848). A renderer outside this repository can use the 360 degree view law that the
+  built-in renderers use. Breaking: the shared array `SphericalLens.rotation` is gone. Call
+  `copyRotationInto(destination, destinationOffset)` to copy the turn into an array of your own.
 - KitePlayer builds on KiteFFmpeg 0.7.0 (#1015). Its web module adds AV1 decoding through dav1d,
   VP8 and MPEG-4 Part 2 decoding and more small demuxers, which made `kite.wasm` and `kite.mjs`
   1,976,969 bytes after gzip against 1,616,146 for 0.6.0, so the web size check's budget for them

@@ -175,7 +175,7 @@ internal class SphereViewRemap {
      * [MISSING] where a tile has no picture.
      */
     private class Law(private val lens: SphericalLens, private val pictureWidth: Int, private val pictureHeight: Int) {
-        private val m = lens.rotation
+        private val m = DoubleArray(9).also(lens::copyRotationInto)
         private val scale = lens.scale
         private val halfWidth = lens.width / 2.0
         private val halfHeight = lens.height / 2.0

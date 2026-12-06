@@ -141,7 +141,7 @@ internal class WebGlVideoPass(context: JsAny) {
      * part of the texture the picture is, in texels.
      */
     private fun putSphere(s: JsAny, lens: SphericalLens, picture: WebStagedPicture) {
-        val m = lens.rotation
+        val m = DoubleArray(9).also(lens::copyRotationInto)
         glvPut4(s, LENS_AT, lens.width / 2f, lens.height / 2f, lens.scale.toFloat(), if (lens.wraps) 1f else 0f)
         for (row in 0 until 3) {
             glvPut4(s, TURN_AT + row * 4, m[row * 3].toFloat(), m[row * 3 + 1].toFloat(), m[row * 3 + 2].toFloat(), 0f)

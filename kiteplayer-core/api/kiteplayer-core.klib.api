@@ -2237,8 +2237,6 @@ final class io.github.yuroyami.kiteplayer.spi/SphericalLens { // io.github.yuroy
         final fun <get-pictureTop>(): kotlin/Double // io.github.yuroyami.kiteplayer.spi/SphericalLens.pictureTop.<get-pictureTop>|<get-pictureTop>(){}[0]
     final val pictureWidth // io.github.yuroyami.kiteplayer.spi/SphericalLens.pictureWidth|{}pictureWidth[0]
         final fun <get-pictureWidth>(): kotlin/Double // io.github.yuroyami.kiteplayer.spi/SphericalLens.pictureWidth.<get-pictureWidth>|<get-pictureWidth>(){}[0]
-    final val rotation // io.github.yuroyami.kiteplayer.spi/SphericalLens.rotation|{}rotation[0]
-        final fun <get-rotation>(): kotlin/DoubleArray // io.github.yuroyami.kiteplayer.spi/SphericalLens.rotation.<get-rotation>|<get-rotation>(){}[0]
     final val scale // io.github.yuroyami.kiteplayer.spi/SphericalLens.scale|{}scale[0]
         final fun <get-scale>(): kotlin/Double // io.github.yuroyami.kiteplayer.spi/SphericalLens.scale.<get-scale>|<get-scale>(){}[0]
     final val width // io.github.yuroyami.kiteplayer.spi/SphericalLens.width|{}width[0]
@@ -2246,6 +2244,7 @@ final class io.github.yuroyami.kiteplayer.spi/SphericalLens { // io.github.yuroy
     final val wraps // io.github.yuroyami.kiteplayer.spi/SphericalLens.wraps|{}wraps[0]
         final fun <get-wraps>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/SphericalLens.wraps.<get-wraps>|<get-wraps>(){}[0]
 
+    final fun copyRotationInto(kotlin/DoubleArray, kotlin/Int = ...) // io.github.yuroyami.kiteplayer.spi/SphericalLens.copyRotationInto|copyRotationInto(kotlin.DoubleArray;kotlin.Int){}[0]
     final fun pictureAt(kotlin/Double, kotlin/Double): io.github.yuroyami.kiteplayer.spi/PicturePoint? // io.github.yuroyami.kiteplayer.spi/SphericalLens.pictureAt|pictureAt(kotlin.Double;kotlin.Double){}[0]
 
     final object Companion { // io.github.yuroyami.kiteplayer.spi/SphericalLens.Companion|null[0]

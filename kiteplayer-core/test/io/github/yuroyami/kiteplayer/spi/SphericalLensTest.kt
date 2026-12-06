@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteplayer.spi
 
-import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.ProjectionKind
 import io.github.yuroyami.kiteplayer.SphericalView
 import io.github.yuroyami.kiteplayer.VideoProjection
@@ -16,9 +15,9 @@ import kotlin.test.assertTrue
 
 /**
  * The law of a view into a 360 degree picture (#460), read at the centre of a view and at its
- * edges, where each turn's direction can be worked out by hand.
+ * edges, where each turn's direction can be worked out by hand. It needs no opt-in, as a renderer
+ * outside this repository does not (#848).
  */
-@OptIn(KitePlayerInternalApi::class)
 class SphericalLensTest {
 
     private val whole = VideoProjection(ProjectionKind.Equirectangular)
@@ -32,6 +31,18 @@ class SphericalLensTest {
         // Across the seam, 0 and 1 are the same longitude.
         val acrossOff = abs(point.across - across).let { minOf(it, 1.0 - it) }
         assertTrue(acrossOff < 1e-9 && abs(point.down - down) < 1e-9, "$what reads $point, not ($across, $down)")
+    }
+
+    @Test
+    fun theTurnIsCopiedIntoTheCallersArrayAtItsOffset() {
+        val lens = SphericalLens(whole, SphericalView(yaw = 90f), 200f, 100f)
+        val into = DoubleArray(11) { -7.0 }
+        lens.copyRotationInto(into, destinationOffset = 2)
+        assertEquals(-7.0, into[0])
+        assertEquals(-7.0, into[1])
+        // A quarter turn right about the up axis, row by row.
+        val expected = doubleArrayOf(0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0)
+        for (i in 0 until 9) assertEquals(expected[i], into[2 + i], 1e-12, "entry $i")
     }
 
     @Test

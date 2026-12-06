@@ -18,7 +18,7 @@ internal data class SphereLook(val projection: VideoProjection, val view: Spheri
 @OptIn(KitePlayerInternalApi::class)
 internal fun packSphereUniforms(look: SphereLook, frame: VideoFrame, width: Int, height: Int): FloatArray {
     val lens = SphericalLens(look.projection, look.view, width.toFloat(), height.toFloat())
-    val m = lens.rotation
+    val m = DoubleArray(9).also(lens::copyRotationInto)
     val stored = frame.size
     val crop = frame.crop?.takeIf { !it.isEmpty && it.fits(stored.width, stored.height) }
     val textureWidth = stored.width.coerceAtLeast(1).toFloat()

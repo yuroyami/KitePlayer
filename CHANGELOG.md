@@ -12,6 +12,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `VideoRenderer.playbackEnded` tells a renderer that playback ended and the last picture stays
+  (#598). The engine calls it once the status settles at `Ended`, or at `Failed` while the picture
+  is kept. It is not called on a pause, between the items of a queue, or on a stop. On Android,
+  `AndroidSurfaceVideoRenderer` answers by withdrawing the frame rate it asked of the display, so
+  the display can go back to its own rate. The member is defaulted to nothing, and a renderer that
+  wraps another must forward it.
 - VP9 decodes through VideoToolbox on native macOS only, when VideoToolbox reports that it can (#643). The
   player registers the supplemental VP9 decoder and then asks, as FFmpeg does. A MacBook Air M2
   answers yes. iOS and the desktop JVM decode VP9 in software.

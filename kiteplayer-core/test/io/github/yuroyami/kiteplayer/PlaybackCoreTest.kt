@@ -84,6 +84,9 @@ class PlaybackCoreTest {
             "handleSleepTimer",
             "handleQueueAdvance",
             "handleQueuedSeek",
+            // Last before the publication, once the queue and the repeat had their turn, so an
+            // item that the queue follows never tells the renderer that playback ended (#598).
+            "handlePlaybackEnded",
             "publishSnapshot",
             "awaitWork",
         )

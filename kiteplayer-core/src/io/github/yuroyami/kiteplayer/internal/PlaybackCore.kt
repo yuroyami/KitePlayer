@@ -1745,6 +1745,7 @@ internal class PlaybackCore(
         Handler("handleSleepTimer") { handleSleepTimer() },
         Handler("handleQueueAdvance") { handleQueueAdvance() },
         Handler("handleQueuedSeek") { handleQueuedSeek() },
+        Handler("handlePlaybackEnded") { handlePlaybackEnded() },
         Handler("publishSnapshot") { publishSnapshotIfDirty() },
         Handler("awaitWork") { awaitWork() },
     )
@@ -3756,6 +3757,7 @@ internal class PlaybackCore(
      * the playback.
      */
     private fun clearRendererPicture() {
+        rendererPictureCleared = true
         val renderer = pendingRenderer ?: return
         try {
             renderer.clearPicture()
@@ -9845,6 +9847,37 @@ internal class PlaybackCore(
         snapshotDirty = true
     }
 
+    /** True after the engine told the renderer to clear its picture, until an item shows one again (#598). */
+    private var rendererPictureCleared = false
+
+    /** True once the renderer heard that playback ended, until the status leaves Ended and Failed. */
+    private var playbackEndedTold = false
+
+    /**
+     * Tells the renderer that playback ended (#598): once the pass settles at Ended, or at Failed
+     * while the last picture stays. It runs after the queue and the repeat had their turn, so a
+     * queue that moves on to its next item never settles at Ended and nothing is told between
+     * items. A stop is not told, because it clears the picture. A renderer that throws is warned
+     * about and kept, as for [clearRendererPicture].
+     */
+    private fun handlePlaybackEnded() {
+        if (status != PlaybackStatus.Ended && status != PlaybackStatus.Failed) {
+            playbackEndedTold = false
+            return
+        }
+        if (playbackEndedTold) return
+        if (status == PlaybackStatus.Failed && rendererPictureCleared) return
+        playbackEndedTold = true
+        val renderer = pendingRenderer ?: return
+        try {
+            renderer.playbackEnded()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Throwable) {
+            warn(PlaybackWarning.RendererFailed("playbackEnded threw ${failure::class.simpleName}: ${failure.message}"))
+        }
+    }
+
     /**
      * The queue's own advance. At Ended with a queue behind it, the next item opens and
      * playback continues; LoopMode.All wraps past the last item. Runs after handleLoop, which
@@ -13696,6 +13729,10 @@ internal class PlaybackCore(
         if (status == next) return
         recordTransition(status, next)
         status = next
+        // A picture is on screen again once an item shows one (#598).
+        if (session?.videoStream != null && (next == PlaybackStatus.Paused || next == PlaybackStatus.Playing || next == PlaybackStatus.Buffering)) {
+            rendererPictureCleared = false
+        }
         // A new attempt replaces the old failure rather than leaving two truths on the snapshot.
         if (next == PlaybackStatus.Opening) lastError = null
         // Published here and not only at the end of the pass. A handler that then spends a second inside

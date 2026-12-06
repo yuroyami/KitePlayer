@@ -662,6 +662,15 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     }
 
     /**
+     * Withdraws the frame rate request when playback ended (#598). The last picture stays, and the
+     * display is free to choose its own rate again. A picture that plays again measures afresh.
+     */
+    override fun playbackEnded() {
+        if (closed.value) return
+        clearFrameRate()
+    }
+
+    /**
      * Shows the background while the picture is off: once for each clear, and again for each change
      * of the cues this renderer draws itself. Worker thread only.
      */
@@ -1008,24 +1017,26 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     @Volatile private var matchedSurface: Surface? = null
     @Volatile private var frameRateRequest = SurfaceFrameRateRequest()
 
+    /** Writes a rate to a Surface, or null below API 30. Host tests put a recorder here. */
+    internal var frameRateWriter: ((Surface, Float) -> Unit)? =
+        if (android.os.Build.VERSION.SDK_INT >= 30) ::writeSurfaceFrameRate else null
+
     private fun matchFrameRate(ptsUs: Long, targetUs: Long, generation: Long) {
-        if (android.os.Build.VERSION.SDK_INT < 30) return
+        val write = frameRateWriter ?: return
         val surface = matchedSurface ?: return
         // A target on a refresh edge sits up to half a refresh off the frame's ideal time (#738).
         val slackUs = if (vsyncAnchorNanos() != null) (displayVsyncNanos ?: 0L) / 1_000L else 0L
         val fps = frameRateRequest.offer(ptsUs, targetUs, generation, slackUs) ?: return
-        val _ = runCatching {
-            surface.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
-        }
+        val _ = runCatching { write(surface, fps) }
     }
 
     /** Withdraws the rate asked for: zero is no preference. The next frames measure again. */
     private fun clearFrameRate() {
-        if (android.os.Build.VERSION.SDK_INT < 30) return
+        val write = frameRateWriter ?: return
         // A fresh object, not a reset, as in setSurface: present may be inside the old one.
         frameRateRequest = SurfaceFrameRateRequest()
         val surface = matchedSurface ?: return
-        val _ = runCatching { surface.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) }
+        val _ = runCatching { write(surface, 0f) }
     }
 
     public fun setDisplayRefreshRate(hz: Float) {
@@ -1121,8 +1132,9 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         // three second measurement, and a replaced Surface gives back the rate it asked for (#739).
         val previous = matchedSurface
         if (surface !== previous) {
-            if (previous != null && android.os.Build.VERSION.SDK_INT >= 30) {
-                val _ = runCatching { previous.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) }
+            val write = frameRateWriter
+            if (previous != null && write != null) {
+                val _ = runCatching { write(previous, 0f) }
             }
             matchedSurface = surface
             frameRateRequest = SurfaceFrameRateRequest()
@@ -1616,4 +1628,10 @@ internal fun blankThroughEgl(surface: Surface): Boolean {
         android.opengl.EGL14.eglTerminate(display)
         android.opengl.EGL14.eglReleaseThread()
     }
+}
+
+/** Asks the display for [fps]; zero withdraws the request. API 30+. */
+@android.annotation.TargetApi(30)
+private fun writeSurfaceFrameRate(surface: Surface, fps: Float) {
+    surface.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
 }

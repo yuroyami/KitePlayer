@@ -1185,3 +1185,40 @@ class AndroidSurfaceFlashGuardTest {
         assertEquals(listOf(0.5f, 1f, gamma[13], 1f), listOf(gammaDimmed[0], gammaDimmed[12], gammaDimmed[13], gammaDimmed[14]))
     }
 }
+
+/** The end of playback gives back the display rate the video asked for (#598). */
+class AndroidSurfacePlaybackEndedTest {
+
+    private class Rig {
+        val codec = MediaCodecSurfaceTarget()
+        val writes = java.util.concurrent.CopyOnWriteArrayList<Float>()
+        val renderer = AndroidSurfaceVideoRenderer(
+            convert = exactConverter(),
+            target = SwitchingSurfaceCanvasTarget(codec, createDelegate = { FakeTarget() }),
+            codecTarget = codec,
+        ).also { it.frameRateWriter = { _, fps -> writes += fps } }
+    }
+
+    @Test
+    fun `the end of playback withdraws the rate once`() {
+        val rig = Rig()
+        try {
+            rig.renderer.setSurface(liveSurface())
+            assertTrue(runBlocking { rig.renderer.present(TestFrame(), 0) })
+            assertEquals(emptyList(), rig.writes.filter { it == 0f }, "nothing is withdrawn while playing")
+            rig.renderer.playbackEnded()
+            assertEquals(listOf(0f), rig.writes.filter { it == 0f }, "the end withdraws the rate once")
+        } finally {
+            rig.renderer.close()
+        }
+    }
+
+    @Test
+    fun `a closed renderer writes nothing at the end`() {
+        val rig = Rig()
+        rig.renderer.setSurface(liveSurface())
+        rig.renderer.close()
+        rig.renderer.playbackEnded()
+        assertEquals(emptyList(), rig.writes.toList())
+    }
+}

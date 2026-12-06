@@ -186,7 +186,13 @@ public class VizDrive(
     override fun toString(): String = "${driver.name} -> ${property.name} $curve $response"
 }
 
-/** What a drawing needs from the host to draw as intended. */
+/**
+ * What a drawing needs from the host to draw as intended.
+ *
+ * [SpectrumBins], [StereoTraces] and [MonoScope] name the three large outputs of the analyser.
+ * The analyser fills only the outputs that a drawing on screen needs. A drawing that declares
+ * none of the three gets all three.
+ */
 @AudioVizAuthoringApi
 public enum class VizNeed {
     /** The whole picture is one runtime shader. Without them the drawing shows its stand-in. */
@@ -206,6 +212,24 @@ public enum class VizNeed {
 
     /** The drawing keeps a memory field on the processor and uploads it every frame. */
     MemoryField,
+
+    /**
+     * The drawing reads the power of each FFT bin from `SpectrumFrame.power`. Without it, every
+     * bin reads zero. The band powers stay filled.
+     */
+    SpectrumBins,
+
+    /**
+     * The drawing reads `SpectrumFrame.scopeLeft` and `SpectrumFrame.scopeRight`. Without it,
+     * both traces read zero.
+     */
+    StereoTraces,
+
+    /**
+     * The drawing reads the mono waveform in `SpectrumFrame.scope`. A shader that takes the
+     * waveform as an input reads it too. Without it, the waveform reads zero.
+     */
+    MonoScope,
 }
 
 /** What a drawing does when there is nothing to hear. */

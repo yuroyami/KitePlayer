@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `PlayerPacket.copyInto` copies a range of a packet's payload into an array of the caller's (#889).
+  A source that can copy part of a packet directly overrides it, as `KiteFFmpegSource` does, and
+  the default copies through `copyBytes`. On a hardware decoder of H.264 or HEVC, the caption scan
+  now reads each packet into one array per video lane, and no longer allocates a copy per packet.
 - `kiteplayer-libass` and `kiteplayer` build for `iosX64` (#983). The libass chain of iOS x64
   comes from KiteFFmpeg's `ass-chain-r3` release, which is now pinned for it.
 - `MediaLibrary` describes the browse tree that a car shows, and `KitePlayerLibraryService` shows

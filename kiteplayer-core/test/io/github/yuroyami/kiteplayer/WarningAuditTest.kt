@@ -21,6 +21,7 @@ class WarningAuditTest {
         PlaybackWarning.AudioUnderrun(1),
         PlaybackWarning.AudioDrainIncomplete("x"),
         PlaybackWarning.AudioLatencyUnreliable("x"),
+        PlaybackWarning.AudioOutputModeRefused(AudioOutputMode.Passthrough, "x"),
         PlaybackWarning.AudioSourceFormatChanged(48_000, 2, 44_100, 2),
         @Suppress("DEPRECATION")
         PlaybackWarning.TonemappingUnavailable("x"),
@@ -210,6 +211,10 @@ class WarningAuditTest {
         )
         is PlaybackWarning.AudioLatencyUnreliable -> listOf(
             "PlaybackCore's open path, when the sink reports LatencyQuality.Unreliable",
+        )
+        is PlaybackWarning.AudioOutputModeRefused -> listOf(
+            "PlaybackCore.warnIfOutputModeRefused, after each audio device opens, when the device plays " +
+                "another mode than AudioConfig.outputMode asks for, once per player",
         )
         is PlaybackWarning.AudioSourceFormatChanged -> listOf(
             "AudioPlayback.submitDecoded, when the decoder's format stops matching the conversion " +

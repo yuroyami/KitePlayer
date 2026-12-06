@@ -8,6 +8,8 @@ package io.github.yuroyami.kiteplayer.internal
 import io.github.yuroyami.kiteplayer.AudioPlayback
 import io.github.yuroyami.kiteplayer.AudioClockSnapshot
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioOutputMode
+import io.github.yuroyami.kiteplayer.AudioOutputState
 import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.chapterHolding
 import io.github.yuroyami.kiteplayer.Generation
@@ -4518,9 +4520,8 @@ internal class PlaybackCore(
             var negotiated: AudioFormat? = null
             // A preload opens no device: at the handoff it takes over the current item's.
             if (pending == null && audioStream != null && audioDecoder != null) {
-                val createdSink = output.audioSink.create()
+                val createdSink = createAudioSink(audioContent)
                 sink = createdSink
-                createdSink.setContent(audioContent)
                 // Generalized from AudioPlayback's
                 // construction onward the playback owns the sink and its close covers both (it is
                 // idempotent). The window between the sink's creation and that construction is one
@@ -4534,6 +4535,7 @@ internal class PlaybackCore(
                 createdPlayback.speed = effectiveSpeed
                 createdPlayback.preservePitch = preservePitch
                 negotiated = createdPlayback.open(audioDecoder.outputFormat)
+                warnIfOutputModeRefused(createdSink)
                 createdPlayback.volume = volume
                 createdPlayback.setDuckLevel(duckLevel)
                 createdPlayback.muted = muted
@@ -6695,8 +6697,7 @@ internal class PlaybackCore(
 
     /** Builds a dormant device path; ownership transfers only when the lane transaction commits. */
     private suspend fun prepareAudioPath(decoder: AudioDecoder, stream: PlayerStreamInfo?): PreparedAudioPath {
-        val createdSink = output.audioSink.create()
-        createdSink.setContent(session?.audioContent ?: AudioContent.Music)
+        val createdSink = createAudioSink(session?.audioContent ?: AudioContent.Music)
         var createdPlayback: AudioPlayback? = null
         try {
             val playback = newAudioPlayback(createdSink)
@@ -6704,6 +6705,7 @@ internal class PlaybackCore(
             playback.speed = effectiveSpeed
             playback.preservePitch = preservePitch
             val negotiated = playback.open(decoder.outputFormat)
+            warnIfOutputModeRefused(createdSink)
             playback.volume = volume
             playback.setDuckLevel(duckLevel)
             playback.muted = muted
@@ -11597,16 +11599,36 @@ internal class PlaybackCore(
     }
 
     /** Opens an audio device for the selected audio lane of [target], as an open's output stage does. */
+    /** A fresh sink for [content], asked for the configured output mode (#1008). */
+    private suspend fun createAudioSink(content: AudioContent): AudioSink {
+        val created = output.audioSink.create()
+        created.setContent(content)
+        created.setOutputMode(config.audio.outputMode)
+        return created
+    }
+
+    /** Warns once when an opened sink plays PCM in place of the mode the config asked for (#1008). */
+    private fun warnIfOutputModeRefused(opened: AudioSink) {
+        val requested = config.audio.outputMode
+        if (requested == AudioOutputMode.Pcm || outputModeRefusalWarned) return
+        val got = opened.outputState?.mode ?: AudioOutputMode.Pcm
+        if (got == requested) return
+        outputModeRefusalWarned = true
+        warn(PlaybackWarning.AudioOutputModeRefused(requested, "the ${opened::class.simpleName} output opened $got"))
+    }
+
+    private var outputModeRefusalWarned = false
+
     private suspend fun openAudioPathFor(target: OpenSession) {
         val lane = target.audioLane ?: return
-        val createdSink = output.audioSink.create()
-        createdSink.setContent(target.audioContent)
+        val createdSink = createAudioSink(target.audioContent)
         val playback = newAudioPlayback(createdSink)
         try {
             // Before open, which captures the wanted rate as the fresh path's epoch.
             playback.speed = effectiveSpeed
             playback.preservePitch = preservePitch
             val negotiated = playback.open(lane.decoder.outputFormat)
+            warnIfOutputModeRefused(createdSink)
             playback.volume = volume
             playback.setDuckLevel(duckLevel)
             playback.muted = muted
@@ -13843,6 +13865,12 @@ internal class PlaybackCore(
             videoDynamicRange = videoDynamicRange,
             videoTransform = videoTransform,
             sphericalView = sphericalView,
+            // Read from the live sink, as audioSessionId is: null until an output is open (#1008).
+            audioOutput = session?.let { active ->
+                val format = active.negotiatedFormat ?: return@let null
+                val sink = active.sink ?: return@let null
+                sink.outputState ?: AudioOutputState(AudioOutputMode.Pcm, format.channels, format.sampleRate)
+            },
             shownAspect = session?.let { active ->
                 val stream = active.videoStream
                 videoTransform.shownAspect(shownVideoSize(active), stream?.rotationDegrees ?: 0, stream?.mirrored ?: false)

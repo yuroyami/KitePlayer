@@ -2076,6 +2076,11 @@ internal class ScriptedSink(
      * that has none. Null by default, which is what every sink but Android's answers.
      */
     private val sessionIdAnswer: Int? = null,
+    /**
+     * The output modes this device can open (#1008), or null for a device that knows none and leaves
+     * [outputState] at the interface's default, as every real sink does today.
+     */
+    private val outputModes: Set<io.github.yuroyami.kiteplayer.AudioOutputMode>? = null,
 ) : AudioSink {
 
     /* Mirrors the real sinks: a handle from open until close, and nothing outside that. Keyed on
@@ -2113,6 +2118,22 @@ internal class ScriptedSink(
     override fun setContent(content: io.github.yuroyami.kiteplayer.AudioContent) {
         declaredContents += content
     }
+
+    /** What the engine asked for before each open (#1008), in order. */
+    val requestedModes: MutableList<io.github.yuroyami.kiteplayer.AudioOutputMode> = mutableListOf()
+
+    override fun setOutputMode(mode: io.github.yuroyami.kiteplayer.AudioOutputMode) {
+        requestedModes += mode
+    }
+
+    override val outputState: io.github.yuroyami.kiteplayer.AudioOutputState?
+        get() {
+            val modes = outputModes ?: return null
+            val format = negotiated?.takeIf { !closed } ?: return null
+            val asked = requestedModes.lastOrNull() ?: io.github.yuroyami.kiteplayer.AudioOutputMode.Pcm
+            val mode = if (asked in modes) asked else io.github.yuroyami.kiteplayer.AudioOutputMode.Pcm
+            return io.github.yuroyami.kiteplayer.AudioOutputState(mode, format.channels, format.sampleRate)
+        }
 
     /** Every call the engine made on the device, in order: open, start, stop, pause, resume, drain, close. */
     val calls: MutableList<String> = mutableListOf()

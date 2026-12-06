@@ -189,6 +189,7 @@ class WorkerProtocolTest {
         reconnecting = true,
         lyrics = "A line\nAnother line",
         shownAspect = 0.5625f,
+        audioOutput = AudioOutputState(AudioOutputMode.Passthrough, 6, 48_000, codec = "eac3", spatialized = true),
     )
 
     private val stats = PlaybackStats(
@@ -219,6 +220,7 @@ class WorkerProtocolTest {
         PlaybackWarning.AudioDeviceUnderrun("ran dry"),
         PlaybackWarning.AudioDrainIncomplete("bounded out"),
         PlaybackWarning.AudioLatencyUnreliable("counted"),
+        PlaybackWarning.AudioOutputModeRefused(AudioOutputMode.BitPerfect, "no exclusive device"),
         PlaybackWarning.AudioSourceFormatChanged(48_000, 2, 44_100, 6),
         PlaybackWarning.HdrToneMapped("smpte2084", 0),
         PlaybackWarning.ColorApproximated("bt2020c"),
@@ -462,7 +464,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Warning(warning))
             assertEquals(message, message.roundTrip(), "the warning $warning changed on the way")
         }
-        assertEquals(50, warnings.map { it::class }.distinct().size, "every kind of warning is here")
+        assertEquals(51, warnings.map { it::class }.distinct().size, "every kind of warning is here")
     }
 
     @Test

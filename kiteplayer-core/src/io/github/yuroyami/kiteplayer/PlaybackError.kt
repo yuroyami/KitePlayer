@@ -360,6 +360,14 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * The audio output refused [requested] (#1008), so the player plays PCM, as
+     * [PlayerSnapshot.audioOutput] says. Emitted once per player.
+     */
+    public data class AudioOutputModeRefused(val requested: AudioOutputMode, val detail: String) : PlaybackWarning() {
+        override val message: String get() = "the audio output refused $requested and plays PCM: $detail"
+    }
+
+    /**
      * The decoder started producing a different audio format part way through the same stream.
      *
      * The player handles it: the conversion stage is keyed on what the decoder produces, so it is

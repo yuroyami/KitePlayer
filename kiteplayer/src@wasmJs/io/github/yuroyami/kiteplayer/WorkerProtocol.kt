@@ -215,7 +215,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 8
+internal const val WORKER_PROTOCOL: Int = 9
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -659,6 +659,15 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("lyrics", snapshot.lyrics)
     put("reconnecting", snapshot.reconnecting)
     put("shownAspect", snapshot.shownAspect)
+    snapshot.audioOutput?.let { out ->
+        put("audioOutput", record {
+            put("mode", out.mode)
+            put("channels", out.channels)
+            put("sampleRate", out.sampleRate)
+            put("codec", out.codec)
+            put("spatialized", out.spatialized)
+        })
+    }
 }
 
 private fun encodeVideoSize(size: VideoSize): JsAny = record {
@@ -1129,6 +1138,11 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
         }
         is PlaybackWarning.AudioLatencyUnreliable -> {
             kind("AudioLatencyUnreliable")
+            put("detail", warning.detail)
+        }
+        is PlaybackWarning.AudioOutputModeRefused -> {
+            kind("AudioOutputModeRefused")
+            put("requested", warning.requested)
             put("detail", warning.detail)
         }
         is PlaybackWarning.AudioSourceFormatChanged -> {
@@ -1635,6 +1649,15 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         lyrics = o.str("lyrics"),
         reconnecting = o.flag("reconnecting"),
         shownAspect = o.float("shownAspect"),
+        audioOutput = o.child("audioOutput")?.let { out ->
+            AudioOutputState(
+                out.enum<AudioOutputMode>("mode") ?: missing("mode"),
+                out.int("channels") ?: missing("channels"),
+                out.int("sampleRate") ?: missing("sampleRate"),
+                out.str("codec"),
+                out.flag("spatialized"),
+            )
+        },
     )
 }
 
@@ -1955,6 +1978,10 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
         "AudioDeviceUnderrun" -> PlaybackWarning.AudioDeviceUnderrun(detail)
         "AudioDrainIncomplete" -> PlaybackWarning.AudioDrainIncomplete(detail)
         "AudioLatencyUnreliable" -> PlaybackWarning.AudioLatencyUnreliable(detail)
+        "AudioOutputModeRefused" -> PlaybackWarning.AudioOutputModeRefused(
+            o.enum<AudioOutputMode>("requested") ?: missing("requested"),
+            detail,
+        )
         "AudioSourceFormatChanged" -> PlaybackWarning.AudioSourceFormatChanged(
             o.int("fromSampleRate") ?: missing("fromSampleRate"),
             o.int("fromChannels") ?: missing("fromChannels"),

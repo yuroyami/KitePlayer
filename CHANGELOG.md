@@ -12,6 +12,15 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `AudioConfig.outputMode` asks for an `AudioOutputMode`: `Pcm`, `Passthrough` or `BitPerfect`
+  (#1008). `PlayerSnapshot.audioOutput` gives an `AudioOutputState` with what the open output plays:
+  the mode, the channels, the sample rate, the codec sent to a receiver and whether the system
+  spatializes the sound. It is null until an audio output opens. An `AudioSink` gets the mode
+  through the new `setOutputMode` before `open`, and reports what it opened through the new
+  `outputState`. Both members have defaults, so an existing sink compiles as it is and plays PCM.
+  No sink in this release opens `Passthrough` or `BitPerfect`. When a sink opens PCM instead, the
+  player plays PCM and warns once with `PlaybackWarning.AudioOutputModeRefused`.
+  The web worker protocol is now 9, so a worker file from an earlier release is refused.
 - `TrackInfo.rotationDegrees` and `TrackInfo.mirrored` give the turn and the mirror of the
   container's display matrix (#936). `PlayerSnapshot.shownAspect` gives the width over height of
   the picture as it is shown. It is the aspect override when one is set, because every renderer

@@ -42,6 +42,8 @@ import kotlinx.coroutines.delay
 public class AudioTrackSink internal constructor(
     private val driverFactory: AudioTrackDriverFactory,
     private val clock: MonotonicClock,
+    /** The output delay last measured on each route, for this process (#821). A host test passes its own. */
+    private val routeGaps: MutableMap<String, Long> = processRouteGaps,
 ) : AudioSink {
 
     public constructor() : this(
@@ -98,6 +100,20 @@ public class AudioTrackSink internal constructor(
      */
     private var timestampFloorNanos = Long.MIN_VALUE
     @Volatile private var timestampSourceObserved: String = "none"
+
+    /*
+     * The output delay after the play head (#821). The head counts frames the mixer took, not
+     * frames heard, so a head deadline is early by the mixer, driver and headset delay.
+     * [measuredGapNanos] is that delay at the last accepted timestamp, on [gapRoute].
+     * [keptGapNanos] carries it across a pause or a stop, until the next accepted timestamp, a new
+     * track or a change of route. [coldTrack] is true from an open until the first accepted
+     * timestamp; until then the head path starts from the delay last measured on the route.
+     * Written by the writer thread, and by lifecycle calls only after the writer is joined.
+     */
+    @Volatile private var measuredGapNanos: Long? = null
+    @Volatile private var keptGapNanos: Long? = null
+    @Volatile private var gapRoute: String? = null
+    @Volatile private var coldTrack = true
 
     /* Unsigned 32-bit playback-head extension, written under [lifecycle] or by the writer. */
     private var headLastRaw = 0L
@@ -217,6 +233,7 @@ public class AudioTrackSink internal constructor(
             heldBlockShort = false
             submittedFrames = 0L
             resetTimestampState()
+            forgetGap()
             return format
         }
     }
@@ -262,6 +279,7 @@ public class AudioTrackSink internal constructor(
             seenUnderruns = 0
             submittedFrames = 0L
             resetTimestampState()
+            forgetGap()
             writerFailed = false
         }
     }
@@ -282,6 +300,7 @@ public class AudioTrackSink internal constructor(
             d.flush()
             submittedFrames = 0L
             resetTimestampState()
+            keepGap()
         }
         /* The flush discarded exactly what the held block was; after the join the
          * writer is gone, so this clear races nothing. */
@@ -346,6 +365,7 @@ public class AudioTrackSink internal constructor(
                 d.pause()
             }
             joinWriterOutsideLock()
+            keepGap()
         } else {
             recoverIfFailed()
             synchronized(lifecycle) {
@@ -522,9 +542,24 @@ public class AudioTrackSink internal constructor(
     /* ── Deadline and clock arithmetic (step 6), package-private for the host clock suite. ─ */
 
     private fun deadlineForBlock(d: AudioTrackDriver, format: AudioFormat): Long {
+        val route = d.routeKey()
+        if (route != null && route != gapRoute) {
+            // A delay measured on one route says nothing about another.
+            if (gapRoute != null) {
+                measuredGapNanos = null
+                keptGapNanos = null
+            }
+            gapRoute = route
+        }
         val ts = readTimestamp(d, writerTimestamp)
         if (ts != null && acceptTimestamp(ts)) {
             timestampSourceObserved = "timestamp"
+            val gap = (ts.nanoTime - clock.nanos() + framesToNanos(extendedHead(d) - ts.framePosition, format.sampleRate))
+                .coerceAtLeast(0L)
+            measuredGapNanos = gap
+            keptGapNanos = null
+            coldTrack = false
+            if (route != null) routeGaps[route] = gap
             return timestampDeadline(
                 ts.nanoTime,
                 ts.framePosition,
@@ -535,7 +570,10 @@ public class AudioTrackSink internal constructor(
         }
         timestampSourceObserved = "head"
         val queued = submittedFrames - extendedHead(d)
-        return clock.nanos() + framesToNanos(queued.coerceAtLeast(0) + blockFrames, format.sampleRate)
+        // The head is not the ear: add the delay kept from before the pause, or on a new track the
+        // one last measured on this route, or nothing when neither is known (#821).
+        val gap = keptGapNanos ?: (if (coldTrack && route != null) routeGaps[route] else null) ?: 0L
+        return clock.nanos() + framesToNanos(queued.coerceAtLeast(0) + blockFrames, format.sampleRate) + gap
     }
 
     /**
@@ -604,6 +642,19 @@ public class AudioTrackSink internal constructor(
         }
     }
 
+    /** A pause or a stop: the delay measured last carries the head path until a timestamp comes. */
+    private fun keepGap() {
+        measuredGapNanos?.let { keptGapNanos = it }
+    }
+
+    /** A new track: nothing measured on the old one is kept, and the route's delay seeds it. */
+    private fun forgetGap() {
+        measuredGapNanos = null
+        keptGapNanos = null
+        gapRoute = null
+        coldTrack = true
+    }
+
     private fun resetTimestampState() {
         lastAcceptedTimestampFrames = -1L
         lastAcceptedTimestampNanos = Long.MIN_VALUE
@@ -619,6 +670,9 @@ public class AudioTrackSink internal constructor(
     }
 
     internal companion object {
+
+        /** The output delay last measured on each route, kept for the life of the process (#821). */
+        private val processRouteGaps: MutableMap<String, Long> = java.util.concurrent.ConcurrentHashMap()
 
         /** How often a drain checks that the writer ended. */
         private const val WRITER_EXIT_POLL_MILLIS = 5L

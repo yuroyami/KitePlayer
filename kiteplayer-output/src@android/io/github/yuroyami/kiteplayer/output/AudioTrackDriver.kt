@@ -1,6 +1,8 @@
 package io.github.yuroyami.kiteplayer.output
 
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioRouting
 import android.media.AudioFormat as PlatformAudioFormat
 import android.media.AudioTimestamp
 import android.media.AudioTrack
@@ -76,6 +78,12 @@ internal interface AudioTrackDriver {
      * `getUnderrunCount`, or 0 for a device that cannot tell (#825).
      */
     fun underrunCount(): Int = 0
+
+    /**
+     * A name for the output device the track plays through now, such as the speaker or a wired
+     * headset, or null when the platform has not said yet (#821).
+     */
+    fun routeKey(): String? = null
 }
 
 /**
@@ -206,6 +214,16 @@ internal class PlatformAudioTrackDriver(
         }
     }
 
+    /* The route, kept by a listener: asking the track on every block would cost a device list query. */
+    @Volatile private var route: String? = null
+    private val routing = AudioRouting.OnRoutingChangedListener { route = routeKeyOf(it.routedDevice) }
+
+    init {
+        track.addOnRoutingChangedListener(routing, null)
+    }
+
+    override fun routeKey(): String? = route ?: routeKeyOf(track.routedDevice)?.also { route = it }
+
     override val bufferSizeInFrames: Int get() = track.bufferSizeInFrames
 
     override val sessionId: Int get() = track.audioSessionId
@@ -220,7 +238,10 @@ internal class PlatformAudioTrackDriver(
     override fun pause() = track.pause()
     override fun stop() = track.stop()
     override fun flush() = track.flush()
-    override fun release() = track.release()
+    override fun release() {
+        track.removeOnRoutingChangedListener(routing)
+        track.release()
+    }
 
     override fun setVolume(gain: Float) {
         track.setVolume(gain)
@@ -249,3 +270,6 @@ internal class PlatformAudioTrackDriver(
 
     override fun playbackHeadPosition(): Int = track.playbackHeadPosition
 }
+
+/** The device type and product name, which stay the same when a headset is plugged in again. */
+private fun routeKeyOf(device: AudioDeviceInfo?): String? = device?.let { "${it.type}:${it.productName}" }

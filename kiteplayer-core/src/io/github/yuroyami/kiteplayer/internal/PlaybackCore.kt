@@ -15111,7 +15111,7 @@ internal class PlaybackCore(
 
     /**
      * Queues [bytes], the captions of the picture shown at [pts], as packets of the caption tracks
-     * inside the picture: CC1 (#236) and each CEA-708 service (#678). Video lane.
+     * inside the picture: CC1 (#236), CC2 to CC4 (#892) and each CEA-708 service (#678). Video lane.
      */
     private fun takeCaptions(session: OpenSession, bytes: ByteArray, pts: Pts, epoch: Generation) {
         if (bytes.isEmpty()) return
@@ -15119,6 +15119,11 @@ internal class PlaybackCore(
         // CC1 reads the whole of the bytes, as FFmpeg's caption decoder takes them, unless they hold
         // CEA-708 alone, which would make it a track that never shows anything (#678).
         if (!onlyCea708(bytes)) offerCaptions(session, captionStreamOf(video), bytes, pts, epoch)
+        // CC2, CC3 and CC4 each read the whole of the bytes too, from the first code of their channel.
+        session.captionChannels = session.captionChannels or cea608Channels(bytes)
+        for (channel in 2..4) {
+            if (session.captionChannels and (1 shl channel) != 0) offerCaptions(session, captionStreamOf(video, channel), bytes, pts, epoch)
+        }
         // Each CEA-708 service is a track of its own, from the packets this picture completed.
         for ((service, data) in session.captionServices.read(bytes, epoch)) {
             offerCaptions(session, cea708StreamOf(video, service), data, pts, epoch)
@@ -16454,12 +16459,15 @@ internal class PlaybackCore(
          */
         val demuxQueues: List<PacketQueue> get() = allPacketQueues.filterNot { isCaptionTrack(it.streamIndex) }
 
-        /** The queues of the caption tracks inside the picture of [videoIndex], CC1 and each CEA-708 service (#678). */
+        /** The queues of the caption tracks inside the picture of [videoIndex], CC1 to CC4 and each CEA-708 service (#678). */
         fun captionQueuesOf(videoIndex: Int): List<PacketQueue> =
             queueTable.value.subtitle.values.filter { isCaptionTrack(it.streamIndex) && captionVideoOf(it.streamIndex) == videoIndex }
 
         /** The CEA-708 packets of the picture, read across pictures (#678). Video lane only. */
         val captionServices: DtvccServices = DtvccServices()
+
+        /** The CEA-608 channels past CC1 seen so far, as bit n for CCn (#892). Video lane only. */
+        var captionChannels: Int = 0
 
         /** Each CEA-708 service seen, by number, and the time of the last packet it was given (#880). Video lane only. */
         val captionServiceTicks: HashMap<Int, Long> = HashMap()

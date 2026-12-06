@@ -12,6 +12,8 @@ import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
  * in the A/53 data of their pictures, with no subtitle stream of their own. The video lane reads
  * each decoded picture's captions and queues them as the packets of a subtitle track the engine
  * makes, CC1, so the track is chosen, cached, timed and drawn as any container subtitle track is.
+ * CC2, CC3 and CC4 are tracks of their own too, each from the first picture that carries a code of
+ * its channel (#892).
  * The pictures leave the decoder in the order they are shown, which is the order the captions
  * were written in, and ahead of the moment playing, so each caption reaches its track ahead of
  * its time too. mpv makes a track of them the same way, from the first picture that carries any.
@@ -25,6 +27,9 @@ private const val CAPTION_TRACK_BASE: Int = 1 shl 24
 
 /** A caption track's service sits above the video stream's index, which stays below 1 shl 16. */
 private const val SERVICE_SHIFT: Int = 16
+
+/** Where the CEA-608 channels past CC1 sit among the services, above every CEA-708 service number (#892). */
+private const val CEA608_CHANNEL_SLOT: Int = 64
 
 /**
  * The index of the caption track inside the video stream at [videoIndex]: CC1 for [service] 0, and
@@ -70,16 +75,42 @@ internal fun onlyCea708(triplets: ByteArray): Boolean {
     return dtvcc
 }
 
-/** The caption track of [video], which speaks the picture's language. */
-internal fun captionStreamOf(video: PlayerStreamInfo): PlayerStreamInfo = PlayerStreamInfo(
-    index = captionTrackIndex(video.index),
+/**
+ * The track of CEA-608 [channel] 1 to 4 inside [video] (#892). Its title names the channel, which
+ * the decoder reads. CC1 speaks the picture's language, and the others name none, because they
+ * often carry a second language.
+ */
+internal fun captionStreamOf(video: PlayerStreamInfo, channel: Int = 1): PlayerStreamInfo = PlayerStreamInfo(
+    index = if (channel == 1) captionTrackIndex(video.index) else captionTrackIndex(video.index, CEA608_CHANNEL_SLOT + channel),
     kind = TrackKind.Subtitle,
     codec = CLOSED_CAPTIONS_CODEC,
-    language = video.language,
-    title = "CC1",
+    language = video.language.takeIf { channel == 1 },
+    title = "CC$channel",
     isAccessibility = true,
     isSparse = true,
 )
+
+/**
+ * The CEA-608 channels past CC1 whose control codes [triplets] carry (#892), as bit n for CCn. A
+ * control code's first byte is 0x10 to 0x1F, and its bit 0x08 names the second channel of its
+ * field. Field 2 holds CC3 and CC4. Padding, text and the XDS data of field 2 name no channel.
+ */
+internal fun cea608Channels(triplets: ByteArray): Int {
+    var channels = 0
+    for (at in 0 until triplets.size - 2 step 3) {
+        val marker = triplets[at].toInt()
+        // A valid pair of field 1 or field 2; types 2 and 3 are CEA-708.
+        if (marker and 0x04 == 0 || marker and 0x02 != 0) continue
+        val first = triplets[at + 1].toInt() and 0xFF
+        val second = triplets[at + 2].toInt() and 0xFF
+        if (first.countOneBits() % 2 == 0 || second.countOneBits() % 2 == 0) continue
+        val code = first and 0x7F
+        if (code !in 0x10..0x1F || (second and 0x7F) !in 0x20..0x7F) continue
+        val channel = (marker and 0x01) * 2 + (if (code and 0x08 != 0) 2 else 1)
+        if (channel > 1) channels = channels or (1 shl channel)
+    }
+    return channels
+}
 
 /** One picture's caption bytes, as a packet of its caption track. */
 internal class CaptionPacket(

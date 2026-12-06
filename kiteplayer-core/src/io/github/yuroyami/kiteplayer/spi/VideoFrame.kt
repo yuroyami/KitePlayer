@@ -102,7 +102,8 @@ public interface VideoFrame : AutoCloseable {
      * The engine makes them a subtitle track of its own, CC1, from the first picture that carries
      * any: a stream whose codec is [CLOSED_CAPTIONS_CODEC], each of whose packets holds one
      * picture's bytes at the picture's time, decoded by whichever [SubtitleDecoderFactory] takes
-     * that codec. The CEA-708 services in the same bytes are tracks of their own, one per service,
+     * that codec. CC2, CC3 and CC4 are tracks of the same codec, each from the first picture that
+     * carries a code of its channel (#892). The CEA-708 services in the same bytes are tracks of their own, one per service,
      * whose codec is [CEA708_CAPTIONS_CODEC] (#678). A frame decoded where these bytes cannot be
      * read, such as one a platform decoder writes straight to a surface, answers null.
      */
@@ -122,8 +123,10 @@ public interface VideoFrame : AutoCloseable {
 public val VideoFrame.visibleSize: VideoSize get() = size.cropped(crop)
 
 /**
- * The codec of the subtitle track the engine makes of the closed captions inside a video stream
- * (#236): see [VideoFrame.closedCaptions]. Named after FFmpeg's `A53_CC` frame data.
+ * The codec of the subtitle tracks the engine makes of the closed captions inside a video stream
+ * (#236): see [VideoFrame.closedCaptions]. Named after FFmpeg's `A53_CC` frame data. Each track
+ * reads one CEA-608 channel, and its title names that channel: `CC1`, `CC2`, `CC3` or `CC4` (#892).
+ * Every track's packets hold the whole of each picture's bytes, so its decoder picks its channel.
  */
 public const val CLOSED_CAPTIONS_CODEC: String = "a53_cc"
 

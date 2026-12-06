@@ -12,6 +12,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The closed captions inside a video picture list CC2, CC3 and CC4 as tracks beside CC1 (#892).
+  Each track appears with the first picture that carries a control code of its channel, and shows
+  only that channel. US broadcasts often carry Spanish on CC3. The title of a caption track names
+  its channel, and the FFmpeg backend's decoder reads the channel from it. KiteFFmpeg 0.7.0 gives
+  the decoder for one channel.
 - `BufferPolicy.liveDelay` sets how far the player stays behind a live sender (#809). Null, the
   default, keeps `readyDuration` there as before. When set, a stream of a real-time source is
   ready once it holds that much, and `readyPackets` does not end the wait. The catch-up after a

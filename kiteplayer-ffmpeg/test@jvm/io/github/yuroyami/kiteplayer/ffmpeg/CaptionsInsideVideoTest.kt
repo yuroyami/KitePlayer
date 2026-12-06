@@ -172,6 +172,48 @@ class CaptionsInsideVideoTest {
         assertEquals(pictures[29].pts.micros, cleared.startMicros)
     }
 
+    /**
+     * A pop-on caption of [text]: CC2 when [misc] is 0x1C, in field 1, and in field 2 CC3 when it is
+     * 0x15 and CC4 when it is 0x1D.
+     */
+    private fun popOn(misc: Int, text: String): List<ByteArray> =
+        listOf(misc to 0x20, misc to 0x20, text[0].code to text[1].code, misc to 0x2F, misc to 0x2F).map { (a, b) ->
+            byteArrayOf((if (misc == 0x1C) 0xFC else 0xFD).toByte(), odd(a).toByte(), odd(b).toByte())
+        }
+
+    /** The texts the decoder of the track titled [title] shows for [given], one picture each. */
+    private fun textsOf(title: String, given: List<ByteArray>): List<String> = runBlocking {
+        requireTestMedia(base.isFile, "no $MEDIA; run scripts/testmedia.sh")
+        val source = KiteFFmpegSourceFactory().open(MediaItem(base.absolutePath, formatHint = "h264")) as KiteFFmpegSource
+        try {
+            val stream = PlayerStreamInfo(CAPTION_INDEX, TrackKind.Subtitle, CLOSED_CAPTIONS_CODEC, title = title)
+            val decoder = assertNotNull(KiteFFmpegCaptionDecoderFactory(source).create(stream))
+            try {
+                given.flatMapIndexed { index, bytes ->
+                    decoder.send(CaptionPacket(Pts(index * 1_000_000L / 30), bytes))
+                    decoder.receive().filterIsInstance<SubtitleCue.Text>().map { it.plainText.trim() }
+                }
+            } finally {
+                decoder.close()
+            }
+        } finally {
+            source.close()
+        }
+    }
+
+    /** The tracks of CC2, CC3 and CC4 each read their own channel (#892). */
+    @Test
+    fun theTracksOfCc2Cc3AndCc4ReadTheirOwnChannel() {
+        val given = popOn(0x1C, "CD") + popOn(0x15, "EF") + popOn(0x1D, "GH")
+        val cc2 = textsOf("CC2", given)
+        assertTrue(cc2.any { it.endsWith("CD") } && cc2.none { "EF" in it || "GH" in it }, "CC2 shows $cc2")
+        val cc3 = textsOf("CC3", given)
+        val cc4 = textsOf("CC4", given)
+        assertTrue(cc3.any { it.endsWith("EF") } && cc3.none { "GH" in it }, "CC3 shows $cc3")
+        assertTrue(cc4.any { it.endsWith("GH") } && cc4.none { "EF" in it }, "CC4 shows $cc4")
+        assertTrue(textsOf("CC1", given).none { it.isNotEmpty() }, "CC1 showed another channel")
+    }
+
     @Test
     fun picturesWithoutCaptionsCarryNone() {
         requireTestMedia(base.isFile, "no $MEDIA; run scripts/testmedia.sh")

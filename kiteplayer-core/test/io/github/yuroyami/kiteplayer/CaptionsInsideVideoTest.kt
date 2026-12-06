@@ -268,6 +268,62 @@ class CaptionsInsideVideoTest {
         }
     }
 
+    /** One CEA-608 triplet of [field] 1 or 2, its two bytes with their odd parity bit. */
+    private fun cea608(field: Int, a: Int, b: Int): ByteArray {
+        fun odd(byte: Int) = (if ((byte and 0x7F).countOneBits() % 2 == 0) byte or 0x80 else byte).toByte()
+        return byteArrayOf((if (field == 1) 0xFC else 0xFD).toByte(), odd(a), odd(b))
+    }
+
+    private val CoreHarness.captionTitles: List<String>
+        get() = tracks.all.filter { it.kind == TrackKind.Subtitle }.mapNotNull { it.title }.sorted()
+
+    /**
+     * CC2, CC3 and CC4 are tracks of their own beside CC1 (#892), each from the first picture that
+     * carries a code of its channel: CC1 and CC2 at one second in field 1, CC3 in field 2 at the
+     * same time, and CC4 in field 2 at two seconds.
+     */
+    @Test
+    fun eachCea608ChannelBecomesATrackOfItsOwn() = runTest {
+        val script = MediaScript(
+            durationUs = 4_000_000,
+            videoCaptionBytes = { pts ->
+                when (pts) {
+                    1_000_000L -> cea608(1, 0x14, 0x20) + cea608(1, 0x1C, 0x20) + cea608(2, 0x15, 0x20)
+                    2_000_000L -> cea608(2, 0x1D, 0x20)
+                    else -> cea608(1, 0x80, 0x80)
+                }
+            },
+        )
+        val harness = opened(script)
+        harness.core.play()
+        harness.run(1500.milliseconds)
+        assertEquals(listOf("CC1", "CC2", "CC3"), harness.captionTitles, "${harness.tracks.all}")
+        harness.run(1.seconds)
+        assertEquals(listOf("CC1", "CC2", "CC3", "CC4"), harness.captionTitles, "${harness.tracks.all}")
+        val ids = harness.tracks.all.filter { it.kind == TrackKind.Subtitle }.map { it.id }
+        assertEquals(4, ids.toSet().size, "each channel has its own track: $ids")
+        assertEquals(TrackId(captionTrackIndex(0)), harness.tracks.all.first { it.title == "CC1" }.id, "CC1 keeps its track")
+        assertEquals(null, harness.tracks.selectedSubtitle, "captions show when asked for")
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
+
+    /** Field 2 padding and CC1's own codes name no other channel, so CC1 stays the only track (#892). */
+    @Test
+    fun captionsOnCc1AloneMakeNoOtherChannel() = runTest {
+        val script = MediaScript(
+            durationUs = 3_000_000,
+            videoCaptionBytes = { pts ->
+                cea608(1, if (pts == 1_000_000L) 0x14 else 0x80, if (pts == 1_000_000L) 0x20 else 0x80) + cea608(2, 0x80, 0x80)
+            },
+        )
+        val harness = opened(script)
+        harness.core.play()
+        harness.run(2.seconds)
+        assertEquals(listOf("CC1"), harness.captionTitles, "${harness.tracks.all}")
+        harness.close()
+    }
+
     @Test
     fun theItemEndsWithACea708ServiceChosen() = runTest {
         val harness = opened(services(durationUs = 6_000_000))

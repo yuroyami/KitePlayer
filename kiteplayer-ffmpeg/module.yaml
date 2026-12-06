@@ -24,6 +24,8 @@ aliases:
   - jvmAndAndroid: [ jvm, android ]
   - posix: [ macosArm64, iosArm64, iosSimulatorArm64, iosX64, linuxX64, linuxArm64, androidNativeArm32,
       androidNativeArm64, androidNativeX64 ]
+  # Native platforms with no cipher of their own to reach (#866): every native one but Apple's.
+  - nativeNotApple: [ linuxX64, linuxArm64, mingwX64, androidNativeArm32, androidNativeArm64, androidNativeX64 ]
   # The tests that drive the real FFmpeg backend: the JVM and every native platform.
   - realBackend: [ jvm, macosArm64, iosArm64, iosSimulatorArm64, iosX64, linuxX64, linuxArm64, mingwX64,
       androidNativeArm32, androidNativeArm64, androidNativeX64 ]

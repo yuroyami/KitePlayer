@@ -2,6 +2,8 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteffmpeg.Packet
+import io.github.yuroyami.kiteffmpeg.PacketSideDataType
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
@@ -29,17 +31,17 @@ internal class KiteFFmpegSubtitleDecoderFactory : SubtitleDecoderFactory {
 
     override suspend fun create(stream: PlayerStreamInfo): SubtitleDecoder? = when (stream.codec) {
         // The cue, not just its text, so a `{\an8}` in the packet lifts the line as it does in a file.
-        "subrip", "srt", "text" -> KiteFFmpegTextSubtitleDecoder { payload, start, end ->
+        "subrip", "srt", "text" -> KiteFFmpegTextSubtitleDecoder { payload, _, start, end ->
             SubRipParser.parseCue(payload.decodeToString(), start, end)
         }
         // MP4 timed text is NOT raw UTF-8: a tx3g sample is a 2-byte big-endian text length, that
         // many bytes of text, then boxes, whose `styl` box carries the faces and colours (#512).
         "mov_text" -> timedTextDefaultStyle(stream.codecExtradata).let { default ->
-            KiteFFmpegTextSubtitleDecoder { payload, start, end -> timedTextCue(payload, default, start, end) }
+            KiteFFmpegTextSubtitleDecoder { payload, _, start, end -> timedTextCue(payload, default, start, end) }
         }
         // Matroska keeps the start of the file, its STYLE blocks included, as the track's private data (#498).
         "webvtt" -> WebVttParser.trackParser(stream.codecExtradata?.decodeToString() ?: "").let { track ->
-            KiteFFmpegTextSubtitleDecoder { payload, start, end -> webVttCue(track, payload.decodeToString(), start, end) }
+            KiteFFmpegTextSubtitleDecoder { payload, packet, start, end -> webVttCue(track, payload, packet, start, end) }
         }
         // The Kotlin ASS dialogue tier. The track header, styles included, travels as
         // codec extradata; each packet is one FFmpeg-normalised event line.
@@ -93,8 +95,8 @@ internal class KiteFFmpegAssSubtitleDecoder(
 }
 
 internal class KiteFFmpegTextSubtitleDecoder(
-    /** A cue from a packet's bytes and timing, or null when the packet holds no text. */
-    private val cueOf: (payload: ByteArray, startMicros: Long, endMicros: Long) -> SubtitleCue.Text?,
+    /** A cue from a packet's bytes, the packet itself for its side data, and its timing, or null when it holds no text. */
+    private val cueOf: (payload: ByteArray, packet: Packet, startMicros: Long, endMicros: Long) -> SubtitleCue.Text?,
 ) : SubtitleDecoder {
 
     private val pending = ArrayDeque<SubtitleCue>()
@@ -104,10 +106,11 @@ internal class KiteFFmpegTextSubtitleDecoder(
         check(!closed) { "the subtitle decoder is closed" }
         if (packet == null) return true
         val start = packet.pts?.micros ?: return true
-        val payload = (packet as KiteFFmpegPacket).native.copyBytes()
+        val native = (packet as KiteFFmpegPacket).native
+        val payload = native.copyBytes()
         if (payload.isEmpty()) return true
         val durationUs = packet.duration?.micros?.takeIf { it > 0 } ?: DEFAULT_HOLD_MICROS
-        cueOf(payload, start, start + durationUs)?.let(pending::addLast)
+        cueOf(payload, native, start, start + durationUs)?.let(pending::addLast)
         return true
     }
 
@@ -132,6 +135,15 @@ internal class KiteFFmpegTextSubtitleDecoder(
     }
 }
 
-/** A WebVTT packet's cue. Matroska keeps the cue settings outside the body, so only the text is here. */
-private fun webVttCue(track: WebVttTrackParser, body: String, startMicros: Long, endMicros: Long): SubtitleCue.Text? =
-    track.parseCueBody(body).takeIf { it.isNotEmpty() }?.let { SubtitleCue.Text(startMicros, endMicros, it) }
+/**
+ * A WebVTT packet's cue. FFmpeg's WebVTT and Matroska readers keep the cue settings and the
+ * identifier as side data beside the body, so they are read from there (#890).
+ */
+internal fun webVttCue(track: WebVttTrackParser, body: ByteArray, packet: Packet, startMicros: Long, endMicros: Long): SubtitleCue.Text? =
+    track.parseCue(
+        body = body.decodeToString(),
+        startMicros = startMicros,
+        endMicros = endMicros,
+        settings = packet.sideData(PacketSideDataType.WebVttSettings)?.decodeToString() ?: "",
+        identifier = packet.sideData(PacketSideDataType.WebVttIdentifier)?.decodeToString(),
+    )

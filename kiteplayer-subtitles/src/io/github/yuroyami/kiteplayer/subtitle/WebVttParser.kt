@@ -119,7 +119,18 @@ public object WebVttParser {
         val match = findTiming(line, allowComma = false) ?: return null
         val start = timestampToMicros(match.start) ?: return null
         val end = timestampToMicros(match.end) ?: return null
-        val settings = line.substring(match.endIndex)
+        return Timing(
+            start = start,
+            end = if (end > start) end else start,
+            layout = layoutOf(line.substring(match.endIndex)),
+        )
+    }
+
+    /**
+     * Where a cue with [settings], the text after its times such as `align:start line:10%`, sits on
+     * the picture. A file cue and a container cue, whose settings come beside the packet, share it.
+     */
+    internal fun layoutOf(settings: String): CueLayout {
         val align = ALIGN.find(settings)?.groupValues?.get(1)
         // The column: left, centre or right.
         val column = when (align) {
@@ -161,11 +172,7 @@ public object WebVttParser {
             }.coerceIn(0f, 1f - width)
             layout = layout.copy(marginLeft = left, marginRight = 1f - left - width)
         }
-        return Timing(
-            start = start,
-            end = if (end > start) end else start,
-            layout = layout,
-        )
+        return layout
     }
 
     /** A cue setting written as a percentage, as a 0 to 1 fraction. */
@@ -213,4 +220,21 @@ public class WebVttTrackParser internal constructor(private val sheet: VttStyleS
 
     /** One cue's body, timing already on the packet. */
     public fun parseCueBody(body: String): List<StyledSpan> = vttSpans(body.trim(), sheet, null)
+
+    /**
+     * One cue of the track, or null when its [body] holds no text. A container keeps a cue's
+     * [settings], such as `align:start line:10%`, and its [identifier] beside the packet rather
+     * than in the body, and they place and style the cue as they do in a file (#890).
+     */
+    public fun parseCue(
+        body: String,
+        startMicros: Long,
+        endMicros: Long,
+        settings: String = "",
+        identifier: String? = null,
+    ): SubtitleCue.Text? {
+        val spans = vttSpans(body.trim(), sheet, identifier?.trim()?.ifEmpty { null })
+        if (spans.isEmpty()) return null
+        return SubtitleCue.Text(startMicros, endMicros, spans, layout = WebVttParser.layoutOf(settings))
+    }
 }

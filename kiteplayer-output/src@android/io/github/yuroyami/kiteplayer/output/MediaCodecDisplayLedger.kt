@@ -7,8 +7,8 @@ import android.os.Build
  * documentation of `MediaCodec.OnFrameRenderedListener` promises that from Android 14. Before it,
  * a shown frame can get no callback, so a missing callback proves nothing there.
  */
-internal fun mediaCodecReportsEveryRender(): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+internal fun mediaCodecReportsEveryRender(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+    sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
 /** What a renderer learns about one frame it released for display. */
 internal interface MediaCodecDisplayReport {

@@ -278,6 +278,14 @@ public interface VideoRenderer : AutoCloseable {
      * a renderer that keeps its picture.
      */
     public val redrawsHeldPicture: Boolean get() = true
+
+    /**
+     * Frames this renderer handed to the display that the display never showed, or null when it
+     * cannot tell (#139). Zero means none was lost. Null means the platform gives no report for
+     * each frame, so a loss would go unseen. The engine shows it as `PlaybackStats.lostFrames`.
+     * Defaulted to null, for a renderer that cannot tell.
+     */
+    public val lostFrames: Long? get() = null
 }
 
 /** What a renderer reports about itself on [VideoRenderer.events]. */

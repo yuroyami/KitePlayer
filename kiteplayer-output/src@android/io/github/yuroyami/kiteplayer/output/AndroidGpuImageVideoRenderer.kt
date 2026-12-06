@@ -181,6 +181,9 @@ public class AndroidGpuImageVideoRenderer(
     /** Frames rejected or released without reaching the bridge Surface. */
     public val failedFrames: Long get() = failed.value
 
+    // lostFrames stays null (#139): MediaCodec's report here says that the bridge took a frame, not
+    // that the display showed it, and Compose draws the picture with no report for each frame.
+
     override val events: Flow<RendererEvent> = eventFlow.asSharedFlow()
 
     private val hdrAnnouncer = HdrAnnouncer { eventFlow.tryEmit(it) }

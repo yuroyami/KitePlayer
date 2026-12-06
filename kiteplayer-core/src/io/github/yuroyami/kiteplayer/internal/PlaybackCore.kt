@@ -13995,6 +13995,7 @@ internal class PlaybackCore(
                 containerBitrate = session?.source?.containerBitrateBps,
                 syncMode = config.syncMode,
                 masterClock = masterClockKind(session),
+                lostFrames = session?.renderer?.lostFrames,
             )
         }
     }

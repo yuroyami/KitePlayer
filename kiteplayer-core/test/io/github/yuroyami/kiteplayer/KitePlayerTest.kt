@@ -647,6 +647,27 @@ class KitePlayerTest {
     }
 
     @Test
+    fun `stats read the renderer's lost frames and say unknown when it cannot tell`() = runTest {
+        val harness = CoreHarness(this)
+        val player = player(harness)
+        val recording = harness.renderer!!
+        player.attachRenderer(recording)
+        player.open(MediaItem("scripted://lost-frames"))
+        player.play()
+        harness.run(1.seconds)
+        assertNull(player.stats.value.lostFrames, "a renderer with no report for each frame reads unknown, not 0")
+
+        // Since Android 14 MediaCodec's native view reports each frame the display showed (#139).
+        val reporting = object : io.github.yuroyami.kiteplayer.spi.VideoRenderer by recording {
+            override val lostFrames: Long? get() = 7L
+        }
+        player.attachRenderer(reporting)
+        harness.run(1.seconds)
+        assertEquals(7L, player.stats.value.lostFrames, "the renderer's own count reaches the stats")
+        harness.close()
+    }
+
+    @Test
     fun `stats publish current decoder hardware and change immediately after demotion`() = runTest {
         val harness = CoreHarness(this, config = PlayerConfig(statsInterval = 10.milliseconds))
         harness.backend.videoDecoderStatus.value = HwdecStatus.HardwareWithDownload(HwdecKind.MediaCodec)

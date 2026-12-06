@@ -215,7 +215,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 6
+internal const val WORKER_PROTOCOL: Int = 7
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -915,6 +915,7 @@ private fun encodeStats(stats: PlaybackStats): JsAny = record {
     put("containerBitrate", stats.containerBitrate)
     put("syncMode", stats.syncMode)
     put("masterClock", stats.masterClock)
+    put("lostFrames", stats.lostFrames)
 }
 
 private fun encodeTimedWarning(timed: TimedWarning): JsAny = record {
@@ -1856,6 +1857,7 @@ private fun decodeStats(o: JsAny): PlaybackStats {
         containerBitrate = o.long("containerBitrate"),
         syncMode = o.enum<SyncMode>("syncMode") ?: default.syncMode,
         masterClock = o.enum<MasterClock>("masterClock") ?: default.masterClock,
+        lostFrames = o.long("lostFrames"),
     )
 }
 

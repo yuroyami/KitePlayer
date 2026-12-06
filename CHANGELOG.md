@@ -12,6 +12,14 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `PlaybackStats.lostFrames` counts the frames that the renderer handed to the display and the
+  display never showed (#139). It reads null when the renderer cannot tell, which is not the same
+  as 0. On Android 14 and later the native video view counts each MediaCodec frame with no rendered
+  callback. It reads null for the rest of the view's life once the view shows a software frame,
+  because that frame gets no such callback. Below Android 14, in the Compose video, on the web and
+  on Apple it reads null. A renderer reports the count through the new `VideoRenderer.lostFrames`,
+  which defaults to null.
+  The web worker protocol is now 7, so a worker file from an earlier release is refused.
 - The closed captions inside a video picture list CC2, CC3 and CC4 as tracks beside CC1 (#892).
   Each track appears with the first picture that carries a control code of its channel, and shows
   only that channel. US broadcasts often carry Spanish on CC3. The title of a caption track names

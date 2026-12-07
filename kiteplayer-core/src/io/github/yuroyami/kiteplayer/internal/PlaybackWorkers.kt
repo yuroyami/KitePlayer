@@ -132,7 +132,9 @@ internal class Worker(val name: String) {
     /**
      * True when this park lets the worker keep the work it gave up (#1009). The actor that asks for
      * it either releases into the same epoch with the same decoders, or closes what was kept, on the
-     * worker's own dispatcher, before it changes anything. Every other park closes that work first.
+     * worker's own dispatcher, before it changes anything. After a park without keep, the actor
+     * closes what was kept in the same way, because a worker released and parked again at once never
+     * ran to close it.
      */
     val keepRequested: Boolean get() = keepValue.value
 

@@ -5895,6 +5895,8 @@ internal class PlaybackCore(
             scheduler?.release(scheduler.epoch)
             return "the video lanes did not stop within $QUIESCE_DEADLINE"
         }
+        // A park right after an aborted seek can find the lane still holding what it kept (#1009).
+        closeVideoStash(session)
         val playback = session.video
         val retired = session.videoDecoder
         // The frames go before their decoder, because a hardware frame holds one of its slots.
@@ -5951,6 +5953,7 @@ internal class PlaybackCore(
             val decodeParked = decodeWorker?.awaitQuiesced(QUIESCE_DEADLINE) ?: true
             val scheduleParked = scheduler?.awaitQuiesced(QUIESCE_DEADLINE) ?: true
             if (!decodeParked || !scheduleParked) return "the video lanes did not stop within $QUIESCE_DEADLINE"
+            closeVideoStash(session)
             swapPicture(session, stream, queue, startUs)?.let { return it }
         } finally {
             decodeWorker?.release(decodeWorker.epoch)
@@ -12871,7 +12874,8 @@ internal class PlaybackCore(
      * Parks every worker and returns the names of those that missed the deadline. With
      * [cutSlowRead], a demux read still waiting after [SEEK_READ_CUT_AFTER] is cut short, so a seek
      * does not wait for a slow network read (#713). With [keep], the video lane keeps the frame and
-     * the packet it gave up, for a release into the same epoch (#1009).
+     * the packet it gave up, for a release into the same epoch. Without it, what the lane kept closes
+     * here once the lane parked (#1009).
      */
     private suspend fun unparkedWorkers(
         session: OpenSession,
@@ -12889,6 +12893,10 @@ internal class PlaybackCore(
         } else {
             first
         }.map { it.name }
+        // A park without keep closes what the video lane kept, once that lane parked and before
+        // anything changes. The lane may have parked again without running since a seek let it keep
+        // that work (#1009).
+        if (!keep && session.videoDecodeWorker?.name !in unparked) closeVideoStash(session)
         seekFlushCycles++
         return unparked
     }
@@ -12931,7 +12939,7 @@ internal class PlaybackCore(
 
     /**
      * Closes the frame and the packet the video lane kept across a park, on the dispatcher that owns
-     * its decoder (#1009). The lane is parked, so nothing else touches the stash.
+     * its decoder (#1009). Call it only while the lane is parked, so nothing else touches the stash.
      */
     private suspend fun closeVideoStash(session: OpenSession) {
         if (session.videoStash.isEmpty) return
@@ -15487,6 +15495,11 @@ internal class PlaybackCore(
      * The lane owns it while it runs, and the actor only while the lane is parked, so it needs no
      * lock. A kept frame stays counted in the session's frames in flight, as a held one does, so end
      * of stream cannot be declared under it. Every close runs on the video decode lane.
+     *
+     * The lane cannot be trusted to close it before a park without keep: a release followed at once
+     * by such a park finds the lane still in its checkpoint, and it parks again without running. So
+     * the actor closes it after every park without keep and before any change, through
+     * [closeVideoStash]. A seek that goes on does the same after its own park.
      */
     private class VideoStash {
         var frame: VideoFrame? = null

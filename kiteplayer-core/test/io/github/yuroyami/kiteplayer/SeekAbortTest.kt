@@ -43,6 +43,90 @@ class SeekAbortTest {
         harness.close()
     }
 
+    /**
+     * A rejected seek loses no picture (#1009). The paused schedule is full, so the video lane waits
+     * with a decoded frame in hand and a packet the decoder refused. The park request of the seek
+     * that aborts must not cost either of them.
+     */
+    @Test
+    fun anAbortedSeekLosesNoPictureAndNoPacket() = runTest(timeout = 60.seconds) {
+        val script = MediaScript(durationUs = 20_000_000)
+        val harness = CoreHarness(
+            this,
+            script = script,
+            faults = FaultPlan().apply { readWedgesAfter = 200 },
+            config = PlayerConfig(buffer = BufferPolicy(stallTimeout = 10.minutes)),
+        )
+        harness.openWithRenderer()
+        harness.core.play()
+        repeat(3_000) {
+            if (harness.source.wedgedAtNanos != null) return@repeat
+            harness.run(10.milliseconds)
+        }
+        assertTrue(harness.source.wedgedAtNanos != null, "the scripted read never wedged")
+        // Paused, the schedule takes no frame, so the lane fills it and then waits in the handover.
+        harness.core.pause()
+        harness.run(500.milliseconds)
+
+        assertIs<SeekResult.Rejected>(harness.core.seek(Pts(12_000_000), SeekMode.Precise))
+        harness.source.releaseWedge()
+        harness.core.play()
+        harness.run(3.seconds)
+
+        val step = script.videoFrameDurationUs
+        val shown = harness.renderer!!.timestamps.map { it.micros }
+        assertTrue(shown.size > 50, "too few pictures to judge: $shown")
+        val gaps = shown.zipWithNext().filter { (a, b) -> b - a != step }
+        assertTrue(gaps.isEmpty(), "pictures were lost or repeated around the rejected seek: $gaps in $shown")
+        val sent = script.videoProbe.decodedUs
+        val sentGaps = sent.zipWithNext().filter { (a, b) -> b - a != step }
+        assertTrue(sentGaps.isEmpty(), "the decoder did not get every packet once: $sentGaps")
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount, "a frame or a packet leaked")
+    }
+
+    /**
+     * A rejected seek does not cost the packet the decoder refused (#1009). The decoder refuses every
+     * packet while the seek asks the lanes to park, so the video lane holds one it could not send.
+     */
+    @Test
+    fun anAbortedSeekKeepsThePacketTheDecoderRefused() = runTest(timeout = 60.seconds) {
+        val script = MediaScript(durationUs = 20_000_000)
+        val faults = FaultPlan().apply { readWedgesAfter = 200 }
+        val harness = CoreHarness(
+            this,
+            script = script,
+            faults = faults,
+            config = PlayerConfig(buffer = BufferPolicy(stallTimeout = 10.minutes)),
+        )
+        harness.openWithRenderer()
+        harness.core.play()
+        repeat(3_000) {
+            if (harness.source.wedgedAtNanos != null) return@repeat
+            harness.run(10.milliseconds)
+        }
+        assertTrue(harness.source.wedgedAtNanos != null, "the scripted read never wedged")
+        // Playing, the lane empties the decoder, then retries the refused packet until the park.
+        faults.videoSendsRefused = true
+        harness.run(300.milliseconds)
+        harness.core.pause()
+        harness.run(100.milliseconds)
+
+        assertIs<SeekResult.Rejected>(harness.core.seek(Pts(12_000_000), SeekMode.Precise))
+        faults.videoSendsRefused = false
+        harness.source.releaseWedge()
+        harness.core.play()
+        harness.run(3.seconds)
+
+        val step = script.videoFrameDurationUs
+        val sent = (script.videoProbe.decodedUs + script.videoProbe.skippedUs).sorted()
+        assertTrue(sent.size > 50, "too few packets to judge: $sent")
+        val sentGaps = sent.zipWithNext().filter { (a, b) -> b - a != step }
+        assertTrue(sentGaps.isEmpty(), "the decoder did not get every packet once: $sentGaps")
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount, "a frame or a packet leaked")
+    }
+
     /** A rejected seek leaves the frame-step hold, so the position still answers the stepped frame (#788). */
     @Test
     fun anAbortedSeekKeepsTheSteppedFramesPosition() = runTest(timeout = 60.seconds) {

@@ -107,6 +107,7 @@ internal interface PlaybackDispatchers : AutoCloseable {
 internal class Worker(val name: String) {
 
     private val pauseRequested = atomic(false)
+    private val keepValue = atomic(false)
     private val finished = atomic(false)
     private val parkedNow = atomic(false)
     private val releaseCount = atomic(0)
@@ -127,6 +128,13 @@ internal class Worker(val name: String) {
 
     /** True while the actor is asking for quiescence. A worker holding work gives it up rather than wait. */
     val quiesceRequested: Boolean get() = pauseRequested.value
+
+    /**
+     * True when this park lets the worker keep the work it gave up (#1009). The actor that asks for
+     * it either releases into the same epoch with the same decoders, or closes what was kept, on the
+     * worker's own dispatcher, before it changes anything. Every other park closes that work first.
+     */
+    val keepRequested: Boolean get() = keepValue.value
 
     val isParked: Boolean get() = parkedNow.value
 
@@ -199,12 +207,14 @@ internal class Worker(val name: String) {
      * only notices the flag at its next wake-up, and asking serially stacked those wake-ups end to
      * end. Measured on real media: about 65 ms of a 200 ms seek was exactly this stack.
      */
-    fun requestQuiesce() {
+    fun requestQuiesce(keep: Boolean = false) {
         if (finished.value) return
         // A stale acknowledgement from the previous handshake must not satisfy this one.
         do {
             val drained = acked.tryReceive()
         } while (drained.isSuccess)
+        // Before the request, so a worker that sees the request also sees whether it may keep.
+        keepValue.value = keep
         pauseRequested.value = true
         wake.trySend(Unit)
         // The wake is the second half of the request. Setting the flag alone left an idle worker
@@ -262,6 +272,7 @@ internal class Worker(val name: String) {
         epochValue.value = newEpoch.value
         releaseCount.incrementAndGet()
         pauseRequested.value = false
+        keepValue.value = false
         released.trySend(Unit)
     }
 
@@ -415,10 +426,11 @@ internal class AttachableRenderer : VideoRenderer {
  * Asks every worker of [workers] to park and waits for all of them against one shared [timeout],
  * answering the ones that did not park, in order (#712). Waiting for each in turn with a timeout
  * of its own made a release or a seek with three stuck lanes wait about three times the deadline
- * before it could cancel anything or say that it was refused.
+ * before it could cancel anything or say that it was refused. [keep] is passed to each
+ * [Worker.requestQuiesce].
  */
-internal suspend fun quiesceAll(workers: List<Worker>, timeout: Duration): List<Worker> {
-    for (worker in workers) worker.requestQuiesce()
+internal suspend fun quiesceAll(workers: List<Worker>, timeout: Duration, keep: Boolean = false): List<Worker> {
+    for (worker in workers) worker.requestQuiesce(keep)
     val waiting = workers.toMutableList()
     // One timeout around every wait, in the coroutine's own time, so a test's virtual clock sees
     // the same single deadline the engine does.

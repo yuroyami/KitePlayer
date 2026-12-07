@@ -131,7 +131,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   over that long before its target. Android's surface renderer asks for two refreshes of lead
   while MediaCodec frames come, and `KitePlayerView` feeds it again when the display changes its
   mode. A renderer that keeps both defaults is paced as before. The Compose renderer on Android
-  and the Metal renderer keep the defaults for now.
+  keeps the defaults for now.
+  The Metal renderer on macOS and iOS answers the refresh, an anchor and a lead of one refresh.
+  It shows each drawable at its frame's target through `presentDrawable(atTime:)`, with the offset
+  between the engine's clock and `CACurrentMediaTime` measured on each frame. While smooth motion
+  is on, it gives no anchor and keeps drawing on each refresh edge.
 - The new optional module `kiteplayer-srt` plays `srt://` addresses on Android, iOS, macOS and
   the desktop JVM (#1004). It calls a sender or waits for one to call, asks again for lost
   packets, and decrypts a stream that has a passphrase with the platform's own crypto. It needs

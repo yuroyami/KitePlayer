@@ -131,6 +131,8 @@ internal class MetalFrameComposer(
         viewportWidth: Int,
         viewportHeight: Int,
         presentDrawable: platform.QuartzCore.CAMetalDrawableProtocol? = null,
+        /** The host time in seconds to show `presentDrawable` at, as `CACurrentMediaTime` reads, or null for at once. */
+        presentAtSeconds: Double? = null,
         /**
          * Overrides the letterbox-and-rotation quad. The offscreen frame reader passes the
          * identity quad to get the STORED picture back raw; a renderer leaves this null.
@@ -274,7 +276,10 @@ internal class MetalFrameComposer(
             } finally {
                 encoder.endEncoding()
             }
-            if (presentDrawable != null) commands.presentDrawable(presentDrawable)
+            if (presentDrawable != null) {
+                if (presentAtSeconds != null) commands.presentDrawable(presentDrawable, atTime = presentAtSeconds)
+                else commands.presentDrawable(presentDrawable)
+            }
             // The wrapped CVMetalTextures must outlive the GPU's read of them: releasing on commit
             // was a use-after-free the first offscreen run crashed on. The completed handler is the
             // moment the GPU is provably done.

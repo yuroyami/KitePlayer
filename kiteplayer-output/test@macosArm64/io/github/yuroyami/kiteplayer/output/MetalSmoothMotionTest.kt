@@ -181,7 +181,7 @@ class MetalSmoothMotionTest {
         val rig = rig(device, emptyMap(), refresh = REFRESH) { grey(120) }
         try {
             val renderer = rig.renderer
-            assertEquals(0L, renderer.presentLeadNanos, "smooth motion off asks for no lead")
+            assertEquals(REFRESH, renderer.presentLeadNanos, "smooth motion off still asks for one refresh, to aim each drawable (#738)")
             val target = AppleHostClock.nanos() + 2_000_000_000L
             renderer.present(TestFrame(), target)
             waitFor({ "the frame was not drawn" }) { rig.drawn.isNotEmpty() }

@@ -52,6 +52,11 @@ CONDITIONAL = {
     "blendsFrames": "when the display reports its refresh rate",
 }
 
+# A computed override whose condition differs for one renderer.
+CONDITIONAL_BY_CLASS = {
+    ("KiteVideoRenderer", "blendsFrames"): "on Android, when the display reports its refresh rate",
+}
+
 
 def published_modules():
     out = subprocess.run([str(ROOT / "scripts/published-modules.sh")], capture_output=True, text=True, check=True)
@@ -114,7 +119,7 @@ def renderers():
                     elif over.group(1):
                         flags[flag] = "yes" if over.group(1) == "true" else "no"
                     else:
-                        flags[flag] = CONDITIONAL[flag]
+                        flags[flag] = CONDITIONAL_BY_CLASS.get((name, flag), CONDITIONAL[flag])
                 folder = path.relative_to(ROOT / module).parts[0]
                 platform = folder.removeprefix("src@") if folder != "src" else "common"
                 found.append((name, module, platform, flags))

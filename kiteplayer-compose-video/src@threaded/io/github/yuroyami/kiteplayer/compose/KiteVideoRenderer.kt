@@ -357,6 +357,16 @@ internal class KiteVideoRenderer(
     override val redrawsHeldPicture: Boolean
         get() = if (lastFromHardware.value) hardwareRenderer?.redrawsHeldPicture ?: true else true
 
+    /**
+     * The hardware tier's lead while its frame is the one shown, because it holds its images until
+     * their refresh (#738). This renderer's own image is drawn at once, so it asks for none.
+     */
+    override val presentLeadNanos: Long
+        get() = if (lastFromHardware.value) hardwareRenderer?.presentLeadNanos ?: 0L else 0L
+
+    /** The hardware tier's answer: it mixes frames for smooth motion where the refresh is known (#696). */
+    override val blendsFrames: Boolean get() = hardwareRenderer?.blendsFrames ?: false
+
     override suspend fun present(frame: VideoFrame, targetNanos: Long): Boolean {
         if (closed.value) {
             frame.close()

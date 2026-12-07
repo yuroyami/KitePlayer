@@ -40,9 +40,9 @@ unless it says it does.
 | Renderer | Module | Source folder | Picture controls | HDR on an HDR screen | 360 degree video | Smooth motion |
 | --- | --- | --- | --- | --- | --- | --- |
 | `NoPictureRenderer` | `kiteplayer-compose-video` | `js` | no | no | no | no |
-| `KiteVideoRenderer` | `kiteplayer-compose-video` | `threaded` | yes | no | yes | no |
+| `KiteVideoRenderer` | `kiteplayer-compose-video` | `threaded` | yes | no | yes | on Android, when the display reports its refresh rate |
 | `WebKiteVideoRenderer` | `kiteplayer-compose-video` | `wasmJs` | yes | no | yes | no |
-| `AndroidGpuImageVideoRenderer` | `kiteplayer-output` | `android` | yes | no | no | no |
+| `AndroidGpuImageVideoRenderer` | `kiteplayer-output` | `android` | yes | no | no | when the display reports its refresh rate |
 | `AndroidSurfaceVideoRenderer` | `kiteplayer-output` | `android` | only without a MediaCodec target | when the screen and the stream allow | no | no |
 | `UIKitVideoRenderer` | `kiteplayer-output` | `ios` | yes | no | no | no |
 | `AwtCanvasVideoRenderer` | `kiteplayer-output` | `jvm` | no | no | yes | no |

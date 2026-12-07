@@ -78,6 +78,10 @@ private class FakeHardwareRenderer : KiteVideoHardwareRenderer {
         guardMode = mode
     }
 
+    var lead = 0L
+    var blends = false
+    override val presentLeadNanos: Long get() = lead
+    override val blendsFrames: Boolean get() = blends
     override val presentedFrames: Long get() = presented
     override val supersededFrames: Long get() = superseded
     override val failedFrames: Long get() = failed
@@ -335,6 +339,29 @@ class KiteVideoRendererTest {
         assertEquals(1, hardware.closes)
         renderer.setViewport(1_280, 720, 1f)
         assertEquals(listOf(Triple(640, 360, 2f)), hardware.viewports)
+    }
+
+    @Test
+    fun theGpuTiersLeadAndFrameMixingReachTheEngine() = runBlocking {
+        val hardware = FakeHardwareRenderer().apply {
+            lead = 33_333_332L
+            blends = true
+        }
+        val renderer = KiteVideoRenderer(
+            convert = { frame -> ByteArray(frame.size.width * frame.size.height * 4) },
+            makeImage = { _, width, height -> FrameImage(FakeImage(width, height)) },
+            publish = {},
+            hardwareRenderer = hardware,
+        )
+        assertTrue(renderer.blendsFrames)
+        assertEquals(0L, renderer.presentLeadNanos)
+
+        assertTrue(renderer.present(TestFrame(hardwareSurface = HwSurfaceKind.MediaCodecBuffer), 1L))
+        assertEquals(33_333_332L, renderer.presentLeadNanos)
+
+        renderer.present(TestFrame(), 2L)
+        assertEquals(0L, renderer.presentLeadNanos)
+        renderer.close()
     }
 
     @Test

@@ -113,6 +113,8 @@ private class AndroidKiteVideoHardwareRenderer(
             completionTracker = it
         }
         val binding = tracker.bind(view)
+        // The bridge paces and mixes against the refresh of the display that shows this view (#738, #696).
+        delegate.setDisplayRefreshRate(view.display?.refreshRate ?: 0f)
         if (binding != null || tracker.hasUsableConsumer) {
             consumer.activate()
         } else {
@@ -174,6 +176,9 @@ private class AndroidKiteVideoHardwareRenderer(
 
     // The bridge holds its images until their refresh, so the schedule must hand frames over early (#738).
     override val presentLeadNanos: Long get() = delegate.presentLeadNanos
+
+    // The bridge mixes frames for smooth motion where the refresh is known (#696).
+    override val blendsFrames: Boolean get() = delegate.blendsFrames
     override fun setViewport(width: Int, height: Int, scale: Float) = delegate.setViewport(width, height, scale)
     override fun setTransform(transform: io.github.yuroyami.kiteplayer.VideoTransform) = delegate.setTransform(transform)
 

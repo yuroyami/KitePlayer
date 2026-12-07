@@ -446,6 +446,17 @@ ffmpeg -v error -y -filter_complex "$lfeonly;[fl][fr][fc][lfe][bl][br]join=input
   -map "[a]" -c:a pcm_f32le surround51lfe.wav
 ffmpeg -v error -y -i surround51lfe.wav -ac 2 -f f32le surround51lfe-stereo.f32le
 
+echo "AAC tone with peaks above full scale, to compare a float decode with a 16-bit one"
+# A 1 kHz tone at 1.122, about +1 dBFS. FFmpeg's own AAC decoder gives float and keeps the peaks
+# above 1.0. Apple's AudioToolbox decoder gives 16-bit integers, which cannot pass full scale (#833).
+if ffmpeg -hide_banner -encoders 2>/dev/null | awk '$2 == "aac" { found = 1 } END { exit !found }' &&
+    ffmpeg -hide_banner -filters 2>/dev/null | awk '$2 == "aevalsrc" { found = 1 } END { exit !found }'; then
+    ffmpeg -v error -y -f lavfi -i "aevalsrc=1.122*sin(2*PI*1000*t):s=48000:d=2" \
+      -c:a aac -b:a 256k aac-over-full-scale.m4a
+else
+    skip_fixture aac-over-full-scale.m4a "this ffmpeg has no aac encoder or no aevalsrc filter"
+fi
+
 echo "30 minute 360p clip for leak and drift soak tests"
 ffmpeg -v error -y \
   -f lavfi -i "testsrc2=size=640x360:rate=25:duration=1800" \

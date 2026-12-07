@@ -51,6 +51,7 @@ public final class io/github/yuroyami/kiteplayer/AudioConfigBuilder {
 	public final fun getDownmix ()Lio/github/yuroyami/kiteplayer/DownmixConfig;
 	public final fun getEqualizer ()Lio/github/yuroyami/kiteplayer/EqualizerSettings;
 	public final fun getMatchOutputChannels ()Z
+	public final fun getOutputMode ()Lio/github/yuroyami/kiteplayer/AudioOutputMode;
 	public final fun getPreferredLanguages ()Ljava/util/List;
 	public final fun getPreservePitch ()Z
 	public final fun getReplayGain ()Lio/github/yuroyami/kiteplayer/ReplayGainMode;
@@ -62,6 +63,7 @@ public final class io/github/yuroyami/kiteplayer/AudioConfigBuilder {
 	public final fun setDownmix (Lio/github/yuroyami/kiteplayer/DownmixConfig;)V
 	public final fun setEqualizer (Lio/github/yuroyami/kiteplayer/EqualizerSettings;)V
 	public final fun setMatchOutputChannels (Z)V
+	public final fun setOutputMode (Lio/github/yuroyami/kiteplayer/AudioOutputMode;)V
 	public final fun setPreferredLanguages (Ljava/util/List;)V
 	public final fun setPreservePitch (Z)V
 	public final fun setReplayGain (Lio/github/yuroyami/kiteplayer/ReplayGainMode;)V

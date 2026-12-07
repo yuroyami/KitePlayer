@@ -26,6 +26,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   No sink in this release opens `Passthrough` or `BitPerfect`. When a sink opens PCM instead, the
   player plays PCM and warns once with `PlaybackWarning.AudioOutputModeRefused`.
   The web worker protocol is now 9, so a worker file from an earlier release is refused.
+  The `audio { }` block of the configuration builder sets the mode as `outputMode`.
 - `TrackInfo.rotationDegrees` and `TrackInfo.mirrored` give the turn and the mirror of the
   container's display matrix (#936). `PlayerSnapshot.shownAspect` gives the width over height of
   the picture as it is shown. It is the aspect override when one is set, because every renderer

@@ -189,6 +189,9 @@ public class AudioConfigBuilder(from: AudioConfig = AudioConfig()) {
     /** See [AudioConfig.matchOutputChannels]. */
     public var matchOutputChannels: Boolean = from.matchOutputChannels
 
+    /** See [AudioConfig.outputMode]. */
+    public var outputMode: AudioOutputMode = from.outputMode
+
     /** The [AudioConfig] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)
     public fun build(): AudioConfig = AudioConfig(
@@ -203,6 +206,7 @@ public class AudioConfigBuilder(from: AudioConfig = AudioConfig()) {
         resampler = resampler,
         upmix = upmix,
         matchOutputChannels = matchOutputChannels,
+        outputMode = outputMode,
     )
 }
 

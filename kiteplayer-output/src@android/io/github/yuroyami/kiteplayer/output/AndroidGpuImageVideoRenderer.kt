@@ -68,6 +68,58 @@ internal fun dueHeldImage(heldTargets: List<Long>, frameTimeNanos: Long, refresh
     return heldTargets.indexOfLast { it <= latest }
 }
 
+/**
+ * One image the Compose bridge draws for a frame under smooth motion (#696), with the timestamp the
+ * hand-over picks it by. A [weight] of 1 is the next picture alone. A weight between 0 and 1 is the
+ * shown picture and the next one mixed in linear light, by the next picture's share.
+ */
+internal data class SmoothMotionDraw(val timestampNanos: Long, val weight: Float)
+
+/**
+ * The images for one new frame under smooth motion (#696). [replacesWaiting] is true when the image
+ * still waiting from the frame before is due at the same refresh as this frame's mix, so the mix
+ * takes its place.
+ */
+internal data class SmoothMotionPlan(val draws: List<SmoothMotionDraw>, val replacesWaiting: Boolean = false)
+
+/** A mix whose weight is this close to 0 or 1 changes no 8-bit value, so it is drawn as a plain picture. */
+private const val SMOOTH_MOTION_WEIGHT_FLOOR = 1f / 256f
+
+/**
+ * Plans the images the Compose bridge draws for a frame aimed at [nextTargetNanos] under smooth
+ * motion (#696). The frame on screen is aimed at [shownTargetNanos], or null when there is none.
+ * [refreshNanos] is the refresh interval, or 0 where unknown, and [edgeAnchorNanos] is one refresh
+ * edge, a Choreographer frame time, or null before the first one. [waitingTargetNanos] is the
+ * timestamp of the newest image not yet handed over, or null.
+ *
+ * The answer is the next picture alone at its target, unless the frame change falls inside a
+ * refresh. Then it is the two pictures mixed at that refresh's edge, by [SmoothMotion]'s weight, and
+ * the next picture alone at the edge after it. A generation change is never mixed.
+ */
+internal fun planSmoothMotion(
+    shownTargetNanos: Long?,
+    nextTargetNanos: Long,
+    sameGeneration: Boolean,
+    refreshNanos: Long,
+    edgeAnchorNanos: Long?,
+    waitingTargetNanos: Long?,
+): SmoothMotionPlan {
+    val alone = SmoothMotionPlan(listOf(SmoothMotionDraw(nextTargetNanos, 1f)))
+    if (shownTargetNanos == null || !sameGeneration || refreshNanos <= 0 || edgeAnchorNanos == null) return alone
+    val edge = edgeAnchorNanos + (nextTargetNanos - edgeAnchorNanos).floorDiv(refreshNanos) * refreshNanos
+    val weight = io.github.yuroyami.kiteplayer.spi.SmoothMotion.nextFrameWeight(
+        shownTargetNanos, nextTargetNanos, edge, refreshNanos,
+    )
+    if (weight < SMOOTH_MOTION_WEIGHT_FLOOR || weight > 1f - SMOOTH_MOTION_WEIGHT_FLOOR) return alone
+    // An image is due at the refresh nearest its timestamp, as dueHeldImage decides.
+    val replaces = waitingTargetNanos != null &&
+        waitingTargetNanos > edge - refreshNanos / 2 && waitingTargetNanos <= edge + refreshNanos / 2
+    return SmoothMotionPlan(
+        listOf(SmoothMotionDraw(edge, weight), SmoothMotionDraw(edge + refreshNanos, 1f)),
+        replaces,
+    )
+}
+
 /** An accepted timed release keeps its terminal outcome even if renderer close wins the race. */
 internal fun acceptedTimedReleaseCompletion(recordFailure: () -> Unit): (Boolean) -> Unit =
     { rendered -> if (!rendered) recordFailure() }
@@ -84,6 +136,13 @@ internal fun acceptedTimedReleaseCompletion(recordFailure: () -> Unit): (Boolean
  * must accept that request, and any recognized contradictory output metadata is rejected before a
  * frame is exposed. The client callback may run on the renderer's GL thread and must return
  * promptly. Subtitle composition remains the client's job.
+ *
+ * Smooth motion (#696). With `RenderQuality.smoothMotion` on and the display's refresh known, each
+ * frame is drawn into a picture of its own first. A frame change that falls inside a refresh then
+ * gives two images: the two pictures mixed in linear light for that refresh, by the weight that
+ * [io.github.yuroyami.kiteplayer.spi.SmoothMotion] gives, and the new picture alone for the next.
+ * A frame from another generation is never mixed. With smooth motion off, each frame is drawn
+ * straight into its image, as before.
  */
 public class AndroidGpuImageVideoRenderer(
     private val onImage: (AndroidGpuImageFrame) -> Unit,
@@ -135,7 +194,11 @@ public class AndroidGpuImageVideoRenderer(
         bridge.bicubic.set(quality.scaler == io.github.yuroyami.kiteplayer.VideoScaler.CatmullRom)
         bridge.linearLight.set(quality.linearLight)
         bridge.animationUpscaler.set(quality.animationUpscaler)
+        bridge.smoothMotion.set(quality.smoothMotion)
     }
+
+    /** True where the display's refresh is known: the bridge then mixes the refresh of a frame change (#696). */
+    override val blendsFrames: Boolean get() = displayVsyncNanos != null
 
     override fun setAdjustments(adjustments: io.github.yuroyami.kiteplayer.VideoAdjustments) {
         // The Android half: the OES-to-RGBA blit is the ONE hook this tier has, and it
@@ -224,6 +287,7 @@ public class AndroidGpuImageVideoRenderer(
             beforeRender = { timestamp ->
                 bridge.prepareFrame(
                     timestamp, direct.size, direct.rotationDegrees, direct.colorSpace, direct.mirrored, direct.crop,
+                    direct.generation,
                 )
             },
             onRenderFailed = bridge::cancelFrame,
@@ -325,8 +389,9 @@ public class AndroidGpuImageVideoRenderer(
             return
         }
         try {
+            val presentsFrame = frame.presentsFrame
             onImage(frame)
-            presented.incrementAndGet()
+            if (presentsFrame) presented.incrementAndGet()
         } catch (failure: Exception) {
             frame.close()
             bridgeFailed(failure)
@@ -484,6 +549,9 @@ public class AndroidGpuImageFrame internal constructor(
 ) : AutoCloseable {
     private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /** False for an image that shows a frame already presented by its mix (#696), so it counts once. */
+    @Volatile internal var presentsFrame: Boolean = true
+
     override fun close() {
         if (closed.compareAndSet(false, true)) release()
     }
@@ -536,6 +604,9 @@ private class OesRgbaBridge(
 
     /** The display's refresh interval, or 0 where unknown. Read at each hand-over (#738). */
     val refreshNanos = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /** True while smooth motion is asked for (#696). Read at each frame. */
+    val smoothMotion = java.util.concurrent.atomic.AtomicBoolean(false)
     private val startup = AtomicReference<Result<GlState>>()
     private val ready = CountDownLatch(1)
     @Volatile private var closed = false
@@ -568,6 +639,7 @@ private class OesRgbaBridge(
                         flashGuardOn,
                         flashGuardForgets,
                         refreshNanos,
+                        smoothMotion,
                         publish,
                         recordSuperseded,
                         reportFailure,
@@ -598,6 +670,7 @@ private class OesRgbaBridge(
         colorSpace: ColorSpaceInfo,
         mirrored: Boolean = false,
         crop: PictureCrop? = null,
+        generation: Generation = Generation.Initial,
     ) {
         if (closed) return
         check(size.width > 0 && size.height > 0) {
@@ -612,6 +685,7 @@ private class OesRgbaBridge(
                     androidRgbColorSpace(colorSpace),
                     mirrored,
                     crop,
+                    generation = generation,
                 ),
             ),
         ) { "Android GPU image renderer stopped accepting frame configurations" }
@@ -767,6 +841,7 @@ internal class GlState private constructor(
     private val flashGuardOn: java.util.concurrent.atomic.AtomicBoolean,
     private val flashGuardForgets: java.util.concurrent.atomic.AtomicBoolean,
     private val refreshNanos: java.util.concurrent.atomic.AtomicLong,
+    private val smoothMotion: java.util.concurrent.atomic.AtomicBoolean,
 ) : AutoCloseable {
     /** Advances per draw so the debanding ring and its grain do not sit still. */
     private val debandSeed = java.util.concurrent.atomic.AtomicInteger(0)
@@ -832,6 +907,25 @@ internal class GlState private constructor(
     private var refreshPosted = false
 
     private class HeldImage(val queue: OutputQueue, val lease: ImageLease, val frame: AndroidGpuImageFrame, val targetNanos: Long)
+
+    /** The last Choreographer frame time this thread saw, a refresh edge, or null before the first (#696). */
+    private var lastFrameTimeNanos: Long? = null
+
+    /**
+     * Smooth motion's two finished pictures (#696), each an RGBA texture of the output size with its
+     * framebuffer. They exist only while smooth motion is on and the refresh is known.
+     */
+    private var smoothTextures = IntArray(0)
+    private var smoothFramebuffers = IntArray(0)
+    private var smoothSize: VideoSize? = null
+
+    /** Which of [smoothTextures] holds the picture on screen, or -1 when none does. */
+    private var shownIndex = -1
+    private var shownTargetNanos = 0L
+    private var shownGeneration: Generation? = null
+
+    /** Draws a finished picture alone, or two mixed in linear light (#696). */
+    private var mixProgram: MixProgram? = null
     private val allQueues = mutableSetOf<OutputQueue>()
 
     /** The network for the chosen tier, held only while a picture needs it. */
@@ -903,6 +997,7 @@ internal class GlState private constructor(
         flashGuardForgets.set(true)
         frameConfigurations.discardPending()
         dropHeld()
+        releaseSmooth()
         if (outputQueue != null) destroyOutput(force = false)
     }
 
@@ -961,6 +1056,10 @@ internal class GlState private constructor(
             recordSuperseded(1L)
             return
         }
+        // Smooth motion draws into a picture of its own first; without it nothing changes (#696).
+        val smooth = smoothMotion.get() && refreshNanos.get() > 0
+        if (!smooth && smoothSize != null) releaseSmooth()
+        var reservedOutputs = 1
         try {
             surfaceTexture.getTransformMatrix(transform)
             val crop = configuredCrop
@@ -970,7 +1069,15 @@ internal class GlState private constructor(
             val seed = (debandSeed.getAndIncrement() % 1024).toFloat()
             val adjusted = dimGlAdjust(adjust.get(), flashFactor(sourceSize))
             val upscaler = upscalerFor(sourceSize, outputSize)
-            if (upscaler == null || !drawUpscaledOrRefuse(upscaler, outputSize, seed, adjusted)) {
+            val nextIndex = if (smooth) {
+                ensureSmooth(outputSize)
+                if (shownIndex == 0) 1 else 0
+            } else {
+                -1
+            }
+            val framebuffer = if (smooth) smoothFramebuffers[nextIndex] else 0
+            if (upscaler == null || !drawUpscaledOrRefuse(upscaler, outputSize, seed, adjusted, framebuffer)) {
+                if (smooth) GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer)
                 GLES20.glViewport(0, 0, outputSize.width, outputSize.height)
                 blit.draw(
                     GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
@@ -990,20 +1097,65 @@ internal class GlState private constructor(
                 )
             }
             glCheck("draw external texture")
-            // API 33 exposes Image.getFence(), so that path waits on a second handler and lets this
-            // GL thread pipeline subsequent blits. API 29-32 have no public acquire-fence API for
-            // Bitmap; glFinish is the portable correctness fallback there.
-            if (imageHandler == null) {
-                GLES20.glFinish()
-                glCheck("finish RGBA output")
+            if (!smooth) {
+                swapOutput(timestamp)
+                reservedOutputs = 0
+                return
             }
-            // The image carries the frame's target, so the hand-over can pick by it (#738).
-            EGLExt.eglPresentationTimeANDROID(display, outputSurface, timestamp)
-            eglCheck(EGL14.eglSwapBuffers(display, outputSurface), "swap RGBA output")
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            val generation = frameConfiguration.generation
+            val plan = planSmoothMotion(
+                shownTargetNanos = shownTargetNanos.takeIf { shownIndex >= 0 },
+                nextTargetNanos = timestamp,
+                sameGeneration = shownGeneration == generation,
+                refreshNanos = refreshNanos.get(),
+                edgeAnchorNanos = lastFrameTimeNanos,
+                waitingTargetNanos = held.lastOrNull()?.targetNanos,
+            )
+            // The mix takes the place of the picture still waiting for the same refresh.
+            if (plan.replacesWaiting) held.removeLast().frame.close()
+            var draws = plan.draws
+            if (draws.size > 1) {
+                // The second image shows a frame its mix already counted. With no room for it, the
+                // frame is drawn alone rather than lost for the sake of a mix.
+                if (queue.beginOutput(carriesOutcome = false)) {
+                    reservedOutputs++
+                } else {
+                    draws = listOf(SmoothMotionDraw(timestamp, 1f))
+                }
+            }
+            val program = mixProgram ?: MixProgram(linkProgram(MIX_VERTEX_SHADER, MIX_FRAGMENT_SHADER)).also { mixProgram = it }
+            val shown = if (shownIndex >= 0) smoothTextures[shownIndex] else smoothTextures[nextIndex]
+            for (draw in draws) {
+                GLES20.glViewport(0, 0, outputSize.width, outputSize.height)
+                program.draw(shown, smoothTextures[nextIndex], draw.weight)
+                glCheck("draw smooth motion's picture")
+                swapOutput(draw.timestampNanos)
+                reservedOutputs--
+            }
+            shownIndex = nextIndex
+            shownTargetNanos = timestamp
+            shownGeneration = generation
         } catch (failure: Throwable) {
-            check(queue.cancelOutput()) { "the failed RGBA swap lost its output ownership" }
+            repeat(reservedOutputs) {
+                check(queue.cancelOutput()) { "the failed RGBA swap lost its output ownership" }
+            }
             throw failure
         }
+    }
+
+    /** Finishes the drawn output and queues it to the ImageReader with [timestampNanos]. */
+    private fun swapOutput(timestampNanos: Long) {
+        // API 33 exposes Image.getFence(), so that path waits on a second handler and lets this
+        // GL thread pipeline subsequent blits. API 29-32 have no public acquire-fence API for
+        // Bitmap; glFinish is the portable correctness fallback there.
+        if (imageHandler == null) {
+            GLES20.glFinish()
+            glCheck("finish RGBA output")
+        }
+        // The image carries the frame's target, so the hand-over can pick by it (#738).
+        EGLExt.eglPresentationTimeANDROID(display, outputSurface, timestampNanos)
+        eglCheck(EGL14.eglSwapBuffers(display, outputSurface), "swap RGBA output")
     }
 
     /**
@@ -1041,6 +1193,7 @@ internal class GlState private constructor(
         outputSize: VideoSize,
         seed: Float,
         adjusted: FloatArray?,
+        outputFramebuffer: Int,
     ): Boolean =
         try {
             drawUpscaled(
@@ -1050,7 +1203,7 @@ internal class GlState private constructor(
                 texture,
                 transform,
                 checkNotNull(plainBlit),
-                0,
+                outputFramebuffer,
                 outputSize.width,
                 outputSize.height,
                 adjusted,
@@ -1225,17 +1378,71 @@ internal class GlState private constructor(
     private fun handOverDue(frameTimeNanos: Long) {
         refreshPosted = false
         if (closed) return
+        lastFrameTimeNanos = frameTimeNanos
         val due = dueHeldImage(held.map { it.targetNanos }, frameTimeNanos, refreshNanos.get())
         if (due >= 0) {
-            repeat(due) { held.removeFirst().frame.close() }
+            val skipped = List(due) { held.removeFirst() }
             val chosen = held.removeFirst()
+            // A frame whose mix is skipped is still presented by the picture after it (#696).
+            if (!chosen.queue.carriesOutcome(chosen.lease)) {
+                skipped.lastOrNull { it.queue === chosen.queue && it.queue.carriesOutcome(it.lease) }
+                    ?.let { chosen.queue.transferOutcome(it.lease, chosen.lease) }
+            }
+            skipped.forEach { it.frame.close() }
+            val presentsFrame = chosen.queue.carriesOutcome(chosen.lease)
             if (chosen.queue.markPublished(chosen.lease)) {
+                chosen.frame.presentsFrame = presentsFrame
                 publish(chosen.frame)
             } else {
                 chosen.frame.close()
             }
         }
         postRefresh()
+    }
+
+    /** Frees smooth motion's two pictures, which also forgets the picture on screen (#696). */
+    private fun releaseSmooth() {
+        if (smoothTextures.isNotEmpty()) {
+            GLES20.glDeleteFramebuffers(smoothFramebuffers.size, smoothFramebuffers, 0)
+            GLES20.glDeleteTextures(smoothTextures.size, smoothTextures, 0)
+        }
+        smoothTextures = IntArray(0)
+        smoothFramebuffers = IntArray(0)
+        smoothSize = null
+        shownIndex = -1
+        shownGeneration = null
+    }
+
+    /** Makes smooth motion's two pictures the output's size. A new size forgets the picture on screen. */
+    private fun ensureSmooth(size: VideoSize) {
+        if (smoothSize == size) return
+        releaseSmooth()
+        val textures = IntArray(2).also { GLES20.glGenTextures(2, it, 0) }
+        val framebuffers = IntArray(2).also { GLES20.glGenFramebuffers(2, it, 0) }
+        smoothTextures = textures
+        smoothFramebuffers = framebuffers
+        smoothSize = size
+        for (index in 0..1) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[index])
+            // Nearest, because each picture is read at its own size: a plain picture copies exactly.
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexImage2D(
+                GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, size.width, size.height, 0,
+                GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null,
+            )
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffers[index])
+            GLES20.glFramebufferTexture2D(
+                GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, textures[index], 0,
+            )
+            val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            check(status == GLES20.GL_FRAMEBUFFER_COMPLETE) { "smooth motion's picture is incomplete: 0x${status.toString(16)}" }
+        }
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        glCheck("allocate smooth motion's pictures")
     }
 
     /** Closes every waiting image. Each closes its own lease once, which returns its ImageReader image. */
@@ -1246,6 +1453,7 @@ internal class GlState private constructor(
     private fun destroyOutput(force: Boolean) {
         // A waiting image belongs to the queue that goes now, so it is never handed over.
         dropHeld()
+        releaseSmooth()
         val surface = outputSurface
         val queue = outputQueue
         outputSurface = EGL14.EGL_NO_SURFACE
@@ -1295,6 +1503,8 @@ internal class GlState private constructor(
             GLES20.glDeleteProgram(blit.program)
             plainBlit?.let { GLES20.glDeleteProgram(it.program) }
             plainBlit = null
+            mixProgram?.let { GLES20.glDeleteProgram(it.program) }
+            mixProgram = null
             GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
             glCheck("delete bridge resources")
         }
@@ -1390,6 +1600,21 @@ internal class GlState private constructor(
             #define KP_SAMPLER sampler2D
         """
 
+        /** The sRGB curve both ways, shared by the blit and the smooth motion mix (#696). */
+        const val LIGHT_CURVE = """
+            /* The sRGB curve, both ways, for linear-light scaling: the same curve the Metal body
+             * uses, so both renderers average the same light. */
+            vec3 kpToLight(vec3 v) {
+                v = clamp(v, 0.0, 1.0);
+                return mix(pow((v + 0.055) / 1.055, vec3(2.4)), v / 12.92, step(v, vec3(0.04045)));
+            }
+
+            vec3 kpFromLight(vec3 light) {
+                light = max(light, 0.0);
+                return mix(1.055 * pow(light, vec3(1.0 / 2.4)) - 0.055, light * 12.92, step(light, vec3(0.0031308)));
+            }
+        """
+
         /** Every line of arithmetic the blit runs, over whichever sampler the header declared. */
         const val FRAGMENT_BODY = """
             uniform KP_SAMPLER uTexture;
@@ -1439,17 +1664,7 @@ internal class GlState private constructor(
                 return 32.0 * a0 + 16.0 * yb0 + 8.0 * a1 + 4.0 * yb1 + 2.0 * a2 + yb2;
             }
 
-            /* The sRGB curve, both ways, for linear-light scaling: the same curve the Metal body
-             * uses, so both renderers average the same light. */
-            vec3 kpToLight(vec3 v) {
-                v = clamp(v, 0.0, 1.0);
-                return mix(pow((v + 0.055) / 1.055, vec3(2.4)), v / 12.92, step(v, vec3(0.04045)));
-            }
-
-            vec3 kpFromLight(vec3 light) {
-                light = max(light, 0.0);
-                return mix(1.055 * pow(light, vec3(1.0 / 2.4)) - 0.055, light * 12.92, step(light, vec3(0.0031308)));
-            }
+""" + LIGHT_CURVE + """
 
             /* Catmull-Rom's weight, B = 0 and C = 0.5, written out. */
             float kpCubicWeight(float x) {
@@ -1583,6 +1798,39 @@ internal class GlState private constructor(
          */
         const val PLAIN_FRAGMENT_SHADER = PLAIN_SAMPLER_HEADER + FRAGMENT_BODY
 
+        /** The quad for smooth motion's pictures, read at their own size with no transform (#696). */
+        const val MIX_VERTEX_SHADER = """
+            attribute vec2 aPosition;
+            attribute vec2 aTexCoord;
+            varying vec2 vTexCoord;
+            void main() {
+                gl_Position = vec4(aPosition, 0.0, 1.0);
+                vTexCoord = aTexCoord;
+            }
+        """
+
+        /**
+         * Smooth motion's draw (#696): the next picture alone at a weight of 1, copied bit for bit,
+         * or the shown and the next one mixed in linear light by the next one's weight, as on Metal.
+         */
+        const val MIX_FRAGMENT_SHADER = """
+            precision highp float;
+            uniform sampler2D uShown;
+            uniform sampler2D uNext;
+            uniform float uWeight;
+            varying vec2 vTexCoord;
+""" + LIGHT_CURVE + """
+            void main() {
+                vec4 next = texture2D(uNext, vTexCoord);
+                if (uWeight >= 1.0) {
+                    gl_FragColor = next;
+                } else {
+                    vec3 shown = kpToLight(texture2D(uShown, vTexCoord).rgb);
+                    gl_FragColor = vec4(kpFromLight(mix(shown, kpToLight(next.rgb), uWeight)), 1.0);
+                }
+            }
+        """
+
         /**
          * The quad's texture coordinates turned upside down, for drawing a picture into a texture
          * whose row 0 is the picture's TOP row, which is the animation upscaler's picture space.
@@ -1637,6 +1885,7 @@ internal class GlState private constructor(
             flashGuardOn: java.util.concurrent.atomic.AtomicBoolean,
             flashGuardForgets: java.util.concurrent.atomic.AtomicBoolean,
             refreshNanos: java.util.concurrent.atomic.AtomicLong,
+            smoothMotion: java.util.concurrent.atomic.AtomicBoolean,
             publish: (AndroidGpuImageFrame) -> Unit,
             recordSuperseded: (Long) -> Unit,
             reportFailure: (Throwable) -> Unit,
@@ -1744,6 +1993,7 @@ internal class GlState private constructor(
                     flashGuardOn = flashGuardOn,
                     flashGuardForgets = flashGuardForgets,
                     refreshNanos = refreshNanos,
+                    smoothMotion = smoothMotion,
                 )
                 surfaceTexture.setOnFrameAvailableListener(
                     {
@@ -1797,6 +2047,38 @@ internal class GlState private constructor(
  * texture through [GlState.FRAGMENT_SHADER]; the same body over an ordinary texture,
  * [GlState.PLAIN_FRAGMENT_SHADER], draws the animation upscaler's doubled picture.
  */
+/** Smooth motion's draw over two finished pictures (#696). The caller binds the target and its viewport. */
+internal class MixProgram(val program: Int) {
+    private val position = GLES20.glGetAttribLocation(program, "aPosition")
+    private val texCoord = GLES20.glGetAttribLocation(program, "aTexCoord")
+    private val shownSampler = GLES20.glGetUniformLocation(program, "uShown")
+    private val nextSampler = GLES20.glGetUniformLocation(program, "uNext")
+    private val weightUniform = GLES20.glGetUniformLocation(program, "uWeight")
+
+    /** Draws [next] alone at a [weight] of 1, else [shown] and [next] mixed in linear light. */
+    fun draw(shown: Int, next: Int, weight: Float) {
+        GLES20.glUseProgram(program)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, shown)
+        GLES20.glUniform1i(shownSampler, 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, next)
+        GLES20.glUniform1i(nextSampler, 1)
+        GLES20.glUniform1f(weightUniform, weight)
+        GlState.VERTICES.position(0)
+        GlState.TEX_COORDS.position(0)
+        GLES20.glEnableVertexAttribArray(position)
+        GLES20.glVertexAttribPointer(position, 2, GLES20.GL_FLOAT, false, 0, GlState.VERTICES)
+        GLES20.glEnableVertexAttribArray(texCoord)
+        GLES20.glVertexAttribPointer(texCoord, 2, GLES20.GL_FLOAT, false, 0, GlState.TEX_COORDS)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glDisableVertexAttribArray(position)
+        GLES20.glDisableVertexAttribArray(texCoord)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+    }
+}
+
 internal class BlitProgram(val program: Int) {
     private val position = GLES20.glGetAttribLocation(program, "aPosition")
     private val texCoord = GLES20.glGetAttribLocation(program, "aTexCoord")
@@ -1903,7 +2185,13 @@ private class OutputQueue(
     val active: Boolean get() = book.active
     val hasAcquisitionCapacity: Boolean get() = book.hasAcquisitionCapacity
 
-    fun beginOutput(): Boolean = book.beginOutput()
+    fun beginOutput(carriesOutcome: Boolean = true): Boolean = book.beginOutput(carriesOutcome)
+
+    fun hasCapacityFor(count: Int): Boolean = book.hasCapacityFor(count)
+
+    fun carriesOutcome(lease: ImageLease): Boolean = book.carriesOutcome(lease)
+
+    fun transferOutcome(from: ImageLease, to: ImageLease): Boolean = book.transferOutcome(from, to)
 
     fun cancelOutput(): Boolean = book.cancelOutput()
 
@@ -1963,36 +2251,51 @@ internal class OutputGenerationLeaseBook<I : Any, L : Any>(
     private val fence = Any()
     private var accepting = true
     private var readerClosed = false
-    private var unacquiredFrames = 0L
+
+    /**
+     * One entry per swap not yet acquired, oldest first: true when the swap carries its frame's
+     * outcome. A frame drawn as a mix and then alone gives two swaps and one outcome (#696).
+     */
+    private val unacquired = ArrayDeque<Boolean>()
+    private val unacquiredFrames: Int get() = unacquired.size
+
+    /** Leases already handed to the client, so none is published twice. */
+    private val published = mutableSetOf<L>()
     private val images = mutableMapOf<I, Boolean>()
     private val leases = mutableMapOf<L, Boolean>()
 
     val active: Boolean get() = synchronized(fence) { accepting && !readerClosed }
-    val hasCapacity: Boolean get() = synchronized(fence) {
-        accepting && !readerClosed && unacquiredFrames + images.size + leases.size < capacity
+    val hasCapacity: Boolean get() = hasCapacityFor(1)
+
+    /** True when [count] more outputs fit, as a mix and the picture after it need two (#696). */
+    fun hasCapacityFor(count: Int): Boolean = synchronized(fence) {
+        accepting && !readerClosed && unacquiredFrames + images.size + leases.size + count <= capacity
     }
     val hasAcquisitionCapacity: Boolean get() = synchronized(fence) {
         accepting &&
             !readerClosed &&
-            unacquiredFrames > 0L &&
+            unacquiredFrames > 0 &&
             images.size + leases.size < capacity
     }
 
-    /** Registers a successful GL producer attempt before eglSwapBuffers can wake ImageReader. */
-    fun beginOutput(): Boolean = synchronized(fence) {
+    /**
+     * Registers a successful GL producer attempt before eglSwapBuffers can wake ImageReader.
+     * [carriesOutcome] is false for the second image of one frame, so the frame counts once.
+     */
+    fun beginOutput(carriesOutcome: Boolean = true): Boolean = synchronized(fence) {
         if (
             !accepting ||
             readerClosed ||
             unacquiredFrames + images.size + leases.size >= capacity
         ) return@synchronized false
-        unacquiredFrames++
+        unacquired.addLast(carriesOutcome)
         true
     }
 
     /** Cancels the most recent producer attempt when eglSwapBuffers itself fails. */
     fun cancelOutput(): Boolean = synchronized(fence) {
-        if (unacquiredFrames <= 0L) return@synchronized false
-        unacquiredFrames--
+        if (unacquired.isEmpty()) return@synchronized false
+        unacquired.removeLast()
         true
     }
 
@@ -2000,12 +2303,11 @@ internal class OutputGenerationLeaseBook<I : Any, L : Any>(
         if (
             !accepting ||
             readerClosed ||
-            unacquiredFrames <= 0L ||
+            unacquired.isEmpty() ||
             images.size + leases.size >= capacity ||
             images.containsKey(image)
         ) return@synchronized false
-        unacquiredFrames--
-        images[image] = true
+        images[image] = unacquired.removeFirst()
         true
     }
 
@@ -2018,8 +2320,23 @@ internal class OutputGenerationLeaseBook<I : Any, L : Any>(
 
     /** Resolves the renderer outcome while retaining the lease until Compose's GPU fence retires. */
     fun markPublished(lease: L): Boolean = synchronized(fence) {
-        if (!accepting || leases[lease] != true) return@synchronized false
+        if (!accepting || !leases.containsKey(lease) || lease in published) return@synchronized false
+        published += lease
         leases[lease] = false
+        true
+    }
+
+    /** True while [lease] still carries its frame's outcome, so publishing it presents the frame. */
+    fun carriesOutcome(lease: L): Boolean = synchronized(fence) { leases[lease] == true }
+
+    /**
+     * Moves the outcome of [from], which is about to close unpublished, to [to], which is about to
+     * be published without one, so a frame shown only by its second image still counts as presented.
+     */
+    fun transferOutcome(from: L, to: L): Boolean = synchronized(fence) {
+        if (leases[from] != true || leases[to] != false || to in published) return@synchronized false
+        leases[from] = false
+        leases[to] = true
         true
     }
 
@@ -2032,9 +2349,8 @@ internal class OutputGenerationLeaseBook<I : Any, L : Any>(
 
     /** Transfers an acquire failure's oldest not-yet-acquired output to the failure counter. */
     fun failNextUnacquired(): Boolean = synchronized(fence) {
-        if (!accepting || unacquiredFrames <= 0L) return@synchronized false
-        unacquiredFrames--
-        true
+        if (!accepting || unacquired.isEmpty()) return@synchronized false
+        unacquired.removeFirst()
     }
 
     fun removeImage(image: I): OutputGenerationResolution = synchronized(fence) {
@@ -2043,6 +2359,7 @@ internal class OutputGenerationLeaseBook<I : Any, L : Any>(
     }
 
     fun removeLease(lease: L): OutputGenerationResolution = synchronized(fence) {
+        published -= lease
         val superseded = if (leases.remove(lease) == true) 1L else 0L
         OutputGenerationResolution(markReaderClosedIfDrained(), superseded)
     }
@@ -2062,12 +2379,13 @@ internal class OutputGenerationLeaseBook<I : Any, L : Any>(
         Drain(images.keys.toList(), leases.keys.toList(), closeReader, superseded).also {
             images.clear()
             leases.clear()
+            published.clear()
         }
     }
 
     private fun resolveEveryPendingOutcome(): Long {
-        var resolved = unacquiredFrames
-        unacquiredFrames = 0L
+        var resolved = unacquired.count { it }.toLong()
+        unacquired.clear()
         images.entries.forEach { entry ->
             if (entry.value) {
                 resolved++
@@ -2110,6 +2428,8 @@ internal data class FrameConfiguration(
     val crop: PictureCrop? = null,
     /** Accepted before a clear (#530): its latch draws nothing. */
     val discarded: Boolean = false,
+    /** The frame's generation, so smooth motion never mixes across a seek or a switch (#696). */
+    val generation: Generation = Generation.Initial,
 )
 
 /**

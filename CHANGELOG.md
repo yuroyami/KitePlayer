@@ -173,6 +173,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `RenderQualityUnavailable` when smooth motion is on. The text of that warning now says the
   renderer does not apply all of the quality, because a renderer that applies the other passes
   can still lack this one. The web worker's protocol is now version 5.
+  `AndroidGpuImageVideoRenderer`, the Compose renderer on Android, mixes frames the same way where
+  the display's refresh is known. It draws each frame into a picture of its own, and gives the
+  refresh of a change one mixed image and the next refresh the new picture alone.
 - `kiteplayer-io` has a small blocking TCP and UDP socket layer for KitePlayer's own readers
   (#1007): `Connection`, `openTcp`, `openUdp` and `listenUdp`, behind `KitePlayerInternalApi`. It
   uses `java.nio` on the JVM and Android, and POSIX sockets on Apple and Linux. The other platforms

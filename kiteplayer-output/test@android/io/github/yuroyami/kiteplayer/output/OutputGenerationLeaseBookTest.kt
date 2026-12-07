@@ -12,6 +12,50 @@ import kotlin.test.assertTrue
 
 class OutputGenerationLeaseBookTest {
     @Test
+    fun aFrameDrawnAsAMixAndThenAloneCountsOnce() {
+        val book = OutputGenerationLeaseBook<String, String>(capacity = 4)
+        assertTrue(book.hasCapacityFor(2))
+        assertTrue(book.beginOutput())
+        assertTrue(book.beginOutput(carriesOutcome = false))
+        assertTrue(book.register("mix"))
+        assertTrue(book.register("alone"))
+        assertTrue(book.promote("mix", "lease-mix"))
+        assertTrue(book.promote("alone", "lease-alone"))
+        assertTrue(book.carriesOutcome("lease-mix"))
+        assertFalse(book.carriesOutcome("lease-alone"))
+        assertTrue(book.markPublished("lease-mix"))
+        assertTrue(book.markPublished("lease-alone"), "the picture after a mix is still handed over")
+        assertFalse(book.markPublished("lease-alone"), "no image is handed over twice")
+        assertEquals(OutputGenerationResolution(false, 0L), book.removeLease("lease-mix"))
+        assertEquals(OutputGenerationResolution(false, 0L), book.removeLease("lease-alone"))
+    }
+
+    @Test
+    fun aMixAndThePictureAfterItRetireAsOneFrame() {
+        val book = OutputGenerationLeaseBook<String, String>(capacity = 4)
+        assertTrue(book.beginOutput())
+        assertTrue(book.beginOutput(carriesOutcome = false))
+        assertEquals(OutputGenerationResolution(true, 1L), book.retire())
+    }
+
+    @Test
+    fun aSkippedMixHandsItsOutcomeToThePictureAfterIt() {
+        val book = OutputGenerationLeaseBook<String, String>(capacity = 4)
+        assertTrue(book.beginOutput())
+        assertTrue(book.beginOutput(carriesOutcome = false))
+        assertTrue(book.register("mix"))
+        assertTrue(book.register("alone"))
+        assertTrue(book.promote("mix", "lease-mix"))
+        assertTrue(book.promote("alone", "lease-alone"))
+        assertTrue(book.transferOutcome("lease-mix", "lease-alone"))
+        assertEquals(OutputGenerationResolution(false, 0L), book.removeLease("lease-mix"), "the skipped mix is not a lost frame")
+        assertTrue(book.carriesOutcome("lease-alone"))
+        assertTrue(book.markPublished("lease-alone"))
+        assertFalse(book.hasCapacityFor(4))
+        assertTrue(book.hasCapacityFor(3))
+    }
+
+    @Test
     fun capacityAppliesBackpressureBeforeImageReaderWouldThrow() {
         val book = OutputGenerationLeaseBook<String, String>(capacity = 2)
         assertTrue(book.beginOutput())

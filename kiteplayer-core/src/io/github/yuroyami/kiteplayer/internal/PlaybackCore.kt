@@ -12611,7 +12611,9 @@ internal class PlaybackCore(
         session.schedulerMode.value = SCHEDULER_IDLE
         // A playing device fades out before it stops, so the seek does not cut the wave (#486).
         stopAudioDevice(session)
-        val unparked = unparkedWorkers(session, cutSlowRead = true)
+        // A seek that aborts releases into the same epoch with the same decoders, so the video lane
+        // may keep the frame and the packet the park took from it (#1009).
+        val unparked = unparkedWorkers(session, cutSlowRead = true, keep = true)
         if (unparked.isNotEmpty()) {
             // Quiescence is the precondition of every mutation below. Without it, flushing a
             // decoder or clearing a queue mutates state a still-running worker may be using, so
@@ -12632,6 +12634,9 @@ internal class PlaybackCore(
             if (!playRequested && status != PlaybackStatus.Ended) setStatus(PlaybackStatus.Paused)
             return
         }
+        // The seek goes on, so what the video lane kept belongs to an epoch about to be flushed. It
+        // closes first, while its decoder is alive and on the decoder's own lane (#1009).
+        closeVideoStash(session)
         // Only once every worker parked, so a seek refused above changed none of this, as Rejected
         // promises: the frame-step hold, the end of stream and the still image all stood (#788).
         if (request.redraw) {
@@ -12865,17 +12870,22 @@ internal class PlaybackCore(
     /**
      * Parks every worker and returns the names of those that missed the deadline. With
      * [cutSlowRead], a demux read still waiting after [SEEK_READ_CUT_AFTER] is cut short, so a seek
-     * does not wait for a slow network read (#713).
+     * does not wait for a slow network read (#713). With [keep], the video lane keeps the frame and
+     * the packet it gave up, for a release into the same epoch (#1009).
      */
-    private suspend fun unparkedWorkers(session: OpenSession, cutSlowRead: Boolean = false): List<String> {
+    private suspend fun unparkedWorkers(
+        session: OpenSession,
+        cutSlowRead: Boolean = false,
+        keep: Boolean = false,
+    ): List<String> {
         // Every flag first, then every acknowledgement: the workers park in parallel, so the whole
         // pipeline costs one worker's residual nap rather than the sum of all of them.
         // One deadline for all of them, not one each (#712).
         // The two waits share the one deadline, and the cut comes between them.
-        val first = quiesceAll(session.workers, if (cutSlowRead) SEEK_READ_CUT_AFTER else QUIESCE_DEADLINE)
+        val first = quiesceAll(session.workers, if (cutSlowRead) SEEK_READ_CUT_AFTER else QUIESCE_DEADLINE, keep)
         val unparked = if (cutSlowRead && first.isNotEmpty()) {
             cutDemuxRead(session)
-            quiesceAll(first, QUIESCE_DEADLINE - SEEK_READ_CUT_AFTER)
+            quiesceAll(first, QUIESCE_DEADLINE - SEEK_READ_CUT_AFTER, keep)
         } else {
             first
         }.map { it.name }
@@ -12917,6 +12927,15 @@ internal class PlaybackCore(
         session.audioDecoder?.let { decoder ->
             withContext(dispatchers.audioDecode) { decoder.flush(epoch) }
         }
+    }
+
+    /**
+     * Closes the frame and the packet the video lane kept across a park, on the dispatcher that owns
+     * its decoder (#1009). The lane is parked, so nothing else touches the stash.
+     */
+    private suspend fun closeVideoStash(session: OpenSession) {
+        if (session.videoStash.isEmpty) return
+        withContext(dispatchers.videoDecode) { session.videoStash.close(session) }
     }
 
     private suspend fun clearBuffers(session: OpenSession, epoch: Generation) {
@@ -14964,6 +14983,17 @@ internal class PlaybackCore(
                         captions = PacketCaptions.forLane(session.videoStream, current)
                     }
                     decoder = current
+                    // What a park kept goes on only into the same epoch on the same decoder. The seek
+                    // that flushes closes it itself, so this is a guard that should never fire (#1009).
+                    if (!session.videoStash.heldFor(epoch, decoder)) session.videoStash.close(session)
+                }
+                // The kept frame goes out before anything the decoder still holds, and the packet the
+                // decoder refused goes in before the next one from the queue (#1009).
+                if (!placeStashedFrame(session, worker, video)) continue
+                val refused = session.videoStash.takePacket()
+                if (refused != null) {
+                    sendVideoPacket(session, worker, video, decoder, refused, epoch, held, captions, readCaptions = false)
+                    continue
                 }
                 if (drainFrames(session, worker, decoder, video, epoch, held, captions)) continue
                 if (ending && !queue.isEndOfStream) {
@@ -15051,31 +15081,76 @@ internal class PlaybackCore(
                     }
                     skippingNonReference = skipNonReference
                 }
-                try {
-                    captions?.read(packet, epoch)
-                    while (!videoDecoderSend(decoder, packet)) {
-                        // False means the decoder did NOT take this packet. A synchronous codec usually
-                        // has output immediately, but Android's asynchronous internals can transiently
-                        // expose neither an input slot nor an output frame. Retry in bounded steps so
-                        // that ordinary readiness is not fatal and a seek can still park this worker.
-                        val frame = timedVideoReceive(session, decoder)
-                        if (frame != null) {
-                            session.decodedVideoFrames.incrementAndGet()
-                            session.videoInFlight.incrementAndGet()
-                            if (!handOver(session, worker, video, frame, epoch, held, captions)) break
-                        } else {
-                            if (worker.quiesceRequested) break
-                            worker.napUntil(handoverRetry(session)) { video.awaitDeparture() }
-                        }
-                    }
-                } finally {
-                    packet.close()
-                }
+                sendVideoPacket(session, worker, video, decoder, packet, epoch, held, captions, readCaptions = true)
             }
         } finally {
             // Closed on the worker that owns it, whether the session ends or the lane is torn down.
             held.drop(session)
+            session.videoStash.close(session)
         }
+    }
+
+    /**
+     * Sends [packet] to the decoder, handing over the frames that make room for it. The packet is
+     * closed here, unless a park that allows a keep came first: then the session's stash keeps it,
+     * because the decoder has not taken it yet (#1009). [readCaptions] is false for a packet that
+     * comes back from the stash, whose captions were read on the first try.
+     */
+    private suspend fun sendVideoPacket(
+        session: OpenSession,
+        worker: Worker,
+        video: VideoPlayback,
+        decoder: VideoDecoder,
+        packet: io.github.yuroyami.kiteplayer.spi.PlayerPacket,
+        epoch: Generation,
+        held: HeldLanding,
+        captions: PacketCaptions?,
+        readCaptions: Boolean,
+    ) {
+        var kept = false
+        try {
+            if (readCaptions) captions?.read(packet, epoch)
+            while (!videoDecoderSend(decoder, packet)) {
+                // False means the decoder did NOT take this packet. A synchronous codec usually
+                // has output immediately, but Android's asynchronous internals can transiently
+                // expose neither an input slot nor an output frame. Retry in bounded steps so
+                // that ordinary readiness is not fatal and a seek can still park this worker.
+                val frame = timedVideoReceive(session, decoder)
+                if (frame != null) {
+                    session.decodedVideoFrames.incrementAndGet()
+                    session.videoInFlight.incrementAndGet()
+                    if (handOver(session, worker, video, decoder, frame, epoch, held, captions)) continue
+                } else if (!worker.quiesceRequested) {
+                    worker.napUntil(handoverRetry(session)) { video.awaitDeparture() }
+                    continue
+                }
+                if (worker.keepRequested) {
+                    session.videoStash.keepPacket(packet, epoch, decoder)
+                    kept = true
+                }
+                break
+            }
+        } finally {
+            if (!kept) packet.close()
+        }
+    }
+
+    /**
+     * Hands the frame the stash kept across a park to the schedule, resuming [handOver] where it gave
+     * up, so its captions, its landing record and its discard steps do not run again (#1009). False
+     * when quiescence came first: the frame then stays in the stash, or the stash closes when the park
+     * allows no keep. Until the offer succeeds the stash owns the frame, so a cancellation leaves it
+     * to the lane's final close.
+     */
+    private suspend fun placeStashedFrame(session: OpenSession, worker: Worker, video: VideoPlayback): Boolean {
+        val stash = session.videoStash
+        val frame = stash.frame ?: return true
+        if (submitToSchedule(worker, video, frame)) {
+            stash.frameTaken(session)
+            return true
+        }
+        if (!worker.keepRequested) stash.close(session)
+        return false
     }
 
     /**
@@ -15122,7 +15197,7 @@ internal class PlaybackCore(
         val frame = timedVideoReceive(session, decoder) ?: return false
         session.decodedVideoFrames.incrementAndGet()
         session.videoInFlight.incrementAndGet()
-        handOver(session, worker, video, frame, epoch, held, captions)
+        handOver(session, worker, video, decoder, frame, epoch, held, captions)
         return true
     }
 
@@ -15255,12 +15330,14 @@ internal class PlaybackCore(
      * pool's every buffer. Waiting for ever is not an option though: a seek has to be able to park this
      * worker, so the wait is retried in bounded steps and abandoned when quiescence is asked for. A
      * frame abandoned that way belongs to an epoch that is about to be flushed anyway, and this function
-     * is its only owner, so it closes it.
+     * is its only owner, so it closes it. A park that allows a keep is the exception: the frame the
+     * schedule did not take goes to the session's stash instead, for [placeStashedFrame] (#1009).
      */
     private suspend fun handOver(
         session: OpenSession,
         worker: Worker,
         video: VideoPlayback,
+        decoder: VideoDecoder,
         frame: VideoFrame,
         epoch: Generation,
         held: HeldLanding,
@@ -15310,6 +15387,11 @@ internal class PlaybackCore(
             if (offerToSchedule(session, worker, video, frame, epoch)) {
                 ownsFrame = false
                 return true
+            }
+            // Everything before this point ran once, and placeStashedFrame resumes from here.
+            if (worker.keepRequested) {
+                session.videoStash.keepFrame(frame, epoch, decoder, session)
+                ownsFrame = false
             }
             return false
         } finally {
@@ -15370,6 +15452,11 @@ internal class PlaybackCore(
     ): Boolean {
         session.firstVideo.record(epoch, frame.pts)
         session.landingArrived.trySend(Unit)
+        return submitToSchedule(worker, video, frame)
+    }
+
+    /** The offer loop of [offerToSchedule], without the landing record. False when quiescence came first. */
+    private suspend fun submitToSchedule(worker: Worker, video: VideoPlayback, frame: VideoFrame): Boolean {
         while (true) {
             // The offer itself is atomic. Until it succeeds the caller still owns the frame, so
             // cancellation during the bounded retry closes it in the caller's finally instead of
@@ -15392,6 +15479,66 @@ internal class PlaybackCore(
      */
     private fun handoverRetry(session: OpenSession): Duration =
         if (session.schedulerMode.value == SCHEDULER_IDLE) WORKER_POLL else HANDOVER_RETRY
+
+    /**
+     * What the video lane kept across a park that allows it (#1009): the frame the schedule did not
+     * take, the packet the decoder refused, and the epoch and the decoder they belong to.
+     *
+     * The lane owns it while it runs, and the actor only while the lane is parked, so it needs no
+     * lock. A kept frame stays counted in the session's frames in flight, as a held one does, so end
+     * of stream cannot be declared under it. Every close runs on the video decode lane.
+     */
+    private class VideoStash {
+        var frame: VideoFrame? = null
+            private set
+        private var packet: io.github.yuroyami.kiteplayer.spi.PlayerPacket? = null
+        private var epoch: Generation? = null
+        private var decoder: VideoDecoder? = null
+
+        val isEmpty: Boolean get() = frame == null && packet == null
+
+        /** Whether what is kept, if anything, belongs to [epoch] and [decoder]. */
+        fun heldFor(epoch: Generation, decoder: VideoDecoder): Boolean =
+            isEmpty || (this.epoch == epoch && this.decoder === decoder)
+
+        fun keepFrame(frame: VideoFrame, epoch: Generation, decoder: VideoDecoder, session: OpenSession) {
+            dropFrame(session)
+            session.videoInFlight.incrementAndGet()
+            this.frame = frame
+            this.epoch = epoch
+            this.decoder = decoder
+        }
+
+        fun keepPacket(packet: io.github.yuroyami.kiteplayer.spi.PlayerPacket, epoch: Generation, decoder: VideoDecoder) {
+            this.packet?.close()
+            this.packet = packet
+            this.epoch = epoch
+            this.decoder = decoder
+        }
+
+        /** The schedule took the kept frame, so it is no longer in flight here. */
+        fun frameTaken(session: OpenSession) {
+            frame = null
+            session.videoInFlight.decrementAndGet()
+        }
+
+        fun takePacket(): io.github.yuroyami.kiteplayer.spi.PlayerPacket? = packet.also { packet = null }
+
+        fun close(session: OpenSession) {
+            dropFrame(session)
+            packet?.close()
+            packet = null
+            decoder = null
+        }
+
+        private fun dropFrame(session: OpenSession) {
+            frame?.let {
+                it.close()
+                session.videoInFlight.decrementAndGet()
+            }
+            frame = null
+        }
+    }
 
     /**
      * The frame a backward landing holds: the newest one decoded below the target so far.
@@ -16635,6 +16782,9 @@ internal class PlaybackCore(
          * that no frame can arrive while one is in a worker's hand.
          */
         val videoInFlight = atomic(0)
+
+        /** What the video lane kept across a park that allows it (#1009). */
+        val videoStash = VideoStash()
 
         /**
          * The end-of-stream token for the audio lane, set by the session and read by the feeder.

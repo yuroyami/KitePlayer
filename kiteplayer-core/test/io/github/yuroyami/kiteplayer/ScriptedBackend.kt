@@ -516,9 +516,18 @@ internal class ScriptedVideoProbe {
     val decodedUs: MutableList<Long> = mutableListOf()
     val skippedUs: MutableList<Long> = mutableListOf()
 
+    /**
+     * The frame a decoder handed out last, when it was still open as that decoder flushed or closed,
+     * as "flush@pts" or "close@pts" (#1009). A frame the engine still holds then may outlive its
+     * decoder. A frame waiting in the schedule is open at a flush by design, so a test reads this
+     * only where it knows the last frame out is the one the video lane holds.
+     */
+    val lastFrameOpenAt: MutableList<String> = mutableListOf()
+
     fun clear() {
         decodedUs.clear()
         skippedUs.clear()
+        lastFrameOpenAt.clear()
     }
 }
 
@@ -609,6 +618,9 @@ internal class FaultPlan(
 
     /** True makes the video decoder accept every packet and never produce a frame. */
     var videoDecodeProducesNothing: Boolean = false
+
+    /** True makes the video decoder refuse every packet, as a full codec does, until set back. */
+    var videoSendsRefused: Boolean = false
 
     /**
      * How long every video `send` takes: a decoder that cannot keep up with real time.
@@ -1784,6 +1796,7 @@ internal class ScriptedVideoDecoder(
     private var drained = false
     private var ending = false
     private var delivered = 0
+    private var lastOut: FakeVideoFrame? = null
 
     var closed: Boolean = false
         private set
@@ -1800,7 +1813,7 @@ internal class ScriptedVideoDecoder(
         }
         // libavcodec refuses a packet after the drain signal until a flush.
         check(!ending) { "a packet was sent after the drain signal with no flush" }
-        if (faults.refuseSend()) return false
+        if (faults.refuseSend() || faults.videoSendsRefused) return false
         if (faults.videoDecodeSendDelay > Duration.ZERO) delay(faults.videoDecodeSendDelay)
         if (faults.emptyDecode() || faults.videoDecodeProducesNothing) return true
         val pts = packet.pts ?: Pts.Zero
@@ -1834,6 +1847,7 @@ internal class ScriptedVideoDecoder(
         val frame = pending.removeFirstOrNull()
         if (frame == null && ending) drained = true
         if (frame != null) {
+            lastOut = frame as? FakeVideoFrame
             delivered++
             if (faults.videoDecodeReceiveDelay > Duration.ZERO) delay(faults.videoDecodeReceiveDelay)
         }
@@ -1851,6 +1865,7 @@ internal class ScriptedVideoDecoder(
     override suspend fun flush(newGeneration: Generation) {
         flushes++
         trace.record("video.flush")
+        noteLastFrame("flush")
         pending.forEach { it.close() }
         pending.clear()
         generation = newGeneration
@@ -1860,8 +1875,14 @@ internal class ScriptedVideoDecoder(
 
     override fun close() {
         closed = true
+        noteLastFrame("close")
         pending.forEach { it.close() }
         pending.clear()
+    }
+
+    private fun noteLastFrame(event: String) {
+        lastOut?.takeIf { !it.closed }?.let { script.videoProbe.lastFrameOpenAt += "$event@${it.pts.micros}" }
+        lastOut = null
     }
 
     private companion object {

@@ -64,6 +64,8 @@ internal class CoreHarness(
     releaseDispatcher: CoroutineContext? = null,
     /** A raster lane of its own, which a test can hold back, or null to keep it with every other lane. */
     rasterDispatcher: CoroutineContext? = null,
+    /** A video decode lane of its own, which a test can hold back, or null to keep it with every other lane. */
+    videoDecodeDispatcher: CoroutineContext? = null,
     /** How long a close waits for the release before it reports a compromised runtime: production's ten seconds. */
     closeDeadline: Duration = 10.seconds,
     /** Whether the core acts as in a browser, which owns every connection (#703). */
@@ -97,6 +99,10 @@ internal class CoreHarness(
         }.let { shared ->
             if (rasterDispatcher == null) shared else object : PlaybackDispatchers by shared {
                 override val raster: CoroutineContext get() = rasterDispatcher
+            }
+        }.let { shared ->
+            if (videoDecodeDispatcher == null) shared else object : PlaybackDispatchers by shared {
+                override val videoDecode: CoroutineContext get() = videoDecodeDispatcher
             }
         },
         closeDispatchers = false,

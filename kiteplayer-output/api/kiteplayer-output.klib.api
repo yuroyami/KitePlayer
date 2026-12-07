@@ -123,6 +123,7 @@ final class io.github.yuroyami.kiteplayer.output/MetalVideoRenderer : io.github.
     final fun setViewport(kotlin/Int, kotlin/Int, kotlin/Float) // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.setViewport|setViewport(kotlin.Int;kotlin.Int;kotlin.Float){}[0]
     final fun supportedHardwareSurfaces(): kotlin.collections/Set<io.github.yuroyami.kiteplayer.spi/HwSurfaceKind> // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.supportedHardwareSurfaces|supportedHardwareSurfaces(){}[0]
     final fun supports(io.github.yuroyami.kiteplayer.spi/PlayerPixelFormat): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.supports|supports(io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat){}[0]
+    final fun vsyncAnchorNanos(): kotlin/Long? // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.vsyncAnchorNanos|vsyncAnchorNanos(){}[0]
     final fun vsyncIntervalNanos(): kotlin/Long? // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.vsyncIntervalNanos|vsyncIntervalNanos(){}[0]
     final suspend fun present(io.github.yuroyami.kiteplayer.spi/VideoFrame, kotlin/Long): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.present|present(io.github.yuroyami.kiteplayer.spi.VideoFrame;kotlin.Long){}[0]
     final suspend fun setOverlay(io.github.yuroyami.kiteplayer.spi/SubtitleOverlay?) // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.setOverlay|setOverlay(io.github.yuroyami.kiteplayer.spi.SubtitleOverlay?){}[0]

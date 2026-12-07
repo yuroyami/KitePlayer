@@ -45,9 +45,13 @@ import platform.QuartzCore.CAMetalLayer
  * [MetalFrameComposer] into the layer's next drawable. Newest wins; the displaced frame is
  * closed and counted, which at 4K is the difference between a smooth picture and a memory storm.
  *
- * Presentation is snapped by the layer itself: `presentDrawable` on a CAMetalLayer with display
- * sync enabled lands on the display's own refresh, so [vsyncIntervalNanos] honestly answers null
- * and the engine's clock keeps pacing DECODE while Metal paces the glass.
+ * Pacing (#738). Where the display reports its refresh, [vsyncIntervalNanos] answers it,
+ * [vsyncAnchorNanos] answers the last time the display showed one of this renderer's drawables, and
+ * [presentLeadNanos] is one refresh. The engine then aims each frame at a refresh edge and hands it
+ * over one refresh early. The renderer draws it at once and asks the layer, through
+ * `presentDrawable(atTime:)`, to show it at that edge. The engine's clock and `CACurrentMediaTime`
+ * are both host time, but the offset between them is measured, not assumed. A frame whose target
+ * has passed is shown at once.
  *
  * HDR. Under `HdrPolicy.Auto`, on a display that can go beyond standard range white, an HDR frame
  * is drawn into a half-float, extended-range layer as linear light, tone mapped only down to the
@@ -73,7 +77,9 @@ import platform.QuartzCore.CAMetalLayer
  * Smooth motion (#696). With `RenderQuality.smoothMotion` on, the renderer asks for each frame one
  * refresh before its target, holds it, and draws on each refresh edge until it shows. A refresh that
  * the frame change falls inside shows the two frames mixed in linear light, by the weight that
- * [SmoothMotion] gives. With smooth motion off, each frame is drawn when it arrives, as before.
+ * [SmoothMotion] gives. Those draws show at once, because they already fall on the refresh edges,
+ * and the frames are not aimed at the edges then. With smooth motion off, each frame is drawn when
+ * it arrives and shown at its target.
  */
 public class MetalVideoRenderer internal constructor(
     private val layer: CAMetalLayer,
@@ -394,11 +400,14 @@ public class MetalVideoRenderer internal constructor(
         mixOnScreen = false
         shownTargetNanos = handed.targetNanos
         shownGeneration = handed.frame.generation
-        drawFrame(handed.frame)
+        drawFrame(handed.frame, handed.targetNanos)
     }
 
-    /** Draws [frame] at once and keeps its picture for redraws. Render thread only. */
-    private fun drawFrame(frame: VideoFrame) {
+    /**
+     * Encodes [frame] at once, presents it at [targetNanos], and keeps its picture for redraws.
+     * Render thread only.
+     */
+    private fun drawFrame(frame: VideoFrame, targetNanos: Long) {
         var resolved: MetalPicture? = null
         try {
             val picture = resolver.resolve(frame)
@@ -432,7 +441,7 @@ public class MetalVideoRenderer internal constructor(
             val pts = frame.pts
             io.github.yuroyami.kiteplayer.output.metal.kite_metal_on_presented(drawable) { seconds ->
                 presentedNanos(seconds)?.let { atNanos ->
-                    lastPresentedNanos.value = atNanos
+                    notePresented(atNanos)
                     eventFlow.tryEmit(RendererEvent.FramePresented(pts, atNanos = atNanos, exact = true))
                 }
             }
@@ -446,6 +455,8 @@ public class MetalVideoRenderer internal constructor(
             val extendedHeadroom = headroomFor(target)
             val factor = flashFactorForNext()
             val guard = flashGuard.takeIf { guarding }
+            val presentAt = presentTimeFor(targetNanos, AppleHostClock.nanos(), pacedRefresh.value)
+            presentTap?.invoke(targetNanos, presentAt)
             val commands = composerFor(target).encode(
                 target = target,
                 frame = frame,
@@ -454,6 +465,7 @@ public class MetalVideoRenderer internal constructor(
                 viewportWidth = width,
                 viewportHeight = height,
                 presentDrawable = drawable,
+                presentAtSeconds = presentAt?.let { mediaTimeSeconds(it) },
                 scaleMode = scaleMode.value,
                 videoTransform = videoTransform.value,
                 adjustUniforms = dimAdjustUniforms(adjustUniforms.value, factor, linearLight = extendedHeadroom != null),
@@ -490,6 +502,20 @@ public class MetalVideoRenderer internal constructor(
 
     /** The time the display last showed one of this renderer's drawables, or 0. Any thread. */
     private val lastPresentedNanos = atomic(0L)
+
+    /** Records when the display showed a drawable, which is a refresh edge. Any thread; tests call it too. */
+    internal fun notePresented(atNanos: Long) {
+        lastPresentedNanos.value = atNanos
+    }
+
+    /** The display's refresh interval as last read, or 0 where the display reports none (#738). Any thread. */
+    private val pacedRefresh = atomic(refreshSource() ?: 0L)
+
+    /**
+     * Hears the target of each frame drawn as it arrives and the engine-clock time its drawable was
+     * asked to show at, or null for at once. Tests only.
+     */
+    internal var presentTap: ((targetNanos: Long, presentAtNanos: Long?) -> Unit)? = null
 
     /** Refreshes drawn as a mix of two frames. */
     private val mixed = atomic(0L)
@@ -645,7 +671,7 @@ public class MetalVideoRenderer internal constructor(
     private fun hearPresented(drawable: platform.QuartzCore.CAMetalDrawableProtocol, pts: io.github.yuroyami.kiteplayer.Pts?) {
         io.github.yuroyami.kiteplayer.output.metal.kite_metal_on_presented(drawable) { seconds ->
             presentedNanos(seconds)?.let { atNanos ->
-                lastPresentedNanos.value = atNanos
+                notePresented(atNanos)
                 if (pts != null) eventFlow.tryEmit(RendererEvent.FramePresented(pts, atNanos = atNanos, exact = true))
             }
         }
@@ -939,7 +965,20 @@ public class MetalVideoRenderer internal constructor(
         signal.trySend(Unit)
     }
 
-    override fun vsyncIntervalNanos(): Long? = null
+    /** The display's refresh, read again on each call, so a mode change reaches the schedule (#738). */
+    override fun vsyncIntervalNanos(): Long? {
+        val refresh = refreshSource()
+        pacedRefresh.value = refresh ?: 0L
+        return refresh
+    }
+
+    /**
+     * The last time the display showed one of this renderer's drawables, which is a refresh edge
+     * (#738). Null while smooth motion is on: it mixes the refresh a frame change falls inside, and
+     * targets put on refresh edges would leave no change inside a refresh.
+     */
+    override fun vsyncAnchorNanos(): Long? = lastPresentedNanos.value
+        .takeIf { it > 0 && pacedRefresh.value > 0 && !quality.value.smoothMotion }
 
     /**
      * True where the display reports its refresh rate, which smooth motion needs (#696). A virtual
@@ -947,8 +986,12 @@ public class MetalVideoRenderer internal constructor(
      */
     override val blendsFrames: Boolean get() = refreshSource() != null
 
-    /** One refresh while smooth motion is on, so a frame arrives before the refresh it changes in. */
-    override val presentLeadNanos: Long get() = smoothMotionInterval() ?: 0L
+    /**
+     * One refresh where the display reports one (#738). Without smooth motion the drawable is
+     * presented at the frame's target, so the frame has to arrive before it. With smooth motion the
+     * frame arrives before the refresh it changes in.
+     */
+    override val presentLeadNanos: Long get() = pacedRefresh.value
 
     override fun setScaleMode(mode: io.github.yuroyami.kiteplayer.VideoScale) {
         scaleMode.value = mode
@@ -1018,7 +1061,9 @@ public class MetalVideoRenderer internal constructor(
      */
     override fun setRenderQuality(quality: io.github.yuroyami.kiteplayer.RenderQuality) {
         this.quality.value = quality
-        refreshNanos.value = if (quality.smoothMotion) refreshSource() ?: 0L else 0L
+        val refresh = refreshSource() ?: 0L
+        pacedRefresh.value = refresh
+        refreshNanos.value = if (quality.smoothMotion) refresh else 0L
         // The old paused-picture limit is gone: the retained picture re-encodes now.
         requestRedraw()
     }
@@ -1152,3 +1197,35 @@ private const val MIN_EXTENDED_HEADROOM = 1.05f
  */
 internal fun presentedNanos(seconds: Double): Long? =
     if (seconds > 0.0 && seconds.isFinite()) (seconds * 1e9).toLong() else null
+
+/**
+ * The engine-clock time to ask a drawable for a frame aimed at [targetNanos] to show at, with
+ * [nowNanos] the time now and [refreshNanos] the display's refresh, or 0 where unknown (#738).
+ *
+ * Core Animation shows a drawable at the first refresh at or after the time asked. The time asked
+ * is half a refresh before the target, so a target on a refresh edge shows at that edge even when
+ * the measured edge is a little late, and a target off the edges shows at the nearest edge.
+ * Null means at once: the time asked has passed, or no refresh is known. A time more than one lead
+ * and half a refresh ahead is clamped to that, because a layer holds only three drawables.
+ */
+internal fun presentTimeFor(targetNanos: Long, nowNanos: Long, refreshNanos: Long): Long? {
+    if (refreshNanos <= 0) return null
+    val asked = targetNanos - refreshNanos / 2
+    if (asked <= nowNanos) return null
+    return minOf(asked, nowNanos + refreshNanos + refreshNanos / 2)
+}
+
+/**
+ * The `CACurrentMediaTime` seconds of [engineNanos], a time on [AppleHostClock] (#738). The offset
+ * between the two clocks is measured on each call, between two readings of the host clock, and not
+ * assumed to be zero.
+ */
+internal fun mediaTimeSeconds(engineNanos: Long): Double = (engineNanos + mediaTimeOffsetNanos()) / 1e9
+
+/** `CACurrentMediaTime` less [AppleHostClock], in nanoseconds, read between two host clock readings. */
+internal fun mediaTimeOffsetNanos(): Long {
+    val before = AppleHostClock.nanos()
+    val media = platform.QuartzCore.CACurrentMediaTime()
+    val after = AppleHostClock.nanos()
+    return (media * 1e9).toLong() - (before + (after - before) / 2)
+}

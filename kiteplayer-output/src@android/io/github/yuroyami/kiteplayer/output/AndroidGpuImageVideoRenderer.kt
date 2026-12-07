@@ -55,6 +55,19 @@ import java.util.TreeMap
 private const val RGBA_OUTPUT_USAGE: Long =
     HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT
 
+/**
+ * Which waiting image the Compose bridge hands over at a refresh whose frame time is
+ * [frameTimeNanos], with [refreshNanos] the refresh interval or 0 where unknown (#738).
+ * [heldTargets] are the targets of the waiting images, oldest first. A target is due at the refresh
+ * nearest it, so the answer is the newest image whose target is at most half a refresh after the
+ * frame time, or -1 when none is due yet. The caller releases the waiting images before the answer,
+ * because a later image is already due.
+ */
+internal fun dueHeldImage(heldTargets: List<Long>, frameTimeNanos: Long, refreshNanos: Long): Int {
+    val latest = frameTimeNanos + refreshNanos.coerceAtLeast(0L) / 2
+    return heldTargets.indexOfLast { it <= latest }
+}
+
 /** An accepted timed release keeps its terminal outcome even if renderer close wins the race. */
 internal fun acceptedTimedReleaseCompletion(recordFailure: () -> Unit): (Boolean) -> Unit =
     { rendered -> if (!rendered) recordFailure() }
@@ -224,6 +237,17 @@ public class AndroidGpuImageVideoRenderer(
 
     override fun vsyncIntervalNanos(): Long? = displayVsyncNanos
 
+    /**
+     * Two refreshes where the refresh is known (#738). The bridge's SurfaceTexture takes a frame at
+     * once and does not wait for its timestamp, so the bridge cannot aim a frame. It holds up to
+     * three drawn images instead, and hands Compose each image at the refresh nearest its target.
+     * Two refreshes give the blit a refresh to finish before the target, and at a frame rate equal
+     * to the refresh they keep at most two images waiting behind the one shown.
+     *
+     * No anchor is given: the choice at each refresh already rounds a target to the nearest edge.
+     */
+    override val presentLeadNanos: Long get() = (displayVsyncNanos ?: 0L) * 2
+
     /** Fed by the view that owns the surface; see AndroidSurfaceVideoRenderer.setDisplayRefreshRate. */
     @Volatile
     private var displayVsyncNanos: Long? = null
@@ -233,6 +257,7 @@ public class AndroidGpuImageVideoRenderer(
         val nanos = if (hz > 0f) (1_000_000_000.0 / hz).toLong() else null
         val changed = nanos != displayVsyncNanos
         displayVsyncNanos = nanos
+        bridge.refreshNanos.set(nanos ?: 0L)
         if (changed && nanos != null) eventFlow.tryEmit(RendererEvent.VsyncChanged(nanos))
     }
 
@@ -508,6 +533,9 @@ private class OesRgbaBridge(
     /** True while the flash guard is on, and set when its history must start afresh. Read by the blit. */
     val flashGuardOn = java.util.concurrent.atomic.AtomicBoolean(false)
     val flashGuardForgets = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** The display's refresh interval, or 0 where unknown. Read at each hand-over (#738). */
+    val refreshNanos = java.util.concurrent.atomic.AtomicLong(0L)
     private val startup = AtomicReference<Result<GlState>>()
     private val ready = CountDownLatch(1)
     @Volatile private var closed = false
@@ -539,6 +567,7 @@ private class OesRgbaBridge(
                         animationUpscaler,
                         flashGuardOn,
                         flashGuardForgets,
+                        refreshNanos,
                         publish,
                         recordSuperseded,
                         reportFailure,
@@ -737,6 +766,7 @@ internal class GlState private constructor(
     private val animationUpscaler: AtomicReference<io.github.yuroyami.kiteplayer.AnimationUpscaler>,
     private val flashGuardOn: java.util.concurrent.atomic.AtomicBoolean,
     private val flashGuardForgets: java.util.concurrent.atomic.AtomicBoolean,
+    private val refreshNanos: java.util.concurrent.atomic.AtomicLong,
 ) : AutoCloseable {
     /** Advances per draw so the debanding ring and its grain do not sit still. */
     private val debandSeed = java.util.concurrent.atomic.AtomicInteger(0)
@@ -792,6 +822,16 @@ internal class GlState private constructor(
     private var lastLatchedTimestamp = 0L
     @Volatile private var closed = false
     private val queueFence = Any()
+
+    /** Drawn images not yet handed to the client, oldest first, each with its target (#738). This handler only. */
+    private val held = ArrayDeque<HeldImage>()
+
+    /** Created on this handler's thread, whose looper it needs. */
+    private val choreographer by lazy { android.view.Choreographer.getInstance() }
+    private val refreshCallback = android.view.Choreographer.FrameCallback(::handOverDue)
+    private var refreshPosted = false
+
+    private class HeldImage(val queue: OutputQueue, val lease: ImageLease, val frame: AndroidGpuImageFrame, val targetNanos: Long)
     private val allQueues = mutableSetOf<OutputQueue>()
 
     /** The network for the chosen tier, held only while a picture needs it. */
@@ -862,6 +902,7 @@ internal class GlState private constructor(
         // Taking the picture off starts the flash guard's history afresh.
         flashGuardForgets.set(true)
         frameConfigurations.discardPending()
+        dropHeld()
         if (outputQueue != null) destroyOutput(force = false)
     }
 
@@ -956,6 +997,8 @@ internal class GlState private constructor(
                 GLES20.glFinish()
                 glCheck("finish RGBA output")
             }
+            // The image carries the frame's target, so the hand-over can pick by it (#738).
+            EGLExt.eglPresentationTimeANDROID(display, outputSurface, timestamp)
             eglCheck(EGL14.eglSwapBuffers(display, outputSurface), "swap RGBA output")
         } catch (failure: Throwable) {
             check(queue.cancelOutput()) { "the failed RGBA swap lost its output ownership" }
@@ -1128,6 +1171,7 @@ internal class GlState private constructor(
             publishOnGlThread(
                 queue,
                 lease,
+                acquired.timestamp,
                 AndroidGpuImageFrame(
                     bitmap,
                     queue.frameSize,
@@ -1151,17 +1195,57 @@ internal class GlState private constructor(
         }
     }
 
-    /** Publication and force-close both run on this handler, removing their check/use race. */
-    private fun publishOnGlThread(queue: OutputQueue, lease: ImageLease, frame: AndroidGpuImageFrame) {
+    /**
+     * Holding, publication and force-close all run on this handler, removing their check/use race.
+     * The image waits with its target until a refresh picks it (#738).
+     */
+    private fun publishOnGlThread(queue: OutputQueue, lease: ImageLease, targetNanos: Long, frame: AndroidGpuImageFrame) {
         if (!handler.post {
-                if (closed || !queue.markPublished(lease)) frame.close() else publish(frame)
+                if (closed || !queue.active) {
+                    frame.close()
+                } else {
+                    held.addLast(HeldImage(queue, lease, frame, targetNanos))
+                    // The oldest image is never shown: a newer one is already waiting behind it.
+                    while (held.size > MAX_HELD_IMAGES) held.removeFirst().frame.close()
+                    postRefresh()
+                }
             }
         ) {
             frame.close()
         }
     }
 
+    private fun postRefresh() {
+        if (refreshPosted || held.isEmpty()) return
+        refreshPosted = true
+        choreographer.postFrameCallback(refreshCallback)
+    }
+
+    /** At each refresh, hands the client the newest image due and closes the older ones. */
+    private fun handOverDue(frameTimeNanos: Long) {
+        refreshPosted = false
+        if (closed) return
+        val due = dueHeldImage(held.map { it.targetNanos }, frameTimeNanos, refreshNanos.get())
+        if (due >= 0) {
+            repeat(due) { held.removeFirst().frame.close() }
+            val chosen = held.removeFirst()
+            if (chosen.queue.markPublished(chosen.lease)) {
+                publish(chosen.frame)
+            } else {
+                chosen.frame.close()
+            }
+        }
+        postRefresh()
+    }
+
+    /** Closes every waiting image. Each closes its own lease once, which returns its ImageReader image. */
+    private fun dropHeld() {
+        while (held.isNotEmpty()) held.removeFirst().frame.close()
+    }
+
     private fun destroyOutput(force: Boolean) {
+        // A waiting image belongs to the queue that goes now, so it is never handed over.
+        dropHeld()
         val surface = outputSurface
         val queue = outputQueue
         outputSurface = EGL14.EGL_NO_SURFACE
@@ -1186,6 +1270,10 @@ internal class GlState private constructor(
         if (closed) return
         closed = true
         var failure: Throwable? = null
+        if (refreshPosted) {
+            failure = cleanupFailure(failure) { choreographer.removeFrameCallback(refreshCallback) }
+            refreshPosted = false
+        }
         failure = cleanupFailure(failure) { surfaceTexture.setOnFrameAvailableListener(null) }
         failure = cleanupFailure(failure) {
             outputQueue?.reader?.setOnImageAvailableListener(null, null)
@@ -1247,6 +1335,9 @@ internal class GlState private constructor(
     companion object {
         const val DEFAULT_BUFFER_SIZE = 16
         const val MAX_ACQUIRED_IMAGES = 6
+
+        /** Drawn images that wait for their refresh (#738): the lead keeps two, one more absorbs jitter. */
+        const val MAX_HELD_IMAGES = 3
         val VERTICES: ByteBuffer = floatBuffer(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
         val TEX_COORDS: ByteBuffer = floatBuffer(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)
         /**
@@ -1545,6 +1636,7 @@ internal class GlState private constructor(
             animationUpscaler: AtomicReference<io.github.yuroyami.kiteplayer.AnimationUpscaler>,
             flashGuardOn: java.util.concurrent.atomic.AtomicBoolean,
             flashGuardForgets: java.util.concurrent.atomic.AtomicBoolean,
+            refreshNanos: java.util.concurrent.atomic.AtomicLong,
             publish: (AndroidGpuImageFrame) -> Unit,
             recordSuperseded: (Long) -> Unit,
             reportFailure: (Throwable) -> Unit,
@@ -1651,6 +1743,7 @@ internal class GlState private constructor(
                     animationUpscaler = animationUpscaler,
                     flashGuardOn = flashGuardOn,
                     flashGuardForgets = flashGuardForgets,
+                    refreshNanos = refreshNanos,
                 )
                 surfaceTexture.setOnFrameAvailableListener(
                     {

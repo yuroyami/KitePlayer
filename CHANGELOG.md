@@ -130,8 +130,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   60 Hz display gets a steady 3:2 cadence. `presentLeadNanos` makes the schedule hand each frame
   over that long before its target. Android's surface renderer asks for two refreshes of lead
   while MediaCodec frames come, and `KitePlayerView` feeds it again when the display changes its
-  mode. A renderer that keeps both defaults is paced as before. The Compose renderer on Android
-  keeps the defaults for now.
+  mode. A renderer that keeps both defaults is paced as before.
+  The Compose renderer on Android asks for a lead of two refreshes. Its bridge cannot aim a frame,
+  so it holds up to three drawn images and hands Compose each one at the refresh nearest its target.
   The Metal renderer on macOS and iOS answers the refresh, an anchor and a lead of one refresh.
   It shows each drawable at its frame's target through `presentDrawable(atTime:)`, with the offset
   between the engine's clock and `CACurrentMediaTime` measured on each frame. While smooth motion

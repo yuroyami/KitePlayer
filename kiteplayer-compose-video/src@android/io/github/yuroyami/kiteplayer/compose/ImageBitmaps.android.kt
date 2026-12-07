@@ -171,6 +171,9 @@ private class AndroidKiteVideoHardwareRenderer(
     }
 
     override fun vsyncIntervalNanos() = delegate.vsyncIntervalNanos()
+
+    // The bridge holds its images until their refresh, so the schedule must hand frames over early (#738).
+    override val presentLeadNanos: Long get() = delegate.presentLeadNanos
     override fun setViewport(width: Int, height: Int, scale: Float) = delegate.setViewport(width, height, scale)
     override fun setTransform(transform: io.github.yuroyami.kiteplayer.VideoTransform) = delegate.setTransform(transform)
 

@@ -221,8 +221,10 @@ class MetalSmoothMotionTest {
             val first = AppleHostClock.nanos()
             renderer.present(TestFrame(), first)
             waitFor({ "the first frame was not drawn" }) { rig.drawn.isNotEmpty() }
-            // Two and a half refreshes later, so the change falls inside a refresh.
-            renderer.present(TestFrame(next), first + 5 * REFRESH / 2)
+            // A whole number and a half of refreshes later, so the change falls inside a refresh. At
+            // least two refreshes from now, because a slow host can take that long to draw the first.
+            val refreshes = (AppleHostClock.nanos() + 2 * REFRESH - first + REFRESH - 1) / REFRESH
+            renderer.present(TestFrame(next), first + refreshes * REFRESH + REFRESH / 2)
             waitFor({ "the second frame was not drawn alone: ${rig.drawn.map { it.weight }}, presented ${renderer.presentedFrames}, failed ${renderer.failedFrames}, superseded ${renderer.supersededFrames}, mixed ${renderer.mixedRefreshes}" }) { rig.drawn.size >= 3 }
             val drawn = rig.drawn.toList()
             assertEquals(1f, drawn[0].weight, "the first frame was not drawn alone")

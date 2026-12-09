@@ -45,6 +45,9 @@ kotlin {
             kotlin.srcDir(module.dir("test"))
             dependencies {
                 implementation("io.github.yuroyami:kiteplayer-ffmpeg:$kiteplayerVersion")
+                // The HLS and DASH readers in the tests' io.github.yuroyami.kiteplayer.network package. A plain
+                // dependency of kiteplayer-ffmpeg, so its POM does not put it on this compile classpath.
+                implementation("io.github.yuroyami:kiteplayer-adaptive:$kiteplayerVersion")
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
             }

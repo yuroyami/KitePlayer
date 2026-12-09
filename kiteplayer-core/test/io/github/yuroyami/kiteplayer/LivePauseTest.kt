@@ -145,8 +145,8 @@ class LivePauseTest {
         harness.core.play()
         harness.run(2.seconds)
         assertEquals(PlaybackStatus.Playing, harness.status(), harness.failure())
-        // A set, because the catch-up's tempo stage blends neighbouring buffers into each other.
-        val heard = harness.sink.recorded.toFloatArray().map { audioIndexOf(it) }.toSortedSet()
+        // Distinct, because the catch-up's tempo stage blends neighbouring buffers into each other.
+        val heard = harness.sink.recorded.toFloatArray().map { audioIndexOf(it) }.distinct().sorted()
         assertTrue(heard.size > 200, "too little sound was heard: ${heard.size} buffers")
         val missing = (heard.first()..heard.last()).filter { it !in heard }
         assertEquals(emptyList(), missing, "buffers never heard")

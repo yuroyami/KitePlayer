@@ -273,7 +273,12 @@ class DashPlaybackTest {
                         val now = player.position()
                         if (now < last - 100.milliseconds) backwards++
                         last = maxOf(last, now)
-                        if (server.asked.count { it.startsWith("period-h-1-") } >= 3 && player.state.value.status == PlaybackStatus.Playing) break
+                        // Media segments only: each run asks for its init again, which counted as progress.
+                        val hevcSegments = server.asked.filter { it.startsWith("period-h-") && !it.endsWith("-init.m4s") }
+                        if (hevcSegments.count { it.startsWith("period-h-1-") } >= 3 &&
+                            hevcSegments.any { it.startsWith("period-h-0-") } &&
+                            player.state.value.status == PlaybackStatus.Playing
+                        ) break
                         delay(20)
                     }
                     true

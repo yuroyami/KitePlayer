@@ -110,6 +110,13 @@
 # passes over the new code saved 257 bytes, and the rest is the live plan itself. The codec module
 # kept its 1,616,146 bytes.
 #
+# The worker budget is now 0.95 MiB. The issue sweep of 2026-12-06 grew the worker to 988,643
+# bytes, 2,982 over the budget of 985,661. The largest parts are the seek that keeps its picture
+# and packet when it is refused (#1009), the audio output mode (#1008), the lost frame count
+# (#139), the shown aspect (#936) and the live HLS rendition refresh (#1022). Each change was
+# shrunk first, and the rest is new API that crosses the worker protocol. The codec module
+# measured 1,976,969 bytes against its budget of 1,981,808.
+#
 # Both budgets are ratchets: a new KiteFFmpeg pin, or player code, that grows a module past its
 # budget fails here, and raising a budget is a decision made in the same commit, with both numbers
 # in its message. Each file's SHA-256 is printed beside its size, so a failure names the exact bytes
@@ -124,8 +131,8 @@ cd "$ROOT"
 
 # 1.47 MiB.
 BUDGET_BYTES=1981808
-# 0.94 MiB.
-WORKER_BUDGET_BYTES=985661
+# 0.95 MiB.
+WORKER_BUDGET_BYTES=996147
 
 # Measures the files after the label gzipped, prints a table, and fails when the sum is over the budget.
 measure() { # <label> <budget bytes> <file>...

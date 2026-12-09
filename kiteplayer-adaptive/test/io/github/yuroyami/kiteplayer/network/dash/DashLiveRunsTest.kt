@@ -117,7 +117,8 @@ class DashLiveRunsTest {
         assertTrue(runs.live)
         assertEquals(10_000_000L, runs.runs[0].duration?.micros)
         assertNull(runs.runs[1].duration, "the last run has no stated length yet")
-        assertEquals(8_000_000L, runs.endsAt?.micros, "the run ends eight seconds after the first segment FFmpeg read")
+        // The packets of the second segment carry two seconds, so the end is at ten, not eight (#706).
+        assertEquals(10_000_000L, runs.endsAt?.micros, "the run ends where Period b starts, in the time of the open's packets")
         assertTrue(warnings.isEmpty(), "a stream run warned: $warnings")
     }
 

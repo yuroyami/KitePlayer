@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.HwdecPolicy
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackStatus
+import io.github.yuroyami.kiteplayer.PlayerEvent
 import io.github.yuroyami.kiteplayer.PlayerConfig
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.mobile.mobileBackends
@@ -48,6 +49,13 @@ internal class SampleController(
 
     /** One Activity-scoped player. Presentation ownership remains visible in each Activity. */
     val player: KitePlayer = createPlayer(hardwareDecode)
+
+    init {
+        // Every warning goes to logcat under KiteWarn, so a device run can count them (#825).
+        scope.launch {
+            player.events.collect { event -> if (event is PlayerEvent.Warning) Log.w("KiteWarn", event.warning.toString()) }
+        }
+    }
 
     /** Copies the bundled clip to app-private storage and returns its path. */
     private fun materialiseClip(): File {
@@ -128,12 +136,15 @@ internal class SampleController(
                 val dropped = stats.droppedFramesLate + stats.droppedFramesDecode
                 val line = String.format(
                     Locale.US,
-                    "presented=%.1f decoded=%.1f engineDrop=%d outputFail=%d superseded=%d",
+                    "presented=%.1f decoded=%.1f engineDrop=%d outputFail=%d superseded=%d lost=%s hwdec=%s",
                     presentedFps,
                     stats.videoDecodeFps,
                     dropped,
                     renderer.second,
                     renderer.third,
+                    // Frames the system took and never showed (#139); null where it cannot tell.
+                    stats.lostFrames?.toString() ?: "unknown",
+                    stats.hardwareDecode,
                 )
                 Log.i("KitePerf", line)
                 withContext(Dispatchers.Main) { onSample(line) }

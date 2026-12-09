@@ -29,11 +29,15 @@ internal class MainActivity : Activity() {
     private lateinit var controller: SampleController
     private lateinit var playerView: KitePlayerView
     private var smoke = false
+
+    /** Set by the `kite_background_play` extra: keep playing with the screen off, for device soaks (#825). */
+    private var backgroundPlay = false
     private var pictureInPictureParams: AutoCloseable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         smoke = intent.getBooleanExtra("s1c_smoke", false)
+        backgroundPlay = intent.getBooleanExtra("kite_background_play", false)
         controller = SampleController(
             context = applicationContext,
             hardwareDecode = if (smoke) HwdecPolicy.Require else HwdecPolicy.Auto,
@@ -98,7 +102,7 @@ internal class MainActivity : Activity() {
         super.onPause()
         /* Backgrounding pauses; the sample invents no audio-focus policy. The picture-in-picture
          * window is the exception: it exists to keep playing. */
-        if (!smoke && !isInPictureInPictureMode) controller.onBackground()
+        if (!smoke && !backgroundPlay && !isInPictureInPictureMode) controller.onBackground()
     }
 
     override fun onDestroy() {

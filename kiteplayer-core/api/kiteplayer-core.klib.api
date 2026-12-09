@@ -847,8 +847,8 @@ abstract interface io.github.yuroyami.kiteplayer.spi/BackendSession : kotlin/Aut
 abstract interface io.github.yuroyami.kiteplayer.spi/MediaBackend { // io.github.yuroyami.kiteplayer.spi/MediaBackend|null[0]
     abstract suspend fun open(io.github.yuroyami.kiteplayer/MediaItem): io.github.yuroyami.kiteplayer.spi/BackendSession // io.github.yuroyami.kiteplayer.spi/MediaBackend.open|open(io.github.yuroyami.kiteplayer.MediaItem){}[0]
     open fun describeForDiagnostics(): kotlin/String // io.github.yuroyami.kiteplayer.spi/MediaBackend.describeForDiagnostics|describeForDiagnostics(){}[0]
-    open suspend fun open(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.spi/OpenContext): io.github.yuroyami.kiteplayer.spi/BackendSession // io.github.yuroyami.kiteplayer.spi/MediaBackend.open|open(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.spi.OpenContext){}[0]
     open fun subtitleFileParser(): io.github.yuroyami.kiteplayer.spi/SubtitleFileParser? // io.github.yuroyami.kiteplayer.spi/MediaBackend.subtitleFileParser|subtitleFileParser(){}[0]
+    open suspend fun open(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.spi/OpenContext): io.github.yuroyami.kiteplayer.spi/BackendSession // io.github.yuroyami.kiteplayer.spi/MediaBackend.open|open(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.spi.OpenContext){}[0]
 }
 
 abstract interface io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider { // io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider|null[0]
@@ -858,8 +858,8 @@ abstract interface io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider { /
         open fun <get-servesLocalFiles>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider.servesLocalFiles.<get-servesLocalFiles>|<get-servesLocalFiles>(){}[0]
 
     abstract fun create(): io.github.yuroyami.kiteplayer/MediaIoResolver // io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider.create|create(){}[0]
-    open fun createWith(io.github.yuroyami.kiteplayer/SegmentStore): io.github.yuroyami.kiteplayer/MediaIoResolver? // io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider.createWith|createWith(io.github.yuroyami.kiteplayer.SegmentStore){}[0]
     open fun createWith(io.github.yuroyami.kiteplayer.spi/OpenContext): io.github.yuroyami.kiteplayer/MediaIoResolver? // io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider.createWith|createWith(io.github.yuroyami.kiteplayer.spi.OpenContext){}[0]
+    open fun createWith(io.github.yuroyami.kiteplayer/SegmentStore): io.github.yuroyami.kiteplayer/MediaIoResolver? // io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider.createWith|createWith(io.github.yuroyami.kiteplayer.SegmentStore){}[0]
     open fun networkStatus(): io.github.yuroyami.kiteplayer/NetworkStatus? // io.github.yuroyami.kiteplayer.spi/MediaIoResolverProvider.networkStatus|networkStatus(){}[0]
 }
 

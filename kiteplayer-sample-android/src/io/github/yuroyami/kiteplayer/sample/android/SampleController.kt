@@ -6,6 +6,7 @@ import android.util.Log
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.HwdecPolicy
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerConfig
 import io.github.yuroyami.kiteplayer.SeekMode
@@ -72,7 +73,7 @@ internal class SampleController(
         scope.launch {
             // The view's members are main-thread only, like every Android view.
             withContext(Dispatchers.Main) { view.player = player }
-            player.open(item ?: MediaItem(uri = materialiseClip().absolutePath))
+            openReporting(item ?: MediaItem(uri = materialiseClip().absolutePath))
         }
     }
 
@@ -81,7 +82,16 @@ internal class SampleController(
         if (!openStarted.compareAndSet(false, true)) return
         scope.launch {
             renderer?.let(player::attachRenderer)
-            player.open(MediaItem(uri = materialiseClip().absolutePath))
+            openReporting(MediaItem(uri = materialiseClip().absolutePath))
+        }
+    }
+
+    /** A failed open stays on the player's state, where the view shows it, so the app logs it and lives on. */
+    private suspend fun openReporting(item: MediaItem) {
+        try {
+            player.open(item)
+        } catch (failure: PlaybackException) {
+            Log.w("KiteSample", "the open failed: ${failure.message}")
         }
     }
 

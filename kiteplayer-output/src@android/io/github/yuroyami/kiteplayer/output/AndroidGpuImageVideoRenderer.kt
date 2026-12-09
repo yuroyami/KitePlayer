@@ -2042,11 +2042,6 @@ internal class GlState private constructor(
     }
 }
 
-/**
- * The blit's program and where its inputs go. The production blit reads MediaCodec's external
- * texture through [GlState.FRAGMENT_SHADER]; the same body over an ordinary texture,
- * [GlState.PLAIN_FRAGMENT_SHADER], draws the animation upscaler's doubled picture.
- */
 /** Smooth motion's draw over two finished pictures (#696). The caller binds the target and its viewport. */
 internal class MixProgram(val program: Int) {
     private val position = GLES20.glGetAttribLocation(program, "aPosition")
@@ -2079,6 +2074,11 @@ internal class MixProgram(val program: Int) {
     }
 }
 
+/**
+ * The blit's program and where its inputs go. The production blit reads MediaCodec's external
+ * texture through [GlState.FRAGMENT_SHADER]; the same body over an ordinary texture,
+ * [GlState.PLAIN_FRAGMENT_SHADER], draws the animation upscaler's doubled picture.
+ */
 internal class BlitProgram(val program: Int) {
     private val position = GLES20.glGetAttribLocation(program, "aPosition")
     private val texCoord = GLES20.glGetAttribLocation(program, "aTexCoord")

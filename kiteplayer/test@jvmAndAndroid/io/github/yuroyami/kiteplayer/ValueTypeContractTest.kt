@@ -62,6 +62,7 @@ class ValueTypeContractTest {
     private val samples: List<Any> = listOf(
         AudioConfig(),
         AudioOutputDevice("id", "Speakers", true),
+        AudioOutputState(AudioOutputMode.Pcm, 2, 48_000),
         AudioSource("file:///a.m4a"),
         Backends(),
         BufferPolicy(),
@@ -163,6 +164,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(75, samples.size)
+        assertEquals(76, samples.size)
     }
 }

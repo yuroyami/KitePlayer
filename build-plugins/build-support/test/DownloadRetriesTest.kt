@@ -46,4 +46,27 @@ class DownloadRetriesTest {
         }
         assertEquals(1, attempts)
     }
+
+    @Test
+    fun `a rate limit and a timeout answer are transient and a missing file is not`() {
+        assertTrue(isTransientHttpCode(429))
+        assertTrue(isTransientHttpCode(408))
+        assertTrue(isTransientHttpCode(503))
+        assertTrue(!isTransientHttpCode(404))
+        assertTrue(!isTransientHttpCode(403))
+    }
+
+    @Test
+    fun `a rate limit waits as long as the server asks, up to a minute`() {
+        val waits = mutableListOf<Long>()
+        withDownloadRetries(DOWNLOAD_RETRY_WAITS_MS, sleep = { waits += it }) { attempt ->
+            when (attempt) {
+                1 -> throw RetryLater("GET answered HTTP 429", retryAfterMs = 30_000L)
+                2 -> throw RetryLater("GET answered HTTP 429", retryAfterMs = 600_000L)
+                3 -> throw RetryLater("GET answered HTTP 429", retryAfterMs = null)
+                else -> "bytes"
+            }
+        }
+        assertEquals(listOf(30_000L, MAX_RETRY_AFTER_MS, 8_000L), waits)
+    }
 }

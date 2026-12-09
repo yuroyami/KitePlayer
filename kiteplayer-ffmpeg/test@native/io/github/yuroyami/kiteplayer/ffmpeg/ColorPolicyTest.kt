@@ -36,7 +36,8 @@ class ColorPolicyTest {
     private suspend fun warningsFromDecodingAll(clip: String): Pair<List<PlaybackWarning>, List<VideoFrame>> {
         val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/$clip")) as KiteFFmpegSource
         val warnings = mutableListOf<PlaybackWarning>()
-        source.onWarning = { warnings += it }
+        // A host with no video hardware, such as a Windows CI runner, warns about that too, which is not colour.
+        source.onWarning = { if (it !is PlaybackWarning.HardwareDecodeUnavailable) warnings += it }
 
         val stream = assertNotNull(source.firstVideo, "no video stream in $clip")
         source.selectStreams(setOf(stream.index))

@@ -660,7 +660,8 @@ jobs:
         run: |
           ./scripts/stage-verification-maven.sh --with-dependencies \
             kiteplayer-io kiteplayer-output kiteplayer-ffmpeg kiteplayer-libass kiteplayer-compose-video \
-            kiteplayer-compose kiteplayer-compose-interop kiteplayer-audioviz
+            kiteplayer-compose kiteplayer-compose-interop kiteplayer-audioviz \
+            kiteplayer-srt kiteplayer-carplay
           sysctl vm.swapusage
           echo "staged=true" >> "$GITHUB_OUTPUT"
 

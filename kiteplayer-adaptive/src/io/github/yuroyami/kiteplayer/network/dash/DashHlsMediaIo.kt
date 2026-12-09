@@ -124,8 +124,8 @@ internal class DashHlsMediaIo(
     private val segmentStarts = HashMap<String, SegmentStart>()
     private val readFrom = HashMap<String, Long>()
 
-    /** For each track, the start of the first segment FFmpeg asked for, in the presentation's time (#706). */
-    private val firstAsked = HashMap<String, Long>()
+    /** For each track, the first segment FFmpeg asked for (#706). */
+    private val firstAsked = HashMap<String, SegmentStart>()
 
     /**
      * For each track of a live presentation, the addresses of this reader's own host that its
@@ -390,8 +390,9 @@ internal class DashHlsMediaIo(
         }
         val first = firstAsked.filterKeys { address ->
             presentation.track(address)?.role.let { it == DashHlsRole.Video || it == DashHlsRole.Audio }
-        }.values.minOrNull()
-        val endsAt = listing.endMicros?.let { end -> first?.let { (end - it).coerceAtLeast(0L) } }
+        }.values.minByOrNull { it.presentationMicros }
+        // In the time the open's packets carry, which is the plan's time of the first segment read.
+        val endsAt = listing.endMicros?.let { end -> first?.let { (end - it.presentationMicros + it.startMicros).coerceAtLeast(0L) } }
         snapshot = SourceRuns(listing.runs, listing.playing, endsAt?.let(::Pts), live = true)
     }
 
@@ -420,7 +421,7 @@ internal class DashHlsMediaIo(
             segmentStarts[uri]?.let { listed ->
                 if (listed.startMicros > (readFrom[listed.track] ?: Long.MIN_VALUE)) readFrom[listed.track] = listed.startMicros
                 if (listed.track !in firstAsked) {
-                    firstAsked[listed.track] = listed.presentationMicros
+                    firstAsked[listed.track] = listed
                     publish()
                 }
             }

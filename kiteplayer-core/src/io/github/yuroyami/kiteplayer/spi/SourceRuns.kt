@@ -54,8 +54,8 @@ public class SourceRuns(
     /** The index in [runs] of the run this open plays. */
     public val playing: Int,
     /**
-     * Where the playing run ends, in this open's time, or null while a live stream lists nothing
-     * after it.
+     * Where the playing run ends, in the time this open's packets carry, or null while a live
+     * stream lists nothing after it. A live open that starts inside a run does not start at zero.
      */
     public val endsAt: Pts?,
     /** True for a live stream: runs are added at the end, and no run of it can be sought. */

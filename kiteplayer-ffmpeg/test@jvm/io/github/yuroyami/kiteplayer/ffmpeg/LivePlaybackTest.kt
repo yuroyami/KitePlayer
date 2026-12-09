@@ -37,6 +37,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 
 /**
@@ -104,7 +105,8 @@ class LivePlaybackTest {
         // -sdp_file writes holds the first.
         sender(clip, "sdp", rtpOutputs(video, audio), input = listOf("-t", "0.2")).use { describer ->
             check(describer.waitFor(30) == 0) { "no session description: ${describer.logText()}" }
-            val description = describer.log.readText().substringAfterLast("SDP:\n", "").substringBefore("\n\n")
+            // Windows ends each line with a carriage return too.
+            val description = describer.log.readText().replace("\r\n", "\n").substringAfterLast("SDP:\n", "").substringBefore("\n\n")
             check("m=audio" in description) { "the session description has no sound: ${describer.logText()}" }
             sdp.writeText(description.trim() + "\n")
         }
@@ -207,6 +209,7 @@ class LivePlaybackTest {
     }
 
     private fun rtmpGoesSilent(stall: Duration) = live { clip ->
+        assumeFreezable()
         val url = "rtmp://127.0.0.1:${freePort()}/live/kite"
         sender(clip, "rtmp-silent", listOf("-f", "flv", "-listen", "1", "-timeout", "15", url)).use { publisher ->
             endsAfterSilence("rtmp", MediaItem(url), PlaybackStatus.Failed, stall + 3.seconds, stall = stall, retryOpen = true, silence = publisher::freeze)
@@ -214,6 +217,7 @@ class LivePlaybackTest {
     }
 
     private fun tcpGoesSilent(stall: Duration) = live { clip ->
+        assumeFreezable()
         val port = freePort()
         sender(clip, "tcp-silent", listOf("-f", "mpegts", "tcp://127.0.0.1:$port?listen=1&listen_timeout=15000")).use { publisher ->
             endsAfterSilence("tcp", MediaItem("tcp://127.0.0.1:$port"), PlaybackStatus.Failed, stall + 3.seconds, stall = stall, retryOpen = true, silence = publisher::freeze)
@@ -236,6 +240,10 @@ class LivePlaybackTest {
             endsAfterSilence("tcp hanging up", MediaItem("tcp://127.0.0.1:$port"), null, 5.seconds, retryOpen = true, silence = publisher::close)
         }
     }
+
+    /** [FFmpegProcess.freeze] stops the sender with SIGSTOP, which Windows does not have. */
+    private fun assumeFreezable() =
+        assumeFalse("Windows has no SIGSTOP to freeze the sender with", System.getProperty("os.name").orEmpty().startsWith("Windows"))
 
     /**
      * Plays [item] for three seconds, then stops the sender, by closing the one [startSender]

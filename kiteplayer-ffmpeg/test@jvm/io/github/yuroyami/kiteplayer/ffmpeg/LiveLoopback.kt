@@ -71,8 +71,16 @@ internal class FFmpegProcess(arguments: List<String>, val log: File) : AutoClose
     override fun close() {
         // A stopped process takes no signal but a kill until it runs again.
         if (frozen) { val _ = runCatching { ProcessBuilder("kill", "-CONT", process.pid().toString()).start().waitFor() } }
+        // Chocolatey's ffmpeg on Windows is a shim that runs the real one as its child, and killing
+        // the shim alone left that child sending until its clip ended.
+        val children = process.descendants().toList()
+        children.forEach { it.destroy() }
         process.destroy()
         if (!process.waitFor(5, TimeUnit.SECONDS)) process.destroyForcibly()
+        for (child in children) {
+            val _ = runCatching { child.onExit().get(5, TimeUnit.SECONDS) }
+            if (child.isAlive) child.destroyForcibly()
+        }
     }
 }
 

@@ -1310,6 +1310,9 @@ internal class PlaybackCore(
         io.github.yuroyami.kiteplayer.VideoDynamicRange.Standard
     private var videoTransform: VideoTransform = VideoTransform.Identity
 
+    /** What the viewer asked to see of a stereo 3D video (#697). */
+    private var stereo3dMode: io.github.yuroyami.kiteplayer.Stereo3dMode = io.github.yuroyami.kiteplayer.Stereo3dMode.PrimaryEye
+
     /** The viewer's view into a 360 degree video (#460), told to every renderer with the picture's projection. */
     private var sphericalView: SphericalView = SphericalView()
 
@@ -3494,6 +3497,10 @@ internal class PlaybackCore(
                 // A held picture shows the new view now, when the renderer draws one (#463).
                 val projection = session?.videoStream?.projection
                 if (projection != null && pendingRenderer?.projects(projection.kind) == true) requestRedraw(forced = false)
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.SetStereo3dMode -> {
+                stereo3dMode = command.value
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetSubtitleDelay -> {
@@ -13462,6 +13469,7 @@ internal class PlaybackCore(
             videoDynamicRange = videoDynamicRange,
             videoTransform = videoTransform,
             sphericalView = sphericalView,
+            stereo3dMode = stereo3dMode,
             subtitleDelay = subtitleDelay,
             subtitleScale = subtitleScale,
             subtitleStyle = subtitleStyle,
@@ -13915,6 +13923,7 @@ internal class PlaybackCore(
             videoDynamicRange = videoDynamicRange,
             videoTransform = videoTransform,
             sphericalView = sphericalView,
+            stereo3dMode = stereo3dMode,
             // Read from the live sink, as audioSessionId is: null until an output is open (#1008).
             audioOutput = session?.let { active ->
                 val format = active.negotiatedFormat ?: return@let null
@@ -17916,6 +17925,8 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         CoreCommand("setVideoTransform", reply)
     class SetSphericalView(val value: SphericalView, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setSphericalView", reply), LatestValueSetting
+    class SetStereo3dMode(val value: io.github.yuroyami.kiteplayer.Stereo3dMode, val reply: CompletableDeferred<Unit>) :
+        CoreCommand("setStereo3dMode", reply)
     class SetSubtitleDelay(val value: Duration, val reply: CompletableDeferred<Unit>) : CoreCommand("setSubtitleDelay", reply)
 
     /**

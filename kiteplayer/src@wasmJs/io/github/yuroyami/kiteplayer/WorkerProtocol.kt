@@ -142,6 +142,7 @@ internal sealed class Control(val member: String) {
     data class SetRenderQuality(val value: RenderQuality) : Control("setRenderQuality")
     data class SetVideoTransform(val value: VideoTransform) : Control("setVideoTransform")
     data class SetSphericalView(val value: SphericalView) : Control("setSphericalView")
+    data class SetStereo3dMode(val mode: Stereo3dMode) : Control("setStereo3dMode")
     data class SetHdrPolicy(val value: HdrPolicy) : Control("setHdrPolicy")
     data class SetFlashGuard(val value: FlashGuard) : Control("setFlashGuard")
     data class SetSubtitleDelay(val value: Duration) : Control("setSubtitleDelay")
@@ -215,7 +216,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 9
+internal const val WORKER_PROTOCOL: Int = 10
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -434,6 +435,7 @@ private fun encodeControl(control: Control): JsAny = record {
         is Control.SetRenderQuality -> put("value", encodeRenderQuality(control.value))
         is Control.SetVideoTransform -> put("value", encodeTransform(control.value))
         is Control.SetSphericalView -> put("value", encodeView(control.value))
+        is Control.SetStereo3dMode -> put("value", control.mode)
         is Control.SetHdrPolicy -> put("value", control.value)
         is Control.SetFlashGuard -> put("value", control.value)
         is Control.SetSubtitleDelay -> put("value", control.value)
@@ -668,6 +670,7 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
             put("spatialized", out.spatialized)
         })
     }
+    put("stereo3dMode", snapshot.stereo3dMode)
 }
 
 private fun encodeVideoSize(size: VideoSize): JsAny = record {
@@ -716,6 +719,13 @@ private fun encodeTrack(track: TrackInfo): JsAny = record {
     put("projection", track.projection?.let(::encodeProjection))
     put("rotationDegrees", track.rotationDegrees)
     put("mirrored", track.mirrored)
+    put("stereo3d", track.stereo3d?.let(::encodeStereo3d))
+}
+
+private fun encodeStereo3d(value: Stereo3dLayout): JsAny = record {
+    put("arrangement", value.arrangement)
+    put("inverted", value.inverted)
+    put("primaryEye", value.primaryEye)
 }
 
 private fun encodeProjection(value: VideoProjection): JsAny = record {
@@ -1220,6 +1230,11 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             kind("RenderQualityUnavailable")
             put("renderer", warning.renderer)
         }
+        is PlaybackWarning.Stereo3dModeUnavailable -> {
+            kind("Stereo3dModeUnavailable")
+            put("mode", warning.mode)
+            put("detail", warning.detail)
+        }
         is PlaybackWarning.ProjectionUnavailable -> {
             kind("ProjectionUnavailable")
             put("kind", encodeProjectionKind(warning.kind))
@@ -1486,6 +1501,7 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
     "setRenderQuality" -> Control.SetRenderQuality(decodeRenderQuality(o.child("value") ?: missing("value")))
     "setVideoTransform" -> Control.SetVideoTransform(decodeTransform(o.child("value") ?: missing("value")))
     "setSphericalView" -> Control.SetSphericalView(decodeView(o.child("value") ?: missing("value")))
+    "setStereo3dMode" -> Control.SetStereo3dMode(o.enum<Stereo3dMode>("value") ?: missing("value"))
     "setHdrPolicy" -> Control.SetHdrPolicy(o.enum<HdrPolicy>("value") ?: missing("value"))
     "setFlashGuard" -> Control.SetFlashGuard(o.enum<FlashGuard>("value") ?: missing("value"))
     "setSubtitleDelay" -> Control.SetSubtitleDelay(o.micros("value") ?: missing("value"))
@@ -1658,6 +1674,7 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
                 out.flag("spatialized"),
             )
         },
+        stereo3dMode = o.enum<Stereo3dMode>("stereo3dMode") ?: default.stereo3dMode,
     )
 }
 
@@ -1701,6 +1718,14 @@ private fun decodeTrack(o: JsAny): TrackInfo = TrackInfo(
     projection = o.child("projection")?.let(::decodeProjection),
     rotationDegrees = o.int("rotationDegrees") ?: 0,
     mirrored = o.flag("mirrored"),
+    stereo3d = o.child("stereo3d")?.let(::decodeStereo3d),
+)
+
+/** An arrangement this side does not know reads as one it draws as stored. */
+private fun decodeStereo3d(o: JsAny): Stereo3dLayout = Stereo3dLayout(
+    arrangement = o.enum<Stereo3dArrangement>("arrangement") ?: Stereo3dArrangement.Other,
+    inverted = o.flag("inverted"),
+    primaryEye = o.enum<StereoEye>("primaryEye"),
 )
 
 private fun decodeProjection(o: JsAny): VideoProjection = VideoProjection(
@@ -2007,6 +2032,10 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
         "EditionPartLeftOut" -> PlaybackWarning.EditionPartLeftOut(o.str("segmentUid").orEmpty(), o.str("chapter"), o.str("detail").orEmpty())
         "PictureControlsUnavailable" -> PlaybackWarning.PictureControlsUnavailable(o.str("renderer") ?: missing("renderer"))
         "RenderQualityUnavailable" -> PlaybackWarning.RenderQualityUnavailable(o.str("renderer") ?: missing("renderer"))
+        "Stereo3dModeUnavailable" -> PlaybackWarning.Stereo3dModeUnavailable(
+            o.enum<Stereo3dMode>("mode") ?: missing("mode"),
+            detail,
+        )
         "ProjectionUnavailable" -> PlaybackWarning.ProjectionUnavailable(
             o.child("kind")?.let(::decodeProjectionKind) ?: missing("kind"),
             detail,

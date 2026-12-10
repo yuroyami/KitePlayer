@@ -14,6 +14,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidGpuImageVideoRend
 	public fun getAppliesAdjustments ()Z
 	public fun getAppliesRenderQuality ()Z
 	public fun getBlendsFrames ()Z
+	public fun getDrawsAnaglyph ()Z
 	public fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getFailedFrames ()J
 	public fun getLostFrames ()Ljava/lang/Long;
@@ -27,6 +28,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidGpuImageVideoRend
 	public fun present (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun projects (Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public fun setAdjustments (Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
+	public fun setAnaglyph (Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
 	public final fun setDisplayRefreshRate (F)V
 	public fun setFlashGuard (Lio/github/yuroyami/kiteplayer/FlashGuard;)V
 	public fun setHdrPolicy (Lio/github/yuroyami/kiteplayer/HdrPolicy;)V
@@ -66,6 +68,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidSurfaceVideoRende
 	public fun getAppliesAdjustments ()Z
 	public fun getAppliesRenderQuality ()Z
 	public fun getBlendsFrames ()Z
+	public fun getDrawsAnaglyph ()Z
 	public fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getFailedFrames ()J
 	public fun getLostFrames ()Ljava/lang/Long;
@@ -79,6 +82,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidSurfaceVideoRende
 	public fun present (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun projects (Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public fun setAdjustments (Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
+	public fun setAnaglyph (Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
 	public final fun setDisplayHdr ([IF)V
 	public final fun setDisplayRefreshRate (F)V
 	public fun setFlashGuard (Lio/github/yuroyami/kiteplayer/FlashGuard;)V

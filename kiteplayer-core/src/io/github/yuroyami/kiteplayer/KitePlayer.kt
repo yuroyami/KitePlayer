@@ -860,6 +860,24 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.post(CoreCommand.SetSphericalView(view, CompletableDeferred()))
     }
 
+    /**
+     * Chooses what the player shows of a stereo 3D video (#697), one whose video track has a
+     * [TrackInfo.stereo3d]: one eye, the whole picture as stored, or a red and cyan anaglyph. It
+     * applies to every item from now on and changes nothing for a video with one view. Published as
+     * [PlayerSnapshot.stereo3dMode]. The default, [Stereo3dMode.PrimaryEye], shows the eye the file
+     * names, or the left one.
+     *
+     * A one-eye mode cuts the picture to that eye's half before it is fitted, and before a 360
+     * degree video is mapped onto the sphere, on every renderer. A change while a stereo video
+     * plays takes the picture through its decoder again from the keyframe before the position, as
+     * a change of video track does. [Stereo3dMode.Anaglyph] needs a renderer that draws one; on
+     * any other the player shows the primary eye and warns [PlaybackWarning.Stereo3dModeUnavailable].
+     */
+    @Throws(IllegalStateException::class)
+    public fun setStereo3dMode(mode: Stereo3dMode) {
+        core.post(CoreCommand.SetStereo3dMode(mode, CompletableDeferred()))
+    }
+
     private fun checkSphericalView(view: SphericalView) {
         require(view.yaw.isFinite()) { "yaw must be finite, was ${view.yaw}" }
         require(view.pitch.isFinite() && view.pitch in -90f..90f) { "pitch must be within -90..90, was ${view.pitch}" }

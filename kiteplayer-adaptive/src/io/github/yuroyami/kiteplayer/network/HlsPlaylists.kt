@@ -572,6 +572,8 @@ public class DatedSegment(
     public val durationMicros: Long,
     public val dateMicros: Long?,
     public val events: List<io.github.yuroyami.kiteplayer.TimedEvent> = emptyList(),
+    /** The segment's start on the DASH stand-in's plan, which places the events found in segments (#702), or null. */
+    public val planMicros: Long? = null,
 )
 
 /**
@@ -608,6 +610,7 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
     val segments = ArrayList<DatedSegment>()
     val dateRanges = ArrayList<io.github.yuroyami.kiteplayer.HlsDateRange>()
     var events: MutableList<io.github.yuroyami.kiteplayer.TimedEvent>? = null
+    var planMicros: Long? = null
     for (raw in text.lineSequence()) {
         val line = raw.trim()
         if (line.isEmpty()) continue
@@ -625,6 +628,7 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
             line == "#EXT-X-DISCONTINUITY" -> discontinuity = true
             line == "#EXT-X-ENDLIST" -> ended = true
             line.startsWith("#EXT-X-DATERANGE:") -> parseHlsDateRange(line.substringAfter(':'))?.let(dateRanges::add)
+            line.startsWith(STAND_IN_PLAN_TIME_TAG) -> planMicros = line.substringAfter(':').trim().toLongOrNull()
             line.startsWith(STAND_IN_EVENT_TAG) -> readStandInEvent(line)?.let { (offset, event) ->
                 val list = events ?: ArrayList<io.github.yuroyami.kiteplayer.TimedEvent>().also { events = it }
                 list += event.atOffset(offset)
@@ -633,8 +637,9 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
             else -> {
                 val length = duration ?: 0L
                 val date = ownDate ?: carried.takeIf { !discontinuity }
-                segments += DatedSegment(sequence, Playlists.resolve(base, line), length, date, events.orEmpty())
+                segments += DatedSegment(sequence, Playlists.resolve(base, line), length, date, events.orEmpty(), planMicros)
                 events = null
+                planMicros = null
                 carried = date?.plus(length)
                 sequence++
                 duration = null

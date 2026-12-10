@@ -92,7 +92,7 @@ internal class DashHlsMediaIo(
     private val openRange: (suspend (String, Long, Long?) -> MediaIo)? = null,
     /** The Period [presentation] was made from, or null for the manifest's first (#1018). */
     standIn: DashPeriodTiming? = null,
-) : MediaIo, MediaIoRuns {
+) : MediaIo, MediaIoRuns, io.github.yuroyami.kiteplayer.network.InbandEventSource {
 
     private var master = presentation.master.encodeToByteArray()
     private var position = 0
@@ -126,6 +126,14 @@ internal class DashHlsMediaIo(
      */
     private val segmentStarts = HashMap<String, SegmentStart>()
     private val readFrom = HashMap<String, Long>()
+
+    /**
+     * The start on the plan's timeline of each segment whose `emsg` boxes are read (#702), by its
+     * address and the byte it starts at, and the events found in them that were not taken yet.
+     */
+    private val inbandStarts = HashMap<String, Long>()
+    @OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+    private val inbandFound = kotlin.concurrent.atomics.AtomicReference(emptyList<Pair<Long, io.github.yuroyami.kiteplayer.TimedEvent>>())
 
     /** For each track, the first segment FFmpeg asked for (#706). */
     private val firstAsked = HashMap<String, SegmentStart>()
@@ -447,7 +455,7 @@ internal class DashHlsMediaIo(
         }
         lock.withLock { pieces[uri] }?.let { piece ->
             val bytes = try {
-                serve(piece)
+                serve(piece, if (piece is Piece.Media) inbandScanner(uri, 0L) else null)
             } catch (refused: DashUnsupportedException) {
                 // FFmpeg skips a segment it cannot open, so a Period it cannot read plays as a gap.
                 KiteLog.log("KiteDash", "a segment of a joined Period is skipped: ${refused.message}")
@@ -465,7 +473,9 @@ internal class DashHlsMediaIo(
         val stored = segment && !manifest.isDynamic
         val ranged = openRange?.takeIf { (offset != 0L || length != null) && !stored }
         val opened = ranged?.invoke(uri, offset, length) ?: openOriginal(uri, segment).at(offset)
-        return opened.also { it.setWarningSink(warningSink) }
+        opened.setWarningSink(warningSink)
+        // The segments of a set that declares events in segments are read for them as they pass (#702).
+        return inbandScanner(uri, offset)?.let { EmsgScanningMediaIo(opened, it) } ?: opened
     }
 
     /** This reader at [offset], closed when the seek fails. */
@@ -528,6 +538,7 @@ internal class DashHlsMediaIo(
         if (!manifest.isDynamic && track.address !in sequences) {
             return@withLock written.getOrPut(track.address) {
                 val plan = servedPlan(track, manifest, null)
+                noteInband(plan)
                 if (openSegment != null) {
                     plan.initializationUrl?.let(named::add)
                     for (segment in plan.segments) {
@@ -541,6 +552,7 @@ internal class DashHlsMediaIo(
                     images = track.representation.takeIf { track.role == DashHlsRole.Images },
                     dateOriginMicros = dateOrigin(manifest),
                     events = timedEventsOf(manifest),
+                    planTimes = inbandSchemes(manifest).isNotEmpty(),
                 )
             }
         }
@@ -555,6 +567,7 @@ internal class DashHlsMediaIo(
         val single = manifest.periods.size == 1 && manifest.periodTimings().first().startMicros == referenceStartMicros
         val base = if (single) referenceStartMicros else 0L
         for (segment in plan.segments) segmentStarts[segment.url] = SegmentStart(track.address, segment.startMicros, segment.startMicros + base)
+        noteInband(plan)
         val sequence = sequences.getOrPut(track.address) { LiveSequence() }.first(plan)
         // An event that ended, by an update that made the manifest static or by a stated length the
         // clock has passed, ends its playlist, so FFmpeg ends there instead of reloading a playlist
@@ -569,8 +582,42 @@ internal class DashHlsMediaIo(
             startBehindLiveMicros = manifest.suggestedPresentationDelayMicros,
             startAtFirstSegment = startAtFirstSegment,
             events = timedEventsOf(manifest),
+            planTimes = inbandSchemes(manifest).isNotEmpty(),
         )
     }
+
+    /** The schemes of the `emsg` boxes the manifest declares with `InbandEventStream` (#702). */
+    private fun inbandSchemes(from: DashManifest): Set<String> =
+        from.periods.flatMapTo(HashSet()) { period -> period.adaptationSets.flatMap { it.inbandEventSchemes } }
+
+    /** Keeps where each segment of [plan] starts, when the manifest declares events in segments. Called under [lock]. */
+    private fun noteInband(plan: DashTimedPlan) {
+        if (inbandSchemes(manifest).isEmpty()) return
+        for (segment in plan.segments) inbandStarts[inbandKey(segment.url, segment.range?.first ?: 0L)] = segment.startMicros
+        // A day of two second segments in two tracks; the oldest leave first.
+        if (inbandStarts.size > MAX_INBAND_SEGMENTS) inbandStarts.keys.take(inbandStarts.size - MAX_INBAND_SEGMENTS).forEach(inbandStarts::remove)
+    }
+
+    private fun inbandKey(url: String, offset: Long): String = "$url@$offset"
+
+    /** A reader of the segment at [url] from [offset] that finds its `emsg` events, or null when it carries none to find. */
+    private suspend fun inbandScanner(url: String, offset: Long): EmsgScanner? {
+        val schemes = inbandSchemes(manifest).takeIf { it.isNotEmpty() } ?: return null
+        val start = lock.withLock { inbandStarts[inbandKey(url, offset)] } ?: return null
+        return EmsgScanner(schemes, start) { at, event ->
+            @OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            while (true) {
+                val before = inbandFound.load()
+                // Events nobody takes, as in a test that reads no packet, stop at a bound.
+                if (before.size >= MAX_INBAND_EVENTS) break
+                if (inbandFound.compareAndSet(before, before + (at to event))) break
+            }
+        }
+    }
+
+    @OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+    override fun takeInbandEvents(): List<Pair<Long, io.github.yuroyami.kiteplayer.TimedEvent>> =
+        if (inbandFound.load().isEmpty()) emptyList() else inbandFound.exchange(emptyList())
 
     /**
      * The timed events of [from] on the served plan's timeline (#702): the events of each Period's
@@ -715,13 +762,15 @@ internal class DashHlsMediaIo(
      * its clusters' timestamps, with that header's track numbers, an MPEG-TS one by its PTS, DTS
      * and PCR.
      */
-    private suspend fun serve(piece: Piece): ByteArray = when (piece) {
+    private suspend fun serve(piece: Piece, scanner: EmsgScanner? = null): ByteArray = when (piece) {
         is Piece.Init -> when (piece.container) {
             DashContainer.Mp4, DashContainer.Webm -> baseInit(piece)
             else -> cachedInit(piece.url, piece.range)
         }
         is Piece.Media -> {
             val bytes = fetch(piece.url, piece.range, MAX_SEGMENT_BYTES)
+            // Read before the segment is written again, which keeps no `emsg` box (#702).
+            scanner?.feed(bytes, 0, bytes.size)
             val init = piece.initializationUrl?.let { cachedInit(it, piece.initializationRange) }
             when (piece.container) {
                 DashContainer.Mp4 -> {
@@ -1242,6 +1291,10 @@ internal class DashHlsMediaIo(
 
         /** The largest segment index read. A day of one second fragments needs about 1 MB. */
         const val MAX_INDEX_BYTES: Long = 16L shl 20
+
+        /** The most segments whose start is kept for the events in them, and the most events kept untaken (#702). */
+        const val MAX_INBAND_SEGMENTS: Int = 100_000
+        const val MAX_INBAND_EVENTS: Int = 1_000
 
         private const val MAX_BOXES_BEFORE_INDEX = 16
         private const val BOX_HEADER_BYTES = 16L

@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.network.DatedPlaylist
+import io.github.yuroyami.kiteplayer.network.InbandEventSource
 import io.github.yuroyami.kiteplayer.network.readDatedPlaylist
 import io.github.yuroyami.kiteplayer.DashEvent
 import io.github.yuroyami.kiteplayer.HlsDateRange
@@ -58,10 +59,19 @@ internal class HlsTimeOfDay {
     /** True when something was read since [newEvents] last looked. */
     private var changed = false
 
+    /**
+     * The reader that finds events in the segments it serves, as the DASH stand-in finds `emsg`
+     * boxes (#702), or null. Set once, before the first read.
+     */
+    var inband: InbandEventSource? = null
+
+    /** The events [inband] found that no placed segment holds yet, with their times on its plan. */
+    private val pending = ArrayList<Pair<Long, TimedEvent>>()
+
     /** Takes the media playlist at [address], whose segments' addresses resolve against [base]. */
     fun read(address: String, text: String, base: String = address) {
         val playlist = readDatedPlaylist(text, base) ?: return
-        if (playlist.segments.none { it.dateMicros != null || it.events.isNotEmpty() }) return
+        if (playlist.segments.none { it.dateMicros != null || it.events.isNotEmpty() || it.planMicros != null }) return
         synchronized(lock) {
             for (range in playlist.dateRanges) {
                 dateRanges.remove(range.id)
@@ -116,10 +126,20 @@ internal class HlsTimeOfDay {
      * position on the source's timeline (#702). Cheap when nothing was read since the last call,
      * so the source asks at every packet.
      */
-    fun newEvents(): List<TimedEvent> = synchronized(lock) {
-        if (!changed) return@synchronized emptyList()
+    fun newEvents(): List<TimedEvent> {
+        val found = inband?.takeInbandEvents().orEmpty()
+        return synchronized(lock) { newEventsLocked(found) }
+    }
+
+    private fun newEventsLocked(found: List<Pair<Long, TimedEvent>>): List<TimedEvent> {
+        if (found.isNotEmpty()) {
+            pending += found
+            if (pending.size > MAX_PENDING) pending.subList(0, pending.size - MAX_PENDING).clear()
+            changed = true
+        }
+        if (!changed) return emptyList()
         changed = false
-        if (placed.isEmpty()) return@synchronized emptyList()
+        if (placed.isEmpty()) return emptyList()
         val out = ArrayList<TimedEvent>()
         fun handOut(identity: Any, event: TimedEvent) {
             if (handedOut[identity] == event) return
@@ -136,7 +156,20 @@ internal class HlsTimeOfDay {
             val position = placeDate(range.startDateMillis * 1_000L) ?: continue
             handOut(identityOf(range), range.copy(position = position.microseconds))
         }
-        out
+        // An event found in a segment goes where its plan time falls in the placed segments; one
+        // ahead of them waits for a reload, and one behind them is gone.
+        val firstPlan = placed.firstOrNull { it.planMicros != null }?.planMicros
+        pending.removeAll { (plan, event) ->
+            if (firstPlan == null) return@removeAll false
+            if (plan < firstPlan) return@removeAll true
+            val segment = placed.lastOrNull { it.planMicros != null && it.planMicros <= plan } ?: return@removeAll true
+            val offset = plan - segment.planMicros!!
+            if (offset >= segment.durationMicros && segment === placed.last()) return@removeAll false
+            val at = event.at(segment.startMicros + offset)
+            handOut(identityOf(at), at)
+            true
+        }
+        return out
     }
 
     /**
@@ -200,7 +233,7 @@ internal class HlsTimeOfDay {
         var start = 0L
         for (segment in playlist.segments) {
             if (segment.sequence < sequence) continue
-            placed += PlacedSegment(segment.sequence, start, segment.durationMicros, segment.dateMicros, segment.events)
+            placed += PlacedSegment(segment.sequence, start, segment.durationMicros, segment.dateMicros, segment.events, segment.planMicros)
             start += segment.durationMicros
         }
         latest = playlist
@@ -216,12 +249,18 @@ internal class HlsTimeOfDay {
                 last.startMicros + last.durationMicros
             } else {
                 // A gap: the segments between left the playlist before a reload saw them.
+                val lastPlan = last.planMicros
+                val plan = segment.planMicros
+                if (lastPlan != null && plan != null) {
+                    placed += PlacedSegment(segment.sequence, last.startMicros + (plan - lastPlan), segment.durationMicros, segment.dateMicros, segment.events, plan)
+                    continue
+                }
                 val lastDate = last.dateMicros
                 val date = segment.dateMicros
                 if (lastDate == null || date == null) return
                 last.startMicros + (date - lastDate)
             }
-            placed += PlacedSegment(segment.sequence, start, segment.durationMicros, segment.dateMicros, segment.events)
+            placed += PlacedSegment(segment.sequence, start, segment.durationMicros, segment.dateMicros, segment.events, segment.planMicros)
         }
         // A day of two second segments is about 43,000; the oldest leave first.
         if (placed.size > MAX_PLACED) placed.subList(0, placed.size - MAX_PLACED).clear()
@@ -234,6 +273,8 @@ internal class HlsTimeOfDay {
         val dateMicros: Long?,
         /** The stand-in's events in the segment, each at its offset into it (#702). */
         val events: List<TimedEvent> = emptyList(),
+        /** The segment's start on the DASH stand-in's plan, which places [inband]'s events (#702). */
+        val planMicros: Long? = null,
     )
 
     private companion object {
@@ -254,6 +295,7 @@ internal class HlsTimeOfDay {
         }
 
         const val MAX_DATE_RANGES = 1_000
+        const val MAX_PENDING = 1_000
         const val MAX_PLAYLISTS = 16
         const val MAX_PLACED = 100_000
     }

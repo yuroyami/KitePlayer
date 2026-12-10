@@ -1,11 +1,15 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.DashEvent
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.HlsDateRange
 import io.github.yuroyami.kiteplayer.PeriodStart
 import io.github.yuroyami.kiteplayer.TimedEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
+import kotlin.native.HiddenFromObjC
 
 /*
  * The timed events of an HLS media playlist (#702): its `EXT-X-DATERANGE` tags, and the events the
@@ -15,6 +19,27 @@ import kotlin.time.Duration.Companion.microseconds
 
 /** The tag the DASH stand-in writes an event in, before the segment the event falls in. */
 internal const val STAND_IN_EVENT_TAG: String = "#EXT-X-KITEPLAYER-EVENT:"
+
+/**
+ * The tag the DASH stand-in writes before each segment of a presentation whose segments may carry
+ * events (#702): the segment's start on the plan's timeline, in microseconds, which places the
+ * events [InbandEventSource] hands out.
+ */
+internal const val STAND_IN_PLAN_TIME_TAG: String = "#EXT-X-KITEPLAYER-PLAN-TIME:"
+
+/**
+ * A reader that finds timed events in the segments it serves (#702), as the DASH stand-in finds
+ * the `emsg` boxes of the schemes a manifest declares. Each event comes with its time on the plan's
+ * timeline, the time the stand-in's [STAND_IN_PLAN_TIME_TAG] gives each segment.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
+@KitePlayerInternalApi
+public interface InbandEventSource {
+    /** The events found since the last call, each once, with its time on the plan's timeline in microseconds. */
+    public fun takeInbandEvents(): List<Pair<Long, TimedEvent>>
+}
 
 /**
  * The date range of an `EXT-X-DATERANGE` tag's attribute [list] (RFC 8216, section 4.3.2.7), at

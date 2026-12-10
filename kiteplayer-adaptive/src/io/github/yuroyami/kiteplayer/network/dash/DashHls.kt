@@ -285,6 +285,11 @@ internal object DashHls {
          * segment is not written.
          */
         events: List<Pair<Long, io.github.yuroyami.kiteplayer.TimedEvent>> = emptyList(),
+        /**
+         * True when the presentation's segments may carry events (#702): each segment is written
+         * with its start on the plan's timeline, in KitePlayer's own tag, which places them.
+         */
+        planTimes: Boolean = false,
     ): String =
         buildString {
             val longest = plan.segments.maxOfOrNull { it.durationMicros } ?: 1_000_000L
@@ -335,6 +340,9 @@ internal object DashHls {
                         if (offset < 0 || offset >= segment.durationMicros) continue
                         io.github.yuroyami.kiteplayer.network.standInEventTag(offset, event)?.let { append(it).append('\n') }
                     }
+                }
+                if (planTimes && grid == null) {
+                    append(io.github.yuroyami.kiteplayer.network.STAND_IN_PLAN_TIME_TAG).append(segment.startMicros).append('\n')
                 }
                 if (dateOriginMicros != null && grid == null) {
                     append("#EXT-X-PROGRAM-DATE-TIME:").append(dateTime(dateOriginMicros + segment.startMicros)).append('\n')

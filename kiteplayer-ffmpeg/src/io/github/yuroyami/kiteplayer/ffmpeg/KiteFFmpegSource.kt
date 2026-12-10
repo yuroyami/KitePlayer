@@ -169,6 +169,11 @@ public class KiteFFmpegSource internal constructor(
     /** The reader's snapshot of the stream runs, read with no I/O and no lock (#706). */
     override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns? get() = runs?.runs() ?: switch?.runs()
 
+    init {
+        // The DASH stand-in finds the events its segments carry, and the playlists place them (#702).
+        (runs as? io.github.yuroyami.kiteplayer.network.InbandEventSource)?.let { times?.inband = it }
+    }
+
     override val suggestedStart: kotlin.time.Duration?
         get() = suggestedStartUs?.let { with(kotlin.time.Duration) { it.microseconds } }
 

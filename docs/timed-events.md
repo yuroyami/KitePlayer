@@ -73,7 +73,7 @@ bytes of a splice.
 
 | Kind | Read from |
 | --- | --- |
-| `HlsDateRange` | Not read yet |
+| `HlsDateRange` | Every media playlist FFmpeg reads, placed by the `EXT-X-PROGRAM-DATE-TIME` of the segment it falls in, or past the last dated segment by as much as the dates say. A playlist with no date places none. |
 | `DashEvent` from the manifest | Not read yet |
 | `PeriodStart` | Not read yet |
 | `DashEvent` from `emsg` | Not read yet |

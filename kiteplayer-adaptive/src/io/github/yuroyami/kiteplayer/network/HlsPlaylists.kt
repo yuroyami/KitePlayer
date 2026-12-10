@@ -558,22 +558,35 @@ private fun extensionOf(address: String): String {
 }
 
 /**
- * One segment of a media playlist: its sequence number, address, length and date, if it has one.
+ * One segment of a media playlist: its sequence number, address, length and date, if it has one,
+ * and the events the DASH stand-in placed in it (#702), each at its offset into the segment as its
+ * position.
  *
  * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
 @HiddenFromObjC
 @KitePlayerInternalApi
-public class DatedSegment(public val sequence: Long, public val address: String, public val durationMicros: Long, public val dateMicros: Long?)
+public class DatedSegment(
+    public val sequence: Long,
+    public val address: String,
+    public val durationMicros: Long,
+    public val dateMicros: Long?,
+    public val events: List<io.github.yuroyami.kiteplayer.TimedEvent> = emptyList(),
+)
 
 /**
- * A media playlist's segments, and whether it has ended, as `EXT-X-ENDLIST` says.
+ * A media playlist's segments, whether it has ended, as `EXT-X-ENDLIST` says, and its
+ * `EXT-X-DATERANGE` tags (#702), each at position zero until the stream's timeline places it.
  *
  * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
 @HiddenFromObjC
 @KitePlayerInternalApi
-public class DatedPlaylist(public val segments: List<DatedSegment>, public val ended: Boolean)
+public class DatedPlaylist(
+    public val segments: List<DatedSegment>,
+    public val ended: Boolean,
+    public val dateRanges: List<io.github.yuroyami.kiteplayer.HlsDateRange> = emptyList(),
+)
 
 /**
  * The segments of the media playlist [text], their addresses resolved against [base] as FFmpeg
@@ -593,6 +606,8 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
     var discontinuity = false
     var ended = false
     val segments = ArrayList<DatedSegment>()
+    val dateRanges = ArrayList<io.github.yuroyami.kiteplayer.HlsDateRange>()
+    var events: MutableList<io.github.yuroyami.kiteplayer.TimedEvent>? = null
     for (raw in text.lineSequence()) {
         val line = raw.trim()
         if (line.isEmpty()) continue
@@ -609,11 +624,17 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
             line.startsWith("#EXT-X-PROGRAM-DATE-TIME:") -> ownDate = parseProgramDateTimeMicros(line.substringAfter(':'))
             line == "#EXT-X-DISCONTINUITY" -> discontinuity = true
             line == "#EXT-X-ENDLIST" -> ended = true
+            line.startsWith("#EXT-X-DATERANGE:") -> parseHlsDateRange(line.substringAfter(':'))?.let(dateRanges::add)
+            line.startsWith(STAND_IN_EVENT_TAG) -> readStandInEvent(line)?.let { (offset, event) ->
+                val list = events ?: ArrayList<io.github.yuroyami.kiteplayer.TimedEvent>().also { events = it }
+                list += event.atOffset(offset)
+            }
             line.startsWith("#") -> Unit
             else -> {
                 val length = duration ?: 0L
                 val date = ownDate ?: carried.takeIf { !discontinuity }
-                segments += DatedSegment(sequence, Playlists.resolve(base, line), length, date)
+                segments += DatedSegment(sequence, Playlists.resolve(base, line), length, date, events.orEmpty())
+                events = null
                 carried = date?.plus(length)
                 sequence++
                 duration = null
@@ -622,7 +643,7 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
             }
         }
     }
-    return if (started) DatedPlaylist(segments, ended) else null
+    return if (started) DatedPlaylist(segments, ended, dateRanges) else null
 }
 
 /**

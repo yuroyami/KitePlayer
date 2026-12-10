@@ -90,6 +90,7 @@ class ValueTypeContractTest {
         ),
         PlayerSnapshot(),
         Progress(),
+        LiveWindow(1.seconds, 61.seconds),
         QueueConfig(),
         RenderQuality(),
         SourceRefusal("https://example.com/a", 403),

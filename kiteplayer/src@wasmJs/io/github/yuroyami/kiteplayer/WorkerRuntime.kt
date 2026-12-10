@@ -170,6 +170,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Command.OpenQueue -> openQueue(command.items, command.startIndex)
             is Command.Seek -> seek(command.to, command.mode)
             Command.Stop -> stop()
+            Command.SeekToLiveEdge -> seekToLiveEdge()
             Command.Next -> next()
             Command.Previous -> previous()
             is Command.AddToQueue -> addToQueue(command.items, command.index)

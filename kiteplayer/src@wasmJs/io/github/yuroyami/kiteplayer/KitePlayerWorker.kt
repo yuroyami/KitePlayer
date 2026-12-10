@@ -262,6 +262,11 @@ public class KitePlayerWorker private constructor(
     public fun chapterAt(position: Duration): Chapter? =
         state.value.chapters.lastOrNull { chapter -> chapter.start <= position && chapter.end.let { it == null || position < it } }
 
+    /** Goes back to the live edge of a live stream's window (#677). */
+    public suspend fun seekToLiveEdge() {
+        call(Command.SeekToLiveEdge)
+    }
+
     /** Seeks to the start of chapter [index]. */
     public suspend fun seekToChapter(index: Int) {
         call(Command.SeekToChapter(index))

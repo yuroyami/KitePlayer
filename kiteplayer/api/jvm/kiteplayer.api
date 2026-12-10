@@ -86,6 +86,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun seekAsync (JLio/github/yuroyami/kiteplayer/SeekMode;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun seekAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;JLio/github/yuroyami/kiteplayer/SeekMode;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 	public final fun seekToChapterAsync (I)Ljava/util/concurrent/CompletableFuture;
+	public final fun seekToLiveEdgeAsync ()Ljava/util/concurrent/CompletableFuture;
 	public final fun seekToSubtitleLineAsync ()Ljava/util/concurrent/CompletableFuture;
 	public final fun seekToSubtitleLineAsync (I)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun seekToSubtitleLineAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;IILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;

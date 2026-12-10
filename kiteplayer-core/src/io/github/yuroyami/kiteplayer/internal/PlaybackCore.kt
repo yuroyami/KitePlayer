@@ -2205,6 +2205,11 @@ internal class PlaybackCore(
         return awaitReply(reply)
     }
 
+    /** Goes back to the live edge of the open item's live window (#677). No source reports a window yet. */
+    suspend fun seekToLiveEdge() {
+        throw UnsupportedOperationException("the open item has no live window")
+    }
+
     /** Where the subtitle line [offset] lines from now starts, in the item's time (#491). */
     suspend fun subtitleLineStart(offset: Int): kotlin.time.Duration {
         val reply = CompletableDeferred<Long>()

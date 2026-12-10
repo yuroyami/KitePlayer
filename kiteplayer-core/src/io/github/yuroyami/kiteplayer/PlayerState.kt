@@ -1031,7 +1031,27 @@ public class Progress(
      * as the latest playlist lists it.
      */
     public val lastTimeOfDayMillis: Long? = null,
+    /**
+     * The part of a live HLS or DASH stream that can be sought, from its oldest listed moment to
+     * its live edge, or null for media that has no such window (#677). It moves forward at each
+     * reload of the playlist or manifest. [position] lies inside it. See [LiveWindow].
+     */
+    public val liveWindow: LiveWindow? = null,
 ) {
+    /** The constructor from before [liveWindow], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        position: Duration = ZERO,
+        bufferedAhead: Duration = ZERO,
+        bufferedRanges: List<ClosedRange<Duration>> = emptyList(),
+        timeOfDayMillis: Long? = null,
+        firstTimeOfDayMillis: Long? = null,
+        lastTimeOfDayMillis: Long? = null,
+    ) : this(
+        position, bufferedAhead, bufferedRanges, timeOfDayMillis, firstTimeOfDayMillis, lastTimeOfDayMillis,
+        liveWindow = null,
+    )
+
     /** [position] in milliseconds. For Java, which cannot read a [Duration] (#394). */
     public val positionMillis: Long get() = position.inWholeMilliseconds
 
@@ -1046,7 +1066,8 @@ public class Progress(
             bufferedRanges == other.bufferedRanges &&
             timeOfDayMillis == other.timeOfDayMillis &&
             firstTimeOfDayMillis == other.firstTimeOfDayMillis &&
-            lastTimeOfDayMillis == other.lastTimeOfDayMillis
+            lastTimeOfDayMillis == other.lastTimeOfDayMillis &&
+            liveWindow == other.liveWindow
     }
 
     override fun hashCode(): Int {
@@ -1056,13 +1077,15 @@ public class Progress(
         result = 31 * result + timeOfDayMillis.hashCode()
         result = 31 * result + firstTimeOfDayMillis.hashCode()
         result = 31 * result + lastTimeOfDayMillis.hashCode()
+        result = 31 * result + liveWindow.hashCode()
         return result
     }
 
     override fun toString(): String =
         "Progress(position=$position, bufferedAhead=$bufferedAhead, " +
             "bufferedRanges=$bufferedRanges, timeOfDayMillis=$timeOfDayMillis, " +
-            "firstTimeOfDayMillis=$firstTimeOfDayMillis, lastTimeOfDayMillis=$lastTimeOfDayMillis)"
+            "firstTimeOfDayMillis=$firstTimeOfDayMillis, lastTimeOfDayMillis=$lastTimeOfDayMillis, " +
+            "liveWindow=$liveWindow)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -1072,6 +1095,7 @@ public class Progress(
         timeOfDayMillis: Long? = this.timeOfDayMillis,
         firstTimeOfDayMillis: Long? = this.firstTimeOfDayMillis,
         lastTimeOfDayMillis: Long? = this.lastTimeOfDayMillis,
+        liveWindow: LiveWindow? = this.liveWindow,
     ): Progress = Progress(
         position = position,
         bufferedAhead = bufferedAhead,
@@ -1079,6 +1103,73 @@ public class Progress(
         timeOfDayMillis = timeOfDayMillis,
         firstTimeOfDayMillis = firstTimeOfDayMillis,
         lastTimeOfDayMillis = lastTimeOfDayMillis,
+        liveWindow = liveWindow,
+    )
+
+    /** The copy from before [liveWindow], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        position: Duration = this.position,
+        bufferedAhead: Duration = this.bufferedAhead,
+        bufferedRanges: List<ClosedRange<Duration>> = this.bufferedRanges,
+        timeOfDayMillis: Long? = this.timeOfDayMillis,
+        firstTimeOfDayMillis: Long? = this.firstTimeOfDayMillis,
+        lastTimeOfDayMillis: Long? = this.lastTimeOfDayMillis,
+    ): Progress = copy(
+        position = position,
+        bufferedAhead = bufferedAhead,
+        bufferedRanges = bufferedRanges,
+        timeOfDayMillis = timeOfDayMillis,
+        firstTimeOfDayMillis = firstTimeOfDayMillis,
+        lastTimeOfDayMillis = lastTimeOfDayMillis,
+        liveWindow = liveWindow,
+    )
+}
+
+/**
+ * The part of a live HLS or DASH stream that a seek can reach (#677): the stream lists a window of
+ * its recent segments, and the player can go back to any moment of it, as a viewer rewinds a live
+ * match to see a goal again.
+ *
+ * Both ends are positions on the item's timeline, which counts from the window's start at the
+ * item's first open. So [start] grows as old segments leave the playlist, and [edge] grows as new
+ * ones arrive; a reload moves both forward. [KitePlayer.seek] to a position inside the window
+ * opens the stream again there, a position outside it is moved to the nearer end, and
+ * [KitePlayer.seekToLiveEdge] goes back to the live edge.
+ */
+public class LiveWindow(
+    /** The oldest position the stream still lists. */
+    public val start: Duration,
+    /** The live edge: the end of the newest segment the stream lists. */
+    public val edge: Duration,
+) {
+    /** [start] in milliseconds. For Java, which cannot read a [Duration]. */
+    public val startMillis: Long get() = start.inWholeMilliseconds
+
+    /** [edge] in milliseconds. For Java, which cannot read a [Duration]. */
+    public val edgeMillis: Long get() = edge.inWholeMilliseconds
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is LiveWindow) return false
+        return start == other.start && edge == other.edge
+    }
+
+    override fun hashCode(): Int {
+        var result = start.hashCode()
+        result = 31 * result + edge.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "LiveWindow(start=$start, edge=$edge)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        start: Duration = this.start,
+        edge: Duration = this.edge,
+    ): LiveWindow = LiveWindow(
+        start = start,
+        edge = edge,
     )
 }
 

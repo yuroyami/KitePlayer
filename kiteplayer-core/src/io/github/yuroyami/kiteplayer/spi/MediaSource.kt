@@ -47,7 +47,10 @@ public interface PlayerMediaSource : AutoCloseable {
      */
     public val durationIsEstimate: Boolean get() = false
 
-    /** False when the source can only read forward, such as a live stream. The engine then refuses seeks. */
+    /**
+     * False when the source can only read forward, such as a live stream. The engine then refuses
+     * seeks, except inside a live stream's [liveWindow].
+     */
     public val seekable: Boolean
 
     /**
@@ -179,6 +182,22 @@ public interface PlayerMediaSource : AutoCloseable {
      * when it states no time. For a live stream, the latest is the live edge.
      */
     public val timeOfDaySpan: LongRange? get() = null
+
+    /**
+     * The part of a live stream that an open of it can start in, from the oldest moment its
+     * playlist or manifest lists to its live edge, in the time this source's packets carry, or
+     * null, the default, for media with no such window (#677). It moves forward as the stream
+     * reloads. [seekable] stays false: the engine reaches a moment of the window by opening the
+     * item again with [io.github.yuroyami.kiteplayer.DemuxPolicy.liveStart].
+     *
+     * A source that reports a window dates its packets on the stream's own clock, so that two
+     * opens of one stream, started at different moments of it, give one moment the same time. The
+     * engine keeps the position across the open a seek makes on that promise.
+     *
+     * Read from the engine's thread while the demux lane reads, so it answers at once from a
+     * snapshot.
+     */
+    public val liveWindow: io.github.yuroyami.kiteplayer.LiveWindow? get() = null
 
     /**
      * Tells the sender of a [realTime] stream that the player has stopped reading because it is

@@ -10654,7 +10654,7 @@ internal class PlaybackCore(
     /**
      * Why an open of a stream in runs plays its first run only, as a warning, or null when it
      * plays them all or the media is not in runs (#706): a clip that reaches past the first run,
-     * external audio, or a run whose length the stream does not state.
+     * external audio, or a run before the last whose length the stream does not state.
      */
     private fun streamRunsLeftOut(item: MediaItem, source: PlayerMediaSource): PlaybackWarning? {
         val listed = source.streamRuns?.takeIf { !it.live } ?: return null
@@ -10665,7 +10665,8 @@ internal class PlaybackCore(
             item.externalAudio.isNotEmpty() -> PlaybackError.ConfigurationInvalid(
                 "external audio plays only with the first run of a stream whose codec changes",
             )
-            listed.runs.any { it.duration == null } -> PlaybackError.NotMedia(item.uri, "the stream does not state the length of each of its runs")
+            listed.runs.dropLast(1).any { it.duration == null } ->
+                PlaybackError.NotMedia(item.uri, "the stream does not state the length of each run before its last")
             else -> null
         } ?: return null
         return PlaybackWarning.StreamRunSkipped(item.uri, firstEndUs.microseconds, error)
@@ -10721,7 +10722,8 @@ internal class PlaybackCore(
         val itemUs = when (val target = request.target) {
             is SeekTarget.Absolute -> target.itemUs ?: (target.position.micros - originUs)
             is SeekTarget.Relative -> basisUs - originUs + target.offset.inWholeMicroseconds
-            is SeekTarget.Factor -> (timeline.lengthUs * target.fraction).toLong()
+            // A timeline whose length is not known yet (#1019) stays where it is, as plain media does.
+            is SeekTarget.Factor -> if (timeline.lengthUs == NO_RUN_END) basisUs - originUs else (timeline.lengthUs * target.fraction).toLong()
         }
         return itemUs.coerceIn(0L, timeline.lengthUs)
     }
@@ -11377,7 +11379,13 @@ internal class PlaybackCore(
      */
     private fun publishedDuration(active: OpenSession): Duration? {
         // An ordered edition is as long as its parts (#501). A live stream in runs states no length (#706).
-        active.timeline?.takeUnless { it.growing }?.let { return it.lengthUs.microseconds }
+        active.timeline?.takeUnless { it.growing }?.let { timeline ->
+            if (timeline.lengthUs != NO_RUN_END) return timeline.lengthUs.microseconds
+            // A last stream run of no stated length is as long as its open says, once it plays (#1019).
+            if (active.run != timeline.runs.lastIndex) return null
+            val endUs = active.itemEndUs ?: return null
+            return (timeline.runs[active.run].atUs + endUs - active.clipStartUs).coerceAtLeast(0L).microseconds
+        }
         val endUs = active.itemEndUs ?: return null
         val lengthEndUs = when {
             !active.itemEndIsEstimate -> endUs

@@ -271,7 +271,9 @@ internal suspend fun editionTimelineOf(
 /**
  * The timeline of a stream whose codec changes along it, which [listed] lays out (#706), or null:
  * for a clip, for an item with external audio, for a finished stream that does not state the
- * length of each run, and for a live stream that lists no run after the one it plays. Each run is a
+ * length of a run before its last, and for a live stream that lists no run after the one it plays.
+ * A finished stream's last run of no stated length ends at [NO_RUN_END], where its open ends
+ * (#1019), and the timeline's length is not known until that run plays. Each run is a
  * hidden part of its own, from zero to its length in its own open, placed after the runs before it.
  *
  * A live stream's timeline starts at the run its open plays, at zero, so the position does not
@@ -288,7 +290,9 @@ internal fun streamTimelineOf(item: MediaItem, listed: io.github.yuroyami.kitepl
     }
     var atUs = 0L
     val parts = listed.runs.mapIndexed { index, run ->
-        val lengthUs = run.duration?.micros?.takeIf { it > 0L } ?: return null
+        // The last run needs no length to be placed: it ends where its open ends (#1019).
+        val lengthUs = run.duration?.micros?.takeIf { it > 0L }
+            ?: if (index == listed.runs.lastIndex) NO_RUN_END else return null
         TimelinePart(null, isHidden = true, segmentUid = null, startUs = 0L, endUs = lengthUs, atUs = atUs, chapter = index, key = run.key)
             .also { atUs += lengthUs }
     }

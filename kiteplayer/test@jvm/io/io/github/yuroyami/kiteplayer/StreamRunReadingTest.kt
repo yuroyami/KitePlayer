@@ -107,6 +107,65 @@ class StreamRunReadingTest {
         assertEquals(emptyList(), warnings.filterIsInstance<PlaybackWarning.StreamRunSkipped>())
     }
 
+    /**
+     * A finished stream whose last run states no length still plays every run (#1019): the
+     * manifest gives no length for the presentation or for its last Period, whose segments a
+     * timeline lists. A seek reaches the last run, the item takes its length from that run's open
+     * once it plays there, and it ends once, with no run left out.
+     */
+    @Test
+    fun aLastRunOfNoStatedLengthPlaysAfterTheOthers() = withThreeRuns(answer = { path -> if (path == "open-ended.mpd") openEndedManifest() else null }) { server, player, warnings ->
+        val events = CopyOnWriteArrayList<PlayerEvent>()
+        val watching = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+        try {
+            watching.launch { player.events.collect { events += it } }
+            withTimeout(30.seconds) { player.open(MediaItem("${server.root}/open-ended.mpd")) }
+            withTimeout(30.seconds) { player.seek(45.seconds, SeekMode.Precise) }
+            player.play()
+            val ended = withTimeoutOrNull(60.seconds) {
+                while (player.state.value.status != PlaybackStatus.Ended) {
+                    check(player.state.value.error == null) { "player failed: ${player.state.value.error}" }
+                    delay(20)
+                }
+                true
+            }
+            assertTrue(ended == true, "the item did not end: ${player.state.value.status}, ${player.progress.value}, $warnings")
+            assertTrue(server.asked.any { it.startsWith("period-c-0-") }, "the last run was not read: ${server.asked}")
+            assertEquals(60.0, assertNotNull(player.state.value.duration, "no length").inWholeMilliseconds / 1000.0, 0.5, "the item is as long as its runs")
+            assertTrue(player.position() > 55.seconds, "the position did not run on into the last run: ${player.position()}")
+            assertEquals(1, events.count { it is PlayerEvent.Ended }, "one Ended")
+            assertEquals(emptyList(), warnings.filterIsInstance<PlaybackWarning.StreamRunSkipped>())
+        } finally {
+            watching.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        }
+    }
+
+    /**
+     * The three Periods with no length for the presentation and none for the last Period, whose
+     * segments a timeline lists, ten of two seconds each.
+     */
+    private fun openEndedManifest(): ByteArray = buildString {
+        append("""<?xml version="1.0" encoding="utf-8"?>""").append('\n')
+        append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" minBufferTime="PT2S">""").append('\n')
+        for ((index, spec) in listOf("a" to "avc1.42c01e", "h" to "hvc1.1.6.L60.90", "c" to "avc1.42c01e").withIndex()) {
+            val (name, codecs) = spec
+            val last = index == 2
+            fun template(representation: String) = if (last) {
+                """<SegmentTemplate timescale="1000000" startNumber="1" media="period-$name-$representation-${'$'}Number${'$'}.m4s" """ +
+                    """initialization="period-$name-$representation-init.m4s"><SegmentTimeline><S t="0" d="2000000" r="9"/></SegmentTimeline></SegmentTemplate>"""
+            } else {
+                """<SegmentTemplate timescale="1000000" duration="2000000" startNumber="1" media="period-$name-$representation-${'$'}Number${'$'}.m4s" initialization="period-$name-$representation-init.m4s"/>"""
+            }
+            append("""<Period id="$name" start="PT${index * 20}S"""").append(if (last) ">" else """ duration="PT20S">""").append('\n')
+            append("""<AdaptationSet id="0" contentType="video" mimeType="video/mp4">""")
+            append("""<Representation id="0" codecs="$codecs" bandwidth="300000" width="320" height="180">${template("0")}</Representation></AdaptationSet>""").append('\n')
+            append("""<AdaptationSet id="1" contentType="audio" mimeType="audio/mp4" lang="en">""")
+            append("""<Representation id="1" codecs="mp4a.40.2" bandwidth="96000" audioSamplingRate="48000">${template("1")}</Representation></AdaptationSet>""").append('\n')
+            append("</Period>\n")
+        }
+        append("</MPD>\n")
+    }.encodeToByteArray()
+
     /** A cue for each second of the minute, shown for 900 ms and named by its second. */
     private fun secondsSrt(): ByteArray = buildString {
         for (second in 0 until 60) {

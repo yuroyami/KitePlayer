@@ -74,10 +74,16 @@ class EditionTimelineTest {
         assertEquals(2, timeline.runAt(30_000_000L))
         assertEquals(null, timeline.edition)
         assertEquals(emptyList(), timeline.chapters, "the runs are no chapters")
-        // A clip, a live stream that lists no run after the one it plays, and a run of unknown length make no timeline.
+        // A clip, a live stream that lists no run after the one it plays, and a run of unknown length
+        // before the last make no timeline.
         assertNull(streamTimelineOf(item.copy(clip = MediaClip(end = kotlin.time.Duration.parse("10s"))), listed))
         assertNull(streamTimelineOf(item, listed.copy(live = true, playing = 2, endsAt = null)))
-        assertNull(streamTimelineOf(item, listed.copy(runs = listed.runs.take(1) + SourceRun("p20", null))))
+        assertNull(streamTimelineOf(item, listed.copy(runs = listOf(SourceRun("p0", null)) + listed.runs.drop(1))))
+        // A last run of unknown length ends where its open ends (#1019).
+        val openEnded = streamTimelineOf(item, listed.copy(runs = listed.runs.take(1) + SourceRun("p20", null)))!!
+        assertEquals(listOf(0L, 20_000_000L), openEnded.runs.map { it.atUs })
+        assertEquals(NO_RUN_END, openEnded.lengthUs)
+        assertEquals(1, openEnded.runAt(50_000_000L))
     }
 
     @Test

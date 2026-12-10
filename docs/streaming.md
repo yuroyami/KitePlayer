@@ -231,6 +231,9 @@ the server sends it as text, XML or bytes, by its root element.
   run's place on the item's timeline (#1019), as thumbnails, waveforms and loudness do.
 - An external subtitle file (`MediaItem.externalSubtitles`) is timed on the item's timeline in
   every stream run, so its cues follow the position across each join and seek (#1019).
+- A finished manifest whose last stream run states no length, because neither the presentation
+  nor its last Period gives one, still plays every run (#1019). The last run ends where its open
+  ends, and the item's length is known once that run plays.
 - A stream run that fails to open with an error in its own content is left out, with
   `PlaybackWarning.StreamRunSkipped`, and the next stream run plays. A Period whose manifest
   states one codec while its media is another is still skipped, with

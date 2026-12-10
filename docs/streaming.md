@@ -61,7 +61,8 @@ bytes, plays too.
 - A variant that you selected stays. A step up never passes `DemuxPolicy.maxBitrate`,
   `maxVideoHeight` or the fit, and never moves between SDR and HDR.
 - MPEG-TS and fMP4 segments, byte ranges, AES-128 keys, separate audio and subtitle renditions, and
-  live playlists play. A finished playlist can seek. A rendition's `NAME` is its track's title,
+  live playlists play. A finished playlist can seek, and a live one seeks inside the window of
+  segments it lists ([Seeking back in a live stream](live-window.md)). A rendition's `NAME` is its track's title,
   and its `DEFAULT`, `FORCED` and accessibility `CHARACTERISTICS` set the track's flags.
 - The player downloads only the audio rendition that you hear, so a stream with six languages does
   not pay for five that nobody hears. A switch to another language reads it from the moment

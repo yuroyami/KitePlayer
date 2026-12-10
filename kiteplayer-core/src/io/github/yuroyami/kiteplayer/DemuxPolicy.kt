@@ -182,7 +182,36 @@ public class DemuxPolicy(
      * [edition]. A key the stream no longer lists opens as null. [PlayerMemento] does not save it.
      */
     public val streamRun: String? = null,
+    /**
+     * How far behind its live edge a live HLS or DASH stream opens, or null, the default, for where
+     * the stream asks to start, or a few segments from its edge when it asks nothing (#677). The
+     * open starts at the segment that holds that moment. The player sets it on the item when a seek
+     * inside the stream's [LiveWindow] opens the stream again, and the player then decodes forward
+     * to the exact moment. Media that is not live ignores it. [PlayerMemento] does not save it.
+     */
+    public val liveStart: Duration? = null,
 ) {
+    /** The constructor from before [liveStart], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        probe: ProbeDepth = ProbeDepth.Default,
+        corruptPackets: CorruptPackets = CorruptPackets.Keep,
+        generateTimestamps: Boolean = false,
+        lowLatency: Boolean = false,
+        skipInitialBytes: Long = 0,
+        maxBitrate: Long? = null,
+        maxVideoHeight: Int? = null,
+        variant: Int? = null,
+        program: Int? = null,
+        fit: VariantFit? = null,
+        edition: Int? = null,
+        orderedEditions: Boolean = true,
+        streamRun: String? = null,
+    ) : this(
+        probe, corruptPackets, generateTimestamps, lowLatency, skipInitialBytes, maxBitrate,
+        maxVideoHeight, variant, program, fit, edition, orderedEditions, streamRun, liveStart = null,
+    )
+
     /** The constructor from before [streamRun], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -200,7 +229,7 @@ public class DemuxPolicy(
         orderedEditions: Boolean = true,
     ) : this(
         probe, corruptPackets, generateTimestamps, lowLatency, skipInitialBytes, maxBitrate,
-        maxVideoHeight, variant, program, fit, edition, orderedEditions, streamRun = null,
+        maxVideoHeight, variant, program, fit, edition, orderedEditions, streamRun = null, liveStart = null,
     )
 
     init {
@@ -210,6 +239,9 @@ public class DemuxPolicy(
         require(variant == null || variant >= 0) { "variant must not be negative, was $variant" }
         require(program == null || program > 0) { "program must be positive, was $program" }
         require(streamRun == null || streamRun.isNotEmpty()) { "streamRun must not be empty" }
+        require(liveStart == null || (liveStart.isFinite() && liveStart >= Duration.ZERO)) {
+            "liveStart must be finite and not negative, was $liveStart"
+        }
     }
 
     override fun equals(other: Any?): Boolean {
@@ -227,7 +259,8 @@ public class DemuxPolicy(
             fit == other.fit &&
             edition == other.edition &&
             orderedEditions == other.orderedEditions &&
-            streamRun == other.streamRun
+            streamRun == other.streamRun &&
+            liveStart == other.liveStart
     }
 
     override fun hashCode(): Int {
@@ -244,6 +277,7 @@ public class DemuxPolicy(
         result = 31 * result + edition.hashCode()
         result = 31 * result + orderedEditions.hashCode()
         result = 31 * result + streamRun.hashCode()
+        result = 31 * result + liveStart.hashCode()
         return result
     }
 
@@ -252,7 +286,7 @@ public class DemuxPolicy(
             "generateTimestamps=$generateTimestamps, lowLatency=$lowLatency, " +
             "skipInitialBytes=$skipInitialBytes, maxBitrate=$maxBitrate, " +
             "maxVideoHeight=$maxVideoHeight, variant=$variant, program=$program, fit=$fit, " +
-            "edition=$edition, orderedEditions=$orderedEditions, streamRun=$streamRun)"
+            "edition=$edition, orderedEditions=$orderedEditions, streamRun=$streamRun, liveStart=$liveStart)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -269,6 +303,7 @@ public class DemuxPolicy(
         edition: Int? = this.edition,
         orderedEditions: Boolean = this.orderedEditions,
         streamRun: String? = this.streamRun,
+        liveStart: Duration? = this.liveStart,
     ): DemuxPolicy = DemuxPolicy(
         probe = probe,
         corruptPackets = corruptPackets,
@@ -283,6 +318,40 @@ public class DemuxPolicy(
         edition = edition,
         orderedEditions = orderedEditions,
         streamRun = streamRun,
+        liveStart = liveStart,
+    )
+
+    /** The copy from before [liveStart], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        probe: ProbeDepth = this.probe,
+        corruptPackets: CorruptPackets = this.corruptPackets,
+        generateTimestamps: Boolean = this.generateTimestamps,
+        lowLatency: Boolean = this.lowLatency,
+        skipInitialBytes: Long = this.skipInitialBytes,
+        maxBitrate: Long? = this.maxBitrate,
+        maxVideoHeight: Int? = this.maxVideoHeight,
+        variant: Int? = this.variant,
+        program: Int? = this.program,
+        fit: VariantFit? = this.fit,
+        edition: Int? = this.edition,
+        orderedEditions: Boolean = this.orderedEditions,
+        streamRun: String? = this.streamRun,
+    ): DemuxPolicy = copy(
+        probe = probe,
+        corruptPackets = corruptPackets,
+        generateTimestamps = generateTimestamps,
+        lowLatency = lowLatency,
+        skipInitialBytes = skipInitialBytes,
+        maxBitrate = maxBitrate,
+        maxVideoHeight = maxVideoHeight,
+        variant = variant,
+        program = program,
+        fit = fit,
+        edition = edition,
+        orderedEditions = orderedEditions,
+        streamRun = streamRun,
+        liveStart = liveStart,
     )
 
     /** The copy from before [streamRun], kept for compiled callers. */
@@ -314,5 +383,6 @@ public class DemuxPolicy(
         edition = edition,
         orderedEditions = orderedEditions,
         streamRun = streamRun,
+        liveStart = liveStart,
     )
 }

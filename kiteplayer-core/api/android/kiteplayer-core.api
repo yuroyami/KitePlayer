@@ -371,17 +371,22 @@ public final class io/github/yuroyami/kiteplayer/DemuxPolicy {
 	public fun <init> ()V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;Z)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;Lkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final synthetic fun copy (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;Z)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
-	public final fun copy (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
+	public final synthetic fun copy (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/DemuxPolicy;Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/DemuxPolicy;Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
+	public final fun copy-umt5anU (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;Lkotlin/time/Duration;)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
+	public static synthetic fun copy-umt5anU$default (Lio/github/yuroyami/kiteplayer/DemuxPolicy;Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;Lkotlin/time/Duration;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCorruptPackets ()Lio/github/yuroyami/kiteplayer/CorruptPackets;
 	public final fun getEdition ()Ljava/lang/Integer;
 	public final fun getFit ()Lio/github/yuroyami/kiteplayer/VariantFit;
 	public final fun getGenerateTimestamps ()Z
+	public final fun getLiveStart-FghU774 ()Lkotlin/time/Duration;
 	public final fun getLowLatency ()Z
 	public final fun getMaxBitrate ()Ljava/lang/Long;
 	public final fun getMaxVideoHeight ()Ljava/lang/Integer;
@@ -780,6 +785,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun seekLater-VtjQ1oo (JLio/github/yuroyami/kiteplayer/SeekMode;)V
 	public static synthetic fun seekLater-VtjQ1oo$default (Lio/github/yuroyami/kiteplayer/KitePlayer;JLio/github/yuroyami/kiteplayer/SeekMode;ILjava/lang/Object;)V
 	public final fun seekToChapter (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun seekToLiveEdge (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun seekToSubtitleLine-3nIYWDw (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun seekToSubtitleLine-3nIYWDw$default (Lio/github/yuroyami/kiteplayer/KitePlayer;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun seekToTimeOfDay (JLio/github/yuroyami/kiteplayer/SeekMode;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -885,6 +891,19 @@ public final class io/github/yuroyami/kiteplayer/LinkedFile {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getIo ()Lio/github/yuroyami/kiteplayer/MediaIoFactory;
 	public final fun getUri ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/LiveWindow {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-QTBD994 (JJ)Lio/github/yuroyami/kiteplayer/LiveWindow;
+	public static synthetic fun copy-QTBD994$default (Lio/github/yuroyami/kiteplayer/LiveWindow;JJILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/LiveWindow;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEdge-UwyO8pc ()J
+	public final fun getEdgeMillis ()J
+	public final fun getStart-UwyO8pc ()J
+	public final fun getStartMillis ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2668,8 +2687,12 @@ public final class io/github/yuroyami/kiteplayer/ProbeDepth$Thorough : io/github
 public final class io/github/yuroyami/kiteplayer/Progress {
 	public fun <init> ()V
 	public synthetic fun <init> (JJLjava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJLjava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/LiveWindow;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJLjava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/LiveWindow;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JJLjava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-xImDYq4 (JJLjava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/Progress;
+	public final fun copy-jecXKW4 (JJLjava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/LiveWindow;)Lio/github/yuroyami/kiteplayer/Progress;
+	public static synthetic fun copy-jecXKW4$default (Lio/github/yuroyami/kiteplayer/Progress;JJLjava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/LiveWindow;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Progress;
+	public final synthetic fun copy-xImDYq4 (JJLjava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/Progress;
 	public static synthetic fun copy-xImDYq4$default (Lio/github/yuroyami/kiteplayer/Progress;JJLjava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Progress;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBufferedAhead-UwyO8pc ()J
@@ -2677,6 +2700,7 @@ public final class io/github/yuroyami/kiteplayer/Progress {
 	public final fun getBufferedRanges ()Ljava/util/List;
 	public final fun getFirstTimeOfDayMillis ()Ljava/lang/Long;
 	public final fun getLastTimeOfDayMillis ()Ljava/lang/Long;
+	public final fun getLiveWindow ()Lio/github/yuroyami/kiteplayer/LiveWindow;
 	public final fun getPosition-UwyO8pc ()J
 	public final fun getPositionMillis ()J
 	public final fun getTimeOfDayMillis ()Ljava/lang/Long;
@@ -4136,6 +4160,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerMediaSou
 	public abstract fun getDuration-VcJ3hEI ()Lio/github/yuroyami/kiteplayer/Pts;
 	public fun getDurationIsEstimate ()Z
 	public fun getEditions ()Ljava/util/List;
+	public fun getLiveWindow ()Lio/github/yuroyami/kiteplayer/LiveWindow;
 	public abstract fun getMetadata ()Ljava/util/Map;
 	public fun getPrograms ()Ljava/util/List;
 	public fun getReadState ()Lio/github/yuroyami/kiteplayer/spi/ReadState;
@@ -4173,6 +4198,7 @@ public final class io/github/yuroyami/kiteplayer/spi/PlayerMediaSource$DefaultIm
 	public static fun getContainerBitrateBps (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/lang/Long;
 	public static fun getDurationIsEstimate (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Z
 	public static fun getEditions (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;
+	public static fun getLiveWindow (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Lio/github/yuroyami/kiteplayer/LiveWindow;
 	public static fun getPrograms (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;
 	public static fun getReadState (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Lio/github/yuroyami/kiteplayer/spi/ReadState;
 	public static fun getRealTime (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Z

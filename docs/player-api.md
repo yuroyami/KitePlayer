@@ -57,6 +57,10 @@ that the user drags.
 and replaces it with the exact frame a moment later, which makes scrubbing feel instant on large
 files.
 
+A live HLS or DASH stream seeks inside the window of recent segments it lists,
+`Progress.liveWindow`, and `seekToLiveEdge` goes back to the live edge. See
+[Seeking back in a live stream](live-window.md).
+
 ## Audio devices
 
 On the desktop JVM and on macOS, you choose the audio output device when you build the player.

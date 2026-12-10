@@ -222,12 +222,30 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * @throws IllegalStateException when nothing is open, or when the seek had to be aborted
      *         because the pipeline could not be brought to a safe boundary in time. An aborted
      *         seek changed nothing: playback continues at the old position.
-     * @throws UnsupportedOperationException when the source is not seekable.
+     * A live HLS or DASH stream that lists a window of recent segments, [Progress.liveWindow], can
+     * seek inside it (#677): the player opens the stream again at the segment that holds [to] and
+     * decodes forward to it. A target outside the window is moved to the nearer end of it.
+     *
+     * @throws UnsupportedOperationException when the source is not seekable and has no live window.
      */
     @Throws(Exception::class)
     public suspend fun seek(to: Duration, mode: SeekMode = SeekMode.Precise) {
         val result = core.seek(Pts.ofDuration(validPosition(to, "seek")), mode)
         if (result is SeekResult.Rejected) throw IllegalStateException(result.reason)
+    }
+
+    /**
+     * Goes back to the live edge of a live HLS or DASH stream after a seek into its window (#677):
+     * the player opens the stream again where a fresh open of it starts, a few segments from the
+     * edge, or where the stream asks to start. The position stays on the item's timeline, so it
+     * moves forward by the time spent behind the edge. Returns once playback is there.
+     *
+     * @throws UnsupportedOperationException when the open item has no [Progress.liveWindow].
+     * @throws IllegalStateException when nothing is open, or as [seek] does.
+     */
+    @Throws(Exception::class)
+    public suspend fun seekToLiveEdge() {
+        core.seekToLiveEdge()
     }
 
     /**

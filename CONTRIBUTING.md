@@ -64,7 +64,7 @@ beside the generated one. So a public type that can gain a property is a plain c
 class. This rule applies to the service interface in the `spi` package too. These types are plain
 classes:
 
-- What the player reports: `PlayerSnapshot`, `Progress`, `PlaybackStats`, `PlayerMemento`,
+- What the player reports: `PlayerSnapshot`, `Progress`, `LiveWindow`, `PlaybackStats`, `PlayerMemento`,
   `Tracks`, `TrackInfo`, `StreamVariant`, `Chapter`, `Marker`, `HlsDateRange`, `DashEvent`,
   `Scte35Splice`, `PeriodStart`, `MediaEdition`, `MediaProgram`,
   `MediaInspection`, `InspectedRun`, `VideoProjection`, `Stereo3dLayout`, `AudioOutputDevice`, `SourceRefusal`, `ThumbnailSet`,

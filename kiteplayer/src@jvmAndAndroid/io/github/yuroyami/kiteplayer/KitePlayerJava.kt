@@ -127,6 +127,9 @@ public class KitePlayerJava(
     public fun seekToTimeOfDayAsync(epochMillis: Long, mode: SeekMode = SeekMode.Precise): CompletableFuture<Void?> =
         launchCall { player.seekToTimeOfDay(epochMillis, mode) }
 
+    /** `KitePlayer.seekToLiveEdge`: back to the live edge of a live stream's window (#677). */
+    public fun seekToLiveEdgeAsync(): CompletableFuture<Void?> = launchCall { player.seekToLiveEdge() }
+
     /** `KitePlayer.stop`. */
     public fun stopAsync(): CompletableFuture<Void?> = launchCall { player.stop() }
 

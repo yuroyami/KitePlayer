@@ -76,6 +76,7 @@ internal sealed class Command(val member: String) {
     data class OpenQueue(val items: List<MediaItem>, val startIndex: Int) : Command("openQueue")
     data class Seek(val to: Duration, val mode: SeekMode) : Command("seek")
     data object Stop : Command("stop")
+    data object SeekToLiveEdge : Command("seekToLiveEdge")
     data object Next : Command("next")
     data object Previous : Command("previous")
     data class AddToQueue(val items: List<MediaItem>, val index: Int?) : Command("addToQueue")
@@ -231,7 +232,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 12
+internal const val WORKER_PROTOCOL: Int = 13
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -430,7 +431,7 @@ private fun encodeCommand(command: Command): JsAny = record {
             put("track", command.track.value)
             put("encoding", command.encoding)
         }
-        Command.Stop, Command.Next, Command.Previous, Command.ClearQueue, Command.NextChapter,
+        Command.Stop, Command.SeekToLiveEdge, Command.Next, Command.Previous, Command.ClearQueue, Command.NextChapter,
         Command.PreviousChapter, Command.DiagnosticsDump, Command.SupportBundle, Command.WarningHistory, Command.Memento,
         -> Unit
     }
@@ -1098,6 +1099,16 @@ private fun encodeProgress(progress: Progress): JsAny = record {
     put("timeOfDay", progress.timeOfDayMillis)
     put("firstTimeOfDay", progress.firstTimeOfDayMillis)
     put("lastTimeOfDay", progress.lastTimeOfDayMillis)
+    // The window of a live stream that a seek reaches (#677).
+    put(
+        "liveWindow",
+        progress.liveWindow?.let { window ->
+            record {
+                put("start", window.start)
+                put("edge", window.edge)
+            }
+        },
+    )
 }
 
 private fun encodeStats(stats: PlaybackStats): JsAny = record {
@@ -1652,6 +1663,7 @@ private fun decodeCommand(o: JsAny): Command? = when (o.str("t")) {
     "stepSubtitleDelay" -> Command.StepSubtitleDelay(o.int("offset") ?: missing("offset"))
     "setItemDetails" -> Command.SetItemDetails(o.str("title"), o.str("artist"), o.str("album"))
     "stop" -> Command.Stop
+    "seekToLiveEdge" -> Command.SeekToLiveEdge
     "memento" -> Command.Memento
     "restore" -> Command.Restore(o.map("properties"), o.list("items", ::decodeItem) ?: missing("items"))
     "next" -> Command.Next
@@ -2245,6 +2257,9 @@ private fun decodeProgress(o: JsAny): Progress = Progress(
     timeOfDayMillis = o.long("timeOfDay"),
     firstTimeOfDayMillis = o.long("firstTimeOfDay"),
     lastTimeOfDayMillis = o.long("lastTimeOfDay"),
+    liveWindow = o.child("liveWindow")?.let { window ->
+        LiveWindow(window.micros("start") ?: missing("start"), window.micros("edge") ?: missing("edge"))
+    },
 )
 
 private fun decodeStats(o: JsAny): PlaybackStats {

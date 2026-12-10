@@ -60,11 +60,13 @@ import kotlin.time.Duration
  * - `position()` and `audioClock()`: read [progress] instead. `transportMark` and `awaitClose`.
  * - `timeOfDayAt`, `positionAtTimeOfDay`, `seekToTimeOfDay` and `timeOfDayClock`: read the time
  *   of day of the position, and the first and last moments the stream dates, from [progress].
- * - `inspect`, `scanAudio`, `captureFrame`, `thumbnailAt`, recording, `memento` and `restore`.
+ * - `inspect`, `scanAudio`, `captureFrame`, `thumbnailAt` and recording.
  * - Attaching or detaching a renderer or an audio tap, and `setExternalClock`.
  * - An item, or an external subtitle or a thumbnail file, with its own reader: it is refused with
  *   [PlaybackError.ConfigurationInvalid]. Give it an address instead.
- * - A `PlayerConfig`: the worker builds its player on the default one.
+ * - The parts of a `PlayerConfig` that hold code: its backends, its reader resolver, its segment
+ *   store, its network status and its resampler. [WorkerOptions.config] carries every other
+ *   setting, and `start` refuses a config that sets one of these.
  * - `setControlsInset` and `redrawPicture`: the canvas is the worker's, and it lays out and redraws
  *   its own picture.
  * - `losslessEvents`: [events] is the one flow, and it counts what a slow collector drops in
@@ -323,6 +325,29 @@ public class KitePlayerWorker private constructor(
 
     /** The worker player's last warnings, oldest first. */
     public suspend fun warningHistory(): List<TimedWarning> = ask<Answer.Warnings>(Command.WarningHistory).warnings
+
+    /**
+     * Where the worker player is, as `KitePlayer.memento` gives it (#902). It asks the worker, so
+     * it suspends. The settings cross as the text of [PlayerMemento.asProperties], and the queue
+     * as the items this page gave.
+     */
+    public suspend fun memento(): PlayerMemento =
+        throw UnsupportedOperationException("the worker player does not take a memento yet")
+
+    /**
+     * Takes the worker player back to [memento], as `KitePlayer.restore` does (#902). The settings
+     * cross as the text of [PlayerMemento.asProperties], and the queue as items, so an item keeps
+     * its external subtitles.
+     *
+     * @throws PlaybackException with [PlaybackError.ConfigurationInvalid] when an item of the
+     *         queue has a reader of its own, which cannot cross to the worker, or with the error
+     *         the open failed with.
+     * @throws IllegalArgumentException when the worker player refuses the memento, as `KitePlayer`
+     *         does.
+     */
+    public suspend fun restore(memento: PlayerMemento) {
+        throw UnsupportedOperationException("the worker player does not restore a memento yet: $memento")
+    }
 
     /**
      * The items the playlist at [uri] names, read in the worker, as `KitePlayer.readPlaylist` reads
@@ -704,34 +729,35 @@ public class KitePlayerWorker private constructor(
             workerUrl: String = "./kiteplayer-web-worker.mjs",
             codecUrl: String = "./kite.mjs",
             libassUrl: String? = "./kiteass.mjs",
-        ): KitePlayerWorker = start(canvas, workerUrl, codecUrl, libassUrl, true)
+        ): KitePlayerWorker = start(canvas, WorkerOptions(workerUrl, codecUrl, libassUrl))
 
-        /**
-         * Starts a worker player, hands it [canvas] and the page's audio, and returns once it can
-         * play.
-         *
-         * @param canvas the `HTMLCanvasElement` to draw on, or null for sound only. Its drawing
-         *        passes to the worker for good, so the page cannot draw on it afterwards.
-         * @param workerUrl the worker binary, `kiteplayer-web-worker.mjs`, as the page serves it.
-         * @param codecUrl the codec module, `kite.mjs`. A relative address is read against the
-         *        page's, as [workerUrl] is.
-         * @param libassUrl the libass module, `kiteass.mjs`, which draws ASS subtitles as their
-         *        authors styled them. A relative address is read against the page's. The worker
-         *        starts loading it at once and does not wait for it: an ASS track that opens first is
-         *        kept until it lands. Without the module, ASS draws with the built-in styling. Null
-         *        loads nothing now, and the first ASS track then looks beside the worker binary.
-         * @param keepDisplayAwake whether the page's screen stays awake while the worker plays a
-         *        picture on [canvas] (#238), which a canvas does not get from the browser by itself.
-         * @throws PlaybackException with [PlaybackError.Internal] when the worker cannot load, or
-         *         cannot load the codec module.
-         */
+        /** Starts a worker player on the default [PlayerConfig]. See the overload that takes [WorkerOptions]. */
         public suspend fun start(
             canvas: JsAny?,
             workerUrl: String = "./kiteplayer-web-worker.mjs",
             codecUrl: String = "./kite.mjs",
             libassUrl: String? = "./kiteass.mjs",
             keepDisplayAwake: Boolean = true,
-        ): KitePlayerWorker {
+        ): KitePlayerWorker = start(canvas, WorkerOptions(workerUrl, codecUrl, libassUrl, keepDisplayAwake))
+
+        /**
+         * Starts a worker player, hands it [canvas] and the page's audio, and returns once it can
+         * play (#902).
+         *
+         * @param canvas the `HTMLCanvasElement` to draw on, or null for sound only. Its drawing
+         *        passes to the worker for good, so the page cannot draw on it afterwards.
+         * @param options where the worker's modules are, and the [PlayerConfig] its player is
+         *        built on. See [WorkerOptions].
+         * @throws PlaybackException with [PlaybackError.ConfigurationInvalid] when the config sets
+         *         a field that holds code, which cannot cross to the worker, naming the field, and
+         *         with [PlaybackError.Internal] when the worker cannot load, or cannot load the
+         *         codec module.
+         */
+        public suspend fun start(canvas: JsAny?, options: WorkerOptions): KitePlayerWorker {
+            val workerUrl = options.workerUrl
+            val codecUrl = options.codecUrl
+            val libassUrl = options.libassUrl
+            val keepDisplayAwake = options.keepDisplayAwake
             val audio = WebWorkletAudio.createOrNull()
             val hello = CompletableDeferred<Unit>()
             var player: KitePlayerWorker? = null

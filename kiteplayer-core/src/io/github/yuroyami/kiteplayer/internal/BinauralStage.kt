@@ -1,0 +1,288 @@
+package io.github.yuroyami.kiteplayer.internal
+
+import io.github.yuroyami.kiteplayer.DownmixConfig
+import io.github.yuroyami.kiteplayer.spi.AudioFormat
+import kotlin.math.PI
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+
+/**
+ * The binaural downmix (#1013): folds a surround source into two channels for headphones by
+ * passing each speaker through the head-related impulse responses measured from its direction,
+ * one for each ear, and summing them. It takes the place of [ChannelMixer] in [AudioPipeline]
+ * when `AudioConfig.binauralDownmix` is on, the device takes two channels, and the output does not
+ * spatialise the sound itself.
+ *
+ * The responses are those of [HrirTable], a dummy head of the SADIE II database, carried as the
+ * database has them at 44.1 and 48 kHz. Any other rate takes the 48 kHz responses resampled once,
+ * when the stage is made, by a windowed sinc. The low-frequency channel goes to both ears at
+ * -3 dB with no filter when [DownmixConfig.includeLfe] is on, and is dropped otherwise, as the
+ * plain downmix does. [DownmixConfig.normalize] does not apply: the responses carry the level of
+ * the measured head.
+ *
+ * Direct convolution, frame by frame, with the last responses' length of input kept across
+ * buffers, so it adds no latency and the frame count is unchanged. [reset] drops that history, as
+ * a seek must. Owned by the audio feeder, like the rest of the pipeline.
+ */
+internal class BinauralStage private constructor(
+    private val channels: Int,
+    /** For each source channel, its left response then its right, reversed, or null for none. */
+    private val filters: Array<FloatArray?>,
+    private val taps: Int,
+    /** For each source channel, a gain sent to both ears with no filter: the LFE's, or 0. */
+    private val direct: FloatArray,
+    /** The source channel of the centre, which the dialogue level scales, or -1. */
+    private val center: Int,
+    sampleRate: Int,
+) {
+    /** The last [taps] - 1 frames of each channel, then room for the buffer being mixed. */
+    private var extended = Array(channels) { FloatArray(taps - 1) }
+
+    private var dialogue = 1f
+    private var dialogueFrom = 1f
+    private var dialogueTarget = 1f
+    private var dialogueRampLeft = 0
+    private val dialogueRampFrames = (sampleRate / 100).coerceAtLeast(1)
+    private var started = false
+
+    /** Raises or lowers the centre by [db] decibels (#442), ramped over ten milliseconds once audio has passed. */
+    fun setDialogueLevel(db: Float) {
+        if (center < 0) return
+        val next = if (db == 0f) 1f else 10f.pow(db / 20f)
+        if (next == dialogueTarget) return
+        dialogueTarget = next
+        if (!started) {
+            dialogue = next
+            dialogueRampLeft = 0
+        } else {
+            dialogueFrom = dialogue
+            dialogueRampLeft = dialogueRampFrames
+        }
+    }
+
+    /** Mixes [frames] interleaved frames of [input] into [output] as interleaved stereo. */
+    fun mix(input: FloatArray, output: FloatArray, frames: Int) {
+        if (frames <= 0) return
+        started = true
+        val history = taps - 1
+        val length = history + frames
+        for (channel in 0 until channels) {
+            var buffer = extended[channel]
+            if (buffer.size < length) buffer = buffer.copyOf(length).also { extended[channel] = it }
+            var at = channel
+            for (frame in 0 until frames) {
+                buffer[history + frame] = input[at]
+                at += channels
+            }
+        }
+        if (center >= 0) scaleCenter(extended[center], history, frames)
+        for (frame in 0 until 2 * frames) output[frame] = 0f
+        for (channel in 0 until channels) {
+            val buffer = extended[channel]
+            val filter = filters[channel]
+            if (filter != null) {
+                for (frame in 0 until frames) {
+                    var left = 0f
+                    var right = 0f
+                    // buffer[frame + k] meets the response's tap (taps - 1 - k), stored reversed.
+                    for (k in 0 until taps) {
+                        val sample = buffer[frame + k]
+                        left += filter[k] * sample
+                        right += filter[taps + k] * sample
+                    }
+                    output[2 * frame] += left
+                    output[2 * frame + 1] += right
+                }
+            }
+            val gain = direct[channel]
+            if (gain != 0f) {
+                for (frame in 0 until frames) {
+                    val sample = buffer[history + frame] * gain
+                    output[2 * frame] += sample
+                    output[2 * frame + 1] += sample
+                }
+            }
+            // The newest frames become the history of the next buffer.
+            buffer.copyInto(buffer, 0, frames, length)
+        }
+    }
+
+    private fun scaleCenter(buffer: FloatArray, history: Int, frames: Int) {
+        if (dialogueRampLeft == 0 && dialogue == 1f) return
+        for (frame in 0 until frames) {
+            if (dialogueRampLeft > 0) {
+                dialogueRampLeft--
+                val done = 1f - dialogueRampLeft.toFloat() / dialogueRampFrames
+                dialogue = dialogueFrom + (dialogueTarget - dialogueFrom) * done
+            }
+            buffer[history + frame] *= dialogue
+        }
+    }
+
+    /** Drops the frames kept from earlier buffers, for a seek. */
+    fun reset() {
+        for (buffer in extended) buffer.fill(0f)
+        if (dialogueRampLeft > 0) {
+            dialogue = dialogueTarget
+            dialogueRampLeft = 0
+        }
+    }
+
+    companion object {
+        private const val FRONT_LEFT = 0
+        private const val FRONT_RIGHT = 1
+        private const val FRONT_CENTER = 2
+        private const val LFE = 3
+        private const val BACK_LEFT = 4
+        private const val BACK_RIGHT = 5
+        private const val BACK_CENTER = 8
+        private const val SIDE_LEFT = 9
+        private const val SIDE_RIGHT = 10
+
+        /** -3 dB, the LFE's level into each ear when it is folded in. */
+        private const val LFE_GAIN = 0.70710677f
+
+        /**
+         * The stage for [source], or null when its layout is not one the stage places: fewer than
+         * three channels, or a layout other than 2.1, 4.0, quad, 5.0, 5.1, 6.1 and 7.1.
+         */
+        fun create(source: AudioFormat, policy: DownmixConfig): BinauralStage? {
+            val mask = when (val declared = source.channelLayoutMask) {
+                null -> MixLayout.forUnmaskedSource(source.channels)?.mask
+                else -> declared.takeIf { it.countOneBits() == source.channels }
+            } ?: return null
+            val layout = MixLayout.forMask(mask) ?: return null
+            if (layout.channels < 3) return null
+            val speakers = (0 until 64).filter { bit -> (mask shr bit) and 1L == 1L }
+            val azimuths = azimuthsOf(speakers) ?: return null
+            val responses = responsesAt(source.sampleRate)
+            val taps = responses.taps
+            val filters = arrayOfNulls<FloatArray>(speakers.size)
+            val direct = FloatArray(speakers.size)
+            speakers.forEachIndexed { channel, speaker ->
+                val azimuth = azimuths[channel]
+                if (azimuth == null) {
+                    if (speaker == LFE && policy.includeLfe) direct[channel] = LFE_GAIN
+                } else {
+                    val (left, right) = responses.at(azimuth)
+                    filters[channel] = FloatArray(2 * taps).also { reversed ->
+                        for (k in 0 until taps) {
+                            reversed[k] = left[taps - 1 - k]
+                            reversed[taps + k] = right[taps - 1 - k]
+                        }
+                    }
+                }
+            }
+            return BinauralStage(speakers.size, filters, taps, direct, speakers.indexOf(FRONT_CENTER), source.sampleRate)
+        }
+
+        /** The azimuth of each speaker, null for the LFE, or null when a speaker has no place here. */
+        private fun azimuthsOf(speakers: List<Int>): List<Int?>? {
+            val sides = SIDE_LEFT in speakers
+            val backs = BACK_LEFT in speakers
+            return speakers.map { speaker ->
+                when (speaker) {
+                    FRONT_LEFT -> 30
+                    FRONT_RIGHT -> 330
+                    FRONT_CENTER -> 0
+                    LFE -> null
+                    // The surrounds of 5.1 and quad sit at 110 degrees, ITU-R BS.775. With sides
+                    // as well, as in 7.1, the backs move to 150 and the sides to 90.
+                    BACK_LEFT -> if (sides) 150 else 110
+                    BACK_RIGHT -> if (sides) 210 else 250
+                    SIDE_LEFT -> if (backs) 90 else 110
+                    SIDE_RIGHT -> if (backs) 270 else 250
+                    BACK_CENTER -> 180
+                    else -> return null
+                }
+            }
+        }
+
+        /** The responses at [rate]: the database's own at 44.1 and 48 kHz, resampled from 48 kHz otherwise. */
+        internal fun responsesAt(rate: Int): HrirSet = when (rate) {
+            44_100 -> HrirSet.rate44100
+            48_000 -> HrirSet.rate48000
+            else -> HrirSet.rate48000.resampledTo(rate)
+        }
+    }
+}
+
+/** The measured responses at one rate: [left] and [right] for each azimuth of [HRIR_AZIMUTHS]. */
+internal class HrirSet(val rate: Int, val taps: Int, private val left: Array<FloatArray>, private val right: Array<FloatArray>) {
+    /** The left and right responses from [azimuth] degrees. */
+    fun at(azimuth: Int): Pair<FloatArray, FloatArray> {
+        val index = HRIR_AZIMUTHS.indexOf(azimuth)
+        require(index >= 0) { "no response at $azimuth degrees" }
+        return left[index] to right[index]
+    }
+
+    /**
+     * These responses at [target] Hz, by a windowed sinc with a cutoff at the lower Nyquist, and
+     * scaled so that a response keeps its gain.
+     */
+    fun resampledTo(target: Int): HrirSet {
+        require(target > 0) { "a rate of $target Hz" }
+        val ratio = rate.toDouble() / target
+        val cutoff = min(1.0, target.toDouble() / rate)
+        val outTaps = ceil(taps / ratio).toInt()
+        fun convert(response: FloatArray): FloatArray = FloatArray(outTaps) { n ->
+            val at = n * ratio
+            val first = floor(at - HALF_WIDTH / cutoff).toInt().coerceAtLeast(0)
+            val last = ceil(at + HALF_WIDTH / cutoff).toInt().coerceAtMost(taps - 1)
+            var sum = 0.0
+            for (k in first..last) {
+                val x = (at - k) * cutoff
+                val window = if (kotlin.math.abs(x) >= HALF_WIDTH) 0.0 else 0.5 * (1 + cos(PI * x / HALF_WIDTH))
+                val sinc = if (x == 0.0) 1.0 else sin(PI * x) / (PI * x)
+                sum += response[k] * cutoff * sinc * window
+            }
+            (sum * ratio).toFloat()
+        }
+        return HrirSet(target, outTaps, Array(left.size) { convert(left[it]) }, Array(right.size) { convert(right[it]) })
+    }
+
+    companion object {
+        private const val HALF_WIDTH = 16.0
+
+        val rate44100: HrirSet by lazy { decode(44_100, HrirTable.RATE_44100, width = 2) }
+        val rate48000: HrirSet by lazy { decode(48_000, HrirTable.RATE_48000, width = 3) }
+
+        private fun decode(rate: Int, text: String, width: Int): HrirSet {
+            val bytes = decodeBase64(text)
+            val scale = 1f / (1 shl (8 * width - 1))
+            fun sample(index: Int): Float {
+                var value = 0
+                for (byte in 0 until width) value = value or ((bytes[index * width + byte].toInt() and 0xFF) shl (8 * byte))
+                val shift = 32 - 8 * width
+                return ((value shl shift) shr shift) * scale
+            }
+            val count = HRIR_AZIMUTHS.size
+            check(bytes.size == count * 2 * HRIR_TAPS * width) { "the table at $rate Hz has ${bytes.size} bytes" }
+            val left = Array(count) { direction -> FloatArray(HRIR_TAPS) { sample(direction * 2 * HRIR_TAPS + it) } }
+            val right = Array(count) { direction -> FloatArray(HRIR_TAPS) { sample(direction * 2 * HRIR_TAPS + HRIR_TAPS + it) } }
+            return HrirSet(rate, HRIR_TAPS, left, right)
+        }
+
+        private fun decodeBase64(text: String): ByteArray {
+            val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+            val clean = text.trimEnd('=')
+            val out = ByteArray(clean.length * 3 / 4)
+            var bits = 0
+            var count = 0
+            var at = 0
+            for (char in clean) {
+                bits = (bits shl 6) or alphabet.indexOf(char)
+                count += 6
+                if (count >= 8) {
+                    count -= 8
+                    out[at++] = (bits shr count).toByte()
+                }
+            }
+            return out
+        }
+    }
+}

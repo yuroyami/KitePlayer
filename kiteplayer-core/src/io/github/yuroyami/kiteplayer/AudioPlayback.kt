@@ -96,6 +96,15 @@ public class AudioPlayback(
 ) : AutoCloseable {
 
     /**
+     * Whether a surround source folds into stereo binaurally (#1013), from
+     * `AudioConfig.binauralDownmix`. Read when a pipeline is made, which a new format also does.
+     */
+    internal var binauralDownmix: Boolean = false
+
+    /** True while the pipeline folds the source binaurally (#1013). For tests. */
+    internal val binauralActive: Boolean get() = pipeline?.isBinaural == true
+
+    /**
      * The ring, behind the interface, because there are two implementations of it and there always
      * will be: see [AudioRingHandle].
      *
@@ -504,6 +513,8 @@ public class AudioPlayback(
                 sourceFormat, negotiated, onWarning, preservePitch = pitchNow, downmix = downmix,
                 resamplerFactory = resamplerFactory, onResamplerRefused = onResamplerRefused,
                 initialSpeed = speedNow, upmix = upmix,
+                // Never over a system that places the sound itself, which would place it twice (#1013).
+                binaural = binauralDownmix && sink.outputState?.spatialized != true,
             )
             existing.matches(sourceFormat) -> existing
             else -> {

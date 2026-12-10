@@ -6821,7 +6821,7 @@ internal class PlaybackCore(
         downmix = config.audio.downmix,
         resampler = config.audio.resampler.takeUnless { resamplerRefused.value },
         upmix = config.audio.upmix,
-    )
+    ).also { it.binauralDownmix = config.audio.binauralDownmix }
 
     /** Builds a dormant device path; ownership transfers only when the lane transaction commits. */
     private suspend fun prepareAudioPath(decoder: AudioDecoder, stream: PlayerStreamInfo?): PreparedAudioPath {

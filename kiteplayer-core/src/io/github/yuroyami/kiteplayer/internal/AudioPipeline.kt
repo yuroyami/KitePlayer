@@ -79,6 +79,11 @@ internal class AudioPipeline(
     initialSpeed: Double = 1.0,
     /** Whether mono or stereo also fills a surround device; see `UpmixMode`. */
     private val upmix: io.github.yuroyami.kiteplayer.UpmixMode = io.github.yuroyami.kiteplayer.UpmixMode.Off,
+    /**
+     * Fold surround into stereo through [BinauralStage] rather than the mixer's matrix (#1013).
+     * Taken only for a two-channel target and a layout the stage places; see `AudioConfig.binauralDownmix`.
+     */
+    private val binaural: Boolean = false,
 ) : AutoCloseable {
     init {
         // A decoder can report any format, so it is checked before any stage multiplies by it.
@@ -89,6 +94,13 @@ internal class AudioPipeline(
     }
 
     private val mixer = ChannelMixer(sourceFormat, targetFormat, onWarning, downmix, upmix)
+
+    /** The binaural downmix in the mixer's place, or null for the mixer (#1013). */
+    private val binauralStage: BinauralStage? =
+        if (binaural && targetFormat.channels == 2) BinauralStage.create(sourceFormat, downmix) else null
+
+    /** True when the binaural downmix folds this source (#1013). */
+    val isBinaural: Boolean get() = binauralStage != null
 
     /** The rate conversion, or null when the rates match and there is nothing to convert. */
     private var resampler: AudioResampler? = buildResampler()
@@ -365,7 +377,7 @@ internal class AudioPipeline(
     ): AudioPipeline =
         AudioPipeline(
             decoderFormat, targetFormat, onWarning, preservePitch, downmix,
-            resamplerFactory, onResamplerRefused, initialSpeed = speed, upmix = upmix,
+            resamplerFactory, onResamplerRefused, initialSpeed = speed, upmix = upmix, binaural = binaural,
         ).also {
             it.speed = speed
             it.pitch = pitch
@@ -396,7 +408,12 @@ internal class AudioPipeline(
          * raw interleave on the wrong speakers. */
         var produced = frames
         var result: FloatArray
-        if (mixer.isIdentity) {
+        val placed = binauralStage
+        if (placed != null) {
+            mixed = grown(mixed, mixValues(frames))
+            placed.mix(input, mixed, frames)
+            result = mixed
+        } else if (mixer.isIdentity) {
             result = input
         } else {
             mixed = grown(mixed, mixValues(frames))
@@ -484,7 +501,10 @@ internal class AudioPipeline(
     val equalizer: EqualizerStage = EqualizerStage(targetFormat.channels, targetFormat.sampleRate)
 
     /** Raises or lowers a centre the downmix folds into other speakers, by [db] decibels (#442). */
-    fun setDialogueLevel(db: Float) = mixer.setDialogueLevel(db)
+    fun setDialogueLevel(db: Float) {
+        mixer.setDialogueLevel(db)
+        binauralStage?.setDialogueLevel(db)
+    }
 
     /** The night mode (#442), skipped while off. See [NightStage]. */
     val night: NightStage = NightStage(targetFormat.channels, targetFormat.sampleRate)
@@ -589,6 +609,7 @@ internal class AudioPipeline(
     fun reset() {
         clearPieces()
         mixer.reset()
+        binauralStage?.reset()
         resampler?.reset()
         tempo.reset()
         pitchStage.reset()

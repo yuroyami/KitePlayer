@@ -154,6 +154,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   It shows each drawable at its frame's target through `presentDrawable(atTime:)`, with the offset
   between the engine's clock and `CACurrentMediaTime` measured on each frame. While smooth motion
   is on, it gives no anchor and keeps drawing on each refresh edge.
+- The new optional module `kiteplayer-smb` plays a file from an SMB share at an `smb://` address
+  on Android, iOS, macOS and the desktop JVM (#704). It signs in with NTLMv2 or as a guest, speaks
+  SMB 2.1 to 3.1.1, signs, and encrypts with AES-128-CCM, or AES-128-GCM on Android and the JVM. It
+  needs no native library and registers itself. A failed open is `SourceUnavailable` with the
+  reason in words and no password in it. Without the module, an `smb` address fails with
+  `SchemeUnsupported` naming it, and with `NetworkConfig.proxy` set, with `ConfigurationInvalid`.
 - The new optional module `kiteplayer-srt` plays `srt://` addresses on Android, iOS, macOS and
   the desktop JVM (#1004). It calls a sender or waits for one to call, asks again for lost
   packets, and decrypts a stream that has a passphrase with the platform's own crypto. It needs

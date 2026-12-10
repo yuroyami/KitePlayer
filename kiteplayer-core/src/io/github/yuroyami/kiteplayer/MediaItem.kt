@@ -18,10 +18,11 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * With no [io] and no resolver answer, the FFmpeg backend opens the address through FFmpeg's
      * own protocols. On Android, Apple platforms, the JVM and native desktop those are `file`,
      * `fd`, `pipe`, `data`, `http`, `tcp`, `udp`, `rtp`, `rtsp` and `rtmp`, and a path with no
-     * scheme is a file. An `https` address plays through `kiteplayer-network`, and an `srt` address
-     * through `kiteplayer-srt`. Any other scheme, among them `rtmps` and `rtsps`, fails the open
-     * with [PlaybackError.SchemeUnsupported] before anything goes over the network. So does `srt`
-     * when the app does not include `kiteplayer-srt`. A web page has no sockets, so there an address plays
+     * scheme is a file. An `https` address plays through `kiteplayer-network`, an `srt` address
+     * through `kiteplayer-srt`, and an `smb` address through `kiteplayer-smb`. Any other scheme,
+     * among them `rtmps` and `rtsps`, fails the open with [PlaybackError.SchemeUnsupported] before
+     * anything goes over the network. So do `srt` and `smb` when the app does not include their
+     * module. A web page has no sockets, so there an address plays
      * only through [io] or `kiteplayer-network`, and the open of any other fails the same way.
      *
      * A live sender is read as it sends. RTSP tries UDP and falls back to TCP when nothing arrives;

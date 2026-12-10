@@ -12,8 +12,9 @@ package io.github.yuroyami.kiteplayer.smb
  *   AES-128-GCM where the platform has it: `javax.crypto` on Android and the JVM. CommonCrypto has
  *   no GCM, so a server that takes only GCM is refused on Apple platforms with a typed error.
  *   AES-CMAC and AES-CCM are composed here from the platform's AES, as CommonCrypto has neither.
- * - Requests: negotiate, session setup, tree connect, create for reading, read at an offset,
- *   close, tree disconnect and logoff. No listing, no writing, no change notification.
+ * - Requests: negotiate, session setup, tree connect, create for reading and read at an offset.
+ *   Closing the connection closes the file and ends the session. No listing, no writing, no
+ *   change notification.
  */
 internal object SmbDialects {
     const val SMB_2_1: Int = 0x0210

@@ -82,6 +82,7 @@ private fun schemeAdvice(scheme: String): String? = when {
     scheme == "https" -> "An https address plays through kiteplayer-network, or a reader on the item"
     scheme == "rtmps" || scheme == "rtsps" -> "It needs TLS, which FFmpeg here does not carry"
     scheme == "srt" -> "An srt address plays through kiteplayer-srt, which this app does not include"
+    scheme == "smb" -> "An smb address plays through kiteplayer-smb, which this app does not include"
     else -> null
 }
 

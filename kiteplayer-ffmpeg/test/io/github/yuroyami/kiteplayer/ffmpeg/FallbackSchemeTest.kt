@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteplayer.PlaybackException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -57,6 +58,15 @@ class FallbackSchemeTest {
         val error = assertIs<PlaybackError.SchemeUnsupported>(refusal.error)
         assertEquals("srt", error.scheme)
         if (fallbackSchemes.isNotEmpty()) assertTrue("kiteplayer-srt" in assertNotNull(error.detail), "${error.detail}")
+    }
+
+    @Test
+    fun anSmbAddressIsRefusedForItsSchemeAndNamesTheModule() {
+        val refusal = assertFailsWith<PlaybackException> { requireFallbackScheme("smb://anna:secret@nas/media/film.mkv") }
+        val error = assertIs<PlaybackError.SchemeUnsupported>(refusal.error)
+        assertEquals("smb", error.scheme)
+        if (fallbackSchemes.isNotEmpty()) assertTrue("kiteplayer-smb" in assertNotNull(error.detail), "${error.detail}")
+        assertFalse("secret" in error.message, error.message)
     }
 
     @Test

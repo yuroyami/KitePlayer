@@ -76,7 +76,7 @@ internal const val MAX_PLAYLIST_BYTES: Int = 16 * 1024 * 1024
  * Reads [io]'s playlist and prepares the open. [lifetime] is the lifetime of every bridge of the
  * source. The caller closes [io] when this throws.
  */
-internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: String? = null): HlsOpen {
+internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: String? = null, readerCuts: Boolean = false): HlsOpen {
     val base = io.location ?: item.uri
     val text = read ?: readPlaylist(io, item.uri).decodeToString()
     // A master that names a protected session key is refused before any variant is read (#624).
@@ -86,13 +86,18 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     // The kept variant's backups stand in for it when an address fails (#440).
     val failover = HlsFailover(master?.backups.orEmpty(), base)
     val times = HlsTimeOfDay()
-    // FFmpeg reloads a media playlist from its own address, which is the base it reads it under.
-    if (master == null) times.read(base, text)
     val nested = io.location != null && nestedOpensSupported
+    // A stream with one variant, and a media playlist with no master, is served by a switch too, so
+    // a map in another codec starts a stream run of its own there as well (#1017). A reader that
+    // cuts its stream into runs itself, as the DASH stand-in does, is read as it is, and so is one
+    // whose playlist defines variables, which only FFmpeg puts in, some from the playlist's own address.
+    val alone = nested && !readerCuts && "#EXT-X-DEFINE:" !in text && (master == null || master.variants.size == 1)
+    // FFmpeg reloads a media playlist from its own address, which is the base it reads it under.
+    if (master == null && !alone) times.read(base, text)
     // With two variants or more, the kept one is served by a switch that can move to another (#464),
     // and so is each audio rendition that changes with the variant (#859). The switch also cuts the
     // stream into stream runs where its codec changes, and serves the run the item asks for (#621).
-    val switch = if (master != null && nested && master.variants.size > 1) {
+    val switch = if (master != null && nested && (master.variants.size > 1 || alone)) {
         val renditions = hlsAudioRenditions(text, master.variants, master.chosen, base)
         HlsVariantSwitch(
             addresses = master.addresses.map { Playlists.resolve(base, it) },
@@ -118,10 +123,26 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
             passThrough = passedRenditions(master.playlist, base, renditions),
             apart = ledger::apart,
         )
+    } else if (master == null && alone) {
+        // The media playlist is the one variant, and FFmpeg reads it at the switch's address
+        // through a master of one line. The plan takes the text read here rather than ask again.
+        HlsVariantSwitch(
+            addresses = listOf(base),
+            traits = emptyList(),
+            initial = 0,
+            choose = { 0 },
+            openAddress = { address -> io.openRelated(address) },
+            openAddressAt = { address, offset, length -> io.openRelated(address, offset, length) },
+            leftOut = ledger::failed,
+            streamRun = item.demux.streamRun,
+            apart = ledger::apart,
+            read = mapOf(base to (text.encodeToByteArray() to base)),
+        )
     } else {
         null
     }
     val playlist = when {
+        master == null && switch != null -> "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n${HlsVariantSwitch.PLAYLIST}\n"
         master == null -> text
         switch != null -> switch.served(master.servedFrom(HlsVariantSwitch.PLAYLIST))
         else -> master.playlist
@@ -129,6 +150,8 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     // A master names its start in the kept variant's playlist, or in itself, and FFmpeg reads that
     // playlist through the opener during its own open, which is where the start is read (#627).
     val start = when {
+        // The run served names its own start, which the served playlist keeps only from the stream's first segment.
+        master == null && switch != null -> HlsStart(HlsVariantSwitch.PLAYLIST, null, null)
         master == null -> HlsStart(null, null, hlsSuggestedStartUs(text))
         switch != null -> HlsStart(HlsVariantSwitch.PLAYLIST, text, null)
         nested -> HlsStart(keptVariantAddress(master.playlist)?.let { Playlists.resolve(base, it) }, text, null)

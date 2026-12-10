@@ -156,7 +156,7 @@ internal suspend fun openItem(item: MediaItem, listDepth: Int = 0, readTimeout: 
                 (io is SniffedMediaIo && startsLikeHls(io.head))
             val hls = if (playlist) {
                 try {
-                    openHls(item, io, lifetime, playlistText)
+                    openHls(item, io, lifetime, playlistText, readerCuts = runs != null)
                 } catch (failure: Throwable) {
                     io.close()
                     throw failure

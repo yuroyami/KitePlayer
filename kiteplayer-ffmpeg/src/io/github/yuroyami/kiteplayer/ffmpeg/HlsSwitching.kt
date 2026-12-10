@@ -171,6 +171,8 @@ internal class HlsVariantSwitch(
     private val passThrough: Set<String> = emptySet(),
     /** Told when the stream's playlists number their discontinuities differently, so no run can be cut (#621). */
     private val apart: () -> Unit = {},
+    /** Playlists already read whole, by address, with the address each came from, which the plan reads in place of a request. */
+    read: Map<String, Pair<ByteArray, String>> = emptyMap(),
 ) {
     private val lock = Mutex()
     private val target = atomic(initial)
@@ -239,7 +241,7 @@ internal class HlsVariantSwitch(
     private var snapshot: SourceRuns? = null
 
     /** The playlists the plan read, each with the address it came from, for the first read of each. Under [planLock]. */
-    private val prefetched = HashMap<String, Pair<ByteArray, String>>()
+    private val prefetched = HashMap(read)
 
     /** True when the first playlist was not understood, so FFmpeg read it as the server sent it. */
     private var passedThrough = false
@@ -436,7 +438,7 @@ internal class HlsVariantSwitch(
 
     private suspend fun planLocked() {
         for ((slot, address) in sources().withIndex()) {
-            val (bytes, location) = fetched(address) { openAddress(address) } ?: return
+            val (bytes, location) = prefetched[address] ?: fetched(address) { openAddress(address) } ?: return
             prefetched[address] = bytes to location
             // The variant's and each audio rendition's playlist must be understood.
             if (!relisted(slot, bytes, location) && slot <= lanes.size) return

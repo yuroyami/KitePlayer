@@ -28,7 +28,13 @@ class HlsRunsPlaybackTest {
      * are read, and Ended comes once. The stream used to end where the advertisement starts.
      */
     @Test
-    fun anHlsStreamWithAnAdInAnotherCodecPlaysThrough() = runBlocking {
+    fun anHlsStreamWithAnAdInAnotherCodecPlaysThrough() = playsThroughTheAd("ad-break-hevc.m3u8")
+
+    /** The same with the stream's first variant opened alone, as a media playlist with no master (#1017). */
+    @Test
+    fun aMediaPlaylistWithAnAdInAnotherCodecPlaysThrough() = playsThroughTheAd("ad-break-hevc-0.m3u8")
+
+    private fun playsThroughTheAd(name: String) = runBlocking {
         val media = requireTestMedia(
             sequenceOf(
                 System.getenv("KITEPLAYER_TESTMEDIA")?.let { File(it, "hls") },
@@ -60,7 +66,7 @@ class HlsRunsPlaybackTest {
                 watching.launch { player.events.collect { events += it } }
                 withTimeout(15.seconds) {
                     player.attachRendererAndAwait(screen)
-                    player.open(MediaItem("${server.root}/ad-break-hevc.m3u8"))
+                    player.open(MediaItem("${server.root}/$name"))
                 }
                 assertEquals(16.0, assertNotNull(player.state.value.duration).inWholeMilliseconds / 1000.0, 0.5, "the item is as long as its three runs")
                 withTimeout(15.seconds) { player.seek(5.seconds, SeekMode.Precise) }

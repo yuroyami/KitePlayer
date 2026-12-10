@@ -164,9 +164,10 @@ public class KiteFFmpegSource internal constructor(
     override val suggestedStart: kotlin.time.Duration?
         get() = suggestedStartUs?.let { with(kotlin.time.Duration) { it.microseconds } }
 
-    override val selectedVariant: Int? get() = switch?.selected ?: openedVariant
+    // A media playlist with no master is served by a switch too (#1017), and it has no variant to name or move to.
+    override val selectedVariant: Int? get() = switch?.takeIf { variants.isNotEmpty() }?.selected ?: openedVariant
 
-    override suspend fun switchVariant(index: Int?): Boolean = switch?.request(index) ?: false
+    override suspend fun switchVariant(index: Int?): Boolean = if (variants.isEmpty()) false else switch?.request(index) ?: false
 
     /** Whether FFmpeg here decodes each codec the variant's `CODECS` names, as the open's choice asks (#625). */
     override fun decodesVariant(index: Int): Boolean {

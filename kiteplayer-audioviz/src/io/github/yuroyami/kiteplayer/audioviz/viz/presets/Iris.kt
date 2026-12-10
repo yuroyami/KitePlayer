@@ -13,7 +13,6 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
 import io.github.yuroyami.kiteplayer.audioviz.viz.FormReadout
 import io.github.yuroyami.kiteplayer.audioviz.viz.Kit
 import io.github.yuroyami.kiteplayer.audioviz.viz.Layered
-import io.github.yuroyami.kiteplayer.audioviz.viz.Particles
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
 import io.github.yuroyami.kiteplayer.audioviz.viz.TAU
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCurve
@@ -171,7 +170,7 @@ internal class Iris : Layered(
 
     private val petals = IrisPetals()
     private val rings = IrisRings(RING_POOL, RING_DOTS)
-    private val particles = Particles(POOL)
+    private val particles = pool(POOL)
     private val tones = IntArray(IrisPetals.TONES)
     private val tip = FloatArray(2)
 

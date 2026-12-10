@@ -248,6 +248,11 @@ internal fun PostProcessedBox(
      * adds on a kick and in a tear scales by it, so the guard holds this layer too (#957).
      */
     lightScale: () -> Float = { 1f },
+    /**
+     * The surface's governor. This pass's time is charged to its frame, and the glow is left out
+     * while it has given the glow up (#682).
+     */
+    quality: RenderQuality? = null,
     content: @Composable () -> Unit,
 ) {
     val scene = rememberGraphicsLayer()
@@ -293,15 +298,19 @@ internal fun PostProcessedBox(
                 scene.record { this@drawWithContent.drawContent() }
                 hold.recorded = true
             }
+            val began = quality?.now() ?: 0L
             val started = if (stats != null) TimeSource.Monotonic.markNow() else null
+            val glowWanted = post.bloom > 0f && blurAvailable
+            // The glow is the first thing the governor gives up: soft light, and the dearest pass.
+            val bloom = if (quality?.glows == false) 0f else post.bloom
 
             // Read after the scene was recorded, which is when the drawings set it for this frame.
             val light = lightScale().coerceIn(0f, 1f)
             val flare = if (calm) 0f else current.kick * light
             val split = post.aberration * (0.25f + 0.75f * current.trebleRel + flare)
-            val strength = (post.bloom * (0.6f + 0.6f * current.energy + 0.5f * flare)).coerceIn(0f, 1f)
+            val strength = (bloom * (0.6f + 0.6f * current.energy + 0.5f * flare)).coerceIn(0f, 1f)
             val tearing = post.glitch && current.dropPulse > 0.02f
-            val combined = if (!tearing && (post.bloom > 0f || split > MIN_SPLIT)) {
+            val combined = if (!tearing && (bloom > 0f || split > MIN_SPLIT)) {
                 effect.value.prepare(post, size.width, size.height, strength, if (split > MIN_SPLIT) split else 0f)
             } else null
             scene.renderEffect = combined
@@ -346,7 +355,7 @@ internal fun PostProcessedBox(
                 }
             }
 
-            if (combined == null && post.bloom > 0f && blurAvailable) {
+            if (combined == null && bloom > 0f && blurAvailable) {
                 bright.colorFilter = filters.getOrPut(post.threshold) { thresholdFilter(post.threshold) }
                 bright.record { drawLayer(scene) }
                 // Four widths, each twice the last and half as strong. One blur reads as a soft edge;
@@ -398,6 +407,8 @@ internal fun PostProcessedBox(
                 }
             }
             if (started != null) stats?.addPost(started.elapsedNow().inWholeMicroseconds / 1000f)
+            // The pass's own time, after the recorded scene's, which the canvas charged itself.
+            quality?.let { it.charge(it.now() - began, if (glowWanted) RenderQuality.STEP_GLOW else 0) }
         },
     ) {
         content()

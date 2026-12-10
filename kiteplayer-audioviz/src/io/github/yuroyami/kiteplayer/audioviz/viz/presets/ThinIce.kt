@@ -32,7 +32,6 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sprite
-import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sprites
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.FieldShader
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.Flows
@@ -286,7 +285,7 @@ internal class ThinIce : Layered(
     // The form, how long the lake has been under water, and the bubbles hats send up there.
     private var form = LAKE
     private var underwaterAge = 0f
-    private val bubbles = Sprites(120, 1_213L)
+    private val bubbles = sprites(120, 1_213L)
 
     // The camera: a glide over the lake on the slow cycle, and a dive under it after a drop.
     private val presence = Envelope(2f, 0.5f)

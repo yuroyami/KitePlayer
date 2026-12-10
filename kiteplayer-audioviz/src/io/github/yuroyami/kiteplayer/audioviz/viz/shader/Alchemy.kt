@@ -23,7 +23,6 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sprite
-import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sprites
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.Flow
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.Flows
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.MemoryField
@@ -111,7 +110,7 @@ internal class Alchemy : ShaderPreset(
     private val xs = FloatArray(POINTS)
     private val ys = FloatArray(POINTS)
     private val path = Path()
-    private val sparks = Sprites(200, 1_701L)
+    private val sparks = sprites(200, 1_701L)
 
     // The transmutation, in heard seconds since the drop, below zero while none runs.
     private var goldAge = -1f

@@ -102,6 +102,7 @@ public fun VisualizerSurface(
         stats = stats,
         calm = reducedMotion,
         lightScale = { allowance[0] },
+        quality = renderQuality,
     ) {
         VisualizerCanvas(visualization, frame, palette, clock, Modifier.fillMaxSize(), future, stats, renderQuality, framesPerSecond, motion, flashes, allowance)
     }
@@ -149,6 +150,9 @@ private fun VisualizerCanvas(
         // shared analysis changes.
         val tick = clock.tick
         val fresh = clock.firstDraw(tick)
+        val started = quality?.now() ?: 0L
+        // The governor decides on the whole of the frame before, its finishing pass included (#682).
+        if (fresh) quality?.closeFrame(stats)
         // A redraw of a step already drawn passes no time, so nothing below counts it twice.
         val deltaSeconds = if (fresh) tick?.deltaSeconds ?: 0f else 0f
         // The analyser fills only what the drawing on screen reads (#949).
@@ -168,40 +172,61 @@ private fun VisualizerCanvas(
         state.instant = tick?.instant ?: 0.0
         state.motionScale = motionScale
         state.lightScale = guard.allowance(lightFor(current.energy), deltaSeconds)
+        state.poolShare = quality?.poolShare ?: 1f
         allowance?.set(0, state.lightScale)
-        val trail = visualization.trailAt(current.mood).coerceIn(0f, 0.995f)
-        if (trail <= 0f) {
-            composeFrame(visualization, state, null, stats)
-            return@Canvas
-        }
-        // A redraw of the same step shows the echo layer that step already rendered.
-        if (!fresh) {
-            buffers.previous()?.let {
-                composeFrame(visualization, state, it, stats)
+        try {
+            val trail = visualization.trailAt(current.mood).coerceIn(0f, 0.995f)
+            if (trail <= 0f) {
+                composeFrame(visualization, state, null, stats)
                 return@Canvas
             }
-        }
+            // A redraw of the same step shows the echo layer that step already rendered.
+            if (!fresh) {
+                buffers.previous()?.let {
+                    composeFrame(visualization, state, it, stats)
+                    return@Canvas
+                }
+            }
 
-        // A drawing that blooms is already soft, so its buffer runs at a fraction of the canvas.
-        val started = TimeSource.Monotonic.markNow()
-        val scale = (if (visualization.bloom > 0) SOFT_BUFFER_SCALE else 1f) * (quality?.stepped ?: 1f)
-        val target = buffers.next(size, scale)
-        val previous = buffers.previous()
-        if (target == null) {
-            composeFrame(visualization, state, null, stats)
-            return@Canvas
+            // A drawing that blooms is already soft, so its buffer runs at a fraction of the canvas.
+            val scale = (if (visualization.bloom > 0) SOFT_BUFFER_SCALE else 1f) * echoScaleOf(visualization, quality)
+            val target = buffers.next(size, scale)
+            val previous = buffers.previous()
+            if (target == null) {
+                composeFrame(visualization, state, null, stats)
+                return@Canvas
+            }
+            val bufferSize = Size(target.width.toFloat(), target.height.toFloat())
+            buffers.scope.draw(this, layoutDirection, buffers.canvas, bufferSize) {
+                drawEchoLayer(visualization, state, previous, stats)
+            }
+            composeFrame(visualization, state, target, stats)
+            buffers.swap()
+        } finally {
+            quality?.let { it.charge(it.now() - started, offersOf(visualization, current.mood), deltaSeconds) }
         }
-        val bufferSize = Size(target.width.toFloat(), target.height.toFloat())
-        buffers.scope.draw(this, layoutDirection, buffers.canvas, bufferSize) {
-            drawEchoLayer(visualization, state, previous, stats)
-        }
-        quality?.let {
-            if (fresh) it.afterFrame(started.elapsedNow().inWholeMicroseconds / 1000f, deltaSeconds)
-            stats?.scale = it.stepped
-        }
-        composeFrame(visualization, state, target, stats)
-        buffers.swap()
     }
+}
+
+/**
+ * The scale [quality] gives [visualization]'s echo buffer: the governor's, for a drawing that
+ * declares [VizQualityControl.EchoResolution] or declares nothing, and the one asked for otherwise.
+ */
+private fun echoScaleOf(visualization: Visualization, quality: RenderQuality?): Float = when {
+    quality == null -> 1f
+    visualization.mapping?.quality?.contains(VizQualityControl.EchoResolution) ?: true -> quality.stepped
+    else -> quality.scale
+}
+
+/** What the governor may give up of [visualization] this frame, as [RenderQuality] step bits. */
+private fun offersOf(visualization: Visualization, mood: Float): Int {
+    val declared = visualization.mapping?.quality
+    var bits = 0
+    if (visualization.trailAt(mood) > 0f && declared?.contains(VizQualityControl.EchoResolution) != false) {
+        bits = bits or RenderQuality.STEP_ECHO
+    }
+    if (declared?.contains(VizQualityControl.BoundedPool) == true) bits = bits or RenderQuality.STEP_POOL
+    return bits
 }
 
 /**
@@ -386,16 +411,16 @@ private fun DrawScope.replayPrevious(
     state: VizRenderState,
     declaredTrail: Float,
 ) {
-    val trail = retentionOf(declaredTrail, state.deltaSeconds)
+    val trail = retentionOf(declaredTrail, state.echoSeconds)
     val mood = state.frame.mood
     val echo = visualization.echo(state)
     // Per second rather than per frame, so the look does not change with the refresh rate.
-    val frames = state.deltaSeconds * 60f
+    val frames = state.echoSeconds * 60f
     val zoomX = 1f + (echo.zoomX - 1f) * frames
     val zoomY = 1f + (echo.zoomY - 1f) * frames
-    val spin = echo.spin * state.deltaSeconds
-    val shiftX = echo.driftX * state.deltaSeconds * size.width
-    val shiftY = echo.driftY * state.deltaSeconds * size.height
+    val spin = echo.spin * state.echoSeconds
+    val shiftX = echo.driftX * state.echoSeconds * size.width
+    val shiftY = echo.driftY * state.echoSeconds * size.height
     val pivot = Offset(echo.centreX * size.width, echo.centreY * size.height)
     val copy = echo.copy
     val copyShare = copy?.share?.coerceIn(0f, 0.8f) ?: 0f
@@ -670,6 +695,7 @@ public fun DirectedVisualizerSurface(
         stats = stats,
         calm = reducedMotion,
         lightScale = { allowance[0] },
+        quality = renderQuality,
     ) {
         DirectedCanvas(director, frame, palette, clock, framesPerSecond, Modifier.fillMaxSize(), future, stats, renderQuality, motion, flashes, allowance)
     }
@@ -713,6 +739,9 @@ private fun DirectedCanvas(
         // The step is all that moves here, as on the plain canvas: the analysis is not observed.
         val tick = clock.tick
         val fresh = clock.firstDraw(tick)
+        val started = quality?.now() ?: 0L
+        // The governor decides on the whole of the frame before, its finishing pass included (#682).
+        if (fresh) quality?.closeFrame(stats)
         // A redraw of a step already drawn passes no time, so nothing below counts it twice.
         val deltaSeconds = if (fresh) tick?.deltaSeconds ?: 0f else 0f
         val heard = tick?.frame ?: Snapshot.withoutReadObservation { frame() }
@@ -722,75 +751,87 @@ private fun DirectedCanvas(
         state.instant = tick?.instant ?: 0.0
         state.motionScale = motionScale
         state.lightScale = guard.allowance(lightFor(current.energy), deltaSeconds)
+        state.poolShare = quality?.poolShare ?: 1f
         allowance?.set(0, state.lightScale)
         stage.follow(director)
         val next = director.incoming
-        val scale = quality?.stepped ?: 1f
         val showing = director.current
         // Both drawings of a change read the analysis, so the analyser fills what either reads (#949).
         demand?.outputs = analyserOutputsOf(showing) or (next?.let(::analyserOutputsOf) ?: 0)
+        var offers = offersOf(showing, current.mood) or (next?.let { offersOf(it, current.mood) } ?: 0)
+        try {
+            if (next == null) {
+                val trailing = showing.trailAt(current.mood) > 0f
+                val echo = if (trailing) {
+                    stage.steady.frameFor(fresh, this, showing, state, echoScaleOf(showing, quality), stats)
+                } else null
+                composeFrame(showing, state, echo, stats)
+                return@Canvas
+            }
 
-        if (next == null) {
-            val started = TimeSource.Monotonic.markNow()
-            val trailing = showing.trailAt(current.mood) > 0f
-            val echo = if (trailing) stage.steady.frameFor(fresh, this, showing, state, scale, stats) else null
-            if (trailing && fresh) {
-                quality?.let {
-                    it.afterFrame(started.elapsedNow().inWholeMicroseconds / 1000f, deltaSeconds)
-                    stats?.scale = it.stepped
+            val progress = director.progress
+            // On a platform whose bitmaps run no shader, a change that renders into bitmaps would show
+            // a drawing with no fallback as its background alone, so such a pair crossfades (#947).
+            val transition = transitionFor(director.transition, showing, next)
+            drawRect(shown.background)
+            showing.ground?.let { drawGround(it, state, if (next.ground == null) 1f - progress else 1f) }
+            next.ground?.let { drawGround(it, state, progress) }
+
+            if (transition == VizTransition.WarpHandoff) {
+                if (stage.handingOff) {
+                    // One more frame of the old drawing, and that frame becomes the new drawing's past.
+                    stage.arriving.inherit(stage.steady.render(this, showing, state, echoScaleOf(showing, quality)))
+                    stage.handingOff = false
+                }
+                stage.arriving.frameFor(fresh, this, next, state, echoScaleOf(next, quality), stats)?.let { stretch(it) }
+                withAlpha(1f - progress) { with(showing) { drawFront(state) } }
+                withAlpha(progress) { with(next) { drawFront(state) } }
+                showing.detail?.let { drawDetail(it, state, 1f - progress) }
+                next.detail?.let { drawDetail(it, state, progress) }
+                return@Canvas
+            }
+
+            // The outgoing drawing's echo layer is the first thing to draw less often under load: on
+            // every other step, with the time it missed carried into the next (#682).
+            val outgoingTrails = showing.trailAt(current.mood) > 0f
+            if (outgoingTrails) offers = offers or RenderQuality.STEP_RATE
+            val drawOutgoing = stage.outgoingDue(fresh, deltaSeconds, outgoingTrails && quality?.halvesOutgoing == true)
+            val outgoingSeconds = stage.outgoingSeconds
+            val outgoing: DrawScope.() -> Unit = {
+                state.echoSeconds = outgoingSeconds
+                try {
+                    drawTransitionEcho(stage.steady, showing, state, echoScaleOf(showing, quality), stats, drawOutgoing)
+                } finally {
+                    state.echoSeconds = deltaSeconds
                 }
             }
-            composeFrame(showing, state, echo, stats)
-            return@Canvas
-        }
-
-        val transitionStarted = TimeSource.Monotonic.markNow()
-        val progress = director.progress
-        // On a platform whose bitmaps run no shader, a change that renders into bitmaps would show
-        // a drawing with no fallback as its background alone, so such a pair crossfades (#947).
-        val transition = transitionFor(director.transition, showing, next)
-        drawRect(shown.background)
-        showing.ground?.let { drawGround(it, state, if (next.ground == null) 1f - progress else 1f) }
-        next.ground?.let { drawGround(it, state, progress) }
-
-        if (transition == VizTransition.WarpHandoff) {
-            if (stage.handingOff) {
-                // One more frame of the old drawing, and that frame becomes the new drawing's past.
-                stage.arriving.inherit(stage.steady.render(this, showing, state, scale))
-                stage.handingOff = false
+            if (blend.canDrawLayers(transition)) {
+                drawTransitionLayers(
+                    blend, transition, progress,
+                    from = outgoing,
+                    to = { drawTransitionEcho(stage.arriving, next, state, echoScaleOf(next, quality), stats, fresh) },
+                )
+            } else {
+                state.echoSeconds = outgoingSeconds
+                val from = stage.steady.frameFor(drawOutgoing, this, showing, state, echoScaleOf(showing, quality), stats)
+                state.echoSeconds = deltaSeconds
+                val to = stage.arriving.frameFor(fresh, this, next, state, echoScaleOf(next, quality), stats)
+                if (from == null || to == null) return@Canvas
+                val brush = blend.prepare(from, to, transition, progress, size.width, size.height)
+                if (brush != null) {
+                    drawRect(brush)
+                } else {
+                    stretch(from, 1f - progress)
+                    stretch(to, progress)
+                }
             }
-            stage.arriving.frameFor(fresh, this, next, state, scale, stats)?.let { stretch(it) }
             withAlpha(1f - progress) { with(showing) { drawFront(state) } }
             withAlpha(progress) { with(next) { drawFront(state) } }
             showing.detail?.let { drawDetail(it, state, 1f - progress) }
             next.detail?.let { drawDetail(it, state, progress) }
-            if (fresh) quality?.afterFrame(transitionStarted.elapsedNow().inWholeMicroseconds / 1000f, deltaSeconds)
-            return@Canvas
+        } finally {
+            quality?.let { it.charge(it.now() - started, offers, deltaSeconds) }
         }
-
-        if (blend.canDrawLayers(transition)) {
-            drawTransitionLayers(
-                blend, transition, progress,
-                from = { drawTransitionEcho(stage.steady, showing, state, scale, stats, fresh) },
-                to = { drawTransitionEcho(stage.arriving, next, state, scale, stats, fresh) },
-            )
-        } else {
-            val from = stage.steady.frameFor(fresh, this, showing, state, scale, stats)
-            val to = stage.arriving.frameFor(fresh, this, next, state, scale, stats)
-            if (from == null || to == null) return@Canvas
-            val brush = blend.prepare(from, to, transition, progress, size.width, size.height)
-            if (brush != null) {
-                drawRect(brush)
-            } else {
-                stretch(from, 1f - progress)
-                stretch(to, progress)
-            }
-        }
-        withAlpha(1f - progress) { with(showing) { drawFront(state) } }
-        withAlpha(progress) { with(next) { drawFront(state) } }
-        showing.detail?.let { drawDetail(it, state, 1f - progress) }
-        next.detail?.let { drawDetail(it, state, progress) }
-        if (fresh) quality?.afterFrame(transitionStarted.elapsedNow().inWholeMicroseconds / 1000f, deltaSeconds)
     }
 }
 
@@ -821,6 +862,35 @@ private class Stage {
     var arriving = VizRenderer()
     var handingOff = false
     private var arrivingFor: Visualization? = null
+
+    /** True when the outgoing drawing skipped its last step, and the seconds its next draw covers. */
+    private var outgoingSkipped = false
+    var outgoingSeconds = 0f
+        private set
+    private var outgoingOwed = 0f
+
+    /**
+     * Whether the outgoing drawing's echo layer draws a new step now: on every step, or on every
+     * other one while [halved]. [outgoingSeconds] is then the time since it last drew, so its echoes
+     * fade by the time that passed rather than by one step.
+     */
+    fun outgoingDue(fresh: Boolean, deltaSeconds: Float, halved: Boolean): Boolean {
+        if (!fresh) {
+            outgoingSeconds = deltaSeconds
+            return false
+        }
+        val skip = halved && !outgoingSkipped && steady.latest != null
+        if (skip) {
+            outgoingSkipped = true
+            outgoingOwed += deltaSeconds
+            outgoingSeconds = deltaSeconds
+            return false
+        }
+        outgoingSkipped = false
+        outgoingSeconds = deltaSeconds + outgoingOwed
+        outgoingOwed = 0f
+        return true
+    }
     private var showingFor: Visualization? = null
 
     fun follow(director: VizDirector) {
@@ -830,6 +900,8 @@ private class Stage {
             arriving.discard()
             arrivingFor = next
             handingOff = director.transition == VizTransition.WarpHandoff
+            outgoingSkipped = false
+            outgoingOwed = 0f
         }
         if (next == null && arrivingFor != null) {
             if (director.current === arrivingFor) {

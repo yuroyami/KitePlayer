@@ -182,6 +182,18 @@ public class VizRenderState(
     internal var instant: Double = timeSeconds.toDouble()
 
     /**
+     * The share of each spawned pool's cap the surface allows this frame, 1 unless its governor has
+     * given up [VizQualityStep.BoundedPool]. A layered drawing's kit applies it to its pools.
+     */
+    internal var poolShare: Float = 1f
+
+    /**
+     * Seconds the echo layer's replay covers: [deltaSeconds], or more for an echo layer that was
+     * not drawn on the frames before, as an outgoing drawing at half rate is not (#682).
+     */
+    internal var echoSeconds: Float = deltaSeconds
+
+    /**
      * Seconds of audible time this frame, for anything that travels: [deltaSeconds] while there is
      * something to hear, zero while the player is paused or the audio is silent. Springs and fades
      * keep settling on [deltaSeconds]; a camera, a ground or a scrolling field moves by this.

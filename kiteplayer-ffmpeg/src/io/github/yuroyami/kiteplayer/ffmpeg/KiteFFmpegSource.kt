@@ -86,6 +86,7 @@ import io.github.yuroyami.kiteffmpeg.Frame as KiteFrame
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToLong
+import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
 
@@ -458,7 +459,9 @@ public class KiteFFmpegSource internal constructor(
         val selected = indices.map { byIndex.getValue(it) }.distinctBy { it.index }
         require(selected.isNotEmpty()) { "selectStreams needs at least one stream" }
         val open = reader
-        if (open == null) reader = source.openPacketReader(selected) else open.reselect(selected)
+        // A SCTE-35 stream is read too, never shown, for its splices (#702).
+        val reading = (selected + scte35Streams).distinctBy { it.index }
+        if (open == null) reader = source.openPacketReader(reading) else open.reselect(reading)
         readStreams = selected
         fanOut = indices.groupBy { byIndex.getValue(it).index }
             .filter { (stream, tracks) -> tracks != listOf(stream) }
@@ -548,6 +551,30 @@ public class KiteFFmpegSource internal constructor(
     /** KiteFFmpeg's resume, which asks the sender to play on only while a pause is in effect. */
     override fun resumeReading(): Boolean = source.resume().also { lifted -> if (lifted) resumeShift.resumed() }
 
+    /** The SCTE-35 streams of an MPEG transport stream, read for their splices and never shown (#702). */
+    private val scte35Streams = source.streams.filter { it.type == MediaType.Data && it.codec.name == "scte_35" }
+    private val scte35Indices = scte35Streams.mapTo(HashSet()) { it.index }
+
+    /** The splices read since the last packet the engine was handed. */
+    private val splices = ArrayList<io.github.yuroyami.kiteplayer.TimedEvent>()
+
+    /**
+     * The splice of SCTE-35 section [packet] (#702), at its splice time, or where it arrived for one
+     * that is immediate or states none. A `splice_null`, the heartbeat an encoder sends between
+     * splices, is no event.
+     */
+    private fun readSplice(packet: io.github.yuroyami.kiteffmpeg.Packet) {
+        val bytes = packet.copyBytes()
+        val section = Scte35Section.read(bytes) ?: return
+        if (section.commandType == io.github.yuroyami.kiteplayer.Scte35Splice.SPLICE_NULL) return
+        val arrival = packet.ptsMicros ?: packet.dtsMicros ?: return
+        val at = section.spliceTicks?.let { Scte35Section.micros(it, arrival) } ?: arrival
+        val position = mapper.mapTimestamp(at, packet.streamIndex) ?: return
+        val duration = section.durationTicks?.let { (it * 100 / 9).microseconds }
+        splices += io.github.yuroyami.kiteplayer.Scte35Splice(position.micros.microseconds, duration, section.commandType, bytes)
+        if (splices.size > io.github.yuroyami.kiteplayer.KitePlayer.MAX_TIMED_EVENTS) splices.removeAt(0)
+    }
+
     override suspend fun readPacket(): PlayerPacket? {
         val reader = reader ?: error("selectStreams must be called before readPacket")
         copies.removeFirstOrNull()?.let { return it }
@@ -576,6 +603,14 @@ public class KiteFFmpegSource internal constructor(
             hls?.failureAtEnd()?.let { throw it }
             return null
         }
+        if (packet.streamIndex in scte35Indices) {
+            try {
+                readSplice(packet)
+            } finally {
+                packet.close()
+            }
+            return readPacket()
+        }
         // Only a live source is ever paused at its sender, so only its streams can need the shift.
         if (realTime) resumeShift.read(packet.streamIndex, packet.dtsMicros ?: packet.ptsMicros)
         recorder.copy(packet)
@@ -590,7 +625,8 @@ public class KiteFFmpegSource internal constructor(
         if (tracks != null) for (track in 1 until tracks.size) copies.addLast(KiteFFmpegPacket(packet.copy(), mapper, index = tracks[track]))
         val track = tracks?.first()
         // The date ranges and the stand-in's events the playlists placed since the last packet (#702).
-        val events = times?.newEvents()?.takeIf { it.isNotEmpty() }
+        val placed = times?.newEvents().orEmpty()
+        val events = if (splices.isEmpty()) placed.takeIf { it.isNotEmpty() } else (placed + splices).also { splices.clear() }
         val before = announced
         val after = layout
         if (after === before) return KiteFFmpegPacket(packet, mapper, index = track, newContainerTags = newTags, newTimedEvents = events)

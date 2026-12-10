@@ -14,8 +14,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - The public shape of the timed events a stream announces (#702): `TimedEvent` with `HlsDateRange`,
   `DashEvent`, `Scte35Splice` and `PeriodStart`, `KitePlayer.timedEvents`,
-  `PlayerEvent.TimedEventReached` and `PlayerPacket.newTimedEvents`. `docs/timed-events.md` says
-  which streams fill them so far.
+  `PlayerEvent.TimedEventReached` and `PlayerPacket.newTimedEvents`. The player reads them from
+  HLS `EXT-X-DATERANGE` tags, DASH `EventStream` elements and Period starts, the `emsg` boxes of
+  DASH segments whose schemes the manifest declares, and the SCTE-35 sections of MPEG transport
+  streams. `docs/timed-events.md` says how each is placed. `DashAdaptationSet.inbandEventSchemes`
+  lists the declared schemes.
 - `KitePlayerWorker.start(canvas, options)` takes a `WorkerOptions`, which holds the three module
   addresses, the display wake and the `PlayerConfig` the worker builds its player on (#902). Every
   field of the config that is a plain value reaches the worker: the preferred audio and subtitle

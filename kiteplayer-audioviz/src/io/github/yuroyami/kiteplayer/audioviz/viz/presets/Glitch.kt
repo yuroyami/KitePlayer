@@ -91,6 +91,8 @@ internal class Glitch : Layered(
 
     override fun advance(state: VizRenderState) {
         scene.advance(state, gestures, evolution, random, genes.walk)
+        // The one actor is the scan bar rolling down the screen once a bar.
+        kit.place(0, 0.5f, scene.scanAt.coerceIn(0f, 1f), parallax = 0f)
     }
 
     // Everything is drawn sharp in the front. The datamosh keeps its own frames.

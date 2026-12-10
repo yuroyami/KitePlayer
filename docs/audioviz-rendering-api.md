@@ -660,6 +660,40 @@ settle inside 14 ms within a second and the steps are given up in the order abov
 frame of the change is over. `FrameAllocationGateTest` bounds what one composed frame allocates on
 the managed heap for every drawing in the catalogue.
 
+## The picture survey
+
+`./scripts/audioviz-tests.sh survey` runs the rendering suites, which draw every drawing for
+seconds of the test songs and measure the pixels. They take tens of minutes, so CI's gate leaves
+them out and `audioviz-survey.yml` runs them once a week (#781). Each suite prints its table and
+then one verdict line (#1014).
+
+**Density, change, screen motion and recipe** measure things this standard puts no number on: how
+much of the screen is lit and alive, whether two exposures eight seconds apart differ, how far
+things travel, and how many genes, grounds and anchors a drawing declares. Their fixed aims, such
+as "ink above 0.85 under the drum loop", are the survey's own and not part of the standard. A
+drawing short of one is marked `<<` in the table and fails nothing. The verdict holds each drawing
+to its own reading in `audioviz-survey-baseline.txt` at the top of the repository: it may get
+better and never worse. A reading may sit 0.015 below its floor, because the tables print two
+decimals, truncated. The floors are written only by `./scripts/audioviz-tests.sh baseline`, from the
+readings the suites printed into `build/reports/audioviz-survey/`, or with `--from DIR` from the
+reports of a CI run. No floor moves to fit a drawing, and a commit that moves one says by how much.
+
+**Anchors.** Travel and crossing follow a drawing's anchors, its actors' places on screen. A drawing
+with no anchors read zero for both before #1014, which said nothing. Now it declares anchors where
+it draws distinct movers, or the baseline marks it `anchorless` with the reason, and only then are
+its travel and crossing left out. Anchors are read only by tests; they change nothing on screen.
+
+**Known faults.** The mapping, driver injection and mood suites keep their thresholds. A drawing that
+fails one because of a fault in the drawing gets a `known` line in the baseline naming the open
+issue that holds it. The suite reports the fault and passes, and fails again once the drawing
+passes, so the line goes in the commit that fixes it.
+
+**Draw cost** is a report. It times on the processor what the application draws on the graphics
+card, and the standard keeps those two kinds of evidence apart; the frame budget is the governor's
+(#682). The grounds keep their guard against a cost that runs away.
+
+**Flash capture** keeps its own verdict, decided in #971 and #972.
+
 ## Still open
 
 - No phone has run the visualiser yet. Its graphics backend there, Android 26 to 32 and a lost

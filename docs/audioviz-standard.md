@@ -472,6 +472,9 @@ The existing [performance notes](../kiteplayer-audioviz/PERFORMANCE.md) report s
 measurements and remaining device limits. They do not qualify this new standard. Unit tests,
 CPU raster surveys, visible GPU-window measurements and physical mobile measurements must remain
 separate evidence.
+The density, change, screen motion and recipe aims of the CPU raster survey are not part of this
+standard; the survey holds each drawing to its own committed reading instead, as the
+[rendering contract](audioviz-rendering-api.md#the-picture-survey) describes.
 
 ## Module baseline before implementation
 

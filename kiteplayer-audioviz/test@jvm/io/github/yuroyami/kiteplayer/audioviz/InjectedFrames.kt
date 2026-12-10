@@ -1,9 +1,11 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
 import io.github.yuroyami.kiteplayer.Generation
+import io.github.yuroyami.kiteplayer.spi.ChannelLayout
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import kotlin.math.PI
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -35,6 +37,41 @@ internal object InjectedFrames {
     private val baseScope = FloatArray(SCOPE) { 0.3f * sin(2f * PI.toFloat() * 3f * it / SCOPE) }
     private val loudScope = FloatArray(SCOPE) { 0.9f * sin(2f * PI.toFloat() * 5f * it / SCOPE) }
     private val chroma = FloatArray(12) { if (it == 4) 1f else 0.1f }
+
+    // The spectrum's bins, for a drawing that reads them rather than the bands (#1014). Each band's
+    // power is the one whose display height is the band's value at the analyser's gain with no
+    // song reference, spread evenly over the bins inside the band. Raising the bands raises the
+    // bins with them, so the Bands driver reaches such a drawing too.
+    private const val FFT = 2048
+    private const val RATE = 48_000
+    private val edges = SpectralPower(FFT, RATE, BANDS).edgesHz
+    private val basePower = powerOf(baseBands)
+    private val loudPower = powerOf(FloatArray(BANDS) { (baseBands[it] * 1.9f).coerceAtMost(1f) })
+
+    private fun powerOf(bands: FloatArray): PowerSpectrum {
+        val floor = 10.0.pow(-1.25)
+        val bandPower = FloatArray(BANDS) { ((floor + bands[it] * (1.0 - floor)).pow(4) / 100.0).toFloat() }
+        val bins = FloatArray(FFT / 2 + 1)
+        val spacing = RATE.toDouble() / FFT
+        for (band in 0 until BANDS) {
+            val first = kotlin.math.ceil(edges[band] / spacing).toInt()
+            val last = (kotlin.math.ceil(edges[band + 1] / spacing).toInt() - 1).coerceAtLeast(first)
+            val count = last - first + 1
+            for (bin in first..last) bins[bin.coerceAtMost(bins.lastIndex)] += bandPower[band] / count
+        }
+        return PowerSpectrum(
+            window = AnalysisWindow(null, null, null, RATE, FFT),
+            generation = Generation.Initial,
+            analysisRevision = 1L,
+            channelCount = 1,
+            channelLayout = ChannelLayout.Unknown,
+            channelLayoutMask = null,
+            totalMeanSquare = bins.sum(),
+            bins = bins,
+            bands = bandPower,
+            edges = edges,
+        )
+    }
 
     /**
      * The frame for [step] with [driver] moved, or the baseline when it is null.
@@ -114,6 +151,7 @@ internal object InjectedFrames {
             scopeRight = scopeRight ?: baseScope,
             generation = Generation.Initial,
             hasTimestamp = true,
+            power = if (scale == 1f) basePower else loudPower,
             events = delivery(driver, step, pts, strength, confidence),
             rhythm = rhythm,
         )

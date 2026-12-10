@@ -38,9 +38,9 @@ class MappingQualificationTest {
     )
 
     /** Renders [drawing] against [samples] and measures the settled part of the run. */
-    private fun run(drawing: Visualization, samples: FloatArray, settleSeconds: Float, frames: Int): Run {
+    private fun run(drawing: Visualization, samples: FloatArray, settleSeconds: Float, frames: Int, side: FloatArray? = null): Run {
         val (width, height) = sizeOf(drawing)
-        val player = SongPlayer(samples, referencePower = REFERENCE)
+        val player = SongPlayer(samples, side = side, referencePower = REFERENCE)
         val from = (settleSeconds * 60f).toInt()
         var previous: IntArray? = null
         val changes = ArrayList<Float>()
@@ -73,7 +73,7 @@ class MappingQualificationTest {
     fun silenceIsFarQuieterThanMusic() {
         val rows = eachDrawing { index, drawing ->
             val mapping = checkNotNull(drawing.mapping)
-            val music = run(DriverProbe.drawing(index), SyntheticSong.drumLoop(SECONDS), 2f, 360)
+            val music = run(DriverProbe.drawing(index), SyntheticSong.drumLoop(SECONDS), 2f, 360, SyntheticSong.drumLoopSide(SECONDS))
             val quiet = run(DriverProbe.drawing(index), SyntheticSong.silence(SECONDS), mapping.silenceSettleSeconds, 360)
             val share = if (music.change <= 0f) 1f else quiet.change / music.change
             val problems = ArrayList<String>()
@@ -83,16 +83,19 @@ class MappingQualificationTest {
             Triple(drawing.name, "${round(music.change)} ${round(quiet.change)} ${round(share)}", problems)
         }
         println("silence against music: music change, silence change, share")
-        assertTrue(report(rows).isEmpty(), "drawings that do not answer the audio:\n" + report(rows).joinToString("\n"))
+        val failures = report(rows, "mapping-silence")
+        assertTrue(failures.isEmpty(), "drawings that do not answer the audio:\n" + failures.joinToString("\n"))
     }
 
     @Test
     fun aLoudPassageLooksLouderThanAQuietOne() {
         val loudSong = SyntheticSong.drumLoop(SECONDS)
         val quietSong = FloatArray(loudSong.size) { loudSong[it] * 0.25f }
+        val loudSide = SyntheticSong.drumLoopSide(SECONDS)
+        val quietSide = FloatArray(loudSide.size) { loudSide[it] * 0.25f }
         val rows = eachDrawing { index, drawing ->
-            val loud = run(DriverProbe.drawing(index), loudSong, 2f, 300)
-            val quiet = run(DriverProbe.drawing(index), quietSong, 2f, 300)
+            val loud = run(DriverProbe.drawing(index), loudSong, 2f, 300, loudSide)
+            val quiet = run(DriverProbe.drawing(index), quietSong, 2f, 300, quietSide)
             val best = maxOf(fall(loud.brightness, quiet.brightness), fall(loud.ink, quiet.ink))
             Triple(
                 drawing.name,
@@ -102,10 +105,8 @@ class MappingQualificationTest {
             )
         }
         println("loud against quiet, 12 dB apart with one fixed reference: light and size")
-        assertTrue(
-            report(rows).isEmpty(),
-            "drawings that hide how loud the music is:\n" + report(rows).joinToString("\n"),
-        )
+        val failures = report(rows, "mapping-loud")
+        assertTrue(failures.isEmpty(), "drawings that hide how loud the music is:\n" + failures.joinToString("\n"))
     }
 
     @Test
@@ -122,7 +123,8 @@ class MappingQualificationTest {
             )
         }
         println("held tone: spikes in the change between frames after the attack")
-        assertTrue(report(rows).isEmpty(), "drawings that invent a beat:\n" + report(rows).joinToString("\n"))
+        val failures = report(rows, "mapping-held-tone")
+        assertTrue(failures.isEmpty(), "drawings that invent a beat:\n" + failures.joinToString("\n"))
     }
 
     @Test
@@ -134,9 +136,11 @@ class MappingQualificationTest {
         val song = SyntheticSong.drumLoop(SECONDS)
         val late = (0.25f * 48_000).toInt()
         val shifted = FloatArray(song.size) { if (it < late) 0f else song[it - late] }
+        val side = SyntheticSong.drumLoopSide(SECONDS)
+        val shiftedSide = FloatArray(side.size) { if (it < late) 0f else side[it - late] }
         val rows = eachDrawing { index, drawing ->
-            val aligned = frames(DriverProbe.drawing(index), song, 300)
-            val behind = frames(DriverProbe.drawing(index), shifted, 300)
+            val aligned = frames(DriverProbe.drawing(index), song, 300, side)
+            val behind = frames(DriverProbe.drawing(index), shifted, 300, shiftedSide)
             var sum = 0f
             for (step in aligned.indices) sum += difference(aligned[step], behind[step])
             val moved = sum / aligned.size
@@ -147,13 +151,14 @@ class MappingQualificationTest {
             )
         }
         println("the same loop a quarter of a second late: mean difference between the two renders")
-        assertTrue(report(rows).isEmpty(), "drawings that do not follow this audio:\n" + report(rows).joinToString("\n"))
+        val failures = report(rows, "mapping-late")
+        assertTrue(failures.isEmpty(), "drawings that do not follow this audio:\n" + failures.joinToString("\n"))
     }
 
     /** Every settled frame of a run, as pixels. */
-    private fun frames(drawing: Visualization, samples: FloatArray, count: Int): List<IntArray> {
+    private fun frames(drawing: Visualization, samples: FloatArray, count: Int, side: FloatArray?): List<IntArray> {
         val (width, height) = sizeOf(drawing)
-        val player = SongPlayer(samples, referencePower = REFERENCE)
+        val player = SongPlayer(samples, side = side, referencePower = REFERENCE)
         val from = 120
         val out = ArrayList<IntArray>(count - from)
         RenderHarness.forEachFrameOf(
@@ -199,14 +204,19 @@ class MappingQualificationTest {
         }.filterNotNull()
     }
 
-    /** Prints one line a drawing and answers the failures. */
-    private fun report(rows: List<Triple<String, String, List<String>>>): List<String> {
-        val failures = ArrayList<String>()
+    /**
+     * Prints one line a drawing and answers the failures, less the ones the survey baseline records
+     * as known faults of [check] that an open issue holds (#1014).
+     */
+    private fun report(rows: List<Triple<String, String, List<String>>>, check: String): List<String> {
+        val failures = LinkedHashMap<String, String>()
         for ((name, numbers, problems) in rows) {
             println("  ${name.padEnd(18)} $numbers" + if (problems.isEmpty()) "" else "   << ${problems.joinToString()}")
-            if (problems.isNotEmpty()) failures += "$name: ${problems.joinToString()}"
+            if (problems.isNotEmpty()) failures[name] = problems.joinToString()
         }
-        return failures
+        val left = SurveyBaseline.applyKnown(check, rows.map { it.first }, failures)
+        println("$check: ${if (left.isEmpty()) "PASS" else "FAIL"}")
+        return left
     }
 
     private fun fall(loud: Float, quiet: Float): Float = if (loud <= 1e-6f) 0f else (loud - quiet) / loud

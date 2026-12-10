@@ -1,0 +1,344 @@
+# The picture survey's readings, held by the rendering suites of kiteplayer-audioviz (#1014).
+#
+# The density, change, screen motion and recipe suites measure what the visualiser standard puts no
+# number on. Each drawing keeps a floor at its own reading and may get better, never worse. The fixed
+# aims those suites print are the survey's own: they mark a drawing in its table and fail nothing.
+#
+#   floor <suite> <measure> <value> <drawing>
+#       Written only by ./scripts/audioviz-tests.sh baseline, never by hand. Put the old and new
+#       numbers of every floor that moved in the commit message. "overlap" is better lower; every
+#       other measure is better higher. A reading may sit 0.015 below its floor: the tables print
+#       two decimals, truncated.
+#
+#   anchorless <drawing>: <reason>
+#       The drawing draws no mover that travel and crossing could follow, so screen motion leaves
+#       those two out for it. Without this line a drawing with no anchors fails.
+#
+#   known <check> #<issue> <drawing>: <what fails>
+#       The drawing fails <check> because of a fault in the drawing that the open issue holds. The
+#       check reports it and passes, and fails once the drawing passes, so the line goes with the fix.
+#       The checks: anchors, driver-injection, mapping-silence, mapping-loud, mapping-held-tone,
+#       mapping-late, mood-lively, mood-awake.
+#
+# The lines above the floors are kept by hand and kept by the baseline mode.
+
+anchorless Alchemy: one memory field fills the screen, painted by a drawer that stays where it is; the sparks and arcs that cross it last a moment each.
+anchorless Lines: the stack of lines stands still in the frame; the road bends and the camera glides, but nothing travels across it.
+anchorless Silk: one cloth or strand fills the frame, and the hits move it in place; nothing on it travels as a separate actor.
+anchorless Honeycomb: one hive sits in the middle and turns in place, and the star streaks behind it are many alike, with no one of them followed.
+anchorless Fracture: a flight down a corridor that fills the frame; the strips and the dust stream past, and none is an actor of its own.
+
+known anchors #1030 Night Drive: declares no anchors; its source is held for #971 and #972.
+known driver-injection #1029 Honeycomb: a section's change of form moves the picture by 0.003 and shows at step 87.
+known mapping-silence #1026 Lines: the drum loop moves the picture by 0.003, under the 0.004 asked of any drawing.
+known mapping-loud #1027 Silk: a passage 12 dB quieter looks no darker and no smaller.
+known mood-lively #1028 Ocean Mist: x1.99 busier under the drum loop than under the pad, against x2.
+known mood-lively #1028 Pipe: x1.71 busier under the drum loop than under the pad, against x2.
+
+# --- floors ---
+floor density alive 0.99 Alchemy
+floor density edge 0.5 Alchemy
+floor density ink 0.82 Alchemy
+floor density pad-alive 0.09 Alchemy
+floor density pad-edge 0.05 Alchemy
+floor density pad-ink 0.09 Alchemy
+floor density pad-spread 0.33 Alchemy
+floor density spread 0.48 Alchemy
+floor density alive 1.0 Bars
+floor density edge 0.46 Bars
+floor density ink 0.95 Bars
+floor density pad-alive 0.9 Bars
+floor density pad-edge 0.39 Bars
+floor density pad-ink 0.39 Bars
+floor density pad-spread 0.42 Bars
+floor density spread 0.48 Bars
+floor density alive 0.96 Contour
+floor density edge 0.48 Contour
+floor density ink 0.75 Contour
+floor density pad-alive 0.12 Contour
+floor density pad-edge 0.36 Contour
+floor density pad-ink 0.12 Contour
+floor density pad-spread 0.45 Contour
+floor density spread 0.5 Contour
+floor density alive 0.99 Fracture
+floor density edge 0.38 Fracture
+floor density ink 0.49 Fracture
+floor density pad-alive 0.61 Fracture
+floor density pad-edge 0.29 Fracture
+floor density pad-ink 0.15 Fracture
+floor density pad-spread 0.41 Fracture
+floor density spread 0.46 Fracture
+floor density alive 0.97 Glitch
+floor density edge 0.68 Glitch
+floor density ink 0.82 Glitch
+floor density pad-alive 0.45 Glitch
+floor density pad-edge 0.64 Glitch
+floor density pad-ink 0.18 Glitch
+floor density pad-spread 0.44 Glitch
+floor density spread 0.54 Glitch
+floor density alive 1.0 Honeycomb
+floor density edge 0.63 Honeycomb
+floor density ink 0.99 Honeycomb
+floor density pad-alive 0.05 Honeycomb
+floor density pad-edge 0.63 Honeycomb
+floor density pad-ink 0.32 Honeycomb
+floor density pad-spread 0.65 Honeycomb
+floor density spread 0.58 Honeycomb
+floor density alive 0.92 Iris
+floor density edge 0.59 Iris
+floor density ink 0.24 Iris
+floor density pad-alive 0.13 Iris
+floor density pad-edge 0.07 Iris
+floor density pad-ink 0.05 Iris
+floor density pad-spread 0.29 Iris
+floor density spread 0.54 Iris
+floor density alive 0.14 Lines
+floor density edge 0.04 Lines
+floor density ink 0.06 Lines
+floor density pad-alive 0.12 Lines
+floor density pad-edge 0.05 Lines
+floor density pad-ink 0.06 Lines
+floor density pad-spread 0.28 Lines
+floor density spread 0.26 Lines
+floor density alive 0.95 Night Drive
+floor density edge 0.51 Night Drive
+floor density ink 0.6 Night Drive
+floor density pad-alive 0.64 Night Drive
+floor density pad-edge 0.48 Night Drive
+floor density pad-ink 0.54 Night Drive
+floor density pad-spread 0.51 Night Drive
+floor density spread 0.52 Night Drive
+floor density alive 0.63 Ocean Mist
+floor density edge 0.56 Ocean Mist
+floor density ink 0.77 Ocean Mist
+floor density pad-alive 0.55 Ocean Mist
+floor density pad-edge 0.56 Ocean Mist
+floor density pad-ink 0.7 Ocean Mist
+floor density pad-spread 0.53 Ocean Mist
+floor density spread 0.54 Ocean Mist
+floor density alive 0.82 Odyssey
+floor density edge 0.5 Odyssey
+floor density ink 0.73 Odyssey
+floor density pad-alive 0.52 Odyssey
+floor density pad-edge 0.55 Odyssey
+floor density pad-ink 0.57 Odyssey
+floor density pad-spread 0.5 Odyssey
+floor density spread 0.49 Odyssey
+floor density alive 0.99 Pipe
+floor density edge 0.75 Pipe
+floor density ink 0.7 Pipe
+floor density pad-alive 0.99 Pipe
+floor density pad-edge 0.77 Pipe
+floor density pad-ink 0.36 Pipe
+floor density pad-spread 0.58 Pipe
+floor density spread 0.6 Pipe
+floor density alive 0.4 Silk
+floor density edge 0.63 Silk
+floor density ink 1.0 Silk
+floor density pad-alive 0.22 Silk
+floor density pad-edge 0.62 Silk
+floor density pad-ink 1.0 Silk
+floor density pad-spread 0.57 Silk
+floor density spread 0.57 Silk
+floor density alive 0.99 Thin Ice
+floor density edge 0.53 Thin Ice
+floor density ink 0.27 Thin Ice
+floor density pad-alive 0.97 Thin Ice
+floor density pad-edge 0.6 Thin Ice
+floor density pad-ink 0.13 Thin Ice
+floor density pad-spread 0.48 Thin Ice
+floor density spread 0.5 Thin Ice
+floor density alive 0.57 Twin Bloom
+floor density edge 0.4 Twin Bloom
+floor density ink 0.28 Twin Bloom
+floor density pad-alive 0.06 Twin Bloom
+floor density pad-edge 0.47 Twin Bloom
+floor density pad-ink 0.15 Twin Bloom
+floor density pad-spread 0.41 Twin Bloom
+floor density spread 0.4 Twin Bloom
+floor change difference 0.1 Alchemy
+floor change overlap 0.84 Alchemy
+floor change difference 0.06 Bars
+floor change overlap 0.83 Bars
+floor change difference 0.04 Contour
+floor change overlap 0.9 Contour
+floor change difference 0.02 Fracture
+floor change overlap 0.68 Fracture
+floor change difference 0.1 Glitch
+floor change overlap 0.52 Glitch
+floor change difference 0.03 Honeycomb
+floor change overlap 0.1 Honeycomb
+floor change difference 0.04 Iris
+floor change overlap 0.28 Iris
+floor change difference 0.01 Lines
+floor change overlap 0.83 Lines
+floor change difference 0.05 Night Drive
+floor change overlap 0.81 Night Drive
+floor change difference 0.05 Ocean Mist
+floor change overlap 0.47 Ocean Mist
+floor change difference 0.08 Odyssey
+floor change overlap 0.47 Odyssey
+floor change difference 0.06 Pipe
+floor change overlap 0.57 Pipe
+floor change difference 0.01 Silk
+floor change overlap 0.95 Silk
+floor change difference 0.05 Thin Ice
+floor change overlap 0.43 Thin Ice
+floor change difference 0.03 Twin Bloom
+floor change overlap 0.48 Twin Bloom
+floor motion busy 0.44 Alchemy
+floor motion flow 0.42 Alchemy
+floor motion flow-p90 1.05 Alchemy
+floor motion pad-busy 0.01 Alchemy
+floor motion pad-flow 0.0 Alchemy
+floor motion busy 0.45 Bars
+floor motion crossing 0.38 Bars
+floor motion flow 0.37 Bars
+floor motion flow-p90 1.11 Bars
+floor motion pad-busy 0.08 Bars
+floor motion pad-crossing 0.0 Bars
+floor motion pad-flow 0.01 Bars
+floor motion pad-travel 0.26 Bars
+floor motion travel 0.67 Bars
+floor motion busy 0.26 Contour
+floor motion crossing 0.0 Contour
+floor motion flow 0.08 Contour
+floor motion flow-p90 0.0 Contour
+floor motion pad-busy 0.02 Contour
+floor motion pad-crossing 0.0 Contour
+floor motion pad-flow 0.0 Contour
+floor motion pad-travel 0.0 Contour
+floor motion travel 0.06 Contour
+floor motion busy 0.35 Fracture
+floor motion flow 0.46 Fracture
+floor motion flow-p90 1.25 Fracture
+floor motion pad-busy 0.01 Fracture
+floor motion pad-flow 0.02 Fracture
+floor motion busy 0.27 Glitch
+floor motion crossing 1.0 Glitch
+floor motion flow 0.59 Glitch
+floor motion flow-p90 1.45 Glitch
+floor motion pad-busy 0.02 Glitch
+floor motion pad-crossing 1.0 Glitch
+floor motion pad-flow 0.29 Glitch
+floor motion pad-travel 0.31 Glitch
+floor motion travel 0.74 Glitch
+floor motion busy 0.26 Honeycomb
+floor motion flow 0.35 Honeycomb
+floor motion flow-p90 1.25 Honeycomb
+floor motion pad-busy 0.38 Honeycomb
+floor motion pad-flow 0.0 Honeycomb
+floor motion busy 0.18 Iris
+floor motion crossing 0.0 Iris
+floor motion flow 0.48 Iris
+floor motion flow-p90 1.11 Iris
+floor motion pad-busy 0.01 Iris
+floor motion pad-crossing 0.0 Iris
+floor motion pad-flow 0.03 Iris
+floor motion pad-travel 0.0 Iris
+floor motion travel 0.0 Iris
+floor motion busy 0.05 Lines
+floor motion flow 0.08 Lines
+floor motion flow-p90 0.35 Lines
+floor motion pad-busy 0.03 Lines
+floor motion pad-flow 0.02 Lines
+floor motion busy 0.17 Night Drive
+floor motion flow 0.44 Night Drive
+floor motion flow-p90 1.33 Night Drive
+floor motion pad-busy 0.02 Night Drive
+floor motion pad-flow 0.03 Night Drive
+floor motion busy 0.33 Ocean Mist
+floor motion crossing 0.0 Ocean Mist
+floor motion flow 0.36 Ocean Mist
+floor motion flow-p90 1.11 Ocean Mist
+floor motion pad-busy 0.37 Ocean Mist
+floor motion pad-crossing 0.0 Ocean Mist
+floor motion pad-flow 0.04 Ocean Mist
+floor motion pad-travel 0.0 Ocean Mist
+floor motion travel 0.02 Ocean Mist
+floor motion busy 0.44 Odyssey
+floor motion crossing 1.0 Odyssey
+floor motion flow 1.12 Odyssey
+floor motion flow-p90 2.23 Odyssey
+floor motion pad-busy 0.08 Odyssey
+floor motion pad-crossing 1.0 Odyssey
+floor motion pad-flow 0.0 Odyssey
+floor motion pad-travel 0.71 Odyssey
+floor motion travel 1.78 Odyssey
+floor motion busy 0.36 Pipe
+floor motion crossing 0.0 Pipe
+floor motion flow 0.55 Pipe
+floor motion flow-p90 1.37 Pipe
+floor motion pad-busy 0.19 Pipe
+floor motion pad-crossing 0.0 Pipe
+floor motion pad-flow 0.09 Pipe
+floor motion pad-travel 0.15 Pipe
+floor motion travel 0.2 Pipe
+floor motion busy 0.12 Silk
+floor motion flow 0.22 Silk
+floor motion flow-p90 0.75 Silk
+floor motion pad-busy 0.0 Silk
+floor motion pad-flow 0.0 Silk
+floor motion busy 0.38 Thin Ice
+floor motion crossing 0.0 Thin Ice
+floor motion flow 0.4 Thin Ice
+floor motion flow-p90 1.11 Thin Ice
+floor motion pad-busy 0.15 Thin Ice
+floor motion pad-crossing 0.0 Thin Ice
+floor motion pad-flow 0.17 Thin Ice
+floor motion pad-travel 0.24 Thin Ice
+floor motion travel 0.11 Thin Ice
+floor motion busy 0.09 Twin Bloom
+floor motion crossing 0.0 Twin Bloom
+floor motion flow 0.54 Twin Bloom
+floor motion flow-p90 1.34 Twin Bloom
+floor motion pad-busy 0.0 Twin Bloom
+floor motion pad-crossing 0.0 Twin Bloom
+floor motion pad-flow 0.0 Twin Bloom
+floor motion pad-travel 0.01 Twin Bloom
+floor motion travel 0.02 Twin Bloom
+floor recipe anchors 0.0 Alchemy
+floor recipe genes 3.0 Alchemy
+floor recipe ground 1.0 Alchemy
+floor recipe anchors 2.0 Bars
+floor recipe genes 2.0 Bars
+floor recipe ground 1.0 Bars
+floor recipe anchors 2.0 Contour
+floor recipe genes 4.0 Contour
+floor recipe ground 1.0 Contour
+floor recipe anchors 0.0 Fracture
+floor recipe genes 0.0 Fracture
+floor recipe ground 0.0 Fracture
+floor recipe anchors 1.0 Glitch
+floor recipe genes 0.0 Glitch
+floor recipe ground 1.0 Glitch
+floor recipe anchors 0.0 Honeycomb
+floor recipe genes 0.0 Honeycomb
+floor recipe ground 1.0 Honeycomb
+floor recipe anchors 1.0 Iris
+floor recipe genes 0.0 Iris
+floor recipe ground 1.0 Iris
+floor recipe anchors 0.0 Lines
+floor recipe genes 0.0 Lines
+floor recipe ground 0.0 Lines
+floor recipe anchors 0.0 Night Drive
+floor recipe genes 1.0 Night Drive
+floor recipe ground 1.0 Night Drive
+floor recipe anchors 1.0 Ocean Mist
+floor recipe genes 0.0 Ocean Mist
+floor recipe ground 0.0 Ocean Mist
+floor recipe anchors 2.0 Odyssey
+floor recipe genes 0.0 Odyssey
+floor recipe ground 1.0 Odyssey
+floor recipe anchors 1.0 Pipe
+floor recipe genes 1.0 Pipe
+floor recipe ground 1.0 Pipe
+floor recipe anchors 0.0 Silk
+floor recipe genes 0.0 Silk
+floor recipe ground 1.0 Silk
+floor recipe anchors 2.0 Thin Ice
+floor recipe genes 0.0 Thin Ice
+floor recipe ground 0.0 Thin Ice
+floor recipe anchors 5.0 Twin Bloom
+floor recipe genes 2.0 Twin Bloom
+floor recipe ground 0.0 Twin Bloom

@@ -272,6 +272,8 @@ internal class Pipe : ShaderPreset(
         val tune = (frame.centroid - 0.5f) * frame.audible
         bendX.advance((balance * BEND_BALANCE + tune * BEND_TUNE_X) * bendGene.value, dt)
         bendY.advance(-tune * BEND_TUNE_Y * bendGene.value, dt)
+        // The actor is the far point, where the rings are born and the sparks fly from.
+        kit.place(0, 0.5f + bendX.value / (2f * kit.aspect), 0.5f + bendY.value * 0.5f, parallax = 0f)
 
         // Hats throw sparks out of the far point.
         if (gestures.hat > 0f) {

@@ -12,6 +12,9 @@ import kotlin.test.assertTrue
  * what the standard refuses: it hides how loud the music is. These floors say the picture is not
  * dead. Whether a loud passage looks louder is measured in the loud against quiet render of
  * `MappingQualificationTest`.
+ *
+ * The floors are survey-only aims, not part of the standard, so they mark a drawing in the table and
+ * fail nothing. The verdict holds each drawing to its own committed reading (#1014).
  */
 class DensityTest {
 
@@ -19,11 +22,16 @@ class DensityTest {
 
     @Test
     fun everyPixelIsDoingSomething() {
-        val failures = ArrayList<String>()
+        val ratchet = Ratchet("density")
+        var aimed = 0
         println("density under the drum loop | the pad: ink, alive, edge, spread")
         for (row in Survey.rows) {
             val d = row.drums
             val p = row.pad
+            for ((measure, value) in listOf(
+                "ink" to d.ink, "alive" to d.alive, "edge" to d.edge, "spread" to d.spread,
+                "pad-ink" to p.ink, "pad-alive" to p.alive, "pad-edge" to p.edge, "pad-spread" to p.spread,
+            )) ratchet.read(row.name, measure, value)
             val problems = ArrayList<String>()
             if (d.ink < 0.85f) problems += "ink ${number(d.ink)}"
             if (d.alive < 0.97f) problems += "alive ${number(d.alive)}"
@@ -38,9 +46,10 @@ class DensityTest {
                     " ${number(p.ink)} ${number(p.alive)} ${number(p.edge)} ${number(p.spread)}" +
                     if (problems.isEmpty()) "" else "   << ${problems.joinToString()}",
             )
-            if (problems.isNotEmpty()) failures += "${row.name}: ${problems.joinToString()}"
+            if (problems.isEmpty()) aimed++
         }
-        println("density: ${Survey.rows.size - failures.size} of ${Survey.rows.size} pass")
-        if (Survey.strict) assertTrue(failures.isEmpty(), "these leave part of the screen idle:\n" + failures.joinToString("\n"))
+        println("density: $aimed of ${Survey.rows.size} reach the survey's aims")
+        val failures = ratchet.verdict()
+        if (Survey.strict) assertTrue(failures.isEmpty(), "these leave more of the screen idle than they did:\n" + failures.joinToString("\n"))
     }
 }

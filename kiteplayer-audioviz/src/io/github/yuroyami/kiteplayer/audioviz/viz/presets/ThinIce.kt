@@ -351,6 +351,8 @@ internal class ThinIce : Layered(
         updateKey(state, step)
         lastFrame = frame
         followTheMix(frame, step)
+        // The two wells are the actors, each keeping its own anchor when they swap roles.
+        for (well in 0 until WELLS) kit.place(well, wellX(well), wellY(well), parallax = 0f)
 
         // A section rings both wells once where they stand.
         if (gestures.turn) {

@@ -4,7 +4,10 @@ name: Visualiser picture survey
 # moves, how a change between drawings looks, and what each one costs. They take about 25 minutes,
 # so ci.yml runs only scripts/audioviz-tests.sh gate, which leaves them out, and a change that made a
 # drawing flash more often passed CI (#781). This runs them once a week and on demand, fails when a
-# suite fails, and keeps their reports.
+# suite fails, and keeps their reports. Each suite prints one verdict line. Density, change, screen
+# motion and recipe hold each drawing to its reading in audioviz-survey-baseline.txt, and the
+# reports under build/reports/audioviz-survey/ can rewrite that file with
+# ./scripts/audioviz-tests.sh baseline --from DIR (#1014).
 on:
   schedule:
     - cron: "17 3 * * 1"

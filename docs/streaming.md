@@ -116,7 +116,8 @@ bytes, plays too.
   once the next stream run is listed, and the player opens the next one at its first segment. A
   live stream opens at the stream run at its live edge. A live rendition playlist that never marks
   the discontinuity holds the next stream run back, and the stream waits at the part.
-- A stream with one variant is not cut into stream runs.
+- A stream with one variant, and a media playlist opened with no master, is cut into stream runs
+  the same way (#1017). A playlist that defines variables with `EXT-X-DEFINE` is not.
 - Any other change opens the stream again, so the picture holds for a moment: a variant of another
   codec, profile, bit depth or dynamic range, and variants that do not share their segment
   boundaries. An automatic step also opens the stream again where the stream cannot change in

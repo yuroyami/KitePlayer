@@ -13,6 +13,12 @@ internal class NeonLoFiWorld {
     val lanes = FloatArray(16)
     val slowLanes = FloatArray(16)
     val impulses = FloatArray(16)
+    /**
+     * The impulses as the terraces' heights show them, eased over [CREST_SECONDS] both ways. A hit
+     * that raised every terrace of its lanes at once lifted black faces over a red sky across the
+     * frame on every beat, which is saturated red flashing (#972).
+     */
+    val crests = FloatArray(16)
     val profile = FloatArray(512)
     val accents = Array(8) { Accent() }
     val controls = floatArrayOf(0f, 1f, 1f, 1f, 0.5f, 1f, 1f, 1f, 0.6f, 1f, 0.7f, 1f, 1.1f)
@@ -149,6 +155,7 @@ internal class NeonLoFiWorld {
             lanes[i] = NeonLoFiFlight.approach(before, wanted[i], dt, if (wanted[i] > before) 0.035f else 0.18f)
             slowLanes[i] = NeonLoFiFlight.approach(slowLanes[i], wanted[i], dt, 0.35f)
             impulses[i] *= exp(-dt * 7f)
+            crests[i] = NeonLoFiFlight.approach(crests[i], impulses[i], dt, CREST_SECONDS)
         }
         for (a in accents) a.age += dt
         release *= exp(-dt * 2.5f)
@@ -278,6 +285,8 @@ internal class NeonLoFiWorld {
 
         /** The terrace ring: how many rows, how many heard seconds apart, and the depth that spans them. */
         const val TERRACE_ROWS = 16
+        /** How slowly a terrace's crest follows a hit, as a time constant in heard seconds (#972). */
+        const val CREST_SECONDS = 0.2f
         const val TERRACE_STEP = 0.25f
         const val FIELD_DEPTH = 48f
         const val FIELD_SECONDS = 4f
@@ -304,11 +313,23 @@ internal class NeonLoFiWorld {
         return if (laneMix <= 0f) here else here + (laneHeight(15 - from, worldZ, edge) - here) * laneMix
     }
 
+    /**
+     * How loud [lane] was where [worldZ] lies in the field: the same delayed rows the heights read,
+     * without the crest. The terraces light from this, so a hit lights each row as the field carries
+     * it past rather than every row of a lane at once (#972).
+     */
+    fun floorLevel(lane: Int, worldZ: Float): Float {
+        val from = if (laneMirror) 15 - lane else lane
+        val ago = ((worldZ - flight.travel.toFloat()) / FIELD_DEPTH * FIELD_SECONDS).coerceAtLeast(0f)
+        val here = laneAgo(from, ago)
+        return if (laneMix <= 0f) here else here + (laneAgo(15 - from, ago) - here) * laneMix
+    }
+
     private fun laneHeight(lane: Int, worldZ: Float, edge: Float): Float {
         val regional = when { lane < 4 -> bass; lane < 10 -> body; else -> air }
         val local = laneAgo(lane, ((worldZ - flight.travel.toFloat()) / FIELD_DEPTH * FIELD_SECONDS).coerceAtLeast(0f)) * 0.72f +
             slowLanes[lane] * 0.18f + regional * 0.10f
-        val crest = impulses[lane] * controls[10]
+        val crest = crests[lane] * controls[10]
         return ((local.pow(0.8f) * 2.3f + crest) * controls[1] * edge).coerceIn(0f, 6f)
     }
 
@@ -330,7 +351,7 @@ internal class NeonLoFiWorld {
         return a + (b - a) * t
     }
     private fun clearActors() {
-        lanes.fill(0f); slowLanes.fill(0f); impulses.fill(0f); profile.fill(0f)
+        lanes.fill(0f); slowLanes.fill(0f); impulses.fill(0f); crests.fill(0f); profile.fill(0f)
         terrace.fill(0f); terraceHead = 0; terraceRows = 0; terraceClock = 0f
         accents.forEach { it.age = 10f; it.timestamp = Long.MIN_VALUE }
         seen.fill(null); seenAt = 0; flight.reset(); regions.reset(); quiet = 0f; time = 0.0

@@ -319,6 +319,32 @@ class StreamRunReadingTest {
         }.encodeToByteArray()
     }
 
+    /**
+     * An inspection lists every run (#1019): its place on the item's timeline, its length and its
+     * own tracks, whose picture is H.264, HEVC and H.264 again. The tracks the inspection gave
+     * before stay the first run's. With a clip from 30 s to 50 s, the runs it spans, cut to it.
+     */
+    @Test
+    fun anInspectionListsEveryRun() = withThreeRuns { server, player, warnings ->
+        fun seconds(duration: kotlin.time.Duration?) = duration?.inWholeMilliseconds?.div(1000.0)
+        fun pictures(inspection: MediaInspection) = inspection.runs.map { run -> run.tracks.video.single().codec }
+        val whole = withTimeout(60.seconds) { player.inspect(MediaItem("${server.root}/three-codec-periods.mpd")) }
+        assertEquals(60.0, assertNotNull(seconds(whole.duration)), 0.5, "the item is as long as its runs")
+        assertEquals(listOf(0.0, 20.0, 40.0), whole.runs.map { seconds(it.start) }, "where the runs start: ${whole.runs}")
+        whole.runs.forEach { assertEquals(20.0, assertNotNull(seconds(it.duration)), 0.5, "a run's length") }
+        assertEquals(listOf("h264", "hevc", "h264"), pictures(whole))
+        assertEquals(whole.runs.first().tracks, whole.tracks, "the tracks are the first run's")
+        val clipped = withTimeout(60.seconds) {
+            player.inspect(MediaItem("${server.root}/three-codec-periods.mpd", clip = MediaClip(30.seconds, 50.seconds)))
+        }
+        assertEquals(20.0, assertNotNull(seconds(clipped.duration)), 0.5, "the item is as long as its clip")
+        assertEquals(listOf(0.0, 10.0), clipped.runs.map { seconds(it.start) }, "where the clip's runs start: ${clipped.runs}")
+        assertEquals(listOf(10.0, 10.0), clipped.runs.map { seconds(it.duration) }, "the clip's runs")
+        assertEquals(listOf("hevc", "h264"), pictures(clipped))
+        assertEquals(clipped.runs.first().tracks, clipped.tracks, "the tracks are the clip's first run's")
+        assertEquals(emptyList(), warnings.filterIsInstance<PlaybackWarning.StreamRunSkipped>())
+    }
+
     /** A cue for each second of the minute, shown for 900 ms and named by its second. */
     private fun secondsSrt(): ByteArray = buildString {
         for (second in 0 until 60) {

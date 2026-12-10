@@ -23,6 +23,7 @@ import io.github.yuroyami.kiteplayer.MasterClock
 import io.github.yuroyami.kiteplayer.MatchingAudioSubtitles
 import io.github.yuroyami.kiteplayer.MediaClip
 import io.github.yuroyami.kiteplayer.MediaEdition
+import io.github.yuroyami.kiteplayer.InspectedRun
 import io.github.yuroyami.kiteplayer.MediaInspection
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
@@ -1899,7 +1900,7 @@ internal class PlaybackCore(
         val io = resolveMediaIo(media, config.network, context)
         val item = if (io == null) media else media.copy(io = { io })
         return try {
-            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, context) }, ::reportWarning, context)
+            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, context) }, ::reportWarning, context, unresolved = media)
         } catch (failure: Throwable) {
             // A reader the backend never took over is closed here; close tolerates a second call.
             if (io != null) { val _ = runCatching { io.close() } }
@@ -10799,10 +10800,26 @@ internal class PlaybackCore(
     /**
      * Why an open of a stream in runs plays its first run only, as a warning, or null when it
      * plays them all or the media is not in runs (#706): a clip that reaches past the first run,
-     * or a run before the last whose length the stream does not state.
+     * or a run before the last whose length the stream does not state, or a clip or external audio
+     * over a live stream in runs (#1019).
      */
     private fun streamRunsLeftOut(item: MediaItem, source: PlayerMediaSource): PlaybackWarning? {
-        val listed = source.streamRuns?.takeIf { !it.live } ?: return null
+        val listed = source.streamRuns ?: return null
+        if (listed.live) {
+            // A live stream's runs grow from the one its open plays, which a clip or external audio,
+            // both timed on the whole item, cannot follow (#1019). Said once a run after it is listed.
+            if (listed.playing == listed.runs.lastIndex) return null
+            val what = when {
+                item.clip != null -> "a clip"
+                item.externalAudio.isNotEmpty() -> "external audio"
+                else -> return null
+            }
+            return PlaybackWarning.StreamRunSkipped(
+                item.uri,
+                (listed.endsAt?.micros ?: 0L).microseconds,
+                PlaybackError.ConfigurationInvalid("$what plays only in the run a live stream whose codec changes opens at"),
+            )
+        }
         val firstEndUs = listed.runs[listed.playing].duration?.micros ?: source.duration?.micros ?: return null
         val error = when {
             item.clip != null -> PlaybackError.ConfigurationInvalid("a clip plays inside the first run of a stream whose codec changes")
@@ -10845,7 +10862,18 @@ internal class PlaybackCore(
         val playingKey = listed.runs[listed.playing].key
         val timeline = active.timeline
         if (timeline == null) {
-            val adopted = streamTimelineOf(media ?: return, listed) ?: return
+            val item = media ?: return
+            val adopted = streamTimelineOf(item, listed)
+            if (adopted == null) {
+                // A clip or external audio cannot follow a live stream's runs, which is said once (#1019).
+                if (!active.liveRunsLeftOutTold) {
+                    streamRunsLeftOut(item, active.source)?.let { warning ->
+                        active.liveRunsLeftOutTold = true
+                        warn(warning)
+                    }
+                }
+                return
+            }
             active.timeline = adopted
             active.openedKey = playingKey
             moveToRun(active, 0)
@@ -16730,6 +16758,9 @@ internal class PlaybackCore(
         /** Where this session started reading, in microseconds of its file: a pass's A, or the item's start. Actor only. */
         var startUs: Long = 0L
 
+        /** True once this session said that its live stream's later runs are left out (#1019). Actor only. */
+        var liveRunsLeftOutTold: Boolean = false
+
         /**
          * False once a gapless handoff gave [audio] and [sink] to the next item: this session's
          * release then leaves the device and the ring alone. Actor only.
@@ -18216,43 +18247,154 @@ internal suspend fun inspectMedia(
     resolve: suspend (MediaItem) -> io.github.yuroyami.kiteplayer.MediaIo? = { null },
     warn: (PlaybackWarning) -> Unit = {},
     context: io.github.yuroyami.kiteplayer.spi.OpenContext = io.github.yuroyami.kiteplayer.spi.OpenContext(),
+    /**
+     * The item each later stream run opens from (#1019), with [resolve] giving its reader as for an
+     * external input: [media] before the caller gave it the reader of its first open.
+     */
+    unresolved: MediaItem = media,
 ): MediaInspection =
     // A backend open may block its thread, so it never runs on the caller's (#202).
     withContext(blockingWorkDispatcher) {
-        val session = try {
-            // Each external input through the same reader rules as playback, and an input that
-            // could not open is said, as at an open (#799).
-            openWithExternalAudio(backend, media, context, resolve).also { it.setWarningSink(warn) }
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (failure: PlaybackException) {
-            throw failure
-        } catch (failure: Throwable) {
-            // Typed as open types a failure while the source opens, never the backend's own type.
-            throw PlaybackException(PlaybackError.SourceUnavailable(media.uri, failure, failure.message))
+        val session = openForInspection(backend, media, context, resolve, warn)
+        val first: MediaInspection
+        val listed: io.github.yuroyami.kiteplayer.spi.SourceRuns?
+        try {
+            first = readInspection(session, media.clip)
+            listed = session.source.streamRuns?.takeIf { !it.live && media.demux.streamRun == null }
+        } finally {
+            session.close()
         }
-        readInspection(session, media.clip)
+        if (listed == null || listed.runs.size < 2) return@withContext first
+        val timeline = streamTimelineOf(media, listed)
+        if (timeline == null) {
+            // Only a finished stream that does not state the length of a run before its last has none.
+            warn(
+                PlaybackWarning.StreamRunSkipped(
+                    media.uri,
+                    (listed.runs.firstOrNull()?.duration?.micros ?: 0L).microseconds,
+                    PlaybackError.NotMedia(media.uri, "the stream does not state the length of each run before its last"),
+                ),
+            )
+            return@withContext first
+        }
+        inspectRuns(backend, unresolved, context, resolve, warn, first, listed, timeline)
     }
 
-private fun readInspection(session: BackendSession, clip: MediaClip?): MediaInspection {
-    try {
-        val source = session.source
-        // The item's own length and chapters, counted from its clip's start (#456).
-        val startUs = clip.startUs
-        // A finished stream in runs is as long as its runs together (#706); its tracks are the first run's.
-        val runs = source.streamRuns?.takeIf { clip == null && !it.live }?.runs
-        val runsLength = runs?.mapNotNull { it.duration?.micros }?.takeIf { it.size == runs.size }?.sum()
-        return MediaInspection(
-            duration = runsLength?.microseconds ?: itemEndUs(clip.endUs, source)?.let { (it - startUs).coerceAtLeast(0L).microseconds },
-            tracks = source.toTracks(),
-            metadata = source.metadata,
-            chapters = if (clip == null) source.chapters else source.chapters.inClip(startUs, clip.end?.inWholeMicroseconds),
-            seekable = source.seekable,
-            containerBitrateBps = source.containerBitrateBps,
+private suspend fun openForInspection(
+    backend: MediaBackend,
+    media: MediaItem,
+    context: io.github.yuroyami.kiteplayer.spi.OpenContext,
+    resolve: suspend (MediaItem) -> io.github.yuroyami.kiteplayer.MediaIo?,
+    warn: (PlaybackWarning) -> Unit,
+): BackendSession = try {
+    // Each external input through the same reader rules as playback, and an input that
+    // could not open is said, as at an open (#799).
+    openWithExternalAudio(backend, media, context, resolve).also { it.setWarningSink(warn) }
+} catch (failure: CancellationException) {
+    throw failure
+} catch (failure: PlaybackException) {
+    throw failure
+} catch (failure: Throwable) {
+    // Typed as open types a failure while the source opens, never the backend's own type.
+    throw PlaybackException(PlaybackError.SourceUnavailable(media.uri, failure, failure.message))
+}
+
+/**
+ * [first], the inspection of a stream in runs' first open, with each run of [timeline] listed
+ * (#1019): its place and length on the item's timeline, and the tracks and chapters of an open of
+ * it. The first open's own run is not opened again. A run that cannot be opened is left out with
+ * [PlaybackWarning.StreamRunSkipped]. The item's tracks and chapters become those of the first run
+ * listed, which a clip may make a later one, and a last run of no stated length gives the item's
+ * length from its open.
+ */
+private suspend fun inspectRuns(
+    backend: MediaBackend,
+    media: MediaItem,
+    context: io.github.yuroyami.kiteplayer.spi.OpenContext,
+    resolve: suspend (MediaItem) -> io.github.yuroyami.kiteplayer.MediaIo?,
+    warn: (PlaybackWarning) -> Unit,
+    first: MediaInspection,
+    listed: io.github.yuroyami.kiteplayer.spi.SourceRuns,
+    timeline: EditionTimeline,
+): MediaInspection {
+    val openedKey = listed.runs[listed.playing].key
+    val runs = ArrayList<InspectedRun>()
+    var lengthUs: Long? = timeline.lengthUs.takeIf { it != NO_RUN_END }
+    for (run in timeline.runs) {
+        val endUs = run.endUs.takeIf { it != NO_RUN_END }
+        val tracks: Tracks
+        val chapters: List<Chapter>
+        var ownLengthUs: Long? = null
+        if (run.key == openedKey && media.clip == null) {
+            tracks = first.tracks
+            chapters = first.chapters
+        } else {
+            val item = media.copy(clip = null, startPosition = null, demux = media.demux.copy(streamRun = run.key))
+            var reader: io.github.yuroyami.kiteplayer.MediaIo? = null
+            val session = try {
+                reader = if (item.io == null) resolve(item) else null
+                val owned = reader
+                // The first open said what its external inputs gave, so a run's says nothing again.
+                openWithExternalAudio(backend, if (owned == null) item else item.copy(io = { owned }), context, resolve)
+                    .also { it.setWarningSink {} }
+            } catch (failure: CancellationException) {
+                val _ = reader?.let { runCatching { it.close() } }
+                throw failure
+            } catch (failure: Throwable) {
+                val _ = reader?.let { runCatching { it.close() } }
+                val error = (failure as? PlaybackException)?.error
+                    ?: PlaybackError.SourceUnavailable(media.uri, failure, failure.message)
+                warn(PlaybackWarning.StreamRunSkipped(media.uri, run.atUs.microseconds, error))
+                continue
+            }
+            try {
+                tracks = session.source.toTracks()
+                chapters = session.source.chapters.inClip(run.startUs, endUs)
+                ownLengthUs = session.source.duration?.micros
+            } finally {
+                session.close()
+            }
+        }
+        val runLengthUs = if (endUs != null) endUs - run.startUs else ownLengthUs?.let { (it - run.startUs).coerceAtLeast(0L) }
+        if (endUs == null) lengthUs = runLengthUs?.let { run.atUs + it }
+        val shiftUs = run.atUs
+        runs += InspectedRun(
+            start = run.atUs.microseconds,
+            duration = runLengthUs?.microseconds,
+            tracks = tracks,
+            chapters = if (run.key == openedKey && media.clip == null) {
+                chapters
+            } else {
+                chapters.map { chapter ->
+                    Chapter(chapter.index, chapter.start + shiftUs.microseconds, chapter.end?.let { it + shiftUs.microseconds }, chapter.title)
+                }
+            },
         )
-    } finally {
-        session.close()
     }
+    val opening = runs.firstOrNull() ?: return first
+    return first.copy(
+        duration = lengthUs?.microseconds ?: first.duration.takeIf { media.clip == null },
+        tracks = opening.tracks,
+        chapters = opening.chapters,
+        runs = runs,
+    )
+}
+
+private fun readInspection(session: BackendSession, clip: MediaClip?): MediaInspection {
+    val source = session.source
+    // The item's own length and chapters, counted from its clip's start (#456).
+    val startUs = clip.startUs
+    // A finished stream in runs is as long as its runs together (#706); its tracks are the first run's.
+    val runs = source.streamRuns?.takeIf { clip == null && !it.live }?.runs
+    val runsLength = runs?.mapNotNull { it.duration?.micros }?.takeIf { it.size == runs.size }?.sum()
+    return MediaInspection(
+        duration = runsLength?.microseconds ?: itemEndUs(clip.endUs, source)?.let { (it - startUs).coerceAtLeast(0L).microseconds },
+        tracks = source.toTracks(),
+        metadata = source.metadata,
+        chapters = if (clip == null) source.chapters else source.chapters.inClip(startUs, clip.end?.inWholeMicroseconds),
+        seekable = source.seekable,
+        containerBitrateBps = source.containerBitrateBps,
+    )
 }
 
 /**

@@ -681,6 +681,7 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/RenderQuality {
 	public synthetic fun <init> (FZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getCurrent ()F
 	public final fun getDynamic ()Z
+	public final fun getGivenUp ()Ljava/util/Set;
 	public final fun getScale ()F
 	public final fun setDynamic (Z)V
 	public final fun setScale (F)V
@@ -689,7 +690,10 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/RenderQuality {
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/RenderStats {
 	public static final field $stable I
 	public fun <init> ()V
+	public final fun getBudget ()F
+	public final fun getFrame ()F
 	public final fun getFront ()F
+	public final fun getGivenUp ()Ljava/util/Set;
 	public final fun getGround ()F
 	public final fun getPost ()F
 	public final fun getScale ()F
@@ -1007,6 +1011,16 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizQualityControl 
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizQualityControl;
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/audioviz/viz/VizQualityControl;
+}
+
+public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizQualityStep : java/lang/Enum {
+	public static final field BoundedPool Lio/github/yuroyami/kiteplayer/audioviz/viz/VizQualityStep;
+	public static final field EchoResolution Lio/github/yuroyami/kiteplayer/audioviz/viz/VizQualityStep;
+	public static final field Glow Lio/github/yuroyami/kiteplayer/audioviz/viz/VizQualityStep;
+	public static final field OutgoingSceneRate Lio/github/yuroyami/kiteplayer/audioviz/viz/VizQualityStep;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizQualityStep;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/audioviz/viz/VizQualityStep;
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizRenderState {

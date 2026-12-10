@@ -274,7 +274,7 @@ internal suspend fun editionTimelineOf(
 
 /**
  * The timeline of a stream whose codec changes along it, which [listed] lays out (#706), or null:
- * for a live stream with a clip, for an item with external audio, for a clip that no run reaches, for a finished stream that does not state the
+ * for a live stream with a clip or external audio, for a clip that no run reaches, for a finished stream that does not state the
  * length of a run before its last, and for a live stream that lists no run after the one it plays.
  * A finished stream's last run of no stated length ends at [NO_RUN_END], where its open ends
  * (#1019), and the timeline's length is not known until that run plays. An item's clip is a
@@ -287,9 +287,9 @@ internal suspend fun editionTimelineOf(
  * stated yet ends at [NO_RUN_END].
  */
 internal fun streamTimelineOf(item: MediaItem, listed: io.github.yuroyami.kiteplayer.spi.SourceRuns?): EditionTimeline? {
-    if (listed == null || item.externalAudio.isNotEmpty()) return null
+    if (listed == null) return null
     if (listed.live) {
-        if (item.clip != null) return null
+        if (item.clip != null || item.externalAudio.isNotEmpty()) return null
         if (listed.playing == listed.runs.lastIndex) return null
         val endsAt = listed.endsAt?.micros?.takeIf { it > 0L } ?: return null
         val playing = TimelinePart(null, isHidden = true, segmentUid = null, startUs = 0L, endUs = endsAt, atUs = 0L, chapter = 0, key = listed.runs[listed.playing].key)

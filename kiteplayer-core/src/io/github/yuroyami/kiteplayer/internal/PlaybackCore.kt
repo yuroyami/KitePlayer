@@ -10661,7 +10661,7 @@ internal class PlaybackCore(
     /**
      * Why an open of a stream in runs plays its first run only, as a warning, or null when it
      * plays them all or the media is not in runs (#706): a clip that reaches past the first run,
-     * external audio, or a run before the last whose length the stream does not state.
+     * or a run before the last whose length the stream does not state.
      */
     private fun streamRunsLeftOut(item: MediaItem, source: PlayerMediaSource): PlaybackWarning? {
         val listed = source.streamRuns?.takeIf { !it.live } ?: return null
@@ -10669,9 +10669,6 @@ internal class PlaybackCore(
         val error = when {
             item.clip != null -> PlaybackError.ConfigurationInvalid("a clip plays inside the first run of a stream whose codec changes")
                 .takeIf { item.clip.endUs > firstEndUs }
-            item.externalAudio.isNotEmpty() -> PlaybackError.ConfigurationInvalid(
-                "external audio plays only with the first run of a stream whose codec changes",
-            )
             listed.runs.dropLast(1).any { it.duration == null } ->
                 PlaybackError.NotMedia(item.uri, "the stream does not state the length of each run before its last")
             else -> null
@@ -16562,6 +16559,13 @@ internal class PlaybackCore(
             val endUs = if (target.key != null && !target.cut) NO_CLIP_END else target.endUs
             clipEndUs = endUs
             lanesEndUs.value = endUs
+            // The item's external audio is timed on the item's timeline, so it moves into this open
+            // and stops where the run ends, unless the run is the last and plays to its open's end.
+            if (target.key != null) {
+                val last = index == checkNotNull(timeline).runs.lastIndex
+                val untilUs = if (target.endUs == NO_RUN_END || last && !target.cut) null else target.endUs - target.originUs
+                (source as? ExternalAudioSource)?.placeOnItem(target.originUs, untilUs)
+            }
         }
 
         /**

@@ -101,6 +101,8 @@ internal class CapturingScreen : VideoRenderer {
 internal class CapturingOutput(
     /** Frames at the start that [longestSilence] leaves out: an encoder's first packets fade in. */
     private val silenceAfter: Long = 0,
+    /** Given each block the device plays: its interleaved samples, frames, channels and rate. */
+    private val heard: ((FloatArray, Int, Int, Int) -> Unit)? = null,
 ) : OutputBackend, AutoCloseable {
     override val clock: MonotonicClock = MonotonicClock.System
     val nonSilentFrames = AtomicLong()
@@ -162,6 +164,7 @@ internal class CapturingOutput(
                             val written = callback.onRender(buffer, frames, deadline)
                             check(written in 0..frames) { "the callback wrote $written of $frames frames" }
                             buffer.writeSilence(written, frames - written)
+                            heard?.invoke(buffer.samples, frames, format.channels, format.sampleRate)
                             var nonSilent = 0L
                             for (frame in 0 until frames) {
                                 given.incrementAndGet()

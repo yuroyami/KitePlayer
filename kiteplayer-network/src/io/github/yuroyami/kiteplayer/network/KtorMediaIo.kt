@@ -5,6 +5,8 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.NetworkProxy
+import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SourceRefusal
@@ -95,10 +97,12 @@ import kotlin.time.TimeSource
 public class KtorMediaIo private constructor(
     private val client: HttpClient,
     private val ownsClient: Boolean,
-    private val uri: String,
-    private val requestHeaders: Map<String, String>,
+    /** The address this reader asked for, without a login it carried. */
+    internal val uri: String,
+    /** The headers this reader sends, a login from its address included. */
+    internal val requestHeaders: Map<String, String>,
     /** The headers a related reader gets: the defaults on every address, the rest on the item's own. */
-    private val related: RelatedRequests,
+    internal val related: RelatedRequests,
     override val size: Long?,
     override val seekable: Boolean,
     override val location: String,
@@ -289,7 +293,7 @@ public class KtorMediaIo private constructor(
         if (closed) throw KtorMediaIoException("openRelated after close on $shown")
         if (!uri.isHttpUri()) return null
         // Only an address that a manifest or a finished playlist named as a segment meets the store (#547).
-        val keeps = keeperFor(uri, segment).takeIf { from == 0L && until == null }
+        val keeps = keeperFor(uri, segment).takeIf { from == 0L && until == null && related.downloads?.mayAnswer(uri, related.headersFor(uri)) != true }
         val started = TimeSource.Monotonic.markNow()
         var attempts = 0
         while (true) {
@@ -401,6 +405,8 @@ public class KtorMediaIo private constructor(
     /** True when a new attempt may open what [failure] refused: a timeout, a dropped connection or a server error. */
     private fun mayOpenAgainAfter(failure: Throwable, rule: RedirectRule?): Boolean {
         if (failure is KtorMediaIoException && !failure.retryable) return false
+        // An offline player's refusal is final: nothing was asked of the network (#680).
+        if (failure is PlaybackException) return false
         return rule?.isRefusal(failure) != true
     }
 
@@ -768,13 +774,15 @@ public class KtorMediaIo private constructor(
             reuse: SegmentReuse? = null,
             /** The proxy that a client made here sends every request through (#703), or null. */
             proxy: NetworkProxy? = null,
+            /** What was downloaded for offline playback, which answers before the network (#680), or null. */
+            downloads: Downloads? = null,
         ): KtorMediaIo {
             // A user name and password in the address become its login, sent to the item's own
             // origin as the item's headers are, and the address is requested without them (#448).
             val login = basicLogin(uri)
             val requested = login?.uri ?: uri
             val itemHeaders = login?.let { withLogin(headers, it) } ?: headers
-            val related = RelatedRequests(requested, defaultHeaders, itemHeaders)
+            val related = RelatedRequests(requested, defaultHeaders, itemHeaders, downloads)
             val http = client ?: itemClient(proxy)
             keepHeadersOnServer(http)
             return open(requested, http, ownsClient = client == null, itemHeaders, related, policy, redirects, meter, reuse)
@@ -824,6 +832,41 @@ public class KtorMediaIo private constructor(
             // An address that the media names can carry a login of its own, as the item's can.
             basicLogin(uri)?.let { login ->
                 return open(login.uri, http, ownsClient, withLogin(headers, login), related, policy, redirects, meter, reuse, plan, from, until)
+            }
+            // A downloaded resource answers with no request, and an offline player asks nothing (#680).
+            related.downloads?.let { downloads ->
+                val found = downloads.find(uri, headers)
+                if (found != null) {
+                    val (record, spans) = found
+                    return KtorMediaIo(
+                        client = http,
+                        ownsClient = ownsClient,
+                        uri = uri,
+                        requestHeaders = headers,
+                        related = related,
+                        size = record.size,
+                        seekable = true,
+                        location = record.location,
+                        contentType = record.contentType,
+                        entityTag = null,
+                        date = record.date,
+                        live = false,
+                        firstBody = null,
+                        firstJob = null,
+                        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                        policy = policy,
+                        redirects = redirects,
+                        meter = meter,
+                        icyInterval = null,
+                        stationTags = emptyMap(),
+                        reuse = reuse,
+                        stored = spans,
+                    ).positionedAt(from)
+                }
+                if (downloads.offline) {
+                    if (ownsClient) http.close()
+                    throw PlaybackException(PlaybackError.NotDownloaded(downloads.itemUri, uri))
+                }
             }
             val shown = shownUri(uri)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -1147,6 +1190,8 @@ internal class RelatedRequests(
     itemUri: String,
     private val defaults: Map<String, String>,
     private val itemHeaders: Map<String, String>,
+    /** What was downloaded for offline playback (#680), which every reader of the item asks first, or null. */
+    val downloads: Downloads? = null,
 ) {
     private val itemOrigin = originOrNull(itemUri)
 

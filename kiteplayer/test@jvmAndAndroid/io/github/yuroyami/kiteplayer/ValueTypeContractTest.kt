@@ -171,6 +171,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(80, samples.size)
+        assertEquals(81, samples.size)
     }
 }

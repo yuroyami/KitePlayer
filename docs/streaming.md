@@ -246,6 +246,9 @@ the server sends it as text, XML or bytes, by its root element.
   stream run of a finished stream (#1019): each run's open reads the file from the run's place on
   the timeline to the run's end. A live stream in runs with external audio still plays only the
   run its open plays.
+- The seek bar pictures of a stream in runs (`thumbnailAt`) stand for every run, each at its
+  place on the item's timeline (#1019). A DASH presentation of several Periods joins the thumbnail
+  set of each Period into one image playlist, up to the first Period that has none.
 - A stream run that fails to open with an error in its own content is left out, with
   `PlaybackWarning.StreamRunSkipped`, and the next stream run plays. A Period whose manifest
   states one codec while its media is another is still skipped, with

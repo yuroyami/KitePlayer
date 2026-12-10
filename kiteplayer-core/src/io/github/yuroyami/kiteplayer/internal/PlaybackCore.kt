@@ -2005,11 +2005,20 @@ internal class PlaybackCore(
     private fun thumbnailTarget(): ThumbnailTarget? {
         val session = session ?: return null
         val file = itemThumbnails?.takeIf { it.source == media?.thumbnails }?.file
+        val own = file == null
         val thumbnails = file ?: session.source.thumbnails ?: return null
-        val spans = session.timeline?.runs
-            ?.filter { it.segmentUid == null && (it.key == null || it.key == session.openedKey) }
-            ?.map { ThumbnailSpan(it.startUs, it.endUs, it.atUs) }
-            ?: listOf(ThumbnailSpan(session.clipStartUs, session.itemEndUs, 0L))
+        val timeline = session.timeline
+        val spans = when {
+            // A stream in runs dates its own pictures on the whole stream, every run's (#1019).
+            own && timeline != null && timeline.runs.any { it.key != null } -> {
+                val clip = media?.clip
+                listOf(ThumbnailSpan(clip.startUs, clip.endUs.takeIf { it != NO_CLIP_END }, 0L))
+            }
+            timeline != null -> timeline.runs
+                .filter { it.segmentUid == null && (it.key == null || it.key == session.openedKey) }
+                .map { ThumbnailSpan(it.startUs, it.endUs, it.atUs) }
+            else -> listOf(ThumbnailSpan(session.clipStartUs, session.itemEndUs, 0L))
+        }
         return ThumbnailTarget(thumbnails, spans)
     }
 

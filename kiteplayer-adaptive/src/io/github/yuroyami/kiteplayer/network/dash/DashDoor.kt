@@ -313,7 +313,7 @@ public object DashDoor {
             // Built here, so a manifest whose playlists cannot be written is refused before any open.
             // Every Period plays, joined onto the tracks of its stream run's widest Period (#403, #1018).
             manifest.periodTimings()
-            return HlsRoute(mpdUrl, manifest, DashHls.presentation(period, live = manifest.isDynamic, thumbnails = !manifest.isDynamic && manifest.periods.size == 1), policy)
+            return HlsRoute(mpdUrl, manifest, DashHls.presentation(period, live = manifest.isDynamic), policy)
         }
         // Refused, not truncated: the one-stream reader byte-concatenates ONE Period's segments,
         // and silently playing period one of an ad-stitched presentation looked like a player that
@@ -430,7 +430,7 @@ public object DashDoor {
         }
 
         private fun reader(transport: DashTransport, failover: DashFailover, standIn: DashPeriodTiming?): MediaIo = DashHlsMediaIo(
-            presentation = standIn?.let { DashHls.presentation(it.period, live = false, thumbnails = false) } ?: presentation,
+            presentation = standIn?.let { DashHls.presentation(it.period, live = false) } ?: presentation,
             standIn = standIn,
             manifest = manifest,
             manifestUrl = mpdUrl,

@@ -345,6 +345,9 @@ public interface PlayerMediaSource : AutoCloseable {
      * The seek bar pictures the media carries, such as a DASH thumbnail set or an HLS image
      * playlist, or null when it carries none (#433). The engine lists them in
      * [io.github.yuroyami.kiteplayer.Tracks.thumbnails].
+     *
+     * A source in stream runs, whose [streamRuns] is set, dates its pictures on the whole stream,
+     * from the start of the first run, and gives them for every run, whichever run it opened (#1019).
      */
     public val thumbnails: PlayerThumbnails? get() = null
 

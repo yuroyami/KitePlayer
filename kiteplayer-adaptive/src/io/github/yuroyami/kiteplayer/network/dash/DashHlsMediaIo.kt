@@ -296,7 +296,7 @@ internal class DashHlsMediaIo(
     private fun serveRun(run: DashRunPlan, ownStandIn: Boolean) {
         if (ownStandIn) {
             val first = run.timings.first()
-            presentation = DashHls.presentation(run.standIn.period, live = manifest.isDynamic, thumbnails = false)
+            presentation = DashHls.presentation(run.standIn.period, live = manifest.isDynamic)
             master = presentation.master.encodeToByteArray()
             reference = first.period
             referenceStartMicros = first.startMicros
@@ -597,8 +597,10 @@ internal class DashHlsMediaIo(
         val timings = from.periodTimings()
         val segments = ArrayList<DashTimedSegment>()
         val root = "https://${DashHls.HOST}/${track.setIndex}-${track.representationIndex}"
-        // A stream run lists its own Periods only, and its first Period starts it with no discontinuity (#706).
-        val keys = runKeys
+        // A stream run lists its own Periods only, and its first Period starts it with no discontinuity
+        // (#706). A thumbnail set stands for the whole presentation in every run (#1019).
+        val images = track.role == DashHlsRole.Images
+        val keys = runKeys.takeIf { !images }
         val runStart = keys?.let { wanted -> timings.indexOfFirst { it.key in wanted } } ?: 0
         for ((index, timing) in timings.withIndex()) {
             if (keys != null && timing.key !in keys) continue
@@ -610,7 +612,8 @@ internal class DashHlsMediaIo(
             } else {
                 DashPeriods.match(track, tracksPeriod, timing.period)
             }
-            val (setIndex, representationIndex) = bound ?: continue
+            // An image playlist dates each image by the ones before it, so it stops at a Period with none.
+            val (setIndex, representationIndex) = bound ?: if (images) break else continue
             val set = timing.period.adaptationSets[setIndex]
             val representation = set.representations[representationIndex]
             val periodPlan = DashManifestParser.timedPlan(

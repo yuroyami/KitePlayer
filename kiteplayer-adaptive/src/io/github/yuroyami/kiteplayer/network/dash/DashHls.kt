@@ -123,8 +123,10 @@ internal object DashHls {
      *
      * With [thumbnails], the first thumbnail set's representation of the largest tiles becomes an
      * HLS image stream, as Roku's and Apple's packagers write one, with RESOLUTION the size of one
-     * tile (#433). A live presentation, or one of several Periods, offers none, because its images
-     * have no fixed place on the stream's timeline.
+     * tile (#433). A live presentation offers none, because its images have no fixed place on the
+     * stream's timeline. In one of several Periods, the image playlist joins the thumbnail set of
+     * each Period on the presentation's timeline, up to the first Period with none, in every stream
+     * run (#1019).
      */
     fun presentation(period: DashPeriod, live: Boolean = false, thumbnails: Boolean = !live): DashHlsPresentation {
         require(carries(period)) { "HLS cannot carry this Period" }

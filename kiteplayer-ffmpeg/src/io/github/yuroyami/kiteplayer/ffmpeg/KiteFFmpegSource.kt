@@ -89,6 +89,7 @@ import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.microseconds
 
 /**
  * The engine's source and decoders, over KiteFFmpeg.
@@ -116,7 +117,7 @@ public class KiteFFmpegSourceFactory : MediaSourceFactory {
  * own and left out the variants, so the player listed no quality to choose or step to (#543).
  */
 internal fun OpenedItem.toSource(): KiteFFmpegSource =
-    KiteFFmpegSource(source, bridge, hls, variants, selectedVariant, realTimeScheme, listedTitle, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs)
+    KiteFFmpegSource(source, bridge, hls, variants, selectedVariant, realTimeScheme, listedTitle, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window)
 
 /**
  * Applies [media]'s filter chains to this source. An audio chain on a build without filter graphs,
@@ -165,10 +166,47 @@ public class KiteFFmpegSource internal constructor(
     private val cancel: io.github.yuroyami.kiteffmpeg.OpenInterrupt? = null,
     /** The stream runs the item's reader cuts its stream into, which this open plays one of (#706). */
     private val runs: io.github.yuroyami.kiteplayer.MediaIoRuns? = null,
+    /** The window of a sliding live HLS playlist, or of live DASH through its stand-in (#677). */
+    private val window: HlsLiveWindow? = null,
 ) : PlayerMediaSource, RecordingCapable {
 
+    /**
+     * True when this open dates its packets on the stream's own clock rather than from its first
+     * packet (#677): a live stream with a window, so that two opens of it at different moments of
+     * the window give one moment the same time. Decided at the open, where FFmpeg has read the
+     * playlist and opened its first segment. A stream in runs keeps counting from its first packet.
+     */
+    private val onStreamClock: Boolean =
+        source.formatName == "hls" && source.durationMicros == null && window?.window() != null &&
+            (runs?.runs() ?: switch?.runs()) == null
+
+    /**
+     * What this open's times are ahead of the times its playlists' readers count in, which start at
+     * the first segment FFmpeg opened, or nothing (#677). FFmpeg's HLS reader dates a live stream's
+     * start at the start of the segments its playlist lists, on the stream's own clock: the first
+     * packet less the length of the listed segments before the one it opened. The window reads that
+     * same moment as its start, so the two give the shift, both read at the open.
+     */
+    private val streamClockShiftUs: Long =
+        if (onStreamClock) source.startTimeMicros - (window?.window()?.first ?: 0L) else 0L
+
     /** The reader's snapshot of the stream runs, read with no I/O and no lock (#706). */
-    override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns? get() = runs?.runs() ?: switch?.runs()
+    override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns?
+        get() {
+            val listed = runs?.runs() ?: switch?.runs() ?: return null
+            if (streamClockShiftUs == 0L) return listed
+            return listed.copy(endsAt = listed.endsAt?.let { Pts(it.micros + streamClockShiftUs) })
+        }
+
+    override val liveWindow: io.github.yuroyami.kiteplayer.LiveWindow?
+        get() {
+            if (!onStreamClock) return null
+            val span = window?.window() ?: return null
+            return io.github.yuroyami.kiteplayer.LiveWindow(
+                (span.first + streamClockShiftUs).microseconds,
+                (span.last + streamClockShiftUs).microseconds,
+            )
+        }
 
     init {
         // The DASH stand-in finds the events its segments carry, and the playlists place them (#702).
@@ -231,7 +269,21 @@ public class KiteFFmpegSource internal constructor(
      * The single place the container's timeline becomes the engine's. Declared before [streams]
      * because that list is normalised through it.
      */
-    private val mapper = TimestampMapper(source.startTimeMicros)
+    private val mapper = TimestampMapper(if (onStreamClock) 0L else source.startTimeMicros)
+
+    /** [events], placed from the first packet, in this open's time (#677). */
+    private fun onThisClock(events: List<io.github.yuroyami.kiteplayer.TimedEvent>): List<io.github.yuroyami.kiteplayer.TimedEvent> {
+        val shift = streamClockShiftUs.microseconds
+        if (shift == kotlin.time.Duration.ZERO) return events
+        return events.map { event ->
+            when (event) {
+                is io.github.yuroyami.kiteplayer.HlsDateRange -> event.copy(position = event.position + shift)
+                is io.github.yuroyami.kiteplayer.DashEvent -> event.copy(position = event.position + shift)
+                is io.github.yuroyami.kiteplayer.PeriodStart -> event.copy(position = event.position + shift)
+                else -> event
+            }
+        }
+    }
 
     /** Moves a stream that a resume dated again from zero back onto its own timeline (#996). */
     private val resumeShift = ResumeShift(mapper)
@@ -430,9 +482,11 @@ public class KiteFFmpegSource internal constructor(
      * presentation reaches it as one, so a sound nobody hears there costs its download (#455).
      */
     // The map counts from the first segment FFmpeg opened, which is where the mapper's zero is.
-    override fun timeOfDayAt(position: Pts): Long? = times?.timeOfDayAt(position.micros)?.let { it.floorDiv(1_000L) }
+    override fun timeOfDayAt(position: Pts): Long? =
+        times?.timeOfDayAt(position.micros - streamClockShiftUs)?.let { it.floorDiv(1_000L) }
 
-    override fun positionAtTimeOfDay(epochMillis: Long): Pts? = times?.positionAt(epochMillis * 1_000)?.let(::Pts)
+    override fun positionAtTimeOfDay(epochMillis: Long): Pts? =
+        times?.positionAt(epochMillis * 1_000)?.let { Pts(it + streamClockShiftUs) }
 
     override val timeOfDaySpan: LongRange?
         get() = times?.span()?.let { it.first.floorDiv(1_000L)..it.last.floorDiv(1_000L) }
@@ -625,7 +679,8 @@ public class KiteFFmpegSource internal constructor(
         if (tracks != null) for (track in 1 until tracks.size) copies.addLast(KiteFFmpegPacket(packet.copy(), mapper, index = tracks[track]))
         val track = tracks?.first()
         // The date ranges and the stand-in's events the playlists placed since the last packet (#702).
-        val placed = times?.newEvents().orEmpty()
+        // The playlists' events count from the first packet, the splices are on this clock already (#677).
+        val placed = times?.newEvents()?.takeIf { it.isNotEmpty() }?.let(::onThisClock).orEmpty()
         val events = if (splices.isEmpty()) placed.takeIf { it.isNotEmpty() } else (placed + splices).also { splices.clear() }
         val before = announced
         val after = layout

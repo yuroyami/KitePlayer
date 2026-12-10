@@ -487,7 +487,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Call(id, command)
             assertEquals(message, message.roundTrip(), "the call ${command.member} changed on the way")
         }
-        assertEquals(30, commands.map { it.member }.distinct().size, "every command is here")
+        assertEquals(31, commands.map { it.member }.distinct().size, "every command is here")
     }
 
     @Test

@@ -325,9 +325,18 @@ internal class PlaybackCore(
     private var status: PlaybackStatus = PlaybackStatus.Idle
     private var media: MediaItem? = null
         set(value) {
+            // Another item has its own window, and the item's time starts at the window it opens with (#677).
+            if (value?.uri != field?.uri) liveOriginUs = null
             field = value
             itemOriginMicros.value = value?.clip?.start?.inWholeMicroseconds ?: 0L
         }
+
+    /**
+     * Where the open item's time starts on its stream's own clock, for a live stream with a window
+     * (#677): the window's start at the item's first open. Every later open of the item, a seek's
+     * included, keeps it, so the position runs on across them. Actor only.
+     */
+    private var liveOriginUs: Long? = null
 
     /** Told once per open: the same disagreement does not become a warning per seek. */
     private var divergencesReported: Boolean = false
@@ -2211,9 +2220,12 @@ internal class PlaybackCore(
         return awaitReply(reply)
     }
 
-    /** Goes back to the live edge of the open item's live window (#677). No source reports a window yet. */
+    /** Goes back to the live edge of the open item's live window (#677), as a seek past its edge does. */
     suspend fun seekToLiveEdge() {
-        throw UnsupportedOperationException("the open item has no live window")
+        val reply = CompletableDeferred<SeekResult>()
+        send(CoreCommand.SeekToLiveEdge(reply))
+        val result = awaitReply(reply)
+        if (result is SeekResult.Rejected) throw IllegalStateException(result.reason)
     }
 
     /** Where the subtitle line [offset] lines from now starts, in the item's time (#491). */
@@ -2511,6 +2523,19 @@ internal class PlaybackCore(
     fun positionAtTimeOfDay(epochMillis: Long): Duration? {
         val source = timeOfDaySource.value ?: return null
         return askSource { source.positionAtTimeOfDay(epochMillis) }?.let { itemTime(it.micros).microseconds }
+    }
+
+    /** [source]'s live window, or null, asked as a time-of-day question is: a refusal is no window (#677). */
+    private fun liveWindowOf(source: PlayerMediaSource): io.github.yuroyami.kiteplayer.LiveWindow? =
+        if (source.seekable) null else askSource { source.liveWindow }
+
+    /** [active]'s live window on the item's timeline, as [Progress.liveWindow] shows it (#677). */
+    private fun shownLiveWindow(active: OpenSession): io.github.yuroyami.kiteplayer.LiveWindow? {
+        val window = liveWindowOf(active.source) ?: return null
+        val origin = active.liveOriginUs ?: return null
+        val start = (window.start.inWholeMicroseconds - origin).coerceAtLeast(0L)
+        val edge = (window.edge.inWholeMicroseconds - origin).coerceAtLeast(start)
+        return io.github.yuroyami.kiteplayer.LiveWindow(start.microseconds, edge.microseconds)
     }
 
     private fun timeOfDaySpan(): LongRange? {
@@ -2927,6 +2952,12 @@ internal class PlaybackCore(
             // Refusing them there would make a caller time its own play against an open it cannot see.
             is CoreCommand.Play, is CoreCommand.Pause -> null
             is CoreCommand.Seek -> seekRejection()
+            is CoreCommand.SeekToLiveEdge -> when {
+                session == null -> IllegalStateException("seekToLiveEdge needs an open media item")
+                session?.source?.let { liveWindowOf(it) } == null ->
+                    UnsupportedOperationException("the open item has no live window")
+                else -> null
+            }
             is CoreCommand.SeekLater -> null
             is CoreCommand.StartRecording -> when {
                 session == null -> IllegalStateException("startRecording needs an open media item")
@@ -3062,6 +3093,8 @@ internal class PlaybackCore(
         // A wait for the network moves where the item opens again, for an item that could seek (#461).
         reconnect?.atUs != null -> null
         session == null -> IllegalStateException("seek needs an open media item")
+        // A live stream seeks inside its window by opening again (#677).
+        session?.source?.let { liveWindowOf(it) } != null -> null
         session?.source?.seekable != true -> UnsupportedOperationException(
             "this source is not seekable, so there is no position to move the cursor to",
         )
@@ -3178,11 +3211,16 @@ internal class PlaybackCore(
                 val wait = reconnect
                 if (wait != null && session == null) seekWhileReconnecting(wait, command.request, command.reply) else queueSeek(command.request, command.reply)
             }
+            is CoreCommand.SeekToLiveEdge -> {
+                // Past the edge, which the live seek takes to the edge; the position shows no target meanwhile.
+                queueSeek(SeekRequest(SeekTarget.Absolute(Pts(LIVE_EDGE_US)), SeekMode.Precise), command.reply)
+                maskedSeekTargetMicros.value = NO_SEEK_MASK
+            }
             is CoreCommand.SeekLater -> {
                 val wait = reconnect?.takeIf { it.atUs != null && session == null }
                 if (wait != null) {
                     seekWhileReconnecting(wait, command.request, null)
-                } else if (session?.source?.seekable == true || pendingVideoRecovery != null) {
+                } else if (session?.source?.let { it.seekable || liveWindowOf(it) != null } == true || pendingVideoRecovery != null) {
                     queueSeek(command.request, null)
                 } else {
                     // Dropped: the mask it set on the caller's thread goes with it (#255).
@@ -4785,6 +4823,12 @@ internal class PlaybackCore(
                 overlayGeneration = overlayGenerations,
             ).also { built ->
                 built.applyClip(item)
+                // A live stream's time counts from its window's start at the item's first open (#677).
+                source.liveWindow?.takeIf { timeline == null }?.let { window ->
+                    val origin = (if (pending == null) liveOriginUs else null) ?: window.start.inWholeMicroseconds
+                    if (pending == null) liveOriginUs = origin
+                    built.liveOriginUs = origin
+                }
                 // A live run opened by its key may list no other run yet (#706).
                 built.openedKey = source.streamRuns?.let { it.runs[it.playing].key } ?: item.demux.streamRun?.takeIf { timeline?.growing == true }
                 built.edition = edition
@@ -11166,6 +11210,85 @@ internal class PlaybackCore(
         }
     }
 
+    /**
+     * Opens [active]'s live stream again at [targetUs], a time of its stream's own clock, for a seek
+     * inside its live window (#677). A target before the window goes to its start, and one at or
+     * past its edge to the live edge, where a fresh open starts. The open starts at the segment that
+     * holds the target, the lanes drop what comes before it, and the item's time runs on, because
+     * the source dates every open on the stream's clock. The play intent carries on, and the seek's
+     * callers are answered once the stream has filled.
+     */
+    private suspend fun reopenInLiveWindow(active: OpenSession, targetUs: Long) {
+        val main = media ?: return
+        val window = liveWindowOf(active.source) ?: return
+        val startUs = window.start.inWholeMicroseconds
+        val edgeUs = window.edge.inWholeMicroseconds
+        val atUs = targetUs.takeIf { it < edgeUs }?.coerceAtLeast(startUs)
+        val behind = atUs?.let { (edgeUs - it).coerceAtLeast(0L).microseconds }
+        fun choice(index: Int?) = index?.let { StreamChoice.At(it) } ?: StreamChoice.None
+        val video = choice(active.videoStream?.index)
+        val audio = choice(active.audioStream?.index)
+        val subtitle = choice(active.selectedSubtitleStream?.index)
+        val wasPlaying = playRequested
+        val secondaryBefore = tracks.selectedSecondarySubtitle
+        seekPhase = SeekPhase.Flushing
+        if (wasPlaying && status != PlaybackStatus.Ended) setStatus(PlaybackStatus.Buffering)
+        try {
+            teardownSession()
+            requestedEpoch = requestedEpoch.next()
+            val epoch = requestedEpoch
+            val rebuilt = buildSession(main.copy(demux = main.demux.copy(liveStart = behind)), video, audio, subtitle, plain = true)
+            session = rebuilt
+            if (atUs != null) {
+                rebuilt.discardBeforeUs.value = atUs
+                publishedPositionMicros.value = atUs
+            }
+            flushDecoders(rebuilt, requestedEpoch)
+            clearBuffers(rebuilt, requestedEpoch)
+            rebuilt.videoParked.value = !videoEnabled
+            startWorkers(rebuilt)
+            when (awaitInitialFill(rebuilt)) {
+                FillOutcome.WorkerFinished -> throw workerOutcomeException(rebuilt, "before the live stream could fill at the seek's target")
+                FillOutcome.TimedOut -> warn(
+                    PlaybackWarning.StartupIncomplete("no stream reached readiness within $OPEN_FILL_DEADLINE after the live stream opened again"),
+                )
+                FillOutcome.Ready -> Unit
+                FillOutcome.Preempted -> {
+                    teardownSession()
+                    seekPhase = SeekPhase.Idle
+                    resolveSeekReplies(SeekResult.Superseded(requestedEpoch))
+                    return
+                }
+            }
+            // At the edge, the open's first moment is where it landed.
+            val landedUs = atUs ?: listOfNotNull(rebuilt.videoStream?.startTime, rebuilt.audioStream?.startTime)
+                .maxOfOrNull { it.micros } ?: publishedPositionMicros.value
+            publishedPositionMicros.value = landedUs
+            playRequested = wasPlaying
+            restoreSubtitleState(secondaryBefore)
+            refreshTypesetting()
+            if (rebuilt.videoStream == null) clearRendererPicture()
+            seekPhase = SeekPhase.Idle
+            setStatus(if (playRequested) PlaybackStatus.Buffering else PlaybackStatus.Paused)
+            emitEvent(PlayerEvent.SeekCompleted(epoch, itemTime(landedUs).microseconds))
+            resolveSeekReplies(SeekResult.Applied(Pts(landedUs)))
+            clearSeekMaskUnlessPending()
+            snapshotDirty = true
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (preempted: OpenPreempted) {
+            teardownSession()
+            seekPhase = SeekPhase.Idle
+            resolveSeekReplies(SeekResult.Superseded(requestedEpoch))
+        } catch (failure: Throwable) {
+            val error = classify(failure, main)
+            teardownSession()
+            seekPhase = SeekPhase.Idle
+            resolveSeekReplies(SeekResult.Superseded(requestedEpoch))
+            fail(error)
+        }
+    }
+
     /** True for an error of a stream run's own content, after which a later run may still play (#706). */
     private fun PlaybackError.leavesStreamRunOut(): Boolean =
         this is PlaybackError.NoPlayableStream || this is PlaybackError.DecoderFailed || this is PlaybackError.NotMedia ||
@@ -12804,6 +12927,11 @@ internal class PlaybackCore(
         var phaseBegin = if (tracing) clock.nanos() else 0L
         val origin = currentPosition()
         val (target, targetRun) = seekTargetOf(session, request, origin)
+        // A live stream reaches a moment of its window by opening again there (#677).
+        if (session.timeline == null && liveWindowOf(session.source) != null) {
+            reopenInLiveWindow(session, target.micros)
+            return
+        }
         // A target in a run of another file of the ordered edition opens that file there (#501).
         val timeline = session.timeline
         if (timeline != null && targetRun != null && !timeline.sameOpen(targetRun, session.run)) {
@@ -14074,7 +14202,8 @@ internal class PlaybackCore(
             // A wait for the network keeps what the item had (#461).
             duration = session?.let { publishedDuration(it) } ?: reconnect?.duration,
             durationIsEstimate = session?.let { durationStillEstimated(it) } ?: false,
-            seekable = session?.source?.seekable ?: (reconnect?.atUs != null),
+            // A live stream seeks inside its window by opening again there (#677).
+            seekable = session?.source?.let { it.seekable || liveWindowOf(it) != null } ?: (reconnect?.atUs != null),
             videoSize = session?.let(::shownVideoSize),
             // The item's own thumbnail file stands before the stream's pictures (#433).
             tracks = itemThumbnails?.file?.takeIf { itemThumbnails?.source == media?.thumbnails }
@@ -14198,6 +14327,7 @@ internal class PlaybackCore(
                 timeOfDayMillis = timeOfDayAt(shown),
                 firstTimeOfDayMillis = span?.first,
                 lastTimeOfDayMillis = span?.last,
+                liveWindow = session?.let(::shownLiveWindow),
             )
         }
         if (force || (now - lastStatsAtNanos).nanoseconds >= config.statsInterval) {
@@ -16733,7 +16863,13 @@ internal class PlaybackCore(
          * timeline, the start of the run less its place on the timeline (#501). A time of the file
          * less this is a position the caller sees.
          */
-        val originUs: Long get() = timeline?.runs?.getOrNull(run)?.originUs ?: clipStartUs
+        val originUs: Long get() = timeline?.runs?.getOrNull(run)?.originUs ?: liveOriginUs ?: clipStartUs
+
+        /**
+         * Where the item's time starts on the stream's own clock, for a live stream with a window
+         * (#677): the window's start at the item's first open, the same for every open of the item.
+         */
+        var liveOriginUs: Long? = null
 
         /** Plays run [index] of [timeline] from here on: the run's range is this session's clip (#501). */
         fun applyRun(index: Int) {
@@ -17402,6 +17538,9 @@ internal class PlaybackCore(
 
         /** No seek in flight: [maskedSeekTargetMicros] defers to the published clock. */
         const val NO_SEEK_MASK: Long = Long.MIN_VALUE
+
+        /** A target past any live edge, which a seek in a live window takes to the edge (#677). */
+        const val LIVE_EDGE_US: Long = Long.MAX_VALUE / 4
 
         /** Why a source that cannot seek refuses a variant it would not take in place (#464). */
         const val VARIANT_NEEDS_SEEK: String =
@@ -18084,6 +18223,9 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class Play(val reply: CompletableDeferred<Unit>) : CoreCommand("play", reply)
     class Pause(val reply: CompletableDeferred<Unit>) : CoreCommand("pause", reply)
     class Seek(val request: SeekRequest, val reply: CompletableDeferred<SeekResult>, val maskWrite: Long = 0) : CoreCommand("seek", reply)
+
+    /** A seek to the live edge of the open item's live window (#677). */
+    class SeekToLiveEdge(val reply: CompletableDeferred<SeekResult>) : CoreCommand("seekToLiveEdge", reply)
     /**
      * Stops whatever is open, or, with an [owner], only the session the request that [owner] names
      * built. A cancelled open posts the second kind, so a cancel that arrives late cannot stop a

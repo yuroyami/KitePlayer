@@ -722,6 +722,13 @@ ffmpeg -v error -y \
   "${hls_video[@]}" -b:v:0 300k -b:v:1 900k -c:a aac -b:a 96k \
   "${hls_vod[@]}" -hls_segment_filename "hls/ts-%v-%d.ts" -master_pl_name ts.m3u8 \
   -var_stream_map "v:0,a:0 v:1,a:1" "hls/ts-%v.m3u8"
+# Two and a half minutes of two second MPEG-TS segments, which the live window test serves as a
+# sliding playlist of thirty segments that moves on with the wall clock (#677).
+ffmpeg -v error -y \
+  -f lavfi -i "testsrc2=size=160x90:rate=30:duration=150" \
+  -f lavfi -i "sine=frequency=550:sample_rate=48000:duration=150" \
+  "${hls_video[@]}" -b:v 100k -c:a aac -b:a 64k \
+  "${hls_vod[@]}" -hls_segment_filename "hls/live-%d.ts" hls/live-all.m3u8
 # A master playlist whose one variant has no sound, and whose sound is an EXT-X-MEDIA rendition.
 ffmpeg -v error -y \
   -f lavfi -i "testsrc2=size=320x180:rate=30:duration=12" \

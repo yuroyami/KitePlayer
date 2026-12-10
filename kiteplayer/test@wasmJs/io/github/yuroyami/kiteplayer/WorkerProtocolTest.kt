@@ -278,6 +278,7 @@ class WorkerProtocolTest {
         PlaybackError.NotMedia("https://example.com/x", "no stream"),
         PlaybackError.DrmUnsupported("https://example.com/drm.m3u8", "Widevine"),
         PlaybackError.DrmUnsupported("https://example.com/drm.m3u8"),
+        PlaybackError.NotDownloaded("https://example.com/lesson.m3u8", "https://example.com/seg-3.ts"),
         PlaybackError.NoPlayableStream(tracks.all),
         PlaybackError.DecoderFailed("hevc", "no decoder"),
         PlaybackError.RuntimeCompromised("teardown"),
@@ -344,6 +345,7 @@ class WorkerProtocolTest {
             autoResolve = false,
             recovery = NetworkRecovery(maxWait = 90.seconds),
             proxy = NetworkProxy("http://proxy.example.com:3128", "user", "secret"),
+            offline = true,
         ),
         videoEnabled = false,
         deinterlace = DeinterlacePolicy.Always,
@@ -396,12 +398,13 @@ class WorkerProtocolTest {
             "network", "ioCache", "enabled", "readChunkBytes", "backWindowBytes", "forwardWindowBytes", "autoResolve",
             // A proxy's host and port are read from its address, which crosses.
             "recovery", "maxWait", "proxy", "address", "host", "port", "username", "password",
+            "offline",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
             "crossfade", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
         )
         // The style's own fields, which the controls already carry.
         val style = Regex("""(\w+)=""").findAll(this.style.toString()).map { it.groupValues[1] }.toSet()
-        val refused = setOf("backends", "backend", "output", "ioResolver", "segmentStore", "status", "resampler")
+        val refused = setOf("backends", "backend", "output", "ioResolver", "segmentStore", "downloadStore", "status", "resampler")
         val named = Regex("""(\w+)=""").findAll(config.toString()).map { it.groupValues[1] }.toSet()
         val unknown = named - carried - style - refused
         assertTrue(unknown.isEmpty(), "the worker protocol neither carries nor refuses $unknown")
@@ -634,7 +637,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Failed(error))
             assertEquals(message, message.roundTrip(), "the error $error changed on the way")
         }
-        assertEquals(12, errors.map { it::class }.distinct().size, "every kind of error is here")
+        assertEquals(13, errors.map { it::class }.distinct().size, "every kind of error is here")
     }
 
     @Test

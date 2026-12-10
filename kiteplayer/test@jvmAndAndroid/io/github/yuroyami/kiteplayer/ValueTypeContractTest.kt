@@ -4,6 +4,8 @@ import io.github.yuroyami.kiteplayer.audio.LoudnessResult
 import io.github.yuroyami.kiteplayer.ffmpeg.SnapshotFormat
 import io.github.yuroyami.kiteplayer.ffmpeg.Thumbnail
 import io.github.yuroyami.kiteplayer.ffmpeg.Waveform
+import io.github.yuroyami.kiteplayer.network.DownloadProgress
+import io.github.yuroyami.kiteplayer.network.DownloadSelection
 import io.github.yuroyami.kiteplayer.network.HttpReaderPolicy
 import io.github.yuroyami.kiteplayer.network.dash.DashAdaptationSet
 import io.github.yuroyami.kiteplayer.network.dash.DashBaseUrl
@@ -111,6 +113,8 @@ class ValueTypeContractTest {
         Thumbnail(1.seconds, 1, 1, ByteArray(1), SnapshotFormat.Png),
         Waveform(1.seconds, FloatArray(1), FloatArray(1)),
         HttpReaderPolicy(),
+        DownloadSelection(maxVideoHeight = 720),
+        DownloadProgress(3, 10, 4096),
         adaptationSet,
         DashBaseUrl("https://example.com/"),
         DashBaseUrls("https://example.com/", listOf(DashBaseUrl("https://example.com/"))),
@@ -167,6 +171,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(78, samples.size)
+        assertEquals(80, samples.size)
     }
 }

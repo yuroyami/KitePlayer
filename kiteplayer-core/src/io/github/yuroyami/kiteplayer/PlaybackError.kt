@@ -73,6 +73,17 @@ public sealed class PlaybackError {
                 ", and digital rights management is not supported"
     }
 
+    /**
+     * The player is offline ([NetworkConfig.offline]) and [resource], a playlist, a manifest, a
+     * segment or a key that [uri] needs, is not in [NetworkConfig.downloadStore] (#680). No request
+     * was made. Download the item with `KiteDownloads.download`, or play it with the network on.
+     * Both addresses are cut to their file names when printed.
+     */
+    public data class NotDownloaded(val uri: String, val resource: String) : PlaybackError() {
+        override val message: String
+            get() = "${redactUri(uri)} is not downloaded: ${redactUri(resource)} is not in the download store"
+    }
+
     /** The bytes were reached and are not media the demuxer recognises. */
     public data class NotMedia(val uri: String, val detail: String? = null) : PlaybackError() {
         override val message: String

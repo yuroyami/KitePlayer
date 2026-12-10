@@ -1,0 +1,135 @@
+package io.github.yuroyami.kiteplayer.network
+
+import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.NetworkConfig
+import io.github.yuroyami.kiteplayer.SegmentStore
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Downloads one rendition of a finished HLS or DASH presentation for playback with no network
+ * (#680), and reports and removes what was downloaded.
+ *
+ * A download goes into a store of its own, made with [fileDownloadStore], which never evicts. Play
+ * it with that store as [NetworkConfig.downloadStore], and with [NetworkConfig.offline] on to make
+ * no request at all. A player can use a playback cache in [NetworkConfig.segmentStore] at the same
+ * time.
+ *
+ * Scheduling stays in the app. On Android, run the collection in a WorkManager worker with a
+ * network constraint; on Apple platforms, in a task the app keeps alive in the background. A worker
+ * that is stopped cancels the collection, and the next run collects again and resumes.
+ */
+public object KiteDownloads {
+    /**
+     * Downloads [item] into [store], as [selection] chooses, and emits the progress after each
+     * resource that was stored: the playlist or manifest first, then every initialization segment,
+     * key and media segment. The last value is [DownloadProgress.finished].
+     *
+     * Cancelling the collection pauses the download. Collecting again resumes it: what is already
+     * in [store] is not fetched again. A live stream, one whose playlist or manifest can still
+     * grow, is refused with [io.github.yuroyami.kiteplayer.PlaybackException], and so is a failed
+     * request. The item's headers go with every request.
+     */
+    public fun download(
+        item: MediaItem,
+        selection: DownloadSelection = DownloadSelection(),
+        store: SegmentStore,
+    ): Flow<DownloadProgress> = TODO("#680")
+
+    /**
+     * How far the download of [item] in [store] has come, or null when it never started. Reads
+     * the store only and makes no request.
+     */
+    public fun status(item: MediaItem, store: SegmentStore): DownloadProgress? = TODO("#680")
+
+    /** Removes from [store] everything that was downloaded for [item]. Does nothing when there is none. */
+    public fun remove(item: MediaItem, store: SegmentStore): Unit = TODO("#680")
+}
+
+/**
+ * Which rendition [KiteDownloads.download] takes (#680). The video is the variant with the highest
+ * bandwidth within [maxVideoHeight] and [maxBitrate], or the lowest one when none is within them.
+ * The audio and subtitle renditions are those whose language is in [audioLanguages] and
+ * [subtitleLanguages], or the default one of each group when the list is empty. A language is
+ * compared as a BCP 47 tag, ignoring case.
+ */
+public class DownloadSelection(
+    /** The tallest picture to download, in pixels, or null for any. */
+    public val maxVideoHeight: Int? = null,
+    /** The highest bandwidth to download, in bits per second, or null for any. */
+    public val maxBitrate: Long? = null,
+    /** The languages of the audio renditions to download; empty takes the default one. */
+    public val audioLanguages: List<String> = emptyList(),
+    /** The languages of the subtitle renditions to download; empty takes the default one, if any. */
+    public val subtitleLanguages: List<String> = emptyList(),
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DownloadSelection) return false
+        return maxVideoHeight == other.maxVideoHeight &&
+            maxBitrate == other.maxBitrate &&
+            audioLanguages == other.audioLanguages &&
+            subtitleLanguages == other.subtitleLanguages
+    }
+
+    override fun hashCode(): Int {
+        var result = maxVideoHeight.hashCode()
+        result = 31 * result + maxBitrate.hashCode()
+        result = 31 * result + audioLanguages.hashCode()
+        result = 31 * result + subtitleLanguages.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DownloadSelection(maxVideoHeight=$maxVideoHeight, maxBitrate=$maxBitrate, " +
+            "audioLanguages=$audioLanguages, subtitleLanguages=$subtitleLanguages)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        maxVideoHeight: Int? = this.maxVideoHeight,
+        maxBitrate: Long? = this.maxBitrate,
+        audioLanguages: List<String> = this.audioLanguages,
+        subtitleLanguages: List<String> = this.subtitleLanguages,
+    ): DownloadSelection = DownloadSelection(maxVideoHeight, maxBitrate, audioLanguages, subtitleLanguages)
+}
+
+/**
+ * How far a download has come (#680): [resourcesDone] of [resourcesTotal] playlists, manifests,
+ * keys and segments are in the store, holding [bytesDone] bytes. [resourcesTotal] is known once
+ * the playlists are read, and is 0 before that.
+ */
+public class DownloadProgress(
+    /** The resources stored so far. */
+    public val resourcesDone: Int,
+    /** The resources the download needs, or 0 while that is not known yet. */
+    public val resourcesTotal: Int,
+    /** The bytes stored so far. */
+    public val bytesDone: Long,
+) {
+    /** True once every resource is stored, so the item plays with [NetworkConfig.offline] on. */
+    public val finished: Boolean get() = resourcesTotal > 0 && resourcesDone == resourcesTotal
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DownloadProgress) return false
+        return resourcesDone == other.resourcesDone &&
+            resourcesTotal == other.resourcesTotal &&
+            bytesDone == other.bytesDone
+    }
+
+    override fun hashCode(): Int {
+        var result = resourcesDone
+        result = 31 * result + resourcesTotal
+        result = 31 * result + bytesDone.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DownloadProgress(resourcesDone=$resourcesDone, resourcesTotal=$resourcesTotal, bytesDone=$bytesDone)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        resourcesDone: Int = this.resourcesDone,
+        resourcesTotal: Int = this.resourcesTotal,
+        bytesDone: Long = this.bytesDone,
+    ): DownloadProgress = DownloadProgress(resourcesDone, resourcesTotal, bytesDone)
+}

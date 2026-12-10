@@ -46,6 +46,7 @@ io.github.yuroyami.kiteplayer.PlaybackError.DecoderFailed
 io.github.yuroyami.kiteplayer.PlaybackError.DrmUnsupported
 io.github.yuroyami.kiteplayer.PlaybackError.Internal
 io.github.yuroyami.kiteplayer.PlaybackError.NoPlayableStream
+io.github.yuroyami.kiteplayer.PlaybackError.NotDownloaded
 io.github.yuroyami.kiteplayer.PlaybackError.NotMedia
 io.github.yuroyami.kiteplayer.PlaybackError.RendererIncompatible
 io.github.yuroyami.kiteplayer.PlaybackError.RuntimeCompromised

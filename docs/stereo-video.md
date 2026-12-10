@@ -188,9 +188,10 @@ one, costs nothing.
 - The picture controls, HDR tone mapping, the flash guard and the subtitles apply to one eye as to
   any picture. The subtitles are laid out over the eye that is shown.
 - `TrackInfo.videoSize` stays the whole stored picture, both views included, because it reports
-  what the file holds. `PlayerSnapshot.videoSize` and `shownAspect` follow the frames, so they give
-  the eye that is shown.
-- `captureFrame` returns the picture as the decoder gave it, cut to the eye that is shown.
+  what the file holds. `PlayerSnapshot.videoSize` and `shownAspect` give the eye that is shown,
+  stretched back when it was packed at half its size.
+- `captureFrame` returns the frame as the decoder gave it, both views in its pixels, with the
+  frame's `crop` naming the eye that is shown, as for any cropped picture.
 
 ## True stereo output, later
 
@@ -222,15 +223,15 @@ box when a stream with a stereo layout is copied into MP4 with `-strict unoffici
 The tests:
 
 - in `kiteplayer-core`, the two helpers' crops and sizes, worked out by hand, for each arrangement,
-  inverted or not, half or full packed, with and without a container crop; and through a scripted
-  backend and renderer, that the track lists its layout, the mode is published, a change of mode
-  rebuilds the picture only when the cut changes, and anaglyph falls back with one warning;
+  inverted or not, half or full packed, with and without a container crop (`StereoFramesTest`);
 - in `kiteplayer-ffmpeg`, that the FFmpeg backend reports each fixture's layout and an untagged clip
   none, and that the whole player lists the layout on the video track;
 - in `kiteplayer-compose-video` on the JVM, golden pixel checks through the whole player: the half
   packed clip shows the left eye stretched to the whole width, the right eye under `RightEye`, both
-  under `AsStored`; the 360 degree clip shows one eye's bands in the spherical view; and an untagged
-  clip draws exactly as before;
+  under `AsStored`, and the snapshot gives the eye's size; `Anaglyph`, which this renderer does not
+  draw, shows the primary eye and warns once; the full packed clip shows its left eye at its own
+  size; the 360 degree clip shows one eye's bands in the spherical view, and the other eye's under
+  `RightEye`; and an untagged clip draws whole, as before (`StereoPlaybackTest`);
 - the anaglyph on each renderer that draws it, compared with `stereo3d=sbsl:arcd`.
 
 ## The order of the work
@@ -238,5 +239,7 @@ The tests:
 1. This design and the public declarations, with their ABI dumps and the web worker's messages.
    Nothing draws differently yet.
 2. The layout from KiteFFmpeg's stream info to the track, with the fixtures.
-3. The one-eye cut in the engine and the decoders, with its tests.
+3. The one-eye cut in the engine and the decoders, with its tests. The FFmpeg decoder and the
+   Android MediaCodec decoder both cut; only the first is tested here, because the MediaCodec path
+   runs on a device.
 4. The anaglyph on each renderer that can draw it, one at a time.

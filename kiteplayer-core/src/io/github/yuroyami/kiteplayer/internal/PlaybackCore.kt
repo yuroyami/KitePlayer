@@ -1327,6 +1327,9 @@ internal class PlaybackCore(
     /** The renderers already warned that they draw this item's 360 degree video flat (#460). */
     private val projectionWarned = mutableListOf<VideoRenderer>()
 
+    /** The renderers already warned that they draw no anaglyph, for this item (#697). */
+    private val stereo3dWarned = mutableListOf<VideoRenderer>()
+
     /** The renderers already warned that they do not draw the picture controls (#610). */
     private val adjustmentsWarned = mutableListOf<VideoRenderer>()
 
@@ -3517,7 +3520,10 @@ internal class PlaybackCore(
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetStereo3dMode -> {
+                val before = stereo3dMode
                 stereo3dMode = command.value
+                tellStereo3d()
+                session?.let { active -> followStereoWithDecoder(active, before, command.value) }
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetSubtitleDelay -> {
@@ -3727,6 +3733,16 @@ internal class PlaybackCore(
             queueSelection(TrackKind.Video, TrackId(stream.index), CompletableDeferred())
             return
         }
+        // A renderer that draws an anaglyph takes the whole picture, and one that does not takes one
+        // eye, so a swap between the two cuts the picture again (#697).
+        if (!stream.isCoverArt &&
+            decodedCut(stream, stereo3dMode, previous?.drawsAnaglyph == true) !=
+            decodedCut(stream, stereo3dMode, attached.drawsAnaglyph)
+        ) {
+            if (TrackKind.Video in pendingSelections || !active.source.seekable) return
+            queueSelection(TrackKind.Video, TrackId(stream.index), CompletableDeferred())
+            return
+        }
         if (lateRendererCanDecode(active, stream, attached)) {
             if (TrackKind.Video in pendingSelections) return
             queueSelection(TrackKind.Video, TrackId(stream.index), CompletableDeferred())
@@ -3770,6 +3786,56 @@ internal class PlaybackCore(
     private var redrawOnOverlay = false
 
     /**
+     * Tells the attached renderer the stereo layout to draw as an anaglyph, or null (#697). Under
+     * [io.github.yuroyami.kiteplayer.Stereo3dMode.Anaglyph], a stereo picture on a renderer that draws
+     * no anaglyph shows its primary eye, cut by its decoder, and is warned about once for each item
+     * and renderer.
+     */
+    private fun tellStereo3d() {
+        val renderer = pendingRenderer ?: return
+        val stream = session?.videoStream
+        renderer.setAnaglyph(stream?.anaglyphLayout(stereo3dMode, renderer.drawsAnaglyph))
+        if (stereo3dMode != io.github.yuroyami.kiteplayer.Stereo3dMode.Anaglyph || stream == null) return
+        if (!stream.stereo3d.isHalves || renderer.drawsAnaglyph) return
+        if (stereo3dWarned.any { it === renderer }) return
+        stereo3dWarned += renderer
+        warn(
+            PlaybackWarning.Stereo3dModeUnavailable(
+                io.github.yuroyami.kiteplayer.Stereo3dMode.Anaglyph,
+                "the renderer draws no anaglyph",
+            ),
+        )
+    }
+
+    /**
+     * Takes the picture through its decoder again when a change of the stereo mode changes what the
+     * decoder cuts (#697), through the ordinary track-change rebuild: same pass, position kept, play
+     * state kept. A change that leaves the cut as it was costs nothing.
+     */
+    private fun followStereoWithDecoder(
+        active: OpenSession,
+        before: io.github.yuroyami.kiteplayer.Stereo3dMode,
+        after: io.github.yuroyami.kiteplayer.Stereo3dMode,
+    ) {
+        val stream = active.videoStream ?: return
+        if (stream.isCoverArt || !stream.stereo3d.isHalves) return
+        val anaglyph = pendingRenderer?.drawsAnaglyph == true
+        if (decodedCut(stream, before, anaglyph) == decodedCut(stream, after, anaglyph)) return
+        if (TrackKind.Video in pendingSelections) return
+        if (!active.source.seekable) {
+            warn(
+                PlaybackWarning.CommandRefused(
+                    "setStereo3dMode",
+                    "the picture is cut to one eye as it decodes and this source cannot seek, so the new " +
+                        "mode shows once the media is opened again",
+                ),
+            )
+            return
+        }
+        queueSelection(TrackKind.Video, TrackId(stream.index), CompletableDeferred())
+    }
+
+    /**
      * Tells the attached renderer the projection of the picture that plays, or null for a flat one
      * or none, and the viewer's view into it (#460). Called at every change of either: when a
      * session is installed, when the picture changes in place, when a renderer is attached and when
@@ -3778,6 +3844,8 @@ internal class PlaybackCore(
      */
     private fun tellProjection() {
         val renderer = pendingRenderer ?: return
+        // Told at the same moments as the projection: an install, a picture changed in place and an attach (#697).
+        tellStereo3d()
         val projection = session?.videoStream?.projection
         renderer.setProjection(projection, sphericalView)
         if (projection == null || renderer.projects(projection.kind)) return
@@ -4071,6 +4139,7 @@ internal class PlaybackCore(
         videoDynamicRange = io.github.yuroyami.kiteplayer.VideoDynamicRange.Standard
         colorLimitsWarned.clear()
         projectionWarned.clear()
+        stereo3dWarned.clear()
         pendingVideoRecovery = null
         videoRecoveryAttempted = false
         forceBackendSoftwareForMedia = false
@@ -4769,6 +4838,10 @@ internal class PlaybackCore(
         pending: PendingBuild? = null,
     ): SelectedVideoDecoder? {
         if (stream.kind != TrackKind.Video) return null
+        // A stereo 3D picture is cut to one eye as each frame leaves its decoder, so every renderer
+        // shows that eye with no work of its own (#697).
+        @Suppress("NAME_SHADOWING")
+        val stream = stream.forDecoding(stereo3dMode, pendingRenderer?.drawsAnaglyph == true)
         val failures = pending?.failures ?: mutableListOf<String>().also { decoderCandidateFailures = it }
         failures.clear()
         val report = pending?.report ?: ::warn
@@ -7497,7 +7570,8 @@ internal class PlaybackCore(
         session.presentedSize = stored
         // The first frame is the size the open reported.
         if (before == null) return
-        val shown = stored.cropped(session.videoStream?.crop)
+        val shown = session.videoStream?.shownOfFrame(stored, stereo3dMode, session.renderer.drawsAnaglyph)
+            ?: stored
         session.changedVideoSize = shown
         emitEvent(PlayerEvent.VideoSizeChanged(shown))
         publishSnapshot()
@@ -7505,7 +7579,7 @@ internal class PlaybackCore(
 
     /** The size of the picture as it is shown now: the stream's, or the one its frames changed to. */
     private fun shownVideoSize(session: OpenSession): VideoSize? =
-        session.changedVideoSize ?: session.videoStream?.visibleVideoSize
+        session.changedVideoSize ?: session.videoStream?.shownOfStream(stereo3dMode, session.renderer.drawsAnaglyph)
 
     private data class VideoRecovery(
         val item: MediaItem,
@@ -11790,6 +11864,7 @@ internal class PlaybackCore(
         videoDynamicRange = io.github.yuroyami.kiteplayer.VideoDynamicRange.Standard
         colorLimitsWarned.clear()
         projectionWarned.clear()
+        stereo3dWarned.clear()
         videoRecoveryAttempted = false
         forceBackendSoftwareForMedia = false
         firstFrameSeen = false

@@ -85,6 +85,12 @@ class DashThroughHlsTest {
                     .replace("</Period>", "$OFFSET_THUMBNAIL_SET</Period>").encodeToByteArray()
                 path.startsWith("thumb-") -> thumbnailImage(path)
                 path == "periods.mpd" -> periodsManifest(listOf("a", "b", "c"), PeriodLayout.Mp4).encodeToByteArray()
+                path == "events.mpd" -> periodsManifest(listOf("a", "b", "c"), PeriodLayout.Mp4)
+                    .replace("""<Period id="a" start="PT0S" duration="PT20S">""", """<Period id="a" start="PT0S" duration="PT20S">$CHAPTER_EVENTS""")
+                    .replace("""<Period id="b" start="PT20S" duration="PT20S">""", """<Period id="b" start="PT20S" duration="PT20S">$SPLICE_EVENTS""")
+                    .encodeToByteArray()
+                path == "event.mpd" -> File(media, "separate.mpd").readText()
+                    .replace("""<Period id="0" start="PT0.0S">""", """<Period id="0" start="PT0.0S">$CHAPTER_EVENTS""").encodeToByteArray()
                 path == "webm-periods.mpd" -> periodsManifest(listOf("a", "b"), PeriodLayout.Webm).encodeToByteArray()
                 path == "ts-periods.mpd" -> periodsManifest(listOf("a", "b"), PeriodLayout.Ts).encodeToByteArray()
                 else -> File(media, path).takeIf { it.isFile && it.parentFile == media }?.readBytes()
@@ -333,6 +339,53 @@ class DashThroughHlsTest {
         val after = source.readFor(seconds = 2.0)
         assertTrue(after.firstVideo in 57.9..60.1, "the first picture after the seek to 60 s is at ${after.firstVideo} s")
         assertTrue(after.firstAudio in 57.5..60.5, "the first sound after the seek is at ${after.firstAudio} s")
+    }
+
+    /** Reads [this] to its end and gives every timed event its packets carried, in order (#702). */
+    private suspend fun PlayerMediaSource.timedEventsToTheEnd(): List<TimedEvent> {
+        val events = mutableListOf<TimedEvent>()
+        while (true) {
+            val packet = readPacket() ?: break
+            packet.use { it.newTimedEvents?.let(events::addAll) }
+        }
+        return events
+    }
+
+    /** The event's position in seconds, to the millisecond. */
+    private fun TimedEvent.seconds(): Double = kotlin.math.round(position.inWholeMicroseconds / 1e3) / 1e3
+
+    @Test
+    fun theEventsAndPeriodStartsOfAJoinedPresentationReachThePlayerOnItsTimeline() = withSource("events.mpd") { source ->
+        val events = source.timedEventsToTheEnd()
+        assertEquals(
+            listOf("PeriodStart a" to 0.0, "DashEvent 7" to 5.0, "PeriodStart b" to 20.0, "DashEvent null" to 23.0, "PeriodStart c" to 40.0),
+            events.map { event ->
+                val name = when (event) {
+                    is PeriodStart -> "PeriodStart ${event.id}"
+                    is DashEvent -> "DashEvent ${event.id}"
+                    else -> event.toString()
+                }
+                name to event.seconds()
+            },
+            "each once, at its place on the presentation's timeline",
+        )
+        val chapter = events[1] as DashEvent
+        assertEquals("urn:example:chapters", chapter.schemeIdUri)
+        assertEquals("Chapter, two", chapter.messageData.decodeToString())
+        assertEquals(2.seconds, chapter.duration)
+        val splice = events[3] as DashEvent
+        assertEquals("urn:scte:scte35:2014:xml+bin", splice.schemeIdUri)
+        assertEquals(listOf(0xFC, 0x30, 0x20, 0, 0), splice.messageData.map { it.toInt() and 0xFF })
+        val b = events[2] as PeriodStart
+        assertEquals(20.seconds, b.start)
+        assertEquals(20.seconds, b.duration)
+    }
+
+    @Test
+    fun theEventsOfOnePeriodReachThePlayerWithoutAPeriodStart() = withSource("event.mpd", needs = "dash/separate.mpd") { source ->
+        val events = source.timedEventsToTheEnd()
+        // Within a millisecond: the audio playlist that places it lists its lengths to the microsecond.
+        assertEquals(listOf<Pair<String?, Double>>("7" to 5.0), events.map { (it as DashEvent).id to it.seconds() })
     }
 
     @Test
@@ -656,6 +709,14 @@ class DashThroughHlsTest {
     }
 
     private companion object {
+        /** A chapter five seconds into its Period, which lasts two seconds (#702). */
+        const val CHAPTER_EVENTS = """<EventStream schemeIdUri="urn:example:chapters" timescale="1000">""" +
+            """<Event presentationTime="5000" duration="2000" id="7" messageData="Chapter, two"/></EventStream>"""
+
+        /** A splice three seconds into its Period, past a second of offset, in Base64. */
+        const val SPLICE_EVENTS = """<EventStream schemeIdUri="urn:scte:scte35:2014:xml+bin" timescale="1000" presentationTimeOffset="1000">""" +
+            """<Event presentationTime="4000" contentEncoding="base64">/DAgAAA=</Event></EventStream>"""
+
         /** Ten tiles of 160x90 by one, each image 100 s, by number (#433). */
         const val THUMBNAIL_SET = """<AdaptationSet id="9" contentType="image" mimeType="image/jpeg">
             <SegmentTemplate media="thumb-${'$'}Number${'$'}.jpg" duration="100" startNumber="1" timescale="1"/>

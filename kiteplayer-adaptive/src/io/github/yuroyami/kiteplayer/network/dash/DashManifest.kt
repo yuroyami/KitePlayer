@@ -2,12 +2,14 @@
 
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.DashEvent
 import io.github.yuroyami.kiteplayer.network.xml.XmlElement
 import io.github.yuroyami.kiteplayer.network.xml.XmlLimits
 import io.github.yuroyami.kiteplayer.network.xml.XmlMini
 import kotlin.jvm.JvmSynthetic
 import kotlin.math.round
 import kotlin.native.HiddenFromObjC
+import kotlin.time.Duration.Companion.microseconds
 
 /**
  * A DASH MPD parsed in pure commonMain Kotlin, because libxml2 was refused as a dependency.
@@ -218,7 +220,22 @@ public class DashPeriod(
     public val startMicros: Long? = null,
     /** id, which names the same Period across the fetches of a live manifest, or null. */
     public val id: String? = null,
+    /**
+     * The events of the Period's `EventStream` elements (#702), each with its
+     * [DashEvent.position] counted from the Period's start, its stream's
+     * `presentationTimeOffset` taken off. Empty when the Period has none.
+     */
+    public val events: List<DashEvent> = emptyList(),
 ) {
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        baseUrl: String,
+        durationMicros: Long?,
+        adaptationSets: List<DashAdaptationSet>,
+        startMicros: Long? = null,
+        id: String? = null,
+    ) : this(baseUrl, durationMicros, adaptationSets, startMicros, id, emptyList())
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is DashPeriod) return false
@@ -226,7 +243,8 @@ public class DashPeriod(
             durationMicros == other.durationMicros &&
             adaptationSets == other.adaptationSets &&
             startMicros == other.startMicros &&
-            id == other.id
+            id == other.id &&
+            events == other.events
     }
 
     override fun hashCode(): Int {
@@ -235,12 +253,13 @@ public class DashPeriod(
         result = 31 * result + adaptationSets.hashCode()
         result = 31 * result + startMicros.hashCode()
         result = 31 * result + id.hashCode()
+        result = 31 * result + events.hashCode()
         return result
     }
 
     override fun toString(): String =
         "DashPeriod(baseUrl=$baseUrl, durationMicros=$durationMicros, " +
-            "adaptationSets=$adaptationSets, startMicros=$startMicros, id=$id)"
+            "adaptationSets=$adaptationSets, startMicros=$startMicros, id=$id, events=$events)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -249,13 +268,24 @@ public class DashPeriod(
         adaptationSets: List<DashAdaptationSet> = this.adaptationSets,
         startMicros: Long? = this.startMicros,
         id: String? = this.id,
+        events: List<DashEvent> = this.events,
     ): DashPeriod = DashPeriod(
         baseUrl = baseUrl,
         durationMicros = durationMicros,
         adaptationSets = adaptationSets,
         startMicros = startMicros,
         id = id,
+        events = events,
     )
+
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        baseUrl: String = this.baseUrl,
+        durationMicros: Long? = this.durationMicros,
+        adaptationSets: List<DashAdaptationSet> = this.adaptationSets,
+        startMicros: Long? = this.startMicros,
+        id: String? = this.id,
+    ): DashPeriod = copy(baseUrl, durationMicros, adaptationSets, startMicros, id, events)
 }
 
 /** One `AdaptationSet`: the interchangeable representations of one kind of content. */
@@ -985,6 +1015,7 @@ public object DashManifestParser {
                 },
                 startMicros = period.attr("start")?.let(::parseIsoDurationMicros),
                 id = period.attr("id"),
+                events = period.children("EventStream").flatMap(::parseEventStream),
             )
         }
         return DashManifest(
@@ -2097,6 +2128,45 @@ public object DashManifestParser {
      * month zeros killed the whole manifest. Years and months use the 365 and 30 day
      * conventions, which is what every player does with a calendar-free duration.
      */
+    /**
+     * The events of an `EventStream` element (ISO/IEC 23009-1, 5.10.2), each placed from its
+     * Period's start: its `presentationTime` less the stream's `presentationTimeOffset`, in the
+     * stream's `timescale`, which is 1 when it states none. The message is the `messageData`
+     * attribute, or else the element's text, decoded when its `contentEncoding` is `base64`. An
+     * event that a number of it cannot be read leaves only itself out (#702).
+     */
+    private fun parseEventStream(stream: XmlElement): List<DashEvent> {
+        val scheme = stream.attr("schemeIdUri")?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        val value = stream.attr("value")
+        val timescale = stream.attr("timescale")?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: 1L
+        val offset = stream.attr("presentationTimeOffset")?.trim()?.toLongOrNull() ?: 0L
+        fun micros(ticks: Long): Long = ticks / timescale * 1_000_000 + ticks % timescale * 1_000_000 / timescale
+        return stream.children("Event").mapNotNull { event ->
+            val time = event.attr("presentationTime")?.trim()?.let { it.toLongOrNull() ?: return@mapNotNull null } ?: 0L
+            val duration = event.attr("duration")?.trim()?.let { it.toLongOrNull() ?: return@mapNotNull null }
+            val text = event.attr("messageData") ?: event.text
+            val data = if (event.attr("contentEncoding").equals("base64", ignoreCase = true)) {
+                decodeBase64(text) ?: return@mapNotNull null
+            } else {
+                text.encodeToByteArray()
+            }
+            DashEvent(
+                position = micros(time - offset).microseconds,
+                duration = duration?.let { micros(it).microseconds },
+                schemeIdUri = scheme,
+                value = value,
+                id = event.attr("id"),
+                messageData = data,
+                inband = false,
+            )
+        }
+    }
+
+    /** [text] as Base64, with any white space in it skipped, or null when it is not Base64. */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private fun decodeBase64(text: String): ByteArray? =
+        runCatching { kotlin.io.encoding.Base64.Default.decode(text.filterNot { it.isWhitespace() }) }.getOrNull()
+
     internal fun parseIsoDurationMicros(raw: String): Long {
         val match = ISO_DURATION.matchEntire(raw.trim())
             ?: throw IllegalArgumentException("not an ISO 8601 duration: $raw")

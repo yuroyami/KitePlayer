@@ -59,16 +59,27 @@ internal object Survey {
         val changeOverlap: Float,
         val changeDiff: Float,
         val millis: Float,
+        /** True when the drawing declared at least one anchor during the run. */
+        val anchored: Boolean,
     )
 
-    class Row(val name: String, val bucket: VizEnergy, val drums: Measure, val pad: Measure)
+    class Row(val name: String, val bucket: VizEnergy, val drums: Measure, val pad: Measure) {
+        /** True when the drawing declared anchors, so its travel and crossing mean something. */
+        val anchored: Boolean get() = drums.anchored || pad.anchored
+    }
 
     val rows: List<Row> by lazy { run() }
 
+    /** The drawings AUDIOVIZ_SURVEY names, or null for every one. */
+    private val selected: Set<String>? =
+        System.getenv("AUDIOVIZ_SURVEY")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()?.takeIf { it.isNotEmpty() }
+
+    /** True when this run measures [name]. */
+    fun chosen(name: String): Boolean = selected == null || name in selected
+
     private fun run(): List<Row> {
-        val selected = System.getenv("AUDIOVIZ_SURVEY")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
         val catalogue = VizCatalog.create()
-        val indices = catalogue.indices.filter { selected == null || catalogue[it].name in selected }
+        val indices = catalogue.indices.filter { chosen(catalogue[it].name) }
         val started = System.nanoTime()
         val rows = RenderHarness.inParallel(indices) { index ->
             val drawing = VizCatalog.create()[index]
@@ -188,6 +199,7 @@ internal object Survey {
             changeOverlap = overlap,
             changeDiff = diff,
             millis = if (timed == 0) 0f else (millis / timed).toFloat(),
+            anchored = trackX.any { it.isNotEmpty() },
         )
     }
 

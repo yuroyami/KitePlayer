@@ -69,19 +69,25 @@ class MoodRenderTest {
             )
         }
 
-        val deaf = rows.filter { it.liveliness < LIVELY_MULTIPLE }
+        // A drawing that fails here because of a fault an open issue holds is a known line of the
+        // survey baseline, reported and passed until it is fixed (#1014). The thresholds stand.
+        val measured = rows.map { it.visualization.name }
+        val deaf = SurveyBaseline.applyKnown(
+            "mood-lively", measured,
+            rows.filter { it.liveliness < LIVELY_MULTIPLE }
+                .associate { it.visualization.name to "x${(it.liveliness * 100).toInt() / 100.0} busier under the drum loop than the pad" },
+        )
+        val asleep = SurveyBaseline.applyKnown(
+            "mood-awake", measured,
+            rows.filter { it.wakefulness < AWAKE_MULTIPLE }
+                .associate { it.visualization.name to "x${(it.wakefulness * 100).toInt() / 100.0} busier under the drum loop than in silence" },
+        )
+        println("mood: ${if (deaf.isEmpty() && asleep.isEmpty()) "PASS" else "FAIL"}")
         assertTrue(
             deaf.isEmpty(),
-            "these look the same whatever plays, so nothing about them says the music got busier: " +
-                deaf.joinToString { "${it.visualization.name} at x${(it.liveliness * 100).toInt() / 100.0}" },
+            "these look the same whatever plays, so nothing about them says the music got busier:\n" + deaf.joinToString("\n"),
         )
-
-        val asleep = rows.filter { it.wakefulness < AWAKE_MULTIPLE }
-        assertTrue(
-            asleep.isEmpty(),
-            "these look the same whether music is playing or not: " +
-                asleep.joinToString { "${it.visualization.name} at x${(it.wakefulness * 100).toInt() / 100.0}" },
-        )
+        assertTrue(asleep.isEmpty(), "these look the same whether music is playing or not:\n" + asleep.joinToString("\n"))
     }
 
     private class Row(

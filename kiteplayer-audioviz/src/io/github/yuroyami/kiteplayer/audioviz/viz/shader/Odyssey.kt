@@ -600,6 +600,17 @@ internal class Odyssey : ShaderPreset(
         val bar = (gestures.cycles + gestures.cyclePhase) * 2f * PI.toFloat()
         moon(bar + 1.2f, 2.8f, 0.07f, moonA)
         moon(bar * 0.29f + 3.9f, 4.4f, 0.05f, moonB)
+        // The actors: the inner moon, which crosses the planet once a bar, then the planet's disc.
+        placeOnScreen(0, moonA)
+        placeOnScreen(1, planet)
+    }
+
+    /** Sets anchor [index] to where the point [at], in the camera's space, lands on screen. */
+    private fun placeOnScreen(index: Int, at: FloatArray) {
+        val depth = (-at[2]).coerceAtLeast(1e-3f)
+        val across = at[0] / depth * FOCAL
+        val up = at[1] / depth * FOCAL
+        kit.place(index, 0.5f + across / (2f * aspect), 0.5f - up / 2f, parallax = 0f)
     }
 
     private fun moon(angle: Float, orbit: Float, size: Float, into: FloatArray) {

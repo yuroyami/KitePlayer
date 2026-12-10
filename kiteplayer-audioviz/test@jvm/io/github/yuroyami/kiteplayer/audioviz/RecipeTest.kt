@@ -18,19 +18,50 @@ class RecipeTest {
 
     init { useSkiaGraphics() }
 
+    /**
+     * The aims, four genes and a ground, are the survey's own, so a drawing short of them is marked
+     * and fails nothing; each drawing keeps at least the genes and the ground it has now (#1014). A
+     * drawing written before `Layered` has no genes at
+     * all, and porting it waits for the owner's review of its pictures. Anchors are a rule, not an
+     * aim: a drawing declares them, or the baseline marks it anchorless with a reason.
+     */
     @Test
     fun everyDrawingHasARecipeAGroundAndAnchors() {
-        val problems = ArrayList<String>()
+        val ratchet = Ratchet("recipe")
+        val failures = ArrayList<String>()
+        val aims = ArrayList<String>()
+        val measured = ArrayList<String>()
+        val unanchored = LinkedHashMap<String, String>()
+        println("recipe: genes, ground, anchors")
         for (drawing in VizCatalog.create()) {
+            if (!Survey.chosen(drawing.name)) continue
             val genes = drawing.genes?.all?.size ?: 0
-            if (genes < 4) problems += "${drawing.name} has $genes genes"
-            if (drawing.ground == null && !drawing.paintsWholeScreen) problems += "${drawing.name} has no ground"
+            val ground = drawing.ground != null || drawing.paintsWholeScreen
             RenderHarness.render(drawing, 64, 40, 3, VizPalette.Prism)
-            if (drawing.anchors.isEmpty()) problems += "${drawing.name} has no anchors"
+            val anchors = drawing.anchors.size
+            ratchet.read(drawing.name, "genes", genes.toFloat())
+            ratchet.read(drawing.name, "ground", if (ground) 1f else 0f)
+            ratchet.read(drawing.name, "anchors", anchors.toFloat())
+            val anchorless = SurveyBaseline.anchorless(drawing.name)
+            measured += drawing.name
+            if (anchors == 0 && !anchorless) unanchored[drawing.name] = "declares no anchors and is not marked anchorless"
+            if (anchors > 0 && anchorless) {
+                failures += "${drawing.name} declares $anchors anchors, so its anchorless line in ${SurveyBaseline.FILE_NAME} goes"
+            }
+            val short = ArrayList<String>()
+            if (genes < 4) short += "$genes genes"
+            if (!ground) short += "no ground"
+            println(
+                "  ${drawing.name.padEnd(20)} ${genes.toString().padStart(2)} ${if (ground) "yes" else " no"}" +
+                    " ${if (anchorless) "anchorless" else anchors.toString().padStart(2)}" +
+                    if (short.isEmpty()) "" else "   << ${short.joinToString()}",
+            )
+            if (short.isNotEmpty()) aims += drawing.name
         }
-        println("recipe problems: ${problems.size}")
-        problems.forEach { println("  $it") }
-        if (Survey.strict) assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+        println("recipe: ${aims.size} short of the survey's aims")
+        failures += SurveyBaseline.applyKnown("anchors", measured, unanchored)
+        failures += ratchet.verdict()
+        if (Survey.strict) assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
     @Test

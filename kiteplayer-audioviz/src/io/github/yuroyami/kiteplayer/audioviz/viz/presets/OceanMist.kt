@@ -506,6 +506,9 @@ internal class OceanMist : Layered(
         moonX = moonSlew.advance(MOON_LEFT + (MOON_RIGHT - MOON_LEFT) * share, step)
         val placed = ((moonX - MOON_LEFT) / (MOON_RIGHT - MOON_LEFT)).coerceIn(0f, 1f)
         moonRise = MOON_RISE_LOW + (MOON_RISE_HIGH - MOON_RISE_LOW) * sin(PI_F * placed)
+        // The one actor is the moon, which walks the sky with the song. It stands a radius of the
+        // shorter side above the horizon, as it is drawn.
+        kit.place(0, moonX, horizon - moonRise * min(kit.aspect, 1f), parallax = 0f)
         skyTurn = turnSlew.advance(skyHueOffsetFor(genes.walk), step)
         skyLift = liftSlew.advance(skyLiftFor(genes.walk), step)
     }

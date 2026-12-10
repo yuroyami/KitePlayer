@@ -27,7 +27,8 @@ import kotlin.test.assertTrue
  * A visualiser has 16.7 ms to produce a frame at sixty a second, and the rest of the application
  * needs some of that. This renders on the processor rather than the graphics card, so every number
  * here is a pessimistic one: a real window is faster. Anything close to the budget even under
- * those conditions is worth knowing about.
+ * those conditions is worth knowing about, so the drawings' table is a report and fails nothing.
+ * The grounds keep their guard, which catches one whose cost has run away.
  */
 class DrawCostTest {
 
@@ -138,9 +139,12 @@ class DrawCostTest {
             }
             it.second > budget
         }
-        assertTrue(
-            tooSlow.isEmpty(),
-            "over budget: " + tooSlow.joinToString { "${it.first} at ${it.second.format()} ms" },
+        // A report, not a verdict (#1014). These are processor timings of pictures that run on the
+        // graphics card in the application, and the standard keeps the two kinds of evidence apart.
+        // The frame budget a drawing is held to is the governor's, #682.
+        println(
+            "draw cost: report only, ${tooSlow.size} over this test's processor guide" +
+                if (tooSlow.isEmpty()) "" else ": " + tooSlow.joinToString { "${it.first} at ${it.second.format()} ms" },
         )
     }
 

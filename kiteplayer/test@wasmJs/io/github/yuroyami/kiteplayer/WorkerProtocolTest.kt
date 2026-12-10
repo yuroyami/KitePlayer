@@ -360,6 +360,7 @@ class WorkerProtocolTest {
         externalClock = ExternalClockPolicy(maxTrim = 0.01),
         keyframeChoice = KeyframeChoice.Closest,
         flashGuard = FlashGuard.On,
+        interstitials = false,
     )
 
     @Test
@@ -401,6 +402,7 @@ class WorkerProtocolTest {
             "offline",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
             "crossfade", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
+            "interstitials",
         )
         // The style's own fields, which the controls already carry.
         val style = Regex("""(\w+)=""").findAll(this.style.toString()).map { it.groupValues[1] }.toSet()
@@ -589,6 +591,13 @@ class WorkerProtocolTest {
 
     @Test
     fun everyEventComesBackAsItWent() {
+        val interstitial = InterstitialPlayback(
+            HlsDateRange(
+                10.seconds, "break-1", InterstitialPlayback.CLASS, 1_791_000_000_000L, 15.seconds, null, false,
+                mapOf("ID" to "break-1", "X-ASSET-URI" to "ad.m3u8", "X-RESTRICT" to "SKIP,JUMP"),
+            ),
+            "https://example.com/ad.m3u8", 1, 2, 15.seconds, 2.seconds, false,
+        )
         val events = listOf(
             PlayerEvent.Opened(item, tracks),
             PlayerEvent.SeekCompleted(Generation(7), 61_500.milliseconds),
@@ -614,12 +623,14 @@ class WorkerProtocolTest {
             ),
             PlayerEvent.TimedEventReached(Scte35Splice(9.seconds, 15.seconds, Scte35Splice.SPLICE_INSERT, byteArrayOf(0xFC.toByte(), 0x30, 0, 0x80.toByte()))),
             PlayerEvent.TimedEventReached(PeriodStart(20.seconds, "ad", 20.seconds, 10.seconds)),
+            PlayerEvent.InterstitialStarted(interstitial),
+            PlayerEvent.InterstitialEnded(interstitial.copy(position = 4.seconds, duration = null), InterstitialEnd.Skipped),
             PlayerEvent.TracksAdded(tracks.all.takeLast(2)),
             PlayerEvent.TrackChosenByPlayer(TrackKind.Audio, TrackId(3)),
             PlayerEvent.TrackChosenByPlayer(TrackKind.Subtitle, null),
         )
         for (event in events) assertEquals(WorkerMessage.Event(event), WorkerMessage.Event(event).roundTrip())
-        assertEquals(15, events.map { it::class }.distinct().size, "every kind of event is here")
+        assertEquals(17, events.map { it::class }.distinct().size, "every kind of event is here")
     }
 
     @Test

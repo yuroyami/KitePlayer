@@ -124,6 +124,31 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public val timedEvents: StateFlow<List<TimedEvent>> = core.timedEvents
 
     /**
+     * The HLS interstitial asset that plays now in place of the main content, or null (#1010).
+     *
+     * While it is not null, [PlayerSnapshot.media], [PlayerSnapshot.queueIndex] and [position]
+     * stay those of the main content, the position held where the interstitial starts, and a seek
+     * addresses the main content.
+     * [InterstitialPlayback.position] gives how far the asset has played, at
+     * [PlayerConfig.progressInterval]. See [InterstitialPlayback].
+     *
+     * Its own flow rather than a field on [state], because its position moves while the main
+     * content's does not.
+     */
+    public val interstitial: StateFlow<InterstitialPlayback?> = core.interstitial
+
+    /**
+     * Ends the interstitial asset that plays now, and returns true, or returns false when none
+     * plays or its date range's `X-RESTRICT` names `SKIP` (#1010).
+     *
+     * The next asset of the interstitial's list plays, or the main content resumes after the last
+     * by the rule that `docs/interstitials.md` gives, the time the skipped asset played counting
+     * as its played time. [PlayerEvent.InterstitialEnded] fires with [InterstitialEnd.Skipped].
+     */
+    @Throws(Exception::class)
+    public suspend fun skipInterstitial(): Boolean = core.skipInterstitial()
+
+    /**
      * Warnings, failures and the occurrences worth naming. Replays nothing to a late collector.
      *
      * One buffer of 64 events serves every collector, so when any one of them falls that far behind,

@@ -132,6 +132,20 @@ public sealed interface PlayerEvent {
     public data class TimedEventReached(val event: TimedEvent) : PlayerEvent
 
     /**
+     * An HLS interstitial asset started in place of the main content (#1010). [playback] is what
+     * [KitePlayer.interstitial] holds from now on, at position zero. Each asset of an
+     * interstitial's list fires its own.
+     */
+    public data class InterstitialStarted(val playback: InterstitialPlayback) : PlayerEvent
+
+    /**
+     * The interstitial asset of [playback] stopped playing, for [reason] (#1010). [playback] is the
+     * last value [KitePlayer.interstitial] held for it. Fires once for each
+     * [InterstitialStarted], except after `close`.
+     */
+    public data class InterstitialEnded(val playback: InterstitialPlayback, val reason: InterstitialEnd) : PlayerEvent
+
+    /**
      * The media gained [tracks] after it opened, and they are in the snapshot's tracks from now on
      * (#509).
      *

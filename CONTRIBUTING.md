@@ -66,7 +66,7 @@ classes:
 
 - What the player reports: `PlayerSnapshot`, `Progress`, `LiveWindow`, `PlaybackStats`, `PlayerMemento`,
   `Tracks`, `TrackInfo`, `StreamVariant`, `Chapter`, `Marker`, `HlsDateRange`, `DashEvent`,
-  `Scte35Splice`, `PeriodStart`, `MediaEdition`, `MediaProgram`,
+  `Scte35Splice`, `InterstitialPlayback`, `PeriodStart`, `MediaEdition`, `MediaProgram`,
   `MediaInspection`, `InspectedRun`, `VideoProjection`, `Stereo3dLayout`, `AudioOutputDevice`, `SourceRefusal`, `ThumbnailSet`,
   `LoudnessResult`, `MediaSessionState`, `PlayerControlsSnapshot`, `PlayerControlsOption`,
   `DownloadProgress` and `LibraryRequest`.

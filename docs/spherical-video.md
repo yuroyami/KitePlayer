@@ -27,8 +27,8 @@ KiteFFmpeg 0.6.0, which this repository pins, reports each video stream's mappin
 `SphericalMapping` (KiteFFmpeg #139): the projection, with what that projection carries, and the
 pose in degrees. Its projections are equirectangular, a tile of an equirectangular picture with its
 four bounds, a cube map with its padding, half equirectangular, rectilinear, fisheye and Apple's
-parametric immersive. It also reports a stream's stereo layout as `stereo3d`, which the player does
-not use.
+parametric immersive. It also reports a stream's stereo layout as `stereo3d`, which the player
+lists on the track, and `docs/stereo-video.md` says what it does with it (#697).
 
 FFmpeg reads the mapping from MP4, MOV and Matroska and applies none of it, so the player needed no
 FFmpeg change. It carries the mapping to the item's tracks and to the renderer, keeps the view's
@@ -356,7 +356,7 @@ Each of these is a later issue if it is wanted:
 - **The desktop's native view**, the AWT canvas, which has no shader to draw a view with and which
   #587 follows.
 - **Cube maps**, fisheye and the other projections, which `ProjectionKind` already names.
-- **Stereo 3D**, where each eye has half the picture.
+- **Stereo 3D**, where each eye has half the picture, has its own design in `docs/stereo-video.md` (#697).
 - **A drag and a sensor in the built-in controls**. An application turns the view itself for now.
 - **A capture of the view**, which `captureFrame` does not take.
 

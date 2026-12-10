@@ -4498,6 +4498,11 @@ public final class io/github/yuroyami/kiteplayer/spi/SphericalLens$Companion {
 	public final fun draws (Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 }
 
+public final class io/github/yuroyami/kiteplayer/spi/StereoFramesKt {
+	public static final fun frameCrop (Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;Lio/github/yuroyami/kiteplayer/VideoSize;)Lio/github/yuroyami/kiteplayer/PictureCrop;
+	public static final fun frameSize (Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;Lio/github/yuroyami/kiteplayer/VideoSize;)Lio/github/yuroyami/kiteplayer/VideoSize;
+}
+
 public final class io/github/yuroyami/kiteplayer/spi/StreamDivergence {
 	public fun <init> (ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun copy (ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/spi/StreamDivergence;

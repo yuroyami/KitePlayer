@@ -397,6 +397,12 @@ internal class AttachableRenderer : VideoRenderer {
         delegate?.setRenderQuality(quality)
     }
 
+    override val drawsAnaglyph: Boolean get() = delegate?.drawsAnaglyph ?: false
+
+    override fun setAnaglyph(layout: io.github.yuroyami.kiteplayer.Stereo3dLayout?) {
+        delegate?.setAnaglyph(layout)
+    }
+
     override fun setHdrPolicy(policy: io.github.yuroyami.kiteplayer.HdrPolicy) {
         delegate?.setHdrPolicy(policy)
     }

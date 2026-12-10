@@ -41,6 +41,8 @@ import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.MediaAttachment
 import io.github.yuroyami.kiteplayer.spi.FieldOrder
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
+import io.github.yuroyami.kiteplayer.spi.frameCrop
+import io.github.yuroyami.kiteplayer.spi.frameSize
 import io.github.yuroyami.kiteplayer.spi.SourceEdition
 import io.github.yuroyami.kiteplayer.spi.SourceEditionPart
 import io.github.yuroyami.kiteplayer.spi.RecordingCapable
@@ -1471,7 +1473,8 @@ private class KiteFFmpegVideoDecoder(
         // the container's crop, which FFmpeg's decoder never applies (#497).
         val wrapped = KiteFFmpegVideoFrame(
             frame, pts, duration, generation, stream.rotationDegrees, stream.mirrored, stream.hdr, decoded.sceneMaxNits,
-            crop = cropFitting(info.width, info.height),
+            crop = cropFitting(info.width, info.height, info.sampleAspectRatio),
+            shownSize = stream.frameSize(storedSize(info.width, info.height, info.sampleAspectRatio)),
             onDownload = markDownloaded,
         )
         try {
@@ -1694,12 +1697,16 @@ private class KiteFFmpegVideoDecoder(
     }
 
     /**
-     * The stream's crop when it leaves something of a [width] by [height] frame, else null. A crop
-     * that leaves nothing is the file's mistake, and showing the whole picture beats showing none;
+     * The stream's crop, then the stereo eye's half (#697), when it leaves something of a [width] by
+     * [height] frame, else null. A crop that leaves nothing is the file's mistake, and showing the whole picture beats showing none;
      * the engine, which sees the stream's crop beside each frame, says so once.
      */
-    private fun cropFitting(width: Int, height: Int): PictureCrop? =
-        stream.crop?.takeIf { it.fits(width, height) }
+    private fun cropFitting(width: Int, height: Int, sar: io.github.yuroyami.kiteffmpeg.Rational): PictureCrop? =
+        stream.frameCrop(storedSize(width, height, sar))?.takeIf { it.fits(width, height) }
+
+    /** A decoded picture's stored size, as [KiteFFmpegVideoFrame] reports it. */
+    private fun storedSize(width: Int, height: Int, sar: io.github.yuroyami.kiteffmpeg.Rational): VideoSize =
+        VideoSize(width = width, height = height, pixelAspectNumerator = sar.num, pixelAspectDenominator = sar.den)
 
     /**
      * Says once, out loud, that this stream's colour will be APPROXIMATED and shown anyway.
@@ -2012,8 +2019,13 @@ public class KiteFFmpegVideoFrame internal constructor(
     private val streamHdr: HdrStaticMetadata? = null,
     /** The peak of this frame's scene, from the Dolby Vision RPU the decoder read, in nits. */
     override val sceneMaxNits: Float? = null,
-    /** The container's crop, already checked to fit this frame. */
+    /** The container's crop, already checked to fit this frame, and the stereo eye's half (#697). */
     override val crop: PictureCrop? = null,
+    /**
+     * The frame's size as [frameSize] gives it, with the pixel aspect a half-packed stereo eye is
+     * stretched by (#697), or null for the size the decoder reports.
+     */
+    private val shownSize: VideoSize? = null,
     /** Runs when this hardware frame's download twin is made, so its decoder can say it downloads (#846). */
     private val onDownload: (() -> Unit)? = null,
 ) : VideoFrame, SoftwareReadableFrame {
@@ -2023,7 +2035,7 @@ public class KiteFFmpegVideoFrame internal constructor(
     /** The decoder's own reading first, because a raw HEVC or MPEG-TS stream says it only in the bitstream. */
     override val hdr: HdrStaticMetadata? = info.hdr?.toPlayerHdr() ?: streamHdr
 
-    override val size: VideoSize = VideoSize(
+    override val size: VideoSize = shownSize ?: VideoSize(
         width = info.width,
         height = info.height,
         pixelAspectNumerator = info.sampleAspectRatio.num,

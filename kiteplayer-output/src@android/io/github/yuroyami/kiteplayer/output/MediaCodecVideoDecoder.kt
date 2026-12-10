@@ -31,6 +31,8 @@ import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 import io.github.yuroyami.kiteplayer.spi.VideoDecoder
 import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
+import io.github.yuroyami.kiteplayer.spi.frameCrop
+import io.github.yuroyami.kiteplayer.spi.frameSize
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.ArrayDeque
@@ -96,12 +98,13 @@ internal fun directSurfaceOutputContract(
 }
 
 /**
- * The crop the container states, when it leaves something of a [size] picture (#497). MediaCodec's
- * own crop is the bitstream's and is already out of [size]; this is the one on top that nothing in
- * the codec knows about. A crop that leaves nothing is dropped, and the engine says so.
+ * The crop the container states, then the stereo eye's half (#697), when it leaves something of a
+ * [size] picture (#497). MediaCodec's own crop is the bitstream's and is already out of [size]; this
+ * is the one on top that nothing in the codec knows about. A crop that leaves nothing is dropped,
+ * and the engine says so.
  */
 internal fun PlayerStreamInfo.cropFitting(size: VideoSize): PictureCrop? =
-    crop?.takeIf { !it.isEmpty && it.fits(size.width, size.height) }
+    frameCrop(size)?.takeIf { !it.isEmpty && it.fits(size.width, size.height) }
 
 /**
  * Why a direct Surface cannot show [stream] the right way round under the viewer's [transform], or
@@ -796,7 +799,7 @@ private class MediaCodecVideoDecoder(
                             pts = Pts(bufferInfo.presentationTimeUs),
                             duration = frameDuration(),
                             generation = generation,
-                            size = outputSize,
+                            size = stream.frameSize(outputSize),
                             colorSpace = outputColor,
                             rotationDegrees = frameRotationDegrees,
                             mirrored = frameMirrored,

@@ -232,7 +232,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 13
+internal const val WORKER_PROTOCOL: Int = 14
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -853,6 +853,17 @@ private fun encodeMarker(marker: Marker): JsAny = record {
     put("id", marker.id)
 }
 
+/** An interstitial asset that plays (#1010), its date range as a timed event. */
+private fun encodeInterstitial(playback: InterstitialPlayback): JsAny = record {
+    put("dateRange", encodeTimedEvent(playback.dateRange))
+    put("assetUri", playback.assetUri)
+    put("assetIndex", playback.assetIndex)
+    put("assetCount", playback.assetCount)
+    put("duration", playback.duration)
+    put("position", playback.position)
+    put("skippable", playback.skippable)
+}
+
 /** A timed event of the stream (#702), its bytes as Latin-1 text. */
 private fun encodeTimedEvent(event: TimedEvent): JsAny = record {
     put("position", event.position)
@@ -999,6 +1010,7 @@ private fun encodeConfig(config: PlayerConfig): JsAny = record {
     put("externalClockMaxTrim", config.externalClock.maxTrim)
     put("keyframeChoice", config.keyframeChoice)
     put("flashGuard", config.flashGuard)
+    put("interstitials", config.interstitials)
 }
 
 private fun encodeBuffer(value: BufferPolicy): JsAny = record {
@@ -1216,6 +1228,15 @@ private fun encodeEvent(event: PlayerEvent): JsAny = record {
         is PlayerEvent.TimedEventReached -> {
             kind("TimedEventReached")
             put("event", encodeTimedEvent(event.event))
+        }
+        is PlayerEvent.InterstitialStarted -> {
+            kind("InterstitialStarted")
+            put("playback", encodeInterstitial(event.playback))
+        }
+        is PlayerEvent.InterstitialEnded -> {
+            kind("InterstitialEnded")
+            put("playback", encodeInterstitial(event.playback))
+            put("reason", event.reason)
         }
         is PlayerEvent.TracksAdded -> {
             kind("TracksAdded")
@@ -2020,6 +2041,16 @@ private fun decodeEdition(o: JsAny): MediaEdition = MediaEdition(
 private fun decodeMarker(o: JsAny): Marker = Marker(o.micros("position") ?: missing("position"), o.str("id") ?: missing("id"))
 
 /** The timed event in [o], or null for a kind this side does not know. */
+private fun decodeInterstitial(o: JsAny): InterstitialPlayback = InterstitialPlayback(
+    dateRange = decodeTimedEvent(o.child("dateRange") ?: missing("dateRange")) as? HlsDateRange ?: missing("dateRange"),
+    assetUri = o.str("assetUri") ?: missing("assetUri"),
+    assetIndex = o.int("assetIndex") ?: missing("assetIndex"),
+    assetCount = o.int("assetCount") ?: missing("assetCount"),
+    duration = o.micros("duration"),
+    position = o.micros("position") ?: missing("position"),
+    skippable = o.flag("skippable"),
+)
+
 private fun decodeTimedEvent(o: JsAny): TimedEvent? {
     val position = o.micros("position") ?: missing("position")
     val duration = o.micros("duration")
@@ -2162,6 +2193,7 @@ private fun decodeConfig(o: JsAny): PlayerConfig {
         externalClock = o.num("externalClockMaxTrim")?.let(::ExternalClockPolicy) ?: default.externalClock,
         keyframeChoice = o.enum<KeyframeChoice>("keyframeChoice") ?: default.keyframeChoice,
         flashGuard = o.enum<FlashGuard>("flashGuard") ?: default.flashGuard,
+        interstitials = o.bool("interstitials") ?: default.interstitials,
     )
 }
 
@@ -2336,6 +2368,11 @@ private fun decodeEvent(o: JsAny): PlayerEvent? = when (o.str("t")) {
     "ChapterChanged" -> PlayerEvent.ChapterChanged(o.child("chapter")?.let(::decodeChapter))
     "MarkerReached" -> PlayerEvent.MarkerReached(decodeMarker(o.child("marker") ?: missing("marker")))
     "TimedEventReached" -> PlayerEvent.TimedEventReached(decodeTimedEvent(o.child("event") ?: missing("event")) ?: return null)
+    "InterstitialStarted" -> PlayerEvent.InterstitialStarted(decodeInterstitial(o.child("playback") ?: missing("playback")))
+    "InterstitialEnded" -> PlayerEvent.InterstitialEnded(
+        decodeInterstitial(o.child("playback") ?: missing("playback")),
+        o.enum<InterstitialEnd>("reason") ?: missing("reason"),
+    )
     "TracksAdded" -> PlayerEvent.TracksAdded(o.list("tracks", ::decodeTrack) ?: missing("tracks"))
     "TrackChosenByPlayer" -> PlayerEvent.TrackChosenByPlayer(o.enum<TrackKind>("kind") ?: missing("kind"), o.int("track")?.let(::TrackId))
     else -> null

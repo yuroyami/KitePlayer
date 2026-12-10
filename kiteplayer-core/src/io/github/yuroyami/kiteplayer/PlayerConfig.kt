@@ -100,6 +100,12 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
      * is only the value a fresh player starts at.
      */
     public val flashGuard: FlashGuard = FlashGuard.FollowSystem,
+    /**
+     * Whether the HLS interstitials a stream announces play (#1010). True plays each asset in its
+     * place, as `docs/interstitials.md` describes. False plays the main content straight through,
+     * and the interstitial's date range is only reported, in [KitePlayer.timedEvents].
+     */
+    public val interstitials: Boolean = true,
 ) {
     init {
         // Validated at construction, before a player exists to be wedged by it: a nonpositive
@@ -129,7 +135,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             hdrPolicy == other.hdrPolicy &&
             externalClock == other.externalClock &&
             keyframeChoice == other.keyframeChoice &&
-            flashGuard == other.flashGuard
+            flashGuard == other.flashGuard &&
+            interstitials == other.interstitials
     }
 
     override fun hashCode(): Int {
@@ -152,6 +159,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + externalClock.hashCode()
         result = 31 * result + keyframeChoice.hashCode()
         result = 31 * result + flashGuard.hashCode()
+        result = 31 * result + interstitials.hashCode()
         return result
     }
 
@@ -162,9 +170,102 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             "frameEvents=$frameEvents, backends=$backends, network=$network, " +
             "videoEnabled=$videoEnabled, deinterlace=$deinterlace, queue=$queue, " +
             "hdrPolicy=$hdrPolicy, externalClock=$externalClock, keyframeChoice=$keyframeChoice, " +
-            "flashGuard=$flashGuard)"
+            "flashGuard=$flashGuard, interstitials=$interstitials)"
+
+    /** The constructor from before [interstitials], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public constructor(
+        renderQuality: RenderQuality = RenderQuality.Off,
+        syncMode: SyncMode = SyncMode.Auto,
+        hardwareDecode: HwdecPolicy = HwdecPolicy.Auto,
+        frameDrop: FrameDropPolicy = FrameDropPolicy.LateOnly,
+        buffer: BufferPolicy = BufferPolicy(),
+        audio: AudioConfig = AudioConfig(),
+        subtitles: SubtitleConfig = SubtitleConfig(),
+        progressInterval: Duration = 200.milliseconds,
+        statsInterval: Duration = 1.seconds,
+        frameEvents: Boolean = false,
+        backends: Backends = Backends(),
+        network: NetworkConfig = NetworkConfig(),
+        videoEnabled: Boolean = true,
+        deinterlace: DeinterlacePolicy = DeinterlacePolicy.Auto,
+        queue: QueueConfig = QueueConfig(),
+        hdrPolicy: HdrPolicy = HdrPolicy.Auto,
+        externalClock: ExternalClockPolicy = ExternalClockPolicy(),
+        keyframeChoice: KeyframeChoice = KeyframeChoice.Before,
+        flashGuard: FlashGuard = FlashGuard.FollowSystem,
+    ) : this(
+        renderQuality = renderQuality,
+        syncMode = syncMode,
+        hardwareDecode = hardwareDecode,
+        frameDrop = frameDrop,
+        buffer = buffer,
+        audio = audio,
+        subtitles = subtitles,
+        progressInterval = progressInterval,
+        statsInterval = statsInterval,
+        frameEvents = frameEvents,
+        backends = backends,
+        network = network,
+        videoEnabled = videoEnabled,
+        deinterlace = deinterlace,
+        queue = queue,
+        hdrPolicy = hdrPolicy,
+        externalClock = externalClock,
+        keyframeChoice = keyframeChoice,
+        flashGuard = flashGuard,
+        interstitials = true,
+    )
 
     /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        renderQuality: RenderQuality = this.renderQuality,
+        syncMode: SyncMode = this.syncMode,
+        hardwareDecode: HwdecPolicy = this.hardwareDecode,
+        frameDrop: FrameDropPolicy = this.frameDrop,
+        buffer: BufferPolicy = this.buffer,
+        audio: AudioConfig = this.audio,
+        subtitles: SubtitleConfig = this.subtitles,
+        progressInterval: Duration = this.progressInterval,
+        statsInterval: Duration = this.statsInterval,
+        frameEvents: Boolean = this.frameEvents,
+        backends: Backends = this.backends,
+        network: NetworkConfig = this.network,
+        videoEnabled: Boolean = this.videoEnabled,
+        deinterlace: DeinterlacePolicy = this.deinterlace,
+        queue: QueueConfig = this.queue,
+        hdrPolicy: HdrPolicy = this.hdrPolicy,
+        externalClock: ExternalClockPolicy = this.externalClock,
+        keyframeChoice: KeyframeChoice = this.keyframeChoice,
+        flashGuard: FlashGuard = this.flashGuard,
+        interstitials: Boolean = this.interstitials,
+    ): PlayerConfig = PlayerConfig(
+        renderQuality = renderQuality,
+        syncMode = syncMode,
+        hardwareDecode = hardwareDecode,
+        frameDrop = frameDrop,
+        buffer = buffer,
+        audio = audio,
+        subtitles = subtitles,
+        progressInterval = progressInterval,
+        statsInterval = statsInterval,
+        frameEvents = frameEvents,
+        backends = backends,
+        network = network,
+        videoEnabled = videoEnabled,
+        deinterlace = deinterlace,
+        queue = queue,
+        hdrPolicy = hdrPolicy,
+        externalClock = externalClock,
+        keyframeChoice = keyframeChoice,
+        flashGuard = flashGuard,
+        interstitials = interstitials,
+    )
+
+    /** The copy from before [interstitials], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     @Throws(IllegalArgumentException::class)
     public fun copy(
         renderQuality: RenderQuality = this.renderQuality,
@@ -206,6 +307,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         externalClock = externalClock,
         keyframeChoice = keyframeChoice,
         flashGuard = flashGuard,
+        interstitials = interstitials,
     )
 }
 

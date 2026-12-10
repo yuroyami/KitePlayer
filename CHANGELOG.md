@@ -19,6 +19,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   DASH segments whose schemes the manifest declares, and the SCTE-35 sections of MPEG transport
   streams. `docs/timed-events.md` says how each is placed. `DashAdaptationSet.inbandEventSchemes`
   lists the declared schemes.
+- The public shape of HLS interstitials (#1010): `PlayerConfig.interstitials`,
+  `KitePlayer.interstitial` with `InterstitialPlayback`, `KitePlayer.skipInterstitial`, and
+  `PlayerEvent.InterstitialStarted` and `InterstitialEnded` with `InterstitialEnd`.
+  `docs/interstitials.md` gives the resume rule after an asset and the seek rule across one. The
+  player does not play them yet.
 - `KitePlayerWorker.start(canvas, options)` takes a `WorkerOptions`, which holds the three module
   addresses, the display wake and the `PlayerConfig` the worker builds its player on (#902). Every
   field of the config that is a plain value reaches the worker: the preferred audio and subtitle

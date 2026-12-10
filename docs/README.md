@@ -19,6 +19,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
   seek inside it, and the return to the live edge.
 - [Timed events](timed-events.md): the ad breaks, date ranges, DASH events, SCTE-35 splices and
   Period starts a stream announces, and when the player reports each one.
+- [HLS interstitials](interstitials.md): how an asset that an HLS stream asks for in the middle
+  of the main content plays, where the main content resumes, and what a seek does across one.
 - [Background playback](background-playback.md): the Android media notification, and what each
   other platform does in the background.
 - [Media library for cars](media-library.md): one browse tree for Android Auto, Android

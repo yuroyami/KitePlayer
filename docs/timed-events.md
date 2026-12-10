@@ -85,4 +85,5 @@ bytes of a splice.
 - It does not interpret a break's start and end. `EXT-X-CUE-OUT` and `EXT-X-CUE-IN` are vendor
   tags with no single meaning.
 - It does not play an HLS interstitial, a date range of the class `com.apple.hls.interstitial`.
-  It reports it as an `HlsDateRange` like any other. Playing its asset is #1010.
+  It reports it as an `HlsDateRange` like any other. Playing its asset is #1010, whose contract is
+  [HLS interstitials](interstitials.md).

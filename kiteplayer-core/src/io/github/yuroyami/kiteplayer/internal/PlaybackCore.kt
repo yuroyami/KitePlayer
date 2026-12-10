@@ -281,6 +281,12 @@ internal class PlaybackCore(
     /** The timed events of the open item, by position (#702). Published by the actor only. */
     private val timedEventsState = MutableStateFlow<List<io.github.yuroyami.kiteplayer.TimedEvent>>(emptyList())
     val timedEvents: StateFlow<List<io.github.yuroyami.kiteplayer.TimedEvent>> get() = timedEventsState
+    private val interstitialState = MutableStateFlow<io.github.yuroyami.kiteplayer.InterstitialPlayback?>(null)
+    val interstitial: StateFlow<io.github.yuroyami.kiteplayer.InterstitialPlayback?> get() = interstitialState
+
+    /** Plays no interstitial yet (#1010), so there is none to skip. */
+    @Suppress("RedundantSuspendModifier")
+    suspend fun skipInterstitial(): Boolean = false
     private val eventSink = MutableSharedFlow<PlayerEvent>(extraBufferCapacity = 64)
 
     /** The loudest volume this player accepts, from its configuration. See `AudioConfig.volumeCeiling`. */

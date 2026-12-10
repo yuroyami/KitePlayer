@@ -514,6 +514,7 @@ final class io.github.yuroyami.kiteplayer/KitePlayerWorker : kotlin/AutoCloseabl
     final suspend fun clearQueue() // io.github.yuroyami.kiteplayer/KitePlayerWorker.clearQueue|clearQueue(){}[0]
     final suspend fun closeAndAwait() // io.github.yuroyami.kiteplayer/KitePlayerWorker.closeAndAwait|closeAndAwait(){}[0]
     final suspend fun diagnosticsDump(): kotlin/String // io.github.yuroyami.kiteplayer/KitePlayerWorker.diagnosticsDump|diagnosticsDump(){}[0]
+    final suspend fun memento(): io.github.yuroyami.kiteplayer/PlayerMemento // io.github.yuroyami.kiteplayer/KitePlayerWorker.memento|memento(){}[0]
     final suspend fun moveInQueue(kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteplayer/KitePlayerWorker.moveInQueue|moveInQueue(kotlin.Int;kotlin.Int){}[0]
     final suspend fun next() // io.github.yuroyami.kiteplayer/KitePlayerWorker.next|next(){}[0]
     final suspend fun nextChapter() // io.github.yuroyami.kiteplayer/KitePlayerWorker.nextChapter|nextChapter(){}[0]
@@ -525,6 +526,7 @@ final class io.github.yuroyami.kiteplayer/KitePlayerWorker : kotlin/AutoCloseabl
     final suspend fun readPlaylist(kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ...): kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> // io.github.yuroyami.kiteplayer/KitePlayerWorker.readPlaylist|readPlaylist(kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
     final suspend fun reloadExternalSubtitle(io.github.yuroyami.kiteplayer/TrackId, kotlin/String? = ...) // io.github.yuroyami.kiteplayer/KitePlayerWorker.reloadExternalSubtitle|reloadExternalSubtitle(io.github.yuroyami.kiteplayer.TrackId;kotlin.String?){}[0]
     final suspend fun removeFromQueue(kotlin/Int) // io.github.yuroyami.kiteplayer/KitePlayerWorker.removeFromQueue|removeFromQueue(kotlin.Int){}[0]
+    final suspend fun restore(io.github.yuroyami.kiteplayer/PlayerMemento) // io.github.yuroyami.kiteplayer/KitePlayerWorker.restore|restore(io.github.yuroyami.kiteplayer.PlayerMemento){}[0]
     final suspend fun seek(kotlin.time/Duration, io.github.yuroyami.kiteplayer/SeekMode = ...) // io.github.yuroyami.kiteplayer/KitePlayerWorker.seek|seek(kotlin.time.Duration;io.github.yuroyami.kiteplayer.SeekMode){}[0]
     final suspend fun seekToChapter(kotlin/Int) // io.github.yuroyami.kiteplayer/KitePlayerWorker.seekToChapter|seekToChapter(kotlin.Int){}[0]
     final suspend fun seekToSubtitleLine(kotlin/Int = ...): kotlin.time/Duration // io.github.yuroyami.kiteplayer/KitePlayerWorker.seekToSubtitleLine|seekToSubtitleLine(kotlin.Int){}[0]
@@ -543,7 +545,33 @@ final class io.github.yuroyami.kiteplayer/KitePlayerWorker : kotlin/AutoCloseabl
     final object Companion { // io.github.yuroyami.kiteplayer/KitePlayerWorker.Companion|null[0]
         final suspend fun start(kotlin.js/JsAny?, kotlin/String = ..., kotlin/String = ..., kotlin/String? = ...): io.github.yuroyami.kiteplayer/KitePlayerWorker // io.github.yuroyami.kiteplayer/KitePlayerWorker.Companion.start|start(kotlin.js.JsAny?;kotlin.String;kotlin.String;kotlin.String?){}[0]
         final suspend fun start(kotlin.js/JsAny?, kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/KitePlayerWorker // io.github.yuroyami.kiteplayer/KitePlayerWorker.Companion.start|start(kotlin.js.JsAny?;kotlin.String;kotlin.String;kotlin.String?;kotlin.Boolean){}[0]
+        final suspend fun start(kotlin.js/JsAny?, io.github.yuroyami.kiteplayer/WorkerOptions): io.github.yuroyami.kiteplayer/KitePlayerWorker // io.github.yuroyami.kiteplayer/KitePlayerWorker.Companion.start|start(kotlin.js.JsAny?;io.github.yuroyami.kiteplayer.WorkerOptions){}[0]
     }
+}
+
+// Targets: [wasmJs]
+final class io.github.yuroyami.kiteplayer/WorkerOptions { // io.github.yuroyami.kiteplayer/WorkerOptions|null[0]
+    constructor <init>(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PlayerConfig = ...) // io.github.yuroyami.kiteplayer/WorkerOptions.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PlayerConfig){}[0]
+
+    final val codecUrl // io.github.yuroyami.kiteplayer/WorkerOptions.codecUrl|{}codecUrl[0]
+        final fun <get-codecUrl>(): kotlin/String // io.github.yuroyami.kiteplayer/WorkerOptions.codecUrl.<get-codecUrl>|<get-codecUrl>(){}[0]
+
+    final val config // io.github.yuroyami.kiteplayer/WorkerOptions.config|{}config[0]
+        final fun <get-config>(): io.github.yuroyami.kiteplayer/PlayerConfig // io.github.yuroyami.kiteplayer/WorkerOptions.config.<get-config>|<get-config>(){}[0]
+
+    final val keepDisplayAwake // io.github.yuroyami.kiteplayer/WorkerOptions.keepDisplayAwake|{}keepDisplayAwake[0]
+        final fun <get-keepDisplayAwake>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/WorkerOptions.keepDisplayAwake.<get-keepDisplayAwake>|<get-keepDisplayAwake>(){}[0]
+
+    final val libassUrl // io.github.yuroyami.kiteplayer/WorkerOptions.libassUrl|{}libassUrl[0]
+        final fun <get-libassUrl>(): kotlin/String? // io.github.yuroyami.kiteplayer/WorkerOptions.libassUrl.<get-libassUrl>|<get-libassUrl>(){}[0]
+
+    final val workerUrl // io.github.yuroyami.kiteplayer/WorkerOptions.workerUrl|{}workerUrl[0]
+        final fun <get-workerUrl>(): kotlin/String // io.github.yuroyami.kiteplayer/WorkerOptions.workerUrl.<get-workerUrl>|<get-workerUrl>(){}[0]
+
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PlayerConfig = ...): io.github.yuroyami.kiteplayer/WorkerOptions // io.github.yuroyami.kiteplayer/WorkerOptions.copy|copy(kotlin.String;kotlin.String;kotlin.String?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PlayerConfig){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/WorkerOptions.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/WorkerOptions.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/WorkerOptions.toString|toString(){}[0]
 }
 
 // Targets: [wasmJs]

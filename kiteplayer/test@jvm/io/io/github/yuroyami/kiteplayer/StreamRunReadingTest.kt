@@ -4,6 +4,8 @@ import io.github.yuroyami.kiteplayer.network.HttpReaderPolicy
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -13,6 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -71,10 +74,56 @@ class StreamRunReadingTest {
     }
 
     /**
+     * An external subtitle file is timed on the item's timeline in every run: a cue each second,
+     * named by its second, shows the second the position is at after a join into the second run and
+     * after a seek into the third.
+     */
+    @Test
+    fun anExternalSubtitleFilePlaysOnTheItemsTimelineInEveryRun() = withThreeRuns(answer = { path -> if (path == "seconds.srt") secondsSrt() else null }) { server, player, warnings ->
+        val item = MediaItem(
+            "${server.root}/three-codec-periods.mpd",
+            externalSubtitles = listOf(SubtitleSource("${server.root}/seconds.srt", selectImmediately = true)),
+        )
+        withTimeout(30.seconds) { player.open(item) }
+        assertEquals(TrackId(-1), player.state.value.tracks.selectedSubtitle, "the file was not selected: $warnings")
+        for (target in listOf(18, 45)) {
+            withTimeout(30.seconds) { player.seek(target.seconds, SeekMode.Precise) }
+            player.play()
+            var shown: Pair<String, kotlin.time.Duration>? = null
+            withTimeoutOrNull(30.seconds) {
+                while (shown == null) {
+                    check(player.state.value.error == null) { "player failed: ${player.state.value.error}" }
+                    val at = player.position()
+                    val text = player.subtitleCues.value.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>()
+                        .firstOrNull()?.plainText
+                    if (text != null && at > (target + 3).seconds) shown = text to at else delay(10)
+                }
+            }
+            val (text, at) = assertNotNull(shown, "no cue showed after $target s: ${player.state.value.tracks}, ${player.progress.value}, $warnings")
+            val second = text.removePrefix("Second ").trim().toInt()
+            assertEquals(at.inWholeMilliseconds / 1000.0, second.toDouble(), 1.5, "the cue at ${at} is $text")
+            player.pause()
+        }
+        assertEquals(emptyList(), warnings.filterIsInstance<PlaybackWarning.StreamRunSkipped>())
+    }
+
+    /** A cue for each second of the minute, shown for 900 ms and named by its second. */
+    private fun secondsSrt(): ByteArray = buildString {
+        for (second in 0 until 60) {
+            append("${second + 1}\n")
+            append("00:00:%02d,000 --> 00:00:%02d,900\n".format(second, second))
+            append("Second $second\n\n")
+        }
+    }.encodeToByteArray()
+
+    /**
      * A player over the fixture server, with the item's warnings collected, for [body]. The player
      * is closed after it, and its server too.
      */
-    private fun withThreeRuns(body: suspend (FixtureServer, KitePlayer, List<PlaybackWarning>) -> Unit) = runBlocking {
+    private fun withThreeRuns(
+        answer: (String) -> ByteArray? = { null },
+        body: suspend (FixtureServer, KitePlayer, List<PlaybackWarning>) -> Unit,
+    ) = runBlocking {
         val media = requireTestMedia(
             sequenceOf(
                 System.getenv("KITEPLAYER_TESTMEDIA")?.let { File(it, "dash") },
@@ -83,15 +132,16 @@ class StreamRunReadingTest {
             ).filterNotNull().firstOrNull { File(it, "three-codec-periods.mpd").isFile },
             "testmedia/dash/three-codec-periods.mpd is missing; run scripts/testmedia.sh",
         )
-        FixtureServer(media).use { server ->
+        FixtureServer(media, answer).use { server ->
             val client = HttpClient()
             val resolver = KtorMediaIoResolver(
                 client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0),
             )
             val output = CapturingOutput()
+            val screen = CapturingScreen()
             val player = KitePlayer.create(
                 PlayerConfig(
-                    backends = Backends(ObservedBackend(), output),
+                    backends = Backends(io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend(), output),
                     network = NetworkConfig(ioResolver = resolver),
                     hardwareDecode = HwdecPolicy.Off,
                     buffer = BufferPolicy(totalDuration = 4.seconds, stallTimeout = 10.seconds),
@@ -102,6 +152,7 @@ class StreamRunReadingTest {
             val watching = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
             try {
                 val _ = watching.launchCollecting(player) { warnings += it }
+                withTimeout(15.seconds) { player.attachRendererAndAwait(screen) }
                 body(server, player, warnings)
             } finally {
                 watching.coroutineContext[kotlinx.coroutines.Job]?.cancel()
@@ -112,9 +163,13 @@ class StreamRunReadingTest {
                         output.close()
                     } finally {
                         try {
-                            resolver.close()
+                            screen.close()
                         } finally {
-                            client.close()
+                            try {
+                                resolver.close()
+                            } finally {
+                                client.close()
+                            }
                         }
                     }
                 }

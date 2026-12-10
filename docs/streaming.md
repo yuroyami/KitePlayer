@@ -228,6 +228,8 @@ the server sends it as text, XML or bytes, by its root element.
   for a stream run, so there a Period with a language the first lacks starts a new one.
 - A scan of the sound (`scanAudio`) reads every stream run of a finished stream, each block at its
   run's place on the item's timeline (#1019), as thumbnails, waveforms and loudness do.
+- An external subtitle file (`MediaItem.externalSubtitles`) is timed on the item's timeline in
+  every stream run, so its cues follow the position across each join and seek (#1019).
 - A stream run that fails to open with an error in its own content is left out, with
   `PlaybackWarning.StreamRunSkipped`, and the next stream run plays. A Period whose manifest
   states one codec while its media is another is still skipped, with

@@ -1,0 +1,63 @@
+# Offline downloads
+
+`KiteDownloads` in `kiteplayer-network` downloads one rendition of a finished HLS or DASH
+presentation, so it can play later with no network (#680).
+
+```kotlin
+val downloads = fileDownloadStore("$filesDir/downloads") ?: return // null on the web
+val lesson = MediaItem("https://school.example/lessons/week-2.m3u8")
+
+KiteDownloads.download(lesson, DownloadSelection(maxVideoHeight = 720, audioLanguages = listOf("en")), downloads)
+    .collect { progress -> showProgress(progress.resourcesDone, progress.resourcesTotal) }
+
+val player = KitePlayer.create(PlayerConfig(network = NetworkConfig(downloadStore = downloads, offline = true)))
+player.open(lesson)
+```
+
+## What it does
+
+- It reads the playlist or the manifest and keeps one video rendition: the highest bandwidth
+  within `maxVideoHeight` and `maxBitrate`, or the lowest when none is within them.
+- It keeps the audio renditions in `audioLanguages`, or the default one when the list is empty
+  or nothing matches, and the subtitle renditions in `subtitleLanguages`, or the default one if
+  there is one.
+- It stores the playlist or manifest cut down to that rendition, so a player can only choose what
+  is stored, and then every media playlist, initialization segment, key and media segment it
+  names, each whole.
+- It emits a `DownloadProgress` after each resource. The total is 0 until the playlists are read.
+- A live stream is refused. So is a request that fails.
+
+## Pause, resume and remove
+
+Cancelling the collection pauses the download. Collecting again, even in a new process with a
+new store over the same directory, resumes it: a resource that is stored is not fetched again.
+`KiteDownloads.status` reads how far a download came with no request, and `KiteDownloads.remove`
+takes it out of the store.
+
+## The store
+
+`fileDownloadStore` never evicts, unlike the playback cache of [segment-cache.md](segment-cache.md).
+Give it a directory the system does not clear. A player can use both at once: set
+`NetworkConfig.segmentStore` to the cache and `NetworkConfig.downloadStore` to the downloads.
+
+## Offline playback
+
+With `NetworkConfig.downloadStore` set, the automatic transport answers every resource that was
+downloaded from the store, with no request. With `NetworkConfig.offline` on, it makes no request at
+all: an item, or any part of it, that is not stored fails with `PlaybackError.NotDownloaded`, whose
+addresses are cut to their file names when printed.
+
+## Scheduling
+
+The download runs while its collection runs, so the app decides when. On Android, collect in a
+WorkManager `CoroutineWorker` with a network constraint, such as unmetered for a large download.
+When the system stops the worker, the collection is cancelled, and the next run resumes. On Apple
+platforms, collect in a task the app keeps running, such as a background processing task, and
+collect again when it is given time.
+
+## Limits
+
+- The web has no durable file store, so `fileDownloadStore` answers null there.
+- An explicit `NetworkConfig.ioResolver` does not read the download store.
+- A download goes through no proxy.
+- Image tracks, the thumbnails of HLS and DASH, are not downloaded.

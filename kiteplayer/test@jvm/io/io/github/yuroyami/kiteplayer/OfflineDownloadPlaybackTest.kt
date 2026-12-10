@@ -1,0 +1,240 @@
+package io.github.yuroyami.kiteplayer
+
+import com.sun.net.httpserver.HttpServer
+import io.github.yuroyami.kiteplayer.network.DownloadProgress
+import io.github.yuroyami.kiteplayer.network.DownloadSelection
+import io.github.yuroyami.kiteplayer.network.KiteDownloads
+import io.github.yuroyami.kiteplayer.network.fileDownloadStore
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.net.InetSocketAddress
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Offline downloads (#680) through the whole player: one rendition of an HLS and of a DASH
+ * presentation is downloaded from a local server into a download store, stopped half way, resumed
+ * by a new store over the same directory, and then played offline to its end, with a seek, while
+ * the server counts every request it is asked. It is asked none.
+ */
+class OfflineDownloadPlaybackTest {
+
+    /** Serves the files of [media] with ranges, and records every path it is asked for. */
+    private class Server(private val media: File) : AutoCloseable {
+        val asked = CopyOnWriteArrayList<String>()
+        private val executor = Executors.newCachedThreadPool { task -> Thread(task, "offline-http").apply { isDaemon = true } }
+        private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { exchange ->
+                exchange.use {
+                    val path = exchange.requestURI.path.removePrefix("/")
+                    val range = exchange.requestHeaders.getFirst("Range")
+                    asked += path
+                    val file = File(media, path)
+                    if (!file.isFile || file.parentFile != media) {
+                        exchange.sendResponseHeaders(404, -1)
+                        return@createContext
+                    }
+                    val body = file.readBytes()
+                    when {
+                        path.endsWith(".m3u8") -> exchange.responseHeaders.add("Content-Type", "application/vnd.apple.mpegurl")
+                        path.endsWith(".mpd") -> exchange.responseHeaders.add("Content-Type", "application/dash+xml")
+                    }
+                    exchange.responseHeaders.add("Accept-Ranges", "bytes")
+                    val first = range?.removePrefix("bytes=")?.substringBefore('-')?.toIntOrNull() ?: 0
+                    if (range != null) exchange.responseHeaders.add("Content-Range", "bytes $first-${body.lastIndex}/${body.size}")
+                    exchange.sendResponseHeaders(if (range == null) 200 else 206, (body.size - first).toLong())
+                    val _ = runCatching { exchange.responseBody.use { it.write(body, first, body.size - first) } }
+                }
+            }
+            this.executor = this@Server.executor
+            start()
+        }
+        val root = "http://127.0.0.1:${server.address.port}"
+
+        fun take(): List<String> = asked.toList().also { asked.clear() }
+
+        override fun close() {
+            server.stop(0)
+            executor.shutdownNow()
+        }
+    }
+
+    private fun fixtures(kind: String, marker: String): File = requireTestMedia(
+        sequenceOf(
+            System.getenv("KITEPLAYER_TESTMEDIA")?.let { File(it, kind) },
+            File("testmedia/$kind"),
+            File("../testmedia/$kind"),
+        ).filterNotNull().firstOrNull { File(it, marker).isFile },
+        "testmedia/$kind/$marker is missing; run scripts/testmedia.sh",
+    )
+
+    private fun openStore(directory: File): SegmentStore =
+        assertNotNull(fileDownloadStore(directory.path), "the directory gave no download store")
+
+    /**
+     * Downloads [uri] in two runs over [directory]: the first stops once half the resources are in,
+     * and a new store over the same directory finishes it. Returns every path the server was asked
+     * for, in both runs, and checks that the second run fetched nothing the first had stored.
+     */
+    private suspend fun downloadInTwoRuns(server: Server, directory: File, uri: String, selection: DownloadSelection): List<String> {
+        val item = MediaItem(uri)
+        val half = openStore(directory).let { store ->
+            try {
+                val stopped = KiteDownloads.download(item, selection, store).first { it.resourcesTotal > 0 && it.resourcesDone * 2 >= it.resourcesTotal }
+                val status = assertNotNull(KiteDownloads.status(item, store), "a stopped download has no status")
+                assertFalse(status.finished, "a download stopped half way reads as finished: $status")
+                assertTrue(status.resourcesDone >= stopped.resourcesDone, "the status lost what was stored: $status after $stopped")
+                stopped
+            } finally {
+                store.close()
+            }
+        }
+        val first = server.take()
+        val last: DownloadProgress = openStore(directory).let { store ->
+            try {
+                KiteDownloads.download(item, selection, store).last().also {
+                    assertEquals(it, KiteDownloads.status(item, store), "the status after the download")
+                }
+            } finally {
+                store.close()
+            }
+        }
+        val second = server.take()
+        assertTrue(last.finished, "the resumed download did not finish: $last")
+        assertEquals(half.resourcesTotal, last.resourcesTotal, "the two runs listed different resources")
+        val segment = Regex("""\.(ts|m4s|key)$""")
+        val again = second.filter { segment.containsMatchIn(it) && it in first }
+        assertEquals(emptyList(), again, "the resumed download fetched segments the first run had stored")
+        return first + second
+    }
+
+    /** Plays [uri] offline from [directory]: past 1.5 s, then from [seekTo] to the end. Returns the pictures. */
+    private suspend fun playOffline(directory: File, uri: String, seekTo: Duration): List<Picture> {
+        val store = openStore(directory)
+        val backend = ObservedBackend()
+        val output = CapturingOutput()
+        val screen = CapturingScreen()
+        val player = KitePlayer.create(
+            PlayerConfig(
+                backends = Backends(backend, output),
+                network = NetworkConfig(downloadStore = store, offline = true),
+                hardwareDecode = HwdecPolicy.Off,
+                buffer = BufferPolicy(totalDuration = 4.seconds, stallTimeout = 10.seconds),
+                progressInterval = 20.milliseconds,
+            ),
+        )
+        try {
+            withTimeout(15.seconds) {
+                player.attachRendererAndAwait(screen)
+                player.open(MediaItem(uri))
+            }
+            player.play()
+            await("at the start", player, output) { player.position() >= 1500.milliseconds && screen.pictures.count { it.ptsMicros in 0L..1_500_000L } >= 10 }
+            withTimeout(15.seconds) { player.seek(seekTo, SeekMode.Precise) }
+            await("at the end", player, output) { player.state.value.status == PlaybackStatus.Ended }
+            val after = screen.pictures.count { it.ptsMicros >= seekTo.inWholeMicroseconds }
+            assertTrue(after >= 30, "only $after pictures after the seek to $seekTo")
+            return screen.pictures.toList()
+        } finally {
+            backend.source.get()?.interrupt()
+            val _ = runCatching { withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } } }
+            output.close()
+            screen.close()
+            store.close()
+        }
+    }
+
+    private suspend fun await(phase: String, player: KitePlayer, output: CapturingOutput, ready: () -> Boolean) {
+        val reached = withTimeoutOrNull(30.seconds) {
+            while (true) {
+                output.failure.get()?.let { throw AssertionError("the sound device failed $phase", it) }
+                check(player.state.value.error == null) { "the player failed $phase: ${player.state.value.error}" }
+                if (ready()) break
+                delay(10)
+            }
+            true
+        }
+        assertTrue(reached == true, "the player did not get there $phase: ${player.state.value}, ${player.progress.value}")
+    }
+
+    @Test
+    fun anHlsRenditionDownloadedInTwoRunsPlaysOfflineToTheEndAndSeeks() = runBlocking {
+        val media = fixtures("hls", "ts.m3u8")
+        val directory = Files.createTempDirectory("kite-downloads").toFile()
+        try {
+            Server(media).use { server ->
+                val uri = "${server.root}/ts.m3u8"
+                val asked = downloadInTwoRuns(server, directory, uri, DownloadSelection(maxVideoHeight = 180))
+                assertTrue(asked.any { it.startsWith("ts-0-") }, "the 180 line variant was not downloaded: $asked")
+                assertEquals(emptyList(), asked.filter { it.startsWith("ts-1") }, "the variant above 180 lines was downloaded")
+                val pictures = playOffline(directory, uri, seekTo = 8.seconds)
+                assertEquals(emptyList(), server.take(), "the offline player asked the server")
+                assertEquals(setOf(VideoSize(320, 180)), pictures.map { it.size }.toSet(), "the pictures of another rendition")
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aDashRenditionDownloadedInTwoRunsPlaysOfflineToTheEndAndSeeks() = runBlocking {
+        val media = fixtures("dash", "separate.mpd")
+        val directory = Files.createTempDirectory("kite-downloads").toFile()
+        try {
+            Server(media).use { server ->
+                val uri = "${server.root}/separate.mpd"
+                val asked = downloadInTwoRuns(server, directory, uri, DownloadSelection(maxVideoHeight = 180))
+                assertTrue(asked.any { it.startsWith("separate-0-") } && asked.any { it.startsWith("separate-2-") }, "the picture or the sound was not downloaded: $asked")
+                assertEquals(emptyList(), asked.filter { it.startsWith("separate-1-") }, "the representation above 180 lines was downloaded")
+                val pictures = playOffline(directory, uri, seekTo = 66.seconds)
+                assertEquals(emptyList(), server.take(), "the offline player asked the server")
+                assertEquals(setOf(VideoSize(320, 180)), pictures.map { it.size }.toSet(), "the pictures of another representation")
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun anItemNeverDownloadedFailsOfflineAsNotDownloadedWithItsAddressCut() = runBlocking {
+        val directory = Files.createTempDirectory("kite-downloads").toFile()
+        val store = openStore(directory)
+        val player = KitePlayer.create(
+            PlayerConfig(
+                backends = Backends(ObservedBackend(), CapturingOutput()),
+                network = NetworkConfig(downloadStore = store, offline = true),
+            ),
+        )
+        try {
+            val uri = "http://127.0.0.1:9/lessons/week-2.m3u8?token=SECRET"
+            val failure = runCatching { withTimeout(15.seconds) { player.open(MediaItem(uri)) } }.exceptionOrNull()
+            val error = assertIs<PlaybackError.NotDownloaded>((failure as? PlaybackException)?.error ?: player.state.value.error, "the open of $failure")
+            assertEquals(uri, error.uri)
+            assertFalse("SECRET" in error.toString(), error.toString())
+            assertTrue("week-2.m3u8" in error.message, error.message)
+            assertNull(KiteDownloads.status(MediaItem(uri), store), "an item never downloaded has a status")
+        } finally {
+            val _ = runCatching { withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } } }
+            store.close()
+            directory.deleteRecursively()
+        }
+    }
+}

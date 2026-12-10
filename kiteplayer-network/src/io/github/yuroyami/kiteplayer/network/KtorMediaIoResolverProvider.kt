@@ -28,21 +28,25 @@ internal class KtorMediaIoResolverProvider : MediaIoResolverProvider {
     override fun createWith(context: OpenContext): MediaIoResolver? {
         val proxy = context.proxy
         if (proxy?.username != null && !clientSendsProxyLogin) return null
-        return resolver(context.segmentStore, proxy, readerPolicy(context.stallTimeout))
+        return resolver(context.segmentStore, proxy, readerPolicy(context.stallTimeout), context.downloadStore, context.offline)
     }
 
     private fun resolver(
         store: SegmentStore?,
         proxy: NetworkProxy?,
         policy: HttpReaderPolicy = HttpReaderPolicy(),
+        downloadStore: SegmentStore? = null,
+        offline: Boolean = false,
     ): MediaIoResolver = object : MediaIoResolver {
         override suspend fun resolve(uri: String): MediaIo? = resolve(uri, emptyMap())
 
         override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? {
             if (!uri.isHttpUri()) return null
+            // What was downloaded answers first, and an offline player asks nothing else (#680).
+            val downloads = if (downloadStore != null || offline) Downloads(downloadStore ?: NoDownloads, offline, uri) else null
             // Each session owns its reader and private client, including failed-open cleanup.
             return playableReader(
-                KtorMediaIo.open(uri, null, headers, policy, redirects = null, reuse = store?.let { SegmentReuse(it) }, proxy = proxy),
+                KtorMediaIo.open(uri, null, headers, policy, redirects = null, reuse = store?.let { SegmentReuse(it) }, proxy = proxy, downloads = downloads),
             )
         }
     }

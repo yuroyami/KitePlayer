@@ -38,6 +38,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
   flows in, and what is not drawn.
 - [Gapless queue playback](gapless-queue.md): how a queue moves to its next item without a
   silence, and when it opens the item from scratch instead.
+- [Offline downloads](offline-downloads.md): downloading one rendition of an HLS or DASH
+  stream and playing it with no network.
 - [Segment store](segment-cache.md): keeping HLS and DASH segments on disk between player
   lifetimes, what is stored, and when a stored segment is used.
 - [Dimming flashing video](video-flash-guard.md): the flash guard, the rule it counts flashes by,

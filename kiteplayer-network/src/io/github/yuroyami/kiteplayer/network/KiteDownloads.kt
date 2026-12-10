@@ -3,7 +3,11 @@ package io.github.yuroyami.kiteplayer.network
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.NetworkConfig
 import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 /**
  * Downloads one rendition of a finished HLS or DASH presentation for playback with no network
@@ -33,16 +37,48 @@ public object KiteDownloads {
         item: MediaItem,
         selection: DownloadSelection = DownloadSelection(),
         store: SegmentStore,
-    ): Flow<DownloadProgress> = TODO("#680")
+    ): Flow<DownloadProgress> = flow {
+        val downloads = Downloads(store, offline = false, item.uri)
+        val client = itemClient()
+        try {
+            Downloader(item, selection, store, downloads).run(client) { emit(it) }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: PlaybackException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw PlaybackException(PlaybackError.SourceUnavailable(item.uri, failure, failure.message))
+        } finally {
+            client.close()
+        }
+    }
 
     /**
      * How far the download of [item] in [store] has come, or null when it never started. Reads
      * the store only and makes no request.
      */
-    public fun status(item: MediaItem, store: SegmentStore): DownloadProgress? = TODO("#680")
+    public fun status(item: MediaItem, store: SegmentStore): DownloadProgress? {
+        val names = listed(item, store) ?: return null
+        var done = 0
+        var bytes = 0L
+        for (name in names) {
+            val record = runCatching { store.open(name).use(Downloads::completeRecord) }.getOrNull() ?: continue
+            done++
+            bytes += record.size
+        }
+        return DownloadProgress(done, names.size, bytes)
+    }
 
     /** Removes from [store] everything that was downloaded for [item]. Does nothing when there is none. */
-    public fun remove(item: MediaItem, store: SegmentStore): Unit = TODO("#680")
+    public fun remove(item: MediaItem, store: SegmentStore) {
+        val names = listed(item, store) ?: return
+        for (name in names) store.remove(name)
+        store.remove(Downloads.listName(store, item.uri))
+    }
+
+    /** The names of every resource of the download of [item], or null when none was listed. */
+    private fun listed(item: MediaItem, store: SegmentStore): List<String>? =
+        store.open(Downloads.listName(store, item.uri)).use { entry -> entry.record?.let(Downloads::decodeList) }
 }
 
 /**

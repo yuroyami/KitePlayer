@@ -21,7 +21,12 @@ import io.github.yuroyami.kiteplayer.uri.FileUri
 internal suspend fun resolveMediaIo(
     item: MediaItem,
     config: NetworkConfig,
-    context: OpenContext = OpenContext(proxy = config.proxy.takeUnless { browserOwnsSockets }, segmentStore = config.segmentStore),
+    context: OpenContext = OpenContext(
+        proxy = config.proxy.takeUnless { browserOwnsSockets },
+        segmentStore = config.segmentStore,
+        downloadStore = config.downloadStore,
+        offline = config.offline,
+    ),
     localFile: suspend (String) -> MediaIo? = MediaIoProviders::resolveLocalFile,
     automatic: suspend (String, Map<String, String>) -> MediaIo? = { uri, headers ->
         MediaIoProviders.resolve(uri, headers, context)
@@ -48,6 +53,8 @@ internal fun PlayerConfig.openContext(browser: Boolean = browserOwnsSockets): Op
     stallTimeout = buffer.stallTimeout,
     proxy = network.proxy.takeUnless { browser },
     segmentStore = network.segmentStore,
+    downloadStore = network.downloadStore,
+    offline = network.offline,
 )
 
 /**

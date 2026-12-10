@@ -1038,7 +1038,7 @@ internal class PlaybackCore(
         tracks = tracks.copy(all = tracks.all.map { if (it.id == id) track.info else it })
         if (selectedExternalSubtitle == id) applyExternalSubtitle(id)
         if (selectedExternalSubtitle2 == id) {
-            active.subtitle2Cues = track.cues.toMutableList()
+            active.subtitle2Cues = externalCuesIn(active, track.cues)
             active.publishedCueKey = null
         }
         publishSnapshot()
@@ -1146,12 +1146,33 @@ internal class PlaybackCore(
         active.subtitleCues = target
             ?.let { id -> externalSubtitleTracks.firstOrNull { it.id == id } }
             ?.cues
-            ?.toMutableList()
+            ?.let { externalCuesIn(active, it) }
             ?: mutableListOf()
         tracks = tracks.withSelection(TrackKind.Subtitle, target)
         refreshTypesetting()
         publishSnapshot()
     }
+    /**
+     * [cues] of an external subtitle file as times of [target]'s file (#1019). The file is timed on
+     * the item's timeline, and a stream run's open counts its own time from zero, so in a stream
+     * run its cues move by where the item's time starts in that open. Anywhere else they stand.
+     */
+    private fun externalCuesIn(
+        target: OpenSession,
+        cues: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
+    ): MutableList<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue> {
+        val shiftUs = target.timeline?.runs?.getOrNull(target.run)?.takeIf { it.key != null }?.originUs ?: 0L
+        if (shiftUs == 0L) return cues.toMutableList()
+        return cues.mapTo(ArrayList(cues.size)) { cue ->
+            val start = cue.startMicros + shiftUs
+            val end = if (cue.endMicros == io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.OPEN_END) cue.endMicros else cue.endMicros + shiftUs
+            when (cue) {
+                is io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text -> cue.copy(startMicros = start, endMicros = end)
+                is io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Bitmap -> cue.copy(startMicros = start, endMicros = end)
+            }
+        }
+    }
+
     /**
      * The session that plays. Each one it becomes moves [itemOriginMicros] to where the item's time
      * starts in that session's file, which for an ordered edition is the run it plays (#501).
@@ -5448,7 +5469,7 @@ internal class PlaybackCore(
             decoder = preparedDecoder,
             cues = when {
                 targetExternal != null -> externalSubtitleTracks.firstOrNull { it.id == targetExternal }
-                    ?.cues?.toMutableList() ?: mutableListOf()
+                    ?.cues?.let { externalCuesIn(session, it) } ?: mutableListOf()
                 else -> null
             },
             fallback = forced != null,
@@ -6538,7 +6559,7 @@ internal class PlaybackCore(
         session.subtitle2Cues = when {
             targetStream != null -> session.subtitleCueCaches.getValue(targetStream.index)
             targetExternal != null -> externalSubtitleTracks.firstOrNull { it.id == targetExternal }
-                ?.cues?.toMutableList() ?: mutableListOf()
+                ?.cues?.let { externalCuesIn(session, it) } ?: mutableListOf()
             else -> mutableListOf()
         }
         selectedExternalSubtitle2 = targetExternal
@@ -12970,7 +12991,7 @@ internal class PlaybackCore(
         selectedExternalSubtitle
             ?.let { id -> externalSubtitleTracks.firstOrNull { it.id == id } }
             ?.cues
-            ?.let { session.subtitleCues.addAll(it) }
+            ?.let { session.subtitleCues.addAll(externalCuesIn(session, it)) }
         session.publishedCueKey = null
         session.subtitleDecoder?.flush(epoch)
         // The typesetter drops its events too and re-reads them as the demuxer redelivers.
@@ -12990,7 +13011,7 @@ internal class PlaybackCore(
                 session.subtitleCueCaches.getValue(session.subtitle2Stream!!.index)
             selectedExternalSubtitle2 != null ->
                 externalSubtitleTracks.firstOrNull { it.id == selectedExternalSubtitle2 }
-                    ?.cues?.toMutableList() ?: mutableListOf()
+                    ?.cues?.let { externalCuesIn(session, it) } ?: mutableListOf()
             else -> mutableListOf()
         }
         session.subtitle2Decoder?.flush(epoch)

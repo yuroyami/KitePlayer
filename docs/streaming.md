@@ -107,7 +107,10 @@ bytes, plays too.
   runs of a DASH manifest do (see "DASH" below). The key of a stream run is `d` and the
   discontinuity sequence number of its first segment, such as `d1`. Every playlist that the stream
   plays is cut at the same discontinuity: the variant's, and each audio and subtitle rendition's.
-  A map in an audio rendition can start a stream run too.
+  A map in an audio rendition can start a stream run too. In MPEG-TS, which has no map, a part
+  whose first segment's program map lists other stream types than the run's first part, such as a
+  picture that changes from H.264 to HEVC on the same PID, starts a new stream run the same way
+  (#1020). The start of each part's first segment is read for it, decrypted under AES-128.
 - Playlists that number their discontinuities differently are not cut. The stream plays up to the
   map that cannot be written, warns `PlaybackWarning.SegmentSkipped` once, and ends with
   `PlaybackError.NotMedia`, which the player does not retry.

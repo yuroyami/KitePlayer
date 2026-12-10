@@ -887,6 +887,26 @@ for variant in 0 1; do
   sed -e "s/ad-$variant-/ad-hevc-$variant-/" "hls/ad-break-$variant.m3u8" > "hls/ad-break-hevc-$variant.m3u8"
 done
 sed -e "s/^ad-break-/ad-break-hevc-/" hls/ad-break.m3u8 > hls/ad-break-hevc.m3u8
+# An MPEG-TS media playlist whose picture changes codec at a discontinuity (#1020): 4 s of H.264
+# at 320x180, then 4 s of HEVC at 480x270. Both halves carry the picture on PID 0x100 and one AAC
+# sound on PID 0x101, so only the stream types of each half's PMT tell the two apart.
+ffmpeg -v error -y \
+  -f lavfi -i "testsrc2=size=320x180:rate=30:duration=4" \
+  -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
+  "${hls_video[@]}" -b:v 300k -c:a aac -b:a 96k \
+  "${hls_vod[@]}" -hls_segment_filename "hls/codec-change-avc-%d.ts" hls/codec-change-avc.m3u8
+ffmpeg -v error -y \
+  -f lavfi -i "testsrc=size=480x270:rate=30:duration=4" \
+  -f lavfi -i "sine=frequency=330:sample_rate=48000:duration=4" \
+  -c:v libx265 -preset ultrafast -pix_fmt yuv420p -x265-params "log-level=error:keyint=30:min-keyint=30:scenecut=0" \
+  -b:v 300k -c:a aac -b:a 96k \
+  "${hls_vod[@]}" -hls_segment_filename "hls/codec-change-hevc-%d.ts" hls/codec-change-hevc.m3u8
+{
+  grep -v -e '^#EXT-X-ENDLIST' hls/codec-change-avc.m3u8
+  echo "#EXT-X-DISCONTINUITY"
+  grep -e '^#EXTINF:' -e '^codec-change-hevc-' hls/codec-change-hevc.m3u8
+  echo "#EXT-X-ENDLIST"
+} > hls/codec-change.m3u8
 
 echo "DASH presentations in dash/: separate video and audio sets, one numbered set, and indexed single files"
 # Read by the DASH tests, which play them through the HLS path (#295). Seventy seconds each, so a

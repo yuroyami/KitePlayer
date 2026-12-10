@@ -30,6 +30,83 @@ class HlsRunsPlaybackTest {
     @Test
     fun anHlsStreamWithAnAdInAnotherCodecPlaysThrough() = playsThroughTheAd("ad-break-hevc.m3u8")
 
+    /**
+     * An MPEG-TS stream whose picture changes from H.264 at 320x180 to HEVC at 480x270 at a
+     * discontinuity, on the same PID, plays through as one item of 8 seconds (#1020): the picture
+     * changes codec and size, the position runs on, and Ended comes once. FFmpeg kept the HEVC
+     * packets on the H.264 stream, and the picture froze on the last H.264 frame.
+     */
+    @Test
+    fun anMpegTsStreamWhosePictureChangesCodecPlaysThrough() = runBlocking {
+        val media = requireTestMedia(
+            sequenceOf(
+                System.getenv("KITEPLAYER_TESTMEDIA")?.let { File(it, "hls") },
+                File("testmedia/hls"),
+                File("../testmedia/hls"),
+            ).filterNotNull().firstOrNull { File(it, "codec-change.m3u8").isFile },
+            "testmedia/hls/codec-change.m3u8 is missing; run scripts/testmedia.sh",
+        )
+        FixtureServer(media).use { server ->
+            val client = HttpClient()
+            val resolver = KtorMediaIoResolver(
+                client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0),
+            )
+            val backend = ObservedBackend()
+            val output = CapturingOutput()
+            val screen = CapturingScreen()
+            val player = KitePlayer.create(
+                PlayerConfig(
+                    backends = Backends(backend, output),
+                    network = NetworkConfig(ioResolver = resolver),
+                    hardwareDecode = HwdecPolicy.Off,
+                    buffer = BufferPolicy(totalDuration = 4.seconds, stallTimeout = 10.seconds),
+                    progressInterval = 20.milliseconds,
+                ),
+            )
+            val events = java.util.concurrent.CopyOnWriteArrayList<PlayerEvent>()
+            val watching = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+            try {
+                watching.launch { player.events.collect { events += it } }
+                withTimeout(15.seconds) {
+                    player.attachRendererAndAwait(screen)
+                    player.open(MediaItem("${server.root}/codec-change.m3u8"))
+                }
+                assertEquals(8.0, assertNotNull(player.state.value.duration).inWholeMilliseconds / 1000.0, 0.5, "the item is as long as its two runs")
+                player.play()
+                awaitOutput("into the HEVC half", player, output) { player.position() >= 6.seconds }
+                awaitOutput("at the end", player, output) { player.state.value.status == PlaybackStatus.Ended }
+                val sizes = screen.pictures.groupingBy { it.size }.eachCount()
+                assertTrue((sizes[VideoSize(320, 180)] ?: 0) >= 90, "the H.264 half was not shown at its size: $sizes")
+                assertTrue((sizes[VideoSize(480, 270)] ?: 0) >= 90, "the HEVC half was not shown at its size: $sizes")
+                assertEquals(1, events.count { it is PlayerEvent.Ended }, "one Ended, after the last run")
+                assertEquals(1, events.count { it is PlayerEvent.Opened }, "one item")
+                val skipped = events.filterIsInstance<PlayerEvent.Warning>().map { it.warning }
+                    .filter { it is PlaybackWarning.StreamRunSkipped || it is PlaybackWarning.SegmentSkipped }
+                assertEquals(emptyList(), skipped, "a part of the stream was left out")
+            } finally {
+                watching.cancel()
+                backend.source.get()?.interrupt()
+                try {
+                    withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } }
+                } finally {
+                    try {
+                        output.close()
+                    } finally {
+                        try {
+                            screen.close()
+                        } finally {
+                            try {
+                                resolver.close()
+                            } finally {
+                                client.close()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** The same with the stream's first variant opened alone, as a media playlist with no master (#1017). */
     @Test
     fun aMediaPlaylistWithAnAdInAnotherCodecPlaysThrough() = playsThroughTheAd("ad-break-hevc-0.m3u8")

@@ -8,7 +8,8 @@ import io.github.yuroyami.kiteplayer.network.HlsSegment
  * The stream runs of an HLS stream (#621, #706).
  *
  * An inserted advertisement often has a map in another codec than the stream around it, after a
- * discontinuity. FFmpeg's MP4 reader keeps the first map it reads, so segments under such a map
+ * discontinuity. In MPEG-TS, which has no map, the program map of the part's first segment says the
+ * same (#1020). FFmpeg's MP4 reader keeps the first map it reads, so segments under such a map
  * cannot play in the same open. The stream is therefore cut into stream runs: a run starts at a
  * discontinuity whose map cannot be written for the run's first map, and each run plays in an open
  * of its own. A run's key is "d" and the discontinuity sequence number of its first segment.
@@ -36,8 +37,16 @@ internal class HlsRun(val key: String, val parts: LongRange, val durationMicros:
  */
 internal class HlsRunPlan(val runs: List<HlsRun>, val apart: Boolean, val unmarked: Boolean)
 
-/** A playlist that FFmpeg reads, read whole, and whether a segment under [HlsInit] `map` can play after the map `base`. */
-internal class PlayedPlaylist(val playlist: HlsMediaPlaylist, val joins: (map: HlsInit, base: HlsInit) -> Boolean)
+/**
+ * A playlist that FFmpeg reads, read whole, and whether a segment under [HlsInit] `map` can play
+ * after the map `base`. [program] answers what an MPEG-TS segment carries, by its program map
+ * (`HlsPrograms.kt`), or null where that is not known (#1020).
+ */
+internal class PlayedPlaylist(
+    val playlist: HlsMediaPlaylist,
+    val joins: (map: HlsInit, base: HlsInit) -> Boolean,
+    val program: (HlsSegment) -> String? = { null },
+)
 
 /**
  * Cuts a stream whose playlists FFmpeg reads into stream runs. The first of [played] is the
@@ -58,6 +67,7 @@ internal fun planHlsRuns(played: List<PlayedPlaylist>, live: Boolean = false): H
     val shared = parts.filter { it >= low }
     val agree = listing.all { list -> list.filter { it in low..high } == shared }
     val bases = played.map { it.playlist.segments.firstOrNull()?.init }.toTypedArray()
+    val programs = played.map { one -> one.playlist.segments.firstOrNull()?.let(one.program) }.toTypedArray()
     val runs = ArrayList<HlsRun>()
     var start = parts.first()
     var endMicros: Long? = null
@@ -66,9 +76,16 @@ internal fun planHlsRuns(played: List<PlayedPlaylist>, live: Boolean = false): H
         val base = bases[index]
         return map != null && base != null && !map.sameBytes(base) && !played[index].joins(map, base)
     }
+    // An MPEG-TS part whose program map differs from the run's first part's, as a picture that
+    // changes codec on the same PID does: FFmpeg would keep the old codec for it (#1020).
+    fun retyped(index: Int, segment: HlsSegment?): Boolean {
+        val program = segment?.let(played[index].program) ?: return false
+        val base = programs[index] ?: return false
+        return program != base
+    }
     plan@ for (part in parts) {
         val firsts = played.map { it.playlist.segments.firstOrNull { segment -> segment.discontinuitySequence == part } }
-        if (part != start && firsts.indices.any { foreign(it, firsts[it]?.init) }) {
+        if (part != start && firsts.indices.any { foreign(it, firsts[it]?.init) || retyped(it, firsts[it]) }) {
             // A live playlist's first segment may have lost its discontinuity tag with the segment before it.
             if (!agree || firsts.indices.any { val one = firsts[it]; one != null && !one.discontinuity && one !== played[it].playlist.segments[0] }) {
                 endMicros = lengthOf(start, part)
@@ -76,7 +93,10 @@ internal fun planHlsRuns(played: List<PlayedPlaylist>, live: Boolean = false): H
             }
             runs += HlsRun("d$start", start until part, lengthOf(start, part))
             start = part
-            for (index in played.indices) bases[index] = firsts[index]?.init ?: bases[index]
+            for (index in played.indices) {
+                bases[index] = firsts[index]?.init ?: bases[index]
+                programs[index] = firsts[index]?.let(played[index].program) ?: programs[index]
+            }
         }
         // A map inside a part, with no discontinuity before it, cannot start a run.
         for ((index, one) in played.withIndex()) {

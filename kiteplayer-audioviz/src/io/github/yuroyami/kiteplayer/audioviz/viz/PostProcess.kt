@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import io.github.yuroyami.kiteplayer.audioviz.AudioVizAuthoringApi
 import io.github.yuroyami.kiteplayer.audioviz.SpectrumFrame
+import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Slew
 import kotlin.time.TimeSource
 
 /**
@@ -280,6 +281,10 @@ internal fun PostProcessedBox(
     }
     // When the torn strips last moved, in media time, so they move at most every TEAR_STEP_MICROS.
     val tornAt = remember { LongArray(1) { Long.MIN_VALUE } }
+    // The kick's share of the glow, moved at most KICK_GLOW_PER_SECOND, and the media time it was
+    // last moved at, so a pause or a redraw of one step moves it not at all (#972).
+    val kickGlow = remember { Slew(KICK_GLOW_PER_SECOND) }
+    val glowAt = remember { LongArray(1) { Long.MIN_VALUE } }
     val effect = remember { lazy { ScenePostEffect() } }
     DisposableEffect(effect) { onDispose { if (effect.isInitialized()) effect.value.close() } }
 
@@ -308,7 +313,16 @@ internal fun PostProcessedBox(
             val light = lightScale().coerceIn(0f, 1f)
             val flare = if (calm) 0f else current.kick * light
             val split = post.aberration * (0.25f + 0.75f * current.trebleRel + flare)
-            val strength = (bloom * (0.6f + 0.6f * current.energy + 0.5f * flare)).coerceIn(0f, 1f)
+            // The glow spreads the brightest light over much of the picture, so a kick that flares it
+            // at once swings a red sky by more than the red step on every beat (#972). The flare
+            // still lifts the glow, but no faster than KICK_GLOW_PER_SECOND of media time.
+            val now = current.ptsMicros
+            val glowStep = if (!current.hasTimestamp || glowAt[0] == Long.MIN_VALUE || now < glowAt[0]) 0f
+                else ((now - glowAt[0]) / 1_000_000f).coerceAtMost(MAX_GLOW_STEP)
+            if (glowAt[0] == Long.MIN_VALUE || now < glowAt[0] || !current.hasTimestamp) kickGlow.reset(flare)
+            else kickGlow.advance(flare, glowStep)
+            glowAt[0] = now
+            val strength = (bloom * (0.6f + 0.6f * current.energy + 0.5f * kickGlow.value)).coerceIn(0f, 1f)
             val tearing = post.glitch && current.dropPulse > 0.02f
             val combined = if (!tearing && (bloom > 0f || split > MIN_SPLIT)) {
                 effect.value.prepare(post, size.width, size.height, strength, if (split > MIN_SPLIT) split else 0f)
@@ -516,6 +530,18 @@ private const val TORN_STRIPS = 5
 
 /** The shortest time the torn strips stay in one place, in microseconds of media (#957). */
 private const val TEAR_STEP_MICROS = 120_000L
+
+/**
+ * How fast the kick may move the glow, in its share of a full kick per second of media time.
+ *
+ * The flash counter compares each pixel with the picture of 0.3 seconds before (#972). At this
+ * rate the kick term moves the glow's strength by at most 0.5 * 0.3 * KICK_GLOW_PER_SECOND of a
+ * full bloom in that time, which keeps the light it adds to a saturated red under the red step.
+ */
+internal const val KICK_GLOW_PER_SECOND = 0.4f
+
+/** The longest step the kick's glow takes at once, so a stall does not jump it. */
+private const val MAX_GLOW_STEP = 0.1f
 
 /** How many frames the picture sticks for when a drop lands. */
 private const val HOLD_FRAMES = 2

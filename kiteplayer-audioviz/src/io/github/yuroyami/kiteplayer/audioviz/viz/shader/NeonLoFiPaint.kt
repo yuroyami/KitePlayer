@@ -21,6 +21,8 @@ import kotlin.math.*
 internal class NeonLoFiPaint {
     val roles = FloatArray(ROLES * 3)
     var exposure = 1f; private set
+    /** The display light the exposure stands at, easing toward the level the energy asks for. */
+    var light = Float.NaN; private set
     private val keyTurn = Slew(maxPerSecond = 12f)
     private var paletteFor: VizPalette? = null
     private var turnFor = Float.NaN
@@ -32,8 +34,13 @@ internal class NeonLoFiPaint {
         // Light follows the level; a parked car's forty percent holds only in silence, and a pause keeps it.
         if (!state.frame.held) quiet = 1f - state.frame.audible.coerceIn(0f, 1f)
         // The level is display light and the exposure scales linear light, so it goes through the display gamma.
-        val level = max(IDLE_LIGHT * quiet, lightFor(state.frame.energy))
-        exposure = world.controls[3] * level.pow(DISPLAY_GAMMA) * state.lightScale
+        // It eases toward the level rather than jumping with it: the energy dips a few percent between
+        // drum hits, the gamma doubles that, and on a saturated red sky the dip on every beat is a red
+        // flash, which the policy allows none of (#972). A pause or a redraw passes no time.
+        val wanted = max(IDLE_LIGHT * quiet, lightFor(state.frame.energy))
+        val step = if (state.frame.held) 0f else state.deltaSeconds
+        light = if (light.isNaN()) wanted else light + (wanted - light) * (1f - exp(-step / LIGHT_EASE_SECONDS))
+        exposure = world.controls[3] * light.pow(DISPLAY_GAMMA) * state.lightScale
         val frame = state.frame
         val sure = ((frame.keyConfidence - 0.6f) / 0.4f).coerceIn(0f, 1f)
         var towards = frame.keyHue * 360f - ROSE_HUE
@@ -103,7 +110,7 @@ internal class NeonLoFiPaint {
         return Color(transfer(r * roll), transfer(g * roll), transfer(bl * roll), alpha.coerceIn(0f, 1f))
     }
     fun packed(role: Int, power: Float): Int = color(role, power).toArgb()
-    fun reset() { keyTurn.reset(); paletteFor = null; walkFor = Float.NaN; quiet = 1f }
+    fun reset() { keyTurn.reset(); paletteFor = null; walkFor = Float.NaN; quiet = 1f; light = Float.NaN }
     companion object {
         /** The roles: sky overhead, horizon glow, the sun's top and bottom, ground, near and far neon, lamps, windows and white. */
         const val LOW = 0; const val MID = 1; const val HIGH = 2; const val CAP = 3; const val INK = 4
@@ -111,6 +118,12 @@ internal class NeonLoFiPaint {
         const val ROLES = 10
         /** The share of full light a parked car's scene keeps in a silence. */
         const val IDLE_LIGHT = 0.4f
+        /**
+         * How slowly the exposure follows the level: the time it takes to close all but a third of a
+         * change. Long enough that the dip between two drum hits stays under the red step, short
+         * enough that a drop still lights the scene within a second (#972).
+         */
+        const val LIGHT_EASE_SECONDS = 0.4f
         const val DISPLAY_GAMMA = 2.2f
         /** Light above this rolls off smoothly to full, scaled on the brightest channel so the hue holds. */
         const val KNEE = 0.75f

@@ -7,8 +7,9 @@ import kotlin.math.*
 
 /**
  * Opaque, depth-ordered terraces with black faces and neon edges, cyan near the viewer and magenta
- * toward the horizon. A terrace's top lights in its edge colour while its band is loud, and a kick
- * flashes the nearest edges. Treble is beside the road, bass outside: bass cannot hide quieter lanes.
+ * toward the horizon. A terrace's top lights in its edge colour while its band was loud at that row's
+ * moment, so a hit travels back through the field rather than lighting a whole lane at once, and a
+ * kick flashes the nearest edges. Treble is beside the road, bass outside: bass cannot hide quieter lanes.
  * The rows touch, and depth is time, so the field is the spectrum of the last four seconds. The road's
  * edges carry the waveform, and on a wet road the terraces nearest it streak their light onto it.
  */
@@ -55,7 +56,8 @@ internal class NeonLoFiFloor {
             val flash = world.kick * world.controls[10] * 1.6f * (1f - NeonLoFiHistory.smooth(6f, 16f, distance))
             for (i in 0 until lanes) {
                 val band = 15 - i * 16 / lanes
-                val level = world.lanes[band]
+                // The row's own moment, from the rows the heights read, not the live level (#972).
+                val level = world.floorLevel(band, (z0 + z1) * 0.5f)
                 val lit = NeonLoFiHistory.smooth(0.18f, 0.55f, level)
                 val at = row * 16 + i
                 edgeColors[at] = paint.mix(NeonLoFiPaint.NEAR, NeonLoFiPaint.FAR, far,

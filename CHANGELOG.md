@@ -159,6 +159,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   It shows each drawable at its frame's target through `presentDrawable(atTime:)`, with the offset
   between the engine's clock and `CACurrentMediaTime` measured on each frame. While smooth motion
   is on, it gives no anchor and keeps drawing on each refresh edge.
+- The new optional module `kiteplayer-nfs` plays a file from an NFS version 3 export at an
+  `nfs://` address on Android, iOS, macOS and the desktop JVM (#1011). It sends `AUTH_SYS`
+  requests from an ordinary port, so the export needs the `insecure` option, and an export without
+  it fails the open with `SourceUnavailable` naming that option. It finds the ports through the port
+  mapper unless the address names them, needs no native library and registers itself. Without the
+  module, an `nfs` address fails with `SchemeUnsupported` naming it, and with `NetworkConfig.proxy`
+  set, with `ConfigurationInvalid`.
 - The new optional module `kiteplayer-smb` plays a file from an SMB share at an `smb://` address
   on Android, iOS, macOS and the desktop JVM (#704). It signs in with NTLMv2 or as a guest, speaks
   SMB 2.1 to 3.1.1, signs, and encrypts with AES-128-CCM, or AES-128-GCM on Android and the JVM. It
@@ -174,7 +181,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `srt` item fails with `ConfigurationInvalid` and sends nothing.
 - `NetworkConfig.proxy` names one HTTP proxy, as a `NetworkProxy` with optional credentials
   (#1005, #703). With a proxy set, the player never connects past it: an `rtmp`, `rtsp`, `rtp`,
-  `udp`, `tcp`, `srt` or `smb` item fails with `ConfigurationInvalid`, and so does an item that a
+  `udp`, `tcp`, `srt`, `smb` or `nfs` item fails with `ConfigurationInvalid`, and so does an item that a
   reader provider or FFmpeg's own protocols would read without the proxy. Local files and resource
   addresses still play. Every `http` and `https` request goes through the proxy: the automatic
   transport makes its OkHttp and Darwin clients with it, an `https` item goes through a CONNECT

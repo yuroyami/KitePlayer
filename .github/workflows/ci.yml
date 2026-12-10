@@ -190,7 +190,7 @@ jobs:
           # toolchain 0.14.0 discovers no test at all for an exclude with no include, so both are set.
           ./kotlin test -p macosArm64 -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io \
             -m kiteplayer-rt -m kiteplayer-libass -m kiteplayer-adaptive -m kiteplayer-network \
-            -m kiteplayer -m kiteplayer-view -m kiteplayer-srt -m kiteplayer-smb --include-classes='*' --exclude-classes='*SoakTest'
+            -m kiteplayer -m kiteplayer-view -m kiteplayer-srt -m kiteplayer-smb -m kiteplayer-nfs --include-classes='*' --exclude-classes='*SoakTest'
           ./scripts/run-native-tests.sh -m kiteplayer-output -p macosArm64 --exclude-set no-audio-hardware
           ./scripts/run-native-tests.sh -m kiteplayer-ffmpeg -p macosArm64 --exclude-set no-audio-hardware
 
@@ -303,7 +303,7 @@ jobs:
           for module in kiteplayer-core kiteplayer-subtitles kiteplayer-io kiteplayer-output \
               kiteplayer-view kiteplayer-adaptive kiteplayer-network kiteplayer-ffmpeg kiteplayer-libass \
               kiteplayer kiteplayer-compose-video kiteplayer-compose-ui kiteplayer-compose-interop \
-              kiteplayer-compose kiteplayer-sample-shared kiteplayer-srt kiteplayer-smb; do
+              kiteplayer-compose kiteplayer-sample-shared kiteplayer-srt kiteplayer-smb kiteplayer-nfs; do
             ./kotlin test -m "$module" -p jvm
           done
           ./scripts/audioviz-tests.sh gate
@@ -387,13 +387,13 @@ jobs:
           . scripts/test-env.sh
           for module in kiteplayer-core kiteplayer-subtitles kiteplayer-io kiteplayer-rt kiteplayer-view \
             kiteplayer-adaptive kiteplayer-network kiteplayer-libass kiteplayer-audioviz kiteplayer \
-            kiteplayer-compose-video kiteplayer-carplay kiteplayer-srt kiteplayer-smb; do
+            kiteplayer-compose-video kiteplayer-carplay kiteplayer-srt kiteplayer-smb kiteplayer-nfs; do
             ./kotlin task ":${module}:linkIosSimulatorArm64TestDebug"
           done
           ./kotlin test -p iosSimulatorArm64 -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io \
             -m kiteplayer-rt -m kiteplayer-view -m kiteplayer-adaptive -m kiteplayer-network \
             -m kiteplayer-libass -m kiteplayer-audioviz -m kiteplayer -m kiteplayer-compose-video \
-            -m kiteplayer-carplay -m kiteplayer-srt -m kiteplayer-smb
+            -m kiteplayer-carplay -m kiteplayer-srt -m kiteplayer-smb -m kiteplayer-nfs
           ./scripts/run-native-tests.sh -m kiteplayer-output -p iosSimulatorArm64 --exclude-set simulator-audio
 
       - name: Compile the iOS device targets
@@ -543,10 +543,16 @@ jobs:
         env:
           TESTMEDIA_STRICT_FFMPEG: "1"
 
-      # kiteplayer-smb reads and plays from a private Samba server on loopback (#704). Only this job
-      # installs Samba, so only here does a missing smbd fail the tests rather than skip them.
-      - name: Install Samba
-        run: sudo apt-get update && sudo apt-get install -y samba
+      # kiteplayer-smb reads and plays from a private Samba server on loopback (#704), and
+      # kiteplayer-nfs from a private NFS-Ganesha (#1011), which the tests start through sudo. Only
+      # this job installs them, so only here does a missing server fail the tests rather than skip
+      # them. The packaged Ganesha service is stopped, so the tests' own server can register NFS
+      # with the port mapper.
+      - name: Install Samba and NFS-Ganesha
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y samba nfs-ganesha nfs-ganesha-vfs rpcbind
+          sudo systemctl stop nfs-ganesha || true
 
       # One module per run, as on macos-jvm, so the wall-clock gates do not compete. The job made
       # the clips, so a test that finds one missing fails rather than skipping. kiteplayer-libass
@@ -555,9 +561,10 @@ jobs:
         env:
           KITEPLAYER_REQUIRE_TESTMEDIA: "1"
           KITEPLAYER_REQUIRE_SAMBA: "1"
+          KITEPLAYER_REQUIRE_NFS: "1"
         run: |
           . scripts/test-env.sh
-          for module in kiteplayer-ffmpeg kiteplayer kiteplayer-libass kiteplayer-smb; do
+          for module in kiteplayer-ffmpeg kiteplayer kiteplayer-libass kiteplayer-smb kiteplayer-nfs; do
             ./kotlin test -m "$module" -p jvm
           done
 
@@ -581,7 +588,7 @@ jobs:
           ./kotlin test -p android -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io \
             -m kiteplayer-output -m kiteplayer-compose-video -m kiteplayer-view -m kiteplayer-adaptive \
             -m kiteplayer-network -m kiteplayer-audioviz -m kiteplayer-sample-shared -m kiteplayer-libass \
-            -m kiteplayer -m kiteplayer-ffmpeg -m kiteplayer-srt -m kiteplayer-smb
+            -m kiteplayer -m kiteplayer-ffmpeg -m kiteplayer-srt -m kiteplayer-smb -m kiteplayer-nfs
 
       - name: No class compiled by two published modules
         run: |
@@ -667,7 +674,7 @@ jobs:
           ./scripts/stage-verification-maven.sh --with-dependencies \
             kiteplayer-io kiteplayer-output kiteplayer-ffmpeg kiteplayer-libass kiteplayer-compose-video \
             kiteplayer-compose kiteplayer-compose-interop kiteplayer-audioviz \
-            kiteplayer-srt kiteplayer-smb kiteplayer-carplay
+            kiteplayer-srt kiteplayer-smb kiteplayer-nfs kiteplayer-carplay
           sysctl vm.swapusage
           echo "staged=true" >> "$GITHUB_OUTPUT"
 

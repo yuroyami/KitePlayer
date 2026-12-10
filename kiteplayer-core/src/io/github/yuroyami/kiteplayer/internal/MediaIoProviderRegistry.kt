@@ -100,7 +100,7 @@ internal class MediaIoProviderRegistry {
  * reader would connect to the sender directly.
  */
 internal val PROXY_REFUSED_SCHEMES: Set<String> =
-    setOf("rtmp", "rtmps", "rtsp", "rtsps", "rtp", "udp", "tcp", "srt", "smb")
+    setOf("rtmp", "rtmps", "rtsp", "rtsps", "rtp", "udp", "tcp", "srt", "smb", "nfs")
 
 /** The schemes of items that never leave the device. A proxy has nothing to carry for them. */
 private val LOCAL_SCHEMES: Set<String> = setOf("file", "fd", "pipe", "data")

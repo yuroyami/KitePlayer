@@ -358,6 +358,10 @@ internal class PlaybackCore(
     /** The published position at the last marker pass, and the seek epoch it was read in. */
     private var markerCursorUs: Long = NO_POSITION
     private var markerCursorEpoch: Generation? = null
+
+    /** The same cursor for the item's timed events (#702), which follow the markers' rules. */
+    private var timedCursorUs: Long = NO_POSITION
+    private var timedCursorEpoch: Generation? = null
     private var shuffleRandom: Random = Random.Default
     private var queueOrder: List<Int> = emptyList()
 
@@ -4045,6 +4049,7 @@ internal class PlaybackCore(
         lastChapterIndex = Int.MIN_VALUE
         markerCursorUs = NO_POSITION
         markerCursorEpoch = null
+        forgetTimedEvents()
         externalSubtitleTracks = emptyList()
         selectedExternalSubtitle = null
         selectedExternalSubtitle2 = null
@@ -8160,6 +8165,50 @@ internal class PlaybackCore(
     /** True when every mask a caller wrote belongs to a request the actor has taken. */
     private fun seekMasksHandled(): Boolean = seekMaskTaken.value >= seekMaskWrites.value
 
+    /** Empties the item's timed events and re-arms their cursor, for a new item or none (#702). */
+    private fun forgetTimedEvents() {
+        timedCursorUs = NO_POSITION
+        timedCursorEpoch = null
+        if (timedEventsState.value.isNotEmpty()) timedEventsState.value = emptyList()
+    }
+
+    /**
+     * Takes the timed events the demux lane read into the item's list, and announces those that
+     * playback crossed since the last pass (#702), by the markers' rules: a seek moves the cursor
+     * to its landing without announcing, so a seek back re-arms what lies behind it.
+     */
+    private fun announceTimedEvents(session: OpenSession, itemPositionUs: Long) {
+        val read = session.timedEventsRead.value
+        if (read.isNotEmpty()) {
+            session.timedEventsRead.update { it.drop(read.size) }
+            timedEventsState.value = mergeTimedEvents(
+                timedEventsState.value,
+                read.map { it.at((it.position.inWholeMicroseconds - session.originUs).microseconds) },
+            )
+        }
+        val events = timedEventsState.value
+        if (events.isEmpty() || pendingSeek != null) return
+        if (timedCursorEpoch != requestedEpoch || timedCursorUs == NO_POSITION) {
+            // As for the markers: an open starts the cursor just below the first reading, so an
+            // event at the start fires as playback leaves it, and a seek keeps its landing out.
+            val opened = timedCursorUs == NO_POSITION && timedCursorEpoch == null
+            timedCursorEpoch = requestedEpoch
+            timedCursorUs = if (opened) itemPositionUs - 1 else itemPositionUs
+        } else if (status == PlaybackStatus.Playing && itemPositionUs > timedCursorUs) {
+            for (event in events) {
+                val atUs = event.position.inWholeMicroseconds
+                if (atUs > timedCursorUs && atUs <= itemPositionUs) emitEvent(PlayerEvent.TimedEventReached(event))
+            }
+            timedCursorUs = itemPositionUs
+        }
+        if (status == PlaybackStatus.Playing) {
+            // Wake when the next event lands rather than a whole pass later, as for the markers.
+            events.firstOrNull { it.position.inWholeMicroseconds > itemPositionUs }?.let { next ->
+                wakeIn(((next.position.inWholeMicroseconds - itemPositionUs) / wakeRate()).toLong().microseconds)
+            }
+        }
+    }
+
     private fun handlePlaybackTime() {
         val session = session ?: return
         // The mask lives exactly as long as a request is queued or held. drainCommands runs before
@@ -8224,6 +8273,7 @@ internal class PlaybackCore(
                 }
             }
         }
+        announceTimedEvents(session, itemPositionUs)
         if (session.isStillImage && session.framesOut(session.video) > 0) {
             if (stillImageShownSinceNanos == 0L) stillImageShownSinceNanos = clock.nanos()
             val shownFor = (clock.nanos() - stillImageShownSinceNanos).nanoseconds
@@ -10310,6 +10360,7 @@ internal class PlaybackCore(
         lastChapterIndex = Int.MIN_VALUE
         markerCursorUs = NO_POSITION
         markerCursorEpoch = null
+        forgetTimedEvents()
         loopRefusalWarned = false
         active.clipStartUs = joined.item.clip.startUs
         active.clipEndUs = joined.item.clip.endUs
@@ -11720,6 +11771,7 @@ internal class PlaybackCore(
         lastChapterIndex = Int.MIN_VALUE
         markerCursorUs = NO_POSITION
         markerCursorEpoch = null
+        forgetTimedEvents()
         externalSubtitleTracks = emptyList()
         selectedExternalSubtitle = null
         selectedExternalSubtitle2 = null
@@ -11810,6 +11862,8 @@ internal class PlaybackCore(
         if (!next.nextRun) {
             markerCursorUs = NO_POSITION
             markerCursorEpoch = null
+            timedCursorUs = NO_POSITION
+            timedCursorEpoch = null
         }
         endOfStream.reset()
         demuxUnderrunSeen = false
@@ -13550,6 +13604,7 @@ internal class PlaybackCore(
      */
     private suspend fun teardownSession() {
         coverArtState.value = null
+        forgetTimedEvents()
         dropPending(null)
         releaseWithinDeadline(detachSession() ?: return)
     }
@@ -14669,6 +14724,10 @@ internal class PlaybackCore(
             packet.newContainerTags?.let { tags ->
                 val atUs = packet.pts?.micros ?: readAtUs ?: Long.MIN_VALUE
                 session.tagChanges.update { it + (atUs to tags) }
+            }
+            // The stream's timed events, which the actor places on the item's timeline (#702).
+            packet.newTimedEvents?.takeIf { it.isNotEmpty() }?.let { events ->
+                session.timedEventsRead.update { it + events }
             }
             // After a seek back for a sound being fetched, what a stream already has is read again
             // and dropped, so the picture and the sound heard go on as they were (#455).
@@ -16944,6 +17003,12 @@ internal class PlaybackCore(
 
         /** Tag changes the demux lane read, each with the media time it belongs at, until they are heard. */
         val tagChanges = atomic(emptyList<Pair<Long, Map<String, String>>>())
+
+        /**
+         * Timed events the demux lane read (#702), on the source's timeline, until the actor takes
+         * them into the item's list.
+         */
+        val timedEventsRead = atomic(emptyList<io.github.yuroyami.kiteplayer.TimedEvent>())
 
         /** The item's cover picture, copied by the demux lane from the cover's one packet (#425). */
         val coverArt = atomic<io.github.yuroyami.kiteplayer.CoverArt?>(null)

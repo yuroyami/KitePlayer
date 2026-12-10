@@ -355,6 +355,11 @@ internal class MediaScript(
      */
     val tagChanges: List<Pair<Long, Map<String, String>>> = emptyList(),
     /**
+     * Timed events the stream announces (#702), each list handed out on the first packet read at
+     * or past its time, once, as a playlist or a manifest gives its events at its reading.
+     */
+    val timedEvents: List<Pair<Long, List<io.github.yuroyami.kiteplayer.TimedEvent>>> = emptyList(),
+    /**
      * When the picture first appears, as [ScriptedAudioTrack.appearsAtUs] says for a sound (#527): a
      * slideshow a radio service adds, or a channel joined during a break with no picture. Its first
      * packet is the first frame on the grid at or past this time, which need not be a keyframe.
@@ -1210,6 +1215,7 @@ internal class ScriptedSource(
     /** How many of [MediaScript.programChanges] the reads have reached. */
     private var programChangesApplied = 0
     private var tagChangesApplied = 0
+    private var timedEventsApplied = 0
     private var currentTags: Map<String, String>? = null
 
     private val lateAt: Map<Int, Long> = buildMap {
@@ -1592,6 +1598,12 @@ internal class ScriptedSource(
             tagsChanged = true
         }
         packet.newContainerTags = if (tagsChanged) currentTags else null
+        val announced = ArrayList<io.github.yuroyami.kiteplayer.TimedEvent>()
+        while (timedEventsApplied < script.timedEvents.size && script.timedEvents[timedEventsApplied].first <= at) {
+            announced += script.timedEvents[timedEventsApplied].second
+            timedEventsApplied++
+        }
+        packet.newTimedEvents = announced.takeIf { it.isNotEmpty() }
         return packet
     }
 

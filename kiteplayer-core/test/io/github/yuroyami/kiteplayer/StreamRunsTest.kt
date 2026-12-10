@@ -254,6 +254,28 @@ class StreamRunsTest {
     }
 
     /**
+     * A clip over a live stream in runs plays only the run its open plays, since the runs grow from
+     * that one, and once the stream lists a run after it the player says so, once, with the place
+     * that run starts (#1019).
+     */
+    @Test
+    fun aClipOverALiveStreamInRunsSaysTheRunsAfterAreLeftOut() = runTest {
+        val stream = LiveStream(listOf(4_000_000L, 4_000_000L, 4_000_000L))
+        stream.listed = 2
+        val harness = liveHarness(stream)
+        harness.core.open(MediaItem("scripted://media", clip = MediaClip(end = 30.seconds)))
+        harness.run(500.milliseconds)
+        assertEquals(emptyList(), harness.skipped(), "no run after the one that plays is listed yet")
+        stream.listed = 3
+        harness.run(1.seconds)
+        val skipped = harness.skipped()
+        assertEquals(1, skipped.size, "one warning: ${harness.core.warningHistory()}")
+        assertEquals(4.seconds, skipped.single().at, "where the next run starts")
+        assertTrue(skipped.single().error is PlaybackError.ConfigurationInvalid, "${skipped.single().error}")
+        harness.close()
+    }
+
+    /**
      * A live stream whose runs a refresh of its manifest lists, one after another. Each open plays
      * its run for [playedUs] before its playlists end. The stream lists the runs before [listed],
      * from [windowFrom] on: the runs before that have left its window.

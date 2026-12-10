@@ -241,14 +241,20 @@ the server sends it as text, XML or bytes, by its root element.
 - A clip (`MediaItem.clip`) over a finished stream in runs is a stretch of the runs laid end to end
   (#1019): the item starts inside the run that holds the clip's start, plays on into the runs after
   it, and ends where the clip ends. A live stream in runs with a clip still plays only the run its
-  open plays.
+  open plays, and once it lists a run after that one the player says so with
+  `PlaybackWarning.StreamRunSkipped`.
 - An external audio file (`MediaItem.externalAudio`) is timed on the item's timeline in every
   stream run of a finished stream (#1019): each run's open reads the file from the run's place on
   the timeline to the run's end. A live stream in runs with external audio still plays only the
-  run its open plays.
+  run its open plays, and says so as a clip does.
 - The seek bar pictures of a stream in runs (`thumbnailAt`) stand for every run, each at its
   place on the item's timeline (#1019). A DASH presentation of several Periods joins the thumbnail
   set of each Period into one image playlist, up to the first Period that has none.
+- An inspection (`inspect`) of a finished stream in runs lists each run in `MediaInspection.runs`
+  (#1019): where it starts on the item's timeline, how long it is, and the tracks and chapters an
+  open of it lists. The inspection's own tracks and chapters stay the first run's. With a clip,
+  the runs the clip spans, cut to it. A run that cannot be opened is left out with
+  `PlaybackWarning.StreamRunSkipped`.
 - A stream run that fails to open with an error in its own content is left out, with
   `PlaybackWarning.StreamRunSkipped`, and the next stream run plays. A Period whose manifest
   states one codec while its media is another is still skipped, with

@@ -52,6 +52,13 @@ internal class HlsOpen(
     val switch: HlsVariantSwitch? = null,
     /** Where the playlist asks to start, once FFmpeg has read the playlist that says (#627). */
     val start: HlsStart = HlsStart(null, null, null),
+    /** The window of a sliding live playlist, from the playlists FFmpeg reads (#677). */
+    val window: HlsLiveWindow = HlsLiveWindow(),
+    /**
+     * FFmpeg's `live_start_index` for an open that [DemuxPolicy.liveStart] puts behind the live
+     * edge (#677), or null for the stream's own start.
+     */
+    val liveStartIndex: Int? = null,
 ) {
     /** Where a finished media playlist asks to start, in microseconds (#627), or null. */
     val suggestedStartUs: Long? get() = start.startUs
@@ -65,7 +72,14 @@ internal class HlsOpen(
      */
     fun options(item: MediaItem): Map<String, String> = buildMap {
         if (opener != null && "extension_picky" !in item.openOptions) put("extension_picky", "0")
-        if ("prefer_x_start" !in item.openOptions) put("prefer_x_start", "1")
+        val index = liveStartIndex
+        if (index != null && "live_start_index" !in item.openOptions) {
+            // The open starts where the engine asked, not where the playlist asks (#677).
+            put("live_start_index", index.toString())
+            if ("prefer_x_start" !in item.openOptions) put("prefer_x_start", "0")
+        } else if ("prefer_x_start" !in item.openOptions) {
+            put("prefer_x_start", "1")
+        }
     }
 }
 
@@ -86,6 +100,7 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     // The kept variant's backups stand in for it when an address fails (#440).
     val failover = HlsFailover(master?.backups.orEmpty(), base)
     val times = HlsTimeOfDay()
+    val window = HlsLiveWindow()
     val nested = io.location != null && nestedOpensSupported
     // A stream with one variant, and a media playlist with no master, is served by a switch too, so
     // a map in another codec starts a stream run of its own there as well (#1017). A reader that
@@ -93,7 +108,10 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     // whose playlist defines variables, which only FFmpeg puts in, some from the playlist's own address.
     val alone = nested && !readerCuts && "#EXT-X-DEFINE:" !in text && (master == null || master.variants.size == 1)
     // FFmpeg reloads a media playlist from its own address, which is the base it reads it under.
-    if (master == null && !alone) times.read(base, text)
+    if (master == null && !alone) {
+        times.read(base, text)
+        window.read(base, text)
+    }
     // With two variants or more, the kept one is served by a switch that can move to another (#464),
     // and so is each audio rendition that changes with the variant (#859). The switch also cuts the
     // stream into stream runs where its codec changes, and serves the run the item asks for (#621).
@@ -160,11 +178,11 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     val opener = if (nested) {
         object : MediaByteOpener {
             override fun open(url: String): MediaByteSource? =
-                openRelatedBridge(io, url, 0L, null, lifetime, ledger, failover, times, switch, start)
+                openRelatedBridge(io, url, 0L, null, lifetime, ledger, failover, times, switch, start, window)
 
             // FFmpeg's byte range segment, so its first request asks for the range only (#871).
             override fun open(url: String, offset: Long, length: Long?): MediaByteSource? =
-                openRelatedBridge(io, url, offset, length, lifetime, ledger, failover, times, switch, start)
+                openRelatedBridge(io, url, offset, length, lifetime, ledger, failover, times, switch, start, window)
         }
     } else {
         // No segment open will say where FFmpeg starts, which for a playlist that has ended is its first.
@@ -182,11 +200,30 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
             hdr = variant.hdr,
         )
     }
+    // An open behind the live edge counts its segments in the media playlist that plays (#677):
+    // the text read here, or the kept variant's playlist, read once more for it.
+    val liveStartIndex = item.demux.liveStart?.let { behind ->
+        val mediaText = when {
+            master == null -> text
+            else -> keptVariantAddress(master.playlist)?.let { address ->
+                // A playlist that cannot be read here opens at the stream's own start.
+                try {
+                    io.openRelated(Playlists.resolve(base, address))?.use { related -> readPlaylist(related, item.uri) }?.decodeToString()
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    null
+                }
+            }
+        }
+        mediaText?.let { HlsLiveWindow.startIndex(it, behind.inWholeMicroseconds) }
+    }
     // The pictures are read through the item's own reader, as its segments are (#433).
     val thumbnails = HlsThumbnails.choose(hlsImageStreams(text))?.let { HlsThumbnails(io, base, it) }
     return HlsOpen(
         PlaylistMediaIo(playlist.encodeToByteArray(), owner = io), base, opener, ledger, variants, master?.chosen, thumbnails, times, switch,
         start = start,
+        window = window,
+        liveStartIndex = liveStartIndex,
     )
 }
 
@@ -255,6 +292,7 @@ private fun openRelatedBridge(
     times: HlsTimeOfDay,
     switch: HlsVariantSwitch?,
     start: HlsStart,
+    window: HlsLiveWindow,
 ): MediaByteSource? =
     blockingIn(lifetime) {
         // The kept variant's playlist and segments are at addresses the switch gave them (#464).
@@ -285,6 +323,7 @@ private fun openRelatedBridge(
             return@blockingIn null
         }
         times.opened(address)
+        window.opened(address)
         // A playlist among the addresses, a variant's or a live reload, gives its dates (#444).
         val shown = named()
         val dated = PlaylistDates(LedgeredMediaIo(related, shown, ledger), address, related.location ?: address, times) { text ->
@@ -292,6 +331,7 @@ private fun openRelatedBridge(
             // read, so FFmpeg decrypts nothing with the wrong key, and the open says why (#624).
             hlsDrmRefusal(text, shown)?.let { throw ledger.refuse(it) }
             start.read(address, text)
+            window.read(address, text, related.location ?: address)
         }
         BlockingMediaIo(dated, lifetime)
     }

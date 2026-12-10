@@ -26,7 +26,7 @@ While a window exists, `PlayerSnapshot.seekable` is true, so a seek bar can stay
 
 `seek` to a position inside the window opens the stream again at the segment that holds the
 position, and decodes forward from there to the exact moment. A position before `start` goes to
-`start`, and one past `edge` goes to `edge`. The seek runs through the player's normal seek
+`start`, and one at or past `edge` goes to the live edge, as `seekToLiveEdge` does. The seek runs through the player's normal seek
 handling: it replaces any earlier seek, its caller gets one answer, and `PlayerEvent.SeekCompleted`
 names where it landed. `requestSeek` works too, and merges the requests of a dragged seek bar into
 one open.
@@ -36,8 +36,9 @@ long as the first open of the stream took.
 
 ## Back to the live edge
 
-`seekToLiveEdge` opens the stream again where a fresh open starts: where the stream asks to start
-with `EXT-X-START` or DASH's `suggestedPresentationDelay`, or else a few segments from the edge.
+`seekToLiveEdge` opens the stream again where a fresh open starts: where an HLS playlist asks to
+start with `EXT-X-START`, or else three segments from the edge, which is FFmpeg's own choice. With
+two second segments the position is then about six seconds behind the edge.
 The position stays on the item's timeline, so it moves forward by the time playback spent behind
 the edge. It throws `UnsupportedOperationException` when the item has no window.
 
@@ -57,8 +58,13 @@ first open, and a caller may set it to open a live stream a given time behind it
 The FFmpeg backend reports a window for a sliding HLS playlist, one with no
 `EXT-X-PLAYLIST-TYPE` and no `EXT-X-ENDLIST`, when the item's reader can open the playlist's
 segments, and for a live DASH manifest through the HLS playlist it is rewritten as. An HLS open
-starts behind the edge through FFmpeg's `live_start_index`, and a DASH open through the start of
-the rewritten playlist.
+starts behind the edge through FFmpeg's `live_start_index`, counted in the media playlist that
+plays, and a DASH open the same way in its rewritten playlist.
+
+FFmpeg's HLS reader dates a live stream's start at the start of the segments its playlist lists,
+on the stream's own clock. The backend reads its window from the playlists FFmpeg reads, so the
+two together give the time of the first segment FFmpeg opened, and the source keeps its packets'
+own times rather than counting from the first one.
 
 ## Not covered
 

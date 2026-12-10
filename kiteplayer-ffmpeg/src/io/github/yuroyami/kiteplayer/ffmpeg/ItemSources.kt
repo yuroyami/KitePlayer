@@ -54,6 +54,8 @@ internal data class OpenedItem(
     val suggestedStartUs: Long? = null,
     /** The stream runs the item's reader cuts its stream into (#706), or null. */
     val runs: io.github.yuroyami.kiteplayer.MediaIoRuns? = null,
+    /** The window of a sliding live HLS playlist, or of live DASH through its stand-in (#677). */
+    val window: HlsLiveWindow? = null,
 ) {
     /**
      * This item under the title a list of streams gave it. A copy, so that no field can fall out:
@@ -194,7 +196,7 @@ internal suspend fun openItem(item: MediaItem, listDepth: Int = 0, readTimeout: 
             OpenedItem(
                 source, bridge, cancel, hls?.ledger, hls?.variants.orEmpty(), hls?.selectedVariant,
                 growing = growing, thumbnails = hls?.thumbnails, times = hls?.times, switch = hls?.switch,
-                suggestedStartUs = hls?.suggestedStartUs, runs = runs,
+                suggestedStartUs = hls?.suggestedStartUs, runs = runs, window = hls?.window,
                 realTimeScheme = hls == null && fallbackScheme(item.uri) in realTimeReaderSchemes,
             )
         }

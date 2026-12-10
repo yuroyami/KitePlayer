@@ -209,8 +209,9 @@ public class DashEvent(
  *
  * [position] is where the splice takes effect: the `splice_time` of a `splice_insert` or a
  * `time_signal`, with the section's `pts_adjustment`, or, for a splice that is immediate or states
- * no time, where the section arrived. The player decodes nothing else: what the splice means, an
- * advertisement going out or coming back in or a programme boundary, is in [section].
+ * no time, where the section arrived. [duration] is the `break_duration` of a `splice_insert`
+ * that states one. The player decodes nothing else: what the splice means, an advertisement going
+ * out or coming back in or a programme boundary, is in [section].
  *
  * @property commandType the `splice_command_type`, one of the constants of the companion, or any
  *   other value the section states.

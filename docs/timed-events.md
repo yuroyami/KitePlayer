@@ -46,7 +46,8 @@ branch.
   bytes.
 - **`Scte35Splice`** is a SCTE-35 section of an MPEG transport stream: its `splice_command_type`
   and the whole section as bytes. Its position is the splice time the section states, or where the
-  section arrived for an immediate splice.
+  section arrived for an immediate splice, and its length is the `break_duration` of a
+  `splice_insert` that states one.
 - **`PeriodStart`** is the start of a Period of a DASH presentation that plays its Periods as one
   item: the Period's id, where it starts in the presentation and how long it lasts.
 
@@ -77,7 +78,7 @@ bytes of a splice.
 | `DashEvent` from the manifest | Each `Event` of each Period's `EventStream`, placed from its Period's start less the stream's `presentationTimeOffset`, its message from `messageData` or the element's text, decoded when its `contentEncoding` is `base64`. |
 | `PeriodStart` | The start of each Period of a presentation of more than one Period, as the player joins them into one item. The first Period's start is announced too, at position zero. A presentation of one Period has none. |
 | `DashEvent` from `emsg` | Each `emsg` box at the top level of a media segment, of a scheme that some `InbandEventStream` of the manifest declares, with `inband` true. A version 0 box is placed from the segment's start; a version 1 box from the segment's first `tfdt`, read in the box's own timescale, as CMAF requires a track's `emsg` to use. A box of another scheme is left out. |
-| `Scte35Splice` | Not read yet |
+| `Scte35Splice` | Each section of a SCTE-35 stream of an MPEG transport stream, one of type 0x86 in a programme that carries the `CUEI` registration, which the player reads without showing it as a track. A `splice_null`, the heartbeat an encoder sends between splices, is left out. The length is the `break_duration` of a `splice_insert` that states one. |
 
 ## What the player does not do
 

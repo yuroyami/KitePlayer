@@ -1214,6 +1214,43 @@ ffmpeg -v error -y -f lavfi -i "$sphere_bands,crop=256:256:128:0" "${sphere_vide
   --projection '{"type": "equirectangular", "left": 0.25, "right": 0.25}'
 rm -f spherical/*.raw.mkv
 
+echo "stereo 3D video in stereo/: side by side half and full packed, an untagged twin and a top and bottom 360 degree clip"
+# ffmpeg writes Matroska's StereoMode from the stream tag stereo_mode, and an MP4 st3d box when a
+# stream that has a stereo layout is copied into MP4 with -strict unofficial (#697). Each eye's
+# view is one flat colour with a mark of another, so a test tells the eyes apart and sees a
+# stretch: the left eye red with a white mark over its left quarter, the right eye blue with a
+# yellow mark over its right quarter.
+# - sbs-half.mkv: 256 by 128, each view 128 by 128, which the player stretches back to 2:1,
+#   because the whole picture is narrower than 2.5 times its height.
+# - sbs-full.mkv: 512 by 128, each view 256 by 128 at its own size.
+# - sbs-untagged.mkv: sbs-half.mkv with no StereoMode.
+# - tb-360.mp4: 512 by 512, top and bottom, each view a whole 512 by 256 sphere of the bands of
+#   spherical/ above, the right eye's negated, with Google's spherical boxes as well as st3d.
+mkdir -p stereo
+stereo_video=(-c:v libx264 -preset ultrafast -pix_fmt yuv420p -crf 12 -g 30 -write_crc32 0)
+stereo_left="color=c=0xFF0000:s=WxH:r=30:d=2,drawbox=x=0:y=0:w=iw/4:h=ih:color=0xFFFFFF:t=fill"
+stereo_right="color=c=0x0000FF:s=WxH:r=30:d=2,drawbox=x=iw*3/4:y=0:w=iw/4:h=ih:color=0xFFFF00:t=fill"
+stereo_pair() {
+    # The two views of $1 by $2 side by side.
+    printf '%s[l];%s[r];[l][r]hstack' "${stereo_left/WxH/$1x$2}" "${stereo_right/WxH/$1x$2}"
+}
+ffmpeg -v error -y -filter_complex "$(stereo_pair 128 128)" "${stereo_video[@]}" \
+  -metadata:s:v stereo_mode=left_right stereo/sbs-half.mkv
+ffmpeg -v error -y -filter_complex "$(stereo_pair 256 128)" "${stereo_video[@]}" \
+  -metadata:s:v stereo_mode=left_right stereo/sbs-full.mkv
+ffmpeg -v error -y -filter_complex "$(stereo_pair 128 128)" "${stereo_video[@]}" stereo/sbs-untagged.mkv
+ffmpeg -v error -y -filter_complex "${sphere_bands/d=10/d=3}[l];${sphere_bands/d=10/d=3},negate[r];[l][r]vstack" \
+  "${stereo_video[@]}" -metadata:s:v stereo_mode=top_bottom stereo/tb-360.raw.mkv
+"$python" "$rewrite_tool" stereo/tb-360.raw.mkv stereo/tb-360.tagged.mkv --projection '{"type": "equirectangular"}'
+if ffmpeg -v error -y -i stereo/tb-360.tagged.mkv -c copy -strict unofficial stereo/tb-360.mp4 &&
+    ffprobe -v error -show_entries stream_side_data=type -of csv=p=0 stereo/tb-360.mp4 | grep -qi "top and bottom"; then
+    :
+else
+    rm -f stereo/tb-360.mp4
+    skip_fixture stereo/tb-360.mp4 "this ffmpeg writes no st3d box into MP4"
+fi
+rm -f stereo/*.raw.mkv stereo/*.tagged.mkv
+
 # ---------------------------------------------------------------------------------------------
 # Provenance.
 #

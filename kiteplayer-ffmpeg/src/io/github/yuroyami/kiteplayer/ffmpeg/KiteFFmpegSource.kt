@@ -18,6 +18,9 @@ import io.github.yuroyami.kiteplayer.MediaProgram
 import io.github.yuroyami.kiteplayer.PictureCrop
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.ProjectionKind
+import io.github.yuroyami.kiteplayer.Stereo3dArrangement
+import io.github.yuroyami.kiteplayer.Stereo3dLayout
+import io.github.yuroyami.kiteplayer.StereoEye
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
@@ -69,6 +72,9 @@ import io.github.yuroyami.kiteffmpeg.PacketReader
 import io.github.yuroyami.kiteffmpeg.Program
 import io.github.yuroyami.kiteffmpeg.SeekDirection
 import io.github.yuroyami.kiteffmpeg.SphericalMapping
+import io.github.yuroyami.kiteffmpeg.Stereo3D
+import io.github.yuroyami.kiteffmpeg.Stereo3DType
+import io.github.yuroyami.kiteffmpeg.Stereo3DView
 import io.github.yuroyami.kiteffmpeg.SphericalProjection
 import io.github.yuroyami.kiteffmpeg.StreamDecoder
 import io.github.yuroyami.kiteffmpeg.StreamInfo
@@ -1126,6 +1132,36 @@ internal fun StreamInfo.toPlayerStream(mapper: TimestampMapper, renditionNames: 
             ?.takeUnless { it.isEmpty },
         // FFmpeg reads the mapping and applies none of it, so the renderer draws the view (#460).
         projection = video?.spherical?.toProjection(),
+        // FFmpeg reads the layout and splits nothing, so the engine cuts one eye or the renderer
+        // draws both (#697).
+        stereo3d = video?.stereo3d?.toLayout(codec.name),
+    )
+}
+
+/**
+ * The player's reading of a stream's stereo layout (#697), or null for a stream with one view: a
+ * monoscopic one, or one that holds only one eye's view. FFmpeg names MV-HEVC's views a frame
+ * sequence, and an MP4 file whose `vexu` box names no packing an unspecified one, so an HEVC
+ * stream with either is [Stereo3dArrangement.MultiView].
+ */
+private fun Stereo3D.toLayout(codec: String): Stereo3dLayout? {
+    if (view == Stereo3DView.Left || view == Stereo3DView.Right) return null
+    val arrangement = when (type) {
+        Stereo3DType.Monoscopic -> return null
+        Stereo3DType.SideBySide -> Stereo3dArrangement.SideBySide
+        Stereo3DType.TopBottom -> Stereo3dArrangement.TopBottom
+        Stereo3DType.FrameSequence -> Stereo3dArrangement.MultiView
+        Stereo3DType.Unspecified -> if (codec == "hevc") Stereo3dArrangement.MultiView else Stereo3dArrangement.Other
+        else -> Stereo3dArrangement.Other
+    }
+    return Stereo3dLayout(
+        arrangement = arrangement,
+        inverted = inverted,
+        primaryEye = when (primaryEye) {
+            io.github.yuroyami.kiteffmpeg.StereoEye.Left -> StereoEye.Left
+            io.github.yuroyami.kiteffmpeg.StereoEye.Right -> StereoEye.Right
+            null -> null
+        },
     )
 }
 

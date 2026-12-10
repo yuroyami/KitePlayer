@@ -18162,6 +18162,7 @@ private fun List<PlayerStreamInfo>.toTracks(): Tracks = Tracks(
             projection = stream.projection,
             rotationDegrees = stream.rotationDegrees,
             mirrored = stream.mirrored,
+            stereo3d = stream.stereo3d,
         )
     },
 )

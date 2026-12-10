@@ -71,6 +71,7 @@ internal actual fun PlatformKiteVideo(state: KiteVideoState, modifier: Modifier)
                         // composite unfiltered, exactly like every platform renderer.
                         videoFilter = state.pictureFilterFor(frame),
                         sphere = state.sphere.value,
+                        anaglyph = state.anaglyph.value,
                     )
                     if (!drawn) return@drawBehind
                     recorded = true
@@ -103,22 +104,28 @@ internal fun DrawScope.drawFramePicture(
     sampling: FilterQuality,
     videoFilter: ColorFilter?,
     sphere: SphereView?,
+    anaglyph: io.github.yuroyami.kiteplayer.Stereo3dLayout? = null,
 ): Boolean {
+    // The whole stereo picture comes only while an anaglyph is asked for (#697).
+    val eyes = anaglyph?.takeIf { anaglyphsDrawable }?.let { anaglyphEyes(it, frame.size, frame.crop) }
     if (sphere != null && size.width >= 1f && size.height >= 1f) {
         val lens = io.github.yuroyami.kiteplayer.spi.SphericalLens(sphere.projection, sphere.view, size.width, size.height)
-        if (drawSphereView(frame.image, frame.crop, lens, sampling, videoFilter)) return true
+        // The view maps one eye, the left, onto the sphere: an anaglyph view of one is not drawn yet.
+        if (drawSphereView(frame.image, eyes?.left ?: frame.crop, lens, sampling, videoFilter)) return true
     }
     val layout = videoLayout(
         areaWidth = size.width.toInt(),
         areaHeight = size.height.toInt(),
-        size = frame.shownSize,
+        size = eyes?.shown ?: frame.shownSize,
         rotationDegrees = frame.rotationDegrees,
         mode = mode,
         transform = framing,
         mirrored = frame.mirrored,
     ) ?: return false
     val draw: DrawScope.() -> Unit = {
-        drawVideoPicture(frame.image, layout, layout.mirrored, sampling, videoFilter, frame.crop)
+        if (eyes == null || !drawAnaglyphPicture(frame.image, eyes, layout, layout.mirrored, sampling, videoFilter)) {
+            drawVideoPicture(frame.image, layout, layout.mirrored, sampling, videoFilter, frame.crop)
+        }
     }
     // Fill overhangs the component by design, and zoom and pan can overhang under any mode: both
     // clip, which keeps the crop inside it. The unzoomed Fit and Stretch never overhang, so they
@@ -150,6 +157,38 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOverlayItems(st
             filterQuality = FilterQuality.Low,
         )
     }
+}
+
+/**
+ * Draws the anaglyph of [image]'s two [eyes] where [layout] says, mirrored and turned as
+ * [drawVideoPicture] draws one picture (#697), or answers false when this platform cannot.
+ */
+internal fun DrawScope.drawAnaglyphPicture(
+    image: ImageBitmap,
+    eyes: AnaglyphEyes,
+    layout: VideoLayout,
+    mirrored: Boolean,
+    filterQuality: FilterQuality,
+    colorFilter: ColorFilter?,
+): Boolean {
+    val pivot = Offset(layout.centerX, layout.centerY)
+    var drawn = false
+    val paint: DrawScope.() -> Unit = {
+        drawn = drawAnaglyphRect(
+            image,
+            eyes,
+            layout.drawLeft,
+            layout.drawTop,
+            layout.drawWidth.coerceAtLeast(1f),
+            layout.drawHeight.coerceAtLeast(1f),
+            filterQuality,
+            colorFilter,
+        )
+    }
+    rotate(degrees = layout.rotationDegrees.toFloat(), pivot = pivot) {
+        if (mirrored) scale(scaleX = -1f, scaleY = 1f, pivot = pivot) { paint() } else paint()
+    }
+    return drawn
 }
 
 /**

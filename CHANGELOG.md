@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The public shape of the timed events a stream announces (#702): `TimedEvent` with `HlsDateRange`,
+  `DashEvent`, `Scte35Splice` and `PeriodStart`, `KitePlayer.timedEvents`,
+  `PlayerEvent.TimedEventReached` and `PlayerPacket.newTimedEvents`. `docs/timed-events.md` says
+  which streams fill them so far.
 - `KitePlayerWorker.start(canvas, options)` takes a `WorkerOptions`, which holds the three module
   addresses, the display wake and the `PlayerConfig` the worker builds its player on (#902). Every
   field of the config that is a plain value reaches the worker: the preferred audio and subtitle
@@ -21,7 +25,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker. The
-  web worker protocol is now 11, so a worker file from an earlier release is refused.
+  web worker protocol is now 12, so a worker file from an earlier release is refused.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream
   plays in software and the player warns `HardwareDecodeUnavailable` once for each route, naming it.

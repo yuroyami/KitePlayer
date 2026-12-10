@@ -1006,11 +1006,15 @@ ffmpeg -v error -y \
   -f dash -seg_duration 2 -use_template 1 -use_timeline 0 -adaptation_sets "id=0,streams=v id=1,streams=a" \
   -init_seg_name "period-h-\$RepresentationID\$-init.m4s" \
   -media_seg_name "period-h-\$RepresentationID\$-\$Number\$.m4s" "dash/period-h.mpd"
-{
+# The features that read an item outside playback read every stream run (#1019): a manifest of
+# three Periods in two codecs, H.264, then HEVC, then H.264 again, each with its own tone.
+codec_periods() {
+  local length="$1"
+  shift
   echo '<?xml version="1.0" encoding="utf-8"?>'
-  echo '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT40S" minBufferTime="PT2S">'
+  echo "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT${length}S\" minBufferTime=\"PT2S\">"
   start=0
-  for spec in "a|avc1.42c01e" "h|hvc1.1.6.L60.90"; do
+  for spec in "$@"; do
     IFS='|' read -r name codecs <<< "$spec"
     echo "<Period id=\"$name\" start=\"PT${start}S\" duration=\"PT20S\">"
     echo '<AdaptationSet id="0" contentType="video" mimeType="video/mp4">'
@@ -1025,7 +1029,9 @@ ffmpeg -v error -y \
     start=$((start + 20))
   done
   echo '</MPD>'
-} > dash/codec-periods.mpd
+}
+codec_periods 40 "a|avc1.42c01e" "h|hvc1.1.6.L60.90" > dash/codec-periods.mpd
+codec_periods 60 "a|avc1.42c01e" "h|hvc1.1.6.L60.90" "c|avc1.42c01e" > dash/three-codec-periods.mpd
 for spec in "a|testsrc2=size=320x180" "b|smptebars=size=640x360"; do
   IFS='|' read -r name picture <<< "$spec"
   ffmpeg -v error -y \

@@ -226,6 +226,8 @@ the server sends it as text, XML or bytes, by its root element.
   picture plays through it and the sound around it. Two Periods that each offer a language the
   other lacks are stream runs of their own too. A live manifest keeps its first Period's tracks
   for a stream run, so there a Period with a language the first lacks starts a new one.
+- A scan of the sound (`scanAudio`) reads every stream run of a finished stream, each block at its
+  run's place on the item's timeline (#1019), as thumbnails, waveforms and loudness do.
 - A stream run that fails to open with an error in its own content is left out, with
   `PlaybackWarning.StreamRunSkipped`, and the next stream run plays. A Period whose manifest
   states one codec while its media is another is still skipped, with

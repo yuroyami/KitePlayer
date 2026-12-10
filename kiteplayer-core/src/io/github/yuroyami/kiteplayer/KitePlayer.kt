@@ -109,6 +109,21 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public val coverArt: StateFlow<CoverArt?> = core.coverArt
 
     /**
+     * The timed events of the open item that the player knows of, by position (#702): the ad
+     * breaks, programme boundaries and other moments the stream announces, for an application that
+     * draws them on its seek bar. [PlayerEvent.TimedEventReached] announces each one as playback
+     * reaches it. See [TimedEvent].
+     *
+     * Empty when nothing is open and when the item announces nothing. The list grows as the player
+     * reads: the events of a playlist or a manifest come with its first reading, an in-band event
+     * when the player reads the part of the stream that carries it, which is usually seconds
+     * before playback reaches it. A live stream keeps its newest [MAX_TIMED_EVENTS] events.
+     *
+     * Its own flow rather than a field on [state], because a live stream adds to it all the time.
+     */
+    public val timedEvents: StateFlow<List<TimedEvent>> = core.timedEvents
+
+    /**
      * Warnings, failures and the occurrences worth naming. Replays nothing to a late collector.
      *
      * One buffer of 64 events serves every collector, so when any one of them falls that far behind,
@@ -1915,6 +1930,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
 
         /** The most, in decibels either way, that [setDialogueLevel] accepts. */
         public const val DIALOGUE_LEVEL_MAX_DB: Float = 12f
+
+        /** The most events [timedEvents] holds. A live stream that announces more keeps its newest. */
+        public const val MAX_TIMED_EVENTS: Int = 1_000
 
         /**
          * Builds a player from [config], on the backends it names and nothing else.

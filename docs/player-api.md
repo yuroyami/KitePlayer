@@ -20,7 +20,7 @@ and the player publishes the result on `player.state`, which lets a UI read it b
 | **360 degree video** | `TrackInfo.projection` says whether the video is a 360 degree one. `setSphericalView` turns the view into it and sets how wide the view is, or shows the whole picture flat. `KiteVideo` draws the view on the desktop JVM, iOS, Android 13 and later and the web, and so does the Metal renderer behind the native views of iOS and macOS; the native view of Android draws the picture flat for now and warns `PlaybackWarning.ProjectionUnavailable`. See [360 degree video](spherical-video.md) |
 | **HDR** | `setHdrPolicy`. `HdrPolicy.ToneMap` tone maps everywhere. `PlaybackWarning.HdrToneMapped` tells you when the player tone maps, and `PlayerSnapshot.videoDynamicRange` tells you what the screen shows. `TrackInfo.dolbyVision` names the profile of a Dolby Vision track |
 | **Subtitles** | `selectSecondarySubtitle`, `addExternalSubtitle`, `seekToSubtitleLine` (the line showing, the previous or the next), `stepSubtitleDelay` (a line forward or back), `setSubtitleScale`, `setSubtitleDelay`, `setSubtitlePosition`, `setSubtitleStyle`, `setSubtitleSafeArea`, `setForcedPicturesOnly`, and `subtitleCues` to draw the lines yourself. [Subtitles](subtitles.md) describes the formats and the choices |
-| **Sections** | `setAbLoop` repeats between two points. `setMarkers` fires an event when playback crosses a position |
+| **Sections** | `setAbLoop` repeats between two points. `setMarkers` fires an event when playback crosses a position. `timedEvents` lists the ad breaks and other moments the stream announces, and `PlayerEvent.TimedEventReached` fires as playback reaches each one (see [Timed events](timed-events.md)) |
 | **Chapters** | `chapterAt`, `seekToChapter`, `nextChapter`, `previousChapter` |
 | **Resume** | `memento()` saves the item, position, tracks and speed. `restore(memento)` puts them back |
 | **Screenshots** | `captureFrame`. `kiteplayer-ffmpeg` encodes the frame to PNG or JPEG, and makes thumbnails and waveforms |
@@ -31,8 +31,8 @@ and the player publishes the result on `player.state`, which lets a UI read it b
 
 ## State and events
 
-Flows tell your UI what is happening: `state`, `progress`, `stats`, `events`, `subtitleCues` and
-`coverArt`. `events` can drop an event when one collector falls 64 events behind, so collect
+Flows tell your UI what is happening: `state`, `progress`, `stats`, `events`, `subtitleCues`,
+`coverArt` and `timedEvents`. `events` can drop an event when one collector falls 64 events behind, so collect
 `losslessEvents` when you must see every event. `position()` reads the current time without
 collecting anything.
 

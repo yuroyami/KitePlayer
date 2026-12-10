@@ -15,6 +15,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
   text.
 - [Network streams](streaming.md): HTTP, HLS, DASH and radio, variant changes, and recovery when
   the network drops.
+- [Timed events](timed-events.md): the ad breaks, date ranges, DASH events, SCTE-35 splices and
+  Period starts a stream announces, and when the player reports each one.
 - [Background playback](background-playback.md): the Android media notification, and what each
   other platform does in the background.
 - [Media library for cars](media-library.md): one browse tree for Android Auto, Android

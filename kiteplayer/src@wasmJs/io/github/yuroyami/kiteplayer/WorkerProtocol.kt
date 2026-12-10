@@ -851,6 +851,41 @@ private fun encodeMarker(marker: Marker): JsAny = record {
     put("id", marker.id)
 }
 
+/** A timed event of the stream (#702), its bytes as Latin-1 text. */
+private fun encodeTimedEvent(event: TimedEvent): JsAny = record {
+    put("position", event.position)
+    put("duration", event.duration)
+    when (event) {
+        is HlsDateRange -> {
+            kind("HlsDateRange")
+            put("id", event.id)
+            put("className", event.className)
+            put("startDate", event.startDateMillis.toString())
+            put("plannedDuration", event.plannedDuration)
+            put("endOnNext", event.endOnNext)
+            put("attributes", event.attributes.toJsObject())
+        }
+        is DashEvent -> {
+            kind("DashEvent")
+            put("schemeIdUri", event.schemeIdUri)
+            put("value", event.value)
+            put("id", event.id)
+            put("messageData", latin1(event.messageData))
+            put("inband", event.inband)
+        }
+        is Scte35Splice -> {
+            kind("Scte35Splice")
+            put("commandType", event.commandType)
+            put("section", latin1(event.section))
+        }
+        is PeriodStart -> {
+            kind("PeriodStart")
+            put("id", event.id)
+            put("start", event.start)
+        }
+    }
+}
+
 private fun encodeAdjustments(value: VideoAdjustments): JsAny = record {
     put("brightness", value.brightness)
     put("contrast", value.contrast)
@@ -1164,6 +1199,10 @@ private fun encodeEvent(event: PlayerEvent): JsAny = record {
         is PlayerEvent.MarkerReached -> {
             kind("MarkerReached")
             put("marker", encodeMarker(event.marker))
+        }
+        is PlayerEvent.TimedEventReached -> {
+            kind("TimedEventReached")
+            put("event", encodeTimedEvent(event.event))
         }
         is PlayerEvent.TracksAdded -> {
             kind("TracksAdded")
@@ -1961,6 +2000,41 @@ private fun decodeEdition(o: JsAny): MediaEdition = MediaEdition(
 
 private fun decodeMarker(o: JsAny): Marker = Marker(o.micros("position") ?: missing("position"), o.str("id") ?: missing("id"))
 
+/** The timed event in [o], or null for a kind this side does not know. */
+private fun decodeTimedEvent(o: JsAny): TimedEvent? {
+    val position = o.micros("position") ?: missing("position")
+    val duration = o.micros("duration")
+    return when (o.str("t")) {
+        "HlsDateRange" -> HlsDateRange(
+            position = position,
+            id = o.str("id") ?: missing("id"),
+            className = o.str("className"),
+            startDateMillis = o.exact("startDate") ?: missing("startDate"),
+            duration = duration,
+            plannedDuration = o.micros("plannedDuration"),
+            endOnNext = o.flag("endOnNext"),
+            attributes = o.map("attributes"),
+        )
+        "DashEvent" -> DashEvent(
+            position = position,
+            duration = duration,
+            schemeIdUri = o.str("schemeIdUri") ?: missing("schemeIdUri"),
+            value = o.str("value"),
+            id = o.str("id"),
+            messageData = bytesOf(o.str("messageData") ?: ""),
+            inband = o.flag("inband"),
+        )
+        "Scte35Splice" -> Scte35Splice(
+            position = position,
+            duration = duration,
+            commandType = o.int("commandType") ?: missing("commandType"),
+            section = bytesOf(o.str("section") ?: ""),
+        )
+        "PeriodStart" -> PeriodStart(position, o.str("id"), o.micros("start") ?: missing("start"), duration)
+        else -> null
+    }
+}
+
 private fun decodeAdjustments(o: JsAny): VideoAdjustments = VideoAdjustments(
     brightness = o.float("brightness") ?: 0f,
     contrast = o.float("contrast") ?: 1f,
@@ -2238,6 +2312,7 @@ private fun decodeEvent(o: JsAny): PlayerEvent? = when (o.str("t")) {
     "Failed" -> PlayerEvent.Failed(decodeError(o.child("error") ?: missing("error")) ?: return null)
     "ChapterChanged" -> PlayerEvent.ChapterChanged(o.child("chapter")?.let(::decodeChapter))
     "MarkerReached" -> PlayerEvent.MarkerReached(decodeMarker(o.child("marker") ?: missing("marker")))
+    "TimedEventReached" -> PlayerEvent.TimedEventReached(decodeTimedEvent(o.child("event") ?: missing("event")) ?: return null)
     "TracksAdded" -> PlayerEvent.TracksAdded(o.list("tracks", ::decodeTrack) ?: missing("tracks"))
     "TrackChosenByPlayer" -> PlayerEvent.TrackChosenByPlayer(o.enum<TrackKind>("kind") ?: missing("kind"), o.int("track")?.let(::TrackId))
     else -> null

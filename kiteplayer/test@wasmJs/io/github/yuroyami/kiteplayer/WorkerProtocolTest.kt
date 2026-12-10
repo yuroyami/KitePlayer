@@ -599,12 +599,23 @@ class WorkerProtocolTest {
             PlayerEvent.ChapterChanged(Chapter(2, 120.seconds, 180.seconds, "Middle")),
             PlayerEvent.ChapterChanged(null),
             PlayerEvent.MarkerReached(Marker(30.seconds, "intro-end")),
+            PlayerEvent.TimedEventReached(
+                HlsDateRange(
+                    12.seconds, "ad-1", "com.example.ad", 1_791_000_000_123L, 30.seconds, 32.seconds, true,
+                    mapOf("ID" to "ad-1", "X-AD-ID" to "a,b", "SCTE35-OUT" to "0xFC30"),
+                ),
+            ),
+            PlayerEvent.TimedEventReached(
+                DashEvent(4.seconds, null, "urn:scte:scte35:2014:xml+bin", "1", "7", ByteArray(256) { it.toByte() }, inband = true),
+            ),
+            PlayerEvent.TimedEventReached(Scte35Splice(9.seconds, 15.seconds, Scte35Splice.SPLICE_INSERT, byteArrayOf(0xFC.toByte(), 0x30, 0, 0x80.toByte()))),
+            PlayerEvent.TimedEventReached(PeriodStart(20.seconds, "ad", 20.seconds, 10.seconds)),
             PlayerEvent.TracksAdded(tracks.all.takeLast(2)),
             PlayerEvent.TrackChosenByPlayer(TrackKind.Audio, TrackId(3)),
             PlayerEvent.TrackChosenByPlayer(TrackKind.Subtitle, null),
         )
         for (event in events) assertEquals(WorkerMessage.Event(event), WorkerMessage.Event(event).roundTrip())
-        assertEquals(14, events.map { it::class }.distinct().size, "every kind of event is here")
+        assertEquals(15, events.map { it::class }.distinct().size, "every kind of event is here")
     }
 
     @Test

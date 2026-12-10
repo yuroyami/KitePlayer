@@ -341,6 +341,23 @@ public final class io/github/yuroyami/kiteplayer/CoverArt {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/DashEvent : io/github/yuroyami/kiteplayer/TimedEvent {
+	public synthetic fun <init> (JLkotlin/time/Duration;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[BZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-U5WZ-Vg (JLkotlin/time/Duration;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[BZ)Lio/github/yuroyami/kiteplayer/DashEvent;
+	public static synthetic fun copy-U5WZ-Vg$default (Lio/github/yuroyami/kiteplayer/DashEvent;JLkotlin/time/Duration;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[BZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/DashEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDuration-FghU774 ()Lkotlin/time/Duration;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getInband ()Z
+	public final fun getMessageData ()[B
+	public fun getPosition-UwyO8pc ()J
+	public fun getPositionMillis ()J
+	public final fun getSchemeIdUri ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/DeinterlacePolicy : java/lang/Enum {
 	public static final field Always Lio/github/yuroyami/kiteplayer/DeinterlacePolicy;
 	public static final field Auto Lio/github/yuroyami/kiteplayer/DeinterlacePolicy;
@@ -524,6 +541,24 @@ public final class io/github/yuroyami/kiteplayer/HearingImpairedNotes : java/lan
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;
 }
 
+public final class io/github/yuroyami/kiteplayer/HlsDateRange : io/github/yuroyami/kiteplayer/TimedEvent {
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLjava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-KqhTGbg (JLjava/lang/String;Ljava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLjava/util/Map;)Lio/github/yuroyami/kiteplayer/HlsDateRange;
+	public static synthetic fun copy-KqhTGbg$default (Lio/github/yuroyami/kiteplayer/HlsDateRange;JLjava/lang/String;Ljava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLjava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/HlsDateRange;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttributes ()Ljava/util/Map;
+	public final fun getClassName ()Ljava/lang/String;
+	public fun getDuration-FghU774 ()Lkotlin/time/Duration;
+	public final fun getEndOnNext ()Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getPlannedDuration-FghU774 ()Lkotlin/time/Duration;
+	public fun getPosition-UwyO8pc ()J
+	public fun getPositionMillis ()J
+	public final fun getStartDateMillis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/HwdecKind : java/lang/Enum {
 	public static final field D3d11va Lio/github/yuroyami/kiteplayer/HwdecKind;
 	public static final field MediaCodec Lio/github/yuroyami/kiteplayer/HwdecKind;
@@ -664,6 +699,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/KiteLog$Structured
 public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/KitePlayer$Companion;
 	public static final field DIALOGUE_LEVEL_MAX_DB F
+	public static final field MAX_TIMED_EVENTS I
 	public static final field PITCH_MAX_SEMITONES D
 	public static final field SPEED_MAX D
 	public static final field SPEED_MIN D
@@ -697,6 +733,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getStats ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getSubtitleCues ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getTimedEvents ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getTransportMark ()J
 	public final fun inspect (Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun memento ()Lio/github/yuroyami/kiteplayer/PlayerMemento;
@@ -1168,6 +1205,20 @@ public final class io/github/yuroyami/kiteplayer/NetworkRecovery {
 
 public abstract interface class io/github/yuroyami/kiteplayer/NetworkStatus {
 	public abstract fun watch (Lkotlin/jvm/functions/Function1;)Ljava/lang/AutoCloseable;
+}
+
+public final class io/github/yuroyami/kiteplayer/PeriodStart : io/github/yuroyami/kiteplayer/TimedEvent {
+	public synthetic fun <init> (JLjava/lang/String;JLkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-TNhN3GI (JLjava/lang/String;JLkotlin/time/Duration;)Lio/github/yuroyami/kiteplayer/PeriodStart;
+	public static synthetic fun copy-TNhN3GI$default (Lio/github/yuroyami/kiteplayer/PeriodStart;JLjava/lang/String;JLkotlin/time/Duration;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PeriodStart;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDuration-FghU774 ()Lkotlin/time/Duration;
+	public final fun getId ()Ljava/lang/String;
+	public fun getPosition-UwyO8pc ()J
+	public fun getPositionMillis ()J
+	public final fun getStart-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/PictureCrop {
@@ -2356,6 +2407,17 @@ public final class io/github/yuroyami/kiteplayer/PlayerEvent$SeekCompleted : io/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/PlayerEvent$TimedEventReached : io/github/yuroyami/kiteplayer/PlayerEvent {
+	public fun <init> (Lio/github/yuroyami/kiteplayer/TimedEvent;)V
+	public final fun component1 ()Lio/github/yuroyami/kiteplayer/TimedEvent;
+	public final fun copy (Lio/github/yuroyami/kiteplayer/TimedEvent;)Lio/github/yuroyami/kiteplayer/PlayerEvent$TimedEventReached;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/PlayerEvent$TimedEventReached;Lio/github/yuroyami/kiteplayer/TimedEvent;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlayerEvent$TimedEventReached;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEvent ()Lio/github/yuroyami/kiteplayer/TimedEvent;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/PlayerEvent$TrackChosenByPlayer : io/github/yuroyami/kiteplayer/PlayerEvent {
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/TrackKind;Lio/github/yuroyami/kiteplayer/TrackId;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lio/github/yuroyami/kiteplayer/TrackKind;
@@ -2767,6 +2829,30 @@ public final class io/github/yuroyami/kiteplayer/ReplayGainMode : java/lang/Enum
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/ReplayGainMode;
 }
 
+public final class io/github/yuroyami/kiteplayer/Scte35Splice : io/github/yuroyami/kiteplayer/TimedEvent {
+	public static final field BANDWIDTH_RESERVATION I
+	public static final field Companion Lio/github/yuroyami/kiteplayer/Scte35Splice$Companion;
+	public static final field PRIVATE_COMMAND I
+	public static final field SPLICE_INSERT I
+	public static final field SPLICE_NULL I
+	public static final field SPLICE_SCHEDULE I
+	public static final field TIME_SIGNAL I
+	public synthetic fun <init> (JLkotlin/time/Duration;I[BLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-PNRv63U (JLkotlin/time/Duration;I[B)Lio/github/yuroyami/kiteplayer/Scte35Splice;
+	public static synthetic fun copy-PNRv63U$default (Lio/github/yuroyami/kiteplayer/Scte35Splice;JLkotlin/time/Duration;I[BILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Scte35Splice;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCommandType ()I
+	public fun getDuration-FghU774 ()Lkotlin/time/Duration;
+	public fun getPosition-UwyO8pc ()J
+	public fun getPositionMillis ()J
+	public final fun getSection ()[B
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/Scte35Splice$Companion {
+}
+
 public final class io/github/yuroyami/kiteplayer/SecondarySubtitlePlacement : java/lang/Enum {
 	public static final field AbovePrimary Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;
 	public static final field BelowPrimary Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;
@@ -3092,6 +3178,16 @@ public final class io/github/yuroyami/kiteplayer/ThumbnailSource {
 	public final fun getUri ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/TimedEvent {
+	public abstract fun getDuration-FghU774 ()Lkotlin/time/Duration;
+	public abstract fun getPosition-UwyO8pc ()J
+	public fun getPositionMillis ()J
+}
+
+public final class io/github/yuroyami/kiteplayer/TimedEvent$DefaultImpls {
+	public static fun getPositionMillis (Lio/github/yuroyami/kiteplayer/TimedEvent;)J
 }
 
 public final class io/github/yuroyami/kiteplayer/TimedWarning {
@@ -4091,6 +4187,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerPacket :
 	public fun getNewContainerTags ()Ljava/util/Map;
 	public fun getNewPrograms ()Ljava/util/List;
 	public fun getNewStreams ()Ljava/util/List;
+	public fun getNewTimedEvents ()Ljava/util/List;
 	public abstract fun getPts-VcJ3hEI ()Lio/github/yuroyami/kiteplayer/Pts;
 	public abstract fun getSizeBytes ()I
 	public abstract fun getStreamIndex ()I
@@ -4103,6 +4200,7 @@ public final class io/github/yuroyami/kiteplayer/spi/PlayerPacket$DefaultImpls {
 	public static fun getNewContainerTags (Lio/github/yuroyami/kiteplayer/spi/PlayerPacket;)Ljava/util/Map;
 	public static fun getNewPrograms (Lio/github/yuroyami/kiteplayer/spi/PlayerPacket;)Ljava/util/List;
 	public static fun getNewStreams (Lio/github/yuroyami/kiteplayer/spi/PlayerPacket;)Ljava/util/List;
+	public static fun getNewTimedEvents (Lio/github/yuroyami/kiteplayer/spi/PlayerPacket;)Ljava/util/List;
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/PlayerPixelFormat : java/lang/Enum {

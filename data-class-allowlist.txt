@@ -113,6 +113,7 @@ io.github.yuroyami.kiteplayer.PlayerEvent.FramePresented
 io.github.yuroyami.kiteplayer.PlayerEvent.MarkerReached
 io.github.yuroyami.kiteplayer.PlayerEvent.Opened
 io.github.yuroyami.kiteplayer.PlayerEvent.SeekCompleted
+io.github.yuroyami.kiteplayer.PlayerEvent.TimedEventReached
 io.github.yuroyami.kiteplayer.PlayerEvent.TrackChosenByPlayer
 io.github.yuroyami.kiteplayer.PlayerEvent.TracksAdded
 io.github.yuroyami.kiteplayer.PlayerEvent.VideoSizeChanged

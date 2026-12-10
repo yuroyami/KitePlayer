@@ -121,6 +121,17 @@ public sealed interface PlayerEvent {
     public data class MarkerReached(val marker: Marker) : PlayerEvent
 
     /**
+     * Playback reached [event], a timed event the stream announces (#702): an HLS date range, a
+     * DASH event, a SCTE-35 splice or the start of a DASH Period.
+     *
+     * Fires by the rules of [MarkerReached]: when the published position moves from before the
+     * event's [TimedEvent.position] to at or past it while playing, so once per pass, and again
+     * after a seek back behind it. A seek that lands past an event does not fire it.
+     * [KitePlayer.timedEvents] lists every event the player knows of for the item.
+     */
+    public data class TimedEventReached(val event: TimedEvent) : PlayerEvent
+
+    /**
      * The media gained [tracks] after it opened, and they are in the snapshot's tracks from now on
      * (#509).
      *

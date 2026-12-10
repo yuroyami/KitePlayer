@@ -47,6 +47,7 @@ device has one) a hardware decoder. Here is what each platform gives you today:
 | **Hardware decoding** | H.264, HEVC, VP9, AV1 | H.264, HEVC, AV1 | H.264, HEVC, VP9, AV1 | On a Mac, Direct3D 11 on Windows, NVDEC or VA-API on Linux | |
 | **HDR on an HDR screen** | In `KitePlayerView` | In the native view | In the native view | | |
 | **HLS and DASH** | ✓ | ✓ | ✓ | ✓ | In a web worker |
+| **`PlayerConfig`** | ✓ | ✓ | ✓ | ✓ | In a web worker, all but the parts that hold code |
 | **Video in** | Compose, `View` | Compose, `UIView` | AppKit | Compose, AWT | `<canvas>` |
 | **Background playback** | ✓ | ✓ | ✓ | ✓ | While the tab is open |
 | **Picture-in-picture** | ✓ | ✓ | ✓ | A floating window | ✓ |
@@ -177,6 +178,12 @@ and `blob` addresses, including HLS and DASH, and draws on your canvas while the
 free. It needs a third module from `kiteplayer-wasm-js-<version>-web.zip`, which also goes next to
 `index.html`. The worker has the same calls and flows as `KitePlayer`, except for a few that its
 KDoc lists, such as recording. It takes an address, not an item with its own reader.
+`KitePlayerWorker.start(canvas, WorkerOptions(config = ...))` builds the worker's player on your
+`PlayerConfig`: the preferred languages, the buffering, the volume ceiling, ReplayGain, network
+recovery, the queue and the decode policies all reach it. The parts of a config that hold code
+cannot cross to a worker, so `start` refuses a config that sets one: `backends`,
+`network.ioResolver`, `network.segmentStore`, `network.recovery.status` and `audio.resampler`.
+`memento()` and `restore()` work there too.
 
 </details>
 

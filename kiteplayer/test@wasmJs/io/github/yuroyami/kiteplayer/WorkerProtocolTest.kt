@@ -2,9 +2,12 @@
 
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.output.WebOutputBackend
+import io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory
 import io.github.yuroyami.kiteplayer.spi.FrameShape
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleFont
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleSafeArea
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 import kotlin.coroutines.cancellation.CancellationException
@@ -27,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
  * side writes under one name and the other reads under another fails here rather than in a browser.
  *
  * Every command, control, answer and failure is here, every event, warning and error, and a
- * snapshot and statistics with every field off its default.
+ * snapshot, statistics and a player config with every field off its default.
  */
 class WorkerProtocolTest {
 
@@ -285,6 +288,144 @@ class WorkerProtocolTest {
         PlaybackError.Internal("the worker stopped"),
     )
 
+    /** Every plain-value field of a [PlayerConfig] off its default (#902). */
+    private val config = PlayerConfig(
+        renderQuality = snapshot.renderQuality,
+        syncMode = SyncMode.VideoMaster,
+        hardwareDecode = HwdecPolicy.Prefer(listOf(HwdecKind.WebCodecs, HwdecKind.Nvdec)),
+        frameDrop = FrameDropPolicy.LateAndDecode,
+        buffer = BufferPolicy(
+            readyDuration = 2.seconds,
+            readyPackets = 40,
+            softTarget = 8.seconds,
+            totalBytes = 64L * 1024 * 1024,
+            totalDuration = 45.seconds,
+            videoFrameQueue = 6,
+            stallTimeout = 12.seconds,
+            liveDelay = 7.seconds,
+        ),
+        audio = AudioConfig(
+            preferredLanguages = listOf("de", "fr"),
+            preservePitch = false,
+            downmix = DownmixConfig(normalize = true, includeLfe = true),
+            volumeCeiling = 2f,
+            equalizer = snapshot.equalizer,
+            replayGain = ReplayGainMode.Album,
+            replayGainPreampDb = 3.5f,
+            replayGainFallbackDb = -6f,
+            upmix = UpmixMode.Surround,
+            matchOutputChannels = true,
+            outputMode = AudioOutputMode.Passthrough,
+        ),
+        subtitles = SubtitleConfig(
+            preferredLanguages = listOf("ja"),
+            autoSelectForced = false,
+            autoSelect = false,
+            delay = (-1500).milliseconds,
+            fontScale = 1.5f,
+            style = style,
+            typesetting = false,
+            // Every byte value, which a UTF-8 crossing would corrupt above 0x7F.
+            fonts = listOf(SubtitleFont("Ramp", ByteArray(256) { it.toByte() })),
+            hearingImpairedNotes = HearingImpairedNotes.HideStrict,
+            fallbackEncoding = "windows-1250",
+            withMatchingAudio = MatchingAudioSubtitles.ForcedOnly,
+            forcedPicturesOnly = true,
+            forcedPicturesWhenOff = true,
+            assColorMatching = false,
+            secondaryLanguages = listOf("en"),
+            secondaryPlacement = SecondarySubtitlePlacement.BelowPrimary,
+        ),
+        progressInterval = 100.milliseconds,
+        statsInterval = 2.seconds,
+        frameEvents = true,
+        network = NetworkConfig(
+            ioCache = IoCachePolicy(enabled = false, readChunkBytes = 64 * 1024, backWindowBytes = 1024, forwardWindowBytes = 4096),
+            autoResolve = false,
+            recovery = NetworkRecovery(maxWait = 90.seconds),
+            proxy = NetworkProxy("http://proxy.example.com:3128", "user", "secret"),
+        ),
+        videoEnabled = false,
+        deinterlace = DeinterlacePolicy.Always,
+        queue = QueueConfig(
+            preloadNext = 9.seconds,
+            gapless = false,
+            reshuffleEachLap = true,
+            onItemFailure = QueueItemFailure.Skip,
+            crossfade = 3.seconds,
+        ),
+        hdrPolicy = HdrPolicy.ToneMap,
+        externalClock = ExternalClockPolicy(maxTrim = 0.01),
+        keyframeChoice = KeyframeChoice.Closest,
+        flashGuard = FlashGuard.On,
+    )
+
+    @Test
+    fun theConfigComesBackAsItWent() {
+        val messages = listOf(
+            PageMessage.Init("./kite.mjs", 48_000, 2, null, config = config),
+            PageMessage.Init("./kite.mjs", 48_000, 2, null, config = PlayerConfig()),
+            PageMessage.Init("./kite.mjs", 48_000, 2, null, config = PlayerConfig(hardwareDecode = HwdecPolicy.Require)),
+            PageMessage.Init("./kite.mjs", 48_000, 2, null, config = PlayerConfig(hardwareDecode = HwdecPolicy.Off)),
+        )
+        for (message in messages) assertEquals(message, message.roundTrip())
+        val font = assertIs<PageMessage.Init>(messages[0].roundTrip()).config.subtitles.fonts.single()
+        assertEquals((0..255).toList(), font.data.map { it.toInt() and 0xFF }, "a font's bytes crossed changed")
+    }
+
+    /**
+     * Every field of a config is either carried or refused, so a field added to [PlayerConfig]
+     * fails here until the protocol takes it. The names are read from the config's own text,
+     * which names each field of each part.
+     */
+    @Test
+    fun everyFieldOfTheConfigIsCarriedOrRefused() {
+        val carried = setOf(
+            "renderQuality", "dither", "deband", "debandThreshold", "debandRange", "debandGrain", "scaler",
+            "linearLight", "animationUpscaler", "smoothMotion",
+            "syncMode", "hardwareDecode", "order", "frameDrop",
+            "buffer", "readyDuration", "readyPackets", "softTarget", "totalBytes", "totalDuration",
+            "videoFrameQueue", "stallTimeout", "liveDelay",
+            "audio", "preferredLanguages", "preservePitch", "downmix", "normalize", "includeLfe", "volumeCeiling",
+            "equalizer", "gainsDb", "preampDb", "replayGain", "replayGainPreampDb", "replayGainFallbackDb", "upmix",
+            "matchOutputChannels", "outputMode",
+            "subtitles", "autoSelectForced", "autoSelect", "delay", "fontScale", "style", "typesetting", "fonts",
+            "hearingImpairedNotes", "fallbackEncoding", "withMatchingAudio", "forcedPicturesOnly",
+            "forcedPicturesWhenOff", "assColorMatching", "secondaryLanguages", "secondaryPlacement",
+            "progressInterval", "statsInterval", "frameEvents",
+            "network", "ioCache", "enabled", "readChunkBytes", "backWindowBytes", "forwardWindowBytes", "autoResolve",
+            // A proxy's host and port are read from its address, which crosses.
+            "recovery", "maxWait", "proxy", "address", "host", "port", "username", "password",
+            "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
+            "crossfade", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
+        )
+        // The style's own fields, which the controls already carry.
+        val style = Regex("""(\w+)=""").findAll(this.style.toString()).map { it.groupValues[1] }.toSet()
+        val refused = setOf("backends", "backend", "output", "ioResolver", "segmentStore", "status", "resampler")
+        val named = Regex("""(\w+)=""").findAll(config.toString()).map { it.groupValues[1] }.toSet()
+        val unknown = named - carried - style - refused
+        assertTrue(unknown.isEmpty(), "the worker protocol neither carries nor refuses $unknown")
+        val decoded = assertIs<PageMessage.Init>(PageMessage.Init("./kite.mjs", 0, 0, null, config = config).roundTrip()).config
+        assertEquals(config, decoded)
+    }
+
+    @Test
+    fun aConfigThatHoldsCodeIsRefusedByName() {
+        val refused = mapOf(
+            "backends.output" to PlayerConfig(backends = Backends(output = WebOutputBackend)),
+            "network.ioResolver" to PlayerConfig(network = NetworkConfig(ioResolver = MediaIoResolver { null })),
+            "network.recovery.status" to PlayerConfig(
+                network = NetworkConfig(recovery = NetworkRecovery(status = NetworkStatus { AutoCloseable {} })),
+            ),
+            "audio.resampler" to PlayerConfig(audio = AudioConfig(resampler = AudioResamplerFactory { _, _, _ -> error("unused") })),
+        )
+        for ((field, refusedConfig) in refused) {
+            val error = assertIs<PlaybackError.ConfigurationInvalid>(crossingRefusal(refusedConfig)?.error)
+            assertTrue(field in error.toString(), "the refusal does not name $field: $error")
+        }
+        assertNull(crossingRefusal(config), "a config of plain values crosses whole")
+    }
+
     private fun PageMessage.roundTrip(): PageMessage? = decodePageMessage(encode())
 
     private fun WorkerMessage.roundTrip(): WorkerMessage? = decodeWorkerMessage(encode())
@@ -332,12 +473,14 @@ class WorkerProtocolTest {
             Command.StepSubtitleDelay(3),
             Command.SetItemDetails("Song", null, "Album"),
             Command.SetItemDetails(null, null, null),
+            Command.Memento,
+            Command.Restore(mapOf("version" to "3", "queue.size" to "1", "queue.0.uri" to "https://example.com/a b.mkv"), listOf(item)),
         )
         commands.forEachIndexed { id, command ->
             val message = PageMessage.Call(id, command)
             assertEquals(message, message.roundTrip(), "the call ${command.member} changed on the way")
         }
-        assertEquals(28, commands.map { it.member }.distinct().size, "every command is here")
+        assertEquals(30, commands.map { it.member }.distinct().size, "every command is here")
     }
 
     @Test
@@ -431,6 +574,7 @@ class WorkerProtocolTest {
             WorkerMessage.Reply(91, answer = Answer.Time((-1500).milliseconds)),
             WorkerMessage.Reply(92, answer = Answer.Items(listOf(item, MediaItem("https://example.com/b.mp3")))),
             WorkerMessage.Reply(93, answer = Answer.Items(emptyList())),
+            WorkerMessage.Reply(94, answer = Answer.Memento(mapOf("version" to "3", "speed" to "1.5"), listOf(item))),
             WorkerMessage.Reply(10, Failure.Playback(PlaybackError.NotMedia("https://example.com/x"))),
             WorkerMessage.Reply(11, Failure.Argument("speed must be within 0.25..4.0")),
             WorkerMessage.Reply(12, Failure.State("nothing is open")),

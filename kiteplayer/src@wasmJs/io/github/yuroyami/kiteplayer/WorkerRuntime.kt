@@ -90,11 +90,13 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
                 post(WorkerMessage.Audio(resume))
             }
         } ?: WebOutputBackend
-        val defaults = PlayerConfig()
+        // The page's config, with the parts that hold code made here: the page refused a config
+        // that set one (#902).
+        val config = init.config
         val created = KitePlayer(
-            defaults.copy(
+            config.copy(
                 backends = Backends(backend = KiteFFmpegMediaBackend(), output = output),
-                network = defaults.network.copy(ioResolver = SyncHttpResolver(defaults.buffer.stallTimeout)),
+                network = config.network.copy(ioResolver = SyncHttpResolver(config.buffer.stallTimeout)),
             ),
         )
         player = created
@@ -192,6 +194,11 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Command.SeekToSubtitleLine -> return Answer.Time(seekToSubtitleLine(command.offset))
             is Command.StepSubtitleDelay -> return Answer.Time(stepSubtitleDelay(command.offset))
             is Command.SetItemDetails -> setItemDetails(command.title, command.artist, command.album)
+            Command.Memento -> {
+                val memento = memento()
+                return Answer.Memento(memento.asProperties(includeSecrets = true), memento.queue)
+            }
+            is Command.Restore -> restore(PlayerMemento.fromProperties(command.properties).copy(queue = command.items))
         }
         return null
     }

@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.worker
 
+import io.github.yuroyami.kiteplayer.AudioConfig
 import io.github.yuroyami.kiteplayer.DemuxPolicy
 import io.github.yuroyami.kiteplayer.KitePlayerWorker
 import io.github.yuroyami.kiteplayer.LoopMode
@@ -10,11 +11,13 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlaybackWarning
+import io.github.yuroyami.kiteplayer.PlayerConfig
 import io.github.yuroyami.kiteplayer.PlayerEvent
 import io.github.yuroyami.kiteplayer.SubtitleSource
 import io.github.yuroyami.kiteplayer.TrackChange
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.WorkerOptions
 import io.github.yuroyami.kiteplayer.view.WebPictureInPictureMode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -490,6 +493,40 @@ class KitePlayerWorkerBrowserTest {
             // Only the initialization starts at byte 0, and it is a few KiB.
             val fromStart = spans.filter { it.first == 0L }
             assertTrue(fromStart.all { it.second < 64 * 1024 }, "an open read from byte 0 before it moved to its range: $spans")
+        }
+    }
+
+    /**
+     * A worker player started with a preferred audio language picks that language's track of an
+     * HLS master with two, as `KitePlayer` built on the same config does (#902). The worker built
+     * its player on the default config, so it took the English track the master marks as default.
+     */
+    @Test
+    fun aWorkerPlayerTakesItsPreferredAudioLanguageFromItsConfig() = runTest(timeout = 3.minutes) {
+        val setup = karmaWorkerConfig()?.split("\n")
+        if (setup == null) {
+            println("skipped: the worker player runs only in the browser half, where karma serves the worker")
+            return@runTest
+        }
+        val (workerUrl, codecUrl, media) = setup
+        val probe = probeOf(media)
+        withContext(Dispatchers.Default) {
+            val options = WorkerOptions(
+                workerUrl = workerUrl,
+                codecUrl = codecUrl,
+                config = PlayerConfig(audio = AudioConfig(preferredLanguages = listOf("de"))),
+            )
+            val player = KitePlayerWorker.start(pageCanvas(320, 180), options)
+            try {
+                player.open(MediaItem("$probe/languages.m3u8"))
+                val opened = withTimeout(30.seconds) { player.state.first { it.duration != null && it.tracks.selectedAudio != null } }
+                val languages = opened.tracks.all.filter { it.kind == TrackKind.Audio }.map { it.language }
+                assertEquals(listOf("en", "de"), languages, "the master names two languages")
+                val selected = opened.tracks.all.first { it.id == opened.tracks.selectedAudio }
+                assertEquals("de", selected.language, "the worker player took another track than the preferred language")
+            } finally {
+                player.closeAndAwait()
+            }
         }
     }
 

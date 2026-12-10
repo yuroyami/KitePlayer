@@ -27,6 +27,7 @@ modules:
   - kiteplayer-network
   - kiteplayer-output
   - kiteplayer-rt
+  - kiteplayer-nfs
   - kiteplayer-smb
   - kiteplayer-srt
   - kiteplayer-sample

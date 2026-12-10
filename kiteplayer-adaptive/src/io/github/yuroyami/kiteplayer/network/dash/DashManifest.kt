@@ -2163,12 +2163,6 @@ public object DashManifestParser {
     }
 
     /**
-     * ISO 8601 duration to microseconds, every component xs:duration allows plus weeks.
-     * P0Y0M0DT0H9M56.46S is what several packagers emit, and rejecting the year and
-     * month zeros killed the whole manifest. Years and months use the 365 and 30 day
-     * conventions, which is what every player does with a calendar-free duration.
-     */
-    /**
      * The events of an `EventStream` element (ISO/IEC 23009-1, 5.10.2), each placed from its
      * Period's start: its `presentationTime` less the stream's `presentationTimeOffset`, in the
      * stream's `timescale`, which is 1 when it states none. The message is the `messageData`
@@ -2207,6 +2201,12 @@ public object DashManifestParser {
     private fun decodeBase64(text: String): ByteArray? =
         runCatching { kotlin.io.encoding.Base64.Default.decode(text.filterNot { it.isWhitespace() }) }.getOrNull()
 
+    /**
+     * ISO 8601 duration to microseconds, every component xs:duration allows plus weeks.
+     * P0Y0M0DT0H9M56.46S is what several packagers emit, and rejecting the year and
+     * month zeros killed the whole manifest. Years and months use the 365 and 30 day
+     * conventions, which is what every player does with a calendar-free duration.
+     */
     internal fun parseIsoDurationMicros(raw: String): Long {
         val match = ISO_DURATION.matchEntire(raw.trim())
             ?: throw IllegalArgumentException("not an ISO 8601 duration: $raw")

@@ -4571,7 +4571,7 @@ internal class PlaybackCore(
                 emitEvent(PlayerEvent.AudioFormatChanged(negotiated.sampleRate, negotiated.channels))
             }
             stage(OpenStage.Assembly)
-            item.clip?.let { refuseClipPastTheEnd(it, source.duration?.micros, source.durationIsEstimate) }
+            item.clip?.let { refuseClipPastTheEnd(it, clipCeilingUs(item, source), source.durationIsEstimate) }
 
             // The demux frontier can run seconds ahead of the presentation clock. A
             // stream enabled only at switch time would therefore begin at that frontier, not at
@@ -10679,6 +10679,19 @@ internal class PlaybackCore(
         return PlaybackWarning.StreamRunSkipped(item.uri, firstEndUs.microseconds, error)
     }
 
+    /**
+     * How long the media a clip of [item] lies in is, from [source]'s open, or null when that is
+     * not known: the open's own length, or for a finished stream in runs the length of every run
+     * together (#1019), unknown while its last run states none. An open of one stream run is a part
+     * of a longer item, so its own length says nothing about a clip.
+     */
+    private fun clipCeilingUs(item: MediaItem, source: PlayerMediaSource): Long? {
+        val listed = source.streamRuns?.takeIf { !it.live } ?: return source.duration?.micros
+        if (item.demux.streamRun != null) return null
+        val lengths = listed.runs.map { it.duration?.micros ?: return null }
+        return lengths.sum()
+    }
+
     /** Moves [target] to run [run] of its timeline, and the item's time with it when [target] plays (#501). */
     private fun moveToRun(target: OpenSession, run: Int) {
         target.applyRun(run)
@@ -16544,8 +16557,9 @@ internal class PlaybackCore(
             val target = checkNotNull(timeline).runs[index]
             run = index
             clipStartUs = target.startUs
-            // A stream run plays its open to the open's end, which may differ from its stated length (#706).
-            val endUs = if (target.key != null) NO_CLIP_END else target.endUs
+            // A stream run plays its open to the open's end, which may differ from its stated length
+            // (#706), unless a clip ends it sooner (#1019).
+            val endUs = if (target.key != null && !target.cut) NO_CLIP_END else target.endUs
             clipEndUs = endUs
             lanesEndUs.value = endUs
         }

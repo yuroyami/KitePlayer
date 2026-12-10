@@ -238,6 +238,10 @@ the server sends it as text, XML or bytes, by its root element.
 - A finished manifest whose last stream run states no length, because neither the presentation
   nor its last Period gives one, still plays every run (#1019). The last run ends where its open
   ends, and the item's length is known once that run plays.
+- A clip (`MediaItem.clip`) over a finished stream in runs is a stretch of the runs laid end to end
+  (#1019): the item starts inside the run that holds the clip's start, plays on into the runs after
+  it, and ends where the clip ends. A live stream in runs with a clip still plays only the run its
+  open plays.
 - A stream run that fails to open with an error in its own content is left out, with
   `PlaybackWarning.StreamRunSkipped`, and the next stream run plays. A Period whose manifest
   states one codec while its media is another is still skipped, with

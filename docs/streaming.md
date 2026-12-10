@@ -242,6 +242,10 @@ the server sends it as text, XML or bytes, by its root element.
   (#1019): the item starts inside the run that holds the clip's start, plays on into the runs after
   it, and ends where the clip ends. A live stream in runs with a clip still plays only the run its
   open plays.
+- An external audio file (`MediaItem.externalAudio`) is timed on the item's timeline in every
+  stream run of a finished stream (#1019): each run's open reads the file from the run's place on
+  the timeline to the run's end. A live stream in runs with external audio still plays only the
+  run its open plays.
 - A stream run that fails to open with an error in its own content is left out, with
   `PlaybackWarning.StreamRunSkipped`, and the next stream run plays. A Period whose manifest
   states one codec while its media is another is still skipped, with

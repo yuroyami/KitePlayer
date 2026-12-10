@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.spi.AudioBuffer
 import io.github.yuroyami.kiteplayer.spi.AudioDecoder
 import io.github.yuroyami.kiteplayer.spi.AudioDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.BackendSession
@@ -135,6 +136,19 @@ internal class ExternalAudioInput(
     /** The address the item named for this input, for a warning about it. */
     val uri: String get() = declared.uri
 
+    private val shift = atomic(0L)
+
+    /**
+     * What the input's times move by to be times of the media's open, in microseconds (#1019). The
+     * input is timed on the item's timeline, and an open of one stream run counts from zero, so in a
+     * stream run it is where the item's time starts in that open. Zero anywhere else.
+     */
+    var shiftUs: Long
+        get() = shift.value
+        set(value) {
+            shift.value = value
+        }
+
     private val base = externalAudioStreamIndex(number, 0)
     private val listed = atomic(relabel(session.source.streams))
 
@@ -240,24 +254,40 @@ internal class ExternalAudioSession(
             // The input's backend knows the stream by its own index and description.
             val own = input.ownStream(stream.index) ?: return null
             val decoder = input.session.audioDecoders.getOrNull(place)?.create(own) ?: return null
-            return ExternalAudioDecoder(decoder)
+            return ExternalAudioDecoder(decoder, input)
         }
     }
 }
 
-/** A decoder of an input's stream. It gives the backend its own packet back, which the backend may downcast. */
-private class ExternalAudioDecoder(private val decoder: AudioDecoder) : AudioDecoder by decoder {
+/**
+ * A decoder of an input's stream. It gives the backend its own packet back, which the backend may
+ * downcast, and dates what it decodes in the media's open, by the input's [ExternalAudioInput.shiftUs].
+ */
+private class ExternalAudioDecoder(private val decoder: AudioDecoder, private val input: ExternalAudioInput) : AudioDecoder by decoder {
     override suspend fun send(packet: PlayerPacket?): Boolean =
         decoder.send(if (packet is ExternalAudioPacket) packet.own else packet)
+
+    override suspend fun receive(): AudioBuffer? {
+        val buffer = decoder.receive() ?: return null
+        val shiftUs = input.shiftUs
+        return if (shiftUs == 0L) buffer else ShiftedAudioBuffer(buffer, Pts(buffer.pts.micros + shiftUs))
+    }
 }
 
-/** A packet of an input, under the engine's index of its stream. */
+/** [buffer] dated at [pts]. */
+private class ShiftedAudioBuffer(private val buffer: AudioBuffer, override val pts: Pts) : AudioBuffer by buffer
+
+/** A packet of an input, under the engine's index of its stream, and dated in the media's open by [shiftUs]. */
 internal class ExternalAudioPacket(
     val own: PlayerPacket,
     override val streamIndex: Int,
     /** The whole item's streams, when this packet changed the input's list. */
     override val newStreams: List<PlayerStreamInfo>?,
+    private val shiftUs: Long = 0L,
 ) : PlayerPacket by own {
+    override val pts: Pts? get() = own.pts?.let { if (shiftUs == 0L) it else Pts(it.micros + shiftUs) }
+    override val dts: Pts? get() = own.dts?.let { if (shiftUs == 0L) it else Pts(it.micros + shiftUs) }
+
     /** The item's tags are the media's. */
     override val newContainerTags: Map<String, String>? get() = null
 
@@ -331,7 +361,32 @@ internal class ExternalAudioSource(
         }
     }
 
-    private suspend fun seekInput(reader: Reader, aim: Pts) = tolerated(reader, "a seek") { reader.source.seekToKeyframe(aim) }
+    /** Seeks an input to [aim], a time of the media's open, which is the input's own time less its shift. */
+    private suspend fun seekInput(reader: Reader, aim: Pts) = tolerated(reader, "a seek") {
+        val shiftUs = reader.input?.shiftUs ?: 0L
+        reader.source.seekToKeyframe(Pts((aim.micros - shiftUs).coerceAtLeast(0L)))
+    }
+
+    /** Where the inputs stop, in their own time, or null when they play to their end. */
+    private var inputsUntilUs: Long? = null
+
+    /**
+     * Places the inputs on the item's timeline for an open of one stream run (#1019): the item's
+     * time starts at [originUs] of the open, so each input's time moves by it, and the inputs stop
+     * at [untilUs] of the item's time, where the run ends, or play to their end when it is null. An
+     * input that was read is brought to where the reads are before its next read.
+     */
+    fun placeOnItem(originUs: Long, untilUs: Long?) {
+        inputsUntilUs = untilUs
+        for (reader in readers) {
+            val input = reader.input ?: continue
+            if (input.shiftUs == originUs) continue
+            input.shiftUs = originUs
+            reader.dropAhead()
+            reader.ended = false
+            if (reader.reading) reader.misplaced = true
+        }
+    }
 
     /** Where the reads are: the latest time handed out, or the place of the last seek. */
     private var frontierUs = NO_TIME
@@ -429,8 +484,17 @@ internal class ExternalAudioSource(
             reader.ended = true
             return
         }
-        reader.aheadAtUs = (packet.dts ?: packet.pts)?.micros ?: NO_TIME
         val input = reader.input
+        val ownAtUs = (packet.dts ?: packet.pts)?.micros
+        val untilUs = inputsUntilUs
+        if (input != null && untilUs != null && ownAtUs != null && ownAtUs >= untilUs) {
+            // Past the end of the stream run this open plays: the run after it plays the rest (#1019).
+            packet.close()
+            reader.ended = true
+            return
+        }
+        val shiftUs = input?.shiftUs ?: 0L
+        reader.aheadAtUs = ownAtUs?.let { it + shiftUs } ?: NO_TIME
         reader.ahead = if (input == null) {
             packet
         } else {
@@ -438,18 +502,20 @@ internal class ExternalAudioSource(
                 input.relist(own)
                 streams
             }
-            ExternalAudioPacket(packet, input.engineIndex(packet.streamIndex), merged)
+            ExternalAudioPacket(packet, input.engineIndex(packet.streamIndex), merged, shiftUs)
         }
     }
 
     /** Brings a reader that was not read, or that a failed seek left behind, to where the reads are. */
     private suspend fun align(reader: Reader) {
         reader.misplaced = false
-        // Nothing was read and nothing sought, so every reader is at its start.
-        if (frontierUs == NO_TIME || !reader.source.seekable) return
+        // Nothing was read and nothing sought, so every reader is at its start, which for an input
+        // placed on a later stream run's open is not where the open starts (#1019).
+        val shiftUs = reader.input?.shiftUs ?: 0L
+        if (frontierUs == NO_TIME && shiftUs == 0L || !reader.source.seekable) return
         reader.dropAhead()
         reader.ended = false
-        seekInput(reader, Pts(frontierUs))
+        seekInput(reader, Pts(if (frontierUs == NO_TIME) 0L else frontierUs))
     }
 
     /** Seeks every reader read, as [seekToKeyframe] with a choice does, and answers the media's landing. */

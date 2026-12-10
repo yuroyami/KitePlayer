@@ -206,6 +206,74 @@ class StreamRunReadingTest {
         }
     }
 
+    /**
+     * An external audio file is timed on the item's timeline in every run (#1019). The file holds
+     * 300 Hz for its first twenty seconds, 500 Hz for the next and 700 Hz for the last, so the
+     * sound heard after a seek into the second run and then into the third is the file's own at
+     * that time, not its start, and it plays in place of the runs' own sound.
+     */
+    @Test
+    fun externalAudioPlaysOnTheItemsTimelineInEveryRun() {
+        // The last half second the device played, at the rate it plays.
+        val ear = ArrayDeque<Float>()
+        var earRate = 48_000
+        fun listen(samples: FloatArray, frames: Int, channels: Int, rate: Int) = synchronized(ear) {
+            if (rate != earRate) ear.clear()
+            earRate = rate
+            for (frame in 0 until frames) ear.addLast(samples[frame * channels])
+            while (ear.size > rate / 2) ear.removeFirst()
+        }
+        fun lastTone(): Double = synchronized(ear) {
+            val samples = ear.toFloatArray()
+            toneOf(samples, samples.size, 1, earRate)
+        }
+        withThreeRuns(answer = { path -> if (path == "tones.wav") threeTonesWav() else null }, heard = ::listen) { server, player, warnings ->
+            val item = MediaItem(
+                "${server.root}/three-codec-periods.mpd",
+                externalAudio = listOf(AudioSource("${server.root}/tones.wav", title = "Tones", language = "fr")),
+            )
+            withTimeout(30.seconds) { player.open(item) }
+            val external = assertNotNull(
+                player.state.value.tracks.audio.firstOrNull { it.title == "Tones" },
+                "the file is not listed: ${player.state.value.tracks}, $warnings",
+            )
+            withTimeout(30.seconds) { player.selectTrack(TrackKind.Audio, external.id) }
+            for ((target, tone) in listOf(25 to 500.0, 45 to 700.0)) {
+                withTimeout(30.seconds) { player.seek(target.seconds, SeekMode.Precise) }
+                player.play()
+                val reached = withTimeoutOrNull(30.seconds) {
+                    while (player.position() < (target + 3).seconds) {
+                        check(player.state.value.error == null) { "player failed: ${player.state.value.error}" }
+                        delay(10)
+                    }
+                    true
+                }
+                assertTrue(reached == true, "the position did not reach ${target + 3} s: ${player.position()}, ${player.progress.value}, $warnings")
+                assertEquals(tone, lastTone(), 30.0, "the sound at ${player.position()}: $warnings")
+                player.pause()
+            }
+            assertEquals(emptyList(), warnings.filterIsInstance<PlaybackWarning.StreamRunSkipped>())
+            assertEquals(emptyList(), warnings.filterIsInstance<PlaybackWarning.AudioSourceUnreadable>())
+        }
+    }
+
+    /** A minute of mono sound at 16 kHz: 300 Hz, then 500 Hz, then 700 Hz, twenty seconds each. */
+    private fun threeTonesWav(): ByteArray {
+        val rate = 16_000
+        val frames = rate * 60
+        val bytes = java.nio.ByteBuffer.allocate(44 + frames * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        bytes.put("RIFF".encodeToByteArray()).putInt(36 + frames * 2).put("WAVE".encodeToByteArray())
+        bytes.put("fmt ".encodeToByteArray()).putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
+        bytes.put("data".encodeToByteArray()).putInt(frames * 2)
+        var phase = 0.0
+        for (frame in 0 until frames) {
+            val tone = when (frame / (rate * 20)) { 0 -> 300.0; 1 -> 500.0; else -> 700.0 }
+            phase += 2 * Math.PI * tone / rate
+            bytes.putShort((kotlin.math.sin(phase) * 12_000).toInt().toShort())
+        }
+        return bytes.array()
+    }
+
     /** A cue for each second of the minute, shown for 900 ms and named by its second. */
     private fun secondsSrt(): ByteArray = buildString {
         for (second in 0 until 60) {
@@ -221,6 +289,7 @@ class StreamRunReadingTest {
      */
     private fun withThreeRuns(
         answer: (String) -> ByteArray? = { null },
+        heard: ((FloatArray, Int, Int, Int) -> Unit)? = null,
         body: suspend (FixtureServer, KitePlayer, List<PlaybackWarning>) -> Unit,
     ) = runBlocking {
         val media = requireTestMedia(
@@ -236,7 +305,7 @@ class StreamRunReadingTest {
             val resolver = KtorMediaIoResolver(
                 client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0),
             )
-            val output = CapturingOutput()
+            val output = CapturingOutput(heard = heard)
             val screen = CapturingScreen()
             val player = KitePlayer.create(
                 PlayerConfig(

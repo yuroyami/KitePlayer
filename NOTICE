@@ -90,6 +90,35 @@ artifact under META-INF/licenses/kiteplayer-output/. The Apple klibs have no
 place for it, so for those the text is in this repository, under
 kiteplayer-output/resources@android/META-INF/licenses/kiteplayer-output/.
 
+Head-related impulse responses
+------------------------------
+kiteplayer-core's binaural downmix (AudioConfig.binauralDownmix) carries
+head-related impulse responses from the SADIE II Database, subject D1 (a
+Neumann KU 100 dummy head), release v2-2 of 18 June 2024
+(https://www.york.ac.uk/sadie-project/database.html,
+https://zenodo.org/records/12092466). Copyright 2018, University of York, by
+Cal Armstrong, Lewis Thresh and Gavin Kearney, licensed under the Apache
+License, Version 2.0, the license of this project, as both the database's page
+and its Zenodo record state. The paper that describes it is "A Perceptual
+Evaluation of Individual and Non-Individual HRTFs: A Case Study of the SADIE II
+Database", Applied Sciences 8(11), 2029, 2018, DOI 10.3390/app8112029.
+
+Only ten of its directions are carried, on the horizontal plane at the azimuths
+the speakers of 5.1 and 7.1 sit at (0, 30, 90, 110, 150, 180, 210, 250, 270 and
+330 degrees), 256 taps each, at 44.1 kHz as 16-bit and at 48 kHz as 24-bit, the
+samples unchanged. scripts/generate-hrir-table.py generates HrirTable.kt from
+the database's own WAV files.
+
+Why this set: it is the one of the sets checked whose own terms allow use and
+redistribution inside a permissively licensed library with no condition beyond
+the Apache License's. The MIT KEMAR set (Copyright 1994 MIT Media Laboratory)
+allows use with no restriction provided the authors are cited, but says nothing
+of redistribution. The primary pages of ARI (Austrian Academy of Sciences,
+which refused the request) and CIPIC (UC Davis, which no longer serves it)
+could not be read on 2026-12-10, so neither was chosen on a summary of its
+terms. The database's own LICENSE.txt, on its page and in its Zenodo record,
+is the Apache License 2.0 text.
+
 Known car callers
 -----------------
 kiteplayer's KnownCallers.kt lists the signing certificate hashes of Android

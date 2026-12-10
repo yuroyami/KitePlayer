@@ -317,6 +317,7 @@ class WorkerProtocolTest {
             upmix = UpmixMode.Surround,
             matchOutputChannels = true,
             outputMode = AudioOutputMode.Passthrough,
+            binauralDownmix = true,
         ),
         subtitles = SubtitleConfig(
             preferredLanguages = listOf("ja"),
@@ -391,7 +392,7 @@ class WorkerProtocolTest {
             "videoFrameQueue", "stallTimeout", "liveDelay",
             "audio", "preferredLanguages", "preservePitch", "downmix", "normalize", "includeLfe", "volumeCeiling",
             "equalizer", "gainsDb", "preampDb", "replayGain", "replayGainPreampDb", "replayGainFallbackDb", "upmix",
-            "matchOutputChannels", "outputMode",
+            "matchOutputChannels", "outputMode", "binauralDownmix",
             "subtitles", "autoSelectForced", "autoSelect", "delay", "fontScale", "style", "typesetting", "fonts",
             "hearingImpairedNotes", "fallbackEncoding", "withMatchingAudio", "forcedPicturesOnly",
             "forcedPicturesWhenOff", "assColorMatching", "secondaryLanguages", "secondaryPlacement",

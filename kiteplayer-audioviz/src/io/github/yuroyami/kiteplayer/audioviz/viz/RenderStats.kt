@@ -32,6 +32,24 @@ public class RenderStats {
     public var scale: Float = 1f
         internal set
 
+    /**
+     * The whole composed frame, smoothed: one or two drawings, their echoes, their fronts and the
+     * finishing pass. This is the cost the surface's [RenderQuality] holds to [budget].
+     */
+    public var frame: Float = 0f
+        internal set
+
+    /** What [frame] may cost on the display in use, in milliseconds. 0 before the first frame. */
+    public var budget: Float = 0f
+        internal set
+
+    /**
+     * What the surface gave up to keep [frame] inside [budget] when these numbers were taken. Read
+     * it beside them: a cheaper frame with something given up is a trade, not a faster drawing.
+     */
+    public var givenUp: Set<VizQualityStep> = emptySet()
+        internal set
+
     internal fun addScene(millis: Float) {
         scene += (millis - scene) * SMOOTHING
     }
@@ -58,15 +76,47 @@ public class RenderStats {
 }
 
 /**
- * How much of the canvas the feedback buffers cover, and whether that may drop while frames run slow.
+ * One thing a surface gives up when a composed frame costs more than its budget, listed in the
+ * order it gives them up.
  *
- * Only drawings with a trail render into a buffer; the rest draw straight onto the canvas and are not
- * affected. With [dynamic] on, five moderately slow frames take the buffers down by a tenth. A
- * severe stall reduces the pixel count immediately using its measured cost, including below quarter
- * scale on a large display. Buffers climb back two percent a second while frames are quick again.
- * The foreground remains at full size. Set [dynamic] to false to insist on the requested resolution.
+ * Soft detail goes first and the frame's timing, the sharp foreground and the flash bound are
+ * never given up. Every step leaves a picture that is still the drawing named on screen.
+ */
+public enum class VizQualityStep {
+    /** The finishing pass's glow. */
+    Glow,
+
+    /**
+     * The echo buffer runs smaller, for a drawing that declares [VizQualityControl.EchoResolution]
+     * or declares no mapping. The front stays at the output's resolution.
+     */
+    EchoResolution,
+
+    /** Half the cap of each spawned pool, for a drawing that declares [VizQualityControl.BoundedPool]. */
+    BoundedPool,
+
+    /** During a change of drawing, the outgoing drawing's echo layer is drawn on every other frame. */
+    OutgoingSceneRate,
+}
+
+/**
+ * The governor of a surface: it holds the cost of each whole composed frame inside a budget.
+ *
+ * It measures what each frame costs, one or two drawings, their echoes, their fronts and the
+ * finishing pass, and compares that with the display's refresh period, leaving the rest of the
+ * period to the interface around the surface. Over budget it gives up [VizQualityStep]s in their
+ * order, soft detail first, and takes them back in the reverse order while frames are quick again.
+ * [givenUp] says what is given up at the moment. With [dynamic] off it gives up nothing and the
+ * buffers stay at [scale].
+ *
+ * Only drawings with a trail render into a buffer; the rest draw straight onto the canvas and are
+ * not affected by [scale] and [current].
  */
 public class RenderQuality(scale: Float = 1f, public var dynamic: Boolean = true) {
+
+    /** What the governor has given up at the moment, empty while every frame fits. */
+    public var givenUp: Set<VizQualityStep> = emptySet()
+        private set
 
     /** The most of the canvas the buffers may cover, from a quarter to all of it. */
     public var scale: Float = scale.coerceIn(SMALLEST, 1f)

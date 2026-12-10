@@ -143,6 +143,19 @@ final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityControl : 
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityControl> // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityControl.values|values#static(){}[0]
 }
 
+final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep : kotlin/Enum<io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep> { // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep|null[0]
+    enum entry BoundedPool // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep.BoundedPool|null[0]
+    enum entry EchoResolution // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep.EchoResolution|null[0]
+    enum entry Glow // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep.Glow|null[0]
+    enum entry OutgoingSceneRate // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep.OutgoingSceneRate|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep> // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep> // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep.values|values#static(){}[0]
+}
+
 final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind : kotlin/Enum<io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind> { // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind|null[0]
     enum entry Direct // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind.Direct|null[0]
     enum entry Envelope // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind.Envelope|null[0]
@@ -899,6 +912,8 @@ final class io.github.yuroyami.kiteplayer.audioviz.viz/RenderQuality { // io.git
     final var dynamic // io.github.yuroyami.kiteplayer.audioviz.viz/RenderQuality.dynamic|{}dynamic[0]
         final fun <get-dynamic>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.audioviz.viz/RenderQuality.dynamic.<get-dynamic>|<get-dynamic>(){}[0]
         final fun <set-dynamic>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.audioviz.viz/RenderQuality.dynamic.<set-dynamic>|<set-dynamic>(kotlin.Boolean){}[0]
+    final var givenUp // io.github.yuroyami.kiteplayer.audioviz.viz/RenderQuality.givenUp|{}givenUp[0]
+        final fun <get-givenUp>(): kotlin.collections/Set<io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep> // io.github.yuroyami.kiteplayer.audioviz.viz/RenderQuality.givenUp.<get-givenUp>|<get-givenUp>(){}[0]
     final var scale // io.github.yuroyami.kiteplayer.audioviz.viz/RenderQuality.scale|{}scale[0]
         final fun <get-scale>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/RenderQuality.scale.<get-scale>|<get-scale>(){}[0]
         final fun <set-scale>(kotlin/Float) // io.github.yuroyami.kiteplayer.audioviz.viz/RenderQuality.scale.<set-scale>|<set-scale>(kotlin.Float){}[0]
@@ -907,8 +922,14 @@ final class io.github.yuroyami.kiteplayer.audioviz.viz/RenderQuality { // io.git
 final class io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats { // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats|null[0]
     constructor <init>() // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats.<init>|<init>(){}[0]
 
+    final var budget // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats.budget|{}budget[0]
+        final fun <get-budget>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats.budget.<get-budget>|<get-budget>(){}[0]
+    final var frame // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats.frame|{}frame[0]
+        final fun <get-frame>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats.frame.<get-frame>|<get-frame>(){}[0]
     final var front // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats.front|{}front[0]
         final fun <get-front>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats.front.<get-front>|<get-front>(){}[0]
+    final var givenUp // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats.givenUp|{}givenUp[0]
+        final fun <get-givenUp>(): kotlin.collections/Set<io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep> // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats.givenUp.<get-givenUp>|<get-givenUp>(){}[0]
     final var ground // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats.ground|{}ground[0]
         final fun <get-ground>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats.ground.<get-ground>|<get-ground>(){}[0]
     final var post // io.github.yuroyami.kiteplayer.audioviz.viz/RenderStats.post|{}post[0]

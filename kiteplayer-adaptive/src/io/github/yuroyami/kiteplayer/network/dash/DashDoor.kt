@@ -311,7 +311,7 @@ public object DashDoor {
         }
         if (DashHls.carries(manifest)) {
             // Built here, so a manifest whose playlists cannot be written is refused before any open.
-            // Every Period plays, joined onto the first one's tracks (#403).
+            // Every Period plays, joined onto the tracks of its stream run's widest Period (#403, #1018).
             manifest.periodTimings()
             return HlsRoute(mpdUrl, manifest, DashHls.presentation(period, live = manifest.isDynamic, thumbnails = !manifest.isDynamic && manifest.periods.size == 1), policy)
         }
@@ -418,8 +418,20 @@ public object DashDoor {
             return reader(routed, failover)
         }
 
-        private fun reader(transport: DashTransport, failover: DashFailover): MediaIo = DashHlsMediaIo(
-            presentation = presentation,
+        private suspend fun reader(transport: DashTransport, failover: DashFailover): MediaIo {
+            // The first stream run's tracks come from its widest Period (#1018). Its master is
+            // written before any initialization is read, so the manifest's attributes alone decide it.
+            val standIn = if (!manifest.isDynamic && manifest.periods.size > 1) {
+                DashRuns.plan(manifest) { _, _, _ -> null }.first().standIn.takeIf { it.period !== manifest.periods.first() }
+            } else {
+                null
+            }
+            return reader(transport, failover, standIn)
+        }
+
+        private fun reader(transport: DashTransport, failover: DashFailover, standIn: DashPeriodTiming?): MediaIo = DashHlsMediaIo(
+            presentation = standIn?.let { DashHls.presentation(it.period, live = false, thumbnails = false) } ?: presentation,
+            standIn = standIn,
             manifest = manifest,
             manifestUrl = mpdUrl,
             policy = policy,

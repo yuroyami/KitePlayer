@@ -89,6 +89,8 @@ internal class DashHlsMediaIo(
     private val openSegment: (suspend (String) -> MediaIo)? = null,
     /** A reader at a byte offset whose first request carries the range (#619), or null to open and seek. */
     private val openRange: (suspend (String, Long, Long?) -> MediaIo)? = null,
+    /** The Period [presentation] was made from, or null for the manifest's first (#1018). */
+    standIn: DashPeriodTiming? = null,
 ) : MediaIo, MediaIoRuns {
 
     private var master = presentation.master.encodeToByteArray()
@@ -150,11 +152,18 @@ internal class DashHlsMediaIo(
     private val baseTracks = HashMap<String, Fmp4.Track>()
 
     /**
-     * The Period the presentation's tracks were taken from: the first of the manifest at the open,
-     * or the first of the stream run this reader serves (#706).
+     * The Period whose timeline the presentation keeps: the first of the manifest at the open, or
+     * the first of the stream run this reader serves (#706).
      */
     private var reference: DashPeriod = manifest.periods.first()
     private var referenceStartMicros: Long = manifest.periodTimings().first().startMicros
+
+    /**
+     * The Period the presentation's tracks were taken from: the widest of the stream run, which
+     * may come after [reference] (#1018).
+     */
+    private var tracksPeriod: DashPeriod = standIn?.period ?: reference
+    private var tracksStartMicros: Long = standIn?.startMicros ?: referenceStartMicros
 
     /** The presentation time offset of the reference Period's picture, or else its sound, whose timeline the presentation keeps. */
     private var referenceOffsetMicros: Long = offsetOf(presentation)
@@ -279,14 +288,20 @@ internal class DashHlsMediaIo(
         return asked != null
     }
 
-    /** Serves [run] from here on, with a stand-in made from its first Period when [ownStandIn] (#706). */
+    /**
+     * Serves [run] from here on, with a stand-in made from its widest Period when [ownStandIn]
+     * (#706, #1018). The first run keeps the stand-in the reader was made with, which the door
+     * chose by the manifest's attributes alone and whose master may already have been measured.
+     */
     private fun serveRun(run: DashRunPlan, ownStandIn: Boolean) {
         if (ownStandIn) {
             val first = run.timings.first()
-            presentation = DashHls.presentation(first.period, live = manifest.isDynamic, thumbnails = false)
+            presentation = DashHls.presentation(run.standIn.period, live = manifest.isDynamic, thumbnails = false)
             master = presentation.master.encodeToByteArray()
             reference = first.period
             referenceStartMicros = first.startMicros
+            tracksPeriod = run.standIn.period
+            tracksStartMicros = run.standIn.startMicros
             referenceOffsetMicros = offsetOf(presentation)
         }
         runKeys = run.timings.mapTo(HashSet()) { it.key }
@@ -490,9 +505,14 @@ internal class DashHlsMediaIo(
     }
 
     /** The presentation time offset of [standIn]'s picture, or else its sound. */
-    private fun offsetOf(standIn: DashHlsPresentation): Long =
-        (standIn.tracks.firstOrNull { it.role == DashHlsRole.Video } ?: standIn.tracks.firstOrNull { it.role == DashHlsRole.Audio })
-            ?.representation?.offsetMicros() ?: 0L
+    private fun offsetOf(standIn: DashHlsPresentation): Long {
+        val track = standIn.tracks.firstOrNull { it.role == DashHlsRole.Video } ?: standIn.tracks.firstOrNull { it.role == DashHlsRole.Audio }
+            ?: return 0L
+        if (tracksStartMicros == referenceStartMicros && tracksPeriod === reference) return track.representation.offsetMicros()
+        // Tracks taken from a later Period keep the timeline of the run's first, through their like there (#1018).
+        val (setIndex, representationIndex) = DashPeriods.match(track, tracksPeriod, reference) ?: return track.representation.offsetMicros()
+        return reference.adaptationSets[setIndex].representations[representationIndex].offsetMicros()
+    }
 
     /** How many initializations this reader keeps now, for a test. */
     internal val retainedInitializations: Int get() = inits.size
@@ -584,11 +604,11 @@ internal class DashHlsMediaIo(
             if (keys != null && timing.key !in keys) continue
             // The Period the track came from, fetched again, keeps the track's own set (#406); another
             // Period gives its like.
-            val refreshed = timing.startMicros == referenceStartMicros && timing.period.id == reference.id
+            val refreshed = timing.startMicros == tracksStartMicros && timing.period.id == tracksPeriod.id
             val bound = if (refreshed) {
                 DashPeriods.bind(track, timing.period).also { if (it == null) reportGone(track) }
             } else {
-                DashPeriods.match(track, reference, timing.period)
+                DashPeriods.match(track, tracksPeriod, timing.period)
             }
             val (setIndex, representationIndex) = bound ?: continue
             val set = timing.period.adaptationSets[setIndex]

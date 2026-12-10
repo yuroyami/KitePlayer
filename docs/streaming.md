@@ -206,7 +206,7 @@ the server sends it as text, XML or bytes, by its root element.
   `size` and `align` settings, so a cue in a top region shows at the top. A `wvtt` cue does not
   keep its settings yet.
 - A manifest of several Periods, as ad insertion and chapters stitch them, plays as one
-  presentation. Each later Period gives each track the set with the same `id`, at the same place
+  presentation. Each Period gives each track the set with the same `id`, at the same place
   or in the same language, and the representation nearest its bandwidth. Time runs on across each
   boundary although each Period's media time starts again. An fMP4 Period of another picture size
   decodes at its own size, because its H.264 or HEVC parameter sets travel with its keyframes, and
@@ -218,6 +218,14 @@ the server sends it as text, XML or bytes, by its root element.
   player opens the next stream run ahead and joins it with no gap, the position runs on, a seek
   reaches any stream run, and `PlayerEvent.Ended` comes once. Each stream run lists its own tracks
   and its own variants. A track the viewer chose comes back in each stream run that has it.
+- A stream run lists the tracks and variants of its Period that offers the most, not only those
+  of its first (#1018). A one-language pre-roll in the programme's codec joins the programme's
+  stream run, which lists every language and rung of the programme; the pre-roll plays its own
+  sound under each language and its nearest picture under each rung. A Period with no sound where
+  the Periods around it have sound, or the other way round, is a stream run of its own, so the
+  picture plays through it and the sound around it. Two Periods that each offer a language the
+  other lacks are stream runs of their own too. A live manifest keeps its first Period's tracks
+  for a stream run, so there a Period with a language the first lacks starts a new one.
 - A stream run that fails to open with an error in its own content is left out, with
   `PlaybackWarning.StreamRunSkipped`, and the next stream run plays. A Period whose manifest
   states one codec while its media is another is still skipped, with

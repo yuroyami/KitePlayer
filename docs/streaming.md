@@ -375,7 +375,7 @@ With a proxy set, every `http` and `https` request goes through it:
 The player never connects past the proxy. An item that the proxy cannot carry fails with
 `PlaybackError.ConfigurationInvalid` before anything connects:
 
-- an `rtmp`, `rtmps`, `rtsp`, `rtsps`, `rtp`, `udp`, `tcp`, `srt` or `smb` item;
+- an `rtmp`, `rtmps`, `rtsp`, `rtsps`, `rtp`, `udp`, `tcp`, `srt`, `smb` or `nfs` item;
 - an item that a reader provider would read, when that provider cannot carry the proxy, for
   example the automatic transport on Apple platforms with a proxy login;
 - an item that FFmpeg would read over its other network protocols, and a local SDP file, which

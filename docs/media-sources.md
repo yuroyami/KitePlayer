@@ -89,8 +89,40 @@ The port is 445 unless the address names one.
   names `kiteplayer-smb`. The web, Linux, Windows and Android Native targets have no
   `kiteplayer-smb`.
 
-NFS has no reader yet (#1011). The platform can still hand the player such a file, or an SMB file,
-through a door above:
+An `nfs://` address plays through the optional `kiteplayer-nfs` module, on the same platforms
+(#1011). It reads one file from an NFS version 3 export, with seeking, and needs no native
+library. It registers itself too:
+
+```kotlin
+player.open(MediaItem("nfs://nas.local/volume1/media/film.mkv"))
+player.open(MediaItem("nfs://nas.local/volume1/media/film.mkv?uid=1000&gid=100"))
+player.open(MediaItem("nfs://10.0.0.2:2049/srv/media/film.mkv?mountport=20048"))
+```
+
+The address is `nfs://host[:port]/export/path/file`, and the path holds the export and the file
+together. The reader asks the server which exports it has and takes the longest one the path starts
+with.
+
+- **The export must have the `insecure` option.** A Linux server takes requests by default only
+  from ports under 1024, and a phone app cannot use one. Add `insecure` to the export's line in
+  `/etc/exports`, as in `/srv/media 192.168.1.0/24(ro,insecure)`, or tick the equivalent box on a
+  NAS. Without it the open fails with `SourceUnavailable`, and its detail names the option.
+- **Sign-in:** none. NFS version 3 trusts the user and group numbers that each request claims
+  (`AUTH_SYS`). They are 65534, the usual "nobody", unless the address sets `uid` and `gid`; set
+  them to an account that may read the file when the file is not readable by everyone. Kerberos is
+  not offered.
+- **Ports:** without a port, the reader asks the server's port mapper on port 111. The address's
+  port names the NFS service, and `mountport` the mount service, for a server whose port mapper
+  cannot be reached.
+- **Errors:** a failed open is `PlaybackError.SourceUnavailable`, with the reason in words, such as
+  "the export has no file at that path".
+- **Proxy:** with `NetworkConfig.proxy` set, an `nfs` item fails with `ConfigurationInvalid` and
+  makes no connection.
+- Without the module, an `nfs` address fails with `PlaybackError.SchemeUnsupported`, whose reason
+  names `kiteplayer-nfs`. The web, Linux, Windows and Android Native targets have no
+  `kiteplayer-nfs`.
+
+The platform can also hand the player a file on a share through a door above:
 
 - **Android:** a document provider that serves the share, such as the one a file manager app
   offers, appears in the system file picker. The `content://` URI it returns plays through

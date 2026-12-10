@@ -70,6 +70,14 @@ class FallbackSchemeTest {
     }
 
     @Test
+    fun anNfsAddressIsRefusedForItsSchemeAndNamesTheModule() {
+        val refusal = assertFailsWith<PlaybackException> { requireFallbackScheme("nfs://nas/export/film.mkv") }
+        val error = assertIs<PlaybackError.SchemeUnsupported>(refusal.error)
+        assertEquals("nfs", error.scheme)
+        if (fallbackSchemes.isNotEmpty()) assertTrue("kiteplayer-nfs" in assertNotNull(error.detail), "${error.detail}")
+    }
+
+    @Test
     fun aTlsSchemeIsRefusedAndSaysWhy() {
         for (scheme in listOf("rtmps", "rtsps")) {
             val refusal = assertFailsWith<PlaybackException> { requireFallbackScheme("$scheme://camera.test/live") }

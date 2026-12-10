@@ -17662,7 +17662,7 @@ private val RECONNECT_DELAYS: List<Duration> = listOf(1.seconds, 2.seconds, 4.se
 private val RECONNECT_DELAY_MAX: Duration = 10.seconds
 
 /** The address schemes read over a network, whose failures a wait for the network covers (#461). */
-private val NETWORK_SCHEMES: Set<String> = setOf("http", "https", "rtsp", "rtsps", "rtmp", "rtmps", "udp", "rtp", "srt", "tcp", "smb")
+private val NETWORK_SCHEMES: Set<String> = setOf("http", "https", "rtsp", "rtsps", "rtmp", "rtmps", "udp", "rtp", "srt", "tcp", "smb", "nfs")
 
 /** True when [uri] is read over a network, by its scheme (#461). */
 internal fun readsOverNetwork(uri: String): Boolean {

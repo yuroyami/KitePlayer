@@ -187,7 +187,7 @@ class MediaIoProviderRegistryTest {
         val trace = mutableListOf<String>()
         val registry = MediaIoProviderRegistry()
         registry.register(Carrier("carrier", trace, reader))
-        for (scheme in listOf("rtmp", "rtmps", "rtsp", "rtsps", "rtp", "udp", "tcp", "srt", "smb")) {
+        for (scheme in listOf("rtmp", "rtmps", "rtsp", "rtsps", "rtp", "udp", "tcp", "srt", "smb", "nfs")) {
             val detail = refusal(registry, "$scheme://host:9000/live")
             assertTrue(scheme in detail, detail)
         }

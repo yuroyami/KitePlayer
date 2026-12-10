@@ -10,7 +10,7 @@ package io.github.yuroyami.kiteplayer
  * connects past it. A proxy that answers 407 gets a Basic login, except on Apple platforms, where
  * the automatic transport cannot send one and fails closed instead. An item that the proxy cannot
  * carry fails with [PlaybackError.ConfigurationInvalid]: an `rtmp`, `rtmps`, `rtsp`, `rtsps`,
- * `rtp`, `udp`, `tcp`, `srt` or `smb` item, and an item whose reader provider cannot carry the
+ * `rtp`, `udp`, `tcp`, `srt`, `smb` or `nfs` item, and an item whose reader provider cannot carry the
  * proxy. A local file and a resource address still play. In a browser the proxy changes nothing,
  * and the player warns [PlaybackWarning.ProxyIgnored]. `docs/streaming.md` has the whole rule.
  *

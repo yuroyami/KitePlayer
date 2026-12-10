@@ -6,8 +6,13 @@
 // - Show declarations: true
 
 // Library unique name: <io.github.yuroyami:kiteplayer-adaptive>
+abstract interface io.github.yuroyami.kiteplayer.network/InbandEventSource { // io.github.yuroyami.kiteplayer.network/InbandEventSource|null[0]
+    abstract fun takeInbandEvents(): kotlin.collections/List<kotlin/Pair<kotlin/Long, io.github.yuroyami.kiteplayer/TimedEvent>> // io.github.yuroyami.kiteplayer.network/InbandEventSource.takeInbandEvents|takeInbandEvents(){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet { // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet|null[0]
     constructor <init>(kotlin/String?, kotlin/String?, io.github.yuroyami.kiteplayer.network.dash/DashSegmentTemplate?, kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashRepresentation>, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ...) // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.<init>|<init>(kotlin.String?;kotlin.String?;io.github.yuroyami.kiteplayer.network.dash.DashSegmentTemplate?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashRepresentation>;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
+    constructor <init>(kotlin/String?, kotlin/String?, io.github.yuroyami.kiteplayer.network.dash/DashSegmentTemplate?, kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashRepresentation>, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ...) // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.<init>|<init>(kotlin.String?;kotlin.String?;io.github.yuroyami.kiteplayer.network.dash.DashSegmentTemplate?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashRepresentation>;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
 
     final val contentProtectionSchemes // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.contentProtectionSchemes|{}contentProtectionSchemes[0]
         final fun <get-contentProtectionSchemes>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.contentProtectionSchemes.<get-contentProtectionSchemes>|<get-contentProtectionSchemes>(){}[0]
@@ -15,6 +20,8 @@ final class io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet { // io
         final fun <get-contentType>(): kotlin/String? // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.contentType.<get-contentType>|<get-contentType>(){}[0]
     final val id // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.id|{}id[0]
         final fun <get-id>(): kotlin/String? // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.id.<get-id>|<get-id>(){}[0]
+    final val inbandEventSchemes // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.inbandEventSchemes|{}inbandEventSchemes[0]
+        final fun <get-inbandEventSchemes>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.inbandEventSchemes.<get-inbandEventSchemes>|<get-inbandEventSchemes>(){}[0]
     final val label // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.label|{}label[0]
         final fun <get-label>(): kotlin/String? // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.label.<get-label>|<get-label>(){}[0]
     final val lang // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.lang|{}lang[0]
@@ -29,6 +36,7 @@ final class io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet { // io
         final fun <get-segmentTemplate>(): io.github.yuroyami.kiteplayer.network.dash/DashSegmentTemplate? // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.segmentTemplate.<get-segmentTemplate>|<get-segmentTemplate>(){}[0]
 
     final fun copy(kotlin/String? = ..., kotlin/String? = ..., io.github.yuroyami.kiteplayer.network.dash/DashSegmentTemplate? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashRepresentation> = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ...): io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.copy|copy(kotlin.String?;kotlin.String?;io.github.yuroyami.kiteplayer.network.dash.DashSegmentTemplate?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashRepresentation>;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
+    final fun copy(kotlin/String? = ..., kotlin/String? = ..., io.github.yuroyami.kiteplayer.network.dash/DashSegmentTemplate? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashRepresentation> = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ...): io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.copy|copy(kotlin.String?;kotlin.String?;io.github.yuroyami.kiteplayer.network.dash.DashSegmentTemplate?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashRepresentation>;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.network.dash/DashAdaptationSet.toString|toString(){}[0]
@@ -409,7 +417,7 @@ final class io.github.yuroyami.kiteplayer.network/DatedPlaylist { // io.github.y
 }
 
 final class io.github.yuroyami.kiteplayer.network/DatedSegment { // io.github.yuroyami.kiteplayer.network/DatedSegment|null[0]
-    constructor <init>(kotlin/Long, kotlin/String, kotlin/Long, kotlin/Long?, kotlin.collections/List<io.github.yuroyami.kiteplayer/TimedEvent> = ...) // io.github.yuroyami.kiteplayer.network/DatedSegment.<init>|<init>(kotlin.Long;kotlin.String;kotlin.Long;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.TimedEvent>){}[0]
+    constructor <init>(kotlin/Long, kotlin/String, kotlin/Long, kotlin/Long?, kotlin.collections/List<io.github.yuroyami.kiteplayer/TimedEvent> = ..., kotlin/Long? = ...) // io.github.yuroyami.kiteplayer.network/DatedSegment.<init>|<init>(kotlin.Long;kotlin.String;kotlin.Long;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.TimedEvent>;kotlin.Long?){}[0]
 
     final val address // io.github.yuroyami.kiteplayer.network/DatedSegment.address|{}address[0]
         final fun <get-address>(): kotlin/String // io.github.yuroyami.kiteplayer.network/DatedSegment.address.<get-address>|<get-address>(){}[0]
@@ -419,6 +427,8 @@ final class io.github.yuroyami.kiteplayer.network/DatedSegment { // io.github.yu
         final fun <get-durationMicros>(): kotlin/Long // io.github.yuroyami.kiteplayer.network/DatedSegment.durationMicros.<get-durationMicros>|<get-durationMicros>(){}[0]
     final val events // io.github.yuroyami.kiteplayer.network/DatedSegment.events|{}events[0]
         final fun <get-events>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/TimedEvent> // io.github.yuroyami.kiteplayer.network/DatedSegment.events.<get-events>|<get-events>(){}[0]
+    final val planMicros // io.github.yuroyami.kiteplayer.network/DatedSegment.planMicros|{}planMicros[0]
+        final fun <get-planMicros>(): kotlin/Long? // io.github.yuroyami.kiteplayer.network/DatedSegment.planMicros.<get-planMicros>|<get-planMicros>(){}[0]
     final val sequence // io.github.yuroyami.kiteplayer.network/DatedSegment.sequence|{}sequence[0]
         final fun <get-sequence>(): kotlin/Long // io.github.yuroyami.kiteplayer.network/DatedSegment.sequence.<get-sequence>|<get-sequence>(){}[0]
 }

@@ -75,8 +75,8 @@ bytes of a splice.
 | --- | --- |
 | `HlsDateRange` | Every media playlist FFmpeg reads, placed by the `EXT-X-PROGRAM-DATE-TIME` of the segment it falls in, or past the last dated segment by as much as the dates say. A playlist with no date places none. |
 | `DashEvent` from the manifest | Each `Event` of each Period's `EventStream`, placed from its Period's start less the stream's `presentationTimeOffset`, its message from `messageData` or the element's text, decoded when its `contentEncoding` is `base64`. |
-| `PeriodStart` | The start of each Period of a presentation of more than one Period, the first included, as the player joins them into one item. A presentation of one Period has none. |
-| `DashEvent` from `emsg` | Not read yet |
+| `PeriodStart` | The start of each Period of a presentation of more than one Period, as the player joins them into one item. The first Period's start is announced too, at position zero. A presentation of one Period has none. |
+| `DashEvent` from `emsg` | Each `emsg` box at the top level of a media segment, of a scheme that some `InbandEventStream` of the manifest declares, with `inband` true. A version 0 box is placed from the segment's start; a version 1 box from the segment's first `tfdt`, read in the box's own timescale, as CMAF requires a track's `emsg` to use. A box of another scheme is left out. |
 | `Scte35Splice` | Not read yet |
 
 ## What the player does not do

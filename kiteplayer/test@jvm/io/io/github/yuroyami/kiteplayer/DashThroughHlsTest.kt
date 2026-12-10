@@ -89,6 +89,11 @@ class DashThroughHlsTest {
                     .replace("""<Period id="a" start="PT0S" duration="PT20S">""", """<Period id="a" start="PT0S" duration="PT20S">$CHAPTER_EVENTS""")
                     .replace("""<Period id="b" start="PT20S" duration="PT20S">""", """<Period id="b" start="PT20S" duration="PT20S">$SPLICE_EVENTS""")
                     .encodeToByteArray()
+                path == "emsg.mpd" -> File(media, "separate.mpd").readText()
+                    .replace("media=\"separate-", "media=\"emsg-separate-")
+                    .replace("""<Representation id="0" """, """<InbandEventStream schemeIdUri="urn:example:emsg"/><Representation id="0" """)
+                    .encodeToByteArray()
+                path.startsWith("emsg-separate-") -> File(media, path.removePrefix("emsg-")).takeIf { it.isFile }?.readBytes()?.let { withEmsg(path, it) }
                 path == "event.mpd" -> File(media, "separate.mpd").readText()
                     .replace("""<Period id="0" start="PT0.0S">""", """<Period id="0" start="PT0.0S">$CHAPTER_EVENTS""").encodeToByteArray()
                 path == "webm-periods.mpd" -> periodsManifest(listOf("a", "b"), PeriodLayout.Webm).encodeToByteArray()
@@ -353,6 +358,20 @@ class DashThroughHlsTest {
 
     /** The event's position in seconds, to the millisecond. */
     private fun TimedEvent.seconds(): Double = kotlin.math.round(position.inWholeMicroseconds / 1e3) / 1e3
+
+    @Test
+    fun theEmsgEventsOfADeclaredSchemeReachThePlayerOnceEachAtTheirTimes() = withSource("emsg.mpd", needs = "dash/separate.mpd") { source ->
+        val events = source.timedEventsToTheEnd().map { it as DashEvent }
+        assertEquals(listOf("1" to 2.5, "2" to 4.25), events.map { it.id to it.seconds() }, "each once, the undeclared scheme left out")
+        val (first, second) = events
+        assertTrue(first.inband && second.inband)
+        assertEquals("urn:example:emsg", first.schemeIdUri)
+        assertEquals("v", first.value)
+        assertEquals(1.seconds, first.duration)
+        assertEquals("first", first.messageData.decodeToString())
+        assertNull(second.duration, "a length of 0xFFFFFFFF is unknown")
+        assertEquals("second", second.messageData.decodeToString())
+    }
 
     @Test
     fun theEventsAndPeriodStartsOfAJoinedPresentationReachThePlayerOnItsTimeline() = withSource("events.mpd") { source ->
@@ -706,6 +725,27 @@ class DashThroughHlsTest {
         } finally {
             source.close()
         }
+    }
+
+    /**
+     * [bytes], the video segment [path] names, with `emsg` boxes after its `styp` (#702): in the
+     * second segment one of version 0 half a second in, in the third one of version 1 at 4.25 s
+     * of the media timeline and one of a scheme the manifest does not declare.
+     */
+    private fun withEmsg(path: String, bytes: ByteArray): ByteArray {
+        val number = path.substringAfterLast('-').substringBefore('.').toInt()
+        if (!path.startsWith("emsg-separate-0-") && !path.startsWith("emsg-separate-1-")) return bytes
+        fun u32(value: Long) = byteArrayOf((value ushr 24).toByte(), (value ushr 16).toByte(), (value ushr 8).toByte(), value.toByte())
+        fun text(value: String) = value.encodeToByteArray() + 0
+        fun box(body: ByteArray) = u32(8L + body.size) + "emsg".encodeToByteArray() + body
+        val boxes = when (number) {
+            2 -> box(u32(0) + text("urn:example:emsg") + text("v") + u32(1000) + u32(500) + u32(1000) + u32(1) + "first".encodeToByteArray())
+            3 -> box(u32(1L shl 24) + u32(15360) + u32(0) + u32(65_280) + u32(0xFFFF_FFFFL) + u32(2) + text("urn:example:emsg") + text("") + "second".encodeToByteArray()) +
+                box(u32(0) + text("urn:example:other") + text("") + u32(1000) + u32(0) + u32(0) + u32(3) + "other".encodeToByteArray())
+            else -> return bytes
+        }
+        val styp = ((bytes[0].toInt() and 0xFF) shl 24) or ((bytes[1].toInt() and 0xFF) shl 16) or ((bytes[2].toInt() and 0xFF) shl 8) or (bytes[3].toInt() and 0xFF)
+        return bytes.copyOfRange(0, styp) + boxes + bytes.copyOfRange(styp, bytes.size)
     }
 
     private companion object {

@@ -310,7 +310,26 @@ public class DashAdaptationSet(
      * representations: empty for content that is not encrypted.
      */
     public val contentProtectionSchemes: List<String> = emptyList(),
+    /**
+     * The `schemeIdUri` of every `InbandEventStream` element of the set and of its
+     * representations (#702): the schemes of the `emsg` boxes in its segments that the player
+     * announces. Empty when the set declares none, and then no `emsg` box is read.
+     */
+    public val inbandEventSchemes: List<String> = emptyList(),
 ) {
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        contentType: String?,
+        mimeType: String?,
+        segmentTemplate: DashSegmentTemplate?,
+        representations: List<DashRepresentation>,
+        lang: String? = null,
+        id: String? = null,
+        label: String? = null,
+        roles: List<String> = emptyList(),
+        contentProtectionSchemes: List<String> = emptyList(),
+    ) : this(contentType, mimeType, segmentTemplate, representations, lang, id, label, roles, contentProtectionSchemes, emptyList())
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is DashAdaptationSet) return false
@@ -322,7 +341,8 @@ public class DashAdaptationSet(
             id == other.id &&
             label == other.label &&
             roles == other.roles &&
-            contentProtectionSchemes == other.contentProtectionSchemes
+            contentProtectionSchemes == other.contentProtectionSchemes &&
+            inbandEventSchemes == other.inbandEventSchemes
     }
 
     override fun hashCode(): Int {
@@ -335,13 +355,15 @@ public class DashAdaptationSet(
         result = 31 * result + label.hashCode()
         result = 31 * result + roles.hashCode()
         result = 31 * result + contentProtectionSchemes.hashCode()
+        result = 31 * result + inbandEventSchemes.hashCode()
         return result
     }
 
     override fun toString(): String =
         "DashAdaptationSet(contentType=$contentType, mimeType=$mimeType, " +
             "segmentTemplate=$segmentTemplate, representations=$representations, lang=$lang, id=$id, " +
-            "label=$label, roles=$roles, contentProtectionSchemes=$contentProtectionSchemes)"
+            "label=$label, roles=$roles, contentProtectionSchemes=$contentProtectionSchemes, " +
+            "inbandEventSchemes=$inbandEventSchemes)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -354,6 +376,7 @@ public class DashAdaptationSet(
         label: String? = this.label,
         roles: List<String> = this.roles,
         contentProtectionSchemes: List<String> = this.contentProtectionSchemes,
+        inbandEventSchemes: List<String> = this.inbandEventSchemes,
     ): DashAdaptationSet = DashAdaptationSet(
         contentType = contentType,
         mimeType = mimeType,
@@ -364,7 +387,21 @@ public class DashAdaptationSet(
         label = label,
         roles = roles,
         contentProtectionSchemes = contentProtectionSchemes,
+        inbandEventSchemes = inbandEventSchemes,
     )
+
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        contentType: String? = this.contentType,
+        mimeType: String? = this.mimeType,
+        segmentTemplate: DashSegmentTemplate? = this.segmentTemplate,
+        representations: List<DashRepresentation> = this.representations,
+        lang: String? = this.lang,
+        id: String? = this.id,
+        label: String? = this.label,
+        roles: List<String> = this.roles,
+        contentProtectionSchemes: List<String> = this.contentProtectionSchemes,
+    ): DashAdaptationSet = copy(contentType, mimeType, segmentTemplate, representations, lang, id, label, roles, contentProtectionSchemes, inbandEventSchemes)
 }
 
 /** One `Representation`: one encoding of the content, with its segments addressed by a template or a list. */
@@ -1011,6 +1048,9 @@ public object DashManifestParser {
                         contentProtectionSchemes = (set.children("ContentProtection") +
                             set.children("Representation").flatMap { it.children("ContentProtection") })
                             .mapNotNull { it.attr("schemeIdUri") }.distinct(),
+                        inbandEventSchemes = (set.children("InbandEventStream") +
+                            set.children("Representation").flatMap { it.children("InbandEventStream") })
+                            .mapNotNull { it.attr("schemeIdUri")?.trim()?.takeIf(String::isNotEmpty) }.distinct(),
                     )
                 },
                 startMicros = period.attr("start")?.let(::parseIsoDurationMicros),

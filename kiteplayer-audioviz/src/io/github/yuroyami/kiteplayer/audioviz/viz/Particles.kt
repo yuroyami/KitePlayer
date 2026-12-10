@@ -26,6 +26,15 @@ internal class Particles(val capacity: Int) {
 
     private var nextSlot = 0
 
+    /**
+     * How many of the slots new particles may take, [capacity] unless the surface caps the pool
+     * under load (#682). Particles already above it live out their lives.
+     */
+    var limit: Int = capacity
+        set(value) {
+            field = value.coerceIn(1, capacity)
+        }
+
     /** Takes the next free slot, or the oldest one when every slot is busy. */
     fun spawn(
         atX: Float,
@@ -39,16 +48,18 @@ internal class Particles(val capacity: Int) {
         kind: Int = 0,
         angle: Float = 0f,
     ) {
+        val slots = limit
+        if (nextSlot >= slots) nextSlot = 0
         var slot = -1
-        for (offset in 0 until capacity) {
-            val candidate = (nextSlot + offset) % capacity
+        for (offset in 0 until slots) {
+            val candidate = (nextSlot + offset) % slots
             if (life[candidate] <= 0f) {
                 slot = candidate
                 break
             }
         }
         if (slot < 0) slot = nextSlot
-        nextSlot = (slot + 1) % capacity
+        nextSlot = (slot + 1) % slots
 
         x[slot] = atX
         y[slot] = atY

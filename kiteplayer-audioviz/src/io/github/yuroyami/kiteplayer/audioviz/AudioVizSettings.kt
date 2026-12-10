@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSwitches
 import io.github.yuroyami.kiteplayer.audioviz.viz.RenderStats
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizQualityStep
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizParam
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizTransition
@@ -238,7 +239,22 @@ private fun FrameBar(stats: RenderStats) {
 
 private fun timing(stats: RenderStats): String =
     "Ground ${stats.ground.hundredths()}, drawing ${stats.scene.hundredths()}, front ${stats.front.hundredths()}, " +
-        "echo ${stats.warp.hundredths()}, finishing ${stats.post.hundredths()} ms"
+        "echo ${stats.warp.hundredths()}, finishing ${stats.post.hundredths()} ms. " +
+        "Frame ${stats.frame.hundredths()} of ${stats.budget.hundredths()} ms, ${quality(stats)}"
+
+/** What the governor gave up for the numbers beside it (#682), in words. */
+private fun quality(stats: RenderStats): String {
+    val steps = stats.givenUp
+    if (steps.isEmpty()) return "full quality"
+    return "given up: " + steps.joinToString(", ") {
+        when (it) {
+            VizQualityStep.Glow -> "glow"
+            VizQualityStep.EchoResolution -> "echo at ${(stats.scale * 100f).toInt()} percent"
+            VizQualityStep.BoundedPool -> "half the spawned things"
+            VizQualityStep.OutgoingSceneRate -> "outgoing drawing at half rate"
+        }
+    }
+}
 
 /** A small strip painted with the palette's ramp, outlined when it is the one in use. */
 @Composable

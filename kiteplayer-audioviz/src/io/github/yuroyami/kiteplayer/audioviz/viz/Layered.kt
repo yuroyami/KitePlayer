@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.audioviz.viz
 
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sprites
 import io.github.yuroyami.kiteplayer.audioviz.viz.ground.Detail
 import io.github.yuroyami.kiteplayer.audioviz.viz.ground.DetailKind
 import io.github.yuroyami.kiteplayer.audioviz.viz.ground.Ground
@@ -10,6 +11,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Evolution
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Genes
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gestures
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Impulses
+import kotlin.math.ceil
 
 /**
  * What every layered drawing shares: a camera, the gestures, the genes, a ground, a detail layer,
@@ -42,11 +44,21 @@ internal class Kit(
         private set
     private val step = DisplayStep()
 
+    /** The drawing's spawned pools, whose caps follow the surface's pool share (#682). */
+    val pools: MutableList<Particles> = ArrayList()
+
     /**
      * Moves everything shared on by one frame. Returns the state the actors integrate, or null when
      * this state was already consumed. A new frame at a consumed instant integrates no time.
      */
     fun advance(state: VizRenderState, size: Size): VizRenderState? {
+        if (pools.isNotEmpty()) {
+            val share = state.poolShare.coerceIn(0f, 1f)
+            for (index in pools.indices) {
+                val pool = pools[index]
+                pool.limit = ceil(pool.capacity * share).toInt().coerceIn(1, pool.capacity)
+            }
+        }
         val dt = step.of(state) ?: return null
         if (size.height > 0f) aspect = size.width / size.height
         gestures.update(state)
@@ -62,6 +74,7 @@ internal class Kit(
                 it.motionScale = state.motionScale
                 it.lightScale = state.lightScale
                 it.instant = state.instant
+                it.poolShare = state.poolShare
             }
     }
 
@@ -148,6 +161,12 @@ internal abstract class Layered(
         quality += VizQualityControl.BoundedPool
         VizMapping(drives.toList(), needs, silence, quality, silenceSettleSeconds)
     }
+
+    /** A pool of [capacity] particles whose cap the surface may halve under load, as [VizQualityControl.BoundedPool] says. */
+    protected fun pool(capacity: Int): Particles = Particles(capacity).also { kit.pools += it }
+
+    /** Sprites drawn from a pool whose cap the surface may halve under load. */
+    protected fun sprites(capacity: Int, seed: Long): Sprites = Sprites(capacity, seed).also { kit.pools += it.pool }
 
     /** True for a drawing whose whole picture is one runtime shader. */
     protected open val isRuntimeShader: Boolean get() = false

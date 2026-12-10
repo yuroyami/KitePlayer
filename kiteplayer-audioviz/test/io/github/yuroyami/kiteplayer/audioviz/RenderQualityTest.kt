@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
 import io.github.yuroyami.kiteplayer.audioviz.viz.RenderQuality
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizQualityStep
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -77,5 +78,65 @@ class RenderQualityTest {
         val stalled = RenderQuality()
         repeat(10) { stalled.afterFrame(millis = 15f, deltaSeconds = 0.1f) }
         assertTrue(stalled.current < 1f, "a run of slow frames with stalled steps did not shrink the buffer")
+    }
+
+    /** The governor gives up soft detail in its order and takes it back in the reverse one (#682). */
+    @Test
+    fun theStepsGoInOrderAndComeBackInReverse() {
+        val quality = RenderQuality()
+        val all = RenderQuality.STEP_GLOW or RenderQuality.STEP_ECHO or RenderQuality.STEP_POOL or RenderQuality.STEP_RATE
+        val seen = ArrayList<VizQualityStep>()
+        repeat(120) {
+            quality.afterFrame(millis = 20f, deltaSeconds = 1f / 60f, offered = all)
+            for (step in quality.givenUp) if (step !in seen) seen += step
+        }
+        assertEquals(VizQualityStep.entries.toList(), seen, "the order of giving up")
+        assertTrue(quality.current <= 0.5f, "the echo went to its step floor first, it is at ${quality.current}")
+
+        val back = ArrayList<VizQualityStep>()
+        var before = quality.givenUp
+        repeat(60 * 60) {
+            quality.afterFrame(millis = 5f, deltaSeconds = 1f / 60f, offered = all)
+            for (step in before) if (step !in quality.givenUp) back += step
+            before = quality.givenUp
+        }
+        assertEquals(VizQualityStep.entries.reversed(), back, "the order of taking back")
+        assertTrue(quality.givenUp.isEmpty(), "still given up after a minute of quick frames: ${quality.givenUp}")
+    }
+
+    /** A step the frame does not offer is never given up, and a frame that offers nothing changes nothing. */
+    @Test
+    fun onlyWhatAFrameOffersIsGivenUp() {
+        val fixed = RenderQuality()
+        repeat(100) { fixed.afterFrame(millis = 20f, deltaSeconds = 1f / 60f, offered = 0) }
+        assertTrue(fixed.givenUp.isEmpty(), "a fixed cost frame gave up ${fixed.givenUp}")
+        assertEquals(1f, fixed.current)
+
+        val noGlow = RenderQuality()
+        repeat(5) { noGlow.afterFrame(millis = 20f, deltaSeconds = 1f / 60f, offered = RenderQuality.STEP_ECHO or RenderQuality.STEP_POOL) }
+        assertEquals(setOf(VizQualityStep.EchoResolution), noGlow.givenUp, "without a glow the echo goes first")
+
+        val off = RenderQuality(dynamic = false)
+        repeat(100) { off.afterFrame(millis = 40f, deltaSeconds = 1f / 60f, offered = RenderQuality.STEP_GLOW or RenderQuality.STEP_POOL) }
+        assertTrue(off.givenUp.isEmpty(), "with the governor off it gave up ${off.givenUp}")
+    }
+
+    /** A step whose saving the frame could not afford again stays given up, so the picture does not flicker. */
+    @Test
+    fun aStepThatWouldNotFitIsNotTakenBack() {
+        val quality = RenderQuality()
+        val glow = RenderQuality.STEP_GLOW
+        // 20 ms with the glow and 9 ms without, as a measured frame would read.
+        fun frame() = quality.afterFrame(if (VizQualityStep.Glow in quality.givenUp) 9f else 20f, 1f / 60f, glow)
+        var changes = 0
+        var was = quality.givenUp
+        repeat(60 * 30) {
+            frame()
+            if (quality.givenUp != was) changes++
+            was = quality.givenUp
+        }
+        // Without the glow the frame is 9 ms, and the 11 ms it saved would take it past the budget,
+        // so it is given up once and never taken back.
+        assertEquals(1, changes, "the glow came and went $changes times in thirty seconds")
     }
 }

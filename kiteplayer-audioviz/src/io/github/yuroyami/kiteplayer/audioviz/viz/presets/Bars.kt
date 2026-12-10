@@ -25,7 +25,6 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sprite
-import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sprites
 import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sweep
 import io.github.yuroyami.kiteplayer.audioviz.viz.ground.DetailKind
 import io.github.yuroyami.kiteplayer.audioviz.viz.ground.GroundKind
@@ -140,7 +139,7 @@ internal class Bars : Layered(
     private var scroll = 0f
     private var glow = IDLE_LIGHT
     private var railPeak = 0f
-    private val embers = Sprites(400, 1_201L)
+    private val embers = sprites(400, 1_201L)
     private var emberCredit = 0f
     // Hat and trickle embers spend from this: a small burst that refills at a fixed heard rate.
     private var emberBudget = EMBER_BURST

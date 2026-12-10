@@ -11,7 +11,6 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
 import io.github.yuroyami.kiteplayer.audioviz.viz.FormReadout
 import io.github.yuroyami.kiteplayer.audioviz.viz.Kit
 import io.github.yuroyami.kiteplayer.audioviz.viz.Layered
-import io.github.yuroyami.kiteplayer.audioviz.viz.Particles
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
 import io.github.yuroyami.kiteplayer.audioviz.viz.TAU
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCurve
@@ -191,7 +190,7 @@ internal class OceanMist : Layered(
     private var shimmer = 0f
     private var drift = 0f
 
-    private val spray = Particles(SPRAY_CAPACITY)
+    private val spray = pool(SPRAY_CAPACITY)
 
     // Colours, worked out once a frame.
     private var cachedPalette: VizPalette? = null

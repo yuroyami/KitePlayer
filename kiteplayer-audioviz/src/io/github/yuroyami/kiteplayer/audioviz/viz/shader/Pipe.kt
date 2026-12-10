@@ -18,7 +18,6 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sprite
-import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sprites
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Envelope
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Slew
@@ -173,7 +172,7 @@ internal class Pipe : ShaderPreset(
     /** Where the far point is, in half screen heights from the middle, so a test can read the bend. */
     internal val bendXValue: Float get() = bendX.value
     internal val bendYValue: Float get() = bendY.value
-    private val debris = Sprites(160, 7_011L)
+    private val debris = sprites(160, 7_011L)
 
     // A new accent hue at each section, glided in over a second.
     private var accentTarget = 0f

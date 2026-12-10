@@ -617,8 +617,50 @@ The reduced motion setting reaches a drawing as `VizRenderState.motionScale`, so
 outside this repository gets it without knowing about it. The visible setting never reaches a
 drawing: the surface draws the background and returns.
 
+## The frame budget
+
+A surface's `RenderQuality` is the governor of the whole composed frame (#682). It measures what
+each frame costs on the processor: one drawing, or two during a change, their echo layers, their
+fronts and the finishing pass. It compares that with the display's refresh period. A 60 Hz frame
+has a budget of 14 ms, and a faster display's budget shrinks with its period, so a 120 Hz frame
+has 7 ms. The rest of the period is left to the interface around the surface and to the platform.
+
+When five of the last ten frames run over, it gives up one thing, in this order:
+
+1. the finishing pass's glow;
+2. the echo buffer's resolution, down to half the canvas, for a drawing that declares
+   `VizQualityControl.EchoResolution` or declares no mapping;
+3. half the cap of each spawned pool, for a drawing that declares `VizQualityControl.BoundedPool`;
+4. during a change of drawing, the outgoing drawing's echo layer, which is then drawn on every other
+   frame and fades by the time it missed.
+
+If the frame is still over after all four, the echo goes on shrinking, to a twentieth of the canvas.
+A frame that costs more than twice its budget gives up the glow and shrinks the echo by its measured
+cost at once. Timing, the sharp foreground and the flash guard are never given up, and every step
+leaves the drawing that is named on screen.
+
+While frames are quick again, under 10 ms at 60 Hz, the steps come back in the reverse order: the
+rate and the pools after a second of quick frames each, the echo at two percent a second, and the
+glow last. A step comes back only when the frame with it back, by what it saved when it was given
+up, would still fit. One that is given up again within five seconds waits twice as long next time.
+
+`RenderQuality.givenUp` says what is given up at the moment. `RenderStats.frame` is the whole
+frame's cost, `RenderStats.budget` its budget and `RenderStats.givenUp` what was given up, beside the
+other timings, as the standard asks: a cheaper frame with something given up is a trade, not a
+faster drawing. The settings panel prints them under its timing bar. `RenderQuality(dynamic = false)`
+turns the governor off: nothing is given up and the buffers stay at the scale asked for.
+
+The costs are measured on the processor. On a graphics card the drawing itself happens later,
+elsewhere, so a phone's frame can be over its budget while the governor sees it inside. The budget is
+not yet proven on a phone; the phone measurements of #683 report the quality the governor chose.
+
+`FrameBudgetTest` drives the real directed surface, finishing pass included, with two drawings in a
+change whose costs are injected: 31 ms a frame ungoverned. With the governor the frames of the change
+settle inside 14 ms within a second and the steps are given up in the order above; with it off every
+frame of the change is over. `FrameAllocationGateTest` bounds what one composed frame allocates on
+the managed heap for every drawing in the catalogue.
+
 ## Still open
 
-- The governor owns no total budget across two scenes, glow, history and the interface (#682).
 - No phone has run the visualiser yet. Its graphics backend there, Android 26 to 32 and a lost
   graphics context are unqualified (#683).

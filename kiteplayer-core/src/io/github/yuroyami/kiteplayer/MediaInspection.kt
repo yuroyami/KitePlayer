@@ -14,14 +14,36 @@ import kotlin.time.Duration
 public class MediaInspection(
     /** Null when the container declares none, for example a live stream. */
     public val duration: Duration?,
+    /** The tracks. For a stream in runs, those of its first run, as [runs] lists it. */
     public val tracks: Tracks,
     /** The container's own tags: `title`, `artist`, and whatever else it wrote. */
     public val metadata: Map<String, String>,
+    /** The chapters. For a stream in runs, those of its first run, as [runs] lists it. */
     public val chapters: List<Chapter>,
     public val seekable: Boolean,
     /** What the container claims its overall bit rate is, in bits per second. */
     public val containerBitrateBps: Long? = null,
+    /**
+     * The stream runs of a finished stream whose codec changes along it, such as a DASH Period in
+     * another codec (#706, #1019), in the order they play, each with its own tracks and chapters
+     * on the item's timeline. Empty for media that plays in one open, and for a live stream. With
+     * a [MediaItem.clip], the runs the clip spans, cut to it. [tracks] and [chapters] stay the
+     * first run's, as they were before runs were listed. A run that cannot be read is left out,
+     * and [KitePlayer.inspect] says so with [PlaybackWarning.StreamRunSkipped].
+     */
+    public val runs: List<InspectedRun> = emptyList(),
 ) {
+    /** The constructor from before [runs], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        duration: Duration?,
+        tracks: Tracks,
+        metadata: Map<String, String>,
+        chapters: List<Chapter>,
+        seekable: Boolean,
+        containerBitrateBps: Long? = null,
+    ) : this(duration, tracks, metadata, chapters, seekable, containerBitrateBps, emptyList())
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is MediaInspection) return false
@@ -30,7 +52,8 @@ public class MediaInspection(
             metadata == other.metadata &&
             chapters == other.chapters &&
             seekable == other.seekable &&
-            containerBitrateBps == other.containerBitrateBps
+            containerBitrateBps == other.containerBitrateBps &&
+            runs == other.runs
     }
 
     override fun hashCode(): Int {
@@ -40,12 +63,13 @@ public class MediaInspection(
         result = 31 * result + chapters.hashCode()
         result = 31 * result + seekable.hashCode()
         result = 31 * result + containerBitrateBps.hashCode()
+        result = 31 * result + runs.hashCode()
         return result
     }
 
     override fun toString(): String =
         "MediaInspection(duration=$duration, tracks=$tracks, metadata=$metadata, " +
-            "chapters=$chapters, seekable=$seekable, containerBitrateBps=$containerBitrateBps)"
+            "chapters=$chapters, seekable=$seekable, containerBitrateBps=$containerBitrateBps, runs=$runs)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -55,6 +79,7 @@ public class MediaInspection(
         chapters: List<Chapter> = this.chapters,
         seekable: Boolean = this.seekable,
         containerBitrateBps: Long? = this.containerBitrateBps,
+        runs: List<InspectedRun> = this.runs,
     ): MediaInspection = MediaInspection(
         duration = duration,
         tracks = tracks,
@@ -62,7 +87,58 @@ public class MediaInspection(
         chapters = chapters,
         seekable = seekable,
         containerBitrateBps = containerBitrateBps,
+        runs = runs,
     )
+
+    /** The copy from before [runs], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        duration: Duration? = this.duration,
+        tracks: Tracks = this.tracks,
+        metadata: Map<String, String> = this.metadata,
+        chapters: List<Chapter> = this.chapters,
+        seekable: Boolean = this.seekable,
+        containerBitrateBps: Long? = this.containerBitrateBps,
+    ): MediaInspection = copy(duration, tracks, metadata, chapters, seekable, containerBitrateBps, runs)
+}
+
+/**
+ * One stream run of a [MediaInspection] (#1019): a stretch of a stream that plays in one open of
+ * the item, such as a DASH Period in another codec, with what an open of it would list.
+ */
+public class InspectedRun(
+    /** Where the run starts on the item's timeline. */
+    public val start: Duration,
+    /** How long the run plays, or null when the stream does not state it, as for a last run of no stated length. */
+    public val duration: Duration?,
+    /** The run's tracks, as an open of the run lists them. Its track ids are that open's own. */
+    public val tracks: Tracks,
+    /** The run's chapters, on the item's timeline. */
+    public val chapters: List<Chapter>,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is InspectedRun) return false
+        return start == other.start && duration == other.duration && tracks == other.tracks && chapters == other.chapters
+    }
+
+    override fun hashCode(): Int {
+        var result = start.hashCode()
+        result = 31 * result + duration.hashCode()
+        result = 31 * result + tracks.hashCode()
+        result = 31 * result + chapters.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "InspectedRun(start=$start, duration=$duration, tracks=$tracks, chapters=$chapters)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        start: Duration = this.start,
+        duration: Duration? = this.duration,
+        tracks: Tracks = this.tracks,
+        chapters: List<Chapter> = this.chapters,
+    ): InspectedRun = InspectedRun(start = start, duration = duration, tracks = tracks, chapters = chapters)
 }
 
 /**

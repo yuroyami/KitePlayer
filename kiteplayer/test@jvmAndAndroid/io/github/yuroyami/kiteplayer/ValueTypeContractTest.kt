@@ -77,6 +77,7 @@ class ValueTypeContractTest {
         Marker(1.seconds, "m"),
         MediaEdition(0, "Main", 7L, true, false, true, 2.seconds),
         MediaInspection(3.seconds, Tracks(), mapOf("title" to "t"), listOf(chapter), true),
+        InspectedRun(20.seconds, 20.seconds, Tracks(), listOf(chapter)),
         MediaItem("file:///a.mkv"),
         MediaProgram(1, listOf(TrackId(0))),
         NetworkConfig(),
@@ -164,6 +165,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(76, samples.size)
+        assertEquals(77, samples.size)
     }
 }

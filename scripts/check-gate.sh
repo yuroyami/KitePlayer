@@ -106,18 +106,18 @@ macos() {
     kotlin test -p macosArm64 -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io \
         -m kiteplayer-output -m kiteplayer-rt \
         -m kiteplayer-libass -m kiteplayer-adaptive -m kiteplayer-network \
-        -m kiteplayer-ffmpeg -m kiteplayer -m kiteplayer-view -m kiteplayer-srt "${soaks[@]}"
+        -m kiteplayer-ffmpeg -m kiteplayer -m kiteplayer-view -m kiteplayer-srt -m kiteplayer-smb "${soaks[@]}"
 }
 ios_simulator() {
     kotlin test -p iosSimulatorArm64 -m kiteplayer-view -m kiteplayer-audioviz -m kiteplayer \
-        -m kiteplayer-compose-video -m kiteplayer-carplay -m kiteplayer-srt
+        -m kiteplayer-compose-video -m kiteplayer-carplay -m kiteplayer-srt -m kiteplayer-smb
 }
 android_host() {
     # The Android unit tests on the JVM, the media session's among them, which no step ran (#637).
     kotlin test -p android -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io \
         -m kiteplayer-output -m kiteplayer-compose-video -m kiteplayer-view -m kiteplayer-adaptive \
         -m kiteplayer-network -m kiteplayer-audioviz -m kiteplayer-libass -m kiteplayer -m kiteplayer-ffmpeg \
-        -m kiteplayer-srt
+        -m kiteplayer-srt -m kiteplayer-smb
 }
 c_sanitizers() {
     # This reuses the plain build from base. When resuming here, that earlier build must exist.
@@ -138,7 +138,7 @@ jvm() {
     # ./scripts/audioviz-tests.sh survey.
     kotlin test -p jvm -m kiteplayer-output -m kiteplayer-view -m kiteplayer-adaptive -m kiteplayer-network \
         -m kiteplayer-ffmpeg -m kiteplayer \
-        -m kiteplayer-compose-video -m kiteplayer-compose-ui -m kiteplayer-sample-shared -m kiteplayer-srt
+        -m kiteplayer-compose-video -m kiteplayer-compose-ui -m kiteplayer-sample-shared -m kiteplayer-srt -m kiteplayer-smb
     run ./scripts/audioviz-tests.sh gate
 }
 web() {

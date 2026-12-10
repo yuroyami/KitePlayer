@@ -226,6 +226,8 @@ needs nothing from the sibling: the published Linux klibs carry FFmpeg themselve
 step and for a publish.
 The interop tests of `kiteplayer-srt` start libsrt's `srt-live-transmit` as the sender, so it
 must be on PATH (`brew install srt`) for the macOS host and desktop JVM steps.
+The Samba tests of `kiteplayer-smb` start a private `smbd` on a free loopback port, so Samba must
+be installed (`apt-get install samba`) for them to run; without it they say so and skip.
 The sample smoke uses the four original house clips; the format-matrix suites cover the wider set.
 The web step runs `python3 scripts/web-tests/run.py`: wasm in Node and in headless Chrome, and
 Kotlin/JS in Node. `./kotlin test -p wasmJs` gives a module only 30 seconds in the browser, which is too

@@ -57,8 +57,40 @@ player.open(MediaItem.from(io, label = "picked.mkv"))
 
 ### Files on a network share
 
-The player has no SMB or NFS client, and FFmpeg reads neither without an outside library (#704).
-The platform can still hand the player such a file through a door above:
+An `smb://` address plays through the optional `kiteplayer-smb` module, on Android, iPhone, iPad,
+the Mac and the desktop JVM (#704). It reads one file from a Windows share, a NAS or Samba, with
+seeking, and needs no native library. Add the module and it registers itself, as
+`kiteplayer-network` does:
+
+```kotlin
+player.open(MediaItem("smb://nas.local/media/films/film.mkv"))                  // as a guest
+player.open(MediaItem("smb://anna:secret@nas.local/media/films/film.mkv"))      // with a password
+player.open(MediaItem("smb://HOME;anna:secret@nas.local:4450/media/film.mkv"))  // with a domain and a port
+```
+
+The address is `smb://[[domain;]user[:password]@]host[:port]/share/path`. A character that is
+special in an address, such as `@`, `:` or `/` in a password, is written with percent escapes.
+The port is 445 unless the address names one.
+
+- **Sign-in:** NTLMv2 with the user name and password, or as a guest when the address names no
+  user. Kerberos is not offered, so a server that accepts nothing else refuses the sign-in.
+- **Versions:** SMB 2.1, 3.0, 3.0.2 and 3.1.1, the highest the server takes. SMB 1 is refused.
+- **Signing and encryption:** after a sign-in with a password, every request is signed. When the
+  server or the share requires encryption, the reader encrypts with AES-128-GCM on Android and the
+  JVM and AES-128-CCM everywhere. Apple's system crypto has no GCM, so a server that takes only GCM is
+  refused there, and the error says so.
+- **Errors:** a failed open is `PlaybackError.SourceUnavailable`, whose detail says why in words,
+  such as "the server refused the user name or password", "the server has no share of that name"
+  or "the share has no file at that path". The address in the error has no user name and no
+  password, and the password is never logged.
+- **Proxy:** with `NetworkConfig.proxy` set, an `smb` item fails with `ConfigurationInvalid` and
+  makes no connection, because SMB would go past the proxy.
+- Without the module, an `smb` address fails with `PlaybackError.SchemeUnsupported`, whose reason
+  names `kiteplayer-smb`. The web, Linux, Windows and Android Native targets have no
+  `kiteplayer-smb`.
+
+NFS has no reader yet (#1011). The platform can still hand the player such a file, or an SMB file,
+through a door above:
 
 - **Android:** a document provider that serves the share, such as the one a file manager app
   offers, appears in the system file picker. The `content://` URI it returns plays through

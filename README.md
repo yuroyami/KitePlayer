@@ -398,6 +398,10 @@ An `srt://` stream plays through the optional `kiteplayer-srt` module, on Androi
 the desktop JVM. It calls a sender or waits for one, asks again for lost packets, and decrypts a
 stream that has a passphrase.
 
+A file on an SMB share, such as a Windows share or a NAS, plays from an `smb://` address through
+the optional `kiteplayer-smb` module, on the same platforms. It signs in with a user name and
+password or as a guest, and reads with seeking from SMB 2.1 to 3.1.1, signed or encrypted.
+
 By default, every open downloads the segments of an HLS or DASH stream again. A segment store keeps
 them on disk for the next time:
 

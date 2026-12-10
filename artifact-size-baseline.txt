@@ -67,6 +67,7 @@ kiteplayer-rt macosArm64 4209
 kiteplayer-rt macosArm64-cinterop-kitert 25031
 kiteplayer-rt iosArm64 4196
 kiteplayer-rt iosArm64-cinterop-kitert 24159
+kiteplayer-smb jvm 90402
 kiteplayer-srt jvm 69221
 kiteplayer-srt android 64078
 kiteplayer-srt macosArm64 115907

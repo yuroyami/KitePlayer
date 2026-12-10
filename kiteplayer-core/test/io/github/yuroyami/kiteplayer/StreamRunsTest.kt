@@ -239,17 +239,17 @@ class StreamRunsTest {
         harness.close()
     }
 
+    /** A clip over stream runs is a stretch of the item's timeline, and plays on into the next run (#1019). */
     @Test
-    fun aClipOverStreamRunsPlaysTheFirstRunAndWarns() = runTest {
+    fun aClipOverStreamRunsPlaysEveryRunItSpans() = runTest {
         val stream = Stream(listOf(4_000_000L, 4_000_000L))
         val harness = harness(stream) { MediaScript(hasVideo = false) }
         harness.core.open(MediaItem("scripted://media", clip = MediaClip(end = 6.seconds)))
+        assertEquals(6.seconds, harness.core.snapshots.value.duration, "the item is as long as its clip")
         harness.core.play()
         assertTrue(harness.runUntil(8.seconds) { harness.status() == PlaybackStatus.Ended })
-        assertEquals(listOf<String?>(null), stream.asked, "the clip plays inside the first run")
-        val warning = harness.skipped().single()
-        assertEquals(4.seconds, warning.at)
-        assertTrue(warning.error is PlaybackError.ConfigurationInvalid, "${warning.error}")
+        assertEquals(listOf(null, "r1"), stream.asked, "the clip plays on into the second run")
+        assertEquals(emptyList(), harness.skipped(), "no run was left out")
         harness.close()
     }
 

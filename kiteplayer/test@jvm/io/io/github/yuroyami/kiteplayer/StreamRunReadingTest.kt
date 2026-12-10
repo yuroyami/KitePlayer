@@ -166,6 +166,46 @@ class StreamRunReadingTest {
         append("</MPD>\n")
     }.encodeToByteArray()
 
+    /**
+     * A clip over a stream in runs is a stretch of the item's timeline (#1019): from 30 s, inside
+     * the second run, to 50 s, inside the third. The item is twenty seconds long, starts inside the
+     * second run, plays on into the third and ends at the clip's end, once, with no run left out.
+     */
+    @Test
+    fun aClipPlaysAcrossTheRunsItSpans() = withThreeRuns { server, player, warnings ->
+        val events = CopyOnWriteArrayList<PlayerEvent>()
+        val watching = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+        try {
+            watching.launch { player.events.collect { events += it } }
+            val item = MediaItem("${server.root}/three-codec-periods.mpd", clip = MediaClip(30.seconds, 50.seconds))
+            withTimeout(30.seconds) { player.open(item) }
+            assertEquals(20.0, assertNotNull(player.state.value.duration, "no length").inWholeMilliseconds / 1000.0, 0.1, "the item is as long as its clip")
+            assertTrue(player.position() < 1.seconds, "the item does not start at its clip's start: ${player.position()}")
+            player.play()
+            var furthest = kotlin.time.Duration.ZERO
+            val ended = withTimeoutOrNull(60.seconds) {
+                while (player.state.value.status != PlaybackStatus.Ended) {
+                    check(player.state.value.error == null) { "player failed: ${player.state.value.error}, $warnings" }
+                    furthest = maxOf(furthest, player.position())
+                    delay(20)
+                }
+                true
+            }
+            assertTrue(ended == true, "the clip did not end: ${player.state.value.status}, ${player.progress.value}, $warnings")
+            assertTrue(furthest > 15.seconds, "the position did not run on into the third run: $furthest")
+            // The second run is read from its tenth second, past the first segment its open probes
+            // and the segment before the seek's that HLS lands in, and the third up to its tenth.
+            assertTrue(server.asked.any { it.startsWith("period-h-0-") }, "the second run was not read: ${server.asked}")
+            assertTrue(server.asked.none { it == "period-h-0-2.m4s" || it == "period-h-0-3.m4s" }, "the second run was read from its start: ${server.asked}")
+            assertTrue(server.asked.any { it.startsWith("period-c-0-") }, "the third run was not read: ${server.asked}")
+            assertTrue(server.asked.none { it == "period-c-0-9.m4s" || it == "period-c-0-10.m4s" }, "the third run was read past the clip: ${server.asked}")
+            assertEquals(1, events.count { it is PlayerEvent.Ended }, "one Ended")
+            assertEquals(emptyList(), warnings.filterIsInstance<PlaybackWarning.StreamRunSkipped>())
+        } finally {
+            watching.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        }
+    }
+
     /** A cue for each second of the minute, shown for 900 ms and named by its second. */
     private fun secondsSrt(): ByteArray = buildString {
         for (second in 0 until 60) {

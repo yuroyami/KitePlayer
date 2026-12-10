@@ -69,6 +69,8 @@ internal class TimelinePart(
      * (#706), or null for a range of a file that one open plays whole.
      */
     val key: String? = null,
+    /** True for a range of a stream run that a clip ends before the run's open does (#1019). */
+    val cut: Boolean = false,
 ) {
     val lengthUs: Long get() = endUs - startUs
 }
@@ -86,6 +88,8 @@ internal class TimelineRun(
     val atUs: Long,
     /** The key of the stream run that plays it, which an open of its own asks for (#706), or null. */
     val key: String? = null,
+    /** True when a clip ends the run before its open ends, so the run stops at [endUs] (#1019). */
+    val cut: Boolean = false,
 ) {
     val lengthUs: Long get() = endUs - startUs
 
@@ -128,10 +132,10 @@ internal class EditionTimeline(
         for (part in parts) {
             val run = current
             current = if (run != null && run.segmentUid == part.segmentUid && run.key == part.key && run.endUs == part.startUs) {
-                TimelineRun(run.segmentUid, run.startUs, part.endUs, run.atUs, run.key)
+                TimelineRun(run.segmentUid, run.startUs, part.endUs, run.atUs, run.key, part.cut)
             } else {
                 run?.let(::add)
-                TimelineRun(part.segmentUid, part.startUs, part.endUs, part.atUs, part.key)
+                TimelineRun(part.segmentUid, part.startUs, part.endUs, part.atUs, part.key, part.cut)
             }
         }
         current?.let(::add)
@@ -270,10 +274,12 @@ internal suspend fun editionTimelineOf(
 
 /**
  * The timeline of a stream whose codec changes along it, which [listed] lays out (#706), or null:
- * for a clip, for an item with external audio, for a finished stream that does not state the
+ * for a live stream with a clip, for an item with external audio, for a clip that no run reaches, for a finished stream that does not state the
  * length of a run before its last, and for a live stream that lists no run after the one it plays.
  * A finished stream's last run of no stated length ends at [NO_RUN_END], where its open ends
- * (#1019), and the timeline's length is not known until that run plays. Each run is a
+ * (#1019), and the timeline's length is not known until that run plays. An item's clip is a
+ * stretch of the runs laid end to end (#1019): the timeline holds the part of each run inside it,
+ * from the clip's start at zero, and a run the clip ends inside is [TimelinePart.cut] there. Each run is a
  * hidden part of its own, from zero to its length in its own open, placed after the runs before it.
  *
  * A live stream's timeline starts at the run its open plays, at zero, so the position does not
@@ -281,21 +287,41 @@ internal suspend fun editionTimelineOf(
  * stated yet ends at [NO_RUN_END].
  */
 internal fun streamTimelineOf(item: MediaItem, listed: io.github.yuroyami.kiteplayer.spi.SourceRuns?): EditionTimeline? {
-    if (listed == null || item.clip != null || item.externalAudio.isNotEmpty()) return null
+    if (listed == null || item.externalAudio.isNotEmpty()) return null
     if (listed.live) {
+        if (item.clip != null) return null
         if (listed.playing == listed.runs.lastIndex) return null
         val endsAt = listed.endsAt?.micros?.takeIf { it > 0L } ?: return null
         val playing = TimelinePart(null, isHidden = true, segmentUid = null, startUs = 0L, endUs = endsAt, atUs = 0L, chapter = 0, key = listed.runs[listed.playing].key)
         return EditionTimeline(edition = null, parts = listOf(playing), growing = true).withRuns(listed)
     }
-    var atUs = 0L
-    val parts = listed.runs.mapIndexed { index, run ->
+    // A clip is a stretch of the runs laid end to end (#1019): each run keeps what lies inside it.
+    val clipStartUs = item.clip?.start?.inWholeMicroseconds ?: 0L
+    val clipEndUs = item.clip?.end?.inWholeMicroseconds ?: NO_RUN_END
+    val parts = ArrayList<TimelinePart>()
+    var runAtUs = 0L
+    for ((index, run) in listed.runs.withIndex()) {
         // The last run needs no length to be placed: it ends where its open ends (#1019).
         val lengthUs = run.duration?.micros?.takeIf { it > 0L }
             ?: if (index == listed.runs.lastIndex) NO_RUN_END else return null
-        TimelinePart(null, isHidden = true, segmentUid = null, startUs = 0L, endUs = lengthUs, atUs = atUs, chapter = index, key = run.key)
-            .also { atUs += lengthUs }
+        val runEndUs = if (lengthUs == NO_RUN_END) NO_RUN_END else runAtUs + lengthUs
+        val fromUs = maxOf(runAtUs, clipStartUs)
+        val untilUs = minOf(runEndUs, clipEndUs)
+        if (fromUs < untilUs) {
+            parts += TimelinePart(
+                null, isHidden = true, segmentUid = null,
+                startUs = fromUs - runAtUs,
+                endUs = if (untilUs == NO_RUN_END) NO_RUN_END else untilUs - runAtUs,
+                atUs = fromUs - clipStartUs,
+                chapter = index,
+                key = run.key,
+                cut = untilUs < runEndUs,
+            )
+        }
+        if (runEndUs == NO_RUN_END) break
+        runAtUs = runEndUs
     }
+    if (parts.isEmpty()) return null
     return EditionTimeline(edition = null, parts = parts)
 }
 

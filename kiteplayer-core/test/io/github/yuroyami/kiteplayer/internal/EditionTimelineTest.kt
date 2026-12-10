@@ -74,9 +74,8 @@ class EditionTimelineTest {
         assertEquals(2, timeline.runAt(30_000_000L))
         assertEquals(null, timeline.edition)
         assertEquals(emptyList(), timeline.chapters, "the runs are no chapters")
-        // A clip, a live stream that lists no run after the one it plays, and a run of unknown length
-        // before the last make no timeline.
-        assertNull(streamTimelineOf(item.copy(clip = MediaClip(end = kotlin.time.Duration.parse("10s"))), listed))
+        // A live stream that lists no run after the one it plays, and a run of unknown length before
+        // the last make no timeline.
         assertNull(streamTimelineOf(item, listed.copy(live = true, playing = 2, endsAt = null)))
         assertNull(streamTimelineOf(item, listed.copy(runs = listOf(SourceRun("p0", null)) + listed.runs.drop(1))))
         // A last run of unknown length ends where its open ends (#1019).
@@ -84,6 +83,26 @@ class EditionTimelineTest {
         assertEquals(listOf(0L, 20_000_000L), openEnded.runs.map { it.atUs })
         assertEquals(NO_RUN_END, openEnded.lengthUs)
         assertEquals(1, openEnded.runAt(50_000_000L))
+    }
+
+    /** A clip over a stream in runs keeps the part of each run inside it, counted from the clip's start (#1019). */
+    @Test
+    fun aClipCutsTheStreamTimelineToTheRunsItSpans() {
+        val listed = SourceRuns(listOf(SourceRun("p0", Pts(20_000_000L)), SourceRun("p20", Pts(5_000_000L)), SourceRun("p25", Pts(20_000_000L))), 0, Pts(20_000_000L), live = false)
+        val item = MediaItem("https://example.com/a.mpd", clip = MediaClip(kotlin.time.Duration.parse("22s"), kotlin.time.Duration.parse("30s")))
+        val timeline = streamTimelineOf(item, listed)!!
+        assertEquals(listOf("p20", "p25"), timeline.runs.map { it.key })
+        assertEquals(listOf(2_000_000L, 0L), timeline.runs.map { it.startUs })
+        assertEquals(listOf(5_000_000L, 5_000_000L), timeline.runs.map { it.endUs })
+        assertEquals(listOf(0L, 3_000_000L), timeline.runs.map { it.atUs })
+        assertEquals(listOf(false, true), timeline.runs.map { it.cut }, "the clip ends inside the last run it reaches")
+        assertEquals(8_000_000L, timeline.lengthUs)
+        // A clip with no end keeps every run from its start; a clip past every run makes no timeline.
+        val open = streamTimelineOf(item.copy(clip = MediaClip(kotlin.time.Duration.parse("10s"))), listed)!!
+        assertEquals(listOf(10_000_000L, 0L, 0L), open.runs.map { it.startUs })
+        assertEquals(35_000_000L, open.lengthUs)
+        assertNull(streamTimelineOf(item.copy(clip = MediaClip(kotlin.time.Duration.parse("50s"))), listed))
+        assertNull(streamTimelineOf(item, listed.copy(live = true, playing = 0)), "a live stream with a clip")
     }
 
     @Test

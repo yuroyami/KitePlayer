@@ -29,7 +29,8 @@ reads HTTP, HLS, DASH, radio and SRT streams, and how it recovers when the netwo
 - In a browser, a player on the page's own thread cannot play network media, because a read cannot
   wait there. `KitePlayerWorker` plays it from a web worker (see the
   [web setup](../README.md#web-setup)). It reads a single file with range requests, and it plays
-  HLS and DASH too. On the page's thread, fetch the file and play it from memory with
+  HLS and DASH too. `WorkerOptions.config` gives it a `PlayerConfig`, so the preferred
+  languages, the buffering and the network recovery reach the worker's player. On the page's thread, fetch the file and play it from memory with
   `MediaItem.from(MediaIo.ofBytes(bytes), label = name)`.
 
 ## HLS

@@ -121,6 +121,16 @@ export function probeHandler() {
       response.end();
       return true;
     }
+    // A master with an English and a German sound rendition of hls/alt, English the default (#902).
+    if (name === "languages.m3u8") {
+      return send("application/vnd.apple.mpegurl", [
+        "#EXTM3U",
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="/testmedia/hls/alt-1.m3u8?lang=en"',
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="Deutsch",LANGUAGE="de",DEFAULT=NO,AUTOSELECT=YES,URI="/testmedia/hls/alt-1.m3u8?lang=de"',
+        '#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=320x180,AUDIO="sound"',
+        "/testmedia/hls/alt-0.m3u8",
+      ].join("\n") + "\n");
+    }
     // A master with a WebVTT subtitle set beside the 320x180 variant of hls/ts (#546).
     if (name === "vtt.m3u8") {
       return send("application/vnd.apple.mpegurl", [

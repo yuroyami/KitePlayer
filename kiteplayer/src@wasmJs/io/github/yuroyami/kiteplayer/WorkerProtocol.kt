@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer
 import io.github.yuroyami.kiteplayer.spi.FrameShape
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleFont
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleSafeArea
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 import kotlin.coroutines.cancellation.CancellationException
@@ -37,7 +38,8 @@ internal sealed interface PageMessage {
     /**
      * The first message. The canvas and the audio port travel beside it, as transferables. Both
      * addresses are whole, made so on the page; a null [libassUrl] leaves libass to load on the
-     * first ASS track, from beside the worker binary.
+     * first ASS track, from beside the worker binary. [config] is what the worker builds its player
+     * on, the fields that hold code left at their defaults (#902).
      */
     data class Init(
         val codecUrl: String,
@@ -45,6 +47,7 @@ internal sealed interface PageMessage {
         val channels: Int,
         val latencySeconds: Double?,
         val libassUrl: String? = null,
+        val config: PlayerConfig = PlayerConfig(),
     ) : PageMessage
 
     /** Runs [command] and gets exactly one [WorkerMessage.Reply] with the same [id]. */
@@ -101,6 +104,15 @@ internal sealed class Command(val member: String) {
     data class SeekToSubtitleLine(val offset: Int) : Command("seekToSubtitleLine")
     data class StepSubtitleDelay(val offset: Int) : Command("stepSubtitleDelay")
     data class SetItemDetails(val title: String?, val artist: String?, val album: String?) : Command("setItemDetails")
+
+    /** Takes a memento, answered with [Answer.Memento] (#902). */
+    data object Memento : Command("memento")
+
+    /**
+     * Restores a memento: its settings as the text of `PlayerMemento.asProperties`, and its queue as
+     * [items], which keep what that text leaves out, such as external subtitles (#902).
+     */
+    data class Restore(val properties: Map<String, String>, val items: List<MediaItem>) : Command("restore")
 }
 
 /**
@@ -169,6 +181,9 @@ internal sealed interface Answer {
 
     /** The items a playlist names. */
     data class Items(val items: List<MediaItem>) : Answer
+
+    /** A memento, as the text of `PlayerMemento.asProperties` and its queue as [items] (#902). */
+    data class Memento(val properties: Map<String, String>, val items: List<MediaItem>) : Answer
 }
 
 /**
@@ -259,6 +274,28 @@ internal fun crossingRefusal(item: MediaItem): PlaybackException? = refusal(
 internal fun crossingRefusal(source: SubtitleSource): PlaybackException? =
     refusal("a subtitle", listOfNotNull("a reader of its own".takeIf { source.io != null }))
 
+/**
+ * Why [config] cannot cross to the worker, or null when it can (#902). A field that holds code
+ * cannot cross between threads, so each one that is set is named; every other field crosses.
+ */
+internal fun crossingRefusal(config: PlayerConfig): PlaybackException? {
+    val set = listOfNotNull(
+        "backends.backend".takeIf { config.backends.backend != null },
+        "backends.output".takeIf { config.backends.output != null },
+        "network.ioResolver".takeIf { config.network.ioResolver != null },
+        "network.segmentStore".takeIf { config.network.segmentStore != null },
+        "network.recovery.status".takeIf { config.network.recovery?.status != null },
+        "audio.resampler".takeIf { config.audio.resampler != null },
+    )
+    if (set.isEmpty()) return null
+    return PlaybackException(
+        PlaybackError.ConfigurationInvalid(
+            "the config of a worker player cannot set ${set.joinToString(", ")}, because code cannot cross " +
+                "to the worker; leave them at their defaults",
+        ),
+    )
+}
+
 private fun refusal(what: String, parts: List<String>): PlaybackException? {
     if (parts.isEmpty()) return null
     return PlaybackException(
@@ -280,6 +317,7 @@ internal fun PageMessage.encode(): JsAny = record {
             put("channels", message.channels)
             put("latency", message.latencySeconds)
             put("libassUrl", message.libassUrl)
+            put("config", encodeConfig(message.config))
         }
         is PageMessage.Call -> {
             kind("call")
@@ -364,6 +402,10 @@ private fun encodeCommand(command: Command): JsAny = record {
             put("artist", command.artist)
             put("album", command.album)
         }
+        is Command.Restore -> {
+            put("properties", command.properties.toJsObject())
+            put("items", command.items.encodeEach(::encodeItem))
+        }
         is Command.AddToQueue -> {
             put("items", command.items.encodeEach(::encodeItem))
             put("index", command.index)
@@ -389,7 +431,7 @@ private fun encodeCommand(command: Command): JsAny = record {
             put("encoding", command.encoding)
         }
         Command.Stop, Command.Next, Command.Previous, Command.ClearQueue, Command.NextChapter,
-        Command.PreviousChapter, Command.DiagnosticsDump, Command.SupportBundle, Command.WarningHistory,
+        Command.PreviousChapter, Command.DiagnosticsDump, Command.SupportBundle, Command.WarningHistory, Command.Memento,
         -> Unit
     }
 }
@@ -478,6 +520,11 @@ private fun encodeAnswer(answer: Answer): JsAny = record {
         }
         is Answer.Items -> {
             kind("items")
+            put("items", answer.items.encodeEach(::encodeItem))
+        }
+        is Answer.Memento -> {
+            kind("memento")
+            put("properties", answer.properties.toJsObject())
             put("items", answer.items.encodeEach(::encodeItem))
         }
     }
@@ -881,6 +928,124 @@ private fun encodeEqualizer(value: EqualizerSettings): JsAny = record {
     put("gainsDb", numbers(value.gainsDb.map(Float::toDouble)))
     put("preampDb", value.preampDb)
 }
+
+/** Every field of [config] that is a plain value (#902). [crossingRefusal] refuses the rest before it gets here. */
+private fun encodeConfig(config: PlayerConfig): JsAny = record {
+    put("renderQuality", encodeRenderQuality(config.renderQuality))
+    put("syncMode", config.syncMode)
+    put(
+        "hardwareDecode",
+        record {
+            when (val policy = config.hardwareDecode) {
+                HwdecPolicy.Auto -> kind("Auto")
+                HwdecPolicy.Off -> kind("Off")
+                HwdecPolicy.Require -> kind("Require")
+                is HwdecPolicy.Prefer -> {
+                    kind("Prefer")
+                    put("order", strings(policy.order.map { it.name }))
+                }
+            }
+        },
+    )
+    put("frameDrop", config.frameDrop)
+    put("buffer", encodeBuffer(config.buffer))
+    put("audio", encodeAudioConfig(config.audio))
+    put("subtitles", encodeSubtitleConfig(config.subtitles))
+    put("progressInterval", config.progressInterval)
+    put("statsInterval", config.statsInterval)
+    put("frameEvents", config.frameEvents)
+    put("network", encodeNetwork(config.network))
+    put("videoEnabled", config.videoEnabled)
+    put("deinterlace", config.deinterlace)
+    put("queue", encodeQueueConfig(config.queue))
+    put("hdrPolicy", config.hdrPolicy)
+    put("externalClockMaxTrim", config.externalClock.maxTrim)
+    put("keyframeChoice", config.keyframeChoice)
+    put("flashGuard", config.flashGuard)
+}
+
+private fun encodeBuffer(value: BufferPolicy): JsAny = record {
+    put("readyDuration", value.readyDuration)
+    put("readyPackets", value.readyPackets)
+    put("softTarget", value.softTarget)
+    put("totalBytes", value.totalBytes)
+    put("totalDuration", value.totalDuration)
+    put("videoFrameQueue", value.videoFrameQueue)
+    put("stallTimeout", value.stallTimeout)
+    put("liveDelay", value.liveDelay)
+}
+
+private fun encodeAudioConfig(value: AudioConfig): JsAny = record {
+    put("preferredLanguages", strings(value.preferredLanguages))
+    put("preservePitch", value.preservePitch)
+    put("downmixNormalize", value.downmix.normalize)
+    put("downmixIncludeLfe", value.downmix.includeLfe)
+    put("volumeCeiling", value.volumeCeiling)
+    put("equalizer", encodeEqualizer(value.equalizer))
+    put("replayGain", value.replayGain)
+    put("replayGainPreampDb", value.replayGainPreampDb)
+    put("replayGainFallbackDb", value.replayGainFallbackDb)
+    put("upmix", value.upmix)
+    put("matchOutputChannels", value.matchOutputChannels)
+    put("outputMode", value.outputMode)
+}
+
+private fun encodeSubtitleConfig(value: SubtitleConfig): JsAny = record {
+    put("preferredLanguages", strings(value.preferredLanguages))
+    put("autoSelectForced", value.autoSelectForced)
+    put("autoSelect", value.autoSelect)
+    put("delay", value.delay)
+    put("fontScale", value.fontScale)
+    put("style", value.style?.let(::encodeStyle))
+    put("typesetting", value.typesetting)
+    // Each font's bytes as one Latin-1 string, one character a byte, rather than one call a byte.
+    put(
+        "fonts",
+        value.fonts.encodeEach { font ->
+            record {
+                put("name", font.name)
+                put("data", latin1(font.data))
+            }
+        },
+    )
+    put("hearingImpairedNotes", value.hearingImpairedNotes)
+    put("fallbackEncoding", value.fallbackEncoding)
+    put("withMatchingAudio", value.withMatchingAudio)
+    put("forcedPicturesOnly", value.forcedPicturesOnly)
+    put("forcedPicturesWhenOff", value.forcedPicturesWhenOff)
+    put("assColorMatching", value.assColorMatching)
+    put("secondaryLanguages", strings(value.secondaryLanguages))
+    put("secondaryPlacement", value.secondaryPlacement)
+}
+
+private fun encodeNetwork(value: NetworkConfig): JsAny = record {
+    put("ioCacheEnabled", value.ioCache.enabled)
+    put("ioCacheReadChunkBytes", value.ioCache.readChunkBytes)
+    put("ioCacheBackWindowBytes", value.ioCache.backWindowBytes)
+    put("ioCacheForwardWindowBytes", value.ioCache.forwardWindowBytes)
+    put("autoResolve", value.autoResolve)
+    put("recovery", value.recovery?.let { recovery -> record { put("maxWait", recovery.maxWait) } })
+    put(
+        "proxy",
+        value.proxy?.let { proxy ->
+            record {
+                put("address", proxy.address)
+                put("username", proxy.username)
+                put("password", proxy.password)
+            }
+        },
+    )
+}
+
+private fun encodeQueueConfig(value: QueueConfig): JsAny = record {
+    put("preloadNext", value.preloadNext)
+    put("gapless", value.gapless)
+    put("reshuffleEachLap", value.reshuffleEachLap)
+    put("onItemFailure", value.onItemFailure)
+    put("crossfade", value.crossfade)
+}
+
+private fun latin1(bytes: ByteArray): String = buildString(bytes.size) { bytes.forEach { append((it.toInt() and 0xFF).toChar()) } }
 
 private fun encodeProgress(progress: Progress): JsAny = record {
     put("position", progress.position)
@@ -1356,6 +1521,7 @@ internal fun decodePageMessage(data: JsAny?): PageMessage? = runCatching {
             channels = o.int("channels") ?: missing("channels"),
             latencySeconds = o.num("latency"),
             libassUrl = o.str("libassUrl"),
+            config = o.child("config")?.let(::decodeConfig) ?: PlayerConfig(),
         )
         "call" -> PageMessage.Call(
             o.int("id") ?: missing("id"),
@@ -1447,6 +1613,8 @@ private fun decodeCommand(o: JsAny): Command? = when (o.str("t")) {
     "stepSubtitleDelay" -> Command.StepSubtitleDelay(o.int("offset") ?: missing("offset"))
     "setItemDetails" -> Command.SetItemDetails(o.str("title"), o.str("artist"), o.str("album"))
     "stop" -> Command.Stop
+    "memento" -> Command.Memento
+    "restore" -> Command.Restore(o.map("properties"), o.list("items", ::decodeItem) ?: missing("items"))
     "next" -> Command.Next
     "previous" -> Command.Previous
     "addToQueue" -> Command.AddToQueue(o.list("items", ::decodeItem) ?: missing("items"), o.int("index"))
@@ -1524,6 +1692,7 @@ private fun decodeAnswer(o: JsAny): Answer = when (o.str("t")) {
     "warnings" -> Answer.Warnings(o.list("warnings", ::decodeTimedWarning) ?: missing("warnings"))
     "time" -> Answer.Time(o.micros("value") ?: missing("value"))
     "items" -> Answer.Items(o.list("items", ::decodeItem) ?: missing("items"))
+    "memento" -> Answer.Memento(o.map("properties"), o.list("items", ::decodeItem) ?: missing("items"))
     else -> missing("answer kind")
 }
 
@@ -1865,6 +2034,133 @@ private fun decodeEqualizer(o: JsAny): EqualizerSettings = EqualizerSettings(
     gainsDb = o.numbers("gainsDb")?.map(Double::toFloat) ?: missing("gainsDb"),
     preampDb = o.float("preampDb") ?: 0f,
 )
+
+/** What [encodeConfig] wrote. A field that is absent reads as its default. */
+private fun decodeConfig(o: JsAny): PlayerConfig {
+    val default = PlayerConfig()
+    return PlayerConfig(
+        renderQuality = o.child("renderQuality")?.let(::decodeRenderQuality) ?: default.renderQuality,
+        syncMode = o.enum<SyncMode>("syncMode") ?: default.syncMode,
+        hardwareDecode = o.child("hardwareDecode")?.let { policy ->
+            when (policy.str("t")) {
+                "Auto" -> HwdecPolicy.Auto
+                "Off" -> HwdecPolicy.Off
+                "Require" -> HwdecPolicy.Require
+                "Prefer" -> HwdecPolicy.Prefer(
+                    policy.strings("order").orEmpty().map { name ->
+                        enumValues<HwdecKind>().firstOrNull { it.name == name } ?: missing("hardwareDecode.order")
+                    },
+                )
+                else -> missing("hardwareDecode")
+            }
+        } ?: default.hardwareDecode,
+        frameDrop = o.enum<FrameDropPolicy>("frameDrop") ?: default.frameDrop,
+        buffer = o.child("buffer")?.let(::decodeBuffer) ?: default.buffer,
+        audio = o.child("audio")?.let(::decodeAudioConfig) ?: default.audio,
+        subtitles = o.child("subtitles")?.let(::decodeSubtitleConfig) ?: default.subtitles,
+        progressInterval = o.micros("progressInterval") ?: default.progressInterval,
+        statsInterval = o.micros("statsInterval") ?: default.statsInterval,
+        frameEvents = o.bool("frameEvents") ?: default.frameEvents,
+        network = o.child("network")?.let(::decodeNetwork) ?: default.network,
+        videoEnabled = o.bool("videoEnabled") ?: default.videoEnabled,
+        deinterlace = o.enum<DeinterlacePolicy>("deinterlace") ?: default.deinterlace,
+        queue = o.child("queue")?.let(::decodeQueueConfig) ?: default.queue,
+        hdrPolicy = o.enum<HdrPolicy>("hdrPolicy") ?: default.hdrPolicy,
+        externalClock = o.num("externalClockMaxTrim")?.let(::ExternalClockPolicy) ?: default.externalClock,
+        keyframeChoice = o.enum<KeyframeChoice>("keyframeChoice") ?: default.keyframeChoice,
+        flashGuard = o.enum<FlashGuard>("flashGuard") ?: default.flashGuard,
+    )
+}
+
+private fun decodeBuffer(o: JsAny): BufferPolicy {
+    val default = BufferPolicy()
+    return BufferPolicy(
+        readyDuration = o.micros("readyDuration") ?: default.readyDuration,
+        readyPackets = o.int("readyPackets") ?: default.readyPackets,
+        softTarget = o.micros("softTarget") ?: default.softTarget,
+        totalBytes = o.long("totalBytes") ?: default.totalBytes,
+        totalDuration = o.micros("totalDuration") ?: default.totalDuration,
+        videoFrameQueue = o.int("videoFrameQueue") ?: default.videoFrameQueue,
+        stallTimeout = o.micros("stallTimeout") ?: default.stallTimeout,
+        liveDelay = o.micros("liveDelay"),
+    )
+}
+
+private fun decodeAudioConfig(o: JsAny): AudioConfig {
+    val default = AudioConfig()
+    return AudioConfig(
+        preferredLanguages = o.strings("preferredLanguages") ?: default.preferredLanguages,
+        preservePitch = o.bool("preservePitch") ?: default.preservePitch,
+        downmix = DownmixConfig(
+            normalize = o.bool("downmixNormalize") ?: default.downmix.normalize,
+            includeLfe = o.bool("downmixIncludeLfe") ?: default.downmix.includeLfe,
+        ),
+        volumeCeiling = o.float("volumeCeiling") ?: default.volumeCeiling,
+        equalizer = o.child("equalizer")?.let(::decodeEqualizer) ?: default.equalizer,
+        replayGain = o.enum<ReplayGainMode>("replayGain") ?: default.replayGain,
+        replayGainPreampDb = o.float("replayGainPreampDb") ?: default.replayGainPreampDb,
+        replayGainFallbackDb = o.float("replayGainFallbackDb") ?: default.replayGainFallbackDb,
+        upmix = o.enum<UpmixMode>("upmix") ?: default.upmix,
+        matchOutputChannels = o.bool("matchOutputChannels") ?: default.matchOutputChannels,
+        outputMode = o.enum<AudioOutputMode>("outputMode") ?: default.outputMode,
+    )
+}
+
+private fun decodeSubtitleConfig(o: JsAny): SubtitleConfig {
+    val default = SubtitleConfig()
+    return SubtitleConfig(
+        preferredLanguages = o.strings("preferredLanguages") ?: default.preferredLanguages,
+        autoSelectForced = o.bool("autoSelectForced") ?: default.autoSelectForced,
+        autoSelect = o.bool("autoSelect") ?: default.autoSelect,
+        delay = o.micros("delay") ?: default.delay,
+        fontScale = o.float("fontScale") ?: default.fontScale,
+        style = o.child("style")?.let(::decodeStyle),
+        typesetting = o.bool("typesetting") ?: default.typesetting,
+        fonts = o.list("fonts") { font ->
+            SubtitleFont(font.str("name") ?: missing("font name"), bytesOf(font.str("data") ?: missing("font data")))
+        } ?: default.fonts,
+        hearingImpairedNotes = o.enum<HearingImpairedNotes>("hearingImpairedNotes") ?: default.hearingImpairedNotes,
+        fallbackEncoding = o.str("fallbackEncoding"),
+        withMatchingAudio = o.enum<MatchingAudioSubtitles>("withMatchingAudio") ?: default.withMatchingAudio,
+        forcedPicturesOnly = o.bool("forcedPicturesOnly") ?: default.forcedPicturesOnly,
+        forcedPicturesWhenOff = o.bool("forcedPicturesWhenOff") ?: default.forcedPicturesWhenOff,
+        assColorMatching = o.bool("assColorMatching") ?: default.assColorMatching,
+        secondaryLanguages = o.strings("secondaryLanguages") ?: default.secondaryLanguages,
+        secondaryPlacement = o.enum<SecondarySubtitlePlacement>("secondaryPlacement") ?: default.secondaryPlacement,
+    )
+}
+
+private fun decodeNetwork(o: JsAny): NetworkConfig {
+    val default = NetworkConfig()
+    return NetworkConfig(
+        ioCache = IoCachePolicy(
+            enabled = o.bool("ioCacheEnabled") ?: default.ioCache.enabled,
+            readChunkBytes = o.int("ioCacheReadChunkBytes") ?: default.ioCache.readChunkBytes,
+            backWindowBytes = o.long("ioCacheBackWindowBytes") ?: default.ioCache.backWindowBytes,
+            forwardWindowBytes = o.long("ioCacheForwardWindowBytes") ?: default.ioCache.forwardWindowBytes,
+        ),
+        autoResolve = o.bool("autoResolve") ?: default.autoResolve,
+        recovery = o.child("recovery")?.let { recovery ->
+            NetworkRecovery(maxWait = recovery.micros("maxWait") ?: NetworkRecovery().maxWait)
+        },
+        proxy = o.child("proxy")?.let { proxy ->
+            NetworkProxy(proxy.str("address") ?: missing("proxy address"), proxy.str("username"), proxy.str("password"))
+        },
+    )
+}
+
+private fun decodeQueueConfig(o: JsAny): QueueConfig {
+    val default = QueueConfig()
+    return QueueConfig(
+        preloadNext = o.micros("preloadNext") ?: default.preloadNext,
+        gapless = o.bool("gapless") ?: default.gapless,
+        reshuffleEachLap = o.bool("reshuffleEachLap") ?: default.reshuffleEachLap,
+        onItemFailure = o.enum<QueueItemFailure>("onItemFailure") ?: default.onItemFailure,
+        crossfade = o.micros("crossfade") ?: default.crossfade,
+    )
+}
+
+private fun bytesOf(latin1: String): ByteArray = ByteArray(latin1.length) { latin1[it].code.toByte() }
 
 private fun decodeProgress(o: JsAny): Progress = Progress(
     position = o.micros("position") ?: missing("position"),

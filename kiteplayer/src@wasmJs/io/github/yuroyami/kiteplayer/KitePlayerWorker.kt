@@ -331,8 +331,10 @@ public class KitePlayerWorker private constructor(
      * it suspends. The settings cross as the text of [PlayerMemento.asProperties], and the queue
      * as the items this page gave.
      */
-    public suspend fun memento(): PlayerMemento =
-        throw UnsupportedOperationException("the worker player does not take a memento yet")
+    public suspend fun memento(): PlayerMemento {
+        val answer = ask<Answer.Memento>(Command.Memento)
+        return PlayerMemento.fromProperties(answer.properties).copy(queue = answer.items.map(::own))
+    }
 
     /**
      * Takes the worker player back to [memento], as `KitePlayer.restore` does (#902). The settings
@@ -346,7 +348,12 @@ public class KitePlayerWorker private constructor(
      *         does.
      */
     public suspend fun restore(memento: PlayerMemento) {
-        throw UnsupportedOperationException("the worker player does not restore a memento yet: $memento")
+        val crossing = memento.queue.map(::crossing)
+        sentItems.clear()
+        awaitingState.clear()
+        crossing.forEachIndexed { i, item -> sentItems[item] = memento.queue[i] }
+        awaitingState += crossing
+        call(Command.Restore(memento.asProperties(includeSecrets = true), crossing))
     }
 
     /**
@@ -761,6 +768,7 @@ public class KitePlayerWorker private constructor(
          *         codec module.
          */
         public suspend fun start(canvas: JsAny?, options: WorkerOptions): KitePlayerWorker {
+            crossingRefusal(options.config)?.let { throw it }
             val workerUrl = options.workerUrl
             val codecUrl = options.codecUrl
             val libassUrl = options.libassUrl
@@ -823,6 +831,7 @@ public class KitePlayerWorker private constructor(
                     channels = audio?.channels ?: 0,
                     latencySeconds = audio?.outputLatencySeconds,
                     libassUrl = libassUrl?.let(::pageAddress),
+                    config = options.config,
                 ).also { created.sentLatency = it.latencySeconds }.encode()
                 workerPostInit(worker, init, offscreen, audio?.workerPort)
                 ready.await()

@@ -1,0 +1,94 @@
+# The SMB reader: plays a file on an SMB 2 or 3 share from an smb:// address, read only, with
+# positional reads so a seek costs nothing more than the next read (#704). Pure Kotlin over the TCP
+# sockets of kiteplayer-io, with signing and encryption from the platform's own crypto. Optional: it
+# registers itself when an app adds it.
+product:
+  type: kmp/lib
+  platforms:
+    - jvm
+    - android
+    - macosArm64
+    - iosArm64
+    - iosSimulatorArm64
+    - iosX64
+
+aliases:
+  - jvmAndAndroid: [ jvm, android ]
+
+apply:
+  - //kiteplayer.module-template.yaml
+  - //android.module-template.yaml
+  - //library.module-template.yaml
+
+dependencies:
+  - //kiteplayer-core: exported
+  - //kiteplayer-io
+
+test-dependencies:
+  - $libs.kotlinx.coroutines.test
+
+# The Samba tests play the file through the whole player and the FFmpeg backend on the JVM.
+test-dependencies@jvm:
+  - //kiteplayer-ffmpeg
+
+settings:
+  kotlin:
+    optIns: [ io.github.yuroyami.kiteplayer.KitePlayerInternalApi, io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi ]
+  android:
+    namespace: io.github.yuroyami.kiteplayer.smb
+  publishing:
+    pom:
+      name: kiteplayer-smb
+      description: SMB 2 and 3 shares for KitePlayer, read only, with signing and encryption. It registers itself.
+
+plugins:
+  publication-check:
+    enabled: true
+  abi-check:
+    enabled: true
+    androidDumpDir: api/android
+    klibPlatforms: [ iosArm64, iosSimulatorArm64, iosX64, macosArm64 ]
+  dokka:
+    enabled: true
+    moduleName: kiteplayer-smb
+
+# The JVM tests run in the module folder. They read the clips of scripts/testmedia.sh from here.
+test-settings@jvm:
+  jvm:
+    test:
+      extraEnvironment:
+        KITEPLAYER_TESTMEDIA: ../testmedia
+
+# The klib keeps the group in its name, as every published module of this repository does.
+settings@macosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-smb, -Xshort-module-name=kiteplayer-smb ]
+
+settings@iosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-smb, -Xshort-module-name=kiteplayer-smb ]
+
+settings@iosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-smb, -Xshort-module-name=kiteplayer-smb ]
+
+settings@iosX64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-smb, -Xshort-module-name=kiteplayer-smb ]
+
+# The test klib needs a name of its own, or its link finds two klibs with the main one's name.
+test-settings@macosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer-smb_test, -Xshort-module-name=kiteplayer-smb_test ]
+
+test-settings@iosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer-smb_test, -Xshort-module-name=kiteplayer-smb_test ]
+
+test-settings@iosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer-smb_test, -Xshort-module-name=kiteplayer-smb_test ]
+
+test-settings@iosX64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer-smb_test, -Xshort-module-name=kiteplayer-smb_test ]

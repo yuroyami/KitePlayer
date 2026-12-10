@@ -544,7 +544,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(38, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(39, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test
@@ -613,7 +613,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Warning(warning))
             assertEquals(message, message.roundTrip(), "the warning $warning changed on the way")
         }
-        assertEquals(51, warnings.map { it::class }.distinct().size, "every kind of warning is here")
+        assertEquals(52, warnings.map { it::class }.distinct().size, "every kind of warning is here")
     }
 
     @Test

@@ -226,6 +226,9 @@ internal class HlsVariantSwitch(
     /** What each map the plan read holds, or null when it could not be read. Under [planLock]. */
     private val mapsRead = HashMap<MapKey, Held?>()
 
+    /** The program map of each MPEG-TS segment the plan read the start of, or null when it holds none. Under [planLock] (#1020). */
+    private val programsRead = HashMap<MapKey, String?>()
+
     /** The last part a live stream listed before it had runs, which FFmpeg reads. Under [planLock]. */
     private var reach: Long? = null
 
@@ -464,13 +467,51 @@ internal class HlsVariantSwitch(
                 }
             }
         }
-        latest[slot] = PlayedPlaylist(playlist) { map, base ->
-            // A map that cannot be read is left to the playlist's own reading, as before runs.
-            val held = mapsRead[keyOf(map)]
-            val first = mapsRead[keyOf(base)]
-            held == null || first == null || by.fitOf(held, first) != null
+        // An MPEG-TS playlist of two parts or more: the program map of each part's first segment is read (#1020).
+        val firsts = playlist.segments.filter { it.init == null }.distinctBy { it.discontinuitySequence }
+        if (maps.isEmpty() && firsts.size > 1) {
+            for (segment in firsts) {
+                val key = MapKey(segment.address, segment.offset, segment.length)
+                if (key in programsRead) continue
+                programsRead[key] = try {
+                    programOf(segment)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    null
+                }
+            }
         }
+        latest[slot] = PlayedPlaylist(
+            playlist,
+            joins = { map, base ->
+                // A map that cannot be read is left to the playlist's own reading, as before runs.
+                val held = mapsRead[keyOf(map)]
+                val first = mapsRead[keyOf(base)]
+                held == null || first == null || by.fitOf(held, first) != null
+            },
+            program = { segment -> if (segment.init != null) null else programsRead[MapKey(segment.address, segment.offset, segment.length)] },
+        )
         return true
+    }
+
+    /**
+     * What the MPEG-TS [segment] carries by its program map, read from its first bytes and
+     * decrypted where it is under an AES-128 key (#1020), or null when they hold none.
+     */
+    private suspend fun programOf(segment: HlsSegment): String? {
+        val probe = segment.length?.let { minOf(it, TS_PROGRAM_PROBE_BYTES) } ?: TS_PROGRAM_PROBE_BYTES
+        val reader = sliceOf(segment.address, segment.offset, probe) ?: return null
+        val bytes = try {
+            readWhole(reader, probe, segment.address)
+        } finally {
+            reader.close()
+        }
+        if (segment.key.isEmpty()) return tsProgramOf(bytes)
+        // CBC decrypts any whole blocks from the start, so the prefix needs no padding.
+        val key = keyAt(segment.keyAddress ?: return null) ?: return null
+        val blocks = bytes.copyOf(bytes.size - bytes.size % 16)
+        return tsProgramOf(Aes128Cbc.decrypt(blocks, key, segment.keyIv ?: numberedIv(segment.sequence), padded = false))
     }
 
     /**

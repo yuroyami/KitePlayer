@@ -274,6 +274,51 @@ class StreamRunReadingTest {
         return bytes.array()
     }
 
+    /**
+     * The seek bar pictures of a thumbnail set in each Period are on the item's timeline (#1019):
+     * every Period has a grid of two tiles of five seconds in each image of ten, and a picture is
+     * asked for in each run, while the first plays and again while the third plays. Each answer is
+     * the tile of the run that holds the position, dated on the item's timeline.
+     */
+    @Test
+    fun imageTrackThumbnailsStandForEveryRun() = withThreeRuns(answer = ::thumbnailFixture) { server, player, warnings ->
+        withTimeout(30.seconds) { player.open(MediaItem("${server.root}/thumbs.mpd")) }
+        assertNotNull(player.state.value.tracks.thumbnails, "no thumbnail set is listed: $warnings ${server.asked}")
+        suspend fun check(at: Int, image: String, startSeconds: Int) {
+            val picture = assertNotNull(withTimeout(30.seconds) { player.thumbnailAt(at.seconds) }, "no picture at $at s while ${player.position()} plays")
+            assertEquals(image, picture.image.copyOfRange(2, picture.image.size).decodeToString(), "the image at $at s")
+            assertEquals(160, picture.x, "the tile at $at s")
+            assertEquals(startSeconds.seconds, picture.start, "the picture at $at s starts")
+            assertEquals((startSeconds + 5).seconds, picture.end, "the picture at $at s ends")
+        }
+        for (pass in 0 until 2) {
+            check(7, "thumb-a-0", 5)
+            check(27, "thumb-h-0", 25)
+            check(47, "thumb-c-0", 45)
+            if (pass == 0) withTimeout(30.seconds) { player.seek(45.seconds, SeekMode.Precise) }
+        }
+        assertEquals(emptyList(), warnings.filterIsInstance<PlaybackWarning.StreamRunSkipped>())
+    }
+
+    /**
+     * The three Periods with a thumbnail set in each, and its images: a JPEG mark and the image's
+     * name, which is all a picture's bytes need to be for the seek bar to hand them on.
+     */
+    private fun thumbnailFixture(path: String): ByteArray? {
+        if (path.startsWith("thumb-") && path.endsWith(".jpg")) {
+            return byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + path.removeSuffix(".jpg").encodeToByteArray()
+        }
+        if (path != "thumbs.mpd") return null
+        val manifest = File(checkNotNull(fixtures()), "three-codec-periods.mpd").readText()
+        return Regex("""<Period id="(\w)"([^>]*)>""").replace(manifest) { match ->
+            val name = match.groupValues[1]
+            match.value + """<AdaptationSet id="9" contentType="image" mimeType="image/jpeg">""" +
+                """<SegmentTemplate media="thumb-$name-${'$'}Number${'$'}.jpg" duration="10" startNumber="0" timescale="1"/>""" +
+                """<Representation id="thumbs" bandwidth="16000" width="320" height="90">""" +
+                """<EssentialProperty schemeIdUri="http://dashif.org/thumbnail_tile" value="2x1"/></Representation></AdaptationSet>"""
+        }.encodeToByteArray()
+    }
+
     /** A cue for each second of the minute, shown for 900 ms and named by its second. */
     private fun secondsSrt(): ByteArray = buildString {
         for (second in 0 until 60) {
@@ -292,14 +337,7 @@ class StreamRunReadingTest {
         heard: ((FloatArray, Int, Int, Int) -> Unit)? = null,
         body: suspend (FixtureServer, KitePlayer, List<PlaybackWarning>) -> Unit,
     ) = runBlocking {
-        val media = requireTestMedia(
-            sequenceOf(
-                System.getenv("KITEPLAYER_TESTMEDIA")?.let { File(it, "dash") },
-                File("testmedia/dash"),
-                File("../testmedia/dash"),
-            ).filterNotNull().firstOrNull { File(it, "three-codec-periods.mpd").isFile },
-            "testmedia/dash/three-codec-periods.mpd is missing; run scripts/testmedia.sh",
-        )
+        val media = requireTestMedia(fixtures(), "testmedia/dash/three-codec-periods.mpd is missing; run scripts/testmedia.sh")
         FixtureServer(media, answer).use { server ->
             val client = HttpClient()
             val resolver = KtorMediaIoResolver(
@@ -344,6 +382,13 @@ class StreamRunReadingTest {
             }
         }
     }
+
+    /** The folder of the DASH fixtures, or null when they were not made. */
+    private fun fixtures(): File? = sequenceOf(
+        System.getenv("KITEPLAYER_TESTMEDIA")?.let { File(it, "dash") },
+        File("testmedia/dash"),
+        File("../testmedia/dash"),
+    ).filterNotNull().firstOrNull { File(it, "three-codec-periods.mpd").isFile }
 
     private fun kotlinx.coroutines.CoroutineScope.launchCollecting(player: KitePlayer, into: (PlaybackWarning) -> Unit) =
         launch { player.events.collect { event -> if (event is PlayerEvent.Warning) into(event.warning) } }

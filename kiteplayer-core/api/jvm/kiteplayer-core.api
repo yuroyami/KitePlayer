@@ -638,6 +638,19 @@ public final class io/github/yuroyami/kiteplayer/HwdecStatus$Software : io/githu
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/InspectedRun {
+	public synthetic fun <init> (JLkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-PNRv63U (JLkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/InspectedRun;
+	public static synthetic fun copy-PNRv63U$default (Lio/github/yuroyami/kiteplayer/InspectedRun;JLkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/InspectedRun;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChapters ()Ljava/util/List;
+	public final fun getDuration-FghU774 ()Lkotlin/time/Duration;
+	public final fun getStart-UwyO8pc ()J
+	public final fun getTracks ()Lio/github/yuroyami/kiteplayer/Tracks;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/IoCachePolicy {
 	public fun <init> ()V
 	public fun <init> (ZIJJ)V
@@ -959,14 +972,19 @@ public final class io/github/yuroyami/kiteplayer/MediaEdition {
 
 public final class io/github/yuroyami/kiteplayer/MediaInspection {
 	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-VXTRLKw (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;)Lio/github/yuroyami/kiteplayer/MediaInspection;
+	public final synthetic fun copy-VXTRLKw (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;)Lio/github/yuroyami/kiteplayer/MediaInspection;
 	public static synthetic fun copy-VXTRLKw$default (Lio/github/yuroyami/kiteplayer/MediaInspection;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/MediaInspection;
+	public final fun copy-aIb_HTI (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/MediaInspection;
+	public static synthetic fun copy-aIb_HTI$default (Lio/github/yuroyami/kiteplayer/MediaInspection;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/MediaInspection;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChapters ()Ljava/util/List;
 	public final fun getContainerBitrateBps ()Ljava/lang/Long;
 	public final fun getDuration-FghU774 ()Lkotlin/time/Duration;
 	public final fun getMetadata ()Ljava/util/Map;
+	public final fun getRuns ()Ljava/util/List;
 	public final fun getSeekable ()Z
 	public final fun getTracks ()Lio/github/yuroyami/kiteplayer/Tracks;
 	public fun hashCode ()I

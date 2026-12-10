@@ -80,6 +80,12 @@ public actual class KiteVideoState internal constructor(
     internal val sphere: MutableState<SphereView?> = mutableStateOf(null)
 
     /**
+     * The stereo layout to draw as a red and cyan anaglyph, or null for the picture as it comes
+     * (#697), under the same draw-phase law as [sphere].
+     */
+    internal val anaglyph: MutableState<io.github.yuroyami.kiteplayer.Stereo3dLayout?> = mutableStateOf(null)
+
+    /**
      * Whether the flash guard is on, under the same draw-phase law: a frame's factor is used only
      * while it is, so turning the guard off redraws a held, dimmed picture at full light (#737).
      */
@@ -182,6 +188,7 @@ public actual class KiteVideoState internal constructor(
         publishScaleMode = { mode -> scaleMode.value = mode },
         publishTransform = { newest -> transform.value = newest },
         publishSphere = { newest -> sphere.value = newest },
+        publishAnaglyph = { newest -> anaglyph.value = newest },
         publishFlashGuardOn = { on -> flashGuardOn.value = on },
         publishAdjustments = { adjustments ->
             pictureAdjustments = adjustments

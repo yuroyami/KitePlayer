@@ -3,13 +3,26 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 import io.github.yuroyami.kiteplayer.Backends
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PictureCrop
+import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.PlayerConfig
 import io.github.yuroyami.kiteplayer.ProjectionKind
 import io.github.yuroyami.kiteplayer.Stereo3dArrangement
 import io.github.yuroyami.kiteplayer.Stereo3dLayout
+import io.github.yuroyami.kiteplayer.Stereo3dMode
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoProjection
+import io.github.yuroyami.kiteplayer.VideoSize
+import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
+import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
+import io.github.yuroyami.kiteplayer.spi.RendererEvent
+import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
+import io.github.yuroyami.kiteplayer.spi.VideoFrame
+import io.github.yuroyami.kiteplayer.spi.VideoRenderer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File
@@ -65,5 +78,49 @@ class StereoVideoTest {
         } finally {
             player.closeAndAwait()
         }
+    }
+
+    @Test
+    fun anAnaglyphTheRendererCannotDrawCutsThePrimaryEyeAndSaysSoOnce() = runBlocking {
+        val recorder = FirstFrameRecorder()
+        val player = KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput())))
+        try {
+            player.setStereo3dMode(Stereo3dMode.Anaglyph)
+            player.attachRendererAndAwait(recorder)
+            withTimeout(30.seconds) { player.open(MediaItem(fixture("stereo/sbs-half.mkv").absolutePath)) }
+            val frame = withTimeout(15.seconds) { recorder.first.await() }
+            assertEquals(PictureCrop(right = 128), frame.second, "the left eye, the right half cut off")
+            assertEquals(VideoSize(256, 128, 2, 1), frame.first, "stretched back to its shape")
+            val warnings = player.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.Stereo3dModeUnavailable>()
+            assertEquals(listOf(Stereo3dMode.Anaglyph), warnings.map { it.mode }, "warned once: $warnings")
+        } finally {
+            player.closeAndAwait()
+        }
+    }
+
+    /** Remembers the size and crop of the first frame it is handed, and draws no anaglyph. */
+    private class FirstFrameRecorder : VideoRenderer {
+        val first = CompletableDeferred<Pair<VideoSize, PictureCrop?>>()
+
+        override fun supportedHardwareSurfaces(): Set<HwSurfaceKind> = emptySet()
+
+        override fun supports(format: PlayerPixelFormat): Boolean = true
+
+        override suspend fun present(frame: VideoFrame, targetNanos: Long): Boolean {
+            frame.use { first.complete(it.size to it.crop) }
+            return true
+        }
+
+        override fun vsyncIntervalNanos(): Long? = null
+
+        override fun setViewport(width: Int, height: Int, scale: Float) = Unit
+
+        override suspend fun setOverlay(overlay: SubtitleOverlay?) = Unit
+
+        override val events: Flow<RendererEvent> = emptyFlow()
+
+        override val outputSize: VideoSize? get() = null
+
+        override fun close() = Unit
     }
 }

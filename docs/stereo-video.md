@@ -170,6 +170,16 @@ the primary eye and warns `Stereo3dModeUnavailable` once for each item and rende
 The reference for the colours is the `ffmpeg` command line's `stereo3d=sbsl:arcd` filter, the same
 matrices, used as a test oracle.
 
+Which renderers draw it:
+
+- `KiteVideo` where Compose draws with Skia (the desktop JVM, iOS and macOS), through a runtime
+  shader with FFmpeg's coefficients, on the encoded values as FFmpeg blends them. The eye's shape,
+  stretch included, comes from the same helpers the decoders cut one eye with. Tested on the
+  desktop JVM only. In the spherical view it maps the left eye alone, with no anaglyph.
+- No other renderer yet: `KiteVideo` on Android (its runtime shader needs Android 13 and a device
+  to test on), the Metal and Core Graphics renderers, the Android GL renderers, the AWT canvas and
+  the web renderer all show the primary eye and warn.
+
 ### A video that is not stereo
 
 A track with no layout, and a `MultiView` or `Other` one, is drawn exactly as before in every mode.
@@ -232,7 +242,10 @@ The tests:
   draw, shows the primary eye and warns once; the full packed clip shows its left eye at its own
   size; the 360 degree clip shows one eye's bands in the spherical view, and the other eye's under
   `RightEye`; and an untagged clip draws whole, as before (`StereoPlaybackTest`);
-- the anaglyph on each renderer that draws it, compared with `stereo3d=sbsl:arcd`.
+- the anaglyph on each renderer that draws it, compared with `stereo3d=sbsl:arcd`: for
+  `KiteVideo` on the desktop JVM, against the first picture of the half packed clip that
+  `scripts/testmedia.sh` runs through that filter into `stereo/sbs-half-arcd.rgb`; and in
+  `kiteplayer-ffmpeg`, that a renderer which draws none gets the primary eye and one warning.
 
 ## The order of the work
 
@@ -242,4 +255,5 @@ The tests:
 3. The one-eye cut in the engine and the decoders, with its tests. The FFmpeg decoder and the
    Android MediaCodec decoder both cut; only the first is tested here, because the MediaCodec path
    runs on a device.
-4. The anaglyph on each renderer that can draw it, one at a time.
+4. The anaglyph on each renderer that can draw it, one at a time. `KiteVideo` on Skia is done;
+   the Metal renderer and the Android ones need a Mac or a device to build and test on.

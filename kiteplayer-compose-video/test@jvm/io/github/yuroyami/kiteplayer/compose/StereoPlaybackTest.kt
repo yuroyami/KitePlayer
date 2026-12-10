@@ -30,6 +30,7 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -66,7 +67,7 @@ class StereoPlaybackTest {
         try {
             val target = ImageBitmap(width, height)
             CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(target), Size(width.toFloat(), height.toFloat())) {
-                drawFramePicture(frame, VideoScale.Fit, VideoTransform.Identity, FilterQuality.Low, null, state.sphere.value)
+                drawFramePicture(frame, VideoScale.Fit, VideoTransform.Identity, FilterQuality.Low, null, state.sphere.value, state.anaglyph.value)
             }
             val pixels = IntArray(width * height)
             target.readPixels(pixels)
@@ -153,20 +154,33 @@ class StereoPlaybackTest {
     }
 
     @Test
-    fun anAnaglyphThisRendererCannotDrawShowsOneEyeAndSaysSoOnce() = runBlocking {
+    fun theAnaglyphIsFFmpegsRedAndCyanDubois() = runBlocking {
+        // FFmpeg's stereo3d=sbsl:arcd of the clip's first picture, one eye's 128 by 128 in RGB bytes.
+        val oracle = fixture("stereo/sbs-half-arcd.rgb").readBytes()
+        assertEquals(128 * 128 * 3, oracle.size)
+        val expected = QUARTERS.map { x ->
+            val at = (64 * 128 + x * 128 / 200) * 3
+            (oracle[at].toInt() and 0xFF shl 16) or (oracle[at + 1].toInt() and 0xFF shl 8) or (oracle[at + 2].toInt() and 0xFF)
+        }
+        // Neither eye's colours, so the test cannot pass on one eye drawn alone.
+        for (eye in listOf(listOf(WHITE, RED, RED, RED), listOf(BLUE, BLUE, BLUE, YELLOW))) {
+            assertTrue(expected.zip(eye).any { (a, b) -> !near(a, b) }, "the anaglyph reads as one eye")
+        }
         val state = KiteVideoState()
         val player = player()
         try {
+            assertTrue(state.renderer.drawsAnaglyph, "the desktop draws an anaglyph")
             player.setStereo3dMode(Stereo3dMode.Anaglyph)
             player.openWith(state, "stereo/sbs-half.mkv")
-            awaitRow(state, listOf(WHITE, RED, RED, RED), "the primary eye in place of the anaglyph")
-            player.setStereo3dMode(Stereo3dMode.AsStored)
-            awaitRow(state, listOf(WHITE, RED, BLUE, YELLOW), "both eyes as stored")
+            awaitRow(state, expected, "the anaglyph, against FFmpeg's")
+            player.setStereo3dMode(Stereo3dMode.PrimaryEye)
+            awaitRow(state, listOf(WHITE, RED, RED, RED), "the left eye after the anaglyph")
             player.setStereo3dMode(Stereo3dMode.Anaglyph)
-            awaitRow(state, listOf(WHITE, RED, RED, RED), "the primary eye in place of the anaglyph again")
-            val warnings = player.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.Stereo3dModeUnavailable>()
-            assertEquals(1, warnings.size, "warnings: $warnings")
-            assertEquals(Stereo3dMode.Anaglyph, warnings.single().mode)
+            awaitRow(state, expected, "the anaglyph again")
+            assertTrue(
+                player.warningHistory().none { it.warning is PlaybackWarning.Stereo3dModeUnavailable },
+                "a renderer that draws the anaglyph warns nothing",
+            )
         } finally {
             player.closeAndAwait()
             state.renderer.close()

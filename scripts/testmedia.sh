@@ -1224,6 +1224,7 @@ echo "stereo 3D video in stereo/: side by side half and full packed, an untagged
 #   because the whole picture is narrower than 2.5 times its height.
 # - sbs-full.mkv: 512 by 128, each view 256 by 128 at its own size.
 # - sbs-untagged.mkv: sbs-half.mkv with no StereoMode.
+# - sbs-half-arcd.rgb: FFmpeg's red and cyan anaglyph of sbs-half.mkv's first picture, raw RGB.
 # - tb-360.mp4: 512 by 512, top and bottom, each view a whole 512 by 256 sphere of the bands of
 #   spherical/ above, the right eye's negated, with Google's spherical boxes as well as st3d.
 mkdir -p stereo
@@ -1250,6 +1251,10 @@ else
     skip_fixture stereo/tb-360.mp4 "this ffmpeg writes no st3d box into MP4"
 fi
 rm -f stereo/*.raw.mkv stereo/*.tagged.mkv
+# The red and cyan anaglyph FFmpeg's stereo3d filter makes of sbs-half.mkv's first picture, 128 by
+# 128 RGB bytes, which a renderer's own anaglyph is compared with.
+ffmpeg -v error -y -i stereo/sbs-half.mkv -vf "format=rgb24,stereo3d=sbsl:arcd" -frames:v 1 \
+  -f rawvideo -pix_fmt rgb24 stereo/sbs-half-arcd.rgb
 
 # ---------------------------------------------------------------------------------------------
 # Provenance.

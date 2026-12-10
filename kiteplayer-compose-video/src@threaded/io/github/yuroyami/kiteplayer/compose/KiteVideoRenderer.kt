@@ -150,6 +150,8 @@ internal class KiteVideoRenderer(
     private val publishFilterQuality: (androidx.compose.ui.graphics.FilterQuality) -> Unit = {},
     /** Publishes the 360 degree picture to draw a view into, or null for the flat picture (#460). */
     private val publishSphere: (SphereView?) -> Unit = {},
+    /** Publishes the stereo layout to draw as an anaglyph, or null for the picture as it comes (#697). */
+    private val publishAnaglyph: (io.github.yuroyami.kiteplayer.Stereo3dLayout?) -> Unit = {},
     /**
      * Publishes whether the flash guard is on, which the draw phase reads before it uses a frame's
      * factor, so a picture held dimmed brightens when the guard is turned off (#737).
@@ -227,6 +229,17 @@ internal class KiteVideoRenderer(
         val drawn = projection?.takeIf { view.projected && projects(it.kind) }
         publishSphere(drawn?.let { SphereView(it, view) })
         if (!closed.value) hardwareRenderer?.setProjection(drawn, view)
+    }
+
+    /**
+     * Where Skia draws the picture, which runs the anaglyph's program (#697). The Android GPU tier
+     * hands over pictures already fitted, and Android has no anaglyph yet, so it draws none.
+     */
+    override val drawsAnaglyph: Boolean
+        get() = anaglyphsDrawable && hardwareRenderer == null
+
+    override fun setAnaglyph(layout: io.github.yuroyami.kiteplayer.Stereo3dLayout?) {
+        publishAnaglyph(layout?.takeIf { drawsAnaglyph })
     }
 
     /**

@@ -584,9 +584,11 @@ public class KiteFFmpegSource internal constructor(
         val tracks = fanOut[packet.streamIndex]
         if (tracks != null) for (track in 1 until tracks.size) copies.addLast(KiteFFmpegPacket(packet.copy(), mapper, index = tracks[track]))
         val track = tracks?.first()
+        // The date ranges and the stand-in's events the playlists placed since the last packet (#702).
+        val events = times?.newEvents()?.takeIf { it.isNotEmpty() }
         val before = announced
         val after = layout
-        if (after === before) return KiteFFmpegPacket(packet, mapper, index = track, newContainerTags = newTags)
+        if (after === before) return KiteFFmpegPacket(packet, mapper, index = track, newContainerTags = newTags, newTimedEvents = events)
         announced = after
         // Only what the engine sees: a change to a stream it is never shown is no change to it.
         return KiteFFmpegPacket(
@@ -596,6 +598,7 @@ public class KiteFFmpegSource internal constructor(
             newStreams = after.streams.takeIf { it != before.streams },
             newPrograms = after.programs.takeIf { it != before.programs },
             newContainerTags = newTags,
+            newTimedEvents = events,
         )
     }
 
@@ -1228,6 +1231,7 @@ internal class KiteFFmpegPacket(
     /** The track this packet goes to when that is not its stream, as for a teletext page (#510). */
     private val index: Int? = null,
     override val newContainerTags: Map<String, String>? = null,
+    override val newTimedEvents: List<io.github.yuroyami.kiteplayer.TimedEvent>? = null,
 ) : PlayerPacket {
     override val streamIndex: Int get() = index ?: native.streamIndex
     override val pts: Pts? get() = mapper.mapTimestamp(native.ptsMicros, native.streamIndex)

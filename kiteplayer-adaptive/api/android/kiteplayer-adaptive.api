@@ -1,14 +1,18 @@
 public final class io/github/yuroyami/kiteplayer/network/DatedPlaylist {
-	public fun <init> (Ljava/util/List;Z)V
+	public fun <init> (Ljava/util/List;ZLjava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;ZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDateRanges ()Ljava/util/List;
 	public final fun getEnded ()Z
 	public final fun getSegments ()Ljava/util/List;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/DatedSegment {
-	public fun <init> (JLjava/lang/String;JLjava/lang/Long;)V
+	public fun <init> (JLjava/lang/String;JLjava/lang/Long;Ljava/util/List;)V
+	public synthetic fun <init> (JLjava/lang/String;JLjava/lang/Long;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAddress ()Ljava/lang/String;
 	public final fun getDateMicros ()Ljava/lang/Long;
 	public final fun getDurationMicros ()J
+	public final fun getEvents ()Ljava/util/List;
 	public final fun getSequence ()J
 }
 

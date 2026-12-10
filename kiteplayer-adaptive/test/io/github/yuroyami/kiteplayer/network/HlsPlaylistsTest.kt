@@ -272,6 +272,47 @@ class HlsPlaylistsTest {
     }
 
     @Test
+    fun theDateRangesOfAPlaylistAreReadWithEveryAttribute() {
+        val text = playlist(0, 2, mapOf(0L to "2026-10-07T21:34:00Z")).replace(
+            "#EXTM3U\n",
+            "#EXTM3U\n" +
+                "#EXT-X-DATERANGE:ID=\"ad-1\",CLASS=\"com.example.ad\",START-DATE=\"2026-10-07T21:34:01Z\",DURATION=2.5,X-COM-EXAMPLE=\"a, b\"\n" +
+                "#EXT-X-DATERANGE:ID=\"next\",START-DATE=\"2026-10-07T21:34:02Z\",END-DATE=\"2026-10-07T21:34:05Z\",END-ON-NEXT=YES\n" +
+                "#EXT-X-DATERANGE:ID=\"no start\",DURATION=1\n" +
+                "#EXT-X-DATERANGE:START-DATE=\"2026-10-07T21:34:02Z\"\n",
+        )
+        val ranges = assertNotNull(readDatedPlaylist(text, liveBase)).dateRanges
+        assertEquals(listOf("ad-1", "next"), ranges.map { it.id }, "a range needs an ID and a START-DATE")
+        val (ad, next) = ranges
+        assertEquals("com.example.ad", ad.className)
+        assertEquals((origin + 1_000_000) / 1_000, ad.startDateMillis)
+        assertEquals(2_500_000L, ad.duration?.inWholeMicroseconds)
+        assertEquals("a, b", ad.attributes["X-COM-EXAMPLE"])
+        assertEquals(3_000_000L, next.duration?.inWholeMicroseconds, "the length from END-DATE")
+        assertTrue(next.endOnNext)
+        assertNull(next.className)
+    }
+
+    @Test
+    fun theStandInsEventsComeBackOnTheSegmentTheyPrecede() {
+        val event = io.github.yuroyami.kiteplayer.DashEvent(
+            kotlin.time.Duration.ZERO, null, "urn:example:\"quoted\",scheme", "v", "7", byteArrayOf(0, 0x7F, -1), false,
+        )
+        val period = io.github.yuroyami.kiteplayer.PeriodStart(
+            kotlin.time.Duration.ZERO, "ad", kotlin.time.Duration.parse("20s"), kotlin.time.Duration.parse("10s"),
+        )
+        val lines = playlist(0, 3, emptyMap()).lines().toMutableList()
+        val second = lines.indexOf("segment-1.ts") - 1
+        lines.add(second, assertNotNull(standInEventTag(1_500_000, event)))
+        lines.add(second, assertNotNull(standInEventTag(0, period)))
+        val segments = assertNotNull(readDatedPlaylist(lines.joinToString("\n"), liveBase)).segments
+        assertEquals(listOf(0, 2, 0), segments.map { it.events.size })
+        val (start, read) = segments[1].events
+        assertEquals(period, start)
+        assertEquals(event.copy(position = kotlin.time.Duration.parse("1.5s")), read)
+    }
+
+    @Test
     fun theDateFormsPackagersWriteAreRead() {
         assertEquals(origin, parseProgramDateTimeMicros("2026-10-07T21:34:00Z"))
         assertEquals(origin + 123_000, parseProgramDateTimeMicros("2026-10-07T21:34:00.123Z"))

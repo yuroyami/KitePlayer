@@ -1,0 +1,114 @@
+package io.github.yuroyami.kiteplayer.network
+
+import io.github.yuroyami.kiteplayer.DashEvent
+import io.github.yuroyami.kiteplayer.HlsDateRange
+import io.github.yuroyami.kiteplayer.PeriodStart
+import io.github.yuroyami.kiteplayer.TimedEvent
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.microseconds
+
+/*
+ * The timed events of an HLS media playlist (#702): its `EXT-X-DATERANGE` tags, and the events the
+ * DASH stand-in writes into the playlists it serves, in a tag of KitePlayer's own that FFmpeg and
+ * any other reader skip as an unknown tag.
+ */
+
+/** The tag the DASH stand-in writes an event in, before the segment the event falls in. */
+internal const val STAND_IN_EVENT_TAG: String = "#EXT-X-KITEPLAYER-EVENT:"
+
+/**
+ * The date range of an `EXT-X-DATERANGE` tag's attribute [list] (RFC 8216, section 4.3.2.7), at
+ * position zero, which the reader of the stream's timeline replaces. Null for a tag with no `ID` or
+ * no `START-DATE` it can read, which RFC 8216 requires of every date range.
+ */
+internal fun parseHlsDateRange(list: String): HlsDateRange? {
+    val attributes = parseHlsAttributes(list)
+    val id = attributes["ID"] ?: return null
+    val start = attributes["START-DATE"]?.let(::parseProgramDateTimeMicros) ?: return null
+    fun seconds(name: String): Duration? = attributes[name]?.trim()?.toDoubleOrNull()
+        ?.takeIf { it.isFinite() && it >= 0.0 }?.let { (it * 1_000_000).toLong().microseconds }
+    val duration = seconds("DURATION")
+        ?: attributes["END-DATE"]?.let(::parseProgramDateTimeMicros)?.takeIf { it >= start }?.let { (it - start).microseconds }
+    return HlsDateRange(
+        position = Duration.ZERO,
+        id = id,
+        className = attributes["CLASS"],
+        startDateMillis = start.floorDiv(1_000L),
+        duration = duration,
+        plannedDuration = seconds("PLANNED-DURATION"),
+        endOnNext = attributes["END-ON-NEXT"] == "YES",
+        attributes = attributes,
+    )
+}
+
+/**
+ * The stand-in's tag for [event], which falls [offsetMicros] into the segment the tag comes before.
+ * Every text is written in hexadecimal, so no quote or comma it holds can break the attribute list.
+ */
+internal fun standInEventTag(offsetMicros: Long, event: TimedEvent): String? = buildString {
+    append(STAND_IN_EVENT_TAG).append("OFFSET=").append(offsetMicros)
+    event.duration?.let { append(",DURATION=").append(it.inWholeMicroseconds) }
+    when (event) {
+        is DashEvent -> {
+            append(",KIND=DASH,SCHEME=").append(hex(event.schemeIdUri.encodeToByteArray()))
+            event.value?.let { append(",VALUE=").append(hex(it.encodeToByteArray())) }
+            event.id?.let { append(",ID=").append(hex(it.encodeToByteArray())) }
+            append(",DATA=").append(hex(event.messageData))
+        }
+        is PeriodStart -> {
+            append(",KIND=PERIOD,START=").append(event.start.inWholeMicroseconds)
+            event.id?.let { append(",ID=").append(hex(it.encodeToByteArray())) }
+        }
+        else -> return null
+    }
+}
+
+/** The event of the stand-in's tag [line] and how far into its segment it falls, or null for a tag it cannot read. */
+internal fun readStandInEvent(line: String): Pair<Long, TimedEvent>? {
+    val attributes = parseHlsAttributes(line.removePrefix(STAND_IN_EVENT_TAG))
+    val offset = attributes["OFFSET"]?.toLongOrNull() ?: return null
+    val duration = attributes["DURATION"]?.toLongOrNull()?.microseconds
+    fun text(name: String): String? = attributes[name]?.let(::unhex)?.decodeToString()
+    val event: TimedEvent = when (attributes["KIND"]) {
+        "DASH" -> DashEvent(
+            position = Duration.ZERO,
+            duration = duration,
+            schemeIdUri = text("SCHEME") ?: return null,
+            value = text("VALUE"),
+            id = text("ID"),
+            messageData = attributes["DATA"]?.let(::unhex) ?: ByteArray(0),
+            inband = false,
+        )
+        "PERIOD" -> PeriodStart(Duration.ZERO, text("ID"), (attributes["START"]?.toLongOrNull() ?: return null).microseconds, duration)
+        else -> return null
+    }
+    return offset to event
+}
+
+private const val HEX_DIGITS = "0123456789abcdef"
+
+private fun hex(bytes: ByteArray): String = buildString(2 + bytes.size * 2) {
+    append("0x")
+    for (byte in bytes) {
+        val value = byte.toInt() and 0xFF
+        append(HEX_DIGITS[value ushr 4]).append(HEX_DIGITS[value and 0x0F])
+    }
+}
+
+private fun unhex(text: String): ByteArray? {
+    val digits = text.removePrefix("0x")
+    if (digits.length % 2 != 0) return null
+    return ByteArray(digits.length / 2) { index ->
+        val high = HEX_DIGITS.indexOf(digits[index * 2].lowercaseChar())
+        val low = HEX_DIGITS.indexOf(digits[index * 2 + 1].lowercaseChar())
+        if (high < 0 || low < 0) return null
+        ((high shl 4) or low).toByte()
+    }
+}
+
+/** [this] at [offsetMicros], its offset into its segment. */
+internal fun TimedEvent.atOffset(offsetMicros: Long): TimedEvent = when (this) {
+    is DashEvent -> copy(position = offsetMicros.microseconds)
+    is PeriodStart -> copy(position = offsetMicros.microseconds)
+    else -> this
+}

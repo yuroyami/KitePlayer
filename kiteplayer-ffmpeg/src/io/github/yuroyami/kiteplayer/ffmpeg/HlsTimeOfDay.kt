@@ -2,8 +2,13 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.network.DatedPlaylist
 import io.github.yuroyami.kiteplayer.network.readDatedPlaylist
+import io.github.yuroyami.kiteplayer.DashEvent
+import io.github.yuroyami.kiteplayer.HlsDateRange
+import io.github.yuroyami.kiteplayer.PeriodStart
+import io.github.yuroyami.kiteplayer.TimedEvent
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlin.time.Duration.Companion.microseconds
 
 /**
  * The time of day of an HLS stream's positions (#444), from the `EXT-X-PROGRAM-DATE-TIME` tags of
@@ -19,6 +24,11 @@ import kotlinx.atomicfu.locks.synchronized
  * A segment is known by its address, resolved as FFmpeg resolves it. A playlist that names its
  * segments through variables, `EXT-X-DEFINE`, matches no address FFmpeg opens, so it gives no time
  * of day yet.
+ *
+ * The same timeline places the stream's timed events (#702): each `EXT-X-DATERANGE` tag by its
+ * date, and each event the DASH stand-in wrote by its segment, which needs no date. [newEvents]
+ * hands out the events it can place, each once, and again when a reload changes one. A playlist with
+ * no date and no event gives nothing and anchors nothing, as before.
  *
  * Read by the engine's thread and the callers' while FFmpeg's thread writes, so every member takes
  * the lock. Positions are microseconds of the source's timeline, and times of day are
@@ -39,11 +49,27 @@ internal class HlsTimeOfDay {
     /** The anchored playlist as it was last read, for the span it lists. */
     private var latest: DatedPlaylist? = null
 
+    /** Every date range read from any playlist, by its `ID`, as it was last read (#702). */
+    private val dateRanges = LinkedHashMap<String, HlsDateRange>()
+
+    /** The events [newEvents] handed out, by what makes them one event, as they were handed out. */
+    private val handedOut = HashMap<Any, TimedEvent>()
+
+    /** True when something was read since [newEvents] last looked. */
+    private var changed = false
+
     /** Takes the media playlist at [address], whose segments' addresses resolve against [base]. */
     fun read(address: String, text: String, base: String = address) {
         val playlist = readDatedPlaylist(text, base) ?: return
-        if (playlist.segments.none { it.dateMicros != null }) return
+        if (playlist.segments.none { it.dateMicros != null || it.events.isNotEmpty() }) return
         synchronized(lock) {
+            for (range in playlist.dateRanges) {
+                dateRanges.remove(range.id)
+                dateRanges[range.id] = range
+                // A live stream's ranges go with the oldest first, as its segments do.
+                if (dateRanges.size > MAX_DATE_RANGES) dateRanges.remove(dateRanges.keys.first())
+            }
+            changed = true
             val anchored = anchorPlaylist
             when {
                 anchored == null -> {
@@ -64,6 +90,7 @@ internal class HlsTimeOfDay {
             for ((key, playlist) in unanchored) {
                 val first = playlist.segments.firstOrNull { it.address == address } ?: continue
                 anchorAt(key, playlist, first.sequence)
+                changed = true
                 return
             }
         }
@@ -80,7 +107,49 @@ internal class HlsTimeOfDay {
             val playlist = unanchored[address]?.takeIf { it.ended } ?: return
             val first = playlist.segments.firstOrNull() ?: return
             anchorAt(address, playlist, first.sequence)
+            changed = true
         }
+    }
+
+    /**
+     * The timed events that can be placed now and were not handed out as they stand, each at its
+     * position on the source's timeline (#702). Cheap when nothing was read since the last call,
+     * so the source asks at every packet.
+     */
+    fun newEvents(): List<TimedEvent> = synchronized(lock) {
+        if (!changed) return@synchronized emptyList()
+        changed = false
+        if (placed.isEmpty()) return@synchronized emptyList()
+        val out = ArrayList<TimedEvent>()
+        fun handOut(identity: Any, event: TimedEvent) {
+            if (handedOut[identity] == event) return
+            handedOut[identity] = event
+            out += event
+        }
+        for (segment in placed) {
+            for (event in segment.events) {
+                val at = event.at(segment.startMicros + event.position.inWholeMicroseconds)
+                handOut(identityOf(at), at)
+            }
+        }
+        for (range in dateRanges.values) {
+            val position = placeDate(range.startDateMillis * 1_000L) ?: continue
+            handOut(identityOf(range), range.copy(position = position.microseconds))
+        }
+        out
+    }
+
+    /**
+     * The position of [timeOfDayMicros]: inside a placed segment as [positionAt] finds it, or past
+     * the last dated one by as much as the dates say, for a date range a live playlist lists ahead
+     * of its segments. Null before the first placed segment.
+     */
+    private fun placeDate(timeOfDayMicros: Long): Long? {
+        positionAtLocked(timeOfDayMicros)?.let { return it }
+        val last = placed.lastOrNull { it.dateMicros != null } ?: return null
+        val lastDate = last.dateMicros ?: return null
+        val offset = timeOfDayMicros - lastDate
+        return if (offset >= 0) last.startMicros + offset else null
     }
 
     /** The time of day of [positionMicros], or null where the stream states none. */
@@ -102,16 +171,18 @@ internal class HlsTimeOfDay {
     }
 
     /** The position whose time of day is [timeOfDayMicros], or null where the stream lists none. */
-    fun positionAt(timeOfDayMicros: Long): Long? = synchronized(lock) {
+    fun positionAt(timeOfDayMicros: Long): Long? = synchronized(lock) { positionAtLocked(timeOfDayMicros) }
+
+    private fun positionAtLocked(timeOfDayMicros: Long): Long? {
         for (index in placed.indices.reversed()) {
             val segment = placed[index]
             val date = segment.dateMicros ?: continue
             val offset = timeOfDayMicros - date
             // The end of the last segment is the end of what the stream lists, and still a position.
             val inside = offset >= 0 && (offset < segment.durationMicros || (index == placed.size - 1 && offset == segment.durationMicros))
-            if (inside) return@synchronized segment.startMicros + offset
+            if (inside) return segment.startMicros + offset
         }
-        null
+        return null
     }
 
     /** The earliest and the latest moment the anchored playlist lists, as it was last read. */
@@ -129,7 +200,7 @@ internal class HlsTimeOfDay {
         var start = 0L
         for (segment in playlist.segments) {
             if (segment.sequence < sequence) continue
-            placed += PlacedSegment(segment.sequence, start, segment.durationMicros, segment.dateMicros)
+            placed += PlacedSegment(segment.sequence, start, segment.durationMicros, segment.dateMicros, segment.events)
             start += segment.durationMicros
         }
         latest = playlist
@@ -150,15 +221,39 @@ internal class HlsTimeOfDay {
                 if (lastDate == null || date == null) return
                 last.startMicros + (date - lastDate)
             }
-            placed += PlacedSegment(segment.sequence, start, segment.durationMicros, segment.dateMicros)
+            placed += PlacedSegment(segment.sequence, start, segment.durationMicros, segment.dateMicros, segment.events)
         }
         // A day of two second segments is about 43,000; the oldest leave first.
         if (placed.size > MAX_PLACED) placed.subList(0, placed.size - MAX_PLACED).clear()
     }
 
-    private class PlacedSegment(val sequence: Long, val startMicros: Long, val durationMicros: Long, val dateMicros: Long?)
+    private class PlacedSegment(
+        val sequence: Long,
+        val startMicros: Long,
+        val durationMicros: Long,
+        val dateMicros: Long?,
+        /** The stand-in's events in the segment, each at its offset into it (#702). */
+        val events: List<TimedEvent> = emptyList(),
+    )
 
     private companion object {
+        /** [this] at [positionMicros] of the source's timeline. */
+        fun TimedEvent.at(positionMicros: Long): TimedEvent = when (this) {
+            is DashEvent -> copy(position = positionMicros.microseconds)
+            is PeriodStart -> copy(position = positionMicros.microseconds)
+            is HlsDateRange -> copy(position = positionMicros.microseconds)
+            else -> this
+        }
+
+        /** What makes two readings one event, as the engine counts them. */
+        fun identityOf(event: TimedEvent): Any = when (event) {
+            is HlsDateRange -> listOf("hls", event.id)
+            is DashEvent -> listOf("dash", event.schemeIdUri, event.value, event.id ?: event.position)
+            is PeriodStart -> listOf("period", event.position)
+            else -> event
+        }
+
+        const val MAX_DATE_RANGES = 1_000
         const val MAX_PLAYLISTS = 16
         const val MAX_PLACED = 100_000
     }

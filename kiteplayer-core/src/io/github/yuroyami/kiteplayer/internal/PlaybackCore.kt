@@ -1846,21 +1846,15 @@ internal class PlaybackCore(
         range: io.github.yuroyami.kiteplayer.AudioScanRange?,
         sink: io.github.yuroyami.kiteplayer.AudioScanSink): io.github.yuroyami.kiteplayer.AudioScanResult {
         // The backend playback itself opens through, so a scan decodes exactly what playback would.
+        // Each open of the scan, one for each stream run of the item (#1019), gets its reader as an
+        // open of playback does.
         val context = openContext()
-        val io = resolveMediaIo(media, config.network, context)
-        val item = if (io == null) media else media.copy(io = { io })
-        return try {
-            scanMediaAudio(
-                backend, item, track, config.audio.preferredLanguages, range, sink,
-                resolve = { input -> resolveMediaIo(input, config.network, context) },
-                warn = ::reportWarning,
-                context = context,
-            )
-        } catch (failure: Throwable) {
-            // A reader the backend never took over is closed here; close tolerates a second call.
-            if (io != null) { val _ = runCatching { io.close() } }
-            throw failure
-        }
+        return scanMediaAudio(
+            backend, media, track, config.audio.preferredLanguages, range, sink,
+            resolve = { input -> resolveMediaIo(input, config.network, context) },
+            warn = ::reportWarning,
+            context = context,
+        )
     }
 
     /** Reads a file's own facts without opening playback. See [io.github.yuroyami.kiteplayer.KitePlayer.inspect]. */

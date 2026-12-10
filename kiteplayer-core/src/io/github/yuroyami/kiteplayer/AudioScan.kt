@@ -63,6 +63,14 @@ public class AudioScanResult internal constructor(
  * and a source that cannot seek reaches the clip's start by decoding forward. The range and every
  * timestamp stay in the file's own timeline, not the item's.
  *
+ * A finished stream whose codec changes along it, such as a DASH presentation whose Periods change
+ * codec, is scanned stream run after stream run, each in an open of its own (#1019). Its blocks,
+ * its range and its clip are on the item's timeline, where each run starts after the runs before
+ * it. A track names a stream of the first run, and each later run gives the sound in the same
+ * language, else the one an open would pick. A run whose length the stream does not state cannot
+ * place the runs after it, so the scan stops after it and the player that scans warns
+ * [PlaybackWarning.StreamRunSkipped]. A live stream is scanned as the one open it is.
+ *
  * Reads block in the caller's context, so call this from one that may block. Cancel the calling
  * coroutine to stop: the decoder and the session are closed before this returns or throws.
  *

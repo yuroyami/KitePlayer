@@ -30,6 +30,11 @@ decoder's timestamp. The samples and timestamps are therefore the ones an `Audio
 the same stream, before any seek trim. It opens no audio output and never touches the reader of a
 playing session.
 
+A finished stream whose codec changes along it, such as a DASH presentation whose Periods change
+codec, is scanned one stream run after another, each in an open of its own (#1019). Each block is
+dated on the item's timeline, where a run starts after the runs before it, and a range or a clip
+is a stretch of that timeline. A later run gives the sound in the first run's language.
+
 - `track` names the audio stream. Null picks the default stream: the container's default ordinary
   track, else the first ordinary track, else the first audio track. The player variant uses the
   player's own choice, including its preferred languages.

@@ -89,6 +89,7 @@ class WorkerProtocolTest {
                 ),
                 rotationDegrees = 270,
                 mirrored = true,
+                stereo3d = Stereo3dLayout(Stereo3dArrangement.TopBottom, inverted = true, primaryEye = StereoEye.Right),
             ),
             TrackInfo(
                 TrackId(1), TrackKind.Audio, "aac", language = "jpn", isForced = true, isAccessibility = true,
@@ -97,6 +98,7 @@ class WorkerProtocolTest {
             TrackInfo(
                 TrackId(2), TrackKind.Subtitle, "ass", language = "eng", isCoverArt = true,
                 projection = VideoProjection(ProjectionKind.Other("parametric immersive")),
+                stereo3d = Stereo3dLayout(Stereo3dArrangement.MultiView),
             ),
             TrackInfo(TrackId(-1), TrackKind.Subtitle, "subrip", title = "External"),
         ),
@@ -190,6 +192,7 @@ class WorkerProtocolTest {
         lyrics = "A line\nAnother line",
         shownAspect = 0.5625f,
         audioOutput = AudioOutputState(AudioOutputMode.Passthrough, 6, 48_000, codec = "eac3", spatialized = true),
+        stereo3dMode = Stereo3dMode.Anaglyph,
     )
 
     private val stats = PlaybackStats(
@@ -235,6 +238,7 @@ class WorkerProtocolTest {
         PlaybackWarning.AudioSourceUnreadable("https://example.com/dub.m4a", "404"),
         PlaybackWarning.EditionPartLeftOut("0e0e0e00000000000000000000000002", "Opening", "no file holds this segment"),
         PlaybackWarning.EditionPartLeftOut("ed0ed000000000000000000000000003", null, "loop"),
+        PlaybackWarning.Stereo3dModeUnavailable(Stereo3dMode.Anaglyph, "the renderer draws no anaglyph"),
         PlaybackWarning.ProjectionUnavailable(ProjectionKind.Cubemap(16), "the renderer draws a view into an equirectangular picture"),
         PlaybackWarning.ProjectionUnavailable(ProjectionKind.Equirectangular, "the renderer draws only flat pictures"),
         PlaybackWarning.PictureControlsUnavailable("WebCanvasVideoRenderer"),
@@ -371,6 +375,7 @@ class WorkerProtocolTest {
             Control.SetVideoTransform(snapshot.videoTransform),
             Control.SetVideoTransform(VideoTransform.Identity),
             Control.SetSphericalView(snapshot.sphericalView),
+            Control.SetStereo3dMode(Stereo3dMode.RightEye),
             Control.SetSphericalView(SphericalView()),
             Control.SetHdrPolicy(HdrPolicy.ToneMap),
             Control.SetFlashGuard(FlashGuard.On),

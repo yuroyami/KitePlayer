@@ -45,6 +45,7 @@ class WarningAuditTest {
         PlaybackWarning.AudioSourceUnreadable("dub.m4a", "x"),
         PlaybackWarning.EditionPartLeftOut("0e0e0e00000000000000000000000002", "Opening", "x"),
         PlaybackWarning.ProjectionUnavailable(ProjectionKind.Equirectangular, "x"),
+        PlaybackWarning.Stereo3dModeUnavailable(Stereo3dMode.Anaglyph, "x"),
         PlaybackWarning.PictureControlsUnavailable("x"),
         PlaybackWarning.ContainerDeclarationDiverged(0, "Width", "1920", "1440"),
         PlaybackWarning.TypesetterUnavailable("io.github.yuroyami.kiteplayer.libass", "x"),
@@ -160,6 +161,11 @@ class WarningAuditTest {
         is PlaybackWarning.ProjectionUnavailable -> listOf(
             "PlaybackCore.tellProjection, when the selected video track has a projection and the " +
                 "attached renderer's projects answers false for its kind, once for each item and renderer",
+        )
+        is PlaybackWarning.Stereo3dModeUnavailable -> listOf(
+            "PlaybackCore.tellStereo3d, when the mode is Anaglyph, the selected video track is side by side " +
+                "or top and bottom, and the attached renderer's drawsAnaglyph answers false, once for each " +
+                "item and renderer",
         )
         is PlaybackWarning.PictureControlsUnavailable -> listOf(
             "PlaybackCore.warnIfAdjustmentsIgnored, when picture controls other than the neutral ones are " +

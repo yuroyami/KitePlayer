@@ -83,7 +83,42 @@ public class TrackInfo(
     public val rotationDegrees: Int = 0,
     /** True when the container's display matrix also mirrors the picture, before the turn (#936). */
     public val mirrored: Boolean = false,
+    /**
+     * How the track's pictures hold the views of two eyes, for a stereo 3D video, or null for one
+     * with a single view (#697). [videoSize] is the whole stored picture, both views included. See
+     * [KitePlayer.setStereo3dMode].
+     */
+    public val stereo3d: Stereo3dLayout? = null,
 ) {
+    /** The constructor from before [stereo3d], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        id: TrackId,
+        kind: TrackKind,
+        codec: String,
+        language: String? = null,
+        title: String? = null,
+        isDefault: Boolean = false,
+        isForced: Boolean = false,
+        isAccessibility: Boolean = false,
+        bitrate: Long? = null,
+        videoSize: VideoSize? = null,
+        frameRate: Double? = null,
+        sampleRate: Int? = null,
+        channels: Int? = null,
+        isCoverArt: Boolean = false,
+        metadata: Map<String, String> = emptyMap(),
+        dolbyVision: DolbyVisionInfo? = null,
+        projection: VideoProjection? = null,
+        rotationDegrees: Int = 0,
+        mirrored: Boolean = false,
+    ) : this(
+        id, kind, codec, language, title, isDefault, isForced, isAccessibility, bitrate, videoSize,
+        frameRate, sampleRate, channels, isCoverArt, metadata, dolbyVision, projection, rotationDegrees,
+        mirrored,
+        stereo3d = null,
+    )
+
     /** The constructor from before [rotationDegrees] and [mirrored], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -156,7 +191,8 @@ public class TrackInfo(
             dolbyVision == other.dolbyVision &&
             projection == other.projection &&
             rotationDegrees == other.rotationDegrees &&
-            mirrored == other.mirrored
+            mirrored == other.mirrored &&
+            stereo3d == other.stereo3d
     }
 
     override fun hashCode(): Int {
@@ -179,6 +215,7 @@ public class TrackInfo(
         result = 31 * result + projection.hashCode()
         result = 31 * result + rotationDegrees
         result = 31 * result + mirrored.hashCode()
+        result = 31 * result + stereo3d.hashCode()
         return result
     }
 
@@ -188,7 +225,7 @@ public class TrackInfo(
             "bitrate=$bitrate, videoSize=$videoSize, frameRate=$frameRate, sampleRate=$sampleRate, " +
             "channels=$channels, isCoverArt=$isCoverArt, metadata=$metadata, " +
             "dolbyVision=$dolbyVision, projection=$projection, rotationDegrees=$rotationDegrees, " +
-            "mirrored=$mirrored)"
+            "mirrored=$mirrored, stereo3d=$stereo3d)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -211,6 +248,7 @@ public class TrackInfo(
         projection: VideoProjection? = this.projection,
         rotationDegrees: Int = this.rotationDegrees,
         mirrored: Boolean = this.mirrored,
+        stereo3d: Stereo3dLayout? = this.stereo3d,
     ): TrackInfo = TrackInfo(
         id = id,
         kind = kind,
@@ -231,6 +269,37 @@ public class TrackInfo(
         projection = projection,
         rotationDegrees = rotationDegrees,
         mirrored = mirrored,
+        stereo3d = stereo3d,
+    )
+
+    /** The copy from before [stereo3d], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        id: TrackId = this.id,
+        kind: TrackKind = this.kind,
+        codec: String = this.codec,
+        language: String? = this.language,
+        title: String? = this.title,
+        isDefault: Boolean = this.isDefault,
+        isForced: Boolean = this.isForced,
+        isAccessibility: Boolean = this.isAccessibility,
+        bitrate: Long? = this.bitrate,
+        videoSize: VideoSize? = this.videoSize,
+        frameRate: Double? = this.frameRate,
+        sampleRate: Int? = this.sampleRate,
+        channels: Int? = this.channels,
+        isCoverArt: Boolean = this.isCoverArt,
+        metadata: Map<String, String> = this.metadata,
+        dolbyVision: DolbyVisionInfo? = this.dolbyVision,
+        projection: VideoProjection? = this.projection,
+        rotationDegrees: Int = this.rotationDegrees,
+        mirrored: Boolean = this.mirrored,
+    ): TrackInfo = copy(
+        id = id, kind = kind, codec = codec, language = language, title = title, isDefault = isDefault,
+        isForced = isForced, isAccessibility = isAccessibility, bitrate = bitrate, videoSize = videoSize,
+        frameRate = frameRate, sampleRate = sampleRate, channels = channels, isCoverArt = isCoverArt,
+        metadata = metadata, dolbyVision = dolbyVision, projection = projection,
+        rotationDegrees = rotationDegrees, mirrored = mirrored, stereo3d = this.stereo3d,
     )
 
     /** The copy from before [rotationDegrees] and [mirrored], kept for compiled callers. */

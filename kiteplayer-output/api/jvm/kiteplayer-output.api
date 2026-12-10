@@ -19,6 +19,7 @@ public final class io/github/yuroyami/kiteplayer/output/AwtCanvasVideoRenderer :
 	public fun getAppliesAdjustments ()Z
 	public fun getAppliesRenderQuality ()Z
 	public fun getBlendsFrames ()Z
+	public fun getDrawsAnaglyph ()Z
 	public fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getFailedFrames ()J
 	public fun getLostFrames ()Ljava/lang/Long;
@@ -33,6 +34,7 @@ public final class io/github/yuroyami/kiteplayer/output/AwtCanvasVideoRenderer :
 	public fun projects (Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public final fun repaint ()V
 	public fun setAdjustments (Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
+	public fun setAnaglyph (Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
 	public final fun setCanvas (Ljava/awt/Canvas;)V
 	public final fun setDecoration (Lio/github/yuroyami/kiteplayer/output/AwtCanvasDecoration;)V
 	public fun setFlashGuard (Lio/github/yuroyami/kiteplayer/FlashGuard;)V

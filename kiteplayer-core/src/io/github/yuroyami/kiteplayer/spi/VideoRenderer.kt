@@ -188,6 +188,27 @@ public interface VideoRenderer : AutoCloseable {
         view: io.github.yuroyami.kiteplayer.SphericalView,
     ) {}
 
+    /**
+     * True when this renderer draws a stereo 3D picture as a red and cyan anaglyph (#697), the
+     * left eye's view in red and the right eye's in cyan. The engine asks for it only under
+     * [io.github.yuroyami.kiteplayer.Stereo3dMode.Anaglyph], and on a renderer that answers false
+     * shows the primary eye instead and warns
+     * [io.github.yuroyami.kiteplayer.PlaybackWarning.Stereo3dModeUnavailable]. Defaulted to false.
+     */
+    public val drawsAnaglyph: Boolean get() = false
+
+    /**
+     * The stereo layout to draw as an anaglyph, or null to draw the picture as it comes (#697).
+     * Told on attach, at every open, at every change of the video track and of the mode, like
+     * [setProjection]. The engine passes a layout only to a renderer whose [drawsAnaglyph] is true,
+     * and only for a [io.github.yuroyami.kiteplayer.Stereo3dArrangement.SideBySide] or
+     * [io.github.yuroyami.kiteplayer.Stereo3dArrangement.TopBottom] picture, which then arrives
+     * whole, both views in it, cropped only by its container. The renderer takes each eye's half,
+     * swapped when the layout is inverted, and fits the anaglyph as it would fit one eye.
+     * Defaulted, so a renderer that draws no anaglyph keeps compiling.
+     */
+    public fun setAnaglyph(layout: io.github.yuroyami.kiteplayer.Stereo3dLayout?) {}
+
     /** Composited above the video. Replaced wholesale rather than diffed. */
     public suspend fun setOverlay(overlay: SubtitleOverlay?)
 

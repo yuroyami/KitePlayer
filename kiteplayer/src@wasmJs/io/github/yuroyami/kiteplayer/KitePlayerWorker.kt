@@ -444,6 +444,13 @@ public class KitePlayerWorker private constructor(
      */
     public fun setSphericalView(view: SphericalView): Unit = send(Control.SetSphericalView(view))
 
+    /**
+     * Chooses what the player shows of a stereo 3D video. See `KitePlayer.setStereo3dMode`. The
+     * worker's canvas draws no anaglyph, so [Stereo3dMode.Anaglyph] shows the primary eye and warns
+     * [PlaybackWarning.Stereo3dModeUnavailable].
+     */
+    public fun setStereo3dMode(mode: Stereo3dMode): Unit = send(Control.SetStereo3dMode(mode))
+
     /** Sets how HDR video reaches the screen. */
     public fun setHdrPolicy(value: HdrPolicy): Unit = send(Control.SetHdrPolicy(value))
 

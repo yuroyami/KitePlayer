@@ -606,6 +606,18 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * The player cannot show a stereo 3D video as [mode] asks, and shows its primary eye instead
+     * (#697). [detail] says why, for example that the attached renderer draws no anaglyph. Told
+     * once for each item and renderer. See [KitePlayer.setStereo3dMode].
+     */
+    public data class Stereo3dModeUnavailable(
+        val mode: Stereo3dMode,
+        val detail: String,
+    ) : PlaybackWarning() {
+        override val message: String get() = "the stereo 3D video is shown as one eye: $detail"
+    }
+
+    /**
      * The item's WebVTT thumbnail file at [uri] could not be read or held no picture, so the seek
      * bar has none of its pictures (#433). The item plays on, and the stream's own pictures, when
      * it has any, stand in.

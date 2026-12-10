@@ -42,6 +42,19 @@ public fun fileSegmentStore(
     return directorySegmentStore(files, directory.trimEnd('/').ifEmpty { "/" }, maxBytes, namespace, privateToOneAccount)
 }
 
+/**
+ * A [SegmentStore] for [KiteDownloads] (#680) that keeps its entries as files in [directory] and
+ * never evicts, or null where [fileSegmentStore] would answer null, as on the web, which has no
+ * durable file store. It holds what the app downloaded until the app removes it with
+ * [KiteDownloads.remove], so give it a directory the system does not clear, unlike a cache
+ * directory. [namespace] and [privateToOneAccount] mean what they mean on [SegmentStore].
+ */
+public fun fileDownloadStore(
+    directory: String,
+    namespace: String = "",
+    privateToOneAccount: Boolean = false,
+): SegmentStore? = fileSegmentStore(directory, Long.MAX_VALUE, namespace, privateToOneAccount)
+
 /** [fileSegmentStore] over [files], which a test replaces. */
 internal fun directorySegmentStore(
     files: StoreFiles,

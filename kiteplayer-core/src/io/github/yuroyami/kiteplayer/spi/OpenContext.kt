@@ -25,33 +25,69 @@ public class OpenContext(
     public val proxy: NetworkProxy? = null,
     /** Where segments are kept, from [io.github.yuroyami.kiteplayer.NetworkConfig.segmentStore], or null. */
     public val segmentStore: SegmentStore? = null,
+    /**
+     * Where downloaded renditions are kept, from
+     * [io.github.yuroyami.kiteplayer.NetworkConfig.downloadStore], or null (#680).
+     */
+    public val downloadStore: SegmentStore? = null,
+    /**
+     * Whether no network request may be made, from [io.github.yuroyami.kiteplayer.NetworkConfig.offline].
+     * A provider that is offline answers only from [downloadStore] and fails what is not there with
+     * [io.github.yuroyami.kiteplayer.PlaybackError.NotDownloaded].
+     */
+    public val offline: Boolean = false,
 ) {
+    /** The constructor from before [downloadStore], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        stallTimeout: Duration = Duration.INFINITE,
+        proxy: NetworkProxy? = null,
+        segmentStore: SegmentStore? = null,
+    ) : this(stallTimeout, proxy, segmentStore, downloadStore = null)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is OpenContext) return false
         return stallTimeout == other.stallTimeout &&
             proxy == other.proxy &&
-            segmentStore == other.segmentStore
+            segmentStore == other.segmentStore &&
+            downloadStore == other.downloadStore &&
+            offline == other.offline
     }
 
     override fun hashCode(): Int {
         var result = stallTimeout.hashCode()
         result = 31 * result + proxy.hashCode()
         result = 31 * result + segmentStore.hashCode()
+        result = 31 * result + downloadStore.hashCode()
+        result = 31 * result + offline.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "OpenContext(stallTimeout=$stallTimeout, proxy=$proxy, segmentStore=$segmentStore)"
+        "OpenContext(stallTimeout=$stallTimeout, proxy=$proxy, segmentStore=$segmentStore, " +
+            "downloadStore=$downloadStore, offline=$offline)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
         stallTimeout: Duration = this.stallTimeout,
         proxy: NetworkProxy? = this.proxy,
         segmentStore: SegmentStore? = this.segmentStore,
+        downloadStore: SegmentStore? = this.downloadStore,
+        offline: Boolean = this.offline,
     ): OpenContext = OpenContext(
         stallTimeout = stallTimeout,
         proxy = proxy,
         segmentStore = segmentStore,
+        downloadStore = downloadStore,
+        offline = offline,
     )
+
+    /** The copy from before [downloadStore], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        stallTimeout: Duration = this.stallTimeout,
+        proxy: NetworkProxy? = this.proxy,
+        segmentStore: SegmentStore? = this.segmentStore,
+    ): OpenContext = copy(stallTimeout = stallTimeout, proxy = proxy, segmentStore = segmentStore, downloadStore = downloadStore)
 }

@@ -285,6 +285,7 @@ internal fun crossingRefusal(config: PlayerConfig): PlaybackException? {
         "backends.output".takeIf { config.backends.output != null },
         "network.ioResolver".takeIf { config.network.ioResolver != null },
         "network.segmentStore".takeIf { config.network.segmentStore != null },
+        "network.downloadStore".takeIf { config.network.downloadStore != null },
         "network.recovery.status".takeIf { config.network.recovery?.status != null },
         "audio.resampler".takeIf { config.audio.resampler != null },
     )
@@ -1071,6 +1072,7 @@ private fun encodeNetwork(value: NetworkConfig): JsAny = record {
             }
         },
     )
+    put("offline", value.offline)
 }
 
 private fun encodeQueueConfig(value: QueueConfig): JsAny = record {
@@ -1255,6 +1257,11 @@ private fun encodeError(error: PlaybackError): JsAny = record {
             kind("DrmUnsupported")
             put("uri", error.uri)
             put("system", error.system)
+        }
+        is PlaybackError.NotDownloaded -> {
+            kind("NotDownloaded")
+            put("uri", error.uri)
+            put("resource", error.resource)
         }
         is PlaybackError.NoPlayableStream -> {
             kind("NoPlayableStream")
@@ -2232,6 +2239,7 @@ private fun decodeNetwork(o: JsAny): NetworkConfig {
         proxy = o.child("proxy")?.let { proxy ->
             NetworkProxy(proxy.str("address") ?: missing("proxy address"), proxy.str("username"), proxy.str("password"))
         },
+        offline = o.bool("offline") ?: default.offline,
     )
 }
 
@@ -2344,6 +2352,7 @@ private fun decodeError(o: JsAny): PlaybackError? = when (o.str("t")) {
     "SourceStalled" -> PlaybackError.SourceStalled(o.str("uri") ?: missing("uri"), o.micros("stalledFor") ?: missing("stalledFor"))
     "NotMedia" -> PlaybackError.NotMedia(o.str("uri") ?: missing("uri"), o.str("detail"))
     "DrmUnsupported" -> PlaybackError.DrmUnsupported(o.str("uri") ?: missing("uri"), o.str("system"))
+    "NotDownloaded" -> PlaybackError.NotDownloaded(o.str("uri") ?: missing("uri"), o.str("resource") ?: missing("resource"))
     "NoPlayableStream" -> PlaybackError.NoPlayableStream(o.list("streams", ::decodeTrack).orEmpty())
     "DecoderFailed" -> PlaybackError.DecoderFailed(o.str("codec") ?: missing("codec"), o.str("detail").orEmpty())
     "RuntimeCompromised" -> PlaybackError.RuntimeCompromised(o.str("detail").orEmpty())

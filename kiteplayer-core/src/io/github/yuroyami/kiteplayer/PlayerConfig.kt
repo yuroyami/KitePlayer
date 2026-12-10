@@ -280,7 +280,31 @@ public class NetworkConfig(
      * does not route them.
      */
     public val proxy: NetworkProxy? = null,
+    /**
+     * Where `KiteDownloads.download` put the renditions an app downloaded for offline playback
+     * (#680), or null, the default, for none. The automatic transport answers from it before the
+     * network and before [segmentStore], and a player can use both at once. Unlike [segmentStore]
+     * it never evicts. An explicit [ioResolver] does not read this field.
+     */
+    public val downloadStore: SegmentStore? = null,
+    /**
+     * Make no network request at all (#680). The automatic transport answers every playlist,
+     * manifest, segment and key from [downloadStore], and anything that is not there fails the item
+     * with [PlaybackError.NotDownloaded]. False, the default, uses the network as before.
+     */
+    public val offline: Boolean = false,
 ) {
+    /** The constructor from before [downloadStore], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        ioResolver: MediaIoResolver? = null,
+        ioCache: IoCachePolicy = IoCachePolicy(),
+        autoResolve: Boolean = true,
+        recovery: NetworkRecovery? = null,
+        segmentStore: SegmentStore? = null,
+        proxy: NetworkProxy? = null,
+    ) : this(ioResolver, ioCache, autoResolve, recovery, segmentStore, proxy, downloadStore = null)
+
     /** The constructor from before [proxy], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -299,7 +323,9 @@ public class NetworkConfig(
             autoResolve == other.autoResolve &&
             recovery == other.recovery &&
             segmentStore == other.segmentStore &&
-            proxy == other.proxy
+            proxy == other.proxy &&
+            downloadStore == other.downloadStore &&
+            offline == other.offline
     }
 
     override fun hashCode(): Int {
@@ -309,12 +335,15 @@ public class NetworkConfig(
         result = 31 * result + recovery.hashCode()
         result = 31 * result + segmentStore.hashCode()
         result = 31 * result + proxy.hashCode()
+        result = 31 * result + downloadStore.hashCode()
+        result = 31 * result + offline.hashCode()
         return result
     }
 
     override fun toString(): String =
         "NetworkConfig(ioResolver=$ioResolver, ioCache=$ioCache, autoResolve=$autoResolve, " +
-            "recovery=$recovery, segmentStore=$segmentStore, proxy=$proxy)"
+            "recovery=$recovery, segmentStore=$segmentStore, proxy=$proxy, downloadStore=$downloadStore, " +
+            "offline=$offline)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -324,6 +353,8 @@ public class NetworkConfig(
         recovery: NetworkRecovery? = this.recovery,
         segmentStore: SegmentStore? = this.segmentStore,
         proxy: NetworkProxy? = this.proxy,
+        downloadStore: SegmentStore? = this.downloadStore,
+        offline: Boolean = this.offline,
     ): NetworkConfig = NetworkConfig(
         ioResolver = ioResolver,
         ioCache = ioCache,
@@ -331,6 +362,27 @@ public class NetworkConfig(
         recovery = recovery,
         segmentStore = segmentStore,
         proxy = proxy,
+        downloadStore = downloadStore,
+        offline = offline,
+    )
+
+    /** The copy from before [downloadStore], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        ioResolver: MediaIoResolver? = this.ioResolver,
+        ioCache: IoCachePolicy = this.ioCache,
+        autoResolve: Boolean = this.autoResolve,
+        recovery: NetworkRecovery? = this.recovery,
+        segmentStore: SegmentStore? = this.segmentStore,
+        proxy: NetworkProxy? = this.proxy,
+    ): NetworkConfig = copy(
+        ioResolver = ioResolver,
+        ioCache = ioCache,
+        autoResolve = autoResolve,
+        recovery = recovery,
+        segmentStore = segmentStore,
+        proxy = proxy,
+        downloadStore = downloadStore,
     )
 
     /** The copy from before [proxy], kept for compiled callers. */

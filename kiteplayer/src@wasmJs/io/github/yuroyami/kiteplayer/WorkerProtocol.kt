@@ -1037,6 +1037,7 @@ private fun encodeAudioConfig(value: AudioConfig): JsAny = record {
     put("upmix", value.upmix)
     put("matchOutputChannels", value.matchOutputChannels)
     put("outputMode", value.outputMode)
+    put("binauralDownmix", value.binauralDownmix)
 }
 
 private fun encodeSubtitleConfig(value: SubtitleConfig): JsAny = record {
@@ -2228,6 +2229,7 @@ private fun decodeAudioConfig(o: JsAny): AudioConfig {
         upmix = o.enum<UpmixMode>("upmix") ?: default.upmix,
         matchOutputChannels = o.bool("matchOutputChannels") ?: default.matchOutputChannels,
         outputMode = o.enum<AudioOutputMode>("outputMode") ?: default.outputMode,
+        binauralDownmix = o.bool("binauralDownmix") ?: default.binauralDownmix,
     )
 }
 

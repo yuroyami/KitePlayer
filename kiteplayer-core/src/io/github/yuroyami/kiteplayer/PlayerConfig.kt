@@ -1013,7 +1013,47 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
      * [PlaybackWarning.AudioOutputModeRefused]. [PlayerSnapshot.audioOutput] says what it got.
      */
     public val outputMode: AudioOutputMode = AudioOutputMode.Pcm,
+    /**
+     * Fold surround into stereo for headphones by placing each speaker around the listener (#1013).
+     * Off by default, which keeps the plain [downmix] matrix.
+     *
+     * When on, a source of three or more channels in a known layout, played on two channels,
+     * passes each speaker through the head-related impulse responses measured from its direction,
+     * one for each ear, and sums them: 30 degrees for the front pair, 0 for the centre, 110 for the
+     * surrounds of 5.1 and quad, 90 and 150 for the side and back pairs of 7.1, and 180 for a back
+     * centre. The responses are those of a dummy head in the SADIE II database; `NOTICE` names it
+     * and its licence. The low-frequency channel follows [DownmixConfig.includeLfe], and the
+     * dialogue level still scales the centre. Meant for headphones: on speakers it colours the
+     * sound.
+     *
+     * It does not run when the output already places the sound itself, which
+     * [AudioOutputState.spatialized] reports, so the sound is never placed twice. Nor for stereo or
+     * mono sources, or a device with more than two channels.
+     */
+    public val binauralDownmix: Boolean = false,
 ) {
+    /** The constructor from before [binauralDownmix], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public constructor(
+        preferredLanguages: List<String> = emptyList(),
+        preservePitch: Boolean = true,
+        downmix: DownmixConfig = DownmixConfig(),
+        volumeCeiling: Float = 1f,
+        equalizer: EqualizerSettings = EqualizerSettings.Flat,
+        replayGain: ReplayGainMode = ReplayGainMode.Off,
+        replayGainPreampDb: Float = 0f,
+        replayGainFallbackDb: Float = 0f,
+        resampler: AudioResamplerFactory? = null,
+        upmix: UpmixMode = UpmixMode.Off,
+        matchOutputChannels: Boolean = false,
+        outputMode: AudioOutputMode = AudioOutputMode.Pcm,
+    ) : this(
+        preferredLanguages, preservePitch, downmix, volumeCeiling, equalizer, replayGain,
+        replayGainPreampDb, replayGainFallbackDb, resampler, upmix, matchOutputChannels, outputMode,
+        binauralDownmix = false,
+    )
+
     /** The constructor from before [outputMode], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     @Throws(IllegalArgumentException::class)
@@ -1061,7 +1101,8 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
             resampler == other.resampler &&
             upmix == other.upmix &&
             matchOutputChannels == other.matchOutputChannels &&
-            outputMode == other.outputMode
+            outputMode == other.outputMode &&
+            binauralDownmix == other.binauralDownmix
     }
 
     override fun hashCode(): Int {
@@ -1077,6 +1118,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + upmix.hashCode()
         result = 31 * result + matchOutputChannels.hashCode()
         result = 31 * result + outputMode.hashCode()
+        result = 31 * result + binauralDownmix.hashCode()
         return result
     }
 
@@ -1085,7 +1127,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
             "downmix=$downmix, volumeCeiling=$volumeCeiling, equalizer=$equalizer, " +
             "replayGain=$replayGain, replayGainPreampDb=$replayGainPreampDb, " +
             "replayGainFallbackDb=$replayGainFallbackDb, resampler=$resampler, upmix=$upmix, " +
-            "matchOutputChannels=$matchOutputChannels, outputMode=$outputMode)"
+            "matchOutputChannels=$matchOutputChannels, outputMode=$outputMode, binauralDownmix=$binauralDownmix)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -1102,6 +1144,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         upmix: UpmixMode = this.upmix,
         matchOutputChannels: Boolean = this.matchOutputChannels,
         outputMode: AudioOutputMode = this.outputMode,
+        binauralDownmix: Boolean = this.binauralDownmix,
     ): AudioConfig = AudioConfig(
         preferredLanguages = preferredLanguages,
         preservePitch = preservePitch,
@@ -1115,6 +1158,39 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         upmix = upmix,
         matchOutputChannels = matchOutputChannels,
         outputMode = outputMode,
+        binauralDownmix = binauralDownmix,
+    )
+
+    /** The copy from before [binauralDownmix], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        preferredLanguages: List<String> = this.preferredLanguages,
+        preservePitch: Boolean = this.preservePitch,
+        downmix: DownmixConfig = this.downmix,
+        volumeCeiling: Float = this.volumeCeiling,
+        equalizer: EqualizerSettings = this.equalizer,
+        replayGain: ReplayGainMode = this.replayGain,
+        replayGainPreampDb: Float = this.replayGainPreampDb,
+        replayGainFallbackDb: Float = this.replayGainFallbackDb,
+        resampler: AudioResamplerFactory? = this.resampler,
+        upmix: UpmixMode = this.upmix,
+        matchOutputChannels: Boolean = this.matchOutputChannels,
+        outputMode: AudioOutputMode = this.outputMode,
+    ): AudioConfig = copy(
+        preferredLanguages = preferredLanguages,
+        preservePitch = preservePitch,
+        downmix = downmix,
+        volumeCeiling = volumeCeiling,
+        equalizer = equalizer,
+        replayGain = replayGain,
+        replayGainPreampDb = replayGainPreampDb,
+        replayGainFallbackDb = replayGainFallbackDb,
+        resampler = resampler,
+        upmix = upmix,
+        matchOutputChannels = matchOutputChannels,
+        outputMode = outputMode,
+        binauralDownmix = binauralDownmix,
     )
 
     /** The copy from before [outputMode], kept for compiled callers. */

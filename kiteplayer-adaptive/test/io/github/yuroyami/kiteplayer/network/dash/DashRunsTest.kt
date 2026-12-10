@@ -82,4 +82,61 @@ class DashRunsTest {
         val runs = plan(manifest(video(null) + audio(), video(null) + audio(), video(null) + audio()), inits)
         assertEquals(listOf("p0", "p20000000"), runs.map { it.key }, "the H.264 Periods join and the HEVC one starts its own")
     }
+
+    private fun language(lang: String) =
+        """<AdaptationSet id="$lang" contentType="audio" mimeType="audio/mp4" lang="$lang">""" +
+            """<SegmentTemplate media="$lang-${'$'}Number${'$'}.m4s" initialization="$lang-init.mp4" timescale="1000" duration="2000"/>""" +
+            """<Representation id="$lang" codecs="mp4a.40.2" bandwidth="96000" audioSamplingRate="48000">""" +
+            """<AudioChannelConfiguration schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011" value="2"/>""" +
+            "</Representation></AdaptationSet>"
+
+    /** A run's tracks come from its widest Period, which may come after its first (#1018). */
+    @Test
+    fun aRunTakesItsTracksFromThePeriodThatOffersTheMost() = runTest {
+        val runs = plan(manifest(video("avc1.64001f") + language("en"), video("avc1.64001f") + language("en") + language("fr")))
+        assertEquals(1, runs.size)
+        assertEquals("p10000000", runs.single().standIn.key)
+    }
+
+    /** Two Periods that each offer a language the other lacks cannot share one Period's tracks (#1018). */
+    @Test
+    fun periodsThatEachOfferALanguageTheOtherLacksAreRunsOfTheirOwn() = runTest {
+        val runs = plan(manifest(video("avc1.64001f") + language("en") + language("de"), video("avc1.64001f") + language("en") + language("fr")))
+        assertEquals(listOf("p0", "p10000000"), runs.map { it.key })
+    }
+
+    /** A Period with no sound, or one that brings sound to a run without it, starts a run (#1018). */
+    @Test
+    fun aPeriodWithOrWithoutSoundUnlikeTheRunStartsAStreamRun() = runTest {
+        val runs = plan(manifest(video("avc1.64001f") + audio(), video("avc1.64001f"), video("avc1.64001f") + audio()))
+        assertEquals(listOf("p0", "p10000000", "p20000000"), runs.map { it.key })
+    }
+
+    /**
+     * A live stand-in is written before later Periods are known, so there the first Period's
+     * tracks stay, and a Period with a language it lacks starts a run of its own (#1018).
+     */
+    @Test
+    fun aLivePeriodWithALanguageTheRunLacksStartsAStreamRun() = runTest {
+        val live = parse(
+            """<MPD type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z">""" +
+                """<Period id="p0" start="PT0S" duration="PT10S">${video("avc1.64001f") + language("en")}</Period>""" +
+                """<Period id="p1" start="PT10S">${video("avc1.64001f") + language("en") + language("fr")}</Period></MPD>""",
+        )
+        assertEquals(listOf("p0", "p10000000"), plan(live).map { it.key })
+        val narrower = parse(
+            """<MPD type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z">""" +
+                """<Period id="p0" start="PT0S" duration="PT10S">${video("avc1.64001f") + language("en") + language("fr")}</Period>""" +
+                """<Period id="p1" start="PT10S">${video("avc1.64001f") + language("en")}</Period></MPD>""",
+        )
+        assertEquals(listOf("p0"), plan(narrower).map { it.key })
+    }
+
+    /** A new stand-in's extra sound is checked against the run's first Period, whose initialization its playlist names. */
+    @Test
+    fun aWiderPeriodWhoseExtraSoundIsInAnotherCodecStartsAStreamRun() = runTest {
+        val ec3 = language("fr").replace("mp4a.40.2", "ec-3")
+        val runs = plan(manifest(video("avc1.64001f") + language("en"), video("avc1.64001f") + language("en") + ec3))
+        assertEquals(listOf("p0", "p10000000"), runs.map { it.key })
+    }
 }

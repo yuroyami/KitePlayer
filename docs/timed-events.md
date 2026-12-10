@@ -74,8 +74,8 @@ bytes of a splice.
 | Kind | Read from |
 | --- | --- |
 | `HlsDateRange` | Every media playlist FFmpeg reads, placed by the `EXT-X-PROGRAM-DATE-TIME` of the segment it falls in, or past the last dated segment by as much as the dates say. A playlist with no date places none. |
-| `DashEvent` from the manifest | Not read yet |
-| `PeriodStart` | Not read yet |
+| `DashEvent` from the manifest | Each `Event` of each Period's `EventStream`, placed from its Period's start less the stream's `presentationTimeOffset`, its message from `messageData` or the element's text, decoded when its `contentEncoding` is `base64`. |
+| `PeriodStart` | The start of each Period of a presentation of more than one Period, the first included, as the player joins them into one item. A presentation of one Period has none. |
 | `DashEvent` from `emsg` | Not read yet |
 | `Scte35Splice` | Not read yet |
 

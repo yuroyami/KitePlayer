@@ -15,6 +15,7 @@ import io.github.yuroyami.kiteplayer.webm.WebmUnsupportedException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration.Companion.microseconds
 
 /**
  * The reader of a DASH item played as HLS (#295). It reads as the master playlist of
@@ -539,6 +540,7 @@ internal class DashHlsMediaIo(
                     live = false,
                     images = track.representation.takeIf { track.role == DashHlsRole.Images },
                     dateOriginMicros = dateOrigin(manifest),
+                    events = timedEventsOf(manifest),
                 )
             }
         }
@@ -566,7 +568,32 @@ internal class DashHlsMediaIo(
             ended = ended,
             startBehindLiveMicros = manifest.suggestedPresentationDelayMicros,
             startAtFirstSegment = startAtFirstSegment,
+            events = timedEventsOf(manifest),
         )
+    }
+
+    /**
+     * The timed events of [from] on the served plan's timeline (#702): the events of each Period's
+     * `EventStream`s, and the start of each Period when the presentation has more than one. One
+     * Period's plan counts in its Period's time, and a joined plan in the presentation's.
+     */
+    private fun timedEventsOf(from: DashManifest): List<Pair<Long, io.github.yuroyami.kiteplayer.TimedEvent>> {
+        val timings = from.periodTimings()
+        val single = from.periods.size == 1 && timings.first().startMicros == referenceStartMicros
+        val base = if (single) referenceStartMicros else 0L
+        val out = ArrayList<Pair<Long, io.github.yuroyami.kiteplayer.TimedEvent>>()
+        for (timing in timings) {
+            if (timings.size > 1) {
+                out += (timing.startMicros - base) to io.github.yuroyami.kiteplayer.PeriodStart(
+                    kotlin.time.Duration.ZERO,
+                    timing.period.id,
+                    timing.startMicros.microseconds,
+                    timing.durationMicros?.microseconds,
+                )
+            }
+            for (event in timing.period.events) out += (timing.startMicros + event.position.inWholeMicroseconds - base) to event
+        }
+        return out
     }
 
     /**

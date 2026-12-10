@@ -1,8 +1,11 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.DashEvent
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.PeriodStart
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.mp4.Fmp4
+import io.github.yuroyami.kiteplayer.network.readDatedPlaylist
 import io.github.yuroyami.kiteplayer.network.dash.Mp4Bytes.Sample
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -144,6 +147,71 @@ class DashPeriodsTest {
         }, null, { 0L })
     }
 
+    /** [JOINED_XML] with an event stream in each Period (#702). */
+    private val withEvents = parse(
+        JOINED_XML
+            .replace(
+                """<Period id="main" start="PT0S" duration="PT5S">""",
+                """<Period id="main" start="PT0S" duration="PT5S">""" +
+                    """<EventStream schemeIdUri="urn:example:chapters" value="1" timescale="1000">""" +
+                    """<Event presentationTime="2500" duration="1000" id="7" messageData="Chapter, two"/>""" +
+                    """<Event presentationTime="bad" id="8"/></EventStream>""",
+            )
+            .replace(
+                """<Period id="ad" duration="PT4S">""",
+                """<Period id="ad" duration="PT4S">""" +
+                    """<EventStream schemeIdUri="urn:scte:scte35:2014:xml+bin" timescale="90000" presentationTimeOffset="90000">""" +
+                    """<Event presentationTime="180000" contentEncoding="base64">/DAgAAA=</Event></EventStream>""",
+            ),
+    )
+
+    @Test
+    fun theEventsOfAPeriodAreReadFromItsStartWithTheirOffsetTakenOff() {
+        val (main, ad) = withEvents.periods
+        val chapter = main.events.single()
+        assertEquals(2_500L, chapter.position.inWholeMilliseconds)
+        assertEquals(1_000L, chapter.duration?.inWholeMilliseconds)
+        assertEquals("urn:example:chapters", chapter.schemeIdUri)
+        assertEquals("1", chapter.value)
+        assertEquals("7", chapter.id)
+        assertEquals("Chapter, two", chapter.messageData.decodeToString())
+        val splice = ad.events.single()
+        assertEquals(1_000L, splice.position.inWholeMilliseconds, "two seconds of ticks less one of offset")
+        assertNull(splice.duration)
+        assertNull(splice.id)
+        assertContentEquals(byteArrayOf(0xFC.toByte(), 0x30, 0x20, 0, 0), splice.messageData)
+    }
+
+    @Test
+    fun theStandInWritesEachEventAndPeriodStartBeforeItsSegment() = runTest {
+        val presentation = DashHls.presentation(withEvents.periods.first())
+        val io = DashHlsMediaIo(presentation, withEvents, "https://cdn.test/vod/movie.mpd", DashUrlPolicy.Default, { url ->
+            BytesMediaIo(checkNotNull(files[url.substringAfterLast('/')]) { "no $url" })
+        }, null, { 0L })
+        val video = presentation.tracks.single { it.role == DashHlsRole.Video }
+        val text = io.openRelated(video.address)!!.readAll().decodeToString()
+        val segments = assertNotNull(readDatedPlaylist(text, video.address)).segments
+        val events = segments.map { segment -> segment.events.map { it::class.simpleName to it.position.inWholeMilliseconds } }
+        assertEquals(
+            listOf(
+                listOf("PeriodStart" to 0L),
+                // The chapter half a second into the second segment.
+                listOf("DashEvent" to 500L),
+                emptyList(),
+                // The second Period starts with its segment, and its splice a second in.
+                listOf("PeriodStart" to 0L, "DashEvent" to 1_000L),
+                emptyList(),
+            ),
+            events,
+        )
+        val start = segments[3].events.first() as PeriodStart
+        assertEquals("ad", start.id)
+        assertEquals(5_000L, start.start.inWholeMilliseconds)
+        assertEquals(4_000L, start.duration?.inWholeMilliseconds)
+        val chapter = segments[1].events.single() as DashEvent
+        assertEquals("Chapter, two", chapter.messageData.decodeToString())
+    }
+
     @Test
     fun eachPeriodsSegmentsFollowTheLastOnesInOnePlaylist() = runTest {
         val (presentation, io) = reader()
@@ -162,7 +230,8 @@ class DashPeriodsTest {
                 "#EXTINF:2.000000,", "$root/p5000000/46",
                 "#EXT-X-ENDLIST",
             ),
-            playlist.dropWhile { !it.startsWith("#EXT-X-MAP") }.filter { it.isNotBlank() },
+            // The stand-in's event tags (#702) have a test of their own.
+            playlist.dropWhile { !it.startsWith("#EXT-X-MAP") }.filter { it.isNotBlank() && !it.startsWith("#EXT-X-KITEPLAYER-EVENT") },
         )
     }
 

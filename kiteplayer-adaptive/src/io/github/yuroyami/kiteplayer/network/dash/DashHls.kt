@@ -278,6 +278,13 @@ internal object DashHls {
          * `EXT-X-START:TIME-OFFSET=0`, so that FFmpeg starts at the run's first segment.
          */
         startAtFirstSegment: Boolean = false,
+        /**
+         * The presentation's timed events (#702), each with its time on the plan's timeline. Each is
+         * written before the segment it falls in, in KitePlayer's own tag, with its offset into the
+         * segment, so the player places it by the segment FFmpeg plays. One that falls in no listed
+         * segment is not written.
+         */
+        events: List<Pair<Long, io.github.yuroyami.kiteplayer.TimedEvent>> = emptyList(),
     ): String =
         buildString {
             val longest = plan.segments.maxOfOrNull { it.durationMicros } ?: 1_000_000L
@@ -321,6 +328,13 @@ internal object DashHls {
                     tileSize(images)?.let { (w, h) -> append("RESOLUTION=${w}x$h,") }
                     append("LAYOUT=${grid.columns}x${grid.rows},DURATION=").append(seconds(tileMicros)).append('\n')
                     tilesWritten = nominal
+                }
+                if (grid == null) {
+                    for ((at, event) in events) {
+                        val offset = at - segment.startMicros
+                        if (offset < 0 || offset >= segment.durationMicros) continue
+                        io.github.yuroyami.kiteplayer.network.standInEventTag(offset, event)?.let { append(it).append('\n') }
+                    }
                 }
                 if (dateOriginMicros != null && grid == null) {
                     append("#EXT-X-PROGRAM-DATE-TIME:").append(dateTime(dateOriginMicros + segment.startMicros)).append('\n')

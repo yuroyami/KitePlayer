@@ -833,6 +833,16 @@ public interface PlayerPacket : AutoCloseable {
      * stream the container stopped carrying has left its programme here.
      */
     public val newPrograms: List<io.github.yuroyami.kiteplayer.MediaProgram>? get() = null
+
+    /**
+     * The timed events the source learned of since the packet before, or null when it learned of
+     * none (#702): the date ranges of a playlist it read, the events of a manifest, a splice of a
+     * data stream. Each [io.github.yuroyami.kiteplayer.TimedEvent.position] is on the source's own
+     * timeline, the one of [pts], and the player moves it onto the item's. An event may come long
+     * before playback reaches it, and an event the source gives again, with the same identity, as
+     * a live playlist's reload lists it, replaces the one before. Null for a source that has none.
+     */
+    public val newTimedEvents: List<io.github.yuroyami.kiteplayer.TimedEvent>? get() = null
 }
 
 /**

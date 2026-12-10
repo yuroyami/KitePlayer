@@ -276,6 +276,10 @@ internal class PlaybackCore(
     /** The open item's cover picture (#425). Written by the actor. */
     private val coverArtState = MutableStateFlow<io.github.yuroyami.kiteplayer.CoverArt?>(null)
     val coverArt: StateFlow<io.github.yuroyami.kiteplayer.CoverArt?> get() = coverArtState
+
+    /** The timed events of the open item, by position (#702). Published by the actor only. */
+    private val timedEventsState = MutableStateFlow<List<io.github.yuroyami.kiteplayer.TimedEvent>>(emptyList())
+    val timedEvents: StateFlow<List<io.github.yuroyami.kiteplayer.TimedEvent>> get() = timedEventsState
     private val eventSink = MutableSharedFlow<PlayerEvent>(extraBufferCapacity = 64)
 
     /** The loudest volume this player accepts, from its configuration. See `AudioConfig.volumeCeiling`. */

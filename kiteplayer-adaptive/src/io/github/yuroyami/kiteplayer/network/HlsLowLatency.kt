@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.Playlists
 import kotlin.native.HiddenFromObjC
 
 /*
@@ -38,24 +39,190 @@ import kotlin.native.HiddenFromObjC
 @HiddenFromObjC
 @KitePlayerInternalApi
 public class HlsLowLatencyPlaylist {
+    /** A part of a segment: its address, resolved, its length in seconds as written, and its bytes when it names a range. */
+    private class Part(val address: String, val duration: String, val length: Long?, val offset: Long?, val gap: Boolean)
+
+    /** How a segment is served: whole, or in its parts, decided when it is first read. */
+    private enum class Form { WHOLE, PARTS }
+
+    private val forms = HashMap<Long, Form>()
+
+    /** The parts read of each segment served in parts, kept after the playlist lists the segment whole. */
+    private val partsOf = HashMap<Long, MutableList<Part>>()
+
+    /** The served sequence number of each segment served whole, by its own number. */
+    private val wholeNumbers = HashMap<Long, Long>()
+
+    /** The served sequence number of each segment's first part, by the segment's own number. */
+    private val partNumbers = HashMap<Long, Long>()
+
+    private var next = 0L
+    private var lowLatency = false
+
+    private var nextReload: String? = null
+    private var nextHint: String? = null
 
     /**
      * Reads [text], the playlist as the server sent it from [base], and answers the playlist FFmpeg
      * is given: absolute addresses, a part for each segment. Null when [text] is not a blocking
      * low-latency playlist and no read before it was one, so it reaches FFmpeg as sent.
      */
-    public fun read(text: String, base: String): String? = null
+    public fun read(text: String, base: String): String? {
+        val lines = text.removePrefix("\uFEFF").lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.firstOrNull()?.startsWith("#EXTM3U") != true) return null
+        val control = lines.firstOrNull { it.startsWith("#EXT-X-SERVER-CONTROL:") }?.let { parseHlsAttributes(it.substringAfter(':')) }
+        val partTarget = lines.firstOrNull { it.startsWith("#EXT-X-PART-INF:") }
+            ?.let { parseHlsAttributes(it.substringAfter(':'))["PART-TARGET"]?.toDoubleOrNull() }
+            ?.takeIf { it.isFinite() && it > 0.0 }
+        if (!lowLatency && (partTarget == null || control?.get("CAN-BLOCK-RELOAD") != "YES")) return null
+        if (lines.any { it.startsWith("#EXT-X-STREAM-INF") }) return null
+        lowLatency = true
+
+        // The header, kept as written, less what is written again below.
+        val header = ArrayList<String>()
+        // Each segment: its own number, the tags before it, its EXTINF and range, its address, and its parts.
+        class Read(val number: Long, val tags: List<String>, val info: String?, val range: String?, val address: String?, val parts: List<Part>)
+        val read = ArrayList<Read>()
+        var sequence = 0L
+        var ended = false
+        var tags = ArrayList<String>()
+        var parts = ArrayList<Part>()
+        var info: String? = null
+        var range: String? = null
+        var hint: String? = null
+        // Where the last part of each address ended, for a part range that states no offset.
+        val partEnds = HashMap<String, Long>()
+        var started = false
+        for (line in lines.drop(1)) {
+            when {
+                line.startsWith("#EXT-X-MEDIA-SEQUENCE:") -> sequence = line.substringAfter(':').trim().toLongOrNull() ?: return null
+                line.startsWith("#EXT-X-SKIP:") ->
+                    sequence += parseHlsAttributes(line.substringAfter(':'))["SKIPPED-SEGMENTS"]?.toLongOrNull() ?: return null
+                line.startsWith("#EXT-X-TARGETDURATION:") || line.startsWith("#EXT-X-START:") ||
+                    line.startsWith("#EXT-X-SERVER-CONTROL:") || line.startsWith("#EXT-X-PART-INF:") ||
+                    line.startsWith("#EXT-X-RENDITION-REPORT:") -> Unit
+                line.startsWith("#EXT-X-PRELOAD-HINT:") -> {
+                    val attributes = parseHlsAttributes(line.substringAfter(':'))
+                    if (attributes["TYPE"] == "PART" && attributes["BYTERANGE-START"] == null) {
+                        hint = attributes["URI"]?.let { Playlists.resolve(base, it) }
+                    }
+                }
+                line.startsWith("#EXT-X-PART:") -> {
+                    started = true
+                    val attributes = parseHlsAttributes(line.substringAfter(':'))
+                    val address = Playlists.resolve(base, attributes["URI"] ?: return null)
+                    val duration = attributes["DURATION"]?.takeIf { it.toDoubleOrNull() != null } ?: return null
+                    val bytes = attributes["BYTERANGE"]?.let { value ->
+                        val length = value.substringBefore('@').toLongOrNull() ?: return null
+                        val offset = if ('@' in value) value.substringAfter('@').toLongOrNull() ?: return null else partEnds[address] ?: 0L
+                        partEnds[address] = offset + length
+                        length to offset
+                    }
+                    parts += Part(address, duration, bytes?.first, bytes?.second, attributes["GAP"] == "YES")
+                }
+                line.startsWith("#EXTINF:") -> { started = true; info = line }
+                line.startsWith("#EXT-X-BYTERANGE:") -> range = line
+                line == "#EXT-X-ENDLIST" -> ended = true
+                line.startsWith("#EXT-X-VERSION:") || line.startsWith("#EXT-X-INDEPENDENT-SEGMENTS") ||
+                    line.startsWith("#EXT-X-PLAYLIST-TYPE:") || line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE:") ->
+                    if (!started && read.isEmpty()) header += line else tags += line
+                // A map or a key names its address against the playlist's, which FFmpeg is not given.
+                line.startsWith("#EXT-X-MAP:") || line.startsWith("#EXT-X-KEY:") -> tags += resolvedUri(line, base)
+                line.startsWith("#") -> tags += line
+                else -> {
+                    read += Read(sequence, tags, info, range, Playlists.resolve(base, line), parts)
+                    sequence++
+                    tags = ArrayList()
+                    parts = ArrayList()
+                    info = null
+                    range = null
+                }
+            }
+        }
+        // The segment still being made, when its first parts are out.
+        if (parts.isNotEmpty()) read += Read(sequence, tags, null, null, null, parts)
+
+        // Each segment keeps the form and the numbers it was given when first read.
+        for (segment in read) {
+            val form = forms.getOrPut(segment.number) { if (segment.parts.isEmpty()) Form.WHOLE else Form.PARTS }
+            if (form == Form.WHOLE) {
+                wholeNumbers.getOrPut(segment.number) { next++ }
+                continue
+            }
+            val known = partsOf.getOrPut(segment.number) { ArrayList() }
+            for (index in known.size until segment.parts.size) known += segment.parts[index]
+            if (segment.number !in partNumbers && known.isNotEmpty()) {
+                partNumbers[segment.number] = next
+            }
+            val first = partNumbers[segment.number] ?: continue
+            next = maxOf(next, first + known.size)
+        }
+        val oldest = read.firstOrNull()?.number
+        if (oldest != null) {
+            forms.keys.removeAll { it < oldest }
+            partsOf.keys.removeAll { it < oldest }
+            wholeNumbers.keys.removeAll { it < oldest }
+            partNumbers.keys.removeAll { it < oldest }
+        }
+
+        val out = StringBuilder(text.length + 256)
+        out.append("#EXTM3U\n")
+        header.forEach { out.append(it).append('\n') }
+        out.append("#EXT-X-TARGETDURATION:").append(kotlin.math.ceil(partTarget ?: 1.0).toLong().coerceAtLeast(1)).append('\n')
+        val firstNumber = read.firstOrNull()?.let { wholeNumbers[it.number] ?: partNumbers[it.number] } ?: next
+        out.append("#EXT-X-MEDIA-SEQUENCE:").append(firstNumber).append('\n')
+        if (!ended) {
+            val holdBack = control?.get("PART-HOLD-BACK")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: (3 * (partTarget ?: 1.0))
+            out.append("#EXT-X-START:TIME-OFFSET=-").append(holdBack.toString()).append('\n')
+        }
+        for (segment in read) {
+            segment.tags.forEach { out.append(it).append('\n') }
+            if (forms[segment.number] == Form.WHOLE) {
+                segment.info?.let { out.append(it).append('\n') }
+                segment.range?.let { out.append(it).append('\n') }
+                out.append(segment.address).append('\n')
+                continue
+            }
+            for (part in partsOf[segment.number].orEmpty()) {
+                out.append("#EXTINF:").append(part.duration).append(",\n")
+                if (part.length != null) out.append("#EXT-X-BYTERANGE:").append(part.length).append('@').append(part.offset).append('\n')
+                if (part.gap) out.append("#EXT-X-GAP\n")
+                out.append(part.address).append('\n')
+            }
+        }
+        if (ended) out.append("#EXT-X-ENDLIST\n")
+
+        // The next reload waits for the part after the newest one read.
+        val last = read.lastOrNull()
+        nextReload = when {
+            ended || last == null -> null
+            last.address == null -> "_HLS_msn=${last.number}&_HLS_part=${last.parts.size}"
+            else -> "_HLS_msn=${last.number + 1}&_HLS_part=0"
+        }
+        nextHint = if (ended) null else hint
+        return out.toString()
+    }
 
     /**
      * The query a reload adds to the playlist's address so the server holds its answer until the
      * part after the newest one read exists, as `_HLS_msn=12&_HLS_part=3`, or null before a
      * low-latency read or once the playlist has ended.
      */
-    public val reload: String? get() = null
+    public val reload: String? get() = nextReload
 
     /**
      * The address of the part `EXT-X-PRELOAD-HINT` named in the newest read, or null when it named
      * none, or named a byte range, which is fetched when FFmpeg asks for it.
      */
-    public val hint: String? get() = null
+    public val hint: String? get() = nextHint
+}
+
+/** [line] with its `URI` attribute resolved against [base]. */
+private fun resolvedUri(line: String, base: String): String {
+    val at = line.indexOf("URI=\"")
+    if (at < 0) return line
+    val from = at + 5
+    val to = line.indexOf('"', from)
+    if (to < 0) return line
+    return line.substring(0, from) + Playlists.resolve(base, line.substring(from, to)) + line.substring(to)
 }

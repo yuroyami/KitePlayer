@@ -36,6 +36,13 @@ public final class io/github/yuroyami/kiteplayer/network/HlsInit {
 	public final fun sameBytes (Lio/github/yuroyami/kiteplayer/network/HlsInit;)Z
 }
 
+public final class io/github/yuroyami/kiteplayer/network/HlsLowLatencyPlaylist {
+	public fun <init> ()V
+	public final fun getHint ()Ljava/lang/String;
+	public final fun getReload ()Ljava/lang/String;
+	public final fun read (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/network/HlsMaster {
 	public fun <init> (Ljava/lang/String;Ljava/util/List;ILjava/util/List;Ljava/util/List;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILjava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

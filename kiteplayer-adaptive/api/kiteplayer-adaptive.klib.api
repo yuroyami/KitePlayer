@@ -463,6 +463,17 @@ final class io.github.yuroyami.kiteplayer.network/HlsInit { // io.github.yuroyam
     final fun sameBytes(io.github.yuroyami.kiteplayer.network/HlsInit): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/HlsInit.sameBytes|sameBytes(io.github.yuroyami.kiteplayer.network.HlsInit){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.network/HlsLowLatencyPlaylist { // io.github.yuroyami.kiteplayer.network/HlsLowLatencyPlaylist|null[0]
+    constructor <init>() // io.github.yuroyami.kiteplayer.network/HlsLowLatencyPlaylist.<init>|<init>(){}[0]
+
+    final val hint // io.github.yuroyami.kiteplayer.network/HlsLowLatencyPlaylist.hint|{}hint[0]
+        final fun <get-hint>(): kotlin/String? // io.github.yuroyami.kiteplayer.network/HlsLowLatencyPlaylist.hint.<get-hint>|<get-hint>(){}[0]
+    final val reload // io.github.yuroyami.kiteplayer.network/HlsLowLatencyPlaylist.reload|{}reload[0]
+        final fun <get-reload>(): kotlin/String? // io.github.yuroyami.kiteplayer.network/HlsLowLatencyPlaylist.reload.<get-reload>|<get-reload>(){}[0]
+
+    final fun read(kotlin/String, kotlin/String): kotlin/String? // io.github.yuroyami.kiteplayer.network/HlsLowLatencyPlaylist.read|read(kotlin.String;kotlin.String){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.network/HlsMaster { // io.github.yuroyami.kiteplayer.network/HlsMaster|null[0]
     constructor <init>(kotlin/String, kotlin.collections/List<io.github.yuroyami.kiteplayer.network/HlsVariant>, kotlin/Int, kotlin.collections/List<io.github.yuroyami.kiteplayer.network/HlsBackup> = ..., kotlin.collections/List<kotlin/String> = ...) // io.github.yuroyami.kiteplayer.network/HlsMaster.<init>|<init>(kotlin.String;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.HlsVariant>;kotlin.Int;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.HlsBackup>;kotlin.collections.List<kotlin.String>){}[0]
 

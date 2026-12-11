@@ -2168,6 +2168,11 @@ internal class ScriptedSink(
             return io.github.yuroyami.kiteplayer.AudioOutputState(mode, format.channels, format.sampleRate)
         }
 
+    /** What the device says when it opened another mode than it was asked for (#432). */
+    var refusalAnswer: String? = null
+
+    override val outputModeRefusal: String? get() = refusalAnswer
+
     /** Every call the engine made on the device, in order: open, start, stop, pause, resume, drain, close. */
     val calls: MutableList<String> = mutableListOf()
 

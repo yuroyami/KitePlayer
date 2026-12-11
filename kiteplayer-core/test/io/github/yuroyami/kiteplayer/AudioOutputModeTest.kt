@@ -81,4 +81,39 @@ class AudioOutputModeTest {
         assertEquals(1, refusals(harness).size, "still one warning: ${refusals(harness)}")
         harness.close()
     }
+
+    @Test
+    fun aRefusalCarriesTheReasonTheSinkGives() = runTest {
+        val harness = CoreHarness(this, config = config(AudioOutputMode.BitPerfect), sinkAccepts = opened)
+        harness.sink.refusalAnswer = "no USB audio device is connected"
+        harness.core.open(MediaItem("scripted://refused-with-reason"))
+        harness.run(100.milliseconds)
+
+        val refused = refusals(harness).single()
+        assertEquals(AudioOutputMode.BitPerfect, refused.requested)
+        assertEquals("no USB audio device is connected", refused.detail)
+        harness.close()
+    }
+
+    @Test
+    fun bitPerfectAtAnotherSpeedAsksTheDeviceForPcmAndSaysWhy() = runTest {
+        // A device that could open bit-perfect output is never asked while the speed is not 1,
+        // because the tempo stage changes every sample (#432).
+        val harness = CoreHarness(
+            this,
+            config = config(AudioOutputMode.BitPerfect),
+            sinkAccepts = opened,
+            sinkOutputModes = AudioOutputMode.entries.toSet(),
+        )
+        harness.core.setSpeed(1.5)
+        harness.core.open(MediaItem("scripted://bit-perfect-fast"))
+        harness.run(100.milliseconds)
+
+        assertEquals(listOf(AudioOutputMode.Pcm), harness.sink.requestedModes)
+        assertEquals(AudioOutputMode.Pcm, harness.core.snapshots.value.audioOutput?.mode)
+        val refused = refusals(harness).single()
+        assertEquals(AudioOutputMode.BitPerfect, refused.requested)
+        assertTrue("speed" in refused.detail, "the warning says the speed is why: ${refused.detail}")
+        harness.close()
+    }
 }

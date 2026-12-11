@@ -12080,22 +12080,41 @@ internal class PlaybackCore(
         }
     }
 
-    /** A fresh sink for [content], asked for the configured output mode (#1008). */
+    /**
+     * A fresh sink for [content], asked for the configured output mode (#1008). Bit-perfect output
+     * is asked for only at speed 1, because the tempo stage changes every sample (#432); at any
+     * other speed the sink is asked for PCM and [speedRefusal] says why.
+     */
     private suspend fun createAudioSink(content: AudioContent): AudioSink {
         val created = output.audioSink.create()
         created.setContent(content)
-        created.setOutputMode(config.audio.outputMode)
+        val wanted = config.audio.outputMode
+        speedRefusal = if (wanted == AudioOutputMode.BitPerfect && speed != 1.0) {
+            "bit-perfect output plays only at speed 1, and the speed is $speed"
+        } else {
+            null
+        }
+        created.setOutputMode(if (speedRefusal != null) AudioOutputMode.Pcm else wanted)
         return created
     }
 
-    /** Warns once when an opened sink plays PCM in place of the mode the config asked for (#1008). */
+    /** Why the last sink was asked for PCM in place of the configured mode, or null (#432). */
+    private var speedRefusal: String? = null
+
+    /**
+     * Warns once when an opened sink plays PCM in place of the mode the config asked for (#1008),
+     * with the reason the engine or the sink gives (#432).
+     */
     private fun warnIfOutputModeRefused(opened: AudioSink) {
         val requested = config.audio.outputMode
         if (requested == AudioOutputMode.Pcm || outputModeRefusalWarned) return
         val got = opened.outputState?.mode ?: AudioOutputMode.Pcm
         if (got == requested) return
         outputModeRefusalWarned = true
-        warn(PlaybackWarning.AudioOutputModeRefused(requested, "the ${opened::class.simpleName} output opened $got"))
+        val detail = speedRefusal
+            ?: runCatching { opened.outputModeRefusal }.getOrNull()
+            ?: "the ${opened::class.simpleName} output opened $got"
+        warn(PlaybackWarning.AudioOutputModeRefused(requested, detail))
     }
 
     private var outputModeRefusalWarned = false

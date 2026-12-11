@@ -16,6 +16,37 @@ some attacks; a weak log-tempo preference near 120 BPM only breaks close ties. T
 octave remains visible when the unweighted evidence supports it. These are project choices,
 not a reproduction or accuracy claim for [Ellis (2007)](https://www.ee.columbia.edu/~dpwe/pubs/Ellis07-beattrack.pdf).
 
+### Rhythm method 2 (#1031)
+
+The first method counted twice the tempo on straight grooves and rarely accepted a swung or odd
+meter on held-out music. Method 2 changes four things, each set on the development grooves of
+`BeatTrackingTest` and never on the held-out corpus:
+
+- **The activation is an accent, not a surprise.** The tracker reads the mean log growth of the
+  whole spectrum plus that of the low, body and high regions, each region counted once. The old
+  activation was the whole spectrum's growth divided by its own past, which one hat after a short
+  quiet already fills, so a hat read as strong as a kick under a hat.
+- **The beat is chosen among metrical levels.** The autocorrelation finds the strongest pulse,
+  often the hats' eighth notes. When the groove also plays between pulses, its fastest regular
+  pulse is taken. Folded over two or three of those pulses, a beat stands out because the kick
+  and the snare land on one of them: a pulse faster than 140 BPM groups in twos when the other
+  half carries under 0.6 to 0.9 of the accent (the limit rising from 150 to 200 BPM), and a
+  pulse from 170 BPM groups in threes under 0.6. A pulse slower than 75 BPM whose halfway point
+  carries as much accent as its start is two beats. Equal clicks never group, so clean fast and
+  slow pulse evidence still reads as itself.
+- **The level held keeps a margin.** A rate already held weighs 1.3 times in the periodicity
+  choice, and a grouping limit moves 0.1 in its favour, so a reading near a limit does not flip
+  between two levels and drop the lock at each flip.
+- **Phase support counts the beat's subdivisions.** Activation on two, three or four even parts
+  of the beat, with the beat the strongest of them, supports the phase as the beat alone does,
+  after what chance would put there is taken away. A swung ride, sixteenth hats or the eighths of
+  6/8 no longer read as weak phase evidence.
+
+On the development grooves, 30 seconds each, scored live at 70 ms, method 2 reaches beat F1 0.75
+to 0.95: straight rock, funk with sixteenth hats, swing, a shuffle, 6/8 and 5/8. Method 1 counted
+the rock and funk at twice the tempo, the 6/8 on its eighths, and accepted the swing only after
+17 seconds. A 6/8 groove whose eighths run slower than 170 BPM still reads on its eighths.
+
 A usable phase needs support at least 0.6 for one second. Support below 0.4 for one second exits
 the lock; intermediate scores retain the current state. Missing attacks expire evidence after
 two estimated pulse periods, with a one-second minimum. A major rate disagreement immediately

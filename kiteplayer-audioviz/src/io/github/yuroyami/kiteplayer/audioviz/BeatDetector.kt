@@ -28,6 +28,7 @@ internal class BeatDetector(
     // Fixed offsets apply to mean log-filter growth, before the song's display gain.
     private val pickers = Array(4) { CausalFluxPeakPicker(hop.toDouble() / sampleRate, OFFSETS[it]) }
     private val detected = BooleanArray(4)
+    private val lastFlux = FloatArray(4)
 
     var kick = 0f
         private set
@@ -40,6 +41,15 @@ internal class BeatDetector(
         private set
     /** Ungated whole-spectrum positive change relative to the picker's past mean, 0..4. */
     var novelty = 0f
+        private set
+    /**
+     * Ungated mean log growth of the whole spectrum plus that of the low, body and high regions,
+     * the tempo tracker's activation (#1031). Each region counts once however many filters it
+     * holds, and the growth is not divided by its past, so a kick or a snare under a hat reads
+     * stronger than the hat alone. [novelty] cannot show that: each picker's surprise is a ratio
+     * that a hat after a short quiet already fills, so every attack read alike.
+     */
+    var accent = 0f
         private set
 
     fun confidence(kind: AudioEventKind): Float = picker(kind)?.confidence ?: 0f
@@ -63,6 +73,7 @@ internal class BeatDetector(
             var sum = 0.0
             for (index in selected) sum += difference.growth[index]
             val flux = if (selected.isEmpty()) 0f else (sum / selected.size).toFloat()
+            lastFlux[kind] = flux
             detected[kind] = pickers[kind].feed(flux)
         }
         kick = if (detected[1]) 1f else 0f
@@ -70,6 +81,7 @@ internal class BeatDetector(
         hat = if (detected[3]) 1f else 0f
         strength = if (detected[0]) pickers[0].confidence else 0f
         novelty = pickers[0].surprise * 4f
+        accent = lastFlux[0] + lastFlux[1] + lastFlux[2] + lastFlux[3]
         return if (detected[0]) 1f else 0f
     }
 
@@ -82,6 +94,8 @@ internal class BeatDetector(
         hat = 0f
         strength = 0f
         novelty = 0f
+        accent = 0f
+        lastFlux.fill(0f)
     }
 
     private companion object {

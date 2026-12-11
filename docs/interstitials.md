@@ -4,12 +4,8 @@ An HLS stream can ask the player to play another asset in the middle of the main
 an advertisement: an HLS interstitial. This page is the contract for how KitePlayer plays them
 (#1010).
 
-Status: the player plays an interstitial that names one asset with `X-ASSET-URI`, with its
-`X-RESUME-OFFSET`, the `SKIP` of its `X-RESTRICT` and a `CUE` of `ONCE`. `X-ASSET-LIST`,
-`X-PLAYOUT-LIMIT`, the `JUMP` of `X-RESTRICT` and a `CUE` of `PRE` or `POST` are part of the
-contract below and are not read yet: an interstitial with a `CUE` of `PRE` or `POST`, or with only
-an `X-ASSET-LIST`, is reported as a date range and plays nothing, and a seek crosses any
-interstitial as if it had no `JUMP`.
+Status: the player plays everything below. The limits that remain are listed under
+[What the player does not do](#what-the-player-does-not-do).
 
 ## What an interstitial is
 
@@ -65,7 +61,9 @@ date range as for any other, and then the first asset starts in place of the mai
    The player opens the asset `QueueConfig.preloadNext` before the date range, as it preloads a
    next item. The device does not stop, and the status stays `Playing`.
 4. At the asset's end, `PlayerEvent.InterstitialEnded` fires with `Finished`, and the next asset of
-   the list plays the same way.
+   the list plays the same way, its sound following the asset's last sample. The player reads an
+   `X-ASSET-LIST` as it opens the first asset, through the same readers as an external subtitle
+   file, and resolves each asset's `URI` against the list's address.
 5. After the last asset, `KitePlayer.interstitial` goes back to null and the main content resumes,
    by the rule below. The player opens the main content again at the resume point
    `QueueConfig.preloadNext` before the asset ends, and its sound follows the asset's last sample
@@ -74,11 +72,23 @@ date range as for any other, and then the first asset starts in place of the mai
 The handoff is the one the gapless queue uses, so it needs what that one needs (see
 [the gapless queue](gapless-queue.md)): `QueueConfig.gapless` on and `preloadNext` above zero, a
 main content with a known length that can seek and has sound, and an asset that decodes to the
-same sample rate and channel count. An interstitial that cannot follow this way, or whose asset is
-not ready when the main content reaches the start, ends at once with `Failed`, and the main content
-plays on past the start with nothing lost. A turn of the main content that starts less than a
-second before an interstitial, which a seek can cause, plays on past it, as a turn of an A-B loop
-does past B.
+same sample rate and channel count, which the gapless queue calls one ring.
+
+When the handoff cannot carry an interstitial, a new open plays it instead: the main content's
+session closes where playback reached the date range's start, the asset opens in its place, and the
+status goes through `Opening` to `Playing`. The main content's last moments before the start can
+then play on for as long as the open takes, up to a few tenths of a second, and the audio device
+opens again. That happens for:
+
+- a turn of the main content that starts less than a second before the start, which a seek can
+  cause, too near for the asset to open in time;
+- an asset whose sound does not fit the ring, or that was still opening when the main content ran
+  out of sound before the start;
+- a main content with no sound, an unknown length, or no seeking, which no pass follows;
+- a pre-roll, a post-roll, and a seek over an interstitial whose `X-RESTRICT` names `JUMP`;
+- an asset of a list after one that could not hand off to it.
+
+An asset that cannot be opened at all ends with `Failed`, and what follows it plays.
 
 While an asset plays:
 
@@ -104,7 +114,9 @@ The main content resumes at the date range's position plus a resume offset:
   comes back where it would have been. A stream that wants its main content to wait for the
   assets, as a video on demand usually does, writes `X-RESUME-OFFSET=0`.
 
-`X-PLAYOUT-LIMIT` ends the assets when they have played that long in all, with `Finished`.
+`X-PLAYOUT-LIMIT` ends the assets when they have played that long in all, with `Finished`: the
+asset's sound stops at the limit and what follows takes over there, as at an A-B loop's B. The time
+the assets played, for the resume rule, is then the limit.
 
 The main content resumes through the gapless handoff when it is ready in time, as an A-B loop's
 next pass starts at A. When it is not, and after a skip, a seek or a failure of the asset, the
@@ -132,10 +144,15 @@ next asset of the list then plays, or the main content resumes by the resume rul
 
 ## The ends of the main content
 
-- A `CUE` of `PRE` plays before the main content's first picture, whatever the date range's
-  position, and the main content then starts where it would have.
+- A `CUE` of `PRE` plays when playback first starts, before the main content's first sample,
+  whatever the date range's position, and the main content then starts where it would have. The
+  open shows the main content's first picture while paused, as any open does, before play starts
+  the pre-roll. A pre-roll plays once for each open of the item.
 - A `CUE` of `POST` plays when the main content reaches its end, and `Ended` fires for the main
-  content once the last asset ends.
+  content once the last asset ends. The main content opens again just before its end for that,
+  so `Opened` fires for it again first. The next queue item waits for the post-roll and opens
+  after it, and a seek back lets the post-roll play again at the next end. An item that repeats,
+  under `LoopMode.One`, `LoopMode.All` with one item, or an A-B loop, plays no post-roll.
 - `stop`, `open`, `openQueue`, `next` and `previous` end an asset that plays, with `Stopped`.
   `close` ends it with no event.
 
@@ -145,3 +162,12 @@ An asset or an asset list that cannot be opened or played ends with `Failed`, an
 of the list plays. After the last, the main content resumes by the resume rule, a failed asset
 counting as played for as long as it played. An asset that fails while it plays also fires
 `PlayerEvent.Failed` for its own error, before the main content opens again.
+
+## What the player does not do
+
+- An interstitial that a new open plays, as listed above, is not seamless: its sound can start a
+  few tenths of a second after the date range's start, and the device opens again around it.
+- An asset's own timed events and chapters are not reported, and its subtitles show only while it
+  plays.
+- A main content that cannot seek resumes by a new open from wherever its source starts, the edge
+  of a live stream, because an open cannot move it to the resume point.

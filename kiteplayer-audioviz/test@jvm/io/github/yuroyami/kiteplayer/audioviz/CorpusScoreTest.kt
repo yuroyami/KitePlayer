@@ -2,7 +2,6 @@ package io.github.yuroyami.kiteplayer.audioviz
 
 import java.io.File
 import javax.sound.sampled.AudioSystem
-import kotlin.math.abs
 import org.junit.Assume.assumeTrue
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -36,7 +35,7 @@ class CorpusScoreTest {
 
     private class Clip(
         val name: String, val source: String, val gates: Boolean, val category: String,
-        val onsets: Score?, val beats: Score?, val usableAfter: Float, val foundBeats: List<Float>,
+        val onsets: BeatScoring.Score?, val beats: BeatScoring.Score?, val usableAfter: Float, val foundBeats: List<Float>,
     )
 
     @Test
@@ -123,68 +122,10 @@ class CorpusScoreTest {
         assertTrue(failing.isEmpty(), "under the live beat target of $LIVE_BEAT_TARGET: ${failing.joinToString("; ")}")
     }
 
-    private class Found(val onsets: List<Float>, val beats: List<Float>, val usableAfter: Float)
+    private fun detect(samples: FloatArray, sampleRate: Int): BeatScoring.Found =
+        BeatScoring.detect(samples, sampleRate)
 
-    private class Score(val precision: Float, val recall: Float, val f1: Float, val medianMillis: Float)
-
-    /** Runs the analyser over [samples] and collects what it reports. */
-    private fun detect(samples: FloatArray, sampleRate: Int): Found {
-        val analyzer = SpectrumAnalyzer(sampleRate = sampleRate)
-        val onsets = ArrayList<Float>()
-        var usableAfter = -1f
-        // The tracker reports a rate and a phase rather than a list of beats, so a beat is counted
-        // where the phase wraps while the estimate is usable.
-        val beats = ArrayList<Float>()
-        var lastPhase = -1f
-        analyzer.onAnalysis = { frame ->
-            frame.detections?.let { batch ->
-                for (index in 0 until batch.size) {
-                    val detection = batch[index]
-                    if (detection.isHit && detection.kind == AudioEventKind.Onset) {
-                        onsets += detection.ptsMicros / 1_000_000f
-                    }
-                }
-            }
-            val rhythm = frame.rhythm
-            if (rhythm != null && rhythm.usable) {
-                if (usableAfter < 0f) usableAfter = frame.ptsMicros / 1_000_000f
-                val phase = rhythm.beatPhase
-                if (lastPhase >= 0f && phase < lastPhase - 0.5f) beats += frame.ptsMicros / 1_000_000f
-                lastPhase = phase
-            } else {
-                lastPhase = -1f
-            }
-        }
-        analyzer.feed(samples, samples.size, 1, 0L)
-        return Found(onsets, beats, if (usableAfter < 0f) Float.NaN else usableAfter)
-    }
-
-    /** Precision, recall, F1 and the signed median error of [found] against [truth], within 70 ms. */
-    private fun match(truth: List<Float>, found: List<Float>): Score {
-        if (truth.isEmpty() || found.isEmpty()) return Score(0f, 0f, 0f, Float.NaN)
-        val taken = BooleanArray(found.size)
-        val errors = ArrayList<Float>()
-        var hits = 0
-        for (time in truth) {
-            var best = -1
-            var closest = WINDOW
-            for (index in found.indices) {
-                if (taken[index]) continue
-                val gap = abs(found[index] - time)
-                if (gap <= closest) { closest = gap; best = index }
-            }
-            if (best >= 0) {
-                taken[best] = true
-                hits++
-                errors += (found[best] - time) * 1000f
-            }
-        }
-        val precision = hits.toFloat() / found.size
-        val recall = hits.toFloat() / truth.size
-        val f1 = if (precision + recall <= 0f) 0f else 2f * precision * recall / (precision + recall)
-        val median = if (errors.isEmpty()) Float.NaN else errors.sorted()[errors.size / 2]
-        return Score(precision, recall, f1, median)
-    }
+    private fun match(truth: List<Float>, found: List<Float>): BeatScoring.Score = BeatScoring.match(truth, found)
 
     private fun folder(): File? {
         val named = System.getenv("AUDIOVIZ_CORPUS")?.let { File(it) }
@@ -235,10 +176,7 @@ class CorpusScoreTest {
         if (value.isNaN()) "  none" else ((value * 100).toInt() / 100f).toString().padStart(6)
 
     private companion object {
-        /** How close a report has to be to count, in seconds. The standard's 70 ms. */
-        const val WINDOW = 0.07f
-
-        /** The standard's starting beat target for the live analyser, at [WINDOW]. */
+        /** The standard's starting beat target for the live analyser, at 70 ms. */
         const val LIVE_BEAT_TARGET = 0.70f
 
         /** The categories `docs/audioviz-standard.md` asks the corpus to cover, as the notes name them. */

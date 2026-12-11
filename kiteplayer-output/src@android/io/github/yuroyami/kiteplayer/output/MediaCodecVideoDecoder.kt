@@ -131,7 +131,8 @@ internal fun directSurfaceGeometryRefusal(
  * Why MediaCodec cannot decode [stream] into a picture that means anything, or null when it can.
  * A Dolby Vision stream whose base layer does not play alone, such as profile 5, needs every
  * frame composed with its RPU, and the HEVC and AV1 decoders hand back the base layer alone. The
- * FFmpeg decoder composes it instead.
+ * FFmpeg decoder composes it instead, unless the device lists a `video/dolby-vision` decoder that
+ * covers the stream, which the direct path then takes (#485).
  */
 internal fun directSurfaceDolbyVisionRefusal(stream: PlayerStreamInfo): String? {
     val dolbyVision = stream.dolbyVision ?: return null
@@ -152,6 +153,12 @@ internal class MediaCodecVideoDecoderFactory(
      * picture itself draws the viewer's choice as it draws the file's.
      */
     private val viewerTransform: () -> VideoTransform = { VideoTransform.Identity },
+    /**
+     * Whether a Dolby Vision stream whose base layer does not play alone may take a
+     * `video/dolby-vision` decoder the device lists (#485). Only the direct path asks: on a GL
+     * route the renderer's shaders are to compose such a stream instead (#459).
+     */
+    private val dolbyVisionDecoders: (() -> List<ListedDecoder>)? = null,
 ) : VideoDecoderFactory {
     override val name: String = "Android MediaCodec direct Surface"
 
@@ -168,17 +175,27 @@ internal class MediaCodecVideoDecoderFactory(
         } else {
             normalizedQuarterTurn(stream.rotationDegrees)
         }
-        directSurfaceDolbyVisionRefusal(stream)?.let { return refuseMediaCodec(hwdec, it) }
+        // A device decoder for Dolby Vision takes the whole stream, its RPU included (#485).
+        val dolbyVisionDecoder = directSurfaceDolbyVisionRefusal(stream)?.let { refusal ->
+            val listed = dolbyVisionDecoders?.invoke().orEmpty()
+            stream.dolbyVision?.let { chooseDolbyVisionDecoder(it, listed) }
+                ?: return refuseMediaCodec(hwdec, refusal)
+        }
         val size = stream.videoSize
             ?: return refuseMediaCodec(hwdec, "the stream has no coded video size")
         if (size.width <= 0 || size.height <= 0) {
             return refuseMediaCodec(hwdec, "the stream has invalid coded size ${size.width}x${size.height}")
         }
 
-        val codec = codecInput(stream) ?: return refuseMediaCodec(
+        val baseCodec = codecInput(stream) ?: return refuseMediaCodec(
             hwdec,
             "the ${stream.codec} configuration is missing, malformed, ambiguous, or outside Android's proved profiles",
         )
+        // The Dolby Vision decoder takes the base layer's parameter sets as its codec-specific
+        // data, with its own profile and level, in the form Media3 gives it.
+        val codec = dolbyVisionDecoder?.let {
+            baseCodec.copy(mime = MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION, androidProfile = it.profile, androidLevel = it.level)
+        } ?: baseCodec
         if (!hasMediaCodecTierCapabilityProof(codec.highTier)) {
             return refuseMediaCodec(
                 hwdec,
@@ -211,7 +228,9 @@ internal class MediaCodecVideoDecoderFactory(
             includeOutputRequest = false,
             codecRotation = shownRotation,
         )
-        val decoderProbe = findHardwareDecoders(probeFormat, codec)
+        val decoderProbe = dolbyVisionDecoder?.let {
+            MediaCodecDecoderProbe(listOf(MediaCodecDecoderCandidate(it.name, it.profile)), "")
+        } ?: findHardwareDecoders(probeFormat, codec)
         if (decoderProbe.decoders.isEmpty()) return refuseMediaCodec(hwdec, decoderProbe.reason)
 
         val configurationFailures = mutableListOf<String>()
@@ -228,7 +247,7 @@ internal class MediaCodecVideoDecoderFactory(
             )
             try {
                 val decoder = MediaCodecVideoDecoder(
-                    codecName = candidate.info.name,
+                    codecName = candidate.name,
                     format = format,
                     codecInput = codec,
                     stream = effectiveStream,
@@ -252,7 +271,7 @@ internal class MediaCodecVideoDecoderFactory(
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                configurationFailures += "${candidate.info.name}: " +
+                configurationFailures += "${candidate.name}: " +
                     (failure.message ?: failure::class.simpleName.orEmpty())
             }
         }
@@ -452,7 +471,7 @@ internal fun HwdecPolicy.allowsMediaCodec(): Boolean = when (this) {
 }
 
 private data class MediaCodecDecoderCandidate(
-    val info: MediaCodecInfo,
+    val name: String,
     val configuredProfile: Int,
 )
 
@@ -495,7 +514,7 @@ private fun findHardwareDecoders(format: MediaFormat, codec: CodecInput): MediaC
             null
         }
         if (acceptedProfile != null) {
-            accepted += MediaCodecDecoderCandidate(info, acceptedProfile)
+            accepted += MediaCodecDecoderCandidate(info.name, acceptedProfile)
         } else {
             candidates += "${info.name}[$advertised]"
         }
@@ -510,6 +529,14 @@ private fun findHardwareDecoders(format: MediaFormat, codec: CodecInput): MediaC
     }
     return MediaCodecDecoderProbe(emptyList(), reason)
 }
+
+/** The device's decoders as `MediaCodecList` lists them, for the Dolby Vision choice (#485). */
+internal fun listedMediaCodecDecoders(): List<ListedDecoder> =
+    MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.map { info ->
+        ListedDecoder(info.name, info.isEncoder, info.supportedTypes.toList()) { mime ->
+            info.getCapabilitiesForType(mime).profileLevels.map { it.profile to it.level }
+        }
+    }
 
 private fun normalizedQuarterTurn(degrees: Int): Int {
     val normalized = ((degrees % 360) + 360) % 360

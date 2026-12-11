@@ -235,6 +235,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- On Android, a surround source on headphones or the phone's speaker opens with its surround
+  layout only when Android's spatialiser (API 32 and later) says it places that layout around the
+  listener, and `PlayerSnapshot.audioOutput.spatialized` then reads true (#699). Otherwise the
+  track opens in stereo and the player folds the mix itself, so the binaural downmix of #1013 can
+  run there. Before, the track opened with six or eight channels and Android folded it. Spatial
+  audio turned on or off while playing reopens the output. This needs an `AudioTrackSinkFactory`
+  made with a `Context`; without one the track opens what the source has, as before.
 - Every declaration marked `@KitePlayerInternalApi` now also carries `@HiddenFromObjC`, so it
   leaves the Objective-C header that an app builds from the klibs (#919). A marked function or
   property also carries `@JvmSynthetic`, so Java no longer sees it, `KitePlayer.setControlsInset`

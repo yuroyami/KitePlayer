@@ -3,6 +3,8 @@ package io.github.yuroyami.kiteplayer.output
 import android.content.Context
 import android.media.AudioManager
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioOutputMode
+import io.github.yuroyami.kiteplayer.AudioOutputState
 import io.github.yuroyami.kiteplayer.LatencyQuality
 import io.github.yuroyami.kiteplayer.MonotonicClock
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
@@ -30,7 +32,10 @@ import kotlinx.coroutines.delay
  * `write(..., WRITE_BLOCKING)` until the block is fully submitted or a lifecycle signal lands.
  *
  * The sink opens 1, 2, 6 or 8 channels, the counts AudioTrack has masks for, as the engine asks,
- * and answers any other count with stereo, which the engine's mixer then produces. It never
+ * and answers any other count with stereo, which the engine's mixer then produces. A sink from a
+ * factory with a `Context` opens a surround source on headphones or the phone's speaker with its
+ * surround layout only when Android's spatialiser places that layout around the listener, and
+ * reports it in [outputState]; otherwise it opens stereo there (#699). It never
  * converts: mixing and resampling remain in the engine, where their latency is known and where
  * they are testable in commonMain.
  *
@@ -44,13 +49,22 @@ public class AudioTrackSink internal constructor(
     private val clock: MonotonicClock,
     /** The output delay last measured on each route, for this process (#821). A host test passes its own. */
     private val routeGaps: MutableMap<String, Long> = processRouteGaps,
+    /**
+     * What the system says about the output before a track opens (#699), or null for a sink made
+     * without a `Context`, which opens what the engine asks.
+     */
+    private val probe: AudioOutputProbe? = null,
 ) : AudioSink {
 
-    public constructor() : this(
+    public constructor() : this(null)
+
+    internal constructor(probe: AudioOutputProbe?) : this(
         AudioTrackDriverFactory { accepted, content ->
             openWithFloatFallback { encoding -> PlatformAudioTrackDriver(accepted, encoding, content) }
         },
         AndroidMonotonicClock,
+        processRouteGaps,
+        probe,
     )
 
     /* Lock discipline, learned from a real deadlock this file shipped for eleven minutes: the
@@ -184,15 +198,14 @@ public class AudioTrackSink internal constructor(
              * satisfy honestly must be refused here rather than negotiated dishonestly. */
             require(request.sampleRate > 0) { "invalid sample rate ${request.sampleRate}" }
             require(request.channels >= 1) { "a request with no channels cannot be opened" }
+            val plan = planFor(request)
             val format = AudioFormat(
                 sampleRate = request.sampleRate,
                 /* The counts AudioTrack has masks for pass through unchanged, so a 5.1
                  * or 7.1 source plays every channel instead of a forced downmix; anything else
-                 * falls to stereo, which the pipeline's mixer can always produce. */
-                channels = when (request.channels) {
-                    1, 2, 6, 8 -> request.channels
-                    else -> 2
-                },
+                 * falls to stereo, which the pipeline's mixer can always produce. A surround
+                 * source on headphones opens stereo unless the system spatialises it (#699). */
+                channels = plan.channels,
                 sampleFormat = SampleFormat.F32,
             ).let { chosen ->
                 /* Name the layout the device is being opened with, in the native
@@ -234,8 +247,51 @@ public class AudioTrackSink internal constructor(
             submittedFrames = 0L
             resetTimestampState()
             forgetGap()
+            openedRequest = request
+            openedPlan = plan
+            state = AudioOutputState(AudioOutputMode.Pcm, format.channels, format.sampleRate, spatialized = plan.spatialized)
+            if (stopWatch == null) stopWatch = probe?.watch(::outputMayHaveChanged)
             return format
         }
+    }
+
+    /* What the last open asked for and chose, for the watch to compare against (#699). */
+    @Volatile private var openedRequest: AudioFormat? = null
+    @Volatile private var openedPlan: ChannelPlan? = null
+    @Volatile private var state: AudioOutputState? = null
+    private var stopWatch: (() -> Unit)? = null
+
+    override val outputState: AudioOutputState? get() = state
+
+    /** The channels to open for [request], by what [probe] says of the route (#699). */
+    private fun planFor(request: AudioFormat): ChannelPlan {
+        val p = probe ?: return planOutputChannels(request.channels, null) { false }
+        return planOutputChannels(request.channels, p.routeChannelCount()) { channels ->
+            p.spatializes(request.sampleRate, channels, content)
+        }
+    }
+
+    /**
+     * Spatial audio was turned on or off, or an output came or went. When the next open would
+     * choose other channels, the engine is asked for a new output, which reopens from the same
+     * factory; a change that leaves the choice alone asks for nothing (#699).
+     */
+    private fun outputMayHaveChanged() {
+        val request = openedRequest ?: return
+        val before = openedPlan ?: return
+        if (synchronized(lifecycle) { closed }) return
+        val now = runCatching { planFor(request) }.getOrNull() ?: return
+        if (now == before) return
+        openedPlan = now
+        eventFlow.tryEmit(
+            AudioSinkEvent.FormatChangeRequested(
+                if (now.spatialized != before.spatialized) {
+                    "spatial audio is now ${if (now.spatialized) "on" else "off"} for ${request.channels} channels"
+                } else {
+                    "the output now takes ${now.channels} channels"
+                },
+            ),
+        )
     }
 
     override suspend fun start() {
@@ -390,6 +446,9 @@ public class AudioTrackSink internal constructor(
         val d = synchronized(lifecycle) {
             if (closed) return
             closed = true
+            stopWatch?.invoke()
+            stopWatch = null
+            state = null
             val d = driver ?: return
             writerRun = false
             d.pause()
@@ -739,8 +798,9 @@ public class AudioTrackSink internal constructor(
  * Creates [AudioTrackSink]s for the engine. One sink per playback session.
  *
  * With a [context], it can also say how many channels the route media plays through carries, which
- * [io.github.yuroyami.kiteplayer.AudioConfig.matchOutputChannels] needs (#466). Without one it cannot,
- * because Android answers that only through a `Context`.
+ * [io.github.yuroyami.kiteplayer.AudioConfig.matchOutputChannels] needs (#466), and its sinks can ask
+ * Android's spatialiser whether a surround track on headphones is placed around the listener (#699).
+ * Without one it cannot, because Android answers both only through a `Context`.
  */
 public class AudioTrackSinkFactory(context: Context?) : AudioSinkFactory {
     public constructor() : this(null)
@@ -748,7 +808,7 @@ public class AudioTrackSinkFactory(context: Context?) : AudioSinkFactory {
     private val audioManager: AudioManager? =
         context?.applicationContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
-    override suspend fun create(): AudioSink = AudioTrackSink()
+    override suspend fun create(): AudioSink = AudioTrackSink(audioManager?.let(::PlatformAudioOutputProbe))
     override val name: String get() = "AudioTrack"
 
     override fun outputChannelCount(): Int? =

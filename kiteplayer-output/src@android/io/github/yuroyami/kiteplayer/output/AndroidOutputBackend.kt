@@ -29,7 +29,8 @@ public object AndroidOutputBackend : OutputBackend {
     /**
      * This backend with a [context] its audio can ask about the route, so it can say how many
      * channels the output carries, which [io.github.yuroyami.kiteplayer.AudioConfig.matchOutputChannels]
-     * needs (#466). Everything else is this backend's own.
+     * needs (#466), and whether Android's spatialiser places a surround track around the listener
+     * (#699). Everything else is this backend's own.
      */
     public fun withContext(context: Context): OutputBackend = object : OutputBackend by AndroidOutputBackend {
         override val audioSink: AudioSinkFactory = AudioTrackSinkFactory(context)

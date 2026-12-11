@@ -897,6 +897,8 @@ abstract interface io.github.yuroyami.kiteplayer.spi/PlayerMediaSource : kotlin/
         open fun <get-durationIsEstimate>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.durationIsEstimate.<get-durationIsEstimate>|<get-durationIsEstimate>(){}[0]
     open val editions // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.editions|{}editions[0]
         open fun <get-editions>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/SourceEdition> // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.editions.<get-editions>|<get-editions>(){}[0]
+    open val liveHoldBack // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.liveHoldBack|{}liveHoldBack[0]
+        open fun <get-liveHoldBack>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.liveHoldBack.<get-liveHoldBack>|<get-liveHoldBack>(){}[0]
     open val programs // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.programs|{}programs[0]
         open fun <get-programs>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaProgram> // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.programs.<get-programs>|<get-programs>(){}[0]
     open val readState // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.readState|{}readState[0]

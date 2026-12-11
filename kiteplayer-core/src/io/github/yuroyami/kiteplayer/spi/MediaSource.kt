@@ -200,6 +200,18 @@ public interface PlayerMediaSource : AutoCloseable {
     public val liveWindow: io.github.yuroyami.kiteplayer.LiveWindow? get() = null
 
     /**
+     * How far behind the edge of [liveWindow] this stream asks to be played, or null, the default,
+     * for a stream that asks for nothing (#458). A low-latency HLS playlist asks with its
+     * `PART-HOLD-BACK`. While it is set the engine holds the position that far behind the edge as
+     * it holds a [realTime] stream behind its sender: when the distance grows by a stall or a slow
+     * start, it plays a little faster until it is back. A source that answers here answers
+     * [liveWindow] too.
+     *
+     * Read from the engine's thread while the demux lane reads, so it answers at once.
+     */
+    public val liveHoldBack: kotlin.time.Duration? get() = null
+
+    /**
      * Tells the sender of a [realTime] stream that the player has stopped reading because it is
      * paused (#441), and says whether the source has any notion of that: true when it has and is
      * now paused, false when it has none, in which case nothing was sent and the source reads on.

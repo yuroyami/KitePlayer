@@ -107,7 +107,8 @@ spreads over all of them.
 - **One clip.** A test pattern, easy to decode, with short keyframe spacing. Files with long
   keyframe spacing, B-frames, 10 bit or other codecs are not covered yet.
 - **Not the macOS runner.** The decision in #692 runs this monthly on the macOS runner; this first
-  report is from a Linux container.
+  report is from a Linux container. The script reads processor time and memory from `/proc`, which
+  macOS does not have, so the macOS run needs those two readings taken another way first.
 
 ## Report of 2026-12-11
 

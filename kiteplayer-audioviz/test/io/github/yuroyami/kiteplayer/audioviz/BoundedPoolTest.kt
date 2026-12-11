@@ -24,6 +24,7 @@ class BoundedPoolTest {
 
     @Test
     fun theKitHalvesItsPoolsWhenTheSurfaceAsks() {
+        useSkiaGraphics() // the kit's impulse image is a Compose ImageBitmap
         val kit = Kit(1L)
         val pool = Particles(400).also { kit.pools += it }
         val state = VizRenderState(SpectrumFrame.silent(48, 64), 1f / 60f, 1f / 60f, VizPalette.Prism)

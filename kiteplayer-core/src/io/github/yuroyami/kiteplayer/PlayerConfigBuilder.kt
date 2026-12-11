@@ -196,6 +196,9 @@ public class AudioConfigBuilder(from: AudioConfig = AudioConfig()) {
     /** See [AudioConfig.outputMode]. */
     public var outputMode: AudioOutputMode = from.outputMode
 
+    /** See [AudioConfig.binauralDownmix]. */
+    public var binauralDownmix: Boolean = from.binauralDownmix
+
     /** The [AudioConfig] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)
     public fun build(): AudioConfig = AudioConfig(
@@ -211,6 +214,7 @@ public class AudioConfigBuilder(from: AudioConfig = AudioConfig()) {
         upmix = upmix,
         matchOutputChannels = matchOutputChannels,
         outputMode = outputMode,
+        binauralDownmix = binauralDownmix,
     )
 }
 
@@ -308,6 +312,12 @@ public class NetworkConfigBuilder(from: NetworkConfig = NetworkConfig()) {
     /** See [NetworkConfig.proxy]. */
     public var proxy: NetworkProxy? = from.proxy
 
+    /** See [NetworkConfig.downloadStore]. */
+    public var downloadStore: SegmentStore? = from.downloadStore
+
+    /** See [NetworkConfig.offline]. */
+    public var offline: Boolean = from.offline
+
     /** Changes [ioCache] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun ioCache(build: IoCachePolicyBuilder.() -> Unit) {
@@ -323,6 +333,8 @@ public class NetworkConfigBuilder(from: NetworkConfig = NetworkConfig()) {
         recovery = recovery,
         segmentStore = segmentStore,
         proxy = proxy,
+        downloadStore = downloadStore,
+        offline = offline,
     )
 }
 

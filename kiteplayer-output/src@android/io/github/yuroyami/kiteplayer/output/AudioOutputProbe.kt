@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioMixerAttributes
 import android.media.Spatializer
 import android.os.Build
 import android.os.Handler
@@ -34,6 +35,18 @@ internal interface AudioOutputProbe {
      * an output added or removed. Returns what stops the watch.
      */
     fun watch(onChange: () -> Unit): () -> Unit
+
+    /** `Build.VERSION.SDK_INT`, for the bit-perfect rule (#432). */
+    val sdkInt: Int get() = 0
+
+    /** The connected USB output and the mixer formats Android lists for it, or null for none (#432). */
+    fun usbRoute(): UsbRoute? = null
+
+    /** Asks Android to mix media to [route] in [format]; false when it refuses (#432). */
+    fun preferMixer(route: UsbRoute, format: MixerFormat): Boolean = false
+
+    /** Gives [route] back to the system's own mixer (#432). */
+    fun clearMixer(route: UsbRoute) {}
 }
 
 /** How many channels the sink opens for a request, and whether the system places them (#699). */
@@ -71,6 +84,13 @@ internal fun channelMaskFor(channels: Int): Int = when (channels) {
     else -> PlatformAudioFormat.CHANNEL_OUT_STEREO
 }
 
+/**
+ * The attributes media plays with, which the bit-perfect mixer preference is set for (#432). A
+ * function, not a file-level value: a value here would build Android objects when the file's class
+ * loads, which the pure functions above share, and a host JVM has only stubs for them.
+ */
+private fun media(): AudioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+
 /** The production probe, over the application's `AudioManager`. */
 internal class PlatformAudioOutputProbe(private val audioManager: AudioManager) : AudioOutputProbe {
 
@@ -95,6 +115,47 @@ internal class PlatformAudioOutputProbe(private val audioManager: AudioManager) 
                         .build(),
                 )
         }.getOrDefault(false)
+    }
+
+    override val sdkInt: Int get() = Build.VERSION.SDK_INT
+
+    override fun usbRoute(): UsbRoute? {
+        val usb = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+        } ?: return null
+        val name = usb.productName?.toString()?.takeIf { it.isNotBlank() } ?: "USB audio device"
+        if (Build.VERSION.SDK_INT < BIT_PERFECT_SDK) return UsbRoute(name, emptyList(), usb)
+        val formats = audioManager.getSupportedMixerAttributes(usb).mapNotNull { attributes ->
+            val format = attributes.format
+            val encoding = when (format.encoding) {
+                PlatformAudioFormat.ENCODING_PCM_16BIT -> DriverEncoding.Pcm16Exact
+                PlatformAudioFormat.ENCODING_PCM_24BIT_PACKED -> DriverEncoding.Pcm24Packed
+                PlatformAudioFormat.ENCODING_PCM_32BIT -> DriverEncoding.Pcm32
+                PlatformAudioFormat.ENCODING_PCM_FLOAT -> DriverEncoding.Float
+                else -> return@mapNotNull null
+            }
+            MixerFormat(
+                sampleRate = format.sampleRate,
+                channels = format.channelCount,
+                encoding = encoding,
+                bitPerfect = attributes.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT,
+                handle = attributes,
+            )
+        }
+        return UsbRoute(name, formats, usb)
+    }
+
+    override fun preferMixer(route: UsbRoute, format: MixerFormat): Boolean {
+        if (Build.VERSION.SDK_INT < BIT_PERFECT_SDK) return false
+        val device = route.handle as? AudioDeviceInfo ?: return false
+        val attributes = format.handle as? AudioMixerAttributes ?: return false
+        return audioManager.setPreferredMixerAttributes(media(), device, attributes)
+    }
+
+    override fun clearMixer(route: UsbRoute) {
+        if (Build.VERSION.SDK_INT < BIT_PERFECT_SDK) return
+        val device = route.handle as? AudioDeviceInfo ?: return
+        audioManager.clearPreferredMixerAttributes(media(), device)
     }
 
     override fun watch(onChange: () -> Unit): () -> Unit {

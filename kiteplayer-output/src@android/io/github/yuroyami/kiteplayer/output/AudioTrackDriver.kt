@@ -100,10 +100,22 @@ internal fun interface AudioTrackDriverFactory {
      * shape open handles.
      */
     fun open(accepted: AudioFormat, content: AudioContent): AudioTrackDriver
+
+    /**
+     * Opens a device for [accepted] in the integer encoding of [mixer], after the system took that
+     * bit-perfect mixer for the USB output (#432). The samples reach the device unchanged. Throwing
+     * here sends the sink back to [open].
+     */
+    fun openBitPerfect(accepted: AudioFormat, content: AudioContent, mixer: MixerFormat): AudioTrackDriver =
+        throw UnsupportedOperationException("this driver factory cannot open bit-perfect output")
 }
 
-/** The sample encoding a device was opened with. */
-internal enum class DriverEncoding { Float, Pcm16 }
+/**
+ * The sample encoding a device was opened with. [Pcm16] is the dithered fallback of a device that
+ * refuses float (#445). The other three are the bit-perfect encodings of #432, written with no
+ * dither, so a sample the decoder gave comes back to the device as it was.
+ */
+internal enum class DriverEncoding { Float, Pcm16, Pcm16Exact, Pcm24Packed, Pcm32 }
 
 /**
  * A device opened in 32-bit float, or in 16-bit PCM when the device refuses float (#445).
@@ -172,10 +184,7 @@ internal class PlatformAudioTrackDriver(
 
     init {
         val channelMask = channelMaskFor(accepted.channels)
-        val platformEncoding = when (encoding) {
-            DriverEncoding.Float -> PlatformAudioFormat.ENCODING_PCM_FLOAT
-            DriverEncoding.Pcm16 -> PlatformAudioFormat.ENCODING_PCM_16BIT
-        }
+        val platformEncoding = platformEncodingOf(encoding)
         val minBytes = AudioTrack.getMinBufferSize(accepted.sampleRate, channelMask, platformEncoding)
         require(minBytes > 0) {
             "AudioTrack.getMinBufferSize refused ${accepted.sampleRate} Hz ${accepted.channels}ch $encoding: $minBytes"
@@ -238,12 +247,53 @@ internal class PlatformAudioTrackDriver(
         track.setVolume(gain)
     }
 
-    override fun write(source: FloatArray, offsetFloats: Int, sizeFloats: Int): Int {
-        if (encoding == DriverEncoding.Float) return track.write(source, offsetFloats, sizeFloats, AudioTrack.WRITE_BLOCKING)
-        if (shorts.size < sizeFloats) shorts = ShortArray(sizeFloats)
-        floatsToPcm16(source, offsetFloats, sizeFloats, shorts, dither)
-        // One short per float, so the count the platform answers is already in floats.
-        return track.write(shorts, 0, sizeFloats, AudioTrack.WRITE_BLOCKING)
+    override fun write(source: FloatArray, offsetFloats: Int, sizeFloats: Int): Int = when (encoding) {
+        DriverEncoding.Float -> track.write(source, offsetFloats, sizeFloats, AudioTrack.WRITE_BLOCKING)
+        DriverEncoding.Pcm16, DriverEncoding.Pcm16Exact -> {
+            if (shorts.size < sizeFloats) shorts = ShortArray(sizeFloats)
+            if (encoding == DriverEncoding.Pcm16) {
+                floatsToPcm16(source, offsetFloats, sizeFloats, shorts, dither)
+            } else {
+                floatsToPcm16Exact(source, offsetFloats, sizeFloats, shorts)
+            }
+            // One short per float, so the count the platform answers is already in floats.
+            track.write(shorts, 0, sizeFloats, AudioTrack.WRITE_BLOCKING)
+        }
+        DriverEncoding.Pcm24Packed -> writeBytes(sizeFloats, 3) { bytes ->
+            floatsToPcm24Packed(source, offsetFloats, sizeFloats, bytes, 0)
+        }
+        DriverEncoding.Pcm32 -> writeBytes(sizeFloats, 4) { bytes ->
+            if (ints.size < sizeFloats) ints = IntArray(sizeFloats)
+            floatsToPcm32(source, offsetFloats, sizeFloats, ints)
+            for (i in 0 until sizeFloats) {
+                val v = ints[i]
+                bytes[4 * i] = v.toByte()
+                bytes[4 * i + 1] = (v shr 8).toByte()
+                bytes[4 * i + 2] = (v shr 16).toByte()
+                bytes[4 * i + 3] = (v shr 24).toByte()
+            }
+        }
+    }
+
+    /* The bit-perfect paths' scratch (#432): little-endian bytes through a direct buffer, which
+     * `AudioTrack.write` takes for every integer encoding. Grown once, by the sink's fixed block. */
+    private var ints = IntArray(0)
+    private var bytes = ByteArray(0)
+    private var byteBuffer: java.nio.ByteBuffer = java.nio.ByteBuffer.allocateDirect(0)
+
+    private inline fun writeBytes(sizeFloats: Int, bytesPerSample: Int, fill: (ByteArray) -> Unit): Int {
+        val size = sizeFloats * bytesPerSample
+        if (bytes.size < size) {
+            bytes = ByteArray(size)
+            byteBuffer = java.nio.ByteBuffer.allocateDirect(size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        }
+        fill(bytes)
+        byteBuffer.clear()
+        byteBuffer.put(bytes, 0, size)
+        byteBuffer.flip()
+        val written = track.write(byteBuffer, size, AudioTrack.WRITE_BLOCKING)
+        // In bytes; the sink counts floats. A partial sample is never reported by a blocking write.
+        return if (written > 0) written / bytesPerSample else written
     }
 
     /* One holder for the life of the driver; the ~94-per-second poll allocated two
@@ -260,6 +310,14 @@ internal class PlatformAudioTrackDriver(
         }
 
     override fun playbackHeadPosition(): Int = track.playbackHeadPosition
+}
+
+/** The platform encoding of [encoding]. */
+internal fun platformEncodingOf(encoding: DriverEncoding): Int = when (encoding) {
+    DriverEncoding.Float -> PlatformAudioFormat.ENCODING_PCM_FLOAT
+    DriverEncoding.Pcm16, DriverEncoding.Pcm16Exact -> PlatformAudioFormat.ENCODING_PCM_16BIT
+    DriverEncoding.Pcm24Packed -> PlatformAudioFormat.ENCODING_PCM_24BIT_PACKED
+    DriverEncoding.Pcm32 -> PlatformAudioFormat.ENCODING_PCM_32BIT
 }
 
 /** The device type and product name, which stay the same when a headset is plugged in again. */

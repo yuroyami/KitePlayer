@@ -59,8 +59,12 @@ public class AudioTrackSink internal constructor(
     public constructor() : this(null)
 
     internal constructor(probe: AudioOutputProbe?) : this(
-        AudioTrackDriverFactory { accepted, content ->
-            openWithFloatFallback { encoding -> PlatformAudioTrackDriver(accepted, encoding, content) }
+        object : AudioTrackDriverFactory {
+            override fun open(accepted: AudioFormat, content: AudioContent): AudioTrackDriver =
+                openWithFloatFallback { encoding -> PlatformAudioTrackDriver(accepted, encoding, content) }
+
+            override fun openBitPerfect(accepted: AudioFormat, content: AudioContent, mixer: MixerFormat): AudioTrackDriver =
+                PlatformAudioTrackDriver(accepted, mixer.encoding, content)
         },
         AndroidMonotonicClock,
         processRouteGaps,
@@ -183,11 +187,15 @@ public class AudioTrackSink internal constructor(
     /**
      * The room a float track is promised above full scale, about 3 dB, before its volume applies
      * (#612). Android's `AudioTrack.write` for floats permits samples up to 3 dB past the nominal
-     * range. A track opened in 16 bits clips at full scale on the way in, so it answers 1.
+     * range. A track opened in 16 bits, or in any integer encoding for bit-perfect output (#432),
+     * clips at full scale on the way in, so it answers 1.
      */
     override val deviceGainHeadroom: Float
         get() = synchronized(lifecycle) {
-            if (driver?.encoding == DriverEncoding.Pcm16) 1f else FLOAT_TRACK_HEADROOM
+            when (driver?.encoding) {
+                null, DriverEncoding.Float -> FLOAT_TRACK_HEADROOM
+                else -> 1f
+            }
         }
 
     override suspend fun open(request: AudioFormat, render: AudioRenderCallback): AudioFormat {
@@ -198,7 +206,11 @@ public class AudioTrackSink internal constructor(
              * satisfy honestly must be refused here rather than negotiated dishonestly. */
             require(request.sampleRate > 0) { "invalid sample rate ${request.sampleRate}" }
             require(request.channels >= 1) { "a request with no channels cannot be opened" }
-            val plan = planFor(request)
+            refusal = null
+            /* Bit-perfect output takes the source's own channels and leaves spatial audio alone;
+             * everything else goes through the spatial plan (#432, #699). */
+            val bitPerfect = if (outputMode == AudioOutputMode.BitPerfect) chooseBitPerfect(request) else null
+            val plan = if (bitPerfect != null) ChannelPlan(request.channels, spatialized = false) else planFor(request)
             val format = AudioFormat(
                 sampleRate = request.sampleRate,
                 /* The counts AudioTrack has masks for pass through unchanged, so a 5.1
@@ -222,10 +234,12 @@ public class AudioTrackSink internal constructor(
                     },
                 )
             }
-            val opened = driverFactory.open(format, content)
+            val opened = bitPerfect?.let { (route, mixer) -> openBitPerfectOrNull(format, route, mixer) }
+                ?: driverFactory.open(format, content)
             /* Failed open releases the partially created driver and leaves no writer (step 7). */
             if (opened.bufferSizeInFrames <= 0) {
                 opened.release()
+                releaseMixer()
                 throw IllegalStateException(
                     "AudioTrack reported a ${opened.bufferSizeInFrames}-frame buffer; the device open failed",
                 )
@@ -249,7 +263,12 @@ public class AudioTrackSink internal constructor(
             forgetGap()
             openedRequest = request
             openedPlan = plan
-            state = AudioOutputState(AudioOutputMode.Pcm, format.channels, format.sampleRate, spatialized = plan.spatialized)
+            state = AudioOutputState(
+                if (bitPerfectFormat != null) AudioOutputMode.BitPerfect else AudioOutputMode.Pcm,
+                format.channels,
+                format.sampleRate,
+                spatialized = plan.spatialized,
+            )
             if (stopWatch == null) stopWatch = probe?.watch(::outputMayHaveChanged)
             return format
         }
@@ -262,6 +281,75 @@ public class AudioTrackSink internal constructor(
     private var stopWatch: (() -> Unit)? = null
 
     override val outputState: AudioOutputState? get() = state
+
+    /* The mode the engine asks for before each open (#1008). */
+    @Volatile private var outputMode: AudioOutputMode = AudioOutputMode.Pcm
+
+    override fun setOutputMode(mode: AudioOutputMode) {
+        outputMode = mode
+    }
+
+    /* Why the last open played PCM in place of the mode asked for (#432). */
+    @Volatile private var refusal: String? = null
+
+    override val outputModeRefusal: String? get() = refusal
+
+    /* The USB output whose mixer this sink set, and the format, while a bit-perfect track is open (#432). */
+    @Volatile private var mixerRoute: UsbRoute? = null
+    @Volatile private var bitPerfectFormat: MixerFormat? = null
+
+    /**
+     * The USB output and its bit-perfect mixer format for [request], or null with [refusal] saying
+     * why not (#432). Called under [lifecycle] by open.
+     */
+    private fun chooseBitPerfect(request: AudioFormat): Pair<UsbRoute, MixerFormat>? {
+        val p = probe ?: run {
+            refusal = "this AudioTrackSink was made without a Context, so it cannot ask Android for bit-perfect output"
+            return null
+        }
+        if (request.channels !in BIT_PERFECT_CHANNELS) {
+            refusal = "bit-perfect output takes 1, 2, 6 or 8 channels, and this source has ${request.channels}"
+            return null
+        }
+        val route = runCatching { p.usbRoute() }.getOrNull()
+        return when (val plan = planBitPerfect(p.sdkInt, route, request.sampleRate, request.channels)) {
+            is BitPerfectPlan.Refused -> {
+                refusal = plan.reason
+                null
+            }
+            is BitPerfectPlan.Open -> route?.let { it to plan.format }
+        }
+    }
+
+    /**
+     * Asks Android for [mixer] on [route] and opens the track in it, or answers null with
+     * [refusal] saying why, and the route given back to the system's mixer (#432).
+     */
+    private fun openBitPerfectOrNull(format: AudioFormat, route: UsbRoute, mixer: MixerFormat): AudioTrackDriver? {
+        val p = probe ?: return null
+        if (!runCatching { p.preferMixer(route, mixer) }.getOrDefault(false)) {
+            refusal = "Android did not take the bit-perfect mixer for ${route.name}"
+            return null
+        }
+        return try {
+            driverFactory.openBitPerfect(format, content, mixer).also {
+                mixerRoute = route
+                bitPerfectFormat = mixer
+            }
+        } catch (failure: Exception) {
+            runCatching { p.clearMixer(route) }
+            refusal = "the bit-perfect track for ${route.name} did not open: ${failure.message}"
+            null
+        }
+    }
+
+    /** Gives the USB output back to the system's own mixer, once (#432). */
+    private fun releaseMixer() {
+        val route = mixerRoute ?: return
+        mixerRoute = null
+        bitPerfectFormat = null
+        runCatching { probe?.clearMixer(route) }
+    }
 
     /** The channels to open for [request], by what [probe] says of the route (#699). */
     private fun planFor(request: AudioFormat): ChannelPlan {
@@ -277,6 +365,14 @@ public class AudioTrackSink internal constructor(
      * factory; a change that leaves the choice alone asks for nothing (#699).
      */
     private fun outputMayHaveChanged() {
+        if (synchronized(lifecycle) { closed }) return
+        if (mixerRoute != null) {
+            // A bit-perfect track whose USB output went away plays nowhere useful (#432).
+            if (runCatching { probe?.usbRoute() }.getOrNull() == null) {
+                eventFlow.tryEmit(AudioSinkEvent.FormatChangeRequested("the USB audio device of the bit-perfect output is gone"))
+            }
+            return
+        }
         val request = openedRequest ?: return
         val before = openedPlan ?: return
         if (synchronized(lifecycle) { closed }) return
@@ -324,7 +420,8 @@ public class AudioTrackSink internal constructor(
             // on the track released just above, so the next pause, stop or close called it and
             // threw (#665). Null and still failed is the honest state, and the next start retries.
             driver = null
-            val fresh = driverFactory.open(format, content)
+            val fresh = bitPerfectFormat?.let { driverFactory.openBitPerfect(format, content, it) }
+                ?: driverFactory.open(format, content)
             try {
                 fresh.setVolume(deviceGain)
             } catch (failure: Throwable) {
@@ -463,6 +560,7 @@ public class AudioTrackSink internal constructor(
              * either as a hard failure, and the host suite's negative control proves it can. */
             d.release()
             driver = null
+            releaseMixer()
         }
     }
 
@@ -814,6 +912,9 @@ public class AudioTrackSinkFactory(context: Context?) : AudioSinkFactory {
     override fun outputChannelCount(): Int? =
         audioManager?.let { runCatching { mediaRouteChannelCount(it) }.getOrNull() }
 }
+
+/** The channel counts a bit-perfect track can open, those AudioTrack has masks for (#432). */
+private val BIT_PERFECT_CHANNELS = setOf(1, 2, 6, 8)
 
 /** 3 dB above full scale, the room `AudioTrack.write` promises a float track (#612). */
 private const val FLOAT_TRACK_HEADROOM: Float = 1.4125376f

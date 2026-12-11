@@ -12,6 +12,15 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- Bit-perfect output to a USB audio device on Android 14 and later (#432).
+  `AudioConfig.outputMode = AudioOutputMode.BitPerfect` makes the sink ask Android for the USB
+  device's bit-perfect mixer at the file's own rate and channel count, in the deepest integer
+  format the device lists (32-bit, then packed 24-bit, then 16-bit), and write the decoded samples
+  with no dither, so they reach the device unchanged. `PlayerSnapshot.audioOutput.mode` then reads
+  `BitPerfect`. Otherwise the player plays PCM as usual and `AudioOutputModeRefused` says why: no
+  USB device, a rate or channel count the device does not list, Android 13 or older, a speed other
+  than 1, or a sink made without a `Context`. The volume, equaliser, balance, ReplayGain, limiter,
+  upmix and speed still change the samples if an app leaves them on.
 - `AudioSink.outputModeRefusal` says in plain words why a device opened another mode than the
   one `setOutputMode` asked for (#432), and the player's `AudioOutputModeRefused` warning carries
   it. Null by default, so a sink written elsewhere compiles as it is.

@@ -12,6 +12,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The public shape of passthrough to a receiver (#180): `AudioEncoding` (AC-3, E-AC-3, E-AC-3
+  with Atmos, DTS, DTS-HD and TrueHD), `PassthroughConfig` with `Everything` and `Off`,
+  `AudioConfig.passthrough`, which says which formats pass when `outputMode` is `Passthrough`, and
+  `PlayerStreamInfo.codecProfile`. For output backends: `PassthroughAudioSink`,
+  `EncodedAudioFormat`, `EncodedRenderCallback` and `EncodedSinkBuffer`. Nothing passes through yet;
+  a `Passthrough` request still plays PCM and warns. The web worker protocol carries the config and
+  is now 16.
 - Bit-perfect output to a USB audio device on Android 14 and later (#432).
   `AudioConfig.outputMode = AudioOutputMode.BitPerfect` makes the sink ask Android for the USB
   device's bit-perfect mixer at the file's own rate and channel count, in the deepest integer

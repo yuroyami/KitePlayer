@@ -478,7 +478,52 @@ public class PlayerStreamInfo(
      * with a single view (#697). [videoSize] is the whole stored picture.
      */
     public val stereo3d: io.github.yuroyami.kiteplayer.Stereo3dLayout? = null,
+    /**
+     * FFmpeg's profile number for the stream's codec, or null when neither the container nor the
+     * probe found one (#180). For example 30 is E-AC-3 with Atmos (JOC) and 60 is DTS-HD Master
+     * Audio. Passthrough reads it to tell those from plain E-AC-3 and core DTS.
+     */
+    public val codecProfile: Int? = null,
 ) {
+    /** The constructor from before [codecProfile], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        index: Int,
+        kind: TrackKind,
+        codec: String,
+        language: String? = null,
+        title: String? = null,
+        isDefault: Boolean = false,
+        isForced: Boolean = false,
+        isAccessibility: Boolean = false,
+        bitrate: Long? = null,
+        startTime: Pts? = null,
+        videoSize: VideoSize? = null,
+        rotationDegrees: Int = 0,
+        frameRate: Double? = null,
+        colorSpace: ColorSpaceInfo? = null,
+        isCoverArt: Boolean = false,
+        isSparse: Boolean = false,
+        sampleRate: Int? = null,
+        channels: Int? = null,
+        vp9: Vp9CodecConfiguration? = null,
+        codecExtradata: ByteArray? = null,
+        metadata: Map<String, String> = emptyMap(),
+        fieldOrder: FieldOrder = FieldOrder.Unknown,
+        hdr: HdrStaticMetadata? = null,
+        mirrored: Boolean = false,
+        dolbyVision: DolbyVisionInfo? = null,
+        isCommentary: Boolean = false,
+        crop: PictureCrop? = null,
+        projection: VideoProjection? = null,
+        stereo3d: io.github.yuroyami.kiteplayer.Stereo3dLayout? = null,
+    ) : this(
+        index, kind, codec, language, title, isDefault, isForced, isAccessibility, bitrate, startTime,
+        videoSize, rotationDegrees, frameRate, colorSpace, isCoverArt, isSparse, sampleRate, channels, vp9,
+        codecExtradata, metadata, fieldOrder, hdr, mirrored, dolbyVision, isCommentary, crop, projection,
+        stereo3d, codecProfile = null,
+    )
+
     /** The constructor from before [stereo3d], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -562,6 +607,7 @@ public class PlayerStreamInfo(
             crop == other.crop &&
             projection == other.projection &&
             stereo3d == other.stereo3d &&
+            codecProfile == other.codecProfile &&
             (codecExtradata?.contentEquals(other.codecExtradata) ?: (other.codecExtradata == null))
     }
 
@@ -594,6 +640,7 @@ public class PlayerStreamInfo(
         result = 31 * result + (crop?.hashCode() ?: 0)
         result = 31 * result + (projection?.hashCode() ?: 0)
         result = 31 * result + (stereo3d?.hashCode() ?: 0)
+        result = 31 * result + (codecProfile ?: 0)
         result = 31 * result + (codecExtradata?.contentHashCode() ?: 0)
         return result
     }
@@ -607,7 +654,8 @@ public class PlayerStreamInfo(
             "sampleRate=$sampleRate, channels=$channels, vp9=$vp9, " +
             "codecExtradata=${codecExtradata.contentToString()}, metadata=$metadata, " +
             "fieldOrder=$fieldOrder, hdr=$hdr, mirrored=$mirrored, dolbyVision=$dolbyVision, " +
-            "isCommentary=$isCommentary, crop=$crop, projection=$projection, stereo3d=$stereo3d)"
+            "isCommentary=$isCommentary, crop=$crop, projection=$projection, stereo3d=$stereo3d, " +
+            "codecProfile=$codecProfile)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -640,6 +688,7 @@ public class PlayerStreamInfo(
         crop: PictureCrop? = this.crop,
         projection: VideoProjection? = this.projection,
         stereo3d: io.github.yuroyami.kiteplayer.Stereo3dLayout? = this.stereo3d,
+        codecProfile: Int? = this.codecProfile,
     ): PlayerStreamInfo = PlayerStreamInfo(
         index = index,
         kind = kind,
@@ -670,6 +719,50 @@ public class PlayerStreamInfo(
         crop = crop,
         projection = projection,
         stereo3d = stereo3d,
+        codecProfile = codecProfile,
+    )
+
+    /** The copy from before [codecProfile], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        index: Int = this.index,
+        kind: TrackKind = this.kind,
+        codec: String = this.codec,
+        language: String? = this.language,
+        title: String? = this.title,
+        isDefault: Boolean = this.isDefault,
+        isForced: Boolean = this.isForced,
+        isAccessibility: Boolean = this.isAccessibility,
+        bitrate: Long? = this.bitrate,
+        startTime: Pts? = this.startTime,
+        videoSize: VideoSize? = this.videoSize,
+        rotationDegrees: Int = this.rotationDegrees,
+        frameRate: Double? = this.frameRate,
+        colorSpace: ColorSpaceInfo? = this.colorSpace,
+        isCoverArt: Boolean = this.isCoverArt,
+        isSparse: Boolean = this.isSparse,
+        sampleRate: Int? = this.sampleRate,
+        channels: Int? = this.channels,
+        vp9: Vp9CodecConfiguration? = this.vp9,
+        codecExtradata: ByteArray? = this.codecExtradata,
+        metadata: Map<String, String> = this.metadata,
+        fieldOrder: FieldOrder = this.fieldOrder,
+        hdr: HdrStaticMetadata? = this.hdr,
+        mirrored: Boolean = this.mirrored,
+        dolbyVision: DolbyVisionInfo? = this.dolbyVision,
+        isCommentary: Boolean = this.isCommentary,
+        crop: PictureCrop? = this.crop,
+        projection: VideoProjection? = this.projection,
+        stereo3d: io.github.yuroyami.kiteplayer.Stereo3dLayout? = this.stereo3d,
+    ): PlayerStreamInfo = copy(
+        index = index, kind = kind, codec = codec, language = language, title = title, isDefault = isDefault,
+        isForced = isForced, isAccessibility = isAccessibility, bitrate = bitrate, startTime = startTime,
+        videoSize = videoSize, rotationDegrees = rotationDegrees, frameRate = frameRate,
+        colorSpace = colorSpace, isCoverArt = isCoverArt, isSparse = isSparse, sampleRate = sampleRate,
+        channels = channels, vp9 = vp9, codecExtradata = codecExtradata, metadata = metadata,
+        fieldOrder = fieldOrder, hdr = hdr, mirrored = mirrored, dolbyVision = dolbyVision,
+        isCommentary = isCommentary, crop = crop, projection = projection, stereo3d = stereo3d,
+        codecProfile = this.codecProfile,
     )
 
     /** The copy from before [stereo3d], kept for compiled callers. */

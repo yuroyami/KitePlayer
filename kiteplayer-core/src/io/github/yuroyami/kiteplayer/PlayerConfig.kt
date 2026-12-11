@@ -1031,7 +1031,36 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
      * mono sources, or a device with more than two channels.
      */
     public val binauralDownmix: Boolean = false,
+    /**
+     * Which compressed formats pass through to a receiver when [outputMode] is
+     * [AudioOutputMode.Passthrough] (#180). Every format by default, so the mode alone turns
+     * passthrough on. Ignored in every other mode.
+     */
+    public val passthrough: PassthroughConfig = PassthroughConfig.Everything,
 ) {
+    /** The constructor from before [passthrough], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public constructor(
+        preferredLanguages: List<String> = emptyList(),
+        preservePitch: Boolean = true,
+        downmix: DownmixConfig = DownmixConfig(),
+        volumeCeiling: Float = 1f,
+        equalizer: EqualizerSettings = EqualizerSettings.Flat,
+        replayGain: ReplayGainMode = ReplayGainMode.Off,
+        replayGainPreampDb: Float = 0f,
+        replayGainFallbackDb: Float = 0f,
+        resampler: AudioResamplerFactory? = null,
+        upmix: UpmixMode = UpmixMode.Off,
+        matchOutputChannels: Boolean = false,
+        outputMode: AudioOutputMode = AudioOutputMode.Pcm,
+        binauralDownmix: Boolean = false,
+    ) : this(
+        preferredLanguages, preservePitch, downmix, volumeCeiling, equalizer, replayGain,
+        replayGainPreampDb, replayGainFallbackDb, resampler, upmix, matchOutputChannels, outputMode,
+        binauralDownmix, passthrough = PassthroughConfig.Everything,
+    )
+
     /** The constructor from before [binauralDownmix], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     @Throws(IllegalArgumentException::class)
@@ -1102,7 +1131,8 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
             upmix == other.upmix &&
             matchOutputChannels == other.matchOutputChannels &&
             outputMode == other.outputMode &&
-            binauralDownmix == other.binauralDownmix
+            binauralDownmix == other.binauralDownmix &&
+            passthrough == other.passthrough
     }
 
     override fun hashCode(): Int {
@@ -1119,6 +1149,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + matchOutputChannels.hashCode()
         result = 31 * result + outputMode.hashCode()
         result = 31 * result + binauralDownmix.hashCode()
+        result = 31 * result + passthrough.hashCode()
         return result
     }
 
@@ -1127,7 +1158,8 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
             "downmix=$downmix, volumeCeiling=$volumeCeiling, equalizer=$equalizer, " +
             "replayGain=$replayGain, replayGainPreampDb=$replayGainPreampDb, " +
             "replayGainFallbackDb=$replayGainFallbackDb, resampler=$resampler, upmix=$upmix, " +
-            "matchOutputChannels=$matchOutputChannels, outputMode=$outputMode, binauralDownmix=$binauralDownmix)"
+            "matchOutputChannels=$matchOutputChannels, outputMode=$outputMode, binauralDownmix=$binauralDownmix, " +
+            "passthrough=$passthrough)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -1145,6 +1177,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         matchOutputChannels: Boolean = this.matchOutputChannels,
         outputMode: AudioOutputMode = this.outputMode,
         binauralDownmix: Boolean = this.binauralDownmix,
+        passthrough: PassthroughConfig = this.passthrough,
     ): AudioConfig = AudioConfig(
         preferredLanguages = preferredLanguages,
         preservePitch = preservePitch,
@@ -1159,6 +1192,41 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         matchOutputChannels = matchOutputChannels,
         outputMode = outputMode,
         binauralDownmix = binauralDownmix,
+        passthrough = passthrough,
+    )
+
+    /** The copy from before [passthrough], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        preferredLanguages: List<String> = this.preferredLanguages,
+        preservePitch: Boolean = this.preservePitch,
+        downmix: DownmixConfig = this.downmix,
+        volumeCeiling: Float = this.volumeCeiling,
+        equalizer: EqualizerSettings = this.equalizer,
+        replayGain: ReplayGainMode = this.replayGain,
+        replayGainPreampDb: Float = this.replayGainPreampDb,
+        replayGainFallbackDb: Float = this.replayGainFallbackDb,
+        resampler: AudioResamplerFactory? = this.resampler,
+        upmix: UpmixMode = this.upmix,
+        matchOutputChannels: Boolean = this.matchOutputChannels,
+        outputMode: AudioOutputMode = this.outputMode,
+        binauralDownmix: Boolean = this.binauralDownmix,
+    ): AudioConfig = copy(
+        preferredLanguages = preferredLanguages,
+        preservePitch = preservePitch,
+        downmix = downmix,
+        volumeCeiling = volumeCeiling,
+        equalizer = equalizer,
+        replayGain = replayGain,
+        replayGainPreampDb = replayGainPreampDb,
+        replayGainFallbackDb = replayGainFallbackDb,
+        resampler = resampler,
+        upmix = upmix,
+        matchOutputChannels = matchOutputChannels,
+        outputMode = outputMode,
+        binauralDownmix = binauralDownmix,
+        passthrough = this.passthrough,
     )
 
     /** The copy from before [binauralDownmix], kept for compiled callers. */

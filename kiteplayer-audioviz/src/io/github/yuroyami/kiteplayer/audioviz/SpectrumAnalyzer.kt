@@ -314,7 +314,7 @@ public class SpectrumAnalyzer(
 
         // The timbre is a display reading only, so the song scan skips it.
         if (onScan == null) timbre.feed(magnitudes)
-        tempo.feed(if (ready) beatDetector.novelty else 0f, if (ready) beatDetector.strength else 0f, secondsPerAnalysis)
+        tempo.feed(if (ready) beatDetector.accent else 0f, if (ready) beatDetector.strength else 0f, secondsPerAnalysis)
         moodTracker.feed(
             fastEnergy = drivers.overall.fast,
             slowEnergy = drivers.overall.slow,

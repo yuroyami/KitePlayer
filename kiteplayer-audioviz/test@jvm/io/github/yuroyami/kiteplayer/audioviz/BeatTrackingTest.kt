@@ -52,4 +52,38 @@ class BeatTrackingTest {
             assertTrue(abs(score.medianMillis) <= 25f, "clicks at $bpm: beats sit ${score.medianMillis} ms off")
         }
     }
+
+    private fun groove(groove: DevelopmentGroove): BeatScoring.Score = score(groove.name, groove.render(rate), groove.beats)
+
+    @Test
+    fun straightRockIsCountedOnTheTappedBeat() {
+        for (groove in listOf(DevelopmentGroove.rock(100f), DevelopmentGroove.rock(120f, band = true, seed = 7))) {
+            val score = groove(groove)
+            assertTrue(score.f1 >= 0.7f, "${groove.name} scored beat F1 ${score.f1}")
+        }
+    }
+
+    @Test
+    fun funkWithSixteenthHatsIsCountedOnTheTappedBeat() {
+        for (groove in listOf(DevelopmentGroove.funk(96f), DevelopmentGroove.funk(110f, band = true, seed = 8))) {
+            val score = groove(groove)
+            assertTrue(score.f1 >= 0.7f, "${groove.name} scored beat F1 ${score.f1}")
+        }
+    }
+
+    @Test
+    fun swungGroovesAreCounted() {
+        for (groove in listOf(DevelopmentGroove.swing(150f), DevelopmentGroove.shuffle(96f))) {
+            val score = groove(groove)
+            assertTrue(score.f1 >= 0.7f, "${groove.name} scored beat F1 ${score.f1}")
+        }
+    }
+
+    @Test
+    fun compoundAndOddMetersAreCounted() {
+        for (groove in listOf(DevelopmentGroove.sixEight(66f), DevelopmentGroove.fiveEight(180f))) {
+            val score = groove(groove)
+            assertTrue(score.f1 >= 0.7f, "${groove.name} scored beat F1 ${score.f1}")
+        }
+    }
 }

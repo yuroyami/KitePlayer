@@ -2768,7 +2768,7 @@ private val BT2020_DISPLAY_COLOR_SPACE: ColorSpace by lazy {
 
 private const val ACQUIRE_FENCE_TIMEOUT_MILLIS = 2_000L
 
-private fun floatBuffer(vararg values: Float): ByteBuffer =
+internal fun floatBuffer(vararg values: Float): ByteBuffer =
     ByteBuffer.allocateDirect(values.size * Float.SIZE_BYTES)
         .order(ByteOrder.nativeOrder())
         .also { buffer ->
@@ -2776,7 +2776,7 @@ private fun floatBuffer(vararg values: Float): ByteBuffer =
             buffer.position(0)
         }
 
-private fun linkProgram(vertexSource: String, fragmentSource: String): Int {
+internal fun linkProgram(vertexSource: String, fragmentSource: String): Int {
     val vertex = compileShader(GLES20.GL_VERTEX_SHADER, vertexSource)
     val fragment = compileShader(GLES20.GL_FRAGMENT_SHADER, fragmentSource)
     return try {
@@ -2817,11 +2817,11 @@ private fun compileShader(type: Int, source: String): Int {
     return shader
 }
 
-private fun eglCheck(success: Boolean, operation: String) {
+internal fun eglCheck(success: Boolean, operation: String) {
     check(success) { "EGL $operation failed: 0x${EGL14.eglGetError().toString(16)}" }
 }
 
-private fun glCheck(operation: String) {
+internal fun glCheck(operation: String) {
     val error = GLES20.glGetError()
     check(error == GLES20.GL_NO_ERROR) { "GLES $operation failed: 0x${error.toString(16)}" }
 }

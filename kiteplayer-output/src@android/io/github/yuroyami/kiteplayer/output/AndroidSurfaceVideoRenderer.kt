@@ -20,6 +20,7 @@ import android.view.Surface
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.PictureCrop
 import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
@@ -297,13 +298,17 @@ public class AndroidSurfaceVideoRenderer internal constructor(
 
     /**
      * The flash guard's mode (#500). The software path measures each picture it converts and dims it
-     * while a flashing run lasts. A MediaCodec picture goes to the Surface with no stage to dim it
-     * in, so it has no guard. Android has no system setting to follow, so `FollowSystem` is off here.
+     * while a flashing run lasts. A MediaCodec picture released to the Surface has no stage to dim
+     * it in, so while the guard is on MediaCodec's pictures take the GL route instead, where a GL
+     * pass measures and dims each one (#562); the engine builds the decoder again at each change,
+     * because [flashGuardChoosesDecoder] answers true. Android has no system setting to follow, so
+     * `FollowSystem` is off here.
      */
     override fun setFlashGuard(mode: io.github.yuroyami.kiteplayer.FlashGuard) {
         val on = mode == io.github.yuroyami.kiteplayer.FlashGuard.On
         if (flashGuardOn.getAndSet(on) != on) {
             flashGuardForgets.value = true
+            activeWindow.value?.forgetFlashes()
             // A held picture is drawn again, so turning the guard off undims it at once.
             requestRedraw()
         }
@@ -388,19 +393,101 @@ public class AndroidSurfaceVideoRenderer internal constructor(
 
     override fun videoDecoderFactories(): List<VideoDecoderFactory> =
         codecTarget?.let { target ->
+            val direct = MediaCodecVideoDecoderFactory(
+                target,
+                // Read at each decoder's creation, so a policy change applies from the next open.
+                outputAdmission = MediaCodecOutputAdmission { requirement ->
+                    directSurfaceOutputContract(requirement, toneMap = hdrPolicy.value == HdrPolicy.ToneMap)
+                },
+                // The viewer's turn reaches a MediaCodec picture through a new decoder, which the
+                // engine builds when the turn changes (#428).
+                viewerTransform = { videoTransform.value },
+            )
             listOf(
-                MediaCodecVideoDecoderFactory(
-                    target,
-                    // Read at each decoder's creation, so a policy change applies from the next open.
-                    outputAdmission = MediaCodecOutputAdmission { requirement ->
-                        directSurfaceOutputContract(requirement, toneMap = hdrPolicy.value == HdrPolicy.ToneMap)
-                    },
-                    // The viewer's turn reaches a MediaCodec picture through a new decoder, which the
-                    // engine builds when the turn changes (#428).
-                    viewerTransform = { videoTransform.value },
+                ViewDecoderRoutes(
+                    guardOn = { flashGuardOn.value },
+                    direct = direct::create,
+                    glDecoder = { stream, hwdec -> createGlDecoder(target, stream, hwdec) },
+                    unavailable = { reason -> KiteLog.log(GL_ROUTE_LOG_TAG, reason) },
                 ),
             )
         }.orEmpty()
+
+    /**
+     * True on a view, where the flash guard moves MediaCodec's pictures from the view's Surface to
+     * the GL route and back (#562), so the engine builds the decoder again when the guard changes.
+     */
+    override val flashGuardChoosesDecoder: Boolean get() = codecTarget != null
+
+    /** The GL route's pass while its decoder lives (#562), or null on the direct path. */
+    private val activeWindow = atomic<ViewGlWindow?>(null)
+
+    /**
+     * A decoder whose pictures a GL pass draws into the view's Surface, dimmed while they flash
+     * (#562), or null when MediaCodec cannot decode [stream] for the GL route. The decoder writes
+     * into the pass's texture and leaves the turn to the pass, which can mirror too. The view
+     * hears the shape of the turned picture, as it does on the direct path, so it sizes its Surface
+     * and hides a container crop as before.
+     */
+    private suspend fun createGlDecoder(
+        viewTarget: MediaCodecSurfaceTarget,
+        stream: io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo,
+        hwdec: io.github.yuroyami.kiteplayer.HwdecPolicy,
+    ): io.github.yuroyami.kiteplayer.spi.VideoDecoder? {
+        val size = stream.videoSize ?: return null
+        var refusal: String? = null
+        val window = ViewGlWindow(
+            viewTarget = viewTarget,
+            flashGuardOn = { flashGuardOn.value },
+            orientation = { turn, mirrored -> videoTransform.value.orient(turn, mirrored).let { it.rotationDegrees to it.mirrored } },
+            onDrawn = { shown -> if (!shown && !closed.value) superseded.incrementAndGet() },
+        )
+        try {
+            val factory = MediaCodecVideoDecoderFactory(
+                window.codecTarget,
+                applyCodecRotation = false,
+                outputAdmission = MediaCodecOutputAdmission { requirement ->
+                    val route = chooseViewVideoRoute(
+                        requirement,
+                        flashGuardOn = true,
+                        projection = null,
+                        toneMapDirect = hdrPolicy.value == HdrPolicy.ToneMap,
+                    )
+                    refusal = route.unavailable
+                    route.contract.takeIf { route.glWindow }
+                },
+            )
+            val decoder = factory.create(stream, hwdec)
+            if (decoder == null) {
+                window.close()
+                refusal?.let { throw IllegalStateException(it) }
+                return null
+            }
+            val shown = videoTransform.value.orient(stream.rotationDegrees, stream.mirrored)
+            viewTarget.publishGeometry(size, shown.rotationDegrees, stream.cropFitting(size))
+            activeWindow.value = window
+            return GlRouteDecoder(decoder, window) { activeWindow.compareAndSet(window, null) }
+        } catch (failure: Throwable) {
+            window.close()
+            throw failure
+        }
+    }
+
+    /** Closes the GL route's pass after its decoder, which writes into it. */
+    private class GlRouteDecoder(
+        private val delegate: io.github.yuroyami.kiteplayer.spi.VideoDecoder,
+        private val window: ViewGlWindow,
+        private val onClosed: () -> Unit,
+    ) : io.github.yuroyami.kiteplayer.spi.VideoDecoder by delegate {
+        override fun close() {
+            try {
+                delegate.close()
+            } finally {
+                onClosed()
+                window.close()
+            }
+        }
+    }
 
     private val hdrPolicy = atomic(HdrPolicy.Auto)
 
@@ -510,6 +597,10 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             failed.incrementAndGet()
             return false
         }
+        val window = activeWindow.value
+        if (frame is DirectSurfaceVideoFrame && window != null && frame.target === window.codecTarget) {
+            return presentThroughWindow(frame, window, targetNanos)
+        }
         if (frame is DirectSurfaceVideoFrame) {
             if (frame.target !== codecTarget) {
                 frame.close()
@@ -579,6 +670,41 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         }
         signal.trySend(Unit)
         return true
+    }
+
+    /**
+     * Releases a picture of the GL route into its pass (#562), which draws it into the view's
+     * Surface at [targetNanos]. MediaCodec reports that the pass took a picture, not that the
+     * display showed it, so a picture counts as presented when it is released, as before Android 14.
+     */
+    private fun presentThroughWindow(frame: DirectSurfaceVideoFrame, window: ViewGlWindow, targetNanos: Long): Boolean {
+        val framePtsUs = frame.pts.micros
+        val size = frame.size
+        val rotation = frame.rotationDegrees
+        val mirrored = frame.mirrored
+        val generation = frame.generation
+        val accepted = frame.renderAt(
+            targetNanos = targetNanos,
+            beforeRender = { timestamp -> window.prepareFrame(timestamp, size, rotation, mirrored, generation) },
+            onRenderFailed = window::cancelFrame,
+        ) { rendered ->
+            if (rendered) {
+                noteSurfaceAvailable()
+                unreported.value = true
+                presented.incrementAndGet()
+                eventFlow.tryEmit(RendererEvent.FramePresented(Pts(framePtsUs), atNanos = System.nanoTime(), exact = false))
+            } else if (!closed.value) {
+                failed.incrementAndGet()
+            }
+        }
+        directFrames.value = true
+        if (accepted) {
+            softwareShowing.value = false
+            announceDirectRange(frame)
+        } else {
+            failed.incrementAndGet()
+        }
+        return accepted
     }
 
     /** Draws whatever is waiting, if anything. Worker thread only. */
@@ -676,6 +802,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         }
         // Taking the picture off starts the flash guard's history afresh.
         flashGuardForgets.value = true
+        // The GL route's pass holds the view's Surface, so it shows the black itself (#562).
+        activeWindow.value?.clear()
         // And leaves the display free to choose its own rate until a picture comes back (#598).
         clearFrameRate()
         signal.trySend(Unit)
@@ -721,6 +849,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      */
     private fun drawBlank(fresh: Boolean, cues: SubtitleOverlay?) {
         if (!targetIsValid()) return
+        // The GL route's pass holds the Surface and blanked it in clearPicture (#562).
+        if (activeWindow.value != null) return
         if (fresh && codecTarget != null && overlayConsumer != null && blankTarget()) return
         val canvas = runCatching { target.lock() }.getOrNull() ?: return
         try {
@@ -1214,6 +1344,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
 
         /** A draw holds its canvas for tens of milliseconds, so only a stuck one outlasts this. */
         private const val SURFACE_FENCE_TIMEOUT_MS: Long = 1_000L
+
+        const val GL_ROUTE_LOG_TAG: String = "KiteViewGl"
 
         /** How often the refresh edge is sampled again: one main-thread callback a second. */
         private const val ANCHOR_RESAMPLE_MILLIS: Long = 1_000L

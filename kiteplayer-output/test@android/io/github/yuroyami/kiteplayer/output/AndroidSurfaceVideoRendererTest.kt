@@ -287,6 +287,20 @@ private fun awaitPresented(r: AndroidSurfaceVideoRenderer, atLeast: Long, timeou
  */
 class AndroidSurfaceVideoRendererTest {
 
+    /** Only a view's renderer has its decoder rebuilt when the flash guard changes (#562). */
+    @Test
+    fun onlyTheViewAsksForANewDecoderWhenTheGuardChanges() {
+        val software = AndroidSurfaceVideoRenderer(convert = exactConverter(), target = FakeTarget())
+        val direct = AndroidSurfaceVideoRenderer(convert = exactConverter(), target = FakeTarget(), codecTarget = MediaCodecSurfaceTarget())
+        try {
+            assertFalse(software.flashGuardChoosesDecoder, "a software renderer dims on its own canvas")
+            assertTrue(direct.flashGuardChoosesDecoder, "the view moves MediaCodec to the GL route under the guard")
+        } finally {
+            software.close()
+            direct.close()
+        }
+    }
+
     /** What the variant choice hears about HDR (#447): only a direct path, on an HDR display, under Auto. */
     @Test
     fun `the variant choice hears HDR only from a direct path on an HDR display under Auto`() {

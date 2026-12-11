@@ -3,7 +3,12 @@ package io.github.yuroyami.kiteplayer.output
 import android.os.Build
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.ProjectionKind
+import io.github.yuroyami.kiteplayer.HwdecPolicy
+import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 import io.github.yuroyami.kiteplayer.spi.SphericalLens
+import io.github.yuroyami.kiteplayer.spi.VideoDecoder
+import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
+import kotlinx.coroutines.CancellationException
 
 /**
  * Where the native view sends the pictures of one MediaCodec decoder (#562, #586).
@@ -69,4 +74,36 @@ internal fun chooseViewVideoRoute(
                 "and this Android version cannot ask the decoder to tone map this stream",
         )
     return ViewVideoRoute(glWindow = true, contract = gl, unavailable = null, direct = direct, wanted = wanted)
+}
+
+/**
+ * The native view's decoder factory (#562): the direct path while the flash guard is off, as
+ * before, and the GL route while it is on. Where the GL route refuses the stream, which is what an
+ * HDR stream does when the decoder cannot tone map, the picture goes the direct path and
+ * [unavailable] hears why the guard does not reach it.
+ *
+ * [glDecoder] answers null when the GL route refuses, and may throw for the same reason.
+ */
+internal class ViewDecoderRoutes(
+    private val guardOn: () -> Boolean,
+    private val direct: suspend (PlayerStreamInfo, HwdecPolicy) -> VideoDecoder?,
+    private val glDecoder: suspend (PlayerStreamInfo, HwdecPolicy) -> VideoDecoder?,
+    private val unavailable: (String) -> Unit,
+) : VideoDecoderFactory {
+    override val name: String = "Android MediaCodec native view"
+
+    override suspend fun create(stream: PlayerStreamInfo, hwdec: HwdecPolicy): VideoDecoder? {
+        if (!guardOn()) return direct(stream, hwdec)
+        val gl = try {
+            glDecoder(stream, hwdec)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            unavailable("the flash guard needs the picture drawn on the GPU, and that failed: ${failure.message}")
+            return direct(stream, hwdec)
+        }
+        if (gl != null) return gl
+        unavailable("the flash guard needs the picture drawn on the GPU, and MediaCodec cannot decode this stream for it")
+        return direct(stream, hwdec)
+    }
 }

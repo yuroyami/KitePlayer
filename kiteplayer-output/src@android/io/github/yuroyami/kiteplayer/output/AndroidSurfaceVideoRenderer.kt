@@ -402,6 +402,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
                 // The viewer's turn reaches a MediaCodec picture through a new decoder, which the
                 // engine builds when the turn changes (#428).
                 viewerTransform = { videoTransform.value },
+                // A Dolby Vision decoder of the device's own, on the direct path only (#485).
+                dolbyVisionDecoders = ::listedMediaCodecDecoders,
             )
             listOf(
                 ViewDecoderRoutes(

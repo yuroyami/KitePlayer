@@ -738,3 +738,72 @@ private val AV1_LEVELS = intArrayOf(
     MediaCodecInfo.CodecProfileLevel.AV1Level72,
     MediaCodecInfo.CodecProfileLevel.AV1Level73,
 )
+
+/** One decoder as `MediaCodecList` lists it, with only what the Dolby Vision choice reads (#485). */
+internal class ListedDecoder(
+    val name: String,
+    val isEncoder: Boolean,
+    val types: List<String>,
+    /** The profile and level pairs the decoder advertises for a MIME type. */
+    val profileLevels: (mime: String) -> List<Pair<Int, Int>>,
+)
+
+/** The Dolby Vision decoder picked for a stream, with the Android profile and level it opens with. */
+internal data class DolbyVisionDecoderChoice(val name: String, val profile: Int, val level: Int)
+
+/** Android's constant for Dolby Vision [profile], or null for a profile Android does not name. */
+internal fun androidDolbyVisionProfile(profile: Int): Int? = when (profile) {
+    0 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvavPer
+    1 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvavPen
+    2 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDer
+    3 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDen
+    4 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtr
+    5 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn
+    6 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDth
+    7 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtb
+    8 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt
+    9 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvavSe
+    10 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvav110
+    else -> null
+}
+
+/**
+ * Android's constant for Dolby Vision [level], or null for one Android does not name. Each level
+ * constant is a higher bit than the one below it, so a decoder covers every level up to its own.
+ */
+internal fun androidDolbyVisionLevel(level: Int): Int? = when (level) {
+    1 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelHd24
+    2 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelHd30
+    3 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelFhd24
+    4 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelFhd30
+    5 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelFhd60
+    6 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelUhd24
+    7 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelUhd30
+    8 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelUhd48
+    9 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelUhd60
+    10 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelUhd120
+    11 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionLevel8k30
+    12 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionLevel8k60
+    else -> null
+}
+
+/**
+ * The first decoder in [decoders] that takes `video/dolby-vision` at [dolbyVision]'s profile and
+ * at its level or above (#485), as Media3 picks one, or null when none does. Such a decoder takes
+ * the whole stream, its RPU included, and shows the picture in its real colours.
+ */
+internal fun chooseDolbyVisionDecoder(
+    dolbyVision: io.github.yuroyami.kiteplayer.DolbyVisionInfo,
+    decoders: List<ListedDecoder>,
+): DolbyVisionDecoderChoice? {
+    val profile = androidDolbyVisionProfile(dolbyVision.profile) ?: return null
+    val level = androidDolbyVisionLevel(dolbyVision.level) ?: return null
+    for (decoder in decoders) {
+        if (decoder.isEncoder) continue
+        val mime = decoder.types.firstOrNull { it.equals(MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION, ignoreCase = true) } ?: continue
+        val covers = runCatching { decoder.profileLevels(mime) }.getOrDefault(emptyList())
+            .any { (advertisedProfile, advertisedLevel) -> advertisedProfile == profile && advertisedLevel >= level }
+        if (covers) return DolbyVisionDecoderChoice(decoder.name, profile, level)
+    }
+    return null
+}

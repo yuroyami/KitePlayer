@@ -4816,6 +4816,7 @@ internal class PlaybackCore(
                 videoStream = videoStream,
                 videoDecoder = if (videoStream == null) null else videoDecoder,
                 videoDecoderOrigin = if (videoStream == null) null else selectedVideoDecoder?.origin,
+                videoDecoderName = if (videoStream == null) null else selectedVideoDecoder?.name,
                 coupledRenderer = if (videoStream != null && selectedVideoDecoder?.origin == VideoDecoderOrigin.Renderer) {
                     pendingRenderer
                 } else {
@@ -4892,6 +4893,8 @@ internal class PlaybackCore(
         val origin: VideoDecoderOrigin,
         /** Whether an attached renderer's own factories were tried before this one was chosen. */
         val rendererAsked: Boolean,
+        /** The factory's name, which the diagnostics dump gives (#642). */
+        val name: String,
     )
 
     /**
@@ -4953,7 +4956,7 @@ internal class PlaybackCore(
         for (factory in rendererFactories) {
             val decoder = tryCreateVideoDecoder(factory, stream, policy, failures)
             if (decoder != null && !passOverUnshowable(factory, decoder, failures)) {
-                return SelectedVideoDecoder(decoder, VideoDecoderOrigin.Renderer, rendererAsked)
+                return SelectedVideoDecoder(decoder, VideoDecoderOrigin.Renderer, rendererAsked, factory.name)
             }
             warnAboutRefusedHardwareCandidate(factory, stream, policy, report)
         }
@@ -4978,7 +4981,7 @@ internal class PlaybackCore(
                 failures += "${factory.name}: ignored Off and reported $reported"
                 continue
             }
-            return SelectedVideoDecoder(decoder, VideoDecoderOrigin.Backend, rendererAsked)
+            return SelectedVideoDecoder(decoder, VideoDecoderOrigin.Backend, rendererAsked, factory.name)
         }
         return null
     }
@@ -6091,6 +6094,7 @@ internal class PlaybackCore(
         tellProjection()
         session.videoDecoder = null
         session.videoDecoderOrigin = null
+        session.videoDecoderName = null
         session.coupledRenderer = null
         session.videoDecodeWorker = null
         session.videoScheduler = null
@@ -6264,6 +6268,7 @@ internal class PlaybackCore(
         tellProjection()
         session.videoDecoder = decoder
         session.videoDecoderOrigin = selected.origin
+        session.videoDecoderName = selected.name
         session.coupledRenderer = if (selected.origin == VideoDecoderOrigin.Renderer) pendingRenderer else null
         session.rendererDecodersAsked = selected.rendererAsked
         // The cache may start inside a group of pictures, which decodes to nothing usable.
@@ -12616,6 +12621,7 @@ internal class PlaybackCore(
         }
         incoming.videoDecoder = selected.decoder
         incoming.videoDecoderOrigin = selected.origin
+        incoming.videoDecoderName = selected.name
         incoming.coupledRenderer = if (selected.origin == VideoDecoderOrigin.Renderer) pendingRenderer else null
         incoming.rendererDecodersAsked = selected.rendererAsked
         val worker = Worker(VIDEO_DECODE_WORKER)
@@ -14993,6 +14999,17 @@ internal class PlaybackCore(
         appendLine("seekable    ${snapshot.seekable}")
         appendLine("position    ${liveProgress.position} (buffered ahead ${liveProgress.bufferedAhead})")
         appendLine("error       ${snapshot.error?.message?.let(::text) ?: "none"}")
+        // Which decoder makes the picture, and whose it is: on the web the browser's own decoder or
+        // FFmpeg's, chosen per stream (#642).
+        val shown = session
+        appendLine(
+            "videoDecoder " + (
+                shown?.videoDecoderName?.let { name ->
+                    val origin = if (shown.videoDecoderOrigin == VideoDecoderOrigin.Renderer) "the renderer's" else "the backend's"
+                    "$name ($origin, ${shown.videoDecoder?.hardware ?: "closed"})"
+                } ?: "none"
+            ),
+        )
         appendLine()
         appendLine("config")
         appendLine("  backend           ${config.backends.backend?.describeForDiagnostics() ?: "none"}")
@@ -17123,6 +17140,8 @@ internal class PlaybackCore(
          */
         var videoDecoder: VideoDecoder?,
         var videoDecoderOrigin: VideoDecoderOrigin?,
+        /** The name of the factory that made [videoDecoder], for the diagnostics dump (#642). */
+        var videoDecoderName: String? = null,
         /** The renderer whose factory made [videoDecoder], null for a backend decoder. */
         var coupledRenderer: VideoRenderer?,
         videoQueue: PacketQueue?,

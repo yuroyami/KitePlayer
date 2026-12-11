@@ -82,9 +82,13 @@ public fun interface WebFramePainter {
  *
  * This is the first web renderer tier: a canvas under the Compose controls, not the single Compose surface where
  * clip, alpha and rotation apply to the video pixels themselves. That is tier two and is not this.
- * There is also no hardware path: the wasm decoder is software by construction, so
- * [supportedHardwareSurfaces] is empty and always will be on this renderer. The picture controls in
- * [io.github.yuroyami.kiteplayer.VideoAdjustments] are not applied either.
+ * The picture controls in [io.github.yuroyami.kiteplayer.VideoAdjustments] are not applied.
+ *
+ * ### The browser's own decoder
+ *
+ * Where the browser has WebCodecs, this renderer offers its decoder ahead of FFmpeg's (#642), and
+ * draws the browser `VideoFrame`s it gives with one `drawImage` onto the stage, then closes them.
+ * Their pixels stay in the browser from decode to screen.
  *
  * ### The flash guard
  *
@@ -165,13 +169,30 @@ public class WebCanvasVideoRenderer(
     override val outputSize: VideoSize?
         get() = if (state != null && viewportWidth > 0 && viewportHeight > 0) VideoSize(viewportWidth, viewportHeight) else null
 
-    /** Software only. A browser's own hardware decoder is WebCodecs' path and does not arrive here. */
-    override fun supportedHardwareSurfaces(): Set<HwSurfaceKind> = emptySet()
+    /**
+     * A browser `VideoFrame` from the WebCodecs decoder this renderer offers (#642), where the
+     * browser has WebCodecs. Such a frame is drawn straight onto the stage and closed, so its pixels
+     * never enter Kotlin memory.
+     */
+    override fun supportedHardwareSurfaces(): Set<HwSurfaceKind> =
+        if (state != null && webCodecsPresent()) setOf(HwSurfaceKind.WebVideoFrame) else emptySet()
+
+    /**
+     * The browser's own decoder, tried before the backend's (#642). It takes AV1 by any route, and
+     * H.264, HEVC and VP9 where the browser decodes them in hardware; every other stream goes on to
+     * FFmpeg. See [WebCodecsVideoDecoderFactory].
+     */
+    override fun videoDecoderFactories(): List<io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory> =
+        if (state != null && webCodecsPresent()) listOf(decoderFactory) else emptyList()
+
+    /** The factory [videoDecoderFactories] offers. Tests replace it. */
+    internal var decoderFactory: io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory = WebCodecsVideoDecoderFactory()
 
     /**
      * Any software format, because the painter converts rather than this class. [PlayerPixelFormat.Opaque]
-     * is refused: it means a hardware frame, nothing on the web produces one for this renderer, and
-     * answering true would let a mis-wired decoder fail per frame instead of at attach.
+     * is refused: as a memory format it means a frame no painter can read, and answering true would
+     * let a mis-wired decoder fail per frame instead of at attach. A browser `VideoFrame` is a
+     * surface, which [supportedHardwareSurfaces] answers for.
      */
     override fun supports(format: PlayerPixelFormat): Boolean =
         state != null && format != PlayerPixelFormat.Opaque
@@ -183,7 +204,12 @@ public class WebCanvasVideoRenderer(
         frame.use {
             val s = state ?: return false
             if (closed) return false
-            if (frame.hardwareSurface != null) {
+            val browserFrame = if (frame.hardwareSurface == HwSurfaceKind.WebVideoFrame) {
+                (frame as? WebCodecsVideoFrame)?.handle
+            } else {
+                null
+            }
+            if (frame.hardwareSurface != null && browserFrame == null) {
                 failedFrames++
                 return false
             }
@@ -199,11 +225,17 @@ public class WebCanvasVideoRenderer(
             // Another frame size can give the stage a new, empty canvas, so the retained picture is
             // forgotten until this frame is committed.
             if (size != retainedSize) retainedSize = null
-            if (!painter.paintRgba(frame, webStageBytes(s))) {
+            val staged = if (browserFrame != null) {
+                // Drawn by the browser from its own memory, and closed by the `use` above.
+                webStageVideoFrame(s, browserFrame, size.width, size.height)
+            } else {
+                painter.paintRgba(frame, webStageBytes(s))
+            }
+            if (!staged) {
                 failedFrames++
                 return false
             }
-            if (painter.toneMapped(frame)) hdrAnnouncer.announce(frame.colorSpace.transfer.name)
+            if (browserFrame == null && painter.toneMapped(frame)) hdrAnnouncer.announce(frame.colorSpace.transfer.name)
             val layout = frameLayout(
                 canvasWidth = viewportWidth,
                 canvasHeight = viewportHeight,
@@ -218,8 +250,8 @@ public class WebCanvasVideoRenderer(
                 failedFrames++
                 return false
             }
-            val flashFactor = flashFactorFor(s, size)
-            webCommitStage(s)
+            val flashFactor = flashFactorFor(s, size, staged = browserFrame != null)
+            if (browserFrame == null) webCommitStage(s)
             retainedSize = size
             retainedFlashFactor = flashFactor
             retainedRotation = frame.rotationDegrees
@@ -239,8 +271,11 @@ public class WebCanvasVideoRenderer(
      * The flash guard's factor for the picture on the stage, 1 when the guard is off. The cells
      * cross from JavaScript as one string of their bytes, as the overlay's pixels cross the other way.
      */
-    private fun flashFactorFor(s: JsAny, size: VideoSize): Float {
+    private fun flashFactorFor(s: JsAny, size: VideoSize, staged: Boolean = false): Float {
         if (flashGuard != FlashGuard.On) return 1f
+        // A browser frame went onto the stage without the image buffer, so the buffer is read back
+        // from it for the measure. The copy stays in JavaScript.
+        if (staged) webReadStage(s)
         val packed = webMeasureStage(s, size.width, size.height, VideoFlashGuard.COLUMNS, VideoFlashGuard.ROWS)
         if (packed.length != VideoFlashGuard.MEASURES * 4) return guard.current
         for (i in 0 until VideoFlashGuard.MEASURES) {
@@ -505,6 +540,17 @@ private external fun webRendererStage(state: JsAny, width: Int, height: Int): Bo
 
 @JsFun("(s) => s.image.data")
 private external fun webStageBytes(state: JsAny): JsAny
+
+/** Draws a browser `VideoFrame` onto the stage at its own size. False when the browser refuses it. */
+@JsFun(
+    """(s, frame, w, h) => {
+      try { s.sctx.drawImage(frame, 0, 0, w, h); return true; } catch (e) { return false; }
+    }""",
+)
+private external fun webStageVideoFrame(state: JsAny, frame: JsAny, width: Int, height: Int): Boolean
+
+@JsFun("(s) => { s.image = s.sctx.getImageData(0, 0, s.w, s.h); }")
+private external fun webReadStage(state: JsAny)
 
 /**
  * Measures the staged picture for the flash guard exactly as `VideoFlashGuard.cellsFromRgba` does,

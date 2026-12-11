@@ -38,6 +38,9 @@ class DiagnosticsTest {
         assertTrue("stats" in dump && "decoded=" in dump, "the dump must carry the stats snapshot")
         assertTrue("kd artifacts" in dump, "the dump must carry the KD section")
         assertTrue("warnings (" in dump, "the dump must carry the warning history section")
+        // Which decoder makes the picture, and whose it is (#642).
+        val decoder = dump.lines().firstOrNull { it.startsWith("videoDecoder ") }
+        assertEquals("videoDecoder scripted video (the backend's, Software)", decoder, dump)
         harness.close()
     }
 

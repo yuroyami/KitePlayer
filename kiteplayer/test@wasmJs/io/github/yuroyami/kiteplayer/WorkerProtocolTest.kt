@@ -318,6 +318,7 @@ class WorkerProtocolTest {
             matchOutputChannels = true,
             outputMode = AudioOutputMode.Passthrough,
             binauralDownmix = true,
+            passthrough = PassthroughConfig(setOf(AudioEncoding.Ac3, AudioEncoding.DtsHd), dtsCoreFallback = false),
         ),
         subtitles = SubtitleConfig(
             preferredLanguages = listOf("ja"),
@@ -392,7 +393,7 @@ class WorkerProtocolTest {
             "videoFrameQueue", "stallTimeout", "liveDelay",
             "audio", "preferredLanguages", "preservePitch", "downmix", "normalize", "includeLfe", "volumeCeiling",
             "equalizer", "gainsDb", "preampDb", "replayGain", "replayGainPreampDb", "replayGainFallbackDb", "upmix",
-            "matchOutputChannels", "outputMode", "binauralDownmix",
+            "matchOutputChannels", "outputMode", "binauralDownmix", "passthrough", "encodings", "dtsCoreFallback",
             "subtitles", "autoSelectForced", "autoSelect", "delay", "fontScale", "style", "typesetting", "fonts",
             "hearingImpairedNotes", "fallbackEncoding", "withMatchingAudio", "forcedPicturesOnly",
             "forcedPicturesWhenOff", "assColorMatching", "secondaryLanguages", "secondaryPlacement",

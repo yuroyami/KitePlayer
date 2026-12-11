@@ -232,7 +232,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 15
+internal const val WORKER_PROTOCOL: Int = 16
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1038,6 +1038,13 @@ private fun encodeAudioConfig(value: AudioConfig): JsAny = record {
     put("matchOutputChannels", value.matchOutputChannels)
     put("outputMode", value.outputMode)
     put("binauralDownmix", value.binauralDownmix)
+    put(
+        "passthrough",
+        record {
+            put("encodings", strings(value.passthrough.encodings.map { it.name }))
+            put("dtsCoreFallback", value.passthrough.dtsCoreFallback)
+        },
+    )
 }
 
 private fun encodeSubtitleConfig(value: SubtitleConfig): JsAny = record {
@@ -2230,6 +2237,14 @@ private fun decodeAudioConfig(o: JsAny): AudioConfig {
         matchOutputChannels = o.bool("matchOutputChannels") ?: default.matchOutputChannels,
         outputMode = o.enum<AudioOutputMode>("outputMode") ?: default.outputMode,
         binauralDownmix = o.bool("binauralDownmix") ?: default.binauralDownmix,
+        passthrough = o.child("passthrough")?.let { p ->
+            PassthroughConfig(
+                encodings = p.strings("encodings")?.map { name ->
+                    enumValues<AudioEncoding>().firstOrNull { it.name == name } ?: missing("passthrough.encodings")
+                }?.toSet() ?: default.passthrough.encodings,
+                dtsCoreFallback = p.bool("dtsCoreFallback") ?: default.passthrough.dtsCoreFallback,
+            )
+        } ?: default.passthrough,
     )
 }
 

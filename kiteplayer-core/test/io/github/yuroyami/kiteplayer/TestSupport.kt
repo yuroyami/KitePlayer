@@ -222,6 +222,12 @@ internal class RecordingRenderer(
         flashGuard = mode
     }
 
+    /** What [flashGuardChoosesDecoder] answers (#562). */
+    var flashGuardChoosesDecoderOverride: Boolean = false
+
+    override val flashGuardChoosesDecoder: Boolean
+        get() = flashGuardChoosesDecoderOverride
+
     /** The last framing controls the engine told this renderer, or null when it never did. */
     var transform: VideoTransform? = null
         private set

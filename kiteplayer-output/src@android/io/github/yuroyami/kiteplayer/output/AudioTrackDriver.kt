@@ -171,16 +171,7 @@ internal class PlatformAudioTrackDriver(
     private val dither = Pcm16Dither()
 
     init {
-        /* The four masks this sink speaks. 5.1 and 7.1-surround use the platform
-         * orders that MATCH FFmpeg's native interleave (FL FR FC LFE BL BR [SL SR]), so the
-         * engine's samples reach the right speakers without a remap. */
-        val channelMask = when (accepted.channels) {
-            1 -> PlatformAudioFormat.CHANNEL_OUT_MONO
-            2 -> PlatformAudioFormat.CHANNEL_OUT_STEREO
-            6 -> PlatformAudioFormat.CHANNEL_OUT_5POINT1
-            8 -> PlatformAudioFormat.CHANNEL_OUT_7POINT1_SURROUND
-            else -> PlatformAudioFormat.CHANNEL_OUT_STEREO
-        }
+        val channelMask = channelMaskFor(accepted.channels)
         val platformEncoding = when (encoding) {
             DriverEncoding.Float -> PlatformAudioFormat.ENCODING_PCM_FLOAT
             DriverEncoding.Pcm16 -> PlatformAudioFormat.ENCODING_PCM_16BIT

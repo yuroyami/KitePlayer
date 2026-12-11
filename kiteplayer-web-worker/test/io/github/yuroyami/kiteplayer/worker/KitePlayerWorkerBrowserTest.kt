@@ -38,6 +38,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.js.JsAny
+import kotlin.js.JsBoolean
+import kotlin.js.toBoolean
 import kotlin.js.JsNumber
 import kotlin.js.JsString
 import kotlin.js.Promise
@@ -186,6 +188,61 @@ class KitePlayerWorkerBrowserTest {
             // A page that is hidden draws no frames at all, and would pass any bound.
             assertTrue(frames > 60, "the page drew only $frames frames, so the gaps measure nothing")
             assertTrue(worst < 50.0, "the page went ${worst.toInt()} ms without a frame while the worker played")
+        }
+    }
+
+    /**
+     * The browser decodes AV1 in the worker and the canvas draws its frames (#642), where FFmpeg's
+     * dav1d decoded it before on the worker's one thread. The dump names the decoder, and the
+     * frames it gave went to the canvas, none refused.
+     *
+     * H.264 then shows the fallback: the browser's decoder takes it only in hardware, so in a
+     * browser that cannot decode it in hardware, as headless Chrome on a machine with no GPU, FFmpeg
+     * decodes it. Which of the two is right is asked of the page's own browser first.
+     */
+    @Test
+    fun theBrowserDecodesAv1AndFfmpegKeepsWhatTheBrowserCannotDecodeInHardware() = runTest(timeout = 3.minutes) {
+        val setup = karmaWorkerConfig()?.split("\n")
+        if (setup == null) {
+            println("skipped: the worker player runs only in the browser half, where karma serves the worker")
+            return@runTest
+        }
+        val (workerUrl, codecUrl, media) = setup
+        withContext(Dispatchers.Default) {
+            val av1Anywhere = supportsConfig("av01.0.01M.08", "no-preference").await<JsBoolean>().toBoolean()
+            val avcInHardware = supportsConfig("avc1.640028", "prefer-hardware").await<JsBoolean>().toBoolean()
+            val player = KitePlayerWorker.start(pageCanvas(320, 180), workerUrl, codecUrl)
+            try {
+                player.setViewport(320, 180, 1f)
+                player.open(MediaItem("$media/av1.mkv"))
+                withTimeout(30.seconds) { player.state.first { it.duration != null } }
+                player.play()
+                if (!av1Anywhere) {
+                    println("skipped: this browser has no AV1 decoder in WebCodecs")
+                } else {
+                    withTimeout(60.seconds) { player.progress.first { it.position >= 2.seconds } }
+                    val dump = player.diagnosticsDump()
+                    val line = dump.lines().firstOrNull { it.startsWith("videoDecoder") }
+                    assertNotNull(line, "the dump names no video decoder:\n$dump")
+                    assertTrue(line.contains("WebCodecs") && line.contains("the renderer's"), "AV1 was decoded by: $line")
+                    val stats = withTimeout(10.seconds) { player.stats.first { it.submittedFrames >= 30 } }
+                    assertEquals(0L, stats.refusedFrames, "the canvas refused browser frames: $stats")
+                }
+
+                player.stop()
+                player.open(MediaItem("$media/sync1080p30.mp4"))
+                withTimeout(30.seconds) { player.state.first { it.duration != null } }
+                player.play()
+                withTimeout(60.seconds) { player.progress.first { it.position >= 1.seconds } }
+                val line = player.diagnosticsDump().lines().first { it.startsWith("videoDecoder") }
+                if (avcInHardware) {
+                    assertTrue(line.contains("WebCodecs"), "H.264 in hardware was decoded by: $line")
+                } else {
+                    assertTrue(!line.contains("WebCodecs") && line.contains("the backend's"), "H.264 was decoded by: $line")
+                }
+            } finally {
+                player.closeAndAwait()
+            }
         }
     }
 
@@ -1157,6 +1214,13 @@ class KitePlayerWorkerBrowserTest {
     }""",
 )
 private external fun karmaWorkerConfig(): String?
+
+/** Whether the page's browser decodes [codec] by [acceleration] in WebCodecs. */
+@JsFun(
+    """(codec, acceleration) => (typeof VideoDecoder === 'undefined') ? Promise.resolve(false)
+      : VideoDecoder.isConfigSupported({ codec: codec, hardwareAcceleration: acceleration }).then(r => !!r.supported, () => false)""",
+)
+private external fun supportsConfig(codec: String, acceleration: String): Promise<JsBoolean>
 
 @JsFun("(url) => fetch(url, { cache: 'no-store' }).then((answer) => answer.text())")
 private external fun fetchText(url: String): Promise<JsString>

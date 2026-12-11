@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `AudioSink.outputModeRefusal` says in plain words why a device opened another mode than the
+  one `setOutputMode` asked for (#432), and the player's `AudioOutputModeRefused` warning carries
+  it. Null by default, so a sink written elsewhere compiles as it is.
 - Low-latency HLS plays near its `PART-HOLD-BACK` (#458). A live media playlist with
   `EXT-X-PART-INF` and a blocking reload is read one part at a time: each part plays as soon as
   the playlist lists it, each reload asks for the next part with `_HLS_msn` and `_HLS_part`, the

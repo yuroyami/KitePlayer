@@ -76,6 +76,7 @@ public final class io/github/yuroyami/kiteplayer/output/DesktopAudioSink : io/gi
 	public fun getDeviceGainHeadroom ()F
 	public fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public fun getLatencyQuality ()Lio/github/yuroyami/kiteplayer/LatencyQuality;
+	public fun getOutputModeRefusal ()Ljava/lang/String;
 	public fun getOutputState ()Lio/github/yuroyami/kiteplayer/AudioOutputState;
 	public fun getPlatformSessionId ()Ljava/lang/Integer;
 	public fun latencyNanos ()J

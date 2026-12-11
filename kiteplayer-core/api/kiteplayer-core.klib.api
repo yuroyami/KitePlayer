@@ -797,6 +797,8 @@ abstract interface io.github.yuroyami.kiteplayer.spi/AudioSink : kotlin/AutoClos
         open fun <get-cutsSoundOnStop>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/AudioSink.cutsSoundOnStop.<get-cutsSoundOnStop>|<get-cutsSoundOnStop>(){}[0]
     open val deviceGainHeadroom // io.github.yuroyami.kiteplayer.spi/AudioSink.deviceGainHeadroom|{}deviceGainHeadroom[0]
         open fun <get-deviceGainHeadroom>(): kotlin/Float // io.github.yuroyami.kiteplayer.spi/AudioSink.deviceGainHeadroom.<get-deviceGainHeadroom>|<get-deviceGainHeadroom>(){}[0]
+    open val outputModeRefusal // io.github.yuroyami.kiteplayer.spi/AudioSink.outputModeRefusal|{}outputModeRefusal[0]
+        open fun <get-outputModeRefusal>(): kotlin/String? // io.github.yuroyami.kiteplayer.spi/AudioSink.outputModeRefusal.<get-outputModeRefusal>|<get-outputModeRefusal>(){}[0]
     open val outputState // io.github.yuroyami.kiteplayer.spi/AudioSink.outputState|{}outputState[0]
         open fun <get-outputState>(): io.github.yuroyami.kiteplayer/AudioOutputState? // io.github.yuroyami.kiteplayer.spi/AudioSink.outputState.<get-outputState>|<get-outputState>(){}[0]
     open val platformSessionId // io.github.yuroyami.kiteplayer.spi/AudioSink.platformSessionId|{}platformSessionId[0]

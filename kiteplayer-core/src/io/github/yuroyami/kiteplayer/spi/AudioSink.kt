@@ -65,6 +65,15 @@ public interface AudioSink : AutoCloseable {
      */
     public val outputState: AudioOutputState? get() = null
 
+    /**
+     * Why the open device plays another mode than the one [setOutputMode] asked for, in plain words
+     * an app can show, or null (#432). For example "no USB audio device is connected" or "Android 13
+     * and older cannot ask for bit-perfect output". The engine puts it in the one
+     * [io.github.yuroyami.kiteplayer.PlaybackWarning.AudioOutputModeRefused] it gives. Null by
+     * default, and the warning then names only the mode the device opened.
+     */
+    public val outputModeRefusal: String? get() = null
+
     /** Starts the device pulling samples through the render callback. */
     public suspend fun start()
 

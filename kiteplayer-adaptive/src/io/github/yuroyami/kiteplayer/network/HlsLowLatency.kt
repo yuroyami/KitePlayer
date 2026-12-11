@@ -4,6 +4,7 @@ package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.Playlists
+import kotlin.math.roundToLong
 import kotlin.native.HiddenFromObjC
 
 /*
@@ -24,7 +25,8 @@ import kotlin.native.HiddenFromObjC
  *   and that response is the part when FFmpeg asks for it, so no part is fetched twice.
  * - The served playlist starts as far from its end as `PART-HOLD-BACK` asks, through an
  *   `EXT-X-START` that FFmpeg reads, as it reads one in any live playlist (#627). Without it the
- *   start is three part targets from the end, the least the RFC allows.
+ *   start is three part targets from the end, the least the RFC allows. The offset falls just
+ *   inside the part that starts that far back, so FFmpeg starts there and not one part early.
  *
  * Delta updates (`_HLS_skip`) and rendition reports are not asked for. A playlist without the
  * tags is not read here, and reaches FFmpeg as it always did.
@@ -171,25 +173,31 @@ public class HlsLowLatencyPlaylist {
         out.append("#EXT-X-TARGETDURATION:").append(kotlin.math.ceil(partTarget ?: 1.0).toLong().coerceAtLeast(1)).append('\n')
         val firstNumber = read.firstOrNull()?.let { wholeNumbers[it.number] ?: partNumbers[it.number] } ?: next
         out.append("#EXT-X-MEDIA-SEQUENCE:").append(firstNumber).append('\n')
-        if (!ended) {
-            val holdBack = control?.get("PART-HOLD-BACK")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: (3 * (partTarget ?: 1.0))
-            out.append("#EXT-X-START:TIME-OFFSET=-").append(holdBack.toString()).append('\n')
-        }
+        val body = StringBuilder(text.length + 256)
+        // The length of each unit served, a whole segment or a part, in order.
+        val lengths = ArrayList<Double>()
         for (segment in read) {
-            segment.tags.forEach { out.append(it).append('\n') }
+            segment.tags.forEach { body.append(it).append('\n') }
             if (forms[segment.number] == Form.WHOLE) {
-                segment.info?.let { out.append(it).append('\n') }
-                segment.range?.let { out.append(it).append('\n') }
-                out.append(segment.address).append('\n')
+                segment.info?.let { body.append(it).append('\n') }
+                segment.range?.let { body.append(it).append('\n') }
+                body.append(segment.address).append('\n')
+                lengths += segment.info?.removePrefix("#EXTINF:")?.substringBefore(',')?.trim()?.toDoubleOrNull() ?: 0.0
                 continue
             }
             for (part in partsOf[segment.number].orEmpty()) {
-                out.append("#EXTINF:").append(part.duration).append(",\n")
-                if (part.length != null) out.append("#EXT-X-BYTERANGE:").append(part.length).append('@').append(part.offset).append('\n')
-                if (part.gap) out.append("#EXT-X-GAP\n")
-                out.append(part.address).append('\n')
+                body.append("#EXTINF:").append(part.duration).append(",\n")
+                if (part.length != null) body.append("#EXT-X-BYTERANGE:").append(part.length).append('@').append(part.offset).append('\n')
+                if (part.gap) body.append("#EXT-X-GAP\n")
+                body.append(part.address).append('\n')
+                lengths += part.duration.toDoubleOrNull() ?: 0.0
             }
         }
+        if (!ended) {
+            val holdBack = control?.get("PART-HOLD-BACK")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: (3 * (partTarget ?: 1.0))
+            out.append("#EXT-X-START:TIME-OFFSET=-").append(startOffset(lengths, holdBack)).append('\n')
+        }
+        out.append(body)
         if (ended) out.append("#EXT-X-ENDLIST\n")
 
         // The next reload waits for the part after the newest one read.
@@ -215,6 +223,23 @@ public class HlsLowLatencyPlaylist {
      * none, or named a byte range, which is fetched when FFmpeg asks for it.
      */
     public val hint: String? get() = nextHint
+}
+
+/**
+ * How far before the end of a playlist of units [lengths] long FFmpeg is to start, in seconds, for a
+ * start [holdBack] or a little more from the end: half a millisecond after the start of the newest
+ * unit that far back. FFmpeg starts at the unit that holds the offset, so an offset on a boundary
+ * would start a whole unit early or late as the sum of the lengths happened to round.
+ */
+private fun startOffset(lengths: List<Double>, holdBack: Double): String {
+    var fromEnd = 0.0
+    for (index in lengths.indices.reversed()) {
+        fromEnd += lengths[index]
+        // A thousandth of a second covers lengths written to six places, which add up short.
+        if (fromEnd >= holdBack - 0.001) break
+    }
+    val offset = if (fromEnd >= holdBack - 0.001) fromEnd - 0.0005 else holdBack
+    return ((offset * 1_000_000).roundToLong() / 1_000_000.0).toString()
 }
 
 /** [line] with its `URI` attribute resolved against [base]. */

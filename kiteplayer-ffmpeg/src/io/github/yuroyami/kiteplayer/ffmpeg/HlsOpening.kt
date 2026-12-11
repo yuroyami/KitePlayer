@@ -12,6 +12,7 @@ import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.StreamVariant
+import io.github.yuroyami.kiteplayer.network.HlsLowLatencyPlaylist
 import io.github.yuroyami.kiteplayer.network.chooseHlsVariant
 import io.github.yuroyami.kiteplayer.network.hlsSuggestedStartUs
 import io.github.yuroyami.kiteplayer.network.keepOneHlsVariant
@@ -115,8 +116,19 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     // With two variants or more, the kept one is served by a switch that can move to another (#464),
     // and so is each audio rendition that changes with the variant (#859). The switch also cuts the
     // stream into stream runs where its codec changes, and serves the run the item asks for (#621).
+    var lowLatency: HlsLowLatencyReads? = null
     val switch = if (master != null && nested && (master.variants.size > 1 || alone)) {
         val renditions = hlsAudioRenditions(text, master.variants, master.chosen, base)
+        val passed = passedRenditions(master.playlist, base, renditions)
+        // A low-latency playlist is given to FFmpeg one segment per part (#458).
+        val reads = HlsLowLatencyReads(
+            playlists = master.addresses.mapTo(HashSet()) { Playlists.resolve(base, it) } +
+                renditions.flatMap { it.addresses.filterNotNull() } + passed,
+            upstream = { address -> if (failover.isEmpty) io.openRelated(address) else failover.open(address) { io.openRelated(it) } },
+            lifetime = lifetime,
+            window = window,
+        )
+        lowLatency = reads
         HlsVariantSwitch(
             addresses = master.addresses.map { Playlists.resolve(base, it) },
             traits = master.variants,
@@ -126,9 +138,11 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
                     chooseHlsVariant(master.variants, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.fit, ::hlsCodecDecodable),
                 )
             },
-            openAddress = { address -> if (failover.isEmpty) io.openRelated(address) else failover.open(address) { io.openRelated(it) } },
+            openAddress = reads::open,
             openAddressAt = { address, offset, length ->
-                if (failover.isEmpty) {
+                if (offset == 0L && length == null) {
+                    reads.open(address)
+                } else if (failover.isEmpty) {
                     io.openRelated(address, offset, length)
                 } else {
                     failover.open(address) { io.openRelated(it, offset, length) }
@@ -138,23 +152,28 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
             leftOut = ledger::failed,
             renditions = renditions,
             streamRun = item.demux.streamRun,
-            passThrough = passedRenditions(master.playlist, base, renditions),
+            passThrough = passed,
             apart = ledger::apart,
         )
     } else if (master == null && alone) {
         // The media playlist is the one variant, and FFmpeg reads it at the switch's address
         // through a master of one line. The plan takes the text read here rather than ask again.
+        val reads = HlsLowLatencyReads(setOf(base), { address -> io.openRelated(address) }, lifetime, window)
+        lowLatency = reads
+        val first = reads.accept(base, text.encodeToByteArray(), base)
         HlsVariantSwitch(
             addresses = listOf(base),
             traits = emptyList(),
             initial = 0,
             choose = { 0 },
-            openAddress = { address -> io.openRelated(address) },
-            openAddressAt = { address, offset, length -> io.openRelated(address, offset, length) },
+            openAddress = reads::open,
+            openAddressAt = { address, offset, length ->
+                if (offset == 0L && length == null) reads.open(address) else io.openRelated(address, offset, length)
+            },
             leftOut = ledger::failed,
             streamRun = item.demux.streamRun,
             apart = ledger::apart,
-            read = mapOf(base to (text.encodeToByteArray() to base)),
+            read = mapOf(base to (first to base)),
         )
     } else {
         null
@@ -175,14 +194,15 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
         nested -> HlsStart(keptVariantAddress(master.playlist)?.let { Playlists.resolve(base, it) }, text, null)
         else -> HlsStart(null, null, null)
     }
+    val reads = lowLatency
     val opener = if (nested) {
         object : MediaByteOpener {
             override fun open(url: String): MediaByteSource? =
-                openRelatedBridge(io, url, 0L, null, lifetime, ledger, failover, times, switch, start, window)
+                openRelatedBridge(io, url, 0L, null, lifetime, ledger, failover, times, switch, reads, start, window)
 
             // FFmpeg's byte range segment, so its first request asks for the range only (#871).
             override fun open(url: String, offset: Long, length: Long?): MediaByteSource? =
-                openRelatedBridge(io, url, offset, length, lifetime, ledger, failover, times, switch, start, window)
+                openRelatedBridge(io, url, offset, length, lifetime, ledger, failover, times, switch, reads, start, window)
         }
     } else {
         // No segment open will say where FFmpeg starts, which for a playlist that has ended is its first.
@@ -215,7 +235,8 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
                 }
             }
         }
-        mediaText?.let { HlsLiveWindow.startIndex(it, behind.inWholeMicroseconds) }
+        // A low-latency playlist is counted as FFmpeg is given it, one segment per part (#458).
+        mediaText?.let { HlsLiveWindow.startIndex(HlsLowLatencyPlaylist().read(it, base) ?: it, behind.inWholeMicroseconds) }
     }
     // The pictures are read through the item's own reader, as its segments are (#433).
     val thumbnails = HlsThumbnails.choose(hlsImageStreams(text))?.let { HlsThumbnails(io, base, it) }
@@ -291,6 +312,7 @@ private fun openRelatedBridge(
     failover: HlsFailover,
     times: HlsTimeOfDay,
     switch: HlsVariantSwitch?,
+    reads: HlsLowLatencyReads?,
     start: HlsStart,
     window: HlsLiveWindow,
 ): MediaByteSource? =
@@ -308,7 +330,11 @@ private fun openRelatedBridge(
                 owner != null -> owner.open(address)
                 // A rendition playlist FFmpeg reads as sent is cut to the run served (#621).
                 switch != null && switch.passesThrough(address) -> switch.passThrough(address) {
-                    if (failover.isEmpty) io.openRelated(address) else failover.open(address) { target -> io.openRelated(target) }
+                    when {
+                        reads != null -> reads.open(address)
+                        failover.isEmpty -> io.openRelated(address)
+                        else -> failover.open(address) { target -> io.openRelated(target) }
+                    }
                 }
                 failover.isEmpty -> openAt(address)
                 else -> failover.open(address) { target -> openAt(target) }

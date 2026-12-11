@@ -132,6 +132,31 @@ as [HLS interstitials](interstitials.md) describe (#1010).
   boundaries. An automatic step also opens the stream again where the stream cannot change in
   place.
 
+### Low-latency HLS
+
+A low-latency stream publishes each segment in parts of a fraction of a second as it is encoded,
+and lets a player ask for the next playlist before it exists (#458). The player reads such a
+stream when its media playlist has both `EXT-X-PART-INF` and `EXT-X-SERVER-CONTROL` with
+`CAN-BLOCK-RELOAD=YES`. A playlist without them plays exactly as before.
+
+- Each part of the newest segments plays as a segment of its own, so the player reads a part as
+  soon as the playlist lists it rather than waiting for its whole segment. Older segments that
+  the stream lists whole stay whole.
+- The open starts `PART-HOLD-BACK` behind the live edge, or three part durations when the
+  playlist gives none. With 333 ms parts and a `PART-HOLD-BACK` of 1 second, the player plays
+  about a second behind the edge rather than three segments behind it.
+- Each reload after the first asks the server with `_HLS_msn` and `_HLS_part` for the playlist
+  that lists the next part, and the server answers once that part exists. The part that
+  `EXT-X-PRELOAD-HINT` names is requested at once, and that response is the one the player reads,
+  so no part is requested twice.
+- A seek back in the window works as in any live stream, and counts the parts as segments.
+- Delta playlists (`_HLS_skip`) and `EXT-X-RENDITION-REPORT` are not used. A hint with a byte
+  range is not fetched early.
+- The player holds that distance. When a slow start or a stall leaves it more than half a
+  second further behind, it plays 1.1 times faster, keeping the pitch, until it is back within a
+  tenth of a second, as it does behind a real-time sender. A backend asks for this through
+  `PlayerMediaSource.liveHoldBack`.
+
 ### Playlist variables and the time of day
 
 - Playlist variables play: `EXT-X-DEFINE` by `NAME` and `VALUE`, by `IMPORT` from the master

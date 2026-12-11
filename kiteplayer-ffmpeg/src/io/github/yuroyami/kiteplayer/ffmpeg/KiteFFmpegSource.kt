@@ -198,6 +198,10 @@ public class KiteFFmpegSource internal constructor(
             return listed.copy(endsAt = listed.endsAt?.let { Pts(it.micros + streamClockShiftUs) })
         }
 
+    /** A low-latency playlist's `PART-HOLD-BACK`, while this open has a window (#458). */
+    override val liveHoldBack: kotlin.time.Duration?
+        get() = if (onStreamClock) window?.holdBack()?.microseconds else null
+
     override val liveWindow: io.github.yuroyami.kiteplayer.LiveWindow?
         get() {
             if (!onStreamClock) return null

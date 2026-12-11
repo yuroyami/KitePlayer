@@ -64,7 +64,8 @@ class HlsLowLatencyPlaylistTest {
         assertFalse("EXT-X-PART" in text || "PRELOAD-HINT" in text || "SERVER-CONTROL" in text, text)
         assertEquals("1", tag(text, "EXT-X-TARGETDURATION"))
         assertEquals("0", tag(text, "EXT-X-MEDIA-SEQUENCE"))
-        assertEquals("TIME-OFFSET=-1.0", tag(text, "EXT-X-START"))
+        // Just inside the third part from the end, so FFmpeg starts at that part and not one early.
+        assertEquals("TIME-OFFSET=-0.99952", tag(text, "EXT-X-START"))
         assertEquals("URI=\"${BASE}init.mp4\"", tag(text, "EXT-X-MAP"))
         assertEquals(4, text.lines().count { it.startsWith("#EXT-X-PROGRAM-DATE-TIME:") }, "one date for each segment, before its first part")
         assertEquals("_HLS_msn=14&_HLS_part=1", reader.reload)

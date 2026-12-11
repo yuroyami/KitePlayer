@@ -21,13 +21,42 @@ picture, and energy, which no runner can measure. Those stay a written procedure
 ```
 scripts/player-comparison.py            # all three players, 3 warm-up rounds, 5 samples, 60 s runs
 scripts/player-comparison.py --players kiteplayer,mpv --samples 3 --steady-seconds 20
+scripts/player-comparison.py --gate     # also hold KitePlayer to its previous release
 ```
 
-It needs `ffmpeg`, `mpv` and VLC on the path (on Ubuntu: `apt-get install mpv vlc-bin
-vlc-plugin-base`) and Python 3 with numpy for the picture match. It writes every reading to
-`build/comparison/results.jsonl` and the tables to `build/comparison/summary.md`. Run it on an
-otherwise quiet machine, and never beside another build in the same checkout: KitePlayer's half
-runs through `./kotlin test`.
+It needs `ffmpeg`, `mpv` and VLC, and Python 3 with numpy for the picture match. On Ubuntu:
+`apt-get install mpv vlc-bin vlc-plugin-base`. On macOS: `brew install ffmpeg mpv` and
+`brew install --cask vlc`; the script finds VLC on the path, then in `/Applications`, or where
+the `VLC` variable names it. Processor time and memory come from `/proc` on Linux and from `ps`
+on macOS, and KitePlayer reads its own processor time through the JDK on both. It writes every
+reading to `build/comparison/results.jsonl` and the tables to `build/comparison/summary.md`. Run
+it on an otherwise quiet machine, and never beside another build in the same checkout:
+KitePlayer's half runs through `./kotlin test`.
+
+## The monthly run and the self-gate
+
+`.github/workflows/player-comparison.yml` runs the script on the macOS runner on the 9th of each
+month and on demand, and keeps every reading as an artifact. `ci.yml` never calls it: timings
+fail under load, and `publish.yml` runs all of `ci.yml`, so a slow minute here would stop a
+release.
+
+With `--gate` the script holds KitePlayer to its own previous release, never to the other
+players, whose versions change outside this project:
+
+- Every seek must land exactly on its target picture: by KitePlayer's own clock, by the picture
+  matched against the clip, and byte for byte. This has no tolerance and no second try.
+- The medians of the open, the seek, the processor time and the peak memory are compared with
+  `comparison-baseline.json`, the previous release's medians. One more than 20 % worse sends
+  KitePlayer through the whole run again, alone, once, and the gate fails only if a reading is
+  still more than 20 % worse.
+- With no baseline yet, or a baseline from another processor, only the seeks are checked, and
+  the log says so. Timings from two machines are not comparable.
+
+After a release, record its baseline from that release's monthly or dispatched run: download the
+`player-comparison` artifact and run
+`scripts/player-comparison.py --baseline-from <artifact folder> --write-baseline <version>`, then
+commit `comparison-baseline.json`. No baseline is committed yet: the only run so far is the Linux
+one below, and the gate compares only readings from the runner it runs on.
 
 ## Method
 
@@ -107,8 +136,7 @@ spreads over all of them.
 - **One clip.** A test pattern, easy to decode, with short keyframe spacing. Files with long
   keyframe spacing, B-frames, 10 bit or other codecs are not covered yet.
 - **Not the macOS runner.** The decision in #692 runs this monthly on the macOS runner; this first
-  report is from a Linux container. The script reads processor time and memory from `/proc`, which
-  macOS does not have, so the macOS run needs those two readings taken another way first.
+  report is from a Linux container. The workflow and the macOS readings have not run yet.
 
 ## Report of 2026-12-11
 
@@ -233,8 +261,7 @@ Every reading of the run above, in the order taken. Seek readings are listed by 
 
 ## Next
 
-- Media3: a Media3 app under `verification/`, run on the ROG Phone, by a written procedure.
-- AVPlayer: an app run on the iPhone XS, by a written procedure.
-- The monthly workflow on the macOS runner, apart from `ci.yml`, with the self-gate the decision
-  sets: a result 20 % worse than the previous release, as the median of five runs, is run again
-  once alone, and only seek accuracy in media time is asserted exactly.
+- The phones: Media3 on the ROG Phone and AVPlayer on the iPhone XS, by the procedure in
+  [comparison-phones.md](comparison-phones.md). The two instrument apps it describes are not built
+  yet.
+- The first macOS run of the workflow, and the first baseline recorded from a release.

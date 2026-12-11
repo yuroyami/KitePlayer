@@ -1,0 +1,73 @@
+name: Player comparison
+
+# KitePlayer against mpv and VLC on the desktop (#692), once a month and on demand. It plays one
+# clip through all three with software decoding and no window or sound card, and keeps every
+# reading as an artifact. docs/comparison.md has the method and the limits of the numbers.
+#
+# It gates KitePlayer against itself only, never against the other players, whose versions change
+# outside this project: every seek must land exactly on its target picture, and a median more than
+# 20 % worse than the previous release's (comparison-baseline.json) is run again once with
+# KitePlayer alone and fails the run if it is still worse. With no baseline recorded yet, or one
+# from another processor, only the seeks are checked, and the log says so.
+#
+# ci.yml never calls this: its timings fail under load, and publish.yml runs all of ci.yml, so one
+# slow minute here would stop a release.
+#
+# WHAT THIS DOES NOT COVER: Media3 and AVPlayer, which need the phones and follow
+# docs/comparison-phones.md; the audible offset of sound and picture, and energy; the cost of
+# drawing, because no player draws.
+on:
+  schedule:
+    - cron: "41 4 9 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: player-comparison
+  cancel-in-progress: false
+
+env:
+  KOTLIN_CLI_NO_WELCOME_BANNER: "1"
+
+jobs:
+  compare:
+    name: KitePlayer, mpv and VLC (macOS, software decoding)
+    runs-on: macos-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/Library/Caches/JetBrains/Kotlin
+            ~/.konan
+            !~/.konan/kotlin-native-prebuilt-*
+          key: kotlin-macos-host-${{ hashFiles('kotlin', 'project.yaml', '*.module-template.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
+          restore-keys: |
+            kotlin-macos-host-
+
+      # ffmpeg makes the clip and reads the reference pictures. VLC comes as an application, which
+      # the script finds in /Applications. numpy matches the pictures each seek showed.
+      - name: Install the other players
+        run: |
+          brew install --quiet ffmpeg mpv
+          brew install --quiet --cask vlc
+          python3 -m venv "$RUNNER_TEMP/comparison"
+          "$RUNNER_TEMP/comparison/bin/pip" install --quiet numpy
+
+      - name: Measure and hold KitePlayer to its previous release
+        run: |
+          "$RUNNER_TEMP/comparison/bin/python" scripts/player-comparison.py --gate
+
+      - name: Keep every reading
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: player-comparison
+          path: |
+            build/comparison/
+            !build/comparison/clip.mp4
+          if-no-files-found: warn

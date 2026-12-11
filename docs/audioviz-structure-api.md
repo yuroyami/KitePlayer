@@ -160,5 +160,5 @@ A change from C major to F sharp major was followed 5.55 seconds later. Drums wi
 content, noise, silence and a pure-tone C6 chord, which fits C major and A minor almost equally,
 gave no key. Twelve seconds of drums after a known key returned it to unknown.
 
-Held-out section delay, key accuracy and failure behaviour on real music remain unqualified until
-a pinned corpus is scored under the standard's rules.
+Held-out section delay, key accuracy and failure behaviour on real music remain unqualified. The
+pinned corpus ([the corpus page](audioviz-corpus.md)) scores onsets and beats only so far.

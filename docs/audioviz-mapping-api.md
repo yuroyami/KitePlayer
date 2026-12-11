@@ -267,15 +267,13 @@ taken from the wall clock, a rank inside one frame, a spawn count with no frame 
 that is a clock times a changing speed. An automatic range cannot be seen in text, and the level
 step above catches it.
 
-**Held-out music.** `CorpusScoreTest` scores the detectors against annotated clips and prints
-onset precision, recall and F1 at 70 ms, the signed median of the onset times, beat F1, and how
-long the tempo took to become usable. It skips when no clips are present, and it never fails on
-the numbers: a threshold tuned until the run looks good turns held-out music into development
-music, which is the one thing the standard says not to do. Clips go in
-`kiteplayer-audioviz/corpus` or wherever AUDIOVIZ_CORPUS points, as `name.wav` with
-`name.beats.txt`, `name.onsets.txt` and a `name.notes.txt` that records where the clip came from,
-its licence, who annotated it and which category it belongs to. Downbeats are not scored, because
-nothing here infers a downbeat.
+**Held-out music.** `CorpusScoreTest` scores the onset and beat detectors on the held-out
+corpus: onset precision, recall and F1 at 70 ms, the signed median of the onset times, beat F1,
+and how long the tempo took to become usable, per clip, per category and per source. It skips
+until `scripts/audioviz-corpus.py fetch` has put the clips beside their annotations, and it fails
+when a source with exact truth averages a beat F1 under the standard's live target. The gate
+leaves it out; the weekly workflow runs it. [The corpus page](audioviz-corpus.md) has the sources,
+the rules and the results. Downbeats are not scored, because nothing here infers a downbeat.
 
 These checks do not establish that a viewer sees the music cause the picture. The standard's
 listening and viewing comparison, with aligned, shifted and unrelated audio of similar loudness,

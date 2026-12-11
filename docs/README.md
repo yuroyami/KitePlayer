@@ -57,6 +57,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
 states the goals, and each contract below covers one part of it.
 
 - [Audio visualiser standard](audioviz-standard.md): the goals and the requirements.
+- [Held-out music corpus](audioviz-corpus.md): the music the detectors are scored on, and the
+  scores.
 - [Timing and ownership](audioviz-timing-api.md): the clocks and the workers.
 - [Calibrated audio features](audioviz-feature-api.md): the spectrum and the level measurements.
 - [Onset method](audioviz-onset-method.md): the maths of the onset detector.

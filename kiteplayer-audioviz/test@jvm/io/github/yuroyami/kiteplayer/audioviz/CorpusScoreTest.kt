@@ -8,71 +8,119 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * Scores the detectors against annotated music, when there is any to score against.
+ * Scores the detectors against the held-out music corpus (#681).
  *
- * The standard asks for a held-out corpus with its provenance, licence and annotations pinned
- * before anything is scored or tuned. This is the harness for that corpus, not the corpus: it
- * skips, loudly, when no clips are present, and it never fails on the numbers. Tuning a threshold
- * until this run looks good would turn the held-out set into a development set, which is the one
- * thing the standard says not to do.
+ * The corpus is fetched, not committed: `scripts/audioviz-corpus.py fetch` puts its clips beside
+ * their committed annotations in `kiteplayer-audioviz/corpus`, or AUDIOVIZ_CORPUS names another
+ * folder. With no clips the test skips. Each clip is:
  *
- * Put clips in `kiteplayer-audioviz/corpus`, or point AUDIOVIZ_CORPUS at a folder:
- *
- * - `name.wav`, any sample rate, mono or stereo.
+ * - `name.wav`, 16 bit PCM, any sample rate, mono or stereo.
  * - `name.beats.txt`, one beat time in seconds per line.
  * - `name.onsets.txt`, one onset time in seconds per line. Optional.
- * - `name.notes.txt`, free text: where the clip came from, its licence, who annotated it, and
- *   which category it belongs to. Optional for the run, required before anyone quotes a number.
+ * - `name.notes.txt`, `key: value` lines: its `source`, whether it `gates`, its `category`, where
+ *   it came from, its licence, who annotated it and the matching rules.
  *
- * What it reports, per clip and over the set: onset precision, recall and F1 at 70 ms, the signed
- * median and the spread of the onset times, beat F1 at 70 ms, and how long the tempo took to
- * become usable. Downbeats are not scored, because nothing here infers a downbeat.
+ * It reports, per clip, per category and per source: onset precision, recall and F1 at 70 ms, the
+ * signed median onset error, beat F1 at 70 ms, and how long the tempo took to become usable. A
+ * clip whose tempo never became usable is a warm-up failure and is listed as one. Downbeats are
+ * not scored, because nothing here infers a downbeat. The report is also written to
+ * `build/reports/audioviz-corpus/corpus-score.txt`.
+ *
+ * It fails when a source whose clips say `gates: yes` averages a beat F1 under the standard's live
+ * target of 0.70: the analyser runs live, one block at a time, as it does in the player. The
+ * sources with exact truth from MIDI gate, and the hand-annotated one reports only. Nobody tunes
+ * on these clips: a threshold tuned until this run passes turns held-out music into development
+ * music, and a change of method needs a new method version and a fresh corpus.
  */
 class CorpusScoreTest {
 
+    private class Clip(
+        val name: String, val source: String, val gates: Boolean, val category: String,
+        val onsets: Score?, val beats: Score?, val usableAfter: Float, val foundBeats: List<Float>,
+    )
+
     @Test
     fun scoreTheCorpus() {
-        val found = folder()
-        // Skipped, not passed. Each clip is name.wav with name.beats.txt, and name.onsets.txt if it has one.
-        assumeTrue("no corpus: put clips in kiteplayer-audioviz/corpus or set AUDIOVIZ_CORPUS", found != null)
-        val folder = checkNotNull(found)
-        val clips = folder.listFiles { file: File -> file.name.endsWith(".wav") }?.sortedBy { it.name }.orEmpty()
-        assertTrue(clips.isNotEmpty(), "corpus folder ${folder.absolutePath} holds no wav clips")
-        println("corpus at ${folder.absolutePath}, ${clips.size} clips")
-        println("clip                      onsets P/R/F1   median ms   beats F1   tempo usable")
-        var onsetF1 = 0f
-        var beatF1 = 0f
-        var scoredOnsets = 0
-        var scoredBeats = 0
-        for (clip in clips) {
-            val name = clip.name.removeSuffix(".wav")
-            val samples = readWav(clip)
+        val folder = folder()
+        val clips = folder?.listFiles { file: File -> file.name.endsWith(".wav") }?.sortedBy { it.name }.orEmpty()
+        // Skipped, not passed: the annotations are committed, the clips are a download.
+        assumeTrue(
+            "no corpus clips: run scripts/audioviz-corpus.py fetch, or set AUDIOVIZ_CORPUS",
+            folder != null && clips.isNotEmpty(),
+        )
+        val report = StringBuilder()
+        fun say(line: String) { println(line); report.append(line).append('\n') }
+        say("corpus at ${checkNotNull(folder).absolutePath}, ${clips.size} clips")
+        say("clip                                                        source     onsets P/R/F1        median ms   beats P/R/F1         median ms   tempo usable")
+        val scored = ArrayList<Clip>()
+        for (file in clips) {
+            val name = file.name.removeSuffix(".wav")
+            val samples = readWav(file)
             if (samples == null) {
-                println("  ${name.padEnd(24)} could not be read as 16 bit pcm")
+                say("  ${name.padEnd(58)} could not be read as 16 bit pcm")
                 continue
             }
+            val notes = notes(File(folder, "$name.notes.txt"))
             val found = detect(samples.first, samples.second)
-            val onsets = times(File(folder, "$name.onsets.txt"))
-            val beats = times(File(folder, "$name.beats.txt"))
-            val onsetScore = onsets?.let { match(it, found.onsets) }
-            val beatScore = beats?.let { match(it, found.beats) }
-            if (onsetScore != null) { onsetF1 += onsetScore.f1; scoredOnsets++ }
-            if (beatScore != null) { beatF1 += beatScore.f1; scoredBeats++ }
-            println(
-                "  ${name.padEnd(24)} " +
-                    (onsetScore?.let { "${round(it.precision)}/${round(it.recall)}/${round(it.f1)}" } ?: "     none") +
-                    "   ${onsetScore?.let { round(it.medianMillis) } ?: "  none"}" +
-                    "   ${beatScore?.let { round(it.f1) } ?: " none"}" +
-                    "   ${round(found.usableAfter)} s",
+            val clip = Clip(
+                name = name,
+                source = notes["source"] ?: "unknown",
+                gates = notes["gates"]?.startsWith("yes") == true,
+                category = notes["category"] ?: "no category",
+                onsets = times(File(folder, "$name.onsets.txt"))?.let { match(it, found.onsets) },
+                beats = times(File(folder, "$name.beats.txt"))?.let { match(it, found.beats) },
+                usableAfter = found.usableAfter,
+                foundBeats = found.beats,
+            )
+            scored += clip
+            say(
+                "  ${name.padEnd(58)} ${clip.source.padEnd(10)} " +
+                    (clip.onsets?.let { "${round(it.precision)}/${round(it.recall)}/${round(it.f1)}" } ?: "                 none") +
+                    "   ${clip.onsets?.let { round(it.medianMillis) } ?: "  none"}" +
+                    "   ${clip.beats?.let { "${round(it.precision)}/${round(it.recall)}/${round(it.f1)}" } ?: "                 none"}" +
+                    "   ${clip.beats?.let { round(it.medianMillis) } ?: "  none"}" +
+                    "   ${if (clip.usableAfter.isNaN()) "never (warm-up failure)" else "${round(clip.usableAfter)} s"}",
             )
         }
-        if (scoredOnsets > 0) println("onset F1 over ${scoredOnsets} clips: ${round(onsetF1 / scoredOnsets)}")
-        if (scoredBeats > 0) println("beat F1 over ${scoredBeats} clips: ${round(beatF1 / scoredBeats)}")
-        println(
-            "The standard's starting targets are 0.70 live and 0.80 offline at 70 ms. These are " +
-                "targets, not a pass mark, and this run never fails on them: a threshold tuned " +
-                "until they are met turns held-out music into development music.",
+        fun summary(label: String, group: List<Clip>) {
+            val onsets = group.mapNotNull { it.onsets?.f1 }
+            val beats = group.mapNotNull { it.beats?.f1 }
+            val failures = group.count { it.usableAfter.isNaN() }
+            say(
+                "  ${label.padEnd(58)} ${group.size.toString().padStart(2)} clips   onset F1 ${mean(onsets)}" +
+                    "   beat F1 ${mean(beats)}   warm-up failures $failures",
+            )
+        }
+        say("by category:")
+        for ((category, group) in scored.groupBy { it.category }.toSortedMap()) summary(category, group)
+        val present = scored.joinToString(" ") { it.category }
+        val missing = STANDARD_CATEGORIES.filter { it !in present }
+        say("categories of the standard with no clip: ${missing.joinToString(", ").ifEmpty { "none" }}")
+        say("by source:")
+        for ((source, group) in scored.groupBy { it.source }.toSortedMap()) {
+            summary("$source${if (group.all { it.gates }) " (gates)" else " (reports only)"}", group)
+        }
+        // The beats found against the truth's half and double tempo, so a tracker locked to another
+        // metrical level reads as that rather than as noise. Reported only; the gate reads the truth's own level.
+        say("beat F1 against the truth's half and double tempo, for reading only:")
+        for (clip in scored) {
+            val truth = times(File(folder, "${clip.name}.beats.txt")) ?: continue
+            val found = clip.foundBeats
+            val half = truth.filterIndexed { index, _ -> index % 2 == 0 }
+            val double = truth.zipWithNext { a, b -> listOf(a, (a + b) / 2f) }.flatten() + truth.takeLast(1)
+            say("  ${clip.name.padEnd(58)} half ${round(match(half, found).f1)}   double ${round(match(double, found).f1)}")
+        }
+        val failing = scored.filter { it.gates }.groupBy { it.source }.mapNotNull { (source, group) ->
+            val beats = group.mapNotNull { it.beats?.f1 }
+            val average = if (beats.isEmpty()) 0f else beats.sum() / beats.size
+            if (average < LIVE_BEAT_TARGET) "$source averages beat F1 ${round(average).trim()}" else null
+        }
+        say(
+            "The gate: each source with exact truth must average beat F1 of at least $LIVE_BEAT_TARGET, the " +
+                "standard's live target at 70 ms. ${if (failing.isEmpty()) "Met." else "Not met: ${failing.joinToString("; ")}."}",
         )
+        File("build/reports/audioviz-corpus").apply { mkdirs() }.resolve("corpus-score.txt").writeText(report.toString())
+        assertTrue(failing.isEmpty(), "under the live beat target of $LIVE_BEAT_TARGET: ${failing.joinToString("; ")}")
     }
 
     private class Found(val onsets: List<Float>, val beats: List<Float>, val usableAfter: Float)
@@ -145,6 +193,16 @@ class CorpusScoreTest {
         return if (here.isDirectory) here else null
     }
 
+    /** The `key: value` lines of a clip's notes. */
+    private fun notes(file: File): Map<String, String> =
+        if (!file.isFile) emptyMap()
+        else file.readLines().mapNotNull { line ->
+            val colon = line.indexOf(':')
+            if (colon <= 0) null else line.substring(0, colon).trim() to line.substring(colon + 1).trim()
+        }.toMap()
+
+    private fun mean(values: List<Float>): String = if (values.isEmpty()) "  none" else round(values.sum() / values.size)
+
     private fun times(file: File): List<Float>? =
         if (!file.isFile) null
         else file.readLines().mapNotNull { it.trim().toFloatOrNull() }.sorted()
@@ -179,5 +237,15 @@ class CorpusScoreTest {
     private companion object {
         /** How close a report has to be to count, in seconds. The standard's 70 ms. */
         const val WINDOW = 0.07f
+
+        /** The standard's starting beat target for the live analyser, at [WINDOW]. */
+        const val LIVE_BEAT_TARGET = 0.70f
+
+        /** The categories `docs/audioviz-standard.md` asks the corpus to cover, as the notes name them. */
+        val STANDARD_CATEGORIES = listOf(
+            "steady tempo", "tempo changes", "swing", "syncopation", "half and double time",
+            "3/4 and changing meter", "rubato", "ambient", "silence",
+            "drum stems", "mixtures", "bass with kick", "vibrato and tremolo",
+        )
     }
 }

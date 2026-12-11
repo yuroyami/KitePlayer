@@ -310,7 +310,8 @@ ambiguity, 3/4 and changing meter, rubato, ambient passages and silence. Score b
 from downbeat F1, continuity, acquisition/reacquisition time and section-boundary delay.
 Initial beat targets are 0.80 offline and 0.70 live on the pinned held-out corpus using ±70 ms.
 *Judgement.* Report per-clip and per-category results, include warm-up failures, and do not tune
-on the evaluation set. One hand-marked song is a smoke check, not qualification. For clear
+on the evaluation set. The pinned held-out corpus, its scoring and its results are in
+[the corpus page](audioviz-corpus.md); nobody tunes on its clips. One hand-marked song is a smoke check, not qualification. For clear
 synthetic live section changes the initial delay target is at most 2 s; report ambiguous cases
 as such instead of forcing a boundary.
 

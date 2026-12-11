@@ -23,7 +23,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `KitePlayer.interstitial` with `InterstitialPlayback`, `KitePlayer.skipInterstitial`, and
   `PlayerEvent.InterstitialStarted` and `InterstitialEnded` with `InterstitialEnd`.
   `docs/interstitials.md` gives the resume rule after an asset and the seek rule across one. The
-  player does not play them yet.
+  player plays an interstitial's `X-ASSET-URI` at its start through the gapless handoff, honours
+  `X-RESUME-OFFSET`, the `SKIP` restriction and `CUE="ONCE"`, and resumes the main content; asset
+  lists, playout limits, `JUMP` and pre- and post-roll are not read yet.
 - `KitePlayerWorker.start(canvas, options)` takes a `WorkerOptions`, which holds the three module
   addresses, the display wake and the `PlayerConfig` the worker builds its player on (#902). Every
   field of the config that is a plain value reaches the worker: the preferred audio and subtitle

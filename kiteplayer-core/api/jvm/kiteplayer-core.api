@@ -2344,6 +2344,7 @@ public final class io/github/yuroyami/kiteplayer/PlayerConfigBuilder {
 	public final fun getFrameEvents ()Z
 	public final fun getHardwareDecode ()Lio/github/yuroyami/kiteplayer/HwdecPolicy;
 	public final fun getHdrPolicy ()Lio/github/yuroyami/kiteplayer/HdrPolicy;
+	public final fun getInterstitials ()Z
 	public final fun getKeyframeChoice ()Lio/github/yuroyami/kiteplayer/KeyframeChoice;
 	public final fun getNetwork ()Lio/github/yuroyami/kiteplayer/NetworkConfig;
 	public final fun getProgressInterval-UwyO8pc ()J
@@ -2365,6 +2366,7 @@ public final class io/github/yuroyami/kiteplayer/PlayerConfigBuilder {
 	public final fun setFrameEvents (Z)V
 	public final fun setHardwareDecode (Lio/github/yuroyami/kiteplayer/HwdecPolicy;)V
 	public final fun setHdrPolicy (Lio/github/yuroyami/kiteplayer/HdrPolicy;)V
+	public final fun setInterstitials (Z)V
 	public final fun setKeyframeChoice (Lio/github/yuroyami/kiteplayer/KeyframeChoice;)V
 	public final fun setNetwork (Lio/github/yuroyami/kiteplayer/NetworkConfig;)V
 	public final fun setProgressInterval-LRDsOJo (J)V

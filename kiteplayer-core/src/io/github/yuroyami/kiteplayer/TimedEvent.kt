@@ -55,7 +55,7 @@ public sealed interface TimedEvent {
  * [id], the one it read last, and announces it once per pass over its [position].
  *
  * An interstitial, a date range of the class `com.apple.hls.interstitial`, is reported here like any
- * other, and its asset is not played.
+ * other, as its asset starts when the player plays it (see [PlayerConfig.interstitials]).
  *
  * @property id the `ID` attribute, unique within the playlist.
  * @property className the `CLASS` attribute, or null when the tag has none.

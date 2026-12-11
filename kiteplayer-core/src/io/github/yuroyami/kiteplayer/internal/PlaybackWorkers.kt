@@ -380,6 +380,8 @@ internal class AttachableRenderer : VideoRenderer {
         delegate?.setFlashGuard(mode)
     }
 
+    override val flashGuardChoosesDecoder: Boolean get() = delegate?.flashGuardChoosesDecoder ?: false
+
     override fun setTransform(transform: io.github.yuroyami.kiteplayer.VideoTransform) {
         delegate?.setTransform(transform)
     }

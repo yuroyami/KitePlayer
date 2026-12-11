@@ -3560,10 +3560,12 @@ internal class PlaybackCore(
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetFlashGuard -> {
+                val before = flashGuard
                 flashGuard = command.value
                 // Delivered like the adjustments it folds into (#500).
                 session?.renderer?.setFlashGuard(command.value)
                 if (session == null) pendingRenderer?.setFlashGuard(command.value)
+                session?.let { active -> followFlashGuardWithDecoder(active, before, command.value) }
                 snapshotDirty = true
                 command.reply.complete(Unit)
             }
@@ -3764,6 +3766,36 @@ internal class PlaybackCore(
                     "setVideoTransform",
                     "the picture's decoder turns it as it decodes and this source cannot seek, so the new " +
                         "turn shows once the media is opened again",
+                ),
+            )
+            return
+        }
+        queueSelection(TrackKind.Video, TrackId(stream.index), CompletableDeferred())
+    }
+
+    /**
+     * Builds the video decoder again when the flash guard changes and the renderer's decoders
+     * write the picture another way under it (#562), as Android's native view does: MediaCodec
+     * writes into the view's Surface while the guard is off, and into a texture a GL pass dims
+     * while it is on. The same rebuild as a turn's (#428), with the same refusal for a source that
+     * cannot seek.
+     */
+    private fun followFlashGuardWithDecoder(
+        active: OpenSession,
+        before: io.github.yuroyami.kiteplayer.FlashGuard,
+        after: io.github.yuroyami.kiteplayer.FlashGuard,
+    ) {
+        if (before == after) return
+        val stream = active.videoStream ?: return
+        if (active.videoDecoderOrigin != VideoDecoderOrigin.Renderer) return
+        if (pendingRenderer?.flashGuardChoosesDecoder != true) return
+        if (TrackKind.Video in pendingSelections) return
+        if (!active.source.seekable) {
+            warn(
+                PlaybackWarning.CommandRefused(
+                    "setFlashGuard",
+                    "the picture's decoder writes it where the guard cannot dim it and this source cannot " +
+                        "seek, so the new mode shows once the media is opened again",
                 ),
             )
             return

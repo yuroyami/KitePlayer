@@ -2177,7 +2177,7 @@ private fun coupledFactory(script: MediaScript, ledger: LeakLedger): RecordingVi
         )
     }
 
-private class RecordingVideoDecoderFactory(
+internal class RecordingVideoDecoderFactory(
     private val createDecoder: suspend (PlayerStreamInfo, HwdecPolicy) -> VideoDecoder?,
 ) : VideoDecoderFactory {
     override val name: String = "renderer-coupled test decoder"

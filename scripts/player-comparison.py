@@ -7,12 +7,19 @@ through its remote control socket and its log. The method and the limits of the 
 docs/comparison.md. This measures and reports; it gates nothing.
 
     scripts/player-comparison.py [--players kiteplayer,mpv,vlc] [--samples 5] [--warmup 3]
-                                 [--steady-seconds 60]
+                                 [--steady-seconds 60] [--gate] [--write-baseline RELEASE]
 
 Writes build/comparison/results.jsonl (every reading), build/comparison/summary.md (the tables)
-and build/comparison/machine.txt. Needs ffmpeg, mpv and VLC on PATH (on Ubuntu:
-apt-get install mpv vlc-bin vlc-plugin-base). VLC refuses to run as root, so as root it runs as
-`nobody` through runuser.
+and build/comparison/machine.txt. Needs ffmpeg, mpv and VLC, and numpy for the picture match. On
+Ubuntu: apt-get install mpv vlc-bin vlc-plugin-base. On macOS: brew install ffmpeg mpv and
+brew install --cask vlc; VLC is found on the path, then in /Applications, or where the VLC
+variable names it. Processor time and memory come from /proc where it exists and from ps on
+macOS. VLC refuses to run as root, so as root it runs as `nobody` through runuser.
+
+--gate holds KitePlayer to its own previous release, recorded in comparison-baseline.json by
+--write-baseline, from this run or, with --baseline-from DIR, from a downloaded workflow artifact: every seek must land exactly, and a reading more than 20 % worse than the
+previous release's median is run again once with KitePlayer alone and fails if it is still worse.
+The other players are never gated.
 """
 
 import argparse
@@ -46,6 +53,15 @@ CLIP_RECIPE = [
     "-c:a", "aac", "-b:a", "128k", "-shortest",
 ]
 CLOCK_TICKS = os.sysconf("SC_CLK_TCK")
+HAS_PROC = Path("/proc/self/stat").exists()
+# VLC as Homebrew's cask installs it on macOS, unless it is on the path or VLC names it.
+VLC = os.environ.get("VLC") or shutil.which("vlc") or "/Applications/VLC.app/Contents/MacOS/VLC"
+# What the self-gate holds KitePlayer to: its own previous release, recorded on the same runner.
+BASELINE = ROOT / "comparison-baseline.json"
+# The readings the self-gate compares with the previous release, each as the median of its run.
+# A reading more than 20 % worse is run again once, alone, and fails the gate if it is still worse.
+GATED = ["open_to_first_frame_ms", "seek_to_first_frame_ms", "cpu_ms", "peak_rss_mib"]
+WORSE_BY = 1.20
 
 results = []
 
@@ -59,16 +75,35 @@ def record(player, metric, sample, value, target=None):
         handle.write(json.dumps(line) + "\n")
 
 
+def ps(pid, field):
+    """One `ps` column for a process, for systems with no /proc such as macOS."""
+    return subprocess.run(["ps", "-o", f"{field}=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+
+
 def cpu_ms(pid):
-    fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
-    return (int(fields[11]) + int(fields[12])) * 1000 / CLOCK_TICKS
+    """User and system time of every thread of the process."""
+    if HAS_PROC:
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+        return (int(fields[11]) + int(fields[12])) * 1000 / CLOCK_TICKS
+    # macOS prints [[days-]hours:]minutes:seconds.hundredths.
+    text = ps(pid, "time")
+    days, _, clock = text.rpartition("-")
+    seconds = 0.0
+    for part in clock.split(":"):
+        seconds = seconds * 60 + float(part)
+    return (seconds + (int(days) * 86400 if days else 0)) * 1000
 
 
 def rss_kib(pid):
-    for line in Path(f"/proc/{pid}/status").read_text().splitlines():
-        if line.startswith("VmRSS:"):
-            return int(line.split()[1])
-    return 0
+    if HAS_PROC:
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1])
+        return 0
+    text = ps(pid, "rss")
+    if not text:
+        raise OSError(f"no process {pid}")
+    return int(text)
 
 
 class Sampler:
@@ -206,8 +241,9 @@ class Vlc:
         self.dir = tempfile.mkdtemp()
         os.chmod(self.dir, 0o777)
         self.sock = os.path.join(self.dir, "vlc.sock")
-        prefix = ["runuser", "-u", "nobody", "--"] if os.geteuid() == 0 else []
-        self.proc = subprocess.Popen([*prefix, "vlc", *VLC_FLAGS, "--rc-unix", self.sock, *extra],
+        self.runuser = os.geteuid() == 0
+        prefix = ["runuser", "-u", "nobody", "--"] if self.runuser else []
+        self.proc = subprocess.Popen([*prefix, VLC, *VLC_FLAGS, "--rc-unix", self.sock, *extra],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
                                      errors="replace", cwd=self.dir)
         self.lines = []
@@ -225,7 +261,7 @@ class Vlc:
 
     def find_pid(self):
         """The VLC process itself, which runuser starts as its child."""
-        if self.proc.args[0] == "vlc":
+        if not self.runuser:
             return self.proc.pid
         for _ in range(500):
             for task in Path(f"/proc/{self.proc.pid}/task").iterdir():
@@ -435,13 +471,22 @@ def version(command):
 
 
 def machine():
-    cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
-                if line.startswith("model name")), platform.processor())
-    memory = next(line.split(":", 1)[1].strip() for line in Path("/proc/meminfo").read_text().splitlines()
-                  if line.startswith("MemTotal"))
-    os_name = next((line.split("=", 1)[1].strip('"') for line in Path("/etc/os-release").read_text().splitlines()
-                    if line.startswith("PRETTY_NAME=")), platform.platform())
+    def sysctl(name):
+        return subprocess.run(["sysctl", "-n", name], capture_output=True, text=True).stdout.strip()
+
+    if Path("/proc/cpuinfo").exists():
+        cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
+                    if line.startswith("model name")), platform.processor())
+        memory = next(line.split(":", 1)[1].strip() for line in Path("/proc/meminfo").read_text().splitlines()
+                      if line.startswith("MemTotal"))
+        os_name = next((line.split("=", 1)[1].strip('"') for line in Path("/etc/os-release").read_text().splitlines()
+                        if line.startswith("PRETTY_NAME=")), platform.platform())
+    else:
+        cpu = sysctl("machdep.cpu.brand_string") or platform.processor()
+        memory = f"{int(sysctl('hw.memsize') or 0) // 1024} kB"
+        os_name = f"macOS {platform.mac_ver()[0]}"
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    vlc = f"runuser -u nobody -- '{VLC}' --version 2>/dev/null" if os.geteuid() == 0 else f"'{VLC}' --version 2>/dev/null"
     return {
         "date": time.strftime("%Y-%m-%d"),
         "commit": commit,
@@ -453,7 +498,7 @@ def machine():
         "mpv": version(["mpv", "--version"]),
         "mpv's FFmpeg": next((line for line in subprocess.run(["mpv", "--version"], capture_output=True, text=True).stdout.splitlines()
                                if line.startswith("FFmpeg version")), "unknown"),
-        "vlc": version(["bash", "-c", "vlc --version 2>/dev/null" if os.geteuid() else "runuser -u nobody -- vlc --version 2>/dev/null"]),
+        "vlc": version(["bash", "-c", vlc]),
         "ffmpeg that made the clip": version(["ffmpeg", "-version"]),
     }
 
@@ -497,23 +542,12 @@ def summary(players, info):
     return "\n".join(lines) + "\n"
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--players", default="kiteplayer,mpv,vlc")
-    parser.add_argument("--samples", type=int, default=5)
-    parser.add_argument("--warmup", type=int, default=3)
-    parser.add_argument("--steady-seconds", type=int, default=60)
-    args = parser.parse_args()
-    players = args.players.split(",")
-    OUT.mkdir(parents=True, exist_ok=True)
-    if not CLIP.exists():
-        print("making the clip", flush=True)
-        subprocess.check_call([*CLIP_RECIPE, str(CLIP)])
-    os.chmod(CLIP, 0o644)
+def run(players, args):
+    """One whole run: the open and seek rounds, the picture match, then the steady runs. Returns the machine."""
+    results.clear()
     (OUT / "results.jsonl").unlink(missing_ok=True)
     info = machine()
     (OUT / "machine.txt").write_text("".join(f"{key}: {value}\n" for key, value in info.items()))
-
     for player in players:
         print(f"{player}: open and seek, {args.warmup} warm-up rounds and {args.samples} samples", flush=True)
         if player == "kiteplayer":
@@ -534,10 +568,120 @@ def main():
                 mpv_steady(sample, args.steady_seconds)
             elif player == "vlc":
                 vlc_steady(sample, args.steady_seconds)
+    return info
 
+
+# --- the self-gate -------------------------------------------------------------------------------
+
+def kiteplayer_medians():
+    medians = {}
+    for metric in GATED:
+        values = [r["value"] for r in results if r["player"] == "kiteplayer" and r["metric"] == metric]
+        if values:
+            medians[metric] = statistics.median(values)
+    return medians
+
+
+def inexact_seeks():
+    """Every KitePlayer seek that did not land exactly on its target. This part has no tolerance."""
+    wrong = []
+    for r in results:
+        if r["player"] != "kiteplayer":
+            continue
+        if r["metric"] in ("seek_landing_error_ms", "seek_landing_frames") and r["value"] != 0:
+            wrong.append(f"seek to {r['target']} s landed {r['value']} ({r['metric']}, sample {r['sample']})")
+        if r["metric"] == "seek_frame_hash_matches_target" and r["value"] != 1:
+            wrong.append(f"seek to {r['target']} s showed a picture that is not the target's byte for byte")
+    return wrong
+
+
+def worse(baseline):
+    """The gated readings more than 20 % worse than the baseline's, as text."""
+    now = kiteplayer_medians()
+    return [f"{metric}: {now[metric]:.1f} against {baseline[metric]:.1f} at {baseline.get('release', 'the previous release')}"
+            for metric in GATED if metric in now and metric in baseline and now[metric] > baseline[metric] * WORSE_BY]
+
+
+def write_baseline(release, info):
+    medians = kiteplayer_medians()
+    BASELINE.write_text(json.dumps({"release": release, "commit": info["commit"], "date": info["date"],
+                                    "cpu": info["cpu"], "os": info["os"], "kiteplayer": medians}, indent=2) + "\n")
+    print(f"wrote {BASELINE.name} for {release}: {medians}", flush=True)
+
+
+def gate(players, args, info):
+    """The self-gate (#692): exact seeks, and no reading 20 % worse than the previous release.
+
+    Only KitePlayer is gated, and only against itself: the other players change outside this
+    project. A worse reading is run again once with KitePlayer alone; the gate fails only if it
+    is still worse. Returns the exit code."""
+    wrong = inexact_seeks()
+    if wrong:
+        print("GATE FAILED: a seek did not land exactly on its target", *wrong, sep="\n  ", flush=True)
+        return 1
+    if not BASELINE.exists():
+        print(f"gate: no {BASELINE.name} yet, so there is no previous release to compare with. "
+              f"Record one with --write-baseline RELEASE after a release run.", flush=True)
+        return 0
+    previous = json.loads(BASELINE.read_text())
+    if previous.get("cpu") != info["cpu"]:
+        print(f"gate: the previous release was measured on '{previous.get('cpu')}' and this run is on "
+              f"'{info['cpu']}'. Timings from two machines are not comparable, so only the seeks were "
+              f"checked. Record a baseline on this machine to compare timings.", flush=True)
+        return 0
+    first = worse(previous["kiteplayer"] | {"release": previous.get("release")})
+    if not first:
+        print("gate: no reading is 20 % worse than the previous release", flush=True)
+        return 0
+    print("gate: worse than the previous release; running KitePlayer again alone", *first, sep="\n  ", flush=True)
+    (OUT / "summary.md").rename(OUT / "summary-first.md")
+    (OUT / "results.jsonl").rename(OUT / "results-first.jsonl")
+    run(["kiteplayer"], args)
+    (OUT / "summary.md").write_text(summary(["kiteplayer"], machine()))
+    second = worse(previous["kiteplayer"] | {"release": previous.get("release")})
+    wrong = inexact_seeks()
+    if second or wrong:
+        print("GATE FAILED: still worse when run again alone", *(second + wrong), sep="\n  ", flush=True)
+        return 1
+    print("gate: the second run alone was within 20 % of the previous release", flush=True)
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--players", default="kiteplayer,mpv,vlc")
+    parser.add_argument("--samples", type=int, default=5)
+    parser.add_argument("--warmup", type=int, default=3)
+    parser.add_argument("--steady-seconds", type=int, default=60)
+    parser.add_argument("--gate", action="store_true",
+                        help="hold KitePlayer to comparison-baseline.json, its previous release's medians")
+    parser.add_argument("--write-baseline", metavar="RELEASE",
+                        help="record this run's KitePlayer medians in comparison-baseline.json as RELEASE")
+    parser.add_argument("--baseline-from", metavar="DIR",
+                        help="with --write-baseline, take the medians from a finished run's results.jsonl and "
+                             "machine.txt in DIR, such as the workflow's artifact, instead of measuring")
+    args = parser.parse_args()
+    players = args.players.split(",")
+    if args.baseline_from:
+        if not args.write_baseline:
+            parser.error("--baseline-from needs --write-baseline RELEASE")
+        source = Path(args.baseline_from)
+        results.extend(json.loads(line) for line in (source / "results.jsonl").read_text().splitlines() if line)
+        info = dict(line.split(": ", 1) for line in (source / "machine.txt").read_text().splitlines() if ": " in line)
+        write_baseline(args.write_baseline, info)
+        return 0
+    OUT.mkdir(parents=True, exist_ok=True)
+    if not CLIP.exists():
+        print("making the clip", flush=True)
+        subprocess.check_call([*CLIP_RECIPE, str(CLIP)])
+    os.chmod(CLIP, 0o644)
+    info = run(players, args)
     text = summary(players, info)
     (OUT / "summary.md").write_text(text)
     print(text)
+    if args.write_baseline:
+        write_baseline(args.write_baseline, info)
+    return gate(players, args, info) if args.gate else 0
 
 
 if __name__ == "__main__":

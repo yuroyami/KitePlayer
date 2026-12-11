@@ -152,14 +152,24 @@ class PlayerComparisonTest {
         return firstAt.get().takeIf { it >= since } ?: lastAt.get()
     }
 
-    private fun rssKib(): Long = File("/proc/self/status").readLines()
-        .first { it.startsWith("VmRSS:") }.split(Regex("\\s+"))[1].toLong()
-
-    private fun cpuMillis(): Long {
-        val fields = File("/proc/self/stat").readText().substringAfterLast(')').trim().split(' ')
-        val ticks = fields[11].toLong() + fields[12].toLong()
-        return ticks * 1000 / CLOCK_TICKS
+    /**
+     * Resident memory of this JVM in KiB: from `/proc` on Linux, and from `ps` where there is no
+     * `/proc`, as on macOS. `ps` runs as a child, so its own cost is not counted here.
+     */
+    private fun rssKib(): Long {
+        val status = File("/proc/self/status")
+        if (status.isFile) {
+            return status.readLines().first { it.startsWith("VmRSS:") }.split(Regex("\\s+"))[1].toLong()
+        }
+        val ps = ProcessBuilder("ps", "-o", "rss=", "-p", ProcessHandle.current().pid().toString())
+            .redirectErrorStream(true).start()
+        return ps.inputStream.bufferedReader().readText().trim().toLongOrNull() ?: 0L
     }
+
+    /** User and system time of every thread of this JVM, which the JDK reads on Linux and macOS alike. */
+    private fun cpuMillis(): Long =
+        ProcessHandle.current().info().totalCpuDuration().map { it.toMillis() }
+            .orElseThrow { IllegalStateException("this platform reports no processor time for the JVM") }
 
     /**
      * A screen that takes each picture and reads none of it, as mpv's null video output does. With
@@ -207,7 +217,6 @@ class PlayerComparisonTest {
     }
 
     private companion object {
-        const val CLOCK_TICKS = 100L
         const val FRAME_INTERVAL_NANOS = 33_333_333L
         const val QUIET_NANOS = 5_000_000L
     }

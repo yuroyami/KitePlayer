@@ -6,7 +6,8 @@
 #     one of them (#994). GitHub keeps 10 GB of caches per repository and evicts the oldest
 #     first, and a cache per job needed about 25 GB:
 #       - `kotlin-macos-host-`: saved by the publish job (device-test-artifacts), which compiles
-#         every platform. Every macOS job restores it, docs.yml and publish.yml too.
+#         every platform. Every macOS job restores it, docs.yml, publish.yml and
+#         player-comparison.yml too.
 #       - `kotlin-linux-native-`: saved by linux-native. linux-arm64-link and android-emulator
 #         restore it.
 #       - `kotlin-linux-jvm-android-`: saved by linux-jvm-android. web, js and audioviz-survey.yml

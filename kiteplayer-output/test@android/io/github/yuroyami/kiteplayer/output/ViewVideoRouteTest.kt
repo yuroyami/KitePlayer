@@ -7,7 +7,17 @@ import io.github.yuroyami.kiteplayer.spi.ColorMatrix
 import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
 import io.github.yuroyami.kiteplayer.spi.ColorTransfer
+import io.github.yuroyami.kiteplayer.Generation
+import io.github.yuroyami.kiteplayer.HwdecPolicy
+import io.github.yuroyami.kiteplayer.HwdecStatus
+import io.github.yuroyami.kiteplayer.spi.PlayerPacket
+import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
+import io.github.yuroyami.kiteplayer.spi.VideoDecoder
+import io.github.yuroyami.kiteplayer.spi.VideoFrame
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertSame
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -127,4 +137,82 @@ class ViewVideoRouteTest {
             bitDepth = 10,
             colorSpace = color,
         )
+
+    private class NamedDecoder(val route: String) : VideoDecoder {
+        override val hardware: HwdecStatus = HwdecStatus.Software
+        override suspend fun send(packet: PlayerPacket?): Boolean = true
+        override suspend fun receive(): VideoFrame? = null
+        override val isDrained: Boolean = false
+        override suspend fun flush(newGeneration: Generation) = Unit
+        override fun close() = Unit
+    }
+
+    private class Routes(guard: Boolean, gl: () -> VideoDecoder?) {
+        val direct = NamedDecoder("direct")
+        val reasons = mutableListOf<String>()
+        val factory = ViewDecoderRoutes(
+            guardOn = { guard },
+            direct = { _, _ -> direct },
+            glDecoder = { _, _ -> gl() },
+            unavailable = { reasons += it },
+        )
+    }
+
+    private val stream = PlayerStreamInfo(index = 0, kind = io.github.yuroyami.kiteplayer.TrackKind.Video, codec = "hevc")
+
+    @Test
+    fun theViewDecodesStraightToItsSurfaceWithTheGuardOff() = runBlocking {
+        val routes = Routes(guard = false) { error("the GL route was asked for with the guard off") }
+        assertSame(routes.direct, routes.factory.create(stream, HwdecPolicy.Auto))
+        assertTrue(routes.reasons.isEmpty())
+    }
+
+    @Test
+    fun theViewDecodesThroughTheGlRouteWithTheGuardOn() = runBlocking {
+        val gl = NamedDecoder("gl")
+        val routes = Routes(guard = true) { gl }
+        assertSame(gl, routes.factory.create(stream, HwdecPolicy.Auto))
+        assertTrue(routes.reasons.isEmpty())
+    }
+
+    @Test
+    fun aStreamTheGlRouteRefusesStaysDirectAndSaysWhy() = runBlocking {
+        for (refuse in listOf<() -> VideoDecoder?>({ null }, { error("the decoder refused to tone map") })) {
+            val routes = Routes(guard = true, gl = refuse)
+            assertSame(routes.direct, routes.factory.create(stream, HwdecPolicy.Auto))
+            assertEquals(1, routes.reasons.size)
+            assertTrue(routes.reasons.single().contains("flash guard"), routes.reasons.single())
+        }
+    }
+
+    @Test
+    fun theWindowShowsThePictureUprightWithNoTurn() {
+        assertContentEquals(floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f), windowTexCoords(0, mirrored = false))
+    }
+
+    @Test
+    fun aQuarterTurnPutsThePicturesTopLeftAtTheWindowsTopRight() {
+        val coords = windowTexCoords(90, mirrored = false)
+        // The window's top right corner, the last of the four, shows the picture's top left (0, 1).
+        assertEquals(0f, coords[6])
+        assertEquals(1f, coords[7])
+        // And its bottom left, the first, shows the picture's bottom right (1, 0).
+        assertEquals(1f, coords[0])
+        assertEquals(0f, coords[1])
+    }
+
+    @Test
+    fun turnsAndMirrorsMatchTheFrameLayoutRule() {
+        // Mirror first, then turn clockwise: follow the picture's top left corner (0, 1).
+        val expected = mapOf(
+            (0 to false) to 2, (90 to false) to 3, (180 to false) to 1, (270 to false) to 0,
+            // Mirrored, the top left goes to the top right first, then turns with it.
+            (0 to true) to 3, (90 to true) to 1, (180 to true) to 0, (270 to true) to 2,
+        )
+        for ((key, corner) in expected) {
+            val coords = windowTexCoords(key.first, key.second)
+            assertEquals(0f, coords[corner * 2], "turn ${key.first} mirrored ${key.second}: s")
+            assertEquals(1f, coords[corner * 2 + 1], "turn ${key.first} mirrored ${key.second}: t")
+        }
+    }
 }

@@ -3,7 +3,8 @@
 The contract for #500, #561 and #562, built in the order at the end. Today the detector, the
 setting, the Compose canvas renderer, the AWT canvas, the Metal renderer, the Core Graphics
 renderers and the sample buffer layer on Apple, the Android GL renderer, the Android software path
-and the web canvas carry it. Android's direct MediaCodec surface draws as before.
+and the web canvas carry it. Android's native view sends MediaCodec pictures through a GL pass
+while the guard is on (#562); that route is built and host tested, and not yet checked on a device.
 
 Repeated bright flashes can trigger seizures in people with photosensitive epilepsy and discomfort
 in many more. Since iOS 16.4 and macOS 13.3, Apple has a Dim Flashing Lights setting that
@@ -124,7 +125,17 @@ detector, `VideoFlashGuard` in the core's `spi` package, so every renderer appli
   Apple does not document whether this layer dims by itself with Dim Flashing Lights on, as the
   system player does, and that was not measured. If it does, a run is dimmed twice under
   `FollowSystem`, which is darker than needed and never less safe.
-- Android's direct MediaCodec surface never holds the pixels and has no guard.
+- Android's direct MediaCodec surface never holds the pixels, so the native view leaves it while
+  the guard is on (#562). The renderer answers `VideoRenderer.flashGuardChoosesDecoder` with true,
+  and the engine builds the video decoder again at each change of the mode, through the same
+  track selection that follows a turn of the picture. With the guard on, MediaCodec writes into a
+  texture, and a GL pass of the view's own draws each picture into the view's Surface as an EGL
+  window, turned and mirrored as the viewer asks, at the time the engine aimed it at through
+  `eglPresentationTimeANDROID`. It measures each picture first, as the Android GL renderer does, so
+  the picture that completes a run is already dimmed. The decoder tone maps HDR on this route.
+  Where it cannot, below Android 12 or when it refuses, the picture stays on the direct path, where
+  nothing dims it, and the reason is logged. With the guard off the view is on the direct path, as
+  before.
 
 The engine tells each renderer the mode through `VideoRenderer.setFlashGuard(mode)`, defaulted to
 do nothing, on attach and on every change, as it does the adjustments. A change of mode, and taking
@@ -150,7 +161,10 @@ on a system older than the setting, where `FollowSystem` is off.
 7. The web canvas. Done, tested in Node and in headless Chrome, where a white picture of a 5 Hz
    strobe reads 81 of 255 on a real canvas once its run has started.
 8. Apple's sample buffer layer (#562). Done, tested on a Mac with a real Metal device; the look
-   at a picture in picture window is owed.
+   at a picture in picture window is owed. Android's native view (#562): the GL route is built,
+   with host tests of the route choice, the decoder rebuild and the turn of the picture. The device
+   check is owed: `strobe-5hz.mp4` in `KitePlayerView` reads about 81 of 255 at the centre of a
+   white frame with the guard on, and 255 with it off.
 9. Saturated red flashes (#561). Done on every renderer above: the detector takes two more values
    for each cell, and each renderer measures them where it measures the luminance. Tested on the
    detector, on five renderers on the host and a Mac, in Node and headless Chrome, and through the

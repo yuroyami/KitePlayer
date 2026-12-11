@@ -20,8 +20,9 @@ import kotlin.js.JsAny
  * target (#460): each pixel reads the picture where [SphericalLens] says, sampled bilinearly, with
  * the same colour matrix, and where a tile has no picture the target stays transparent.
  *
- * The picture arrives as one browser array of RGBA that the codec module filled, and goes to the
- * GPU in one `texSubImage2D`, so no pixel of it is ever in Kotlin memory. Every GL call is in the
+ * The picture arrives as one browser array of RGBA that the codec module filled, or as the
+ * browser's own `VideoFrame` from its decoder (#642), and goes to the GPU in one `texImage2D` or
+ * `texSubImage2D`, which take either, so no pixel of it is ever in Kotlin memory. Every GL call is in the
  * JavaScript below, a handful of crossings per frame, so nothing here holds a GL object in Kotlin
  * beyond the one state handle.
  *

@@ -1,4 +1,8 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class, io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
+@file:OptIn(
+    kotlin.js.ExperimentalWasmJsInterop::class,
+    io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class,
+    io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class,
+)
 
 package io.github.yuroyami.kiteplayer.compose
 
@@ -20,7 +24,10 @@ import io.github.yuroyami.kiteplayer.spi.RendererEvent
 import io.github.yuroyami.kiteplayer.spi.SphericalLens
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.VideoFlashGuard
+import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
+import io.github.yuroyami.kiteplayer.output.browserVideoFrame
+import io.github.yuroyami.kiteplayer.output.webCodecsDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
@@ -53,7 +60,11 @@ internal class WebFramePaint(
  */
 internal class WebStagedPicture(
     val generation: Long,
-    /** The browser array the codec filled. The renderer's, and rewritten by the next frame. */
+    /**
+     * The browser array the codec filled, the renderer's and rewritten by the next frame, or a
+     * browser `VideoFrame` from the browser's own decoder (#642), which `texImage2D` takes as it is.
+     * The renderer keeps that frame open until the next picture replaces it.
+     */
     val pixels: JsAny,
     val size: VideoSize,
     val rotationDegrees: Int,
@@ -169,18 +180,36 @@ internal class WebKiteVideoRenderer(
     )
     override val events: Flow<RendererEvent> = eventFlow.asSharedFlow()
 
-    /** Software only: the web's decoders hand over memory frames. */
-    override fun supportedHardwareSurfaces(): Set<HwSurfaceKind> = emptySet()
+    /** The browser's own decoder where it has WebCodecs (#642), tried before FFmpeg's. */
+    private val browserDecoder = webCodecsDecoderFactory()
+
+    /**
+     * Memory frames from FFmpeg, and the browser's `VideoFrame`s where it has WebCodecs (#642): the
+     * texture takes one of those as it is, so its pixels never enter Kotlin memory.
+     */
+    override fun supportedHardwareSurfaces(): Set<HwSurfaceKind> =
+        if (browserDecoder != null) setOf(HwSurfaceKind.WebVideoFrame) else emptySet()
+
+    override fun videoDecoderFactories(): List<VideoDecoderFactory> = listOfNotNull(browserDecoder)
 
     override fun supports(format: PlayerPixelFormat): Boolean = format != PlayerPixelFormat.Opaque
 
     override fun accepts(shape: FrameShape): Boolean = when (shape) {
         is FrameShape.Memory -> shape.pixelFormat != PlayerPixelFormat.Opaque
-        is FrameShape.Surface -> false
+        is FrameShape.Surface -> shape.kind in supportedHardwareSurfaces()
+    }
+
+    /** The decoded frame whose browser `VideoFrame` the staged picture shows, closed when replaced. */
+    private var shownBrowserFrame: VideoFrame? = null
+
+    private fun releaseShownBrowserFrame() {
+        shownBrowserFrame?.close()
+        shownBrowserFrame = null
     }
 
     override suspend fun present(frame: VideoFrame, targetNanos: Long): Boolean {
-        if (closed || frame.hardwareSurface != null) {
+        val browserFrame = frame.hardwareSurface == HwSurfaceKind.WebVideoFrame && frame.browserVideoFrame() != null
+        if (closed || frame.hardwareSurface != null && !browserFrame) {
             frame.close()
             failed++
             return false
@@ -202,6 +231,7 @@ internal class WebKiteVideoRenderer(
         val frame = held ?: return picture
         held = null
         val started = TimeSource.Monotonic.markNow()
+        frame.browserVideoFrame()?.let { browser -> return stageBrowserFrame(frame, browser, started) }
         frame.use {
             if (unsupportedPairing) {
                 failed++
@@ -246,11 +276,52 @@ internal class WebKiteVideoRenderer(
                 dim = dim,
             )
             picture = staged
+            // The texture now takes this array, so the browser frame shown before is done with.
+            releaseShownBrowserFrame()
             presented++
             paintNanos = started.elapsedNow().inWholeNanoseconds
             paintNanosFor = generation
             return staged
         }
+    }
+
+    /**
+     * Stages a browser `VideoFrame` (#642). Nothing is converted: the nodes hand the frame itself to
+     * `texImage2D`. It stays open while it is the staged picture, because a node that first draws
+     * later, or draws again after a resize, uploads it then; the next picture, [clearPicture] or
+     * [close] closes it.
+     */
+    private fun stageBrowserFrame(frame: VideoFrame, browser: JsAny, started: TimeSource.Monotonic.ValueTimeMark): WebStagedPicture? {
+        val size = frame.size
+        if (size.width <= 0 || size.height <= 0) {
+            frame.close()
+            failFrame("a ${size.width}x${size.height} frame has no pixels to draw")
+            return picture
+        }
+        val dim = if (flashGuard == FlashGuard.On) {
+            // The guard measures a small copy that the browser scales down; it stays in JavaScript.
+            val sample = webSampleFrame(browser, GUARD_SAMPLE_WIDTH, GUARD_SAMPLE_HEIGHT)
+            if (sample == null) guard.current else dimFor(sample, GUARD_SAMPLE_WIDTH, GUARD_SAMPLE_HEIGHT)
+        } else {
+            1f
+        }
+        generation += 1
+        val staged = WebStagedPicture(
+            generation = generation,
+            pixels = browser,
+            size = size,
+            rotationDegrees = quarterTurn(frame.rotationDegrees),
+            mirrored = frame.mirrored,
+            crop = frame.crop?.takeIf { !it.isEmpty && it.fits(size.width, size.height) },
+            dim = dim,
+        )
+        releaseShownBrowserFrame()
+        shownBrowserFrame = frame
+        picture = staged
+        presented++
+        paintNanos = started.elapsedNow().inWholeNanoseconds
+        paintNanosFor = generation
+        return staged
     }
 
     /** A node uploaded picture [generation] in [millis]; the first upload completes its cost. */
@@ -397,6 +468,7 @@ internal class WebKiteVideoRenderer(
         }
         held = null
         picture = null
+        releaseShownBrowserFrame()
         guard.reset()
         changed()
     }
@@ -410,6 +482,7 @@ internal class WebKiteVideoRenderer(
         }
         held = null
         picture = null
+        releaseShownBrowserFrame()
         overlay = null
         staging = null
         stagingBytes = 0
@@ -428,6 +501,22 @@ private fun monotonicNanos(): () -> Long {
 
 @JsFun("(n) => new Uint8Array(n)")
 private external fun webByteArray(length: Int): JsAny
+
+/** The flash guard's sample of a browser frame: its RGBA scaled to [w] by [h], or null when refused. */
+@JsFun(
+    """(frame, w, h) => {
+      try {
+        const c = new OffscreenCanvas(w, h);
+        const g = c.getContext('2d');
+        g.drawImage(frame, 0, 0, w, h);
+        return g.getImageData(0, 0, w, h).data;
+      } catch (e) { return null; }
+    }""",
+)
+private external fun webSampleFrame(frame: JsAny, width: Int, height: Int): JsAny?
+
+private const val GUARD_SAMPLE_WIDTH = 192
+private const val GUARD_SAMPLE_HEIGHT = 108
 
 // Latin-1 by construction: every byte is one code unit below 0x100, so no encoding step can touch it.
 @JsFun("(s) => { const n = s.length; const d = new Uint8Array(n); for (let i = 0; i < n; i++) d[i] = s.charCodeAt(i); return d; }")

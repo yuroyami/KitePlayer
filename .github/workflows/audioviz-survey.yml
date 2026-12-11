@@ -8,6 +8,11 @@ name: Visualiser picture survey
 # motion and recipe hold each drawing to its reading in audioviz-survey-baseline.txt, and the
 # reports under build/reports/audioviz-survey/ can rewrite that file with
 # ./scripts/audioviz-tests.sh baseline --from DIR (#1014).
+#
+# The corpus job scores the onset and beat detectors on held-out music (#681). The clips are a
+# release asset that scripts/audioviz-corpus.py fetches and checks against its pinned SHA-256; the
+# job fails, saying so, while that asset is not uploaded, and fails when a source with exact truth
+# averages a beat F1 under the standard's live target. Nobody tunes on these clips.
 on:
   schedule:
     - cron: "17 3 * * 1"
@@ -56,4 +61,32 @@ jobs:
           path: |
             build/reports/
             build/tasks/_kiteplayer-audioviz_testJvm/
+          if-no-files-found: warn
+
+  corpus:
+    name: The detectors on the held-out music corpus
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # Only restored: the linux-jvm-android job of ci.yml saves this cache (#994).
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/JetBrains/Kotlin
+          key: kotlin-linux-jvm-android-${{ hashFiles('kotlin', 'project.yaml', '*.module-template.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
+          restore-keys: |
+            kotlin-linux-jvm-android-
+
+      - name: Fetch the corpus
+        run: python3 scripts/audioviz-corpus.py fetch
+
+      - name: Score the detectors
+        run: ./scripts/audioviz-tests.sh corpus
+
+      - name: Keep the scores
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: audioviz-corpus
+          path: kiteplayer-audioviz/build/reports/audioviz-corpus/
           if-no-files-found: warn

@@ -1,0 +1,145 @@
+package io.github.yuroyami.kiteplayer.internal
+
+/** One asset an HLS interstitial's `X-ASSET-LIST` names, its address as the list wrote it (#1010). */
+internal class ListedAsset(val uri: String, val durationUs: Long?)
+
+/**
+ * The assets of an HLS interstitial's asset list, `{"ASSETS": [{"URI": ..., "DURATION": ...}]}`, in
+ * order (#1010), or null when [text] is not such a list or names no asset. An entry without a
+ * `URI` string is left out, and other members are ignored.
+ */
+internal fun parseInterstitialAssetList(text: String): List<ListedAsset>? {
+    val root = try {
+        JsonText(text).document()
+    } catch (_: IllegalArgumentException) {
+        return null
+    } as? Map<*, *> ?: return null
+    val assets = root["ASSETS"] as? List<*> ?: return null
+    return assets.mapNotNull { entry ->
+        val fields = entry as? Map<*, *> ?: return@mapNotNull null
+        val uri = fields["URI"] as? String ?: return@mapNotNull null
+        val seconds = (fields["DURATION"] as? Double)?.takeIf { it.isFinite() && it >= 0.0 }
+        ListedAsset(uri, seconds?.let { (it * 1_000_000).toLong() })
+    }.takeIf { it.isNotEmpty() }
+}
+
+/**
+ * A reader of one JSON document into maps, lists, strings, doubles, booleans and null. Enough for
+ * an asset list; it throws [IllegalArgumentException] at the first byte that is not JSON.
+ */
+private class JsonText(private val text: String) {
+    private var at = 0
+
+    fun document(): Any? {
+        val value = value()
+        space()
+        require(at == text.length) { "text after the document at $at" }
+        return value
+    }
+
+    private fun space() {
+        while (at < text.length && text[at].let { it == ' ' || it == '\t' || it == '\n' || it == '\r' }) at++
+    }
+
+    private fun value(): Any? {
+        space()
+        require(at < text.length) { "the document ends early" }
+        return when (val c = text[at]) {
+            '{' -> obj()
+            '[' -> array()
+            '"' -> string()
+            't' -> word("true", true)
+            'f' -> word("false", false)
+            'n' -> word("null", null)
+            else -> if (c == '-' || c.isDigit()) number() else throw IllegalArgumentException("unexpected '$c' at $at")
+        }
+    }
+
+    private fun word(spelling: String, meaning: Any?): Any? {
+        require(text.startsWith(spelling, at)) { "unexpected text at $at" }
+        at += spelling.length
+        return meaning
+    }
+
+    private fun obj(): Map<String, Any?> {
+        at++
+        val fields = LinkedHashMap<String, Any?>()
+        space()
+        if (at < text.length && text[at] == '}') {
+            at++
+            return fields
+        }
+        while (true) {
+            space()
+            require(at < text.length && text[at] == '"') { "a member name expected at $at" }
+            val name = string()
+            space()
+            require(at < text.length && text[at] == ':') { "':' expected at $at" }
+            at++
+            fields[name] = value()
+            space()
+            require(at < text.length) { "the document ends early" }
+            when (text[at++]) {
+                ',' -> continue
+                '}' -> return fields
+                else -> throw IllegalArgumentException("',' or '}' expected at ${at - 1}")
+            }
+        }
+    }
+
+    private fun array(): List<Any?> {
+        at++
+        val items = ArrayList<Any?>()
+        space()
+        if (at < text.length && text[at] == ']') {
+            at++
+            return items
+        }
+        while (true) {
+            items += value()
+            space()
+            require(at < text.length) { "the document ends early" }
+            when (text[at++]) {
+                ',' -> continue
+                ']' -> return items
+                else -> throw IllegalArgumentException("',' or ']' expected at ${at - 1}")
+            }
+        }
+    }
+
+    private fun string(): String {
+        at++
+        val out = StringBuilder()
+        while (true) {
+            require(at < text.length) { "a string runs to the end" }
+            val c = text[at++]
+            when (c) {
+                '"' -> return out.toString()
+                '\\' -> {
+                    require(at < text.length) { "a string runs to the end" }
+                    when (val escaped = text[at++]) {
+                        '"', '\\', '/' -> out.append(escaped)
+                        'b' -> out.append('\b')
+                        'f' -> out.append('\u000C')
+                        'n' -> out.append('\n')
+                        'r' -> out.append('\r')
+                        't' -> out.append('\t')
+                        'u' -> {
+                            require(at + 4 <= text.length) { "a short escape at $at" }
+                            out.append(text.substring(at, at + 4).toInt(16).toChar())
+                            at += 4
+                        }
+                        else -> throw IllegalArgumentException("unknown escape at ${at - 1}")
+                    }
+                }
+                else -> out.append(c)
+            }
+        }
+    }
+
+    private fun number(): Double {
+        val start = at
+        while (at < text.length && text[at].let { it.isDigit() || it == '-' || it == '+' || it == '.' || it == 'e' || it == 'E' }) at++
+        return text.substring(start, at).toDoubleOrNull() ?: throw IllegalArgumentException("a bad number at $start")
+    }
+}

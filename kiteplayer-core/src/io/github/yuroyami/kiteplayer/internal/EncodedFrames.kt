@@ -1,0 +1,102 @@
+package io.github.yuroyami.kiteplayer.internal
+
+import io.github.yuroyami.kiteplayer.AudioEncoding
+
+/*
+ * The decoded frames each encoded unit carries, read from its bitstream (#180), which the
+ * passthrough clock counts in. `ffprobe -show_frames` is the reference: its `nb_samples` for each
+ * frame.
+ *
+ * - AC-3: always 1536 (ATSC A/52, six blocks of 256).
+ * - E-AC-3: 256 for each audio block, from `numblkscod` (A/52 annex E), summed over the
+ *   independent frames of substream 0 in the unit; dependent substreams carry the same time again.
+ * - DTS: 32 times (NBLKS + 1), from the core frame header (ETSI TS 102 114).
+ * - TrueHD: one access unit is 1/1200 of a second: 40 frames at 44.1 and 48 kHz, 80 at 88.2 and
+ *   96 kHz and 160 at 176.4 and 192 kHz.
+ */
+
+/**
+ * The decoded frames the [length] bytes of [unit] from [offset] carry, or null when the unit does
+ * not start with the sync word of [encoding]. [sampleRate] is the stream's decoded rate, which only
+ * TrueHD needs.
+ */
+internal fun encodedFrames(encoding: AudioEncoding, unit: ByteArray, offset: Int, length: Int, sampleRate: Int): Int? =
+    when (encoding) {
+        AudioEncoding.Ac3 -> if (hasAc3Sync(unit, offset, length)) AC3_FRAMES else null
+        AudioEncoding.EAc3, AudioEncoding.EAc3Joc -> eac3Frames(unit, offset, length)
+        AudioEncoding.Dts, AudioEncoding.DtsHd -> dtsFrames(unit, offset, length)
+        AudioEncoding.DolbyTrueHd -> if (length > 0 && sampleRate > 0) truehdFrames(sampleRate) else null
+    }
+
+private const val AC3_FRAMES = 1536
+
+private fun hasAc3Sync(b: ByteArray, at: Int, length: Int): Boolean =
+    length >= 5 && b[at].toInt() and 0xFF == 0x0B && b[at + 1].toInt() and 0xFF == 0x77
+
+private fun eac3Frames(b: ByteArray, offset: Int, length: Int): Int? {
+    var at = offset
+    val end = offset + length
+    var frames = 0
+    var found = false
+    while (at + 5 <= end && hasAc3Sync(b, at, end - at)) {
+        val strmtyp = (b[at + 2].toInt() and 0xC0) shr 6
+        val substreamId = (b[at + 2].toInt() and 0x38) shr 3
+        val frmsiz = ((b[at + 2].toInt() and 0x07) shl 8) or (b[at + 3].toInt() and 0xFF)
+        val fscod = (b[at + 4].toInt() and 0xC0) shr 6
+        val blocks = if (fscod == 3) 6 else when ((b[at + 4].toInt() and 0x30) shr 4) {
+            0 -> 1
+            1 -> 2
+            2 -> 3
+            else -> 6
+        }
+        // Stream type 0 is independent and 2 is a converted AC-3 stream; 1 is dependent.
+        if (strmtyp != 1 && substreamId == 0) {
+            frames += 256 * blocks
+            found = true
+        }
+        at += (frmsiz + 1) * 2
+    }
+    return if (found) frames else null
+}
+
+private fun hasDtsSync(b: ByteArray, at: Int, length: Int): Boolean =
+    length >= 10 &&
+        b[at].toInt() and 0xFF == 0x7F && b[at + 1].toInt() and 0xFF == 0xFE &&
+        b[at + 2].toInt() and 0xFF == 0x80 && b[at + 3].toInt() and 0xFF == 0x01
+
+private fun dtsFrames(b: ByteArray, at: Int, length: Int): Int? {
+    if (!hasDtsSync(b, at, length)) return null
+    // After the sync: FTYPE (1 bit), SHORT (5), CPF (1), NBLKS (7).
+    val nblks = ((b[at + 4].toInt() and 0x01) shl 6) or ((b[at + 5].toInt() and 0xFC) shr 2)
+    return 32 * (nblks + 1)
+}
+
+private fun truehdFrames(sampleRate: Int): Int = when {
+    sampleRate >= 176_400 -> 160
+    sampleRate >= 88_200 -> 80
+    else -> 40
+}
+
+/**
+ * The bytes of the DTS core frame at the start of [unit], from its FSIZE field, or null when the
+ * unit does not start with a core in the big-endian 16-bit form (#180).
+ */
+internal fun dtsCoreSize(unit: ByteArray, offset: Int, length: Int): Int? {
+    if (!hasDtsSync(unit, offset, length)) return null
+    // After NBLKS: FSIZE (14 bits), the frame's bytes less one.
+    val fsize = ((unit[offset + 5].toInt() and 0x03) shl 12) or
+        ((unit[offset + 6].toInt() and 0xFF) shl 4) or
+        ((unit[offset + 7].toInt() and 0xF0) shr 4)
+    return fsize + 1
+}
+
+/**
+ * The DTS core of a DTS-HD unit: its first core frame, which every DTS receiver plays, without the
+ * extension substream after it (#180). Null when the unit has no core in the big-endian 16-bit form
+ * or is shorter than its core says, in which case the track is decoded instead.
+ */
+internal fun dtsCore(unit: ByteArray, offset: Int, length: Int): ByteArray? {
+    val size = dtsCoreSize(unit, offset, length) ?: return null
+    if (size > length) return null
+    return unit.copyOfRange(offset, offset + size)
+}

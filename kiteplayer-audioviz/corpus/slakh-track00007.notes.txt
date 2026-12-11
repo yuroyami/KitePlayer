@@ -1,0 +1,10 @@
+source: slakh
+gates: yes
+category: mixtures, steady tempo
+origin: Slakh2100, BabySlakh subset, track Track00007 (Zenodo 4603870, doi:10.5281/zenodo.4603870)
+licence: CC BY 4.0, redistributable with credit
+credit: Manilow, Wichern, Seetharaman and Le Roux, Cutting Music Source Separation Some Slakh, WASPAA 2019
+annotation: exact from the MIDI the mix was rendered from: beats from all_src.mid's tempo map, onsets from every stem rendered to audio
+stems: S00 Drums, S01 Piano, S02 Bass, S03 Piano, S04 Guitar, S05 Pipe, S06 Strings (continued), S07 Guitar, S08 Piano, S09 Reed
+excerpt: the first 30.00 s of mix.wav, mono, 16 kHz
+matching: onsets of all stems within 50 ms of the one before count as one; scored one to one within 70 ms

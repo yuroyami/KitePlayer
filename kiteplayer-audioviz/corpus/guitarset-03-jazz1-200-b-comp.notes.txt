@@ -1,0 +1,9 @@
+source: guitarset
+gates: no, its truth is annotated, not exact
+category: real recording, swing
+origin: GuitarSet, 03_Jazz1-200-B_comp, microphone recording (Zenodo 3371780, doi:10.5281/zenodo.3371780)
+licence: CC BY 4.0, redistributable with credit
+credit: Xi, Bittner, Pauwels, Ye and Bello, GuitarSet: A Dataset for Guitar Transcription, ISMIR 2018
+annotation: beats from the session's click (beat_position); onsets from the note_midi annotation of each string, made from the hexaphonic pickup and corrected by hand; key B:major
+excerpt: the first 14.40 s of the microphone recording, mono, 44.1 kHz
+matching: onsets of all strings within 50 ms of the one before count as one; scored one to one within 70 ms

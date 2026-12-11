@@ -333,6 +333,7 @@ final class io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer : io.git
     final fun setViewport(kotlin/Int, kotlin/Int, kotlin/Float) // io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer.setViewport|setViewport(kotlin.Int;kotlin.Int;kotlin.Float){}[0]
     final fun supportedHardwareSurfaces(): kotlin.collections/Set<io.github.yuroyami.kiteplayer.spi/HwSurfaceKind> // io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer.supportedHardwareSurfaces|supportedHardwareSurfaces(){}[0]
     final fun supports(io.github.yuroyami.kiteplayer.spi/PlayerPixelFormat): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer.supports|supports(io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat){}[0]
+    final fun videoDecoderFactories(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/VideoDecoderFactory> // io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer.videoDecoderFactories|videoDecoderFactories(){}[0]
     final fun vsyncIntervalNanos(): kotlin/Long? // io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer.vsyncIntervalNanos|vsyncIntervalNanos(){}[0]
     final suspend fun present(io.github.yuroyami.kiteplayer.spi/VideoFrame, kotlin/Long): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer.present|present(io.github.yuroyami.kiteplayer.spi.VideoFrame;kotlin.Long){}[0]
     final suspend fun setOverlay(io.github.yuroyami.kiteplayer.spi/SubtitleOverlay?) // io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer.setOverlay|setOverlay(io.github.yuroyami.kiteplayer.spi.SubtitleOverlay?){}[0]
@@ -392,6 +393,12 @@ final object io.github.yuroyami.kiteplayer.output/WebOutputBackend : io.github.y
     final val subtitleRasterizer // io.github.yuroyami.kiteplayer.output/WebOutputBackend.subtitleRasterizer|{}subtitleRasterizer[0]
         final fun <get-subtitleRasterizer>(): io.github.yuroyami.kiteplayer.spi/SubtitleRasterizer? // io.github.yuroyami.kiteplayer.output/WebOutputBackend.subtitleRasterizer.<get-subtitleRasterizer>|<get-subtitleRasterizer>(){}[0]
 }
+
+// Targets: [wasmJs]
+final fun (io.github.yuroyami.kiteplayer.spi/VideoFrame).io.github.yuroyami.kiteplayer.output/browserVideoFrame(): kotlin.js/JsAny? // io.github.yuroyami.kiteplayer.output/browserVideoFrame|browserVideoFrame@io.github.yuroyami.kiteplayer.spi.VideoFrame(){}[0]
+
+// Targets: [wasmJs]
+final fun io.github.yuroyami.kiteplayer.output/webCodecsDecoderFactory(): io.github.yuroyami.kiteplayer.spi/VideoDecoderFactory? // io.github.yuroyami.kiteplayer.output/webCodecsDecoderFactory|webCodecsDecoderFactory(){}[0]
 
 // Targets: [wasmJs]
 final fun io.github.yuroyami.kiteplayer.output/workerOutputBackend(kotlin.js/JsAny, kotlin/Int, kotlin/Int, kotlin/Double?, kotlin/Function1<kotlin/Boolean, kotlin/Unit>): io.github.yuroyami.kiteplayer.spi/OutputBackend // io.github.yuroyami.kiteplayer.output/workerOutputBackend|workerOutputBackend(kotlin.js.JsAny;kotlin.Int;kotlin.Int;kotlin.Double?;kotlin.Function1<kotlin.Boolean,kotlin.Unit>){}[0]

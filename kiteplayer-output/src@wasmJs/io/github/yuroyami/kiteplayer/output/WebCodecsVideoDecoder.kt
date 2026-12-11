@@ -346,3 +346,20 @@ private external fun webFrameClose(frame: JsAny)
 
 @JsFun("(s) => { const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }")
 private external fun webBytesOfLatin1String(packed: String): JsAny
+
+/**
+ * The browser's own video decoder as a renderer offers it (#642), or null where this global scope
+ * has no WebCodecs. A web renderer that can draw [io.github.yuroyami.kiteplayer.spi.HwSurfaceKind.WebVideoFrame]
+ * frames returns it from `videoDecoderFactories`, as [WebCanvasVideoRenderer] does.
+ */
+@io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+public fun webCodecsDecoderFactory(): VideoDecoderFactory? =
+    if (webCodecsPresent()) WebCodecsVideoDecoderFactory() else null
+
+/**
+ * The browser `VideoFrame` this frame holds, when it came from [webCodecsDecoderFactory]'s decoder
+ * and is still open, and null for any other frame. A renderer draws it, or hands it to
+ * `texImage2D`, and closes this frame when it is done with it; the browser frame closes with it.
+ */
+@io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+public fun VideoFrame.browserVideoFrame(): JsAny? = (this as? WebCodecsVideoFrame)?.handle

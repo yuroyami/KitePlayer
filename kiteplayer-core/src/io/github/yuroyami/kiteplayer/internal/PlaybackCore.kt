@@ -284,9 +284,11 @@ internal class PlaybackCore(
     private val interstitialState = MutableStateFlow<io.github.yuroyami.kiteplayer.InterstitialPlayback?>(null)
     val interstitial: StateFlow<io.github.yuroyami.kiteplayer.InterstitialPlayback?> get() = interstitialState
 
-    /** Plays no interstitial yet (#1010), so there is none to skip. */
-    @Suppress("RedundantSuspendModifier")
-    suspend fun skipInterstitial(): Boolean = false
+    suspend fun skipInterstitial(): Boolean {
+        val reply = CompletableDeferred<Boolean>()
+        send(CoreCommand.SkipInterstitial(reply))
+        return awaitReply(reply)
+    }
     private val eventSink = MutableSharedFlow<PlayerEvent>(extraBufferCapacity = 64)
 
     /** The loudest volume this player accepts, from its configuration. See `AudioConfig.volumeCeiling`. */
@@ -2503,6 +2505,11 @@ internal class PlaybackCore(
      * request is in flight, the newest requested target, which is the timeline the caller asked for. */
     fun position(): Duration {
         val masked = maskedSeekTargetMicros.value
+        if (masked == NO_SEEK_MASK) {
+            // An interstitial's asset plays: the main content stays where it stopped (#1010).
+            val held = heldPositionMicros.value
+            if (held != NO_POSITION) return held.microseconds
+        }
         return itemTime(if (masked != NO_SEEK_MASK) masked else publishedPositionMicros.value).microseconds
     }
 
@@ -2936,6 +2943,10 @@ internal class PlaybackCore(
         if (closed && command !is CoreCommand.Close) {
             return IllegalStateException("the player is closed, so ${command.name} cannot run")
         }
+        // These would act on the asset as if it were the item, so they wait for the item (#1010).
+        if (detour != null && command.name in REFUSED_DURING_INTERSTITIAL) {
+            return IllegalStateException("an interstitial plays in place of the item, so ${command.name} cannot run until it ends")
+        }
         return when (command) {
             // Failed is in the legal set alongside Idle and Ended, one state wider than digest 8.1's
             // table. A failed open or a dead worker leaves no session and no running worker to replace,
@@ -3161,6 +3172,7 @@ internal class PlaybackCore(
                 publishSnapshot()
                 command.reply.complete(Unit)
             }
+            is CoreCommand.SkipInterstitial -> command.reply.complete(skipInterstitialNow())
             is CoreCommand.SetMarkers -> {
                 markers = command.markers.sortedBy { it.position }
                 publishSnapshot()
@@ -3207,7 +3219,9 @@ internal class PlaybackCore(
                 if (reconnect != null) setStatus(PlaybackStatus.Paused) else applyPause()
                 command.reply.complete(Unit)
             }
-            is CoreCommand.Seek -> {
+            is CoreCommand.Seek -> if (detour != null) {
+                seekOutOfInterstitial(command.request, command.reply)
+            } else {
                 val wait = reconnect
                 if (wait != null && session == null) seekWhileReconnecting(wait, command.request, command.reply) else queueSeek(command.request, command.reply)
             }
@@ -3218,7 +3232,9 @@ internal class PlaybackCore(
             }
             is CoreCommand.SeekLater -> {
                 val wait = reconnect?.takeIf { it.atUs != null && session == null }
-                if (wait != null) {
+                if (detour != null) {
+                    seekOutOfInterstitial(command.request, null)
+                } else if (wait != null) {
                     seekWhileReconnecting(wait, command.request, null)
                 } else if (session?.source?.let { it.seekable || liveWindowOf(it) != null } == true || pendingVideoRecovery != null) {
                     queueSeek(command.request, null)
@@ -4234,6 +4250,7 @@ internal class PlaybackCore(
      * on: the session is torn down and nothing is published, and the reply is left for the caller.
      */
     private suspend fun runOpen(command: CoreCommand.Open, absorb: ((PlaybackError) -> Boolean)? = null) {
+        interstitialStopped()
         traceUntilReplied(command.reply, "session", "open") { mapOf("uri" to redactUri(command.media.uri)) }
         sessionOwner = command.reply
         // Open is legal from Ended, and Ended keeps its session alive so the viewer can seek back.
@@ -8306,6 +8323,8 @@ internal class PlaybackCore(
 
     /** Empties the item's timed events and re-arms their cursor, for a new item or none (#702). */
     private fun forgetTimedEvents() {
+        failedInterstitials = emptySet()
+        playedInterstitials = emptySet()
         timedCursorUs = NO_POSITION
         timedCursorEpoch = null
         if (timedEventsState.value.isNotEmpty()) timedEventsState.value = emptyList()
@@ -8333,6 +8352,11 @@ internal class PlaybackCore(
             val opened = timedCursorUs == NO_POSITION && timedCursorEpoch == null
             timedCursorEpoch = requestedEpoch
             timedCursorUs = if (opened) itemPositionUs - 1 else itemPositionUs
+            // The main content opened again after an interstitial starts past what played (#1010).
+            if (timedResumeUs != NO_POSITION) {
+                timedCursorUs = maxOf(timedCursorUs, timedResumeUs)
+                timedResumeUs = NO_POSITION
+            }
         } else if (status == PlaybackStatus.Playing && itemPositionUs > timedCursorUs) {
             for (event in events) {
                 val atUs = event.position.inWholeMicroseconds
@@ -8370,7 +8394,9 @@ internal class PlaybackCore(
         // In the item's time, as the chapters and the markers are (#456), which on an ordered
         // edition's timeline counts across its runs (#501).
         val itemPositionUs = (publishedPositionMicros.value - session.originUs).coerceAtLeast(0L)
-        val chapters = session.chapters
+        // An interstitial's asset is not the item: its time crosses none of the item's chapters,
+        // markers or timed events (#1010).
+        val chapters = if (detour != null) emptyList() else session.chapters
         if (chapters.isNotEmpty()) {
             val positionUs = itemPositionUs
             // The same shared reading the facade uses, so an event and a query can never disagree
@@ -8386,7 +8412,7 @@ internal class PlaybackCore(
         // Markers: announced on CROSSING while playing. The cursor is the published reading of the
         // previous pass; a seek moves it to the landing without announcing anything, which is what
         // lets a backward seek or a loop re-arm the markers behind the new position.
-        if (markers.isNotEmpty() && pendingSeek == null) {
+        if (markers.isNotEmpty() && pendingSeek == null && detour == null) {
             val positionUs = itemPositionUs
             if (markerCursorEpoch != requestedEpoch || markerCursorUs == NO_POSITION) {
                 // Seeded by an open, the cursor starts just below the first reading, so a marker at
@@ -8412,7 +8438,7 @@ internal class PlaybackCore(
                 }
             }
         }
-        announceTimedEvents(session, itemPositionUs)
+        if (detour == null) announceTimedEvents(session, itemPositionUs)
         if (session.isStillImage && session.framesOut(session.video) > 0) {
             if (stillImageShownSinceNanos == 0L) stillImageShownSinceNanos = clock.nanos()
             val shownFor = (clock.nanos() - stillImageShownSinceNanos).nanoseconds
@@ -9803,6 +9829,8 @@ internal class PlaybackCore(
 
     private fun handleLoop() {
         if (status != PlaybackStatus.Ended) return
+        // The end of an interstitial's asset is not the item's: handleQueueAdvance resumes it (#1010).
+        if (detour != null) return
         // "Finish this one and stop" outranks every repeat. handleQueueAdvance, later in the same
         // pass, sees Ended, disarms the timer and withdraws play, and a stopped end is not repeated
         // on the passes after it (#216).
@@ -10117,6 +10145,7 @@ internal class PlaybackCore(
      * impossible: by the time this pass ends the status has left Ended.
      */
     private suspend fun handleQueueAdvance() {
+        if (handleDetourEnd()) return
         if (status != PlaybackStatus.Ended) return
         // An end-of-item timer stops here rather than letting the queue move on, which is what
         // "finish this one and stop" means.
@@ -10185,6 +10214,8 @@ internal class PlaybackCore(
          * true with it, because the item stays.
          */
         val nextRun: Boolean = false,
+        /** Set when this pass goes into an interstitial's asset or back out of it (#1010). */
+        val detour: DetourStep? = null,
     ) {
         /** Set once the build has finished; the item's workers then run. */
         var prepared: PreparedNext? = null
@@ -10572,7 +10603,7 @@ internal class PlaybackCore(
             if (!handOffRing(active, next, prepared)) return
         }
         if (active.audio?.joinCrossed == true) {
-            if (next.repeat) swapToRepeat(next, prepared) else swapToNext(next, prepared)
+            swapTo(next, prepared)
         } else {
             wakeIn(HANDOFF_POLL)
         }
@@ -10607,7 +10638,16 @@ internal class PlaybackCore(
         }
         // Before the swap starts its schedule, which reads it on its first step.
         prepared.session.video?.startAt(runsOutAt)
-        if (next.repeat) swapToRepeat(next, prepared) else swapToNext(next, prepared)
+        swapTo(next, prepared)
+    }
+
+    /** The swap that suits [next]: into or out of an interstitial, a pass of the item, or the next item. */
+    private suspend fun swapTo(next: PendingNext, prepared: PreparedNext) {
+        when (val step = next.detour) {
+            is DetourStep.Into -> swapIntoInterstitial(next, prepared, step)
+            is DetourStep.Out -> swapOutOfInterstitial(next, prepared, step)
+            null -> if (next.repeat) swapToRepeat(next, prepared) else swapToNext(next, prepared)
+        }
     }
 
     /**
@@ -10687,11 +10727,18 @@ internal class PlaybackCore(
      * stops at B too.
      */
     private fun startTurn(active: OpenSession, fromUs: Long) {
-        val bUs = loopEndFor(active)
+        val loopB = loopEndFor(active)
+        // An interstitial ahead stops the turn at its start, for the asset to follow (#1010).
+        val interstitialB = interstitialEndFor(active, fromUs)
+        val bUs = if (detour != null) null else listOfNotNull(loopB, interstitialB).minOrNull()
         active.turnDecided = true
         active.turnEndUs = bUs
         val aUs = active.originUs + (abLoopA?.inWholeMicroseconds ?: 0L)
-        val late = bUs != null && bUs - fromUs < minOf(MIN_PASS_LEAD.inWholeMicroseconds, bUs - aUs)
+        val late = when {
+            bUs == null -> false
+            bUs == loopB -> bUs - fromUs < minOf(MIN_PASS_LEAD.inWholeMicroseconds, bUs - aUs)
+            else -> bUs - fromUs < MIN_PASS_LEAD.inWholeMicroseconds
+        }
         active.passEnd.value = if (bUs != null && !late) PassEnd(bUs) else null
     }
 
@@ -10703,8 +10750,14 @@ internal class PlaybackCore(
      */
     private fun settleTurn(active: OpenSession) {
         if (pendingSeek != null || seekPhase.isRunning) return
-        if (active.turnDecided && loopEndFor(active) == active.turnEndUs) return
+        if (active.turnDecided && turnEndFor(active, publishedPositionMicros.value) == active.turnEndUs) return
         startTurn(active, publishedPositionMicros.value)
+    }
+
+    /** Where a turn of [active] from [fromUs] stops, as [startTurn] decides it. */
+    private fun turnEndFor(active: OpenSession, fromUs: Long): Long? {
+        if (detour != null) return null
+        return listOfNotNull(loopEndFor(active), interstitialEndFor(active, fromUs)).minOrNull()
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -11350,6 +11403,8 @@ internal class PlaybackCore(
         if (pendingSelections.isNotEmpty()) return
         // The next run of an ordered edition comes before anything that follows the item (#501).
         if (maybeStartRunPass(active)) return
+        // An interstitial's asset, or the main content after one, comes before the item's end (#1010).
+        if (maybeStartDetourPass(active)) return
         val loopA = abLoopA?.inWholeMicroseconds
         // The cases handleLoop repeats: the whole queue is the current item under LoopMode.All.
         val repeat = loopA != null || loop == LoopMode.One || (loop == LoopMode.All && queueItems.size <= 1)
@@ -12138,6 +12193,391 @@ internal class PlaybackCore(
         snapshotDirty = true
     }
 
+    // ---------------------------------------------------------------------------------------------
+    // HLS interstitials (#1010): an asset that plays in place of the main content, through the
+    // gapless handoff in and out. See docs/interstitials.md.
+    // ---------------------------------------------------------------------------------------------
+
+    /** Which way a preloaded pass crosses an interstitial (#1010). */
+    private sealed interface DetourStep {
+        /** Into the asset of [range], which the main content's turn stops for at the range's start. */
+        class Into(val range: io.github.yuroyami.kiteplayer.HlsDateRange, val assetUri: String) : DetourStep
+
+        /** Back to the main content, at [resumeFileUs] of its file. */
+        class Out(val resumeFileUs: Long) : DetourStep
+    }
+
+    /**
+     * The interstitial asset that plays now, and what the main content needs to come back (#1010).
+     * Actor only.
+     */
+    private class Detour(
+        val range: io.github.yuroyami.kiteplayer.HlsDateRange,
+        val mainItem: MediaItem,
+        /** Where the main content stopped, in its item's time, which [position] answers meanwhile. */
+        val heldItemUs: Long,
+        /** The same place in the main content's file. */
+        val heldFileUs: Long,
+        val mainDuration: Duration?,
+        val mainSeekable: Boolean,
+        val video: StreamChoice,
+        val audio: StreamChoice,
+        val subtitle: StreamChoice,
+        var playback: io.github.yuroyami.kiteplayer.InterstitialPlayback,
+    ) {
+        /** True once the pass back to the main content fell back, so the asset's end reopens it. */
+        var passRefused: Boolean = false
+    }
+
+    private var detour: Detour? = null
+
+    /** Where the main content stays while an asset plays, in its item's time, or [NO_POSITION]. */
+    private val heldPositionMicros = atomic(NO_POSITION)
+
+    /** Where the timed events' cursor starts once the main content opened again after an asset. */
+    private var timedResumeUs = NO_POSITION
+
+    /** The interstitials of the item that failed, by id, so none is tried again on this item. */
+    private var failedInterstitials: Set<String> = emptySet()
+
+    /** The `CUE=ONCE` interstitials of the item that played, by id. */
+    private var playedInterstitials: Set<String> = emptySet()
+
+    /**
+     * The interstitial the main content's turn from [fromItemUs] stops for: the first after it that
+     * names an asset, with no `CUE` of `PRE` or `POST`, not failed and not played once already.
+     */
+    private fun upcomingInterstitial(fromItemUs: Long): io.github.yuroyami.kiteplayer.HlsDateRange? {
+        if (!config.interstitials || detour != null) return null
+        return timedEventsState.value.asSequence()
+            .filterIsInstance<io.github.yuroyami.kiteplayer.HlsDateRange>()
+            .filter { range ->
+                val cues = range.cues()
+                range.className == io.github.yuroyami.kiteplayer.InterstitialPlayback.CLASS &&
+                    range.attributes["X-ASSET-URI"] != null &&
+                    "PRE" !in cues && "POST" !in cues &&
+                    range.id !in failedInterstitials &&
+                    !("ONCE" in cues && range.id in playedInterstitials) &&
+                    range.position.inWholeMicroseconds > fromItemUs
+            }
+            .minByOrNull { it.position }
+    }
+
+    private fun io.github.yuroyami.kiteplayer.HlsDateRange.cues(): Set<String> =
+        attributes["CUE"]?.split(',')?.map { it.trim() }?.toSet() ?: emptySet()
+
+    private fun io.github.yuroyami.kiteplayer.HlsDateRange.restricts(what: String): Boolean =
+        attributes["X-RESTRICT"]?.split(',')?.any { it.trim() == what } == true
+
+    /** A number of seconds an attribute states, in microseconds, or null. */
+    private fun io.github.yuroyami.kiteplayer.HlsDateRange.secondsUs(name: String): Long? =
+        attributes[name]?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }?.let { (it * 1_000_000).toLong() }
+
+    /**
+     * Where the main content's turn from [fromUs] stops for an interstitial, in its file, or null:
+     * none ahead, or no pass can follow it.
+     */
+    private fun interstitialEndFor(active: OpenSession, fromUs: Long): Long? {
+        if (active.audioLane == null || !passMayFollow(active, queueIndex)) return null
+        val range = upcomingInterstitial(fromUs - active.originUs) ?: return null
+        val atUs = active.originUs + range.position.inWholeMicroseconds
+        val endUs = active.itemEndUs ?: return null
+        return atUs.takeIf { it < endUs }
+    }
+
+    /** The interstitial whose start is [fileUs] of [active]'s file. */
+    private fun interstitialAt(active: OpenSession, fileUs: Long): io.github.yuroyami.kiteplayer.HlsDateRange? =
+        upcomingInterstitial(fileUs - active.originUs - 1)?.takeIf { active.originUs + it.position.inWholeMicroseconds == fileUs }
+
+    /**
+     * Starts the pass that an interstitial needs, and returns true when the preload belongs to the
+     * interstitial: the asset, when the main content's turn stops for one, or the main content
+     * again, while an asset plays.
+     */
+    private fun maybeStartDetourPass(active: OpenSession): Boolean {
+        val playing = detour
+        if (playing != null) {
+            if (playing.passRefused) return true
+            val durationUs = active.itemEndUs ?: return true
+            if (!passMayFollow(active, queueIndex)) return true
+            if (!passAtEndDue(active, durationUs, config.queue.preloadNext.inWholeMicroseconds)) return true
+            val playedUs = (durationUs - active.clipStartUs).coerceAtLeast(0L)
+            val resumeFileUs = playing.heldFileUs + (playing.range.secondsUs("X-RESUME-OFFSET") ?: playedUs)
+            val build = PendingBuild(nextSessionToken++)
+            val job = scope.async(dispatchers.session) {
+                try {
+                    val built = buildSession(
+                        item = playing.mainItem,
+                        videoChoice = playing.video,
+                        audioChoice = playing.audio,
+                        subtitleChoice = playing.subtitle,
+                        pending = build,
+                        startUs = resumeFileUs,
+                        plain = true,
+                    )
+                    if (resumeFileUs > 0L) built.discardBeforeUs.value = resumeFileUs
+                    Result.success(PreparedNext(built, emptyList()))
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (failure: Throwable) {
+                    Result.failure(failure)
+                }
+            }
+            pendingNext = PendingNext(
+                queueIndex, playing.mainItem, active.token, build, job,
+                repeat = true, startUs = resumeFileUs, detour = DetourStep.Out(resumeFileUs),
+            )
+            wakeIn(WORKER_POLL)
+            return true
+        }
+        val end = active.passEnd.value ?: return false
+        val range = interstitialAt(active, end.us) ?: return false
+        if (!passBeforeBDue(active, end.us, config.queue.preloadNext.inWholeMicroseconds)) return true
+        val main = media ?: return true
+        val assetUri = resolveUriReference(main.uri, range.attributes["X-ASSET-URI"] ?: return true)
+        val asset = MediaItem(assetUri, headers = main.headers)
+        val build = PendingBuild(nextSessionToken++)
+        val job = scope.async(dispatchers.session) {
+            try {
+                val built = buildSession(
+                    item = asset,
+                    videoChoice = StreamChoice.Auto,
+                    audioChoice = StreamChoice.Auto,
+                    subtitleChoice = StreamChoice.Auto,
+                    pending = build,
+                    startAtItem = true,
+                )
+                Result.success(PreparedNext(built, emptyList()))
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Throwable) {
+                Result.failure(failure)
+            }
+        }
+        pendingNext = PendingNext(
+            queueIndex, asset, active.token, build, job,
+            repeat = true, wrapUs = end.us, detour = DetourStep.Into(range, assetUri),
+        )
+        wakeIn(WORKER_POLL)
+        return true
+    }
+
+    /** The asset of [range] could not play: it is reported as started and failed, and never tried again. */
+    private fun interstitialFailed(range: io.github.yuroyami.kiteplayer.HlsDateRange, assetUri: String, why: String) {
+        failedInterstitials = failedInterstitials + range.id
+        io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the interstitial ${range.id} did not play: $why")
+        val playback = io.github.yuroyami.kiteplayer.InterstitialPlayback(
+            range, assetUri, 0, 1, null, Duration.ZERO, !range.restricts("SKIP"),
+        )
+        emitEvent(PlayerEvent.InterstitialStarted(playback))
+        emitEvent(PlayerEvent.InterstitialEnded(playback, io.github.yuroyami.kiteplayer.InterstitialEnd.Failed))
+    }
+
+    /** Makes the asset the current session, once the device plays its first sample (#1010). */
+    private suspend fun swapIntoInterstitial(next: PendingNext, prepared: PreparedNext, step: DetourStep.Into) {
+        val incoming = prepared.session
+        pendingNext = null
+        val main = session ?: return
+        val mainItem = media ?: return
+        val heldFileUs = next.wrapUs ?: main.turnEndUs ?: return
+        val heldItemUs = (heldFileUs - main.originUs).coerceAtLeast(0L)
+        // The main content stopped at the range's start, so the range is reached even though the
+        // position never read past it.
+        if (timedCursorEpoch == requestedEpoch && timedCursorUs != NO_POSITION && timedCursorUs < heldItemUs &&
+            status == PlaybackStatus.Playing
+        ) {
+            emitEvent(PlayerEvent.TimedEventReached(step.range))
+        }
+        timedCursorUs = heldItemUs
+        val playback = io.github.yuroyami.kiteplayer.InterstitialPlayback(
+            dateRange = step.range,
+            assetUri = step.assetUri,
+            assetIndex = 0,
+            assetCount = 1,
+            duration = incoming.itemEndUs?.let { (it - incoming.clipStartUs).coerceAtLeast(0L).microseconds },
+            position = Duration.ZERO,
+            skippable = !step.range.restricts("SKIP"),
+        )
+        detour = Detour(
+            range = step.range,
+            mainItem = mainItem,
+            heldItemUs = heldItemUs,
+            heldFileUs = heldFileUs,
+            mainDuration = publishedDuration(main),
+            mainSeekable = main.source.seekable,
+            video = main.videoStream?.let { StreamChoice.At(it.index) } ?: StreamChoice.None,
+            audio = main.audioStream?.let { StreamChoice.At(it.index) } ?: StreamChoice.None,
+            subtitle = main.selectedSubtitleStream
+                ?.takeIf { selectedExternalSubtitle == null }
+                ?.let { StreamChoice.At(it.index) }
+                ?: StreamChoice.None,
+            playback = playback,
+        )
+        heldPositionMicros.value = heldItemUs
+        if ("ONCE" in step.range.cues()) playedInterstitials = playedInterstitials + step.range.id
+        // Under the close deadline, as at every join (#992).
+        detachSession(forHandoff = true)?.let { releaseWithinDeadline(it) }
+        endOfStream.reset()
+        demuxUnderrunSeen = false
+        tracks = next.build.tracks
+        session = incoming
+        incoming.preloading.value = false
+        incoming.videoParked.value = !videoEnabled
+        incoming.audio?.commitJoin()
+        publishedPositionMicros.value = currentPosition().micros
+        progressState.value = Progress(position = heldItemUs.microseconds, bufferedAhead = Duration.ZERO)
+        next.build.warnings.release()
+        refreshTypesetting()
+        startAudioEventCollector(incoming)
+        if (incoming.videoDecoderDeferred) startDeferredVideo(incoming)
+        incoming.video?.speed = effectiveSpeed
+        startVideoSchedule(incoming)
+        if (incoming.videoStream == null) clearRendererPicture()
+        interstitialState.value = playback
+        emitEvent(PlayerEvent.InterstitialStarted(playback))
+        snapshotDirty = true
+    }
+
+    /** Makes the main content the current session again, after the asset (#1010). */
+    private suspend fun swapOutOfInterstitial(next: PendingNext, prepared: PreparedNext, step: DetourStep.Out) {
+        val incoming = prepared.session
+        pendingNext = null
+        val playing = detour ?: return
+        val ended = playing.playback.copy(position = playing.playback.duration ?: playing.playback.position)
+        detachSession(forHandoff = true)?.let { releaseWithinDeadline(it) }
+        endDetourState()
+        endOfStream.reset()
+        demuxUnderrunSeen = false
+        tracks = next.build.tracks
+        session = incoming
+        incoming.preloading.value = false
+        incoming.videoParked.value = !videoEnabled
+        incoming.audio?.commitJoin()
+        publishedPositionMicros.value = currentPosition().micros
+        // The markers and the timed events go on from where the main content resumes, so nothing
+        // between the range's start and there fires, and nothing at the resume point fires again.
+        val resumeItemUs = (step.resumeFileUs - incoming.originUs).coerceAtLeast(0L)
+        markerCursorUs = resumeItemUs
+        markerCursorEpoch = requestedEpoch
+        timedCursorUs = resumeItemUs
+        timedCursorEpoch = requestedEpoch
+        progressState.value = Progress(position = itemTime(publishedPositionMicros.value).microseconds, bufferedAhead = Duration.ZERO)
+        next.build.warnings.release()
+        refreshTypesetting()
+        startAudioEventCollector(incoming)
+        if (incoming.videoDecoderDeferred) startDeferredVideo(incoming)
+        incoming.video?.speed = effectiveSpeed
+        startVideoSchedule(incoming)
+        if (incoming.videoStream == null) clearRendererPicture()
+        emitEvent(PlayerEvent.InterstitialEnded(ended, io.github.yuroyami.kiteplayer.InterstitialEnd.Finished))
+        snapshotDirty = true
+    }
+
+    /** Forgets the asset that played: the position and the snapshot read the main content again. */
+    private fun endDetourState() {
+        detour = null
+        heldPositionMicros.value = NO_POSITION
+        interstitialState.value = null
+        snapshotDirty = true
+    }
+
+    /**
+     * Ends the asset that plays and opens the main content afresh at [atItemUs] of its item, or by
+     * the resume rule when it is null: for an asset that ended with no pass ready, a skip, a seek,
+     * or a failure (#1010).
+     */
+    private suspend fun resumeMainCold(reason: io.github.yuroyami.kiteplayer.InterstitialEnd, atItemUs: Long? = null) {
+        val playing = detour ?: return
+        dropPending(null)
+        val active = session
+        val playedUs = active?.let { (publishedPositionMicros.value - it.originUs).coerceAtLeast(0L) } ?: 0L
+        val ended = playing.playback.copy(position = playedUs.microseconds)
+        endDetourState()
+        emitEvent(PlayerEvent.InterstitialEnded(ended, reason))
+        val targetUs = atItemUs ?: (playing.heldItemUs + (playing.range.secondsUs("X-RESUME-OFFSET") ?: playedUs))
+        // The item's own interstitial record carries over the fresh open, which forgets the rest.
+        val failed = failedInterstitials
+        val played = playedInterstitials
+        timedResumeUs = targetUs
+        val wasPlaying = playRequested || status == PlaybackStatus.Ended
+        openCarriesPlay = wasPlaying
+        try {
+            runOpen(CoreCommand.Open(playing.mainItem.copy(startPosition = targetUs.microseconds), CompletableDeferred()))
+        } finally {
+            openCarriesPlay = false
+        }
+        playRequested = wasPlaying
+        // The item stays the one the caller opened, without the start the resume gave it.
+        media = playing.mainItem
+        session?.let { itemOriginMicros.value = it.originUs }
+        failedInterstitials = failed
+        playedInterstitials = played
+        snapshotDirty = true
+    }
+
+    /**
+     * At the end of the asset with no pass of the main content ready, or when it failed, the main
+     * content opens afresh by the resume rule. True when an asset plays, so the queue and the
+     * repeat leave its end alone.
+     */
+    private suspend fun handleDetourEnd(): Boolean {
+        if (detour == null) return false
+        when (status) {
+            PlaybackStatus.Ended -> resumeMainCold(io.github.yuroyami.kiteplayer.InterstitialEnd.Finished)
+            PlaybackStatus.Failed -> resumeMainCold(io.github.yuroyami.kiteplayer.InterstitialEnd.Failed)
+            else -> Unit
+        }
+        return true
+    }
+
+    /** The answer to [CoreCommand.SkipInterstitial]. */
+    private suspend fun skipInterstitialNow(): Boolean {
+        val playing = detour ?: return false
+        if (!playing.playback.skippable) return false
+        resumeMainCold(io.github.yuroyami.kiteplayer.InterstitialEnd.Skipped)
+        return true
+    }
+
+    /**
+     * A seek while an asset plays, which addresses the main content: refused when the range's
+     * `X-RESTRICT` names `SKIP`, or else the asset ends and the main content opens at the target.
+     */
+    private suspend fun seekOutOfInterstitial(request: SeekRequest, reply: CompletableDeferred<SeekResult>?) {
+        val playing = detour ?: return
+        if (!playing.playback.skippable) {
+            clearSeekMaskUnlessPending()
+            reply?.completeExceptionally(
+                IllegalStateException("the interstitial ${playing.range.id} that plays cannot be sought out of: its X-RESTRICT names SKIP"),
+            )
+            return
+        }
+        val targetUs = when (val target = request.target) {
+            is SeekTarget.Absolute -> target.itemUs ?: (target.position.micros - itemOriginMicros.value)
+            is SeekTarget.Relative -> playing.heldItemUs + target.offset.inWholeMicroseconds
+            is SeekTarget.Factor -> playing.mainDuration?.let { (it.inWholeMicroseconds * target.fraction).toLong() } ?: playing.heldItemUs
+        }.coerceAtLeast(0L)
+        resumeMainCold(io.github.yuroyami.kiteplayer.InterstitialEnd.Sought, targetUs)
+        reply?.complete(SeekResult.Applied(Pts(targetUs)))
+    }
+
+    /** A stop, an open or a queue move ends the asset with the main content. */
+    private fun interstitialStopped(quiet: Boolean = false) {
+        val playing = detour ?: return
+        endDetourState()
+        if (!quiet) emitEvent(PlayerEvent.InterstitialEnded(playing.playback, io.github.yuroyami.kiteplayer.InterstitialEnd.Stopped))
+    }
+
+    /** Moves the asset's position on, at the progress interval. */
+    private fun publishInterstitialPosition(active: OpenSession?) {
+        val playing = detour ?: return
+        val atUs = active?.let { (publishedPositionMicros.value - it.originUs).coerceAtLeast(0L) } ?: return
+        val playback = playing.playback.copy(position = atUs.microseconds)
+        if (playback != playing.playback) {
+            playing.playback = playback
+            interstitialState.value = playback
+        }
+    }
+
     /**
      * Creates the video decoder that a preload left for the swap, now that the item before it has
      * closed its own and freed the renderer's surface, and starts the video decode lane. A stream
@@ -12211,7 +12651,15 @@ internal class PlaybackCore(
         snapshotDirty = true
         next.build.warnings.discard()
         val active = session
-        if (reason != null && next.nextRun) {
+        val step = next.detour
+        if (reason != null && step is DetourStep.Into) {
+            // The main content's turn goes on past the range's start, with the sound it held.
+            interstitialFailed(step.range, step.assetUri, reason)
+        } else if (reason != null && step is DetourStep.Out) {
+            // The asset plays to its end, and the main content then opens afresh.
+            detour?.passRefused = true
+            io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the main content follows the interstitial by a new open: $reason")
+        } else if (reason != null && next.nextRun) {
             // A run of an ordered edition is no queue item for the warning to name, so the run
             // after it follows by a seek, and the log says why (#501).
             if (active != null) runPassRefused = active.token to active.run + 1
@@ -13422,6 +13870,7 @@ internal class PlaybackCore(
     // ---------------------------------------------------------------------------------------------
 
     private suspend fun runStop() {
+        interstitialStopped()
         sessionOwner = null
         endReconnect()
         cancelSubtitleAcquisitions { IllegalStateException("stop() ended the subtitle file's load before it finished") }
@@ -13460,6 +13909,7 @@ internal class PlaybackCore(
             return
         }
         closed = true
+        interstitialStopped(quiet = true)
         playRequested = false
         pendingVideoRecovery = null
         pendingSeek = null
@@ -14196,14 +14646,17 @@ internal class PlaybackCore(
         // Published from the actor for the renderer's event lane to read; see renderedStreamIndex.
         renderedStreamIndex.value = session?.videoStream?.index ?: -1
         val now = clock.nanos()
+        val playing = detour
         snapshotState.value = PlayerSnapshot(
             status = status,
             media = media,
-            // A wait for the network keeps what the item had (#461).
-            duration = session?.let { publishedDuration(it) } ?: reconnect?.duration,
-            durationIsEstimate = session?.let { durationStillEstimated(it) } ?: false,
+            // A wait for the network keeps what the item had (#461), and an interstitial's asset
+            // the main content's (#1010).
+            duration = if (playing != null) playing.mainDuration else session?.let { publishedDuration(it) } ?: reconnect?.duration,
+            durationIsEstimate = playing == null && session?.let { durationStillEstimated(it) } ?: false,
             // A live stream seeks inside its window by opening again there (#677).
-            seekable = session?.source?.let { it.seekable || liveWindowOf(it) != null } ?: (reconnect?.atUs != null),
+            seekable = if (playing != null) playing.mainSeekable
+            else session?.source?.let { it.seekable || liveWindowOf(it) != null } ?: (reconnect?.atUs != null),
             videoSize = session?.let(::shownVideoSize),
             // The item's own thumbnail file stands before the stream's pictures (#433).
             tracks = itemThumbnails?.file?.takeIf { itemThumbnails?.source == media?.thumbnails }
@@ -14315,7 +14768,8 @@ internal class PlaybackCore(
         timeOfDaySource.value = session?.source
         if (force || (now - lastProgressAtNanos).nanoseconds >= config.progressInterval) {
             lastProgressAtNanos = now
-            if (session != null) noteFurthestPosition(session)
+            if (session != null && detour == null) noteFurthestPosition(session)
+            publishInterstitialPosition(session)
             // The masked read, deliberately: the progress flow feeds the same seek bars that
             // poll position(), and the two must never disagree about which timeline is current.
             val shown = position()
@@ -17663,6 +18117,12 @@ internal class PlaybackCore(
          */
         val MIN_PASS_LEAD: Duration = 1.seconds
 
+        /** The commands an interstitial's asset refuses, because they would take it for the item (#1010). */
+        val REFUSED_DURING_INTERSTITIAL: Set<String> = setOf(
+            "selectTrack", "selectSecondarySubtitle", "selectVariant", "selectProgram", "selectEdition",
+            "stepFrame", "setAbLoop", "startRecording",
+        )
+
         /**
          * How long before the end of a run of an ordered edition the next run opens when the queue
          * preloads nothing (#501): the default of `QueueConfig.preloadNext`.
@@ -18385,6 +18845,7 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
 
     /** Fire and forget by contract, so its reply is complete before it is sent. */
     class SeekLater(val request: SeekRequest, val maskWrite: Long = 0) : CoreCommand("seekLater", CompletableDeferred(Unit))
+    class SkipInterstitial(val reply: CompletableDeferred<Boolean>) : CoreCommand("skipInterstitial", reply)
 }
 
 /**

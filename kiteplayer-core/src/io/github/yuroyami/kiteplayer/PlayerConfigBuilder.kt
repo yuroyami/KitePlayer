@@ -98,6 +98,9 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
     /** See [PlayerConfig.flashGuard]. */
     public var flashGuard: FlashGuard = from.flashGuard
 
+    /** See [PlayerConfig.interstitials]. */
+    public var interstitials: Boolean = from.interstitials
+
     /** Changes [audio] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun audio(build: AudioConfigBuilder.() -> Unit) {
@@ -150,6 +153,7 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
         externalClock = externalClock,
         keyframeChoice = keyframeChoice,
         flashGuard = flashGuard,
+        interstitials = interstitials,
     )
 }
 

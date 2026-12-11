@@ -73,3 +73,5 @@ states the goals, and each contract below covers one part of it.
 
 - [KitePlayer against other players](comparison.md): open, seek, dropped pictures, processor time
   and memory, measured against mpv and VLC on one clip, with the method and its limits.
+- [KitePlayer against Media3 and AVPlayer](comparison-phones.md): the procedure for the same
+  measurement on the two phones.

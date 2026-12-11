@@ -37,9 +37,14 @@ dependencies@jvm:
 
 dependencies@wasmJs:
   - //kiteplayer-ffmpeg
+  # The browser's own video decoder and its frames (#642).
+  - //kiteplayer-output
 
 test-dependencies@jvm:
   - $compose.desktop.currentOs
+
+test-dependencies@wasmJs:
+  - $libs.kotlinx.coroutines.test
 
 settings:
   kotlin:

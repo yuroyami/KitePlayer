@@ -123,6 +123,11 @@
 # and writes, measured as 1,000,664 with the memento calls taken out; the rest reads each field of
 # the config off its message. The codec module kept its 1,976,969 bytes.
 #
+# The worker budget is now 1.04 MiB. The browser's own video decoder (#642) grew the worker from
+# 1,071,692 bytes, measured at the commit before it, to 1,081,415, 9,723 more. The worker was already
+# 54,574 over the budget of 1,017,118 before that change, from the features that landed since the
+# last raise; those were not measured one by one. The codec module kept its 1,976,969 bytes.
+#
 # Both budgets are ratchets: a new KiteFFmpeg pin, or player code, that grows a module past its
 # budget fails here, and raising a budget is a decision made in the same commit, with both numbers
 # in its message. Each file's SHA-256 is printed beside its size, so a failure names the exact bytes
@@ -137,8 +142,8 @@ cd "$ROOT"
 
 # 1.47 MiB.
 BUDGET_BYTES=1981808
-# 0.95 MiB.
-WORKER_BUDGET_BYTES=1017118
+# 1.04 MiB.
+WORKER_BUDGET_BYTES=1090519
 
 # Measures the files after the label gzipped, prints a table, and fails when the sum is over the budget.
 measure() { # <label> <budget bytes> <file>...

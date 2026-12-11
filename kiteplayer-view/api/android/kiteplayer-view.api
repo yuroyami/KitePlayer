@@ -16,6 +16,7 @@ public final class io/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer$
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
 	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
 	public static fun getDrawsAnaglyph (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
+	public static fun getFlashGuardChoosesDecoder (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
 	public static fun getLostFrames (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Ljava/lang/Long;
 	public static fun getOutputSize (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Lio/github/yuroyami/kiteplayer/VideoSize;
 	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)J
@@ -241,6 +242,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getDrawsAnaglyph (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
+	public static fun getFlashGuardChoosesDecoder (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getLostFrames (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Ljava/lang/Long;
 	public static fun getOutputSize (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Lio/github/yuroyami/kiteplayer/VideoSize;
 	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)J

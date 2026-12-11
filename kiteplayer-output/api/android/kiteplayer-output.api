@@ -17,6 +17,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidGpuImageVideoRend
 	public fun getDrawsAnaglyph ()Z
 	public fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getFailedFrames ()J
+	public fun getFlashGuardChoosesDecoder ()Z
 	public fun getLostFrames ()Ljava/lang/Long;
 	public fun getOutputSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
 	public fun getPresentLeadNanos ()J
@@ -71,6 +72,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidSurfaceVideoRende
 	public fun getDrawsAnaglyph ()Z
 	public fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getFailedFrames ()J
+	public fun getFlashGuardChoosesDecoder ()Z
 	public fun getLostFrames ()Ljava/lang/Long;
 	public fun getOutputSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
 	public fun getPresentLeadNanos ()J

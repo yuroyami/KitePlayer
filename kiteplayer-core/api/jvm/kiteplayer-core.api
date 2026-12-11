@@ -4869,6 +4869,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoRenderer 
 	public fun getBlendsFrames ()Z
 	public fun getDrawsAnaglyph ()Z
 	public abstract fun getEvents ()Lkotlinx/coroutines/flow/Flow;
+	public fun getFlashGuardChoosesDecoder ()Z
 	public fun getLostFrames ()Ljava/lang/Long;
 	public fun getOutputSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
 	public fun getPresentLeadNanos ()J
@@ -4901,6 +4902,7 @@ public final class io/github/yuroyami/kiteplayer/spi/VideoRenderer$DefaultImpls 
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getDrawsAnaglyph (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
+	public static fun getFlashGuardChoosesDecoder (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getLostFrames (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Ljava/lang/Long;
 	public static fun getOutputSize (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Lio/github/yuroyami/kiteplayer/VideoSize;
 	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)J

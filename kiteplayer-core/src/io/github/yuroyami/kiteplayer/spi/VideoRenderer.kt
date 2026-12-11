@@ -130,6 +130,16 @@ public interface VideoRenderer : AutoCloseable {
     public fun setFlashGuard(mode: io.github.yuroyami.kiteplayer.FlashGuard) {}
 
     /**
+     * True when a change of [setFlashGuard] changes how the decoders of [videoDecoderFactories]
+     * must write the picture (#562). Android's native view is one: MediaCodec writes straight into
+     * its Surface while the guard is off, where nothing can dim a flash, and into a texture that a
+     * GL pass draws while it is on. The engine then builds the video decoder again when the mode
+     * changes, through the same track selection that follows a turn of the picture. Defaulted to
+     * false, for a renderer whose guard needs no other decoder.
+     */
+    public val flashGuardChoosesDecoder: Boolean get() = false
+
+    /**
      * How much work to spend on the picture beyond decoding it correctly.
      *
      * Told the same way the scale mode and the picture controls are told, and honoured as far as

@@ -4263,6 +4263,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerMediaSou
 	public abstract fun getDuration-VcJ3hEI ()Lio/github/yuroyami/kiteplayer/Pts;
 	public fun getDurationIsEstimate ()Z
 	public fun getEditions ()Ljava/util/List;
+	public fun getLiveHoldBack-FghU774 ()Lkotlin/time/Duration;
 	public fun getLiveWindow ()Lio/github/yuroyami/kiteplayer/LiveWindow;
 	public abstract fun getMetadata ()Ljava/util/Map;
 	public fun getPrograms ()Ljava/util/List;
@@ -4301,6 +4302,7 @@ public final class io/github/yuroyami/kiteplayer/spi/PlayerMediaSource$DefaultIm
 	public static fun getContainerBitrateBps (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/lang/Long;
 	public static fun getDurationIsEstimate (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Z
 	public static fun getEditions (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;
+	public static fun getLiveHoldBack-FghU774 (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Lkotlin/time/Duration;
 	public static fun getLiveWindow (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Lio/github/yuroyami/kiteplayer/LiveWindow;
 	public static fun getPrograms (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;
 	public static fun getReadState (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Lio/github/yuroyami/kiteplayer/spi/ReadState;

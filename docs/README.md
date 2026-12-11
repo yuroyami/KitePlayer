@@ -68,3 +68,8 @@ states the goals, and each contract below covers one part of it.
 - [Drawing mappings](audioviz-mapping-api.md): which audio values move which parts of a drawing.
 - [Rendering, motion and flash limits](audioviz-rendering-api.md): trails, the flash policy and
   the viewer's settings.
+
+## Measurements
+
+- [KitePlayer against other players](comparison.md): open, seek, dropped pictures, processor time
+  and memory, measured against mpv and VLC on one clip, with the method and its limits.

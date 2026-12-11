@@ -138,3 +138,21 @@ what-a-horrible-night.mp3. kiteplayer-sample-shared/media/README.md gives the
 title and page of each one. They are not covered by KitePlayer's Apache-2.0
 license. Only the sample apps use them, and no published artifact contains
 them.
+
+Visualiser test corpus
+----------------------
+The annotations in kiteplayer-audioviz/corpus are derived from three datasets,
+each licensed under Creative Commons Attribution 4.0 International
+(https://creativecommons.org/licenses/by/4.0/). scripts/audioviz-corpus.py
+derives them, and their audio is fetched from a release asset rather than
+kept in the repository. Only the tests use them, and no published artifact
+contains them.
+- Slakh2100, through its BabySlakh subset (https://doi.org/10.5281/zenodo.4603870),
+  by Ethan Manilow, Gordon Wichern, Prem Seetharaman and Jonathan Le Roux.
+- The Groove MIDI Dataset (https://magenta.tensorflow.org/datasets/groove),
+  Copyright Google LLC, by Jon Gillick, Adam Roberts, Jesse Engel, Douglas Eck
+  and David Bamman.
+- GuitarSet (https://doi.org/10.5281/zenodo.3371780), by Qingyang Xi, Rachel
+  Bittner, Johan Pauwels, Xuzhou Ye and Juan Pablo Bello.
+Each clip's notes file names its source file and what was changed: the first
+30 seconds or less, mixed to mono, as 16 bit PCM.

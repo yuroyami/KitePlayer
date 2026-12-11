@@ -1,0 +1,4 @@
+# SHA-256 of the visualiser corpus's audio archive: <sha256>  <archive>. `scripts/audioviz-corpus.py fetch`
+# downloads it from the release audioviz-corpus-v1 and refuses any other digest. A rebuilt corpus is a new
+# version, a new release and a new line here, never a changed archive under the same name.
+5d687fabf1f6ea0fd3bcf0ddd06853219f2a3b4a4db7f2c393e1c82ba17a7843  audioviz-corpus-v1.tar.gz

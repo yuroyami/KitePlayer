@@ -1,0 +1,9 @@
+source: groove
+gates: yes
+category: drum stems, 3/4 and changing meter
+origin: Groove MIDI Dataset v1.0.0, drummer5/session1/8_latin-venezuelan-merengue_162_beat_5-8.mid (latin/venezuelan-merengue, 162 bpm, 5/8, train split), https://storage.googleapis.com/magentadata/datasets/groove/groove-v1.0.0.zip
+licence: CC BY 4.0, redistributable with credit
+credit: Gillick, Roberts, Engel, Eck and Bamman, Learning to Groove with Inverse Sequence Transformations, ICML 2019
+annotation: onsets exact from the performance's MIDI; beats from its tempo map, the click the drummer played to, so a beat marks the grid and not each hit; pretty_midi counts a beat as the dotted quarter in 6/8 and the eighth note in 5/8
+excerpt: the first 30.00 s of the recording, mono, 44.1 kHz
+matching: hits within 50 ms of the one before count as one; scored one to one within 70 ms

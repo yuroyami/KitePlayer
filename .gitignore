@@ -42,3 +42,6 @@ __pycache__/
 
 # The Android signing keys of the Android sample. Never commit them.
 /kiteplayer-sample-android/keystore.properties
+
+# The visualiser corpus clips: scripts/audioviz-corpus.py fetch puts them beside their committed annotations.
+kiteplayer-audioviz/corpus/*.wav

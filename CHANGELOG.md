@@ -12,6 +12,14 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- Low-latency HLS plays near its `PART-HOLD-BACK` (#458). A live media playlist with
+  `EXT-X-PART-INF` and a blocking reload is read one part at a time: each part plays as soon as
+  the playlist lists it, each reload asks for the next part with `_HLS_msn` and `_HLS_part`, the
+  hinted part is requested early, and the open starts `PART-HOLD-BACK` behind the edge. The live
+  catch-up holds that distance after a slow start or a stall, through the new
+  `PlayerMediaSource.liveHoldBack`. With 333 ms parts the player plays about a second behind the
+  edge instead of three segments. A playlist without those tags plays as before.
+  `docs/streaming.md` has the details.
 - The public shape of the timed events a stream announces (#702): `TimedEvent` with `HlsDateRange`,
   `DashEvent`, `Scte35Splice` and `PeriodStart`, `KitePlayer.timedEvents`,
   `PlayerEvent.TimedEventReached` and `PlayerPacket.newTimedEvents`. The player reads them from

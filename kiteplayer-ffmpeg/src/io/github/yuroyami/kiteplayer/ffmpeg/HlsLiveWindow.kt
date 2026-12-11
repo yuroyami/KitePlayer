@@ -81,6 +81,15 @@ internal class HlsLiveWindow {
         }
     }
 
+    /** How far behind the edge a low-latency playlist asks to be played, in microseconds (#458). */
+    private var holdBackMicros: Long? = null
+
+    /** Takes the distance from the edge that a low-latency playlist asks for (#458). */
+    fun holdBack(micros: Long) = synchronized(lock) { holdBackMicros = micros }
+
+    /** The distance from the edge the stream asks for, while it has a window, or null (#458). */
+    fun holdBack(): Long? = synchronized(lock) { holdBackMicros?.takeIf { sliding && anchorPlaylist != null } }
+
     /** The window from its oldest listed moment to its edge, or null for a stream that does not slide. */
     fun window(): LongRange? = synchronized(lock) {
         if (!sliding || anchorPlaylist == null) return@synchronized null

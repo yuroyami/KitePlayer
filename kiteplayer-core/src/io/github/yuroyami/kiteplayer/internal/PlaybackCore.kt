@@ -10013,10 +10013,17 @@ internal class PlaybackCore(
      * turntable, catching up would raise every voice by a tenth. A pause, a stall or a new item
      * starts from a trim of 1. A delay below zero, or above twice the read-ahead budget, is a jump in the timestamps and not
      * a delay, so it is not followed.
+     *
+     * A live playlist whose source asks for a [PlayerMediaSource.liveHoldBack] is held the same way
+     * (#458), with the distance from the edge of its live window in place of what has arrived and not
+     * been heard, and the hold back in place of the live delay. Its segments arrive faster than they
+     * play, so what has arrived says nothing there.
      */
     private fun handleLiveDelay() {
         val active = session
-        if (active == null || !active.source.realTime || status != PlaybackStatus.Playing || pendingSeek != null ||
+        // A live playlist that asks for a distance from its edge is held there the same way (#458).
+        val holdBack = active?.source?.takeUnless { it.realTime }?.let { source -> askSource { source.liveHoldBack } }
+        if (active == null || (!active.source.realTime && holdBack == null) || status != PlaybackStatus.Playing || pendingSeek != null ||
             externalClock != null || speed != 1.0 || !preservePitch
         ) {
             if (liveTrim != 1.0) applyLiveTrim(1.0)
@@ -10031,9 +10038,17 @@ internal class PlaybackCore(
         }
         liveCheckedAtNanos = now
         wakeIn(LIVE_DELAY_CHECK_NANOS.nanoseconds)
-        val newestUs = active.readRate.newestUs() ?: return
-        val delayUs = newestUs - currentPosition().micros
-        val readyUs = readyUs(active)
+        val delayUs: Long
+        val readyUs: Long
+        if (holdBack != null) {
+            val edgeUs = liveWindowOf(active.source)?.edge?.inWholeMicroseconds ?: return
+            delayUs = edgeUs - currentPosition().micros
+            readyUs = holdBack.inWholeMicroseconds
+        } else {
+            val newestUs = active.readRate.newestUs() ?: return
+            delayUs = newestUs - currentPosition().micros
+            readyUs = readyUs(active)
+        }
         when {
             // Saturating: an infinite totalDuration is Long.MAX_VALUE microseconds, and doubling it
             // wrapped negative, which took this branch on every pass and switched the catch-up off

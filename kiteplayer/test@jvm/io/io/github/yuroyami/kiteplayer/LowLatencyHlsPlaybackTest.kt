@@ -1,0 +1,167 @@
+package io.github.yuroyami.kiteplayer
+
+import io.github.yuroyami.kiteplayer.network.HttpReaderPolicy
+import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A low-latency HLS stream plays near its PART-HOLD-BACK (#458). [LowLatencyHlsServer] publishes
+ * 333 ms fMP4 parts at the pace they play and blocks a reload until the part it asks for exists.
+ * The whole player plays it over real HTTP, with a silent clock-paced sound device, and its
+ * distance from the live edge the playlist lists must settle within three parts of the 1 second
+ * PART-HOLD-BACK, with no part read twice. The open itself takes a second or two here, which the
+ * live catch-up wins back. The same media as a plain live playlist plays as it
+ * always did: three segments behind its edge, with no blocking reload asked. A live stream that
+ * stops growing waits inside the read for ever, so a watchdog interrupts the source at its deadline.
+ */
+class LowLatencyHlsPlaybackTest {
+
+    @Test
+    fun aLowLatencyStreamPlaysNearItsPartHoldBack() = runBlocking {
+        LowLatencyHlsServer(parts(), lowLatency = true, history = HISTORY).use { server ->
+            val distances = distancesFromTheEdge(server)
+            // The last five seconds, after a slow start has been caught up.
+            val last = distances.takeLast(50)
+            val settled = last.sorted()[last.size / 2]
+            val part = server.partTarget.seconds
+            println(
+                "low-latency distance from the edge: first ${distances.first()}, settled at $settled, " +
+                    "from ${last.min()} to ${last.max()} over the last five seconds",
+            )
+            assertTrue(
+                (settled - LowLatencyHlsServer.PART_HOLD_BACK.seconds).absoluteValue <= part * 3,
+                "the distance from the live edge settled at $settled, not within three parts of ${LowLatencyHlsServer.PART_HOLD_BACK} s",
+            )
+            val twice = server.partRequests().groupingBy { it }.eachCount().filterValues { it > 1 }
+            assertTrue(twice.isEmpty(), "parts were read more than once: $twice")
+            assertTrue(server.partRequests().isNotEmpty(), "no part was read")
+            val playlists = server.asked.filter { it.startsWith("live.m3u8") }
+            assertTrue(playlists.drop(1).all { "_HLS_msn=" in it }, "a reload did not block: $playlists")
+        }
+    }
+
+    @Test
+    fun aPlainLivePlaylistOfTheSameMediaPlaysAsBefore() = runBlocking {
+        LowLatencyHlsServer(parts(), lowLatency = false, history = HISTORY).use { server ->
+            val distances = distancesFromTheEdge(server)
+            val settled = distances.sorted()[distances.size / 2]
+            println("plain live distance from the edge: median $settled of ${distances.size} readings")
+            // FFmpeg's own start, three two-second segments from the end, and no closer.
+            assertTrue(settled in 4.seconds..8.seconds, "the plain stream played $settled from its edge")
+            assertTrue(server.asked.none { "_HLS_" in it }, "the plain stream asked for a blocking reload: ${server.asked}")
+            assertTrue(server.partRequests().isEmpty(), "the plain stream read parts: ${server.partRequests()}")
+            assertEquals(emptyList(), server.asked.filter { it.startsWith("seg-") }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys.toList())
+        }
+    }
+
+    /**
+     * Plays [server]'s stream and reads its distance from the edge every 100 ms for 30 seconds from
+     * the moment it plays. The live catch-up wins back a slow start at a tenth of a second each
+     * second, so the first readings can be seconds further than the last.
+     */
+    private suspend fun distancesFromTheEdge(server: LowLatencyHlsServer): List<Duration> {
+        val client = HttpClient()
+        val resolver = KtorMediaIoResolver(
+            client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0),
+        )
+        val backend = ObservedBackend()
+        val output = CapturingOutput()
+        val screen = CapturingScreen()
+        val player = KitePlayer.create(
+            PlayerConfig(
+                backends = Backends(backend, output),
+                network = NetworkConfig(ioResolver = resolver),
+                hardwareDecode = HwdecPolicy.Off,
+                buffer = BufferPolicy(readyDuration = 300.milliseconds, readyPackets = 5, stallTimeout = 20.seconds),
+                progressInterval = 20.milliseconds,
+            ),
+        )
+        val watching = CoroutineScope(Dispatchers.Default)
+        var timedOut = false
+        val watchdog = watching.launch {
+            delay(90_000)
+            timedOut = true
+            backend.source.get()?.interrupt()
+        }
+        try {
+            withTimeout(30.seconds) {
+                player.attachRendererAndAwait(screen)
+                player.open(MediaItem("${server.root}/live.m3u8"))
+            }
+            player.play()
+            awaitPlaying(player)
+            val distances = ArrayList<Duration>()
+            repeat(300) {
+                check(player.state.value.error == null) { "the player failed: ${player.state.value.error}" }
+                val progress = player.progress.value
+                val window = progress.liveWindow
+                if (window != null && player.state.value.status == PlaybackStatus.Playing) distances += window.edge - progress.position
+                delay(100)
+            }
+            assertTrue(!timedOut, "the watchdog ended the stream")
+            assertTrue(distances.size >= 250, "the stream played for only ${distances.size} of 300 readings")
+            assertTrue(output.nonSilentFrames.get() > 48_000, "the stream was not heard")
+            return distances
+        } finally {
+            watchdog.cancel()
+            watching.cancel()
+            backend.source.get()?.interrupt()
+            try {
+                withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } }
+            } finally {
+                try {
+                    output.close()
+                } finally {
+                    try {
+                        screen.close()
+                    } finally {
+                        try {
+                            resolver.close()
+                        } finally {
+                            client.close()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun awaitPlaying(player: KitePlayer) {
+        withTimeoutOrNull(30.seconds) {
+            while (true) {
+                check(player.state.value.error == null) { "the player failed: ${player.state.value.error}" }
+                if (player.state.value.status == PlaybackStatus.Playing && player.progress.value.liveWindow != null) return@withTimeoutOrNull
+                delay(20)
+            }
+        } ?: fail("the stream did not play: ${player.state.value.status}, ${player.progress.value}")
+    }
+
+    private fun parts(): File {
+        val dir = File(System.getProperty("java.io.tmpdir"), "kiteplayer-ll-hls-parts")
+        requireTestMedia(LowLatencyHlsServer.make(dir, seconds = 60), "no ffmpeg on PATH to make the low-latency parts")
+        return dir
+    }
+
+    private companion object {
+        /** The parts published when a test starts: ten seconds of them. */
+        const val HISTORY = 30
+    }
+}

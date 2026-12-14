@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The socket tests of kiteplayer-io open TCP and UDP sockets on the loopback address.
+         Without this permission Android refuses every socket with EPERM. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

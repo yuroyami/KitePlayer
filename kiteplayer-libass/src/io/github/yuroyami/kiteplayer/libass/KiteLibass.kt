@@ -27,6 +27,9 @@ public object KiteLibass {
      * first, which becomes the family a style naming a missing font falls back to, then one East
      * Asian face, then the other scripts. The default fits all three on a stock Android system;
      * raise it for full coverage at the cost of memory, lower it on a constrained device.
+     *
+     * The East Asian face counts as at most 20 MB. Some Android 15 builds have a 32 MB variable
+     * Noto CJK collection, and the typesetter then holds about 11 MB more than this budget.
      */
     public var systemFontBudgetBytes: Long = 24L * 1024 * 1024
 

@@ -19,7 +19,8 @@ internal class FontFileCandidate(val name: String, val sizeBytes: Long, val path
  *
  * A file that would pass the budget is skipped, not truncated, and the scan never reads a file it
  * will not hand to libass. Only one East Asian face is taken, because one covers Chinese, Japanese
- * and Korean and each is several megabytes. The order matters beyond the budget too: an Android
+ * and Korean and each is several megabytes. That face counts as at most 20 MB against the budget,
+ * so a variable collection fits wherever the static one does (#1035). The order matters beyond the budget too: an Android
  * system lists about a hundred `NotoSans<Script>` files that sort before `Roboto`, and the old order
  * made one of them the default family and could leave the East Asian face out of the budget.
  */
@@ -32,16 +33,24 @@ internal fun pickFontFiles(candidates: List<FontFileCandidate>, budgetBytes: Lon
     var spent = 0L
     var eastAsian = false
     ranked.forEach { (candidate, rank) ->
-        if (candidate.sizeBytes <= 0 || spent + candidate.sizeBytes > budgetBytes) return@forEach
-        if (rank / TIER == EAST_ASIAN) {
+        val isEastAsian = rank / TIER == EAST_ASIAN
+        val charge = if (isEastAsian) minOf(candidate.sizeBytes, EAST_ASIAN_CHARGE_BYTES) else candidate.sizeBytes
+        if (candidate.sizeBytes <= 0 || spent + charge > budgetBytes) return@forEach
+        if (isEastAsian) {
             if (eastAsian) return@forEach
             eastAsian = true
         }
-        spent += candidate.sizeBytes
+        spent += charge
         chosen += candidate
     }
     return chosen
 }
+
+/**
+ * The most that the one East Asian face counts against the budget, a little over the 19.5 MB static
+ * Noto CJK collection. Some Android 15 builds install a 32 MB variable collection under its name (#1035).
+ */
+private const val EAST_ASIAN_CHARGE_BYTES = 20L * 1024 * 1024
 
 private val FONT_FILE_EXTENSIONS = setOf("ttf", "otf", "ttc", "otc")
 

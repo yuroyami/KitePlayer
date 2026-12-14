@@ -565,6 +565,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   decoder refused (#1009). The video lane keeps both while the seek runs and places them again when
   the seek aborts. A frame that the lane kept no longer outlives its decoder when the picture is
   turned off or switched right after such a seek.
+- CJK subtitles in a font that the script does not have draw again on Android builds that install
+  the 32 MB variable Noto CJK collection, as some Android 15 builds do (#1035). The system font scan
+  skipped that file, because it alone is over the 24 MB budget. The one East Asian face now counts
+  as at most 20 MB against `KiteLibass.systemFontBudgetBytes`, so on such a device the typesetter
+  holds about 11 MB more than the budget.
 
 ## [0.4.0] - 2026-11-21
 

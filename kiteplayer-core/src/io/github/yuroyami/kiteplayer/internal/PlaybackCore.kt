@@ -8379,11 +8379,6 @@ internal class PlaybackCore(
         if (timedEventsState.value.isNotEmpty()) timedEventsState.value = emptyList()
     }
 
-    /**
-     * Takes the timed events the demux lane read into the item's list, and announces those that
-     * playback crossed since the last pass (#702), by the markers' rules: a seek moves the cursor
-     * to its landing without announcing, so a seek back re-arms what lies behind it.
-     */
     /** Takes the timed events the demux lane read into the item's list. */
     private fun takeTimedEventsRead(session: OpenSession) {
         val read = session.timedEventsRead.value
@@ -8396,6 +8391,11 @@ internal class PlaybackCore(
         }
     }
 
+    /**
+     * Takes the timed events the demux lane read into the item's list, and announces those that
+     * playback crossed since the last pass (#702), by the markers' rules: a seek moves the cursor
+     * to its landing without announcing, so a seek back re-arms what lies behind it.
+     */
     private fun announceTimedEvents(session: OpenSession, itemPositionUs: Long) {
         takeTimedEventsRead(session)
         val events = timedEventsState.value

@@ -56,7 +56,8 @@ internal class HlsOpen(
     /** The window of a sliding live playlist, from the playlists FFmpeg reads (#677). */
     val window: HlsLiveWindow = HlsLiveWindow(),
     /**
-     * FFmpeg's `live_start_index` for an open that [DemuxPolicy.liveStart] puts behind the live
+     * FFmpeg's `live_start_index` for an open that
+     * [io.github.yuroyami.kiteplayer.DemuxPolicy.liveStart] puts behind the live
      * edge (#677), or null for the stream's own start.
      */
     val liveStartIndex: Int? = null,

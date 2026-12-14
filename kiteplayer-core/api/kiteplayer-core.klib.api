@@ -388,6 +388,21 @@ final enum class io.github.yuroyami.kiteplayer/AudioContent : kotlin/Enum<io.git
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer/AudioContent> // io.github.yuroyami.kiteplayer/AudioContent.values|values#static(){}[0]
 }
 
+final enum class io.github.yuroyami.kiteplayer/AudioEncoding : kotlin/Enum<io.github.yuroyami.kiteplayer/AudioEncoding> { // io.github.yuroyami.kiteplayer/AudioEncoding|null[0]
+    enum entry Ac3 // io.github.yuroyami.kiteplayer/AudioEncoding.Ac3|null[0]
+    enum entry DolbyTrueHd // io.github.yuroyami.kiteplayer/AudioEncoding.DolbyTrueHd|null[0]
+    enum entry Dts // io.github.yuroyami.kiteplayer/AudioEncoding.Dts|null[0]
+    enum entry DtsHd // io.github.yuroyami.kiteplayer/AudioEncoding.DtsHd|null[0]
+    enum entry EAc3 // io.github.yuroyami.kiteplayer/AudioEncoding.EAc3|null[0]
+    enum entry EAc3Joc // io.github.yuroyami.kiteplayer/AudioEncoding.EAc3Joc|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer/AudioEncoding.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer/AudioEncoding> // io.github.yuroyami.kiteplayer/AudioEncoding.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer/AudioEncoding // io.github.yuroyami.kiteplayer/AudioEncoding.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer/AudioEncoding> // io.github.yuroyami.kiteplayer/AudioEncoding.values|values#static(){}[0]
+}
+
 final enum class io.github.yuroyami.kiteplayer/AudioOutputMode : kotlin/Enum<io.github.yuroyami.kiteplayer/AudioOutputMode> { // io.github.yuroyami.kiteplayer/AudioOutputMode|null[0]
     enum entry BitPerfect // io.github.yuroyami.kiteplayer/AudioOutputMode.BitPerfect|null[0]
     enum entry Passthrough // io.github.yuroyami.kiteplayer/AudioOutputMode.Passthrough|null[0]
@@ -483,6 +498,20 @@ final enum class io.github.yuroyami.kiteplayer/HwdecKind : kotlin/Enum<io.github
 
     final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer/HwdecKind // io.github.yuroyami.kiteplayer/HwdecKind.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer/HwdecKind> // io.github.yuroyami.kiteplayer/HwdecKind.values|values#static(){}[0]
+}
+
+final enum class io.github.yuroyami.kiteplayer/InterstitialEnd : kotlin/Enum<io.github.yuroyami.kiteplayer/InterstitialEnd> { // io.github.yuroyami.kiteplayer/InterstitialEnd|null[0]
+    enum entry Failed // io.github.yuroyami.kiteplayer/InterstitialEnd.Failed|null[0]
+    enum entry Finished // io.github.yuroyami.kiteplayer/InterstitialEnd.Finished|null[0]
+    enum entry Skipped // io.github.yuroyami.kiteplayer/InterstitialEnd.Skipped|null[0]
+    enum entry Sought // io.github.yuroyami.kiteplayer/InterstitialEnd.Sought|null[0]
+    enum entry Stopped // io.github.yuroyami.kiteplayer/InterstitialEnd.Stopped|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer/InterstitialEnd.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer/InterstitialEnd> // io.github.yuroyami.kiteplayer/InterstitialEnd.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer/InterstitialEnd // io.github.yuroyami.kiteplayer/InterstitialEnd.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer/InterstitialEnd> // io.github.yuroyami.kiteplayer/InterstitialEnd.values|values#static(){}[0]
 }
 
 final enum class io.github.yuroyami.kiteplayer/KeyframeChoice : kotlin/Enum<io.github.yuroyami.kiteplayer/KeyframeChoice> { // io.github.yuroyami.kiteplayer/KeyframeChoice|null[0]
@@ -622,6 +651,44 @@ final enum class io.github.yuroyami.kiteplayer/StepDirection : kotlin/Enum<io.gi
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer/StepDirection> // io.github.yuroyami.kiteplayer/StepDirection.values|values#static(){}[0]
 }
 
+final enum class io.github.yuroyami.kiteplayer/Stereo3dArrangement : kotlin/Enum<io.github.yuroyami.kiteplayer/Stereo3dArrangement> { // io.github.yuroyami.kiteplayer/Stereo3dArrangement|null[0]
+    enum entry MultiView // io.github.yuroyami.kiteplayer/Stereo3dArrangement.MultiView|null[0]
+    enum entry Other // io.github.yuroyami.kiteplayer/Stereo3dArrangement.Other|null[0]
+    enum entry SideBySide // io.github.yuroyami.kiteplayer/Stereo3dArrangement.SideBySide|null[0]
+    enum entry TopBottom // io.github.yuroyami.kiteplayer/Stereo3dArrangement.TopBottom|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer/Stereo3dArrangement.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer/Stereo3dArrangement> // io.github.yuroyami.kiteplayer/Stereo3dArrangement.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer/Stereo3dArrangement // io.github.yuroyami.kiteplayer/Stereo3dArrangement.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer/Stereo3dArrangement> // io.github.yuroyami.kiteplayer/Stereo3dArrangement.values|values#static(){}[0]
+}
+
+final enum class io.github.yuroyami.kiteplayer/Stereo3dMode : kotlin/Enum<io.github.yuroyami.kiteplayer/Stereo3dMode> { // io.github.yuroyami.kiteplayer/Stereo3dMode|null[0]
+    enum entry Anaglyph // io.github.yuroyami.kiteplayer/Stereo3dMode.Anaglyph|null[0]
+    enum entry AsStored // io.github.yuroyami.kiteplayer/Stereo3dMode.AsStored|null[0]
+    enum entry LeftEye // io.github.yuroyami.kiteplayer/Stereo3dMode.LeftEye|null[0]
+    enum entry PrimaryEye // io.github.yuroyami.kiteplayer/Stereo3dMode.PrimaryEye|null[0]
+    enum entry RightEye // io.github.yuroyami.kiteplayer/Stereo3dMode.RightEye|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer/Stereo3dMode.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer/Stereo3dMode> // io.github.yuroyami.kiteplayer/Stereo3dMode.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer/Stereo3dMode // io.github.yuroyami.kiteplayer/Stereo3dMode.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer/Stereo3dMode> // io.github.yuroyami.kiteplayer/Stereo3dMode.values|values#static(){}[0]
+}
+
+final enum class io.github.yuroyami.kiteplayer/StereoEye : kotlin/Enum<io.github.yuroyami.kiteplayer/StereoEye> { // io.github.yuroyami.kiteplayer/StereoEye|null[0]
+    enum entry Left // io.github.yuroyami.kiteplayer/StereoEye.Left|null[0]
+    enum entry Right // io.github.yuroyami.kiteplayer/StereoEye.Right|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer/StereoEye.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer/StereoEye> // io.github.yuroyami.kiteplayer/StereoEye.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer/StereoEye // io.github.yuroyami.kiteplayer/StereoEye.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer/StereoEye> // io.github.yuroyami.kiteplayer/StereoEye.values|values#static(){}[0]
+}
+
 final enum class io.github.yuroyami.kiteplayer/StereoMode : kotlin/Enum<io.github.yuroyami.kiteplayer/StereoMode> { // io.github.yuroyami.kiteplayer/StereoMode|null[0]
     enum entry LeftOnly // io.github.yuroyami.kiteplayer/StereoMode.LeftOnly|null[0]
     enum entry Mono // io.github.yuroyami.kiteplayer/StereoMode.Mono|null[0]
@@ -713,6 +780,10 @@ abstract fun interface io.github.yuroyami.kiteplayer.spi/AudioRenderCallback { /
 
 abstract fun interface io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory { // io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory|null[0]
     abstract fun create(kotlin/Int, kotlin/Int, kotlin/Int): io.github.yuroyami.kiteplayer.spi/AudioResampler // io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory.create|create(kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+}
+
+abstract fun interface io.github.yuroyami.kiteplayer.spi/EncodedRenderCallback { // io.github.yuroyami.kiteplayer.spi/EncodedRenderCallback|null[0]
+    abstract fun onRender(io.github.yuroyami.kiteplayer.spi/EncodedSinkBuffer, kotlin/Int, kotlin/Long): kotlin/Int // io.github.yuroyami.kiteplayer.spi/EncodedRenderCallback.onRender|onRender(io.github.yuroyami.kiteplayer.spi.EncodedSinkBuffer;kotlin.Int;kotlin.Long){}[0]
 }
 
 abstract fun interface io.github.yuroyami.kiteplayer.spi/SubtitleFileParser { // io.github.yuroyami.kiteplayer.spi/SubtitleFileParser|null[0]
@@ -846,6 +917,13 @@ abstract interface io.github.yuroyami.kiteplayer.spi/BackendSession : kotlin/Aut
     open fun setWarningSink(kotlin/Function1<io.github.yuroyami.kiteplayer/PlaybackWarning, kotlin/Unit>) // io.github.yuroyami.kiteplayer.spi/BackendSession.setWarningSink|setWarningSink(kotlin.Function1<io.github.yuroyami.kiteplayer.PlaybackWarning,kotlin.Unit>){}[0]
 }
 
+abstract interface io.github.yuroyami.kiteplayer.spi/EncodedSinkBuffer { // io.github.yuroyami.kiteplayer.spi/EncodedSinkBuffer|null[0]
+    abstract val remainingBytes // io.github.yuroyami.kiteplayer.spi/EncodedSinkBuffer.remainingBytes|{}remainingBytes[0]
+        abstract fun <get-remainingBytes>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/EncodedSinkBuffer.remainingBytes.<get-remainingBytes>|<get-remainingBytes>(){}[0]
+
+    abstract fun write(kotlin/ByteArray, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteplayer.spi/EncodedSinkBuffer.write|write(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+}
+
 abstract interface io.github.yuroyami.kiteplayer.spi/MediaBackend { // io.github.yuroyami.kiteplayer.spi/MediaBackend|null[0]
     abstract suspend fun open(io.github.yuroyami.kiteplayer/MediaItem): io.github.yuroyami.kiteplayer.spi/BackendSession // io.github.yuroyami.kiteplayer.spi/MediaBackend.open|open(io.github.yuroyami.kiteplayer.MediaItem){}[0]
     open fun describeForDiagnostics(): kotlin/String // io.github.yuroyami.kiteplayer.spi/MediaBackend.describeForDiagnostics|describeForDiagnostics(){}[0]
@@ -878,6 +956,11 @@ abstract interface io.github.yuroyami.kiteplayer.spi/OutputBackend { // io.githu
         open fun <get-subtitleRasterizer>(): io.github.yuroyami.kiteplayer.spi/SubtitleRasterizer? // io.github.yuroyami.kiteplayer.spi/OutputBackend.subtitleRasterizer.<get-subtitleRasterizer>|<get-subtitleRasterizer>(){}[0]
 }
 
+abstract interface io.github.yuroyami.kiteplayer.spi/PassthroughAudioSink : io.github.yuroyami.kiteplayer.spi/AudioSink { // io.github.yuroyami.kiteplayer.spi/PassthroughAudioSink|null[0]
+    abstract fun supportsPassthrough(io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PassthroughAudioSink.supportsPassthrough|supportsPassthrough(io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat){}[0]
+    abstract suspend fun openPassthrough(io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat, io.github.yuroyami.kiteplayer.spi/EncodedRenderCallback): io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat // io.github.yuroyami.kiteplayer.spi/PassthroughAudioSink.openPassthrough|openPassthrough(io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat;io.github.yuroyami.kiteplayer.spi.EncodedRenderCallback){}[0]
+}
+
 abstract interface io.github.yuroyami.kiteplayer.spi/PlayerMediaSource : kotlin/AutoCloseable { // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource|null[0]
     abstract val chapters // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.chapters|{}chapters[0]
         abstract fun <get-chapters>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.chapters.<get-chapters>|<get-chapters>(){}[0]
@@ -901,6 +984,8 @@ abstract interface io.github.yuroyami.kiteplayer.spi/PlayerMediaSource : kotlin/
         open fun <get-editions>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/SourceEdition> // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.editions.<get-editions>|<get-editions>(){}[0]
     open val liveHoldBack // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.liveHoldBack|{}liveHoldBack[0]
         open fun <get-liveHoldBack>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.liveHoldBack.<get-liveHoldBack>|<get-liveHoldBack>(){}[0]
+    open val liveWindow // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.liveWindow|{}liveWindow[0]
+        open fun <get-liveWindow>(): io.github.yuroyami.kiteplayer/LiveWindow? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.liveWindow.<get-liveWindow>|<get-liveWindow>(){}[0]
     open val programs // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.programs|{}programs[0]
         open fun <get-programs>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaProgram> // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.programs.<get-programs>|<get-programs>(){}[0]
     open val readState // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.readState|{}readState[0]
@@ -964,6 +1049,8 @@ abstract interface io.github.yuroyami.kiteplayer.spi/PlayerPacket : kotlin/AutoC
         open fun <get-newPrograms>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaProgram>? // io.github.yuroyami.kiteplayer.spi/PlayerPacket.newPrograms.<get-newPrograms>|<get-newPrograms>(){}[0]
     open val newStreams // io.github.yuroyami.kiteplayer.spi/PlayerPacket.newStreams|{}newStreams[0]
         open fun <get-newStreams>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo>? // io.github.yuroyami.kiteplayer.spi/PlayerPacket.newStreams.<get-newStreams>|<get-newStreams>(){}[0]
+    open val newTimedEvents // io.github.yuroyami.kiteplayer.spi/PlayerPacket.newTimedEvents|{}newTimedEvents[0]
+        open fun <get-newTimedEvents>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/TimedEvent>? // io.github.yuroyami.kiteplayer.spi/PlayerPacket.newTimedEvents.<get-newTimedEvents>|<get-newTimedEvents>(){}[0]
 
     abstract fun copyBytes(): kotlin/ByteArray // io.github.yuroyami.kiteplayer.spi/PlayerPacket.copyBytes|copyBytes(){}[0]
     open fun copyInto(kotlin/ByteArray, kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...): kotlin/Int // io.github.yuroyami.kiteplayer.spi/PlayerPacket.copyInto|copyInto(kotlin.ByteArray;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
@@ -1107,6 +1194,8 @@ abstract interface io.github.yuroyami.kiteplayer.spi/VideoRenderer : kotlin/Auto
         open fun <get-appliesRenderQuality>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.appliesRenderQuality.<get-appliesRenderQuality>|<get-appliesRenderQuality>(){}[0]
     open val blendsFrames // io.github.yuroyami.kiteplayer.spi/VideoRenderer.blendsFrames|{}blendsFrames[0]
         open fun <get-blendsFrames>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.blendsFrames.<get-blendsFrames>|<get-blendsFrames>(){}[0]
+    open val drawsAnaglyph // io.github.yuroyami.kiteplayer.spi/VideoRenderer.drawsAnaglyph|{}drawsAnaglyph[0]
+        open fun <get-drawsAnaglyph>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.drawsAnaglyph.<get-drawsAnaglyph>|<get-drawsAnaglyph>(){}[0]
     open val flashGuardChoosesDecoder // io.github.yuroyami.kiteplayer.spi/VideoRenderer.flashGuardChoosesDecoder|{}flashGuardChoosesDecoder[0]
         open fun <get-flashGuardChoosesDecoder>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.flashGuardChoosesDecoder.<get-flashGuardChoosesDecoder>|<get-flashGuardChoosesDecoder>(){}[0]
     open val lostFrames // io.github.yuroyami.kiteplayer.spi/VideoRenderer.lostFrames|{}lostFrames[0]
@@ -1131,6 +1220,7 @@ abstract interface io.github.yuroyami.kiteplayer.spi/VideoRenderer : kotlin/Auto
     open fun playbackEnded() // io.github.yuroyami.kiteplayer.spi/VideoRenderer.playbackEnded|playbackEnded(){}[0]
     open fun projects(io.github.yuroyami.kiteplayer/ProjectionKind): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.projects|projects(io.github.yuroyami.kiteplayer.ProjectionKind){}[0]
     open fun setAdjustments(io.github.yuroyami.kiteplayer/VideoAdjustments) // io.github.yuroyami.kiteplayer.spi/VideoRenderer.setAdjustments|setAdjustments(io.github.yuroyami.kiteplayer.VideoAdjustments){}[0]
+    open fun setAnaglyph(io.github.yuroyami.kiteplayer/Stereo3dLayout?) // io.github.yuroyami.kiteplayer.spi/VideoRenderer.setAnaglyph|setAnaglyph(io.github.yuroyami.kiteplayer.Stereo3dLayout?){}[0]
     open fun setFlashGuard(io.github.yuroyami.kiteplayer/FlashGuard) // io.github.yuroyami.kiteplayer.spi/VideoRenderer.setFlashGuard|setFlashGuard(io.github.yuroyami.kiteplayer.FlashGuard){}[0]
     open fun setHdrPolicy(io.github.yuroyami.kiteplayer/HdrPolicy) // io.github.yuroyami.kiteplayer.spi/VideoRenderer.setHdrPolicy|setHdrPolicy(io.github.yuroyami.kiteplayer.HdrPolicy){}[0]
     open fun setProjection(io.github.yuroyami.kiteplayer/VideoProjection?, io.github.yuroyami.kiteplayer/SphericalView) // io.github.yuroyami.kiteplayer.spi/VideoRenderer.setProjection|setProjection(io.github.yuroyami.kiteplayer.VideoProjection?;io.github.yuroyami.kiteplayer.SphericalView){}[0]
@@ -1598,6 +1688,35 @@ sealed interface io.github.yuroyami.kiteplayer/PlayerEvent { // io.github.yuroya
         final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/PlayerEvent.FramePresented.toString|toString(){}[0]
     }
 
+    final class InterstitialEnded : io.github.yuroyami.kiteplayer/PlayerEvent { // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded|null[0]
+        constructor <init>(io.github.yuroyami.kiteplayer/InterstitialPlayback, io.github.yuroyami.kiteplayer/InterstitialEnd) // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded.<init>|<init>(io.github.yuroyami.kiteplayer.InterstitialPlayback;io.github.yuroyami.kiteplayer.InterstitialEnd){}[0]
+
+        final val playback // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded.playback|{}playback[0]
+            final fun <get-playback>(): io.github.yuroyami.kiteplayer/InterstitialPlayback // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded.playback.<get-playback>|<get-playback>(){}[0]
+        final val reason // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded.reason|{}reason[0]
+            final fun <get-reason>(): io.github.yuroyami.kiteplayer/InterstitialEnd // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): io.github.yuroyami.kiteplayer/InterstitialPlayback // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded.component1|component1(){}[0]
+        final fun component2(): io.github.yuroyami.kiteplayer/InterstitialEnd // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded.component2|component2(){}[0]
+        final fun copy(io.github.yuroyami.kiteplayer/InterstitialPlayback = ..., io.github.yuroyami.kiteplayer/InterstitialEnd = ...): io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded.copy|copy(io.github.yuroyami.kiteplayer.InterstitialPlayback;io.github.yuroyami.kiteplayer.InterstitialEnd){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialEnded.toString|toString(){}[0]
+    }
+
+    final class InterstitialStarted : io.github.yuroyami.kiteplayer/PlayerEvent { // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialStarted|null[0]
+        constructor <init>(io.github.yuroyami.kiteplayer/InterstitialPlayback) // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialStarted.<init>|<init>(io.github.yuroyami.kiteplayer.InterstitialPlayback){}[0]
+
+        final val playback // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialStarted.playback|{}playback[0]
+            final fun <get-playback>(): io.github.yuroyami.kiteplayer/InterstitialPlayback // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialStarted.playback.<get-playback>|<get-playback>(){}[0]
+
+        final fun component1(): io.github.yuroyami.kiteplayer/InterstitialPlayback // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialStarted.component1|component1(){}[0]
+        final fun copy(io.github.yuroyami.kiteplayer/InterstitialPlayback = ...): io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialStarted // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialStarted.copy|copy(io.github.yuroyami.kiteplayer.InterstitialPlayback){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialStarted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialStarted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/PlayerEvent.InterstitialStarted.toString|toString(){}[0]
+    }
+
     final class MarkerReached : io.github.yuroyami.kiteplayer/PlayerEvent { // io.github.yuroyami.kiteplayer/PlayerEvent.MarkerReached|null[0]
         constructor <init>(io.github.yuroyami.kiteplayer/Marker) // io.github.yuroyami.kiteplayer/PlayerEvent.MarkerReached.<init>|<init>(io.github.yuroyami.kiteplayer.Marker){}[0]
 
@@ -1643,6 +1762,19 @@ sealed interface io.github.yuroyami.kiteplayer/PlayerEvent { // io.github.yuroya
         final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlayerEvent.SeekCompleted.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlayerEvent.SeekCompleted.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/PlayerEvent.SeekCompleted.toString|toString(){}[0]
+    }
+
+    final class TimedEventReached : io.github.yuroyami.kiteplayer/PlayerEvent { // io.github.yuroyami.kiteplayer/PlayerEvent.TimedEventReached|null[0]
+        constructor <init>(io.github.yuroyami.kiteplayer/TimedEvent) // io.github.yuroyami.kiteplayer/PlayerEvent.TimedEventReached.<init>|<init>(io.github.yuroyami.kiteplayer.TimedEvent){}[0]
+
+        final val event // io.github.yuroyami.kiteplayer/PlayerEvent.TimedEventReached.event|{}event[0]
+            final fun <get-event>(): io.github.yuroyami.kiteplayer/TimedEvent // io.github.yuroyami.kiteplayer/PlayerEvent.TimedEventReached.event.<get-event>|<get-event>(){}[0]
+
+        final fun component1(): io.github.yuroyami.kiteplayer/TimedEvent // io.github.yuroyami.kiteplayer/PlayerEvent.TimedEventReached.component1|component1(){}[0]
+        final fun copy(io.github.yuroyami.kiteplayer/TimedEvent = ...): io.github.yuroyami.kiteplayer/PlayerEvent.TimedEventReached // io.github.yuroyami.kiteplayer/PlayerEvent.TimedEventReached.copy|copy(io.github.yuroyami.kiteplayer.TimedEvent){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlayerEvent.TimedEventReached.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlayerEvent.TimedEventReached.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/PlayerEvent.TimedEventReached.toString|toString(){}[0]
     }
 
     final class TrackChosenByPlayer : io.github.yuroyami.kiteplayer/PlayerEvent { // io.github.yuroyami.kiteplayer/PlayerEvent.TrackChosenByPlayer|null[0]
@@ -1833,6 +1965,15 @@ sealed interface io.github.yuroyami.kiteplayer/SleepTimer { // io.github.yuroyam
     }
 }
 
+sealed interface io.github.yuroyami.kiteplayer/TimedEvent { // io.github.yuroyami.kiteplayer/TimedEvent|null[0]
+    abstract val duration // io.github.yuroyami.kiteplayer/TimedEvent.duration|{}duration[0]
+        abstract fun <get-duration>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/TimedEvent.duration.<get-duration>|<get-duration>(){}[0]
+    abstract val position // io.github.yuroyami.kiteplayer/TimedEvent.position|{}position[0]
+        abstract fun <get-position>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/TimedEvent.position.<get-position>|<get-position>(){}[0]
+    open val positionMillis // io.github.yuroyami.kiteplayer/TimedEvent.positionMillis|{}positionMillis[0]
+        open fun <get-positionMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/TimedEvent.positionMillis.<get-positionMillis>|<get-positionMillis>(){}[0]
+}
+
 sealed interface io.github.yuroyami.kiteplayer/TrackChange { // io.github.yuroyami.kiteplayer/TrackChange|null[0]
     final class Applied : io.github.yuroyami.kiteplayer/TrackChange { // io.github.yuroyami.kiteplayer/TrackChange.Applied|null[0]
         constructor <init>(io.github.yuroyami.kiteplayer/TrackKind, io.github.yuroyami.kiteplayer/TrackId?) // io.github.yuroyami.kiteplayer/TrackChange.Applied.<init>|<init>(io.github.yuroyami.kiteplayer.TrackKind;io.github.yuroyami.kiteplayer.TrackId?){}[0]
@@ -2010,6 +2151,24 @@ final class io.github.yuroyami.kiteplayer.spi/DisplayPrimaries { // io.github.yu
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/DisplayPrimaries.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat { // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat|null[0]
+    constructor <init>(io.github.yuroyami.kiteplayer/AudioEncoding, kotlin/Int, kotlin/Int, kotlin/String) // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.<init>|<init>(io.github.yuroyami.kiteplayer.AudioEncoding;kotlin.Int;kotlin.Int;kotlin.String){}[0]
+
+    final val channels // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.channels|{}channels[0]
+        final fun <get-channels>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.channels.<get-channels>|<get-channels>(){}[0]
+    final val codec // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.codec|{}codec[0]
+        final fun <get-codec>(): kotlin/String // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.codec.<get-codec>|<get-codec>(){}[0]
+    final val encoding // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.encoding|{}encoding[0]
+        final fun <get-encoding>(): io.github.yuroyami.kiteplayer/AudioEncoding // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.encoding.<get-encoding>|<get-encoding>(){}[0]
+    final val sampleRate // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.sampleRate|{}sampleRate[0]
+        final fun <get-sampleRate>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.sampleRate.<get-sampleRate>|<get-sampleRate>(){}[0]
+
+    final fun copy(io.github.yuroyami.kiteplayer/AudioEncoding = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/String = ...): io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.copy|copy(io.github.yuroyami.kiteplayer.AudioEncoding;kotlin.Int;kotlin.Int;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.toString|toString(){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.spi/HdrStaticMetadata { // io.github.yuroyami.kiteplayer.spi/HdrStaticMetadata|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer.spi/DisplayPrimaries? = ..., kotlin/Float? = ..., kotlin/Float? = ..., kotlin/Int? = ..., kotlin/Int? = ...) // io.github.yuroyami.kiteplayer.spi/HdrStaticMetadata.<init>|<init>(io.github.yuroyami.kiteplayer.spi.DisplayPrimaries?;kotlin.Float?;kotlin.Float?;kotlin.Int?;kotlin.Int?){}[0]
 
@@ -2054,7 +2213,12 @@ final class io.github.yuroyami.kiteplayer.spi/MediaAttachment { // io.github.yur
 
 final class io.github.yuroyami.kiteplayer.spi/OpenContext { // io.github.yuroyami.kiteplayer.spi/OpenContext|null[0]
     constructor <init>(kotlin.time/Duration = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ...) // io.github.yuroyami.kiteplayer.spi/OpenContext.<init>|<init>(kotlin.time.Duration;io.github.yuroyami.kiteplayer.NetworkProxy?;io.github.yuroyami.kiteplayer.SegmentStore?){}[0]
+    constructor <init>(kotlin.time/Duration = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer.spi/OpenContext.<init>|<init>(kotlin.time.Duration;io.github.yuroyami.kiteplayer.NetworkProxy?;io.github.yuroyami.kiteplayer.SegmentStore?;io.github.yuroyami.kiteplayer.SegmentStore?;kotlin.Boolean){}[0]
 
+    final val downloadStore // io.github.yuroyami.kiteplayer.spi/OpenContext.downloadStore|{}downloadStore[0]
+        final fun <get-downloadStore>(): io.github.yuroyami.kiteplayer/SegmentStore? // io.github.yuroyami.kiteplayer.spi/OpenContext.downloadStore.<get-downloadStore>|<get-downloadStore>(){}[0]
+    final val offline // io.github.yuroyami.kiteplayer.spi/OpenContext.offline|{}offline[0]
+        final fun <get-offline>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/OpenContext.offline.<get-offline>|<get-offline>(){}[0]
     final val proxy // io.github.yuroyami.kiteplayer.spi/OpenContext.proxy|{}proxy[0]
         final fun <get-proxy>(): io.github.yuroyami.kiteplayer/NetworkProxy? // io.github.yuroyami.kiteplayer.spi/OpenContext.proxy.<get-proxy>|<get-proxy>(){}[0]
     final val segmentStore // io.github.yuroyami.kiteplayer.spi/OpenContext.segmentStore|{}segmentStore[0]
@@ -2063,6 +2227,7 @@ final class io.github.yuroyami.kiteplayer.spi/OpenContext { // io.github.yuroyam
         final fun <get-stallTimeout>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.spi/OpenContext.stallTimeout.<get-stallTimeout>|<get-stallTimeout>(){}[0]
 
     final fun copy(kotlin.time/Duration = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ...): io.github.yuroyami.kiteplayer.spi/OpenContext // io.github.yuroyami.kiteplayer.spi/OpenContext.copy|copy(kotlin.time.Duration;io.github.yuroyami.kiteplayer.NetworkProxy?;io.github.yuroyami.kiteplayer.SegmentStore?){}[0]
+    final fun copy(kotlin.time/Duration = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.spi/OpenContext // io.github.yuroyami.kiteplayer.spi/OpenContext.copy|copy(kotlin.time.Duration;io.github.yuroyami.kiteplayer.NetworkProxy?;io.github.yuroyami.kiteplayer.SegmentStore?;io.github.yuroyami.kiteplayer.SegmentStore?;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/OpenContext.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/OpenContext.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/OpenContext.toString|toString(){}[0]
@@ -2105,6 +2270,8 @@ final class io.github.yuroyami.kiteplayer.spi/PicturePoint { // io.github.yuroya
 
 final class io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo { // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo|null[0]
     constructor <init>(kotlin/Int, io.github.yuroyami.kiteplayer/TrackKind, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/Pts? = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., kotlin/Int = ..., kotlin/Double? = ..., io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer.spi/Vp9CodecConfiguration? = ..., kotlin/ByteArray? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteplayer.spi/FieldOrder = ..., io.github.yuroyami.kiteplayer.spi/HdrStaticMetadata? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DolbyVisionInfo? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PictureCrop? = ..., io.github.yuroyami.kiteplayer/VideoProjection? = ...) // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.<init>|<init>(kotlin.Int;io.github.yuroyami.kiteplayer.TrackKind;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Long?;io.github.yuroyami.kiteplayer.Pts?;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Int;kotlin.Double?;io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo?;kotlin.Boolean;kotlin.Boolean;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.spi.Vp9CodecConfiguration?;kotlin.ByteArray?;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteplayer.spi.FieldOrder;io.github.yuroyami.kiteplayer.spi.HdrStaticMetadata?;kotlin.Boolean;io.github.yuroyami.kiteplayer.DolbyVisionInfo?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PictureCrop?;io.github.yuroyami.kiteplayer.VideoProjection?){}[0]
+    constructor <init>(kotlin/Int, io.github.yuroyami.kiteplayer/TrackKind, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/Pts? = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., kotlin/Int = ..., kotlin/Double? = ..., io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer.spi/Vp9CodecConfiguration? = ..., kotlin/ByteArray? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteplayer.spi/FieldOrder = ..., io.github.yuroyami.kiteplayer.spi/HdrStaticMetadata? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DolbyVisionInfo? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PictureCrop? = ..., io.github.yuroyami.kiteplayer/VideoProjection? = ..., io.github.yuroyami.kiteplayer/Stereo3dLayout? = ...) // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.<init>|<init>(kotlin.Int;io.github.yuroyami.kiteplayer.TrackKind;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Long?;io.github.yuroyami.kiteplayer.Pts?;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Int;kotlin.Double?;io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo?;kotlin.Boolean;kotlin.Boolean;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.spi.Vp9CodecConfiguration?;kotlin.ByteArray?;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteplayer.spi.FieldOrder;io.github.yuroyami.kiteplayer.spi.HdrStaticMetadata?;kotlin.Boolean;io.github.yuroyami.kiteplayer.DolbyVisionInfo?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PictureCrop?;io.github.yuroyami.kiteplayer.VideoProjection?;io.github.yuroyami.kiteplayer.Stereo3dLayout?){}[0]
+    constructor <init>(kotlin/Int, io.github.yuroyami.kiteplayer/TrackKind, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/Pts? = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., kotlin/Int = ..., kotlin/Double? = ..., io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer.spi/Vp9CodecConfiguration? = ..., kotlin/ByteArray? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteplayer.spi/FieldOrder = ..., io.github.yuroyami.kiteplayer.spi/HdrStaticMetadata? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DolbyVisionInfo? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PictureCrop? = ..., io.github.yuroyami.kiteplayer/VideoProjection? = ..., io.github.yuroyami.kiteplayer/Stereo3dLayout? = ..., kotlin/Int? = ...) // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.<init>|<init>(kotlin.Int;io.github.yuroyami.kiteplayer.TrackKind;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Long?;io.github.yuroyami.kiteplayer.Pts?;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Int;kotlin.Double?;io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo?;kotlin.Boolean;kotlin.Boolean;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.spi.Vp9CodecConfiguration?;kotlin.ByteArray?;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteplayer.spi.FieldOrder;io.github.yuroyami.kiteplayer.spi.HdrStaticMetadata?;kotlin.Boolean;io.github.yuroyami.kiteplayer.DolbyVisionInfo?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PictureCrop?;io.github.yuroyami.kiteplayer.VideoProjection?;io.github.yuroyami.kiteplayer.Stereo3dLayout?;kotlin.Int?){}[0]
 
     final val bitrate // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.bitrate|{}bitrate[0]
         final fun <get-bitrate>(): kotlin/Long? // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.bitrate.<get-bitrate>|<get-bitrate>(){}[0]
@@ -2114,6 +2281,8 @@ final class io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo { // io.github.yu
         final fun <get-codec>(): kotlin/String // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.codec.<get-codec>|<get-codec>(){}[0]
     final val codecExtradata // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.codecExtradata|{}codecExtradata[0]
         final fun <get-codecExtradata>(): kotlin/ByteArray? // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.codecExtradata.<get-codecExtradata>|<get-codecExtradata>(){}[0]
+    final val codecProfile // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.codecProfile|{}codecProfile[0]
+        final fun <get-codecProfile>(): kotlin/Int? // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.codecProfile.<get-codecProfile>|<get-codecProfile>(){}[0]
     final val colorSpace // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.colorSpace|{}colorSpace[0]
         final fun <get-colorSpace>(): io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo? // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.colorSpace.<get-colorSpace>|<get-colorSpace>(){}[0]
     final val crop // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.crop|{}crop[0]
@@ -2156,6 +2325,8 @@ final class io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo { // io.github.yu
         final fun <get-sampleRate>(): kotlin/Int? // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.sampleRate.<get-sampleRate>|<get-sampleRate>(){}[0]
     final val startTime // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.startTime|{}startTime[0]
         final fun <get-startTime>(): io.github.yuroyami.kiteplayer/Pts? // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.startTime.<get-startTime>|<get-startTime>(){}[0]
+    final val stereo3d // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.stereo3d|{}stereo3d[0]
+        final fun <get-stereo3d>(): io.github.yuroyami.kiteplayer/Stereo3dLayout? // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.stereo3d.<get-stereo3d>|<get-stereo3d>(){}[0]
     final val title // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.title|{}title[0]
         final fun <get-title>(): kotlin/String? // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.title.<get-title>|<get-title>(){}[0]
     final val videoSize // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.videoSize|{}videoSize[0]
@@ -2166,6 +2337,8 @@ final class io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo { // io.github.yu
         final fun <get-vp9>(): io.github.yuroyami.kiteplayer.spi/Vp9CodecConfiguration? // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.vp9.<get-vp9>|<get-vp9>(){}[0]
 
     final fun copy(kotlin/Int = ..., io.github.yuroyami.kiteplayer/TrackKind = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/Pts? = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., kotlin/Int = ..., kotlin/Double? = ..., io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer.spi/Vp9CodecConfiguration? = ..., kotlin/ByteArray? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteplayer.spi/FieldOrder = ..., io.github.yuroyami.kiteplayer.spi/HdrStaticMetadata? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DolbyVisionInfo? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PictureCrop? = ..., io.github.yuroyami.kiteplayer/VideoProjection? = ...): io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.copy|copy(kotlin.Int;io.github.yuroyami.kiteplayer.TrackKind;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Long?;io.github.yuroyami.kiteplayer.Pts?;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Int;kotlin.Double?;io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo?;kotlin.Boolean;kotlin.Boolean;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.spi.Vp9CodecConfiguration?;kotlin.ByteArray?;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteplayer.spi.FieldOrder;io.github.yuroyami.kiteplayer.spi.HdrStaticMetadata?;kotlin.Boolean;io.github.yuroyami.kiteplayer.DolbyVisionInfo?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PictureCrop?;io.github.yuroyami.kiteplayer.VideoProjection?){}[0]
+    final fun copy(kotlin/Int = ..., io.github.yuroyami.kiteplayer/TrackKind = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/Pts? = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., kotlin/Int = ..., kotlin/Double? = ..., io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer.spi/Vp9CodecConfiguration? = ..., kotlin/ByteArray? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteplayer.spi/FieldOrder = ..., io.github.yuroyami.kiteplayer.spi/HdrStaticMetadata? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DolbyVisionInfo? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PictureCrop? = ..., io.github.yuroyami.kiteplayer/VideoProjection? = ..., io.github.yuroyami.kiteplayer/Stereo3dLayout? = ...): io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.copy|copy(kotlin.Int;io.github.yuroyami.kiteplayer.TrackKind;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Long?;io.github.yuroyami.kiteplayer.Pts?;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Int;kotlin.Double?;io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo?;kotlin.Boolean;kotlin.Boolean;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.spi.Vp9CodecConfiguration?;kotlin.ByteArray?;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteplayer.spi.FieldOrder;io.github.yuroyami.kiteplayer.spi.HdrStaticMetadata?;kotlin.Boolean;io.github.yuroyami.kiteplayer.DolbyVisionInfo?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PictureCrop?;io.github.yuroyami.kiteplayer.VideoProjection?;io.github.yuroyami.kiteplayer.Stereo3dLayout?){}[0]
+    final fun copy(kotlin/Int = ..., io.github.yuroyami.kiteplayer/TrackKind = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/Pts? = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., kotlin/Int = ..., kotlin/Double? = ..., io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer.spi/Vp9CodecConfiguration? = ..., kotlin/ByteArray? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteplayer.spi/FieldOrder = ..., io.github.yuroyami.kiteplayer.spi/HdrStaticMetadata? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DolbyVisionInfo? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PictureCrop? = ..., io.github.yuroyami.kiteplayer/VideoProjection? = ..., io.github.yuroyami.kiteplayer/Stereo3dLayout? = ..., kotlin/Int? = ...): io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.copy|copy(kotlin.Int;io.github.yuroyami.kiteplayer.TrackKind;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Long?;io.github.yuroyami.kiteplayer.Pts?;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Int;kotlin.Double?;io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo?;kotlin.Boolean;kotlin.Boolean;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.spi.Vp9CodecConfiguration?;kotlin.ByteArray?;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteplayer.spi.FieldOrder;io.github.yuroyami.kiteplayer.spi.HdrStaticMetadata?;kotlin.Boolean;io.github.yuroyami.kiteplayer.DolbyVisionInfo?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PictureCrop?;io.github.yuroyami.kiteplayer.VideoProjection?;io.github.yuroyami.kiteplayer.Stereo3dLayout?;kotlin.Int?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo.toString|toString(){}[0]
@@ -2701,7 +2874,11 @@ final class io.github.yuroyami.kiteplayer/AudioClockSnapshot { // io.github.yuro
 final class io.github.yuroyami.kiteplayer/AudioConfig { // io.github.yuroyami.kiteplayer/AudioConfig|null[0]
     constructor <init>(kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DownmixConfig = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., io.github.yuroyami.kiteplayer/ReplayGainMode = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory? = ..., io.github.yuroyami.kiteplayer/UpmixMode = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/AudioConfig.<init>|<init>(kotlin.collections.List<kotlin.String>;kotlin.Boolean;io.github.yuroyami.kiteplayer.DownmixConfig;kotlin.Float;io.github.yuroyami.kiteplayer.EqualizerSettings;io.github.yuroyami.kiteplayer.ReplayGainMode;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory?;io.github.yuroyami.kiteplayer.UpmixMode;kotlin.Boolean){}[0]
     constructor <init>(kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DownmixConfig = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., io.github.yuroyami.kiteplayer/ReplayGainMode = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory? = ..., io.github.yuroyami.kiteplayer/UpmixMode = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/AudioOutputMode = ...) // io.github.yuroyami.kiteplayer/AudioConfig.<init>|<init>(kotlin.collections.List<kotlin.String>;kotlin.Boolean;io.github.yuroyami.kiteplayer.DownmixConfig;kotlin.Float;io.github.yuroyami.kiteplayer.EqualizerSettings;io.github.yuroyami.kiteplayer.ReplayGainMode;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory?;io.github.yuroyami.kiteplayer.UpmixMode;kotlin.Boolean;io.github.yuroyami.kiteplayer.AudioOutputMode){}[0]
+    constructor <init>(kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DownmixConfig = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., io.github.yuroyami.kiteplayer/ReplayGainMode = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory? = ..., io.github.yuroyami.kiteplayer/UpmixMode = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/AudioOutputMode = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/AudioConfig.<init>|<init>(kotlin.collections.List<kotlin.String>;kotlin.Boolean;io.github.yuroyami.kiteplayer.DownmixConfig;kotlin.Float;io.github.yuroyami.kiteplayer.EqualizerSettings;io.github.yuroyami.kiteplayer.ReplayGainMode;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory?;io.github.yuroyami.kiteplayer.UpmixMode;kotlin.Boolean;io.github.yuroyami.kiteplayer.AudioOutputMode;kotlin.Boolean){}[0]
+    constructor <init>(kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DownmixConfig = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., io.github.yuroyami.kiteplayer/ReplayGainMode = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory? = ..., io.github.yuroyami.kiteplayer/UpmixMode = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/AudioOutputMode = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PassthroughConfig = ...) // io.github.yuroyami.kiteplayer/AudioConfig.<init>|<init>(kotlin.collections.List<kotlin.String>;kotlin.Boolean;io.github.yuroyami.kiteplayer.DownmixConfig;kotlin.Float;io.github.yuroyami.kiteplayer.EqualizerSettings;io.github.yuroyami.kiteplayer.ReplayGainMode;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory?;io.github.yuroyami.kiteplayer.UpmixMode;kotlin.Boolean;io.github.yuroyami.kiteplayer.AudioOutputMode;kotlin.Boolean;io.github.yuroyami.kiteplayer.PassthroughConfig){}[0]
 
+    final val binauralDownmix // io.github.yuroyami.kiteplayer/AudioConfig.binauralDownmix|{}binauralDownmix[0]
+        final fun <get-binauralDownmix>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/AudioConfig.binauralDownmix.<get-binauralDownmix>|<get-binauralDownmix>(){}[0]
     final val downmix // io.github.yuroyami.kiteplayer/AudioConfig.downmix|{}downmix[0]
         final fun <get-downmix>(): io.github.yuroyami.kiteplayer/DownmixConfig // io.github.yuroyami.kiteplayer/AudioConfig.downmix.<get-downmix>|<get-downmix>(){}[0]
     final val equalizer // io.github.yuroyami.kiteplayer/AudioConfig.equalizer|{}equalizer[0]
@@ -2710,6 +2887,8 @@ final class io.github.yuroyami.kiteplayer/AudioConfig { // io.github.yuroyami.ki
         final fun <get-matchOutputChannels>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/AudioConfig.matchOutputChannels.<get-matchOutputChannels>|<get-matchOutputChannels>(){}[0]
     final val outputMode // io.github.yuroyami.kiteplayer/AudioConfig.outputMode|{}outputMode[0]
         final fun <get-outputMode>(): io.github.yuroyami.kiteplayer/AudioOutputMode // io.github.yuroyami.kiteplayer/AudioConfig.outputMode.<get-outputMode>|<get-outputMode>(){}[0]
+    final val passthrough // io.github.yuroyami.kiteplayer/AudioConfig.passthrough|{}passthrough[0]
+        final fun <get-passthrough>(): io.github.yuroyami.kiteplayer/PassthroughConfig // io.github.yuroyami.kiteplayer/AudioConfig.passthrough.<get-passthrough>|<get-passthrough>(){}[0]
     final val preferredLanguages // io.github.yuroyami.kiteplayer/AudioConfig.preferredLanguages|{}preferredLanguages[0]
         final fun <get-preferredLanguages>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer/AudioConfig.preferredLanguages.<get-preferredLanguages>|<get-preferredLanguages>(){}[0]
     final val preservePitch // io.github.yuroyami.kiteplayer/AudioConfig.preservePitch|{}preservePitch[0]
@@ -2729,6 +2908,8 @@ final class io.github.yuroyami.kiteplayer/AudioConfig { // io.github.yuroyami.ki
 
     final fun copy(kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DownmixConfig = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., io.github.yuroyami.kiteplayer/ReplayGainMode = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory? = ..., io.github.yuroyami.kiteplayer/UpmixMode = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/AudioConfig // io.github.yuroyami.kiteplayer/AudioConfig.copy|copy(kotlin.collections.List<kotlin.String>;kotlin.Boolean;io.github.yuroyami.kiteplayer.DownmixConfig;kotlin.Float;io.github.yuroyami.kiteplayer.EqualizerSettings;io.github.yuroyami.kiteplayer.ReplayGainMode;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory?;io.github.yuroyami.kiteplayer.UpmixMode;kotlin.Boolean){}[0]
     final fun copy(kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DownmixConfig = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., io.github.yuroyami.kiteplayer/ReplayGainMode = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory? = ..., io.github.yuroyami.kiteplayer/UpmixMode = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/AudioOutputMode = ...): io.github.yuroyami.kiteplayer/AudioConfig // io.github.yuroyami.kiteplayer/AudioConfig.copy|copy(kotlin.collections.List<kotlin.String>;kotlin.Boolean;io.github.yuroyami.kiteplayer.DownmixConfig;kotlin.Float;io.github.yuroyami.kiteplayer.EqualizerSettings;io.github.yuroyami.kiteplayer.ReplayGainMode;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory?;io.github.yuroyami.kiteplayer.UpmixMode;kotlin.Boolean;io.github.yuroyami.kiteplayer.AudioOutputMode){}[0]
+    final fun copy(kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DownmixConfig = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., io.github.yuroyami.kiteplayer/ReplayGainMode = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory? = ..., io.github.yuroyami.kiteplayer/UpmixMode = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/AudioOutputMode = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/AudioConfig // io.github.yuroyami.kiteplayer/AudioConfig.copy|copy(kotlin.collections.List<kotlin.String>;kotlin.Boolean;io.github.yuroyami.kiteplayer.DownmixConfig;kotlin.Float;io.github.yuroyami.kiteplayer.EqualizerSettings;io.github.yuroyami.kiteplayer.ReplayGainMode;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory?;io.github.yuroyami.kiteplayer.UpmixMode;kotlin.Boolean;io.github.yuroyami.kiteplayer.AudioOutputMode;kotlin.Boolean){}[0]
+    final fun copy(kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DownmixConfig = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., io.github.yuroyami.kiteplayer/ReplayGainMode = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory? = ..., io.github.yuroyami.kiteplayer/UpmixMode = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/AudioOutputMode = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PassthroughConfig = ...): io.github.yuroyami.kiteplayer/AudioConfig // io.github.yuroyami.kiteplayer/AudioConfig.copy|copy(kotlin.collections.List<kotlin.String>;kotlin.Boolean;io.github.yuroyami.kiteplayer.DownmixConfig;kotlin.Float;io.github.yuroyami.kiteplayer.EqualizerSettings;io.github.yuroyami.kiteplayer.ReplayGainMode;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory?;io.github.yuroyami.kiteplayer.UpmixMode;kotlin.Boolean;io.github.yuroyami.kiteplayer.AudioOutputMode;kotlin.Boolean;io.github.yuroyami.kiteplayer.PassthroughConfig){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/AudioConfig.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/AudioConfig.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/AudioConfig.toString|toString(){}[0]
@@ -2737,6 +2918,9 @@ final class io.github.yuroyami.kiteplayer/AudioConfig { // io.github.yuroyami.ki
 final class io.github.yuroyami.kiteplayer/AudioConfigBuilder { // io.github.yuroyami.kiteplayer/AudioConfigBuilder|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer/AudioConfig = ...) // io.github.yuroyami.kiteplayer/AudioConfigBuilder.<init>|<init>(io.github.yuroyami.kiteplayer.AudioConfig){}[0]
 
+    final var binauralDownmix // io.github.yuroyami.kiteplayer/AudioConfigBuilder.binauralDownmix|{}binauralDownmix[0]
+        final fun <get-binauralDownmix>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/AudioConfigBuilder.binauralDownmix.<get-binauralDownmix>|<get-binauralDownmix>(){}[0]
+        final fun <set-binauralDownmix>(kotlin/Boolean) // io.github.yuroyami.kiteplayer/AudioConfigBuilder.binauralDownmix.<set-binauralDownmix>|<set-binauralDownmix>(kotlin.Boolean){}[0]
     final var downmix // io.github.yuroyami.kiteplayer/AudioConfigBuilder.downmix|{}downmix[0]
         final fun <get-downmix>(): io.github.yuroyami.kiteplayer/DownmixConfig // io.github.yuroyami.kiteplayer/AudioConfigBuilder.downmix.<get-downmix>|<get-downmix>(){}[0]
         final fun <set-downmix>(io.github.yuroyami.kiteplayer/DownmixConfig) // io.github.yuroyami.kiteplayer/AudioConfigBuilder.downmix.<set-downmix>|<set-downmix>(io.github.yuroyami.kiteplayer.DownmixConfig){}[0]
@@ -2749,6 +2933,9 @@ final class io.github.yuroyami.kiteplayer/AudioConfigBuilder { // io.github.yuro
     final var outputMode // io.github.yuroyami.kiteplayer/AudioConfigBuilder.outputMode|{}outputMode[0]
         final fun <get-outputMode>(): io.github.yuroyami.kiteplayer/AudioOutputMode // io.github.yuroyami.kiteplayer/AudioConfigBuilder.outputMode.<get-outputMode>|<get-outputMode>(){}[0]
         final fun <set-outputMode>(io.github.yuroyami.kiteplayer/AudioOutputMode) // io.github.yuroyami.kiteplayer/AudioConfigBuilder.outputMode.<set-outputMode>|<set-outputMode>(io.github.yuroyami.kiteplayer.AudioOutputMode){}[0]
+    final var passthrough // io.github.yuroyami.kiteplayer/AudioConfigBuilder.passthrough|{}passthrough[0]
+        final fun <get-passthrough>(): io.github.yuroyami.kiteplayer/PassthroughConfig // io.github.yuroyami.kiteplayer/AudioConfigBuilder.passthrough.<get-passthrough>|<get-passthrough>(){}[0]
+        final fun <set-passthrough>(io.github.yuroyami.kiteplayer/PassthroughConfig) // io.github.yuroyami.kiteplayer/AudioConfigBuilder.passthrough.<set-passthrough>|<set-passthrough>(io.github.yuroyami.kiteplayer.PassthroughConfig){}[0]
     final var preferredLanguages // io.github.yuroyami.kiteplayer/AudioConfigBuilder.preferredLanguages|{}preferredLanguages[0]
         final fun <get-preferredLanguages>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer/AudioConfigBuilder.preferredLanguages.<get-preferredLanguages>|<get-preferredLanguages>(){}[0]
         final fun <set-preferredLanguages>(kotlin.collections/List<kotlin/String>) // io.github.yuroyami.kiteplayer/AudioConfigBuilder.preferredLanguages.<set-preferredLanguages>|<set-preferredLanguages>(kotlin.collections.List<kotlin.String>){}[0]
@@ -3059,9 +3246,34 @@ final class io.github.yuroyami.kiteplayer/CoverArt { // io.github.yuroyami.kitep
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/CoverArt.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer/DashEvent : io.github.yuroyami.kiteplayer/TimedEvent { // io.github.yuroyami.kiteplayer/DashEvent|null[0]
+    constructor <init>(kotlin.time/Duration, kotlin.time/Duration?, kotlin/String, kotlin/String?, kotlin/String?, kotlin/ByteArray, kotlin/Boolean) // io.github.yuroyami.kiteplayer/DashEvent.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration?;kotlin.String;kotlin.String?;kotlin.String?;kotlin.ByteArray;kotlin.Boolean){}[0]
+
+    final val duration // io.github.yuroyami.kiteplayer/DashEvent.duration|{}duration[0]
+        final fun <get-duration>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/DashEvent.duration.<get-duration>|<get-duration>(){}[0]
+    final val id // io.github.yuroyami.kiteplayer/DashEvent.id|{}id[0]
+        final fun <get-id>(): kotlin/String? // io.github.yuroyami.kiteplayer/DashEvent.id.<get-id>|<get-id>(){}[0]
+    final val inband // io.github.yuroyami.kiteplayer/DashEvent.inband|{}inband[0]
+        final fun <get-inband>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/DashEvent.inband.<get-inband>|<get-inband>(){}[0]
+    final val messageData // io.github.yuroyami.kiteplayer/DashEvent.messageData|{}messageData[0]
+        final fun <get-messageData>(): kotlin/ByteArray // io.github.yuroyami.kiteplayer/DashEvent.messageData.<get-messageData>|<get-messageData>(){}[0]
+    final val position // io.github.yuroyami.kiteplayer/DashEvent.position|{}position[0]
+        final fun <get-position>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/DashEvent.position.<get-position>|<get-position>(){}[0]
+    final val schemeIdUri // io.github.yuroyami.kiteplayer/DashEvent.schemeIdUri|{}schemeIdUri[0]
+        final fun <get-schemeIdUri>(): kotlin/String // io.github.yuroyami.kiteplayer/DashEvent.schemeIdUri.<get-schemeIdUri>|<get-schemeIdUri>(){}[0]
+    final val value // io.github.yuroyami.kiteplayer/DashEvent.value|{}value[0]
+        final fun <get-value>(): kotlin/String? // io.github.yuroyami.kiteplayer/DashEvent.value.<get-value>|<get-value>(){}[0]
+
+    final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/ByteArray = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/DashEvent // io.github.yuroyami.kiteplayer/DashEvent.copy|copy(kotlin.time.Duration;kotlin.time.Duration?;kotlin.String;kotlin.String?;kotlin.String?;kotlin.ByteArray;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/DashEvent.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/DashEvent.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/DashEvent.toString|toString(){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer/DemuxPolicy { // io.github.yuroyami.kiteplayer/DemuxPolicy|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer/ProbeDepth = ..., io.github.yuroyami.kiteplayer/CorruptPackets = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Int? = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/DemuxPolicy.<init>|<init>(io.github.yuroyami.kiteplayer.ProbeDepth;io.github.yuroyami.kiteplayer.CorruptPackets;kotlin.Boolean;kotlin.Boolean;kotlin.Long;kotlin.Long?;kotlin.Int?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Int?;kotlin.Boolean){}[0]
     constructor <init>(io.github.yuroyami.kiteplayer/ProbeDepth = ..., io.github.yuroyami.kiteplayer/CorruptPackets = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin/String? = ...) // io.github.yuroyami.kiteplayer/DemuxPolicy.<init>|<init>(io.github.yuroyami.kiteplayer.ProbeDepth;io.github.yuroyami.kiteplayer.CorruptPackets;kotlin.Boolean;kotlin.Boolean;kotlin.Long;kotlin.Long?;kotlin.Int?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Int?;kotlin.Boolean;kotlin.String?){}[0]
+    constructor <init>(io.github.yuroyami.kiteplayer/ProbeDepth = ..., io.github.yuroyami.kiteplayer/CorruptPackets = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin.time/Duration? = ...) // io.github.yuroyami.kiteplayer/DemuxPolicy.<init>|<init>(io.github.yuroyami.kiteplayer.ProbeDepth;io.github.yuroyami.kiteplayer.CorruptPackets;kotlin.Boolean;kotlin.Boolean;kotlin.Long;kotlin.Long?;kotlin.Int?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Int?;kotlin.Boolean;kotlin.String?;kotlin.time.Duration?){}[0]
 
     final val corruptPackets // io.github.yuroyami.kiteplayer/DemuxPolicy.corruptPackets|{}corruptPackets[0]
         final fun <get-corruptPackets>(): io.github.yuroyami.kiteplayer/CorruptPackets // io.github.yuroyami.kiteplayer/DemuxPolicy.corruptPackets.<get-corruptPackets>|<get-corruptPackets>(){}[0]
@@ -3071,6 +3283,8 @@ final class io.github.yuroyami.kiteplayer/DemuxPolicy { // io.github.yuroyami.ki
         final fun <get-fit>(): io.github.yuroyami.kiteplayer/VariantFit? // io.github.yuroyami.kiteplayer/DemuxPolicy.fit.<get-fit>|<get-fit>(){}[0]
     final val generateTimestamps // io.github.yuroyami.kiteplayer/DemuxPolicy.generateTimestamps|{}generateTimestamps[0]
         final fun <get-generateTimestamps>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/DemuxPolicy.generateTimestamps.<get-generateTimestamps>|<get-generateTimestamps>(){}[0]
+    final val liveStart // io.github.yuroyami.kiteplayer/DemuxPolicy.liveStart|{}liveStart[0]
+        final fun <get-liveStart>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/DemuxPolicy.liveStart.<get-liveStart>|<get-liveStart>(){}[0]
     final val lowLatency // io.github.yuroyami.kiteplayer/DemuxPolicy.lowLatency|{}lowLatency[0]
         final fun <get-lowLatency>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/DemuxPolicy.lowLatency.<get-lowLatency>|<get-lowLatency>(){}[0]
     final val maxBitrate // io.github.yuroyami.kiteplayer/DemuxPolicy.maxBitrate|{}maxBitrate[0]
@@ -3092,6 +3306,7 @@ final class io.github.yuroyami.kiteplayer/DemuxPolicy { // io.github.yuroyami.ki
 
     final fun copy(io.github.yuroyami.kiteplayer/ProbeDepth = ..., io.github.yuroyami.kiteplayer/CorruptPackets = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Int? = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/DemuxPolicy // io.github.yuroyami.kiteplayer/DemuxPolicy.copy|copy(io.github.yuroyami.kiteplayer.ProbeDepth;io.github.yuroyami.kiteplayer.CorruptPackets;kotlin.Boolean;kotlin.Boolean;kotlin.Long;kotlin.Long?;kotlin.Int?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Int?;kotlin.Boolean){}[0]
     final fun copy(io.github.yuroyami.kiteplayer/ProbeDepth = ..., io.github.yuroyami.kiteplayer/CorruptPackets = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin/String? = ...): io.github.yuroyami.kiteplayer/DemuxPolicy // io.github.yuroyami.kiteplayer/DemuxPolicy.copy|copy(io.github.yuroyami.kiteplayer.ProbeDepth;io.github.yuroyami.kiteplayer.CorruptPackets;kotlin.Boolean;kotlin.Boolean;kotlin.Long;kotlin.Long?;kotlin.Int?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Int?;kotlin.Boolean;kotlin.String?){}[0]
+    final fun copy(io.github.yuroyami.kiteplayer/ProbeDepth = ..., io.github.yuroyami.kiteplayer/CorruptPackets = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin.time/Duration? = ...): io.github.yuroyami.kiteplayer/DemuxPolicy // io.github.yuroyami.kiteplayer/DemuxPolicy.copy|copy(io.github.yuroyami.kiteplayer.ProbeDepth;io.github.yuroyami.kiteplayer.CorruptPackets;kotlin.Boolean;kotlin.Boolean;kotlin.Long;kotlin.Long?;kotlin.Int?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Int?;kotlin.Boolean;kotlin.String?;kotlin.time.Duration?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/DemuxPolicy.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/DemuxPolicy.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/DemuxPolicy.toString|toString(){}[0]
@@ -3190,6 +3405,83 @@ final class io.github.yuroyami.kiteplayer/FileGrowth { // io.github.yuroyami.kit
     }
 }
 
+final class io.github.yuroyami.kiteplayer/HlsDateRange : io.github.yuroyami.kiteplayer/TimedEvent { // io.github.yuroyami.kiteplayer/HlsDateRange|null[0]
+    constructor <init>(kotlin.time/Duration, kotlin/String, kotlin/String?, kotlin/Long, kotlin.time/Duration?, kotlin.time/Duration?, kotlin/Boolean, kotlin.collections/Map<kotlin/String, kotlin/String>) // io.github.yuroyami.kiteplayer/HlsDateRange.<init>|<init>(kotlin.time.Duration;kotlin.String;kotlin.String?;kotlin.Long;kotlin.time.Duration?;kotlin.time.Duration?;kotlin.Boolean;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+
+    final val attributes // io.github.yuroyami.kiteplayer/HlsDateRange.attributes|{}attributes[0]
+        final fun <get-attributes>(): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteplayer/HlsDateRange.attributes.<get-attributes>|<get-attributes>(){}[0]
+    final val className // io.github.yuroyami.kiteplayer/HlsDateRange.className|{}className[0]
+        final fun <get-className>(): kotlin/String? // io.github.yuroyami.kiteplayer/HlsDateRange.className.<get-className>|<get-className>(){}[0]
+    final val duration // io.github.yuroyami.kiteplayer/HlsDateRange.duration|{}duration[0]
+        final fun <get-duration>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/HlsDateRange.duration.<get-duration>|<get-duration>(){}[0]
+    final val endOnNext // io.github.yuroyami.kiteplayer/HlsDateRange.endOnNext|{}endOnNext[0]
+        final fun <get-endOnNext>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/HlsDateRange.endOnNext.<get-endOnNext>|<get-endOnNext>(){}[0]
+    final val id // io.github.yuroyami.kiteplayer/HlsDateRange.id|{}id[0]
+        final fun <get-id>(): kotlin/String // io.github.yuroyami.kiteplayer/HlsDateRange.id.<get-id>|<get-id>(){}[0]
+    final val plannedDuration // io.github.yuroyami.kiteplayer/HlsDateRange.plannedDuration|{}plannedDuration[0]
+        final fun <get-plannedDuration>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/HlsDateRange.plannedDuration.<get-plannedDuration>|<get-plannedDuration>(){}[0]
+    final val position // io.github.yuroyami.kiteplayer/HlsDateRange.position|{}position[0]
+        final fun <get-position>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/HlsDateRange.position.<get-position>|<get-position>(){}[0]
+    final val startDateMillis // io.github.yuroyami.kiteplayer/HlsDateRange.startDateMillis|{}startDateMillis[0]
+        final fun <get-startDateMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/HlsDateRange.startDateMillis.<get-startDateMillis>|<get-startDateMillis>(){}[0]
+
+    final fun copy(kotlin.time/Duration = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/Long = ..., kotlin.time/Duration? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ...): io.github.yuroyami.kiteplayer/HlsDateRange // io.github.yuroyami.kiteplayer/HlsDateRange.copy|copy(kotlin.time.Duration;kotlin.String;kotlin.String?;kotlin.Long;kotlin.time.Duration?;kotlin.time.Duration?;kotlin.Boolean;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/HlsDateRange.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/HlsDateRange.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/HlsDateRange.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer/InspectedRun { // io.github.yuroyami.kiteplayer/InspectedRun|null[0]
+    constructor <init>(kotlin.time/Duration, kotlin.time/Duration?, io.github.yuroyami.kiteplayer/Tracks, kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter>) // io.github.yuroyami.kiteplayer/InspectedRun.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>){}[0]
+
+    final val chapters // io.github.yuroyami.kiteplayer/InspectedRun.chapters|{}chapters[0]
+        final fun <get-chapters>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> // io.github.yuroyami.kiteplayer/InspectedRun.chapters.<get-chapters>|<get-chapters>(){}[0]
+    final val duration // io.github.yuroyami.kiteplayer/InspectedRun.duration|{}duration[0]
+        final fun <get-duration>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/InspectedRun.duration.<get-duration>|<get-duration>(){}[0]
+    final val start // io.github.yuroyami.kiteplayer/InspectedRun.start|{}start[0]
+        final fun <get-start>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/InspectedRun.start.<get-start>|<get-start>(){}[0]
+    final val tracks // io.github.yuroyami.kiteplayer/InspectedRun.tracks|{}tracks[0]
+        final fun <get-tracks>(): io.github.yuroyami.kiteplayer/Tracks // io.github.yuroyami.kiteplayer/InspectedRun.tracks.<get-tracks>|<get-tracks>(){}[0]
+
+    final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration? = ..., io.github.yuroyami.kiteplayer/Tracks = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ...): io.github.yuroyami.kiteplayer/InspectedRun // io.github.yuroyami.kiteplayer/InspectedRun.copy|copy(kotlin.time.Duration;kotlin.time.Duration?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/InspectedRun.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/InspectedRun.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/InspectedRun.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer/InterstitialPlayback { // io.github.yuroyami.kiteplayer/InterstitialPlayback|null[0]
+    constructor <init>(io.github.yuroyami.kiteplayer/HlsDateRange, kotlin/String, kotlin/Int, kotlin/Int, kotlin.time/Duration?, kotlin.time/Duration, kotlin/Boolean) // io.github.yuroyami.kiteplayer/InterstitialPlayback.<init>|<init>(io.github.yuroyami.kiteplayer.HlsDateRange;kotlin.String;kotlin.Int;kotlin.Int;kotlin.time.Duration?;kotlin.time.Duration;kotlin.Boolean){}[0]
+
+    final val assetCount // io.github.yuroyami.kiteplayer/InterstitialPlayback.assetCount|{}assetCount[0]
+        final fun <get-assetCount>(): kotlin/Int // io.github.yuroyami.kiteplayer/InterstitialPlayback.assetCount.<get-assetCount>|<get-assetCount>(){}[0]
+    final val assetIndex // io.github.yuroyami.kiteplayer/InterstitialPlayback.assetIndex|{}assetIndex[0]
+        final fun <get-assetIndex>(): kotlin/Int // io.github.yuroyami.kiteplayer/InterstitialPlayback.assetIndex.<get-assetIndex>|<get-assetIndex>(){}[0]
+    final val assetUri // io.github.yuroyami.kiteplayer/InterstitialPlayback.assetUri|{}assetUri[0]
+        final fun <get-assetUri>(): kotlin/String // io.github.yuroyami.kiteplayer/InterstitialPlayback.assetUri.<get-assetUri>|<get-assetUri>(){}[0]
+    final val dateRange // io.github.yuroyami.kiteplayer/InterstitialPlayback.dateRange|{}dateRange[0]
+        final fun <get-dateRange>(): io.github.yuroyami.kiteplayer/HlsDateRange // io.github.yuroyami.kiteplayer/InterstitialPlayback.dateRange.<get-dateRange>|<get-dateRange>(){}[0]
+    final val duration // io.github.yuroyami.kiteplayer/InterstitialPlayback.duration|{}duration[0]
+        final fun <get-duration>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/InterstitialPlayback.duration.<get-duration>|<get-duration>(){}[0]
+    final val durationMillis // io.github.yuroyami.kiteplayer/InterstitialPlayback.durationMillis|{}durationMillis[0]
+        final fun <get-durationMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/InterstitialPlayback.durationMillis.<get-durationMillis>|<get-durationMillis>(){}[0]
+    final val position // io.github.yuroyami.kiteplayer/InterstitialPlayback.position|{}position[0]
+        final fun <get-position>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/InterstitialPlayback.position.<get-position>|<get-position>(){}[0]
+    final val positionMillis // io.github.yuroyami.kiteplayer/InterstitialPlayback.positionMillis|{}positionMillis[0]
+        final fun <get-positionMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/InterstitialPlayback.positionMillis.<get-positionMillis>|<get-positionMillis>(){}[0]
+    final val skippable // io.github.yuroyami.kiteplayer/InterstitialPlayback.skippable|{}skippable[0]
+        final fun <get-skippable>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/InterstitialPlayback.skippable.<get-skippable>|<get-skippable>(){}[0]
+
+    final fun copy(io.github.yuroyami.kiteplayer/HlsDateRange = ..., kotlin/String = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin.time/Duration? = ..., kotlin.time/Duration = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/InterstitialPlayback // io.github.yuroyami.kiteplayer/InterstitialPlayback.copy|copy(io.github.yuroyami.kiteplayer.HlsDateRange;kotlin.String;kotlin.Int;kotlin.Int;kotlin.time.Duration?;kotlin.time.Duration;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/InterstitialPlayback.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/InterstitialPlayback.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/InterstitialPlayback.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer/InterstitialPlayback.Companion|null[0]
+        final const val CLASS // io.github.yuroyami.kiteplayer/InterstitialPlayback.Companion.CLASS|{}CLASS[0]
+            final fun <get-CLASS>(): kotlin/String // io.github.yuroyami.kiteplayer/InterstitialPlayback.Companion.CLASS.<get-CLASS>|<get-CLASS>(){}[0]
+    }
+}
+
 final class io.github.yuroyami.kiteplayer/IoCachePolicy { // io.github.yuroyami.kiteplayer/IoCachePolicy|null[0]
     constructor <init>(kotlin/Boolean = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/Long = ...) // io.github.yuroyami.kiteplayer/IoCachePolicy.<init>|<init>(kotlin.Boolean;kotlin.Int;kotlin.Long;kotlin.Long){}[0]
 
@@ -3232,6 +3524,8 @@ final class io.github.yuroyami.kiteplayer/KitePlayer : kotlin/AutoCloseable { //
         final fun <get-coverArt>(): kotlinx.coroutines.flow/StateFlow<io.github.yuroyami.kiteplayer/CoverArt?> // io.github.yuroyami.kiteplayer/KitePlayer.coverArt.<get-coverArt>|<get-coverArt>(){}[0]
     final val events // io.github.yuroyami.kiteplayer/KitePlayer.events|{}events[0]
         final fun <get-events>(): kotlinx.coroutines.flow/SharedFlow<io.github.yuroyami.kiteplayer/PlayerEvent> // io.github.yuroyami.kiteplayer/KitePlayer.events.<get-events>|<get-events>(){}[0]
+    final val interstitial // io.github.yuroyami.kiteplayer/KitePlayer.interstitial|{}interstitial[0]
+        final fun <get-interstitial>(): kotlinx.coroutines.flow/StateFlow<io.github.yuroyami.kiteplayer/InterstitialPlayback?> // io.github.yuroyami.kiteplayer/KitePlayer.interstitial.<get-interstitial>|<get-interstitial>(){}[0]
     final val keyframeChoice // io.github.yuroyami.kiteplayer/KitePlayer.keyframeChoice|{}keyframeChoice[0]
         final fun <get-keyframeChoice>(): io.github.yuroyami.kiteplayer/KeyframeChoice // io.github.yuroyami.kiteplayer/KitePlayer.keyframeChoice.<get-keyframeChoice>|<get-keyframeChoice>(){}[0]
     final val losslessEvents // io.github.yuroyami.kiteplayer/KitePlayer.losslessEvents|{}losslessEvents[0]
@@ -3244,6 +3538,8 @@ final class io.github.yuroyami.kiteplayer/KitePlayer : kotlin/AutoCloseable { //
         final fun <get-stats>(): kotlinx.coroutines.flow/StateFlow<io.github.yuroyami.kiteplayer/PlaybackStats> // io.github.yuroyami.kiteplayer/KitePlayer.stats.<get-stats>|<get-stats>(){}[0]
     final val subtitleCues // io.github.yuroyami.kiteplayer/KitePlayer.subtitleCues|{}subtitleCues[0]
         final fun <get-subtitleCues>(): kotlinx.coroutines.flow/StateFlow<kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/SubtitleCue>> // io.github.yuroyami.kiteplayer/KitePlayer.subtitleCues.<get-subtitleCues>|<get-subtitleCues>(){}[0]
+    final val timedEvents // io.github.yuroyami.kiteplayer/KitePlayer.timedEvents|{}timedEvents[0]
+        final fun <get-timedEvents>(): kotlinx.coroutines.flow/StateFlow<kotlin.collections/List<io.github.yuroyami.kiteplayer/TimedEvent>> // io.github.yuroyami.kiteplayer/KitePlayer.timedEvents.<get-timedEvents>|<get-timedEvents>(){}[0]
     final val transportMark // io.github.yuroyami.kiteplayer/KitePlayer.transportMark|{}transportMark[0]
         final fun <get-transportMark>(): kotlin/Long // io.github.yuroyami.kiteplayer/KitePlayer.transportMark.<get-transportMark>|<get-transportMark>(){}[0]
 
@@ -3288,6 +3584,7 @@ final class io.github.yuroyami.kiteplayer/KitePlayer : kotlin/AutoCloseable { //
     final fun setSleepTimer(io.github.yuroyami.kiteplayer/SleepTimer?, kotlin.time/Duration = ...) // io.github.yuroyami.kiteplayer/KitePlayer.setSleepTimer|setSleepTimer(io.github.yuroyami.kiteplayer.SleepTimer?;kotlin.time.Duration){}[0]
     final fun setSpeed(kotlin/Double) // io.github.yuroyami.kiteplayer/KitePlayer.setSpeed|setSpeed(kotlin.Double){}[0]
     final fun setSphericalView(io.github.yuroyami.kiteplayer/SphericalView) // io.github.yuroyami.kiteplayer/KitePlayer.setSphericalView|setSphericalView(io.github.yuroyami.kiteplayer.SphericalView){}[0]
+    final fun setStereo3dMode(io.github.yuroyami.kiteplayer/Stereo3dMode) // io.github.yuroyami.kiteplayer/KitePlayer.setStereo3dMode|setStereo3dMode(io.github.yuroyami.kiteplayer.Stereo3dMode){}[0]
     final fun setStereoMode(io.github.yuroyami.kiteplayer/StereoMode) // io.github.yuroyami.kiteplayer/KitePlayer.setStereoMode|setStereoMode(io.github.yuroyami.kiteplayer.StereoMode){}[0]
     final fun setSubtitleDelay(kotlin.time/Duration) // io.github.yuroyami.kiteplayer/KitePlayer.setSubtitleDelay|setSubtitleDelay(kotlin.time.Duration){}[0]
     final fun setSubtitlePosition(kotlin/Float) // io.github.yuroyami.kiteplayer/KitePlayer.setSubtitlePosition|setSubtitlePosition(kotlin.Float){}[0]
@@ -3327,6 +3624,7 @@ final class io.github.yuroyami.kiteplayer/KitePlayer : kotlin/AutoCloseable { //
     final suspend fun scanAudio(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer/TrackId? = ..., io.github.yuroyami.kiteplayer/AudioScanRange? = ..., io.github.yuroyami.kiteplayer/AudioScanSink): io.github.yuroyami.kiteplayer/AudioScanResult // io.github.yuroyami.kiteplayer/KitePlayer.scanAudio|scanAudio(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.TrackId?;io.github.yuroyami.kiteplayer.AudioScanRange?;io.github.yuroyami.kiteplayer.AudioScanSink){}[0]
     final suspend fun seek(kotlin.time/Duration, io.github.yuroyami.kiteplayer/SeekMode = ...) // io.github.yuroyami.kiteplayer/KitePlayer.seek|seek(kotlin.time.Duration;io.github.yuroyami.kiteplayer.SeekMode){}[0]
     final suspend fun seekToChapter(kotlin/Int) // io.github.yuroyami.kiteplayer/KitePlayer.seekToChapter|seekToChapter(kotlin.Int){}[0]
+    final suspend fun seekToLiveEdge() // io.github.yuroyami.kiteplayer/KitePlayer.seekToLiveEdge|seekToLiveEdge(){}[0]
     final suspend fun seekToSubtitleLine(kotlin/Int = ...): kotlin.time/Duration // io.github.yuroyami.kiteplayer/KitePlayer.seekToSubtitleLine|seekToSubtitleLine(kotlin.Int){}[0]
     final suspend fun seekToTimeOfDay(kotlin/Long, io.github.yuroyami.kiteplayer/SeekMode = ...) // io.github.yuroyami.kiteplayer/KitePlayer.seekToTimeOfDay|seekToTimeOfDay(kotlin.Long;io.github.yuroyami.kiteplayer.SeekMode){}[0]
     final suspend fun selectEdition(kotlin/Int) // io.github.yuroyami.kiteplayer/KitePlayer.selectEdition|selectEdition(kotlin.Int){}[0]
@@ -3335,6 +3633,7 @@ final class io.github.yuroyami.kiteplayer/KitePlayer : kotlin/AutoCloseable { //
     final suspend fun selectTrack(io.github.yuroyami.kiteplayer/TrackKind, io.github.yuroyami.kiteplayer/TrackId?): io.github.yuroyami.kiteplayer/TrackChange // io.github.yuroyami.kiteplayer/KitePlayer.selectTrack|selectTrack(io.github.yuroyami.kiteplayer.TrackKind;io.github.yuroyami.kiteplayer.TrackId?){}[0]
     final suspend fun selectVariant(kotlin/Int?) // io.github.yuroyami.kiteplayer/KitePlayer.selectVariant|selectVariant(kotlin.Int?){}[0]
     final suspend fun setItemDetails(kotlin/String?, kotlin/String?, kotlin/String?) // io.github.yuroyami.kiteplayer/KitePlayer.setItemDetails|setItemDetails(kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+    final suspend fun skipInterstitial(): kotlin/Boolean // io.github.yuroyami.kiteplayer/KitePlayer.skipInterstitial|skipInterstitial(){}[0]
     final suspend fun startRecording(kotlin/String) // io.github.yuroyami.kiteplayer/KitePlayer.startRecording|startRecording(kotlin.String){}[0]
     final suspend fun stepFrame(io.github.yuroyami.kiteplayer/StepDirection = ...) // io.github.yuroyami.kiteplayer/KitePlayer.stepFrame|stepFrame(io.github.yuroyami.kiteplayer.StepDirection){}[0]
     final suspend fun stepSubtitleDelay(kotlin/Int): kotlin.time/Duration // io.github.yuroyami.kiteplayer/KitePlayer.stepSubtitleDelay|stepSubtitleDelay(kotlin.Int){}[0]
@@ -3345,6 +3644,8 @@ final class io.github.yuroyami.kiteplayer/KitePlayer : kotlin/AutoCloseable { //
     final object Companion { // io.github.yuroyami.kiteplayer/KitePlayer.Companion|null[0]
         final const val DIALOGUE_LEVEL_MAX_DB // io.github.yuroyami.kiteplayer/KitePlayer.Companion.DIALOGUE_LEVEL_MAX_DB|{}DIALOGUE_LEVEL_MAX_DB[0]
             final fun <get-DIALOGUE_LEVEL_MAX_DB>(): kotlin/Float // io.github.yuroyami.kiteplayer/KitePlayer.Companion.DIALOGUE_LEVEL_MAX_DB.<get-DIALOGUE_LEVEL_MAX_DB>|<get-DIALOGUE_LEVEL_MAX_DB>(){}[0]
+        final const val MAX_TIMED_EVENTS // io.github.yuroyami.kiteplayer/KitePlayer.Companion.MAX_TIMED_EVENTS|{}MAX_TIMED_EVENTS[0]
+            final fun <get-MAX_TIMED_EVENTS>(): kotlin/Int // io.github.yuroyami.kiteplayer/KitePlayer.Companion.MAX_TIMED_EVENTS.<get-MAX_TIMED_EVENTS>|<get-MAX_TIMED_EVENTS>(){}[0]
         final const val PITCH_MAX_SEMITONES // io.github.yuroyami.kiteplayer/KitePlayer.Companion.PITCH_MAX_SEMITONES|{}PITCH_MAX_SEMITONES[0]
             final fun <get-PITCH_MAX_SEMITONES>(): kotlin/Double // io.github.yuroyami.kiteplayer/KitePlayer.Companion.PITCH_MAX_SEMITONES.<get-PITCH_MAX_SEMITONES>|<get-PITCH_MAX_SEMITONES>(){}[0]
         final const val SPEED_MAX // io.github.yuroyami.kiteplayer/KitePlayer.Companion.SPEED_MAX|{}SPEED_MAX[0]
@@ -3373,6 +3674,24 @@ final class io.github.yuroyami.kiteplayer/LinkedFile { // io.github.yuroyami.kit
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/LinkedFile.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/LinkedFile.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/LinkedFile.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer/LiveWindow { // io.github.yuroyami.kiteplayer/LiveWindow|null[0]
+    constructor <init>(kotlin.time/Duration, kotlin.time/Duration) // io.github.yuroyami.kiteplayer/LiveWindow.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration){}[0]
+
+    final val edge // io.github.yuroyami.kiteplayer/LiveWindow.edge|{}edge[0]
+        final fun <get-edge>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/LiveWindow.edge.<get-edge>|<get-edge>(){}[0]
+    final val edgeMillis // io.github.yuroyami.kiteplayer/LiveWindow.edgeMillis|{}edgeMillis[0]
+        final fun <get-edgeMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/LiveWindow.edgeMillis.<get-edgeMillis>|<get-edgeMillis>(){}[0]
+    final val start // io.github.yuroyami.kiteplayer/LiveWindow.start|{}start[0]
+        final fun <get-start>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/LiveWindow.start.<get-start>|<get-start>(){}[0]
+    final val startMillis // io.github.yuroyami.kiteplayer/LiveWindow.startMillis|{}startMillis[0]
+        final fun <get-startMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/LiveWindow.startMillis.<get-startMillis>|<get-startMillis>(){}[0]
+
+    final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ...): io.github.yuroyami.kiteplayer/LiveWindow // io.github.yuroyami.kiteplayer/LiveWindow.copy|copy(kotlin.time.Duration;kotlin.time.Duration){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/LiveWindow.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/LiveWindow.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/LiveWindow.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer/Marker { // io.github.yuroyami.kiteplayer/Marker|null[0]
@@ -3441,6 +3760,7 @@ final class io.github.yuroyami.kiteplayer/MediaEdition { // io.github.yuroyami.k
 
 final class io.github.yuroyami.kiteplayer/MediaInspection { // io.github.yuroyami.kiteplayer/MediaInspection|null[0]
     constructor <init>(kotlin.time/Duration?, io.github.yuroyami.kiteplayer/Tracks, kotlin.collections/Map<kotlin/String, kotlin/String>, kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter>, kotlin/Boolean, kotlin/Long? = ...) // io.github.yuroyami.kiteplayer/MediaInspection.<init>|<init>(kotlin.time.Duration?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.Boolean;kotlin.Long?){}[0]
+    constructor <init>(kotlin.time/Duration?, io.github.yuroyami.kiteplayer/Tracks, kotlin.collections/Map<kotlin/String, kotlin/String>, kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter>, kotlin/Boolean, kotlin/Long? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/InspectedRun> = ...) // io.github.yuroyami.kiteplayer/MediaInspection.<init>|<init>(kotlin.time.Duration?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.Boolean;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.InspectedRun>){}[0]
 
     final val chapters // io.github.yuroyami.kiteplayer/MediaInspection.chapters|{}chapters[0]
         final fun <get-chapters>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> // io.github.yuroyami.kiteplayer/MediaInspection.chapters.<get-chapters>|<get-chapters>(){}[0]
@@ -3450,12 +3770,15 @@ final class io.github.yuroyami.kiteplayer/MediaInspection { // io.github.yuroyam
         final fun <get-duration>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/MediaInspection.duration.<get-duration>|<get-duration>(){}[0]
     final val metadata // io.github.yuroyami.kiteplayer/MediaInspection.metadata|{}metadata[0]
         final fun <get-metadata>(): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteplayer/MediaInspection.metadata.<get-metadata>|<get-metadata>(){}[0]
+    final val runs // io.github.yuroyami.kiteplayer/MediaInspection.runs|{}runs[0]
+        final fun <get-runs>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/InspectedRun> // io.github.yuroyami.kiteplayer/MediaInspection.runs.<get-runs>|<get-runs>(){}[0]
     final val seekable // io.github.yuroyami.kiteplayer/MediaInspection.seekable|{}seekable[0]
         final fun <get-seekable>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/MediaInspection.seekable.<get-seekable>|<get-seekable>(){}[0]
     final val tracks // io.github.yuroyami.kiteplayer/MediaInspection.tracks|{}tracks[0]
         final fun <get-tracks>(): io.github.yuroyami.kiteplayer/Tracks // io.github.yuroyami.kiteplayer/MediaInspection.tracks.<get-tracks>|<get-tracks>(){}[0]
 
     final fun copy(kotlin.time/Duration? = ..., io.github.yuroyami.kiteplayer/Tracks = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ..., kotlin/Boolean = ..., kotlin/Long? = ...): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/MediaInspection.copy|copy(kotlin.time.Duration?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.Boolean;kotlin.Long?){}[0]
+    final fun copy(kotlin.time/Duration? = ..., io.github.yuroyami.kiteplayer/Tracks = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ..., kotlin/Boolean = ..., kotlin/Long? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/InspectedRun> = ...): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/MediaInspection.copy|copy(kotlin.time.Duration?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.Boolean;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.InspectedRun>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/MediaInspection.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/MediaInspection.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/MediaInspection.toString|toString(){}[0]
@@ -3575,13 +3898,18 @@ final class io.github.yuroyami.kiteplayer/MediaProgram { // io.github.yuroyami.k
 final class io.github.yuroyami.kiteplayer/NetworkConfig { // io.github.yuroyami.kiteplayer/NetworkConfig|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer/MediaIoResolver? = ..., io.github.yuroyami.kiteplayer/IoCachePolicy = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/NetworkRecovery? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ...) // io.github.yuroyami.kiteplayer/NetworkConfig.<init>|<init>(io.github.yuroyami.kiteplayer.MediaIoResolver?;io.github.yuroyami.kiteplayer.IoCachePolicy;kotlin.Boolean;io.github.yuroyami.kiteplayer.NetworkRecovery?;io.github.yuroyami.kiteplayer.SegmentStore?){}[0]
     constructor <init>(io.github.yuroyami.kiteplayer/MediaIoResolver? = ..., io.github.yuroyami.kiteplayer/IoCachePolicy = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/NetworkRecovery? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ...) // io.github.yuroyami.kiteplayer/NetworkConfig.<init>|<init>(io.github.yuroyami.kiteplayer.MediaIoResolver?;io.github.yuroyami.kiteplayer.IoCachePolicy;kotlin.Boolean;io.github.yuroyami.kiteplayer.NetworkRecovery?;io.github.yuroyami.kiteplayer.SegmentStore?;io.github.yuroyami.kiteplayer.NetworkProxy?){}[0]
+    constructor <init>(io.github.yuroyami.kiteplayer/MediaIoResolver? = ..., io.github.yuroyami.kiteplayer/IoCachePolicy = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/NetworkRecovery? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/NetworkConfig.<init>|<init>(io.github.yuroyami.kiteplayer.MediaIoResolver?;io.github.yuroyami.kiteplayer.IoCachePolicy;kotlin.Boolean;io.github.yuroyami.kiteplayer.NetworkRecovery?;io.github.yuroyami.kiteplayer.SegmentStore?;io.github.yuroyami.kiteplayer.NetworkProxy?;io.github.yuroyami.kiteplayer.SegmentStore?;kotlin.Boolean){}[0]
 
     final val autoResolve // io.github.yuroyami.kiteplayer/NetworkConfig.autoResolve|{}autoResolve[0]
         final fun <get-autoResolve>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/NetworkConfig.autoResolve.<get-autoResolve>|<get-autoResolve>(){}[0]
+    final val downloadStore // io.github.yuroyami.kiteplayer/NetworkConfig.downloadStore|{}downloadStore[0]
+        final fun <get-downloadStore>(): io.github.yuroyami.kiteplayer/SegmentStore? // io.github.yuroyami.kiteplayer/NetworkConfig.downloadStore.<get-downloadStore>|<get-downloadStore>(){}[0]
     final val ioCache // io.github.yuroyami.kiteplayer/NetworkConfig.ioCache|{}ioCache[0]
         final fun <get-ioCache>(): io.github.yuroyami.kiteplayer/IoCachePolicy // io.github.yuroyami.kiteplayer/NetworkConfig.ioCache.<get-ioCache>|<get-ioCache>(){}[0]
     final val ioResolver // io.github.yuroyami.kiteplayer/NetworkConfig.ioResolver|{}ioResolver[0]
         final fun <get-ioResolver>(): io.github.yuroyami.kiteplayer/MediaIoResolver? // io.github.yuroyami.kiteplayer/NetworkConfig.ioResolver.<get-ioResolver>|<get-ioResolver>(){}[0]
+    final val offline // io.github.yuroyami.kiteplayer/NetworkConfig.offline|{}offline[0]
+        final fun <get-offline>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/NetworkConfig.offline.<get-offline>|<get-offline>(){}[0]
     final val proxy // io.github.yuroyami.kiteplayer/NetworkConfig.proxy|{}proxy[0]
         final fun <get-proxy>(): io.github.yuroyami.kiteplayer/NetworkProxy? // io.github.yuroyami.kiteplayer/NetworkConfig.proxy.<get-proxy>|<get-proxy>(){}[0]
     final val recovery // io.github.yuroyami.kiteplayer/NetworkConfig.recovery|{}recovery[0]
@@ -3591,6 +3919,7 @@ final class io.github.yuroyami.kiteplayer/NetworkConfig { // io.github.yuroyami.
 
     final fun copy(io.github.yuroyami.kiteplayer/MediaIoResolver? = ..., io.github.yuroyami.kiteplayer/IoCachePolicy = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/NetworkRecovery? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ...): io.github.yuroyami.kiteplayer/NetworkConfig // io.github.yuroyami.kiteplayer/NetworkConfig.copy|copy(io.github.yuroyami.kiteplayer.MediaIoResolver?;io.github.yuroyami.kiteplayer.IoCachePolicy;kotlin.Boolean;io.github.yuroyami.kiteplayer.NetworkRecovery?;io.github.yuroyami.kiteplayer.SegmentStore?){}[0]
     final fun copy(io.github.yuroyami.kiteplayer/MediaIoResolver? = ..., io.github.yuroyami.kiteplayer/IoCachePolicy = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/NetworkRecovery? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ...): io.github.yuroyami.kiteplayer/NetworkConfig // io.github.yuroyami.kiteplayer/NetworkConfig.copy|copy(io.github.yuroyami.kiteplayer.MediaIoResolver?;io.github.yuroyami.kiteplayer.IoCachePolicy;kotlin.Boolean;io.github.yuroyami.kiteplayer.NetworkRecovery?;io.github.yuroyami.kiteplayer.SegmentStore?;io.github.yuroyami.kiteplayer.NetworkProxy?){}[0]
+    final fun copy(io.github.yuroyami.kiteplayer/MediaIoResolver? = ..., io.github.yuroyami.kiteplayer/IoCachePolicy = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/NetworkRecovery? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ..., io.github.yuroyami.kiteplayer/SegmentStore? = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/NetworkConfig // io.github.yuroyami.kiteplayer/NetworkConfig.copy|copy(io.github.yuroyami.kiteplayer.MediaIoResolver?;io.github.yuroyami.kiteplayer.IoCachePolicy;kotlin.Boolean;io.github.yuroyami.kiteplayer.NetworkRecovery?;io.github.yuroyami.kiteplayer.SegmentStore?;io.github.yuroyami.kiteplayer.NetworkProxy?;io.github.yuroyami.kiteplayer.SegmentStore?;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/NetworkConfig.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/NetworkConfig.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/NetworkConfig.toString|toString(){}[0]
@@ -3602,12 +3931,18 @@ final class io.github.yuroyami.kiteplayer/NetworkConfigBuilder { // io.github.yu
     final var autoResolve // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.autoResolve|{}autoResolve[0]
         final fun <get-autoResolve>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.autoResolve.<get-autoResolve>|<get-autoResolve>(){}[0]
         final fun <set-autoResolve>(kotlin/Boolean) // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.autoResolve.<set-autoResolve>|<set-autoResolve>(kotlin.Boolean){}[0]
+    final var downloadStore // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.downloadStore|{}downloadStore[0]
+        final fun <get-downloadStore>(): io.github.yuroyami.kiteplayer/SegmentStore? // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.downloadStore.<get-downloadStore>|<get-downloadStore>(){}[0]
+        final fun <set-downloadStore>(io.github.yuroyami.kiteplayer/SegmentStore?) // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.downloadStore.<set-downloadStore>|<set-downloadStore>(io.github.yuroyami.kiteplayer.SegmentStore?){}[0]
     final var ioCache // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.ioCache|{}ioCache[0]
         final fun <get-ioCache>(): io.github.yuroyami.kiteplayer/IoCachePolicy // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.ioCache.<get-ioCache>|<get-ioCache>(){}[0]
         final fun <set-ioCache>(io.github.yuroyami.kiteplayer/IoCachePolicy) // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.ioCache.<set-ioCache>|<set-ioCache>(io.github.yuroyami.kiteplayer.IoCachePolicy){}[0]
     final var ioResolver // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.ioResolver|{}ioResolver[0]
         final fun <get-ioResolver>(): io.github.yuroyami.kiteplayer/MediaIoResolver? // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.ioResolver.<get-ioResolver>|<get-ioResolver>(){}[0]
         final fun <set-ioResolver>(io.github.yuroyami.kiteplayer/MediaIoResolver?) // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.ioResolver.<set-ioResolver>|<set-ioResolver>(io.github.yuroyami.kiteplayer.MediaIoResolver?){}[0]
+    final var offline // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.offline|{}offline[0]
+        final fun <get-offline>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.offline.<get-offline>|<get-offline>(){}[0]
+        final fun <set-offline>(kotlin/Boolean) // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.offline.<set-offline>|<set-offline>(kotlin.Boolean){}[0]
     final var proxy // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.proxy|{}proxy[0]
         final fun <get-proxy>(): io.github.yuroyami.kiteplayer/NetworkProxy? // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.proxy.<get-proxy>|<get-proxy>(){}[0]
         final fun <set-proxy>(io.github.yuroyami.kiteplayer/NetworkProxy?) // io.github.yuroyami.kiteplayer/NetworkConfigBuilder.proxy.<set-proxy>|<set-proxy>(io.github.yuroyami.kiteplayer.NetworkProxy?){}[0]
@@ -3650,6 +3985,45 @@ final class io.github.yuroyami.kiteplayer/NetworkRecovery { // io.github.yuroyam
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/NetworkRecovery.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/NetworkRecovery.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/NetworkRecovery.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer/PassthroughConfig { // io.github.yuroyami.kiteplayer/PassthroughConfig|null[0]
+    constructor <init>(kotlin.collections/Set<io.github.yuroyami.kiteplayer/AudioEncoding> = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/PassthroughConfig.<init>|<init>(kotlin.collections.Set<io.github.yuroyami.kiteplayer.AudioEncoding>;kotlin.Boolean){}[0]
+
+    final val dtsCoreFallback // io.github.yuroyami.kiteplayer/PassthroughConfig.dtsCoreFallback|{}dtsCoreFallback[0]
+        final fun <get-dtsCoreFallback>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/PassthroughConfig.dtsCoreFallback.<get-dtsCoreFallback>|<get-dtsCoreFallback>(){}[0]
+    final val encodings // io.github.yuroyami.kiteplayer/PassthroughConfig.encodings|{}encodings[0]
+        final fun <get-encodings>(): kotlin.collections/Set<io.github.yuroyami.kiteplayer/AudioEncoding> // io.github.yuroyami.kiteplayer/PassthroughConfig.encodings.<get-encodings>|<get-encodings>(){}[0]
+
+    final fun copy(kotlin.collections/Set<io.github.yuroyami.kiteplayer/AudioEncoding> = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/PassthroughConfig // io.github.yuroyami.kiteplayer/PassthroughConfig.copy|copy(kotlin.collections.Set<io.github.yuroyami.kiteplayer.AudioEncoding>;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PassthroughConfig.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PassthroughConfig.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/PassthroughConfig.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer/PassthroughConfig.Companion|null[0]
+        final val Everything // io.github.yuroyami.kiteplayer/PassthroughConfig.Companion.Everything|{}Everything[0]
+            final fun <get-Everything>(): io.github.yuroyami.kiteplayer/PassthroughConfig // io.github.yuroyami.kiteplayer/PassthroughConfig.Companion.Everything.<get-Everything>|<get-Everything>(){}[0]
+        final val Off // io.github.yuroyami.kiteplayer/PassthroughConfig.Companion.Off|{}Off[0]
+            final fun <get-Off>(): io.github.yuroyami.kiteplayer/PassthroughConfig // io.github.yuroyami.kiteplayer/PassthroughConfig.Companion.Off.<get-Off>|<get-Off>(){}[0]
+    }
+}
+
+final class io.github.yuroyami.kiteplayer/PeriodStart : io.github.yuroyami.kiteplayer/TimedEvent { // io.github.yuroyami.kiteplayer/PeriodStart|null[0]
+    constructor <init>(kotlin.time/Duration, kotlin/String?, kotlin.time/Duration, kotlin.time/Duration?) // io.github.yuroyami.kiteplayer/PeriodStart.<init>|<init>(kotlin.time.Duration;kotlin.String?;kotlin.time.Duration;kotlin.time.Duration?){}[0]
+
+    final val duration // io.github.yuroyami.kiteplayer/PeriodStart.duration|{}duration[0]
+        final fun <get-duration>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/PeriodStart.duration.<get-duration>|<get-duration>(){}[0]
+    final val id // io.github.yuroyami.kiteplayer/PeriodStart.id|{}id[0]
+        final fun <get-id>(): kotlin/String? // io.github.yuroyami.kiteplayer/PeriodStart.id.<get-id>|<get-id>(){}[0]
+    final val position // io.github.yuroyami.kiteplayer/PeriodStart.position|{}position[0]
+        final fun <get-position>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/PeriodStart.position.<get-position>|<get-position>(){}[0]
+    final val start // io.github.yuroyami.kiteplayer/PeriodStart.start|{}start[0]
+        final fun <get-start>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/PeriodStart.start.<get-start>|<get-start>(){}[0]
+
+    final fun copy(kotlin.time/Duration = ..., kotlin/String? = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ...): io.github.yuroyami.kiteplayer/PeriodStart // io.github.yuroyami.kiteplayer/PeriodStart.copy|copy(kotlin.time.Duration;kotlin.String?;kotlin.time.Duration;kotlin.time.Duration?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PeriodStart.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PeriodStart.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/PeriodStart.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer/PictureCrop { // io.github.yuroyami.kiteplayer/PictureCrop|null[0]
@@ -3807,6 +4181,7 @@ final class io.github.yuroyami.kiteplayer/PlaybackStats { // io.github.yuroyami.
 
 final class io.github.yuroyami.kiteplayer/PlayerConfig { // io.github.yuroyami.kiteplayer/PlayerConfig|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer/RenderQuality = ..., io.github.yuroyami.kiteplayer/SyncMode = ..., io.github.yuroyami.kiteplayer/HwdecPolicy = ..., io.github.yuroyami.kiteplayer/FrameDropPolicy = ..., io.github.yuroyami.kiteplayer/BufferPolicy = ..., io.github.yuroyami.kiteplayer/AudioConfig = ..., io.github.yuroyami.kiteplayer/SubtitleConfig = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/Backends = ..., io.github.yuroyami.kiteplayer/NetworkConfig = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DeinterlacePolicy = ..., io.github.yuroyami.kiteplayer/QueueConfig = ..., io.github.yuroyami.kiteplayer/HdrPolicy = ..., io.github.yuroyami.kiteplayer/ExternalClockPolicy = ..., io.github.yuroyami.kiteplayer/KeyframeChoice = ..., io.github.yuroyami.kiteplayer/FlashGuard = ...) // io.github.yuroyami.kiteplayer/PlayerConfig.<init>|<init>(io.github.yuroyami.kiteplayer.RenderQuality;io.github.yuroyami.kiteplayer.SyncMode;io.github.yuroyami.kiteplayer.HwdecPolicy;io.github.yuroyami.kiteplayer.FrameDropPolicy;io.github.yuroyami.kiteplayer.BufferPolicy;io.github.yuroyami.kiteplayer.AudioConfig;io.github.yuroyami.kiteplayer.SubtitleConfig;kotlin.time.Duration;kotlin.time.Duration;kotlin.Boolean;io.github.yuroyami.kiteplayer.Backends;io.github.yuroyami.kiteplayer.NetworkConfig;kotlin.Boolean;io.github.yuroyami.kiteplayer.DeinterlacePolicy;io.github.yuroyami.kiteplayer.QueueConfig;io.github.yuroyami.kiteplayer.HdrPolicy;io.github.yuroyami.kiteplayer.ExternalClockPolicy;io.github.yuroyami.kiteplayer.KeyframeChoice;io.github.yuroyami.kiteplayer.FlashGuard){}[0]
+    constructor <init>(io.github.yuroyami.kiteplayer/RenderQuality = ..., io.github.yuroyami.kiteplayer/SyncMode = ..., io.github.yuroyami.kiteplayer/HwdecPolicy = ..., io.github.yuroyami.kiteplayer/FrameDropPolicy = ..., io.github.yuroyami.kiteplayer/BufferPolicy = ..., io.github.yuroyami.kiteplayer/AudioConfig = ..., io.github.yuroyami.kiteplayer/SubtitleConfig = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/Backends = ..., io.github.yuroyami.kiteplayer/NetworkConfig = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DeinterlacePolicy = ..., io.github.yuroyami.kiteplayer/QueueConfig = ..., io.github.yuroyami.kiteplayer/HdrPolicy = ..., io.github.yuroyami.kiteplayer/ExternalClockPolicy = ..., io.github.yuroyami.kiteplayer/KeyframeChoice = ..., io.github.yuroyami.kiteplayer/FlashGuard = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/PlayerConfig.<init>|<init>(io.github.yuroyami.kiteplayer.RenderQuality;io.github.yuroyami.kiteplayer.SyncMode;io.github.yuroyami.kiteplayer.HwdecPolicy;io.github.yuroyami.kiteplayer.FrameDropPolicy;io.github.yuroyami.kiteplayer.BufferPolicy;io.github.yuroyami.kiteplayer.AudioConfig;io.github.yuroyami.kiteplayer.SubtitleConfig;kotlin.time.Duration;kotlin.time.Duration;kotlin.Boolean;io.github.yuroyami.kiteplayer.Backends;io.github.yuroyami.kiteplayer.NetworkConfig;kotlin.Boolean;io.github.yuroyami.kiteplayer.DeinterlacePolicy;io.github.yuroyami.kiteplayer.QueueConfig;io.github.yuroyami.kiteplayer.HdrPolicy;io.github.yuroyami.kiteplayer.ExternalClockPolicy;io.github.yuroyami.kiteplayer.KeyframeChoice;io.github.yuroyami.kiteplayer.FlashGuard;kotlin.Boolean){}[0]
 
     final val audio // io.github.yuroyami.kiteplayer/PlayerConfig.audio|{}audio[0]
         final fun <get-audio>(): io.github.yuroyami.kiteplayer/AudioConfig // io.github.yuroyami.kiteplayer/PlayerConfig.audio.<get-audio>|<get-audio>(){}[0]
@@ -3828,6 +4203,8 @@ final class io.github.yuroyami.kiteplayer/PlayerConfig { // io.github.yuroyami.k
         final fun <get-hardwareDecode>(): io.github.yuroyami.kiteplayer/HwdecPolicy // io.github.yuroyami.kiteplayer/PlayerConfig.hardwareDecode.<get-hardwareDecode>|<get-hardwareDecode>(){}[0]
     final val hdrPolicy // io.github.yuroyami.kiteplayer/PlayerConfig.hdrPolicy|{}hdrPolicy[0]
         final fun <get-hdrPolicy>(): io.github.yuroyami.kiteplayer/HdrPolicy // io.github.yuroyami.kiteplayer/PlayerConfig.hdrPolicy.<get-hdrPolicy>|<get-hdrPolicy>(){}[0]
+    final val interstitials // io.github.yuroyami.kiteplayer/PlayerConfig.interstitials|{}interstitials[0]
+        final fun <get-interstitials>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlayerConfig.interstitials.<get-interstitials>|<get-interstitials>(){}[0]
     final val keyframeChoice // io.github.yuroyami.kiteplayer/PlayerConfig.keyframeChoice|{}keyframeChoice[0]
         final fun <get-keyframeChoice>(): io.github.yuroyami.kiteplayer/KeyframeChoice // io.github.yuroyami.kiteplayer/PlayerConfig.keyframeChoice.<get-keyframeChoice>|<get-keyframeChoice>(){}[0]
     final val network // io.github.yuroyami.kiteplayer/PlayerConfig.network|{}network[0]
@@ -3848,6 +4225,7 @@ final class io.github.yuroyami.kiteplayer/PlayerConfig { // io.github.yuroyami.k
         final fun <get-videoEnabled>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlayerConfig.videoEnabled.<get-videoEnabled>|<get-videoEnabled>(){}[0]
 
     final fun copy(io.github.yuroyami.kiteplayer/RenderQuality = ..., io.github.yuroyami.kiteplayer/SyncMode = ..., io.github.yuroyami.kiteplayer/HwdecPolicy = ..., io.github.yuroyami.kiteplayer/FrameDropPolicy = ..., io.github.yuroyami.kiteplayer/BufferPolicy = ..., io.github.yuroyami.kiteplayer/AudioConfig = ..., io.github.yuroyami.kiteplayer/SubtitleConfig = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/Backends = ..., io.github.yuroyami.kiteplayer/NetworkConfig = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DeinterlacePolicy = ..., io.github.yuroyami.kiteplayer/QueueConfig = ..., io.github.yuroyami.kiteplayer/HdrPolicy = ..., io.github.yuroyami.kiteplayer/ExternalClockPolicy = ..., io.github.yuroyami.kiteplayer/KeyframeChoice = ..., io.github.yuroyami.kiteplayer/FlashGuard = ...): io.github.yuroyami.kiteplayer/PlayerConfig // io.github.yuroyami.kiteplayer/PlayerConfig.copy|copy(io.github.yuroyami.kiteplayer.RenderQuality;io.github.yuroyami.kiteplayer.SyncMode;io.github.yuroyami.kiteplayer.HwdecPolicy;io.github.yuroyami.kiteplayer.FrameDropPolicy;io.github.yuroyami.kiteplayer.BufferPolicy;io.github.yuroyami.kiteplayer.AudioConfig;io.github.yuroyami.kiteplayer.SubtitleConfig;kotlin.time.Duration;kotlin.time.Duration;kotlin.Boolean;io.github.yuroyami.kiteplayer.Backends;io.github.yuroyami.kiteplayer.NetworkConfig;kotlin.Boolean;io.github.yuroyami.kiteplayer.DeinterlacePolicy;io.github.yuroyami.kiteplayer.QueueConfig;io.github.yuroyami.kiteplayer.HdrPolicy;io.github.yuroyami.kiteplayer.ExternalClockPolicy;io.github.yuroyami.kiteplayer.KeyframeChoice;io.github.yuroyami.kiteplayer.FlashGuard){}[0]
+    final fun copy(io.github.yuroyami.kiteplayer/RenderQuality = ..., io.github.yuroyami.kiteplayer/SyncMode = ..., io.github.yuroyami.kiteplayer/HwdecPolicy = ..., io.github.yuroyami.kiteplayer/FrameDropPolicy = ..., io.github.yuroyami.kiteplayer/BufferPolicy = ..., io.github.yuroyami.kiteplayer/AudioConfig = ..., io.github.yuroyami.kiteplayer/SubtitleConfig = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/Backends = ..., io.github.yuroyami.kiteplayer/NetworkConfig = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/DeinterlacePolicy = ..., io.github.yuroyami.kiteplayer/QueueConfig = ..., io.github.yuroyami.kiteplayer/HdrPolicy = ..., io.github.yuroyami.kiteplayer/ExternalClockPolicy = ..., io.github.yuroyami.kiteplayer/KeyframeChoice = ..., io.github.yuroyami.kiteplayer/FlashGuard = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/PlayerConfig // io.github.yuroyami.kiteplayer/PlayerConfig.copy|copy(io.github.yuroyami.kiteplayer.RenderQuality;io.github.yuroyami.kiteplayer.SyncMode;io.github.yuroyami.kiteplayer.HwdecPolicy;io.github.yuroyami.kiteplayer.FrameDropPolicy;io.github.yuroyami.kiteplayer.BufferPolicy;io.github.yuroyami.kiteplayer.AudioConfig;io.github.yuroyami.kiteplayer.SubtitleConfig;kotlin.time.Duration;kotlin.time.Duration;kotlin.Boolean;io.github.yuroyami.kiteplayer.Backends;io.github.yuroyami.kiteplayer.NetworkConfig;kotlin.Boolean;io.github.yuroyami.kiteplayer.DeinterlacePolicy;io.github.yuroyami.kiteplayer.QueueConfig;io.github.yuroyami.kiteplayer.HdrPolicy;io.github.yuroyami.kiteplayer.ExternalClockPolicy;io.github.yuroyami.kiteplayer.KeyframeChoice;io.github.yuroyami.kiteplayer.FlashGuard;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlayerConfig.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlayerConfig.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/PlayerConfig.toString|toString(){}[0]
@@ -3886,6 +4264,9 @@ final class io.github.yuroyami.kiteplayer/PlayerConfigBuilder { // io.github.yur
     final var hdrPolicy // io.github.yuroyami.kiteplayer/PlayerConfigBuilder.hdrPolicy|{}hdrPolicy[0]
         final fun <get-hdrPolicy>(): io.github.yuroyami.kiteplayer/HdrPolicy // io.github.yuroyami.kiteplayer/PlayerConfigBuilder.hdrPolicy.<get-hdrPolicy>|<get-hdrPolicy>(){}[0]
         final fun <set-hdrPolicy>(io.github.yuroyami.kiteplayer/HdrPolicy) // io.github.yuroyami.kiteplayer/PlayerConfigBuilder.hdrPolicy.<set-hdrPolicy>|<set-hdrPolicy>(io.github.yuroyami.kiteplayer.HdrPolicy){}[0]
+    final var interstitials // io.github.yuroyami.kiteplayer/PlayerConfigBuilder.interstitials|{}interstitials[0]
+        final fun <get-interstitials>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlayerConfigBuilder.interstitials.<get-interstitials>|<get-interstitials>(){}[0]
+        final fun <set-interstitials>(kotlin/Boolean) // io.github.yuroyami.kiteplayer/PlayerConfigBuilder.interstitials.<set-interstitials>|<set-interstitials>(kotlin.Boolean){}[0]
     final var keyframeChoice // io.github.yuroyami.kiteplayer/PlayerConfigBuilder.keyframeChoice|{}keyframeChoice[0]
         final fun <get-keyframeChoice>(): io.github.yuroyami.kiteplayer/KeyframeChoice // io.github.yuroyami.kiteplayer/PlayerConfigBuilder.keyframeChoice.<get-keyframeChoice>|<get-keyframeChoice>(){}[0]
         final fun <set-keyframeChoice>(io.github.yuroyami.kiteplayer/KeyframeChoice) // io.github.yuroyami.kiteplayer/PlayerConfigBuilder.keyframeChoice.<set-keyframeChoice>|<set-keyframeChoice>(io.github.yuroyami.kiteplayer.KeyframeChoice){}[0]
@@ -4018,6 +4399,7 @@ final class io.github.yuroyami.kiteplayer/PlayerMemento { // io.github.yuroyami.
 final class io.github.yuroyami.kiteplayer/PlayerSnapshot { // io.github.yuroyami.kiteplayer/PlayerSnapshot|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer/PlaybackStatus = ..., io.github.yuroyami.kiteplayer/MediaItem? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., io.github.yuroyami.kiteplayer/Tracks = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Marker> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Double = ..., kotlin/Float = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/LoopMode = ..., io.github.yuroyami.kiteplayer/VideoScale = ..., io.github.yuroyami.kiteplayer/VideoAdjustments = ..., io.github.yuroyami.kiteplayer/RenderQuality = ..., io.github.yuroyami.kiteplayer/VideoTransform = ..., kotlin.time/Duration = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride? = ..., kotlin/Float = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PlaybackError? = ..., io.github.yuroyami.kiteplayer/Generation = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> = ..., kotlin/Int = ..., kotlin/Int? = ..., kotlin/Float? = ..., kotlin/Float = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/SleepTimer? = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/Int> = ..., kotlin.collections/Set<kotlin/Int> = ..., kotlin/Boolean = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/HdrPolicy = ..., io.github.yuroyami.kiteplayer/VideoDynamicRange = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/StereoMode = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Float = ..., kotlin/Double = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/FlashGuard = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaEdition> = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/SphericalView = ...) // io.github.yuroyami.kiteplayer/PlayerSnapshot.<init>|<init>(io.github.yuroyami.kiteplayer.PlaybackStatus;io.github.yuroyami.kiteplayer.MediaItem?;kotlin.time.Duration?;kotlin.Boolean;io.github.yuroyami.kiteplayer.VideoSize?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Marker>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Double;kotlin.Float;kotlin.Boolean;io.github.yuroyami.kiteplayer.LoopMode;io.github.yuroyami.kiteplayer.VideoScale;io.github.yuroyami.kiteplayer.VideoAdjustments;io.github.yuroyami.kiteplayer.RenderQuality;io.github.yuroyami.kiteplayer.VideoTransform;kotlin.time.Duration;kotlin.Float;io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?;kotlin.Float;kotlin.Boolean;kotlin.String?;kotlin.time.Duration;kotlin.time.Duration?;kotlin.time.Duration?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PlaybackError?;io.github.yuroyami.kiteplayer.Generation;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>;kotlin.Int;kotlin.Int?;kotlin.Float?;kotlin.Float;kotlin.Boolean;io.github.yuroyami.kiteplayer.SleepTimer?;io.github.yuroyami.kiteplayer.EqualizerSettings;kotlin.Boolean;kotlin.collections.List<kotlin.Int>;kotlin.collections.Set<kotlin.Int>;kotlin.Boolean;kotlin.Int?;io.github.yuroyami.kiteplayer.HdrPolicy;io.github.yuroyami.kiteplayer.VideoDynamicRange;kotlin.Boolean;io.github.yuroyami.kiteplayer.StereoMode;kotlin.String?;kotlin.Boolean;kotlin.Float;kotlin.Double;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteplayer.FlashGuard;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaEdition>;kotlin.Int?;io.github.yuroyami.kiteplayer.SphericalView){}[0]
     constructor <init>(io.github.yuroyami.kiteplayer/PlaybackStatus = ..., io.github.yuroyami.kiteplayer/MediaItem? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., io.github.yuroyami.kiteplayer/Tracks = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Marker> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Double = ..., kotlin/Float = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/LoopMode = ..., io.github.yuroyami.kiteplayer/VideoScale = ..., io.github.yuroyami.kiteplayer/VideoAdjustments = ..., io.github.yuroyami.kiteplayer/RenderQuality = ..., io.github.yuroyami.kiteplayer/VideoTransform = ..., kotlin.time/Duration = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride? = ..., kotlin/Float = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PlaybackError? = ..., io.github.yuroyami.kiteplayer/Generation = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> = ..., kotlin/Int = ..., kotlin/Int? = ..., kotlin/Float? = ..., kotlin/Float = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/SleepTimer? = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/Int> = ..., kotlin.collections/Set<kotlin/Int> = ..., kotlin/Boolean = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/HdrPolicy = ..., io.github.yuroyami.kiteplayer/VideoDynamicRange = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/StereoMode = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Float = ..., kotlin/Double = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/FlashGuard = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaEdition> = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/SphericalView = ..., kotlin/Float? = ..., io.github.yuroyami.kiteplayer/AudioOutputState? = ...) // io.github.yuroyami.kiteplayer/PlayerSnapshot.<init>|<init>(io.github.yuroyami.kiteplayer.PlaybackStatus;io.github.yuroyami.kiteplayer.MediaItem?;kotlin.time.Duration?;kotlin.Boolean;io.github.yuroyami.kiteplayer.VideoSize?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Marker>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Double;kotlin.Float;kotlin.Boolean;io.github.yuroyami.kiteplayer.LoopMode;io.github.yuroyami.kiteplayer.VideoScale;io.github.yuroyami.kiteplayer.VideoAdjustments;io.github.yuroyami.kiteplayer.RenderQuality;io.github.yuroyami.kiteplayer.VideoTransform;kotlin.time.Duration;kotlin.Float;io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?;kotlin.Float;kotlin.Boolean;kotlin.String?;kotlin.time.Duration;kotlin.time.Duration?;kotlin.time.Duration?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PlaybackError?;io.github.yuroyami.kiteplayer.Generation;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>;kotlin.Int;kotlin.Int?;kotlin.Float?;kotlin.Float;kotlin.Boolean;io.github.yuroyami.kiteplayer.SleepTimer?;io.github.yuroyami.kiteplayer.EqualizerSettings;kotlin.Boolean;kotlin.collections.List<kotlin.Int>;kotlin.collections.Set<kotlin.Int>;kotlin.Boolean;kotlin.Int?;io.github.yuroyami.kiteplayer.HdrPolicy;io.github.yuroyami.kiteplayer.VideoDynamicRange;kotlin.Boolean;io.github.yuroyami.kiteplayer.StereoMode;kotlin.String?;kotlin.Boolean;kotlin.Float;kotlin.Double;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteplayer.FlashGuard;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaEdition>;kotlin.Int?;io.github.yuroyami.kiteplayer.SphericalView;kotlin.Float?;io.github.yuroyami.kiteplayer.AudioOutputState?){}[0]
+    constructor <init>(io.github.yuroyami.kiteplayer/PlaybackStatus = ..., io.github.yuroyami.kiteplayer/MediaItem? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., io.github.yuroyami.kiteplayer/Tracks = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Marker> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Double = ..., kotlin/Float = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/LoopMode = ..., io.github.yuroyami.kiteplayer/VideoScale = ..., io.github.yuroyami.kiteplayer/VideoAdjustments = ..., io.github.yuroyami.kiteplayer/RenderQuality = ..., io.github.yuroyami.kiteplayer/VideoTransform = ..., kotlin.time/Duration = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride? = ..., kotlin/Float = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PlaybackError? = ..., io.github.yuroyami.kiteplayer/Generation = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> = ..., kotlin/Int = ..., kotlin/Int? = ..., kotlin/Float? = ..., kotlin/Float = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/SleepTimer? = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/Int> = ..., kotlin.collections/Set<kotlin/Int> = ..., kotlin/Boolean = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/HdrPolicy = ..., io.github.yuroyami.kiteplayer/VideoDynamicRange = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/StereoMode = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Float = ..., kotlin/Double = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/FlashGuard = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaEdition> = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/SphericalView = ..., kotlin/Float? = ..., io.github.yuroyami.kiteplayer/AudioOutputState? = ..., io.github.yuroyami.kiteplayer/Stereo3dMode = ...) // io.github.yuroyami.kiteplayer/PlayerSnapshot.<init>|<init>(io.github.yuroyami.kiteplayer.PlaybackStatus;io.github.yuroyami.kiteplayer.MediaItem?;kotlin.time.Duration?;kotlin.Boolean;io.github.yuroyami.kiteplayer.VideoSize?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Marker>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Double;kotlin.Float;kotlin.Boolean;io.github.yuroyami.kiteplayer.LoopMode;io.github.yuroyami.kiteplayer.VideoScale;io.github.yuroyami.kiteplayer.VideoAdjustments;io.github.yuroyami.kiteplayer.RenderQuality;io.github.yuroyami.kiteplayer.VideoTransform;kotlin.time.Duration;kotlin.Float;io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?;kotlin.Float;kotlin.Boolean;kotlin.String?;kotlin.time.Duration;kotlin.time.Duration?;kotlin.time.Duration?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PlaybackError?;io.github.yuroyami.kiteplayer.Generation;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>;kotlin.Int;kotlin.Int?;kotlin.Float?;kotlin.Float;kotlin.Boolean;io.github.yuroyami.kiteplayer.SleepTimer?;io.github.yuroyami.kiteplayer.EqualizerSettings;kotlin.Boolean;kotlin.collections.List<kotlin.Int>;kotlin.collections.Set<kotlin.Int>;kotlin.Boolean;kotlin.Int?;io.github.yuroyami.kiteplayer.HdrPolicy;io.github.yuroyami.kiteplayer.VideoDynamicRange;kotlin.Boolean;io.github.yuroyami.kiteplayer.StereoMode;kotlin.String?;kotlin.Boolean;kotlin.Float;kotlin.Double;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteplayer.FlashGuard;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaEdition>;kotlin.Int?;io.github.yuroyami.kiteplayer.SphericalView;kotlin.Float?;io.github.yuroyami.kiteplayer.AudioOutputState?;io.github.yuroyami.kiteplayer.Stereo3dMode){}[0]
 
     final val abLoopA // io.github.yuroyami.kiteplayer/PlayerSnapshot.abLoopA|{}abLoopA[0]
         final fun <get-abLoopA>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/PlayerSnapshot.abLoopA.<get-abLoopA>|<get-abLoopA>(){}[0]
@@ -4111,6 +4493,8 @@ final class io.github.yuroyami.kiteplayer/PlayerSnapshot { // io.github.yuroyami
         final fun <get-sphericalView>(): io.github.yuroyami.kiteplayer/SphericalView // io.github.yuroyami.kiteplayer/PlayerSnapshot.sphericalView.<get-sphericalView>|<get-sphericalView>(){}[0]
     final val status // io.github.yuroyami.kiteplayer/PlayerSnapshot.status|{}status[0]
         final fun <get-status>(): io.github.yuroyami.kiteplayer/PlaybackStatus // io.github.yuroyami.kiteplayer/PlayerSnapshot.status.<get-status>|<get-status>(){}[0]
+    final val stereo3dMode // io.github.yuroyami.kiteplayer/PlayerSnapshot.stereo3dMode|{}stereo3dMode[0]
+        final fun <get-stereo3dMode>(): io.github.yuroyami.kiteplayer/Stereo3dMode // io.github.yuroyami.kiteplayer/PlayerSnapshot.stereo3dMode.<get-stereo3dMode>|<get-stereo3dMode>(){}[0]
     final val stereoMode // io.github.yuroyami.kiteplayer/PlayerSnapshot.stereoMode|{}stereoMode[0]
         final fun <get-stereoMode>(): io.github.yuroyami.kiteplayer/StereoMode // io.github.yuroyami.kiteplayer/PlayerSnapshot.stereoMode.<get-stereoMode>|<get-stereoMode>(){}[0]
     final val subtitleDelay // io.github.yuroyami.kiteplayer/PlayerSnapshot.subtitleDelay|{}subtitleDelay[0]
@@ -4142,6 +4526,7 @@ final class io.github.yuroyami.kiteplayer/PlayerSnapshot { // io.github.yuroyami
 
     final fun copy(io.github.yuroyami.kiteplayer/PlaybackStatus = ..., io.github.yuroyami.kiteplayer/MediaItem? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., io.github.yuroyami.kiteplayer/Tracks = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Marker> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Double = ..., kotlin/Float = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/LoopMode = ..., io.github.yuroyami.kiteplayer/VideoScale = ..., io.github.yuroyami.kiteplayer/VideoAdjustments = ..., io.github.yuroyami.kiteplayer/RenderQuality = ..., io.github.yuroyami.kiteplayer/VideoTransform = ..., kotlin.time/Duration = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride? = ..., kotlin/Float = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PlaybackError? = ..., io.github.yuroyami.kiteplayer/Generation = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> = ..., kotlin/Int = ..., kotlin/Int? = ..., kotlin/Float? = ..., kotlin/Float = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/SleepTimer? = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/Int> = ..., kotlin.collections/Set<kotlin/Int> = ..., kotlin/Boolean = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/HdrPolicy = ..., io.github.yuroyami.kiteplayer/VideoDynamicRange = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/StereoMode = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Float = ..., kotlin/Double = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/FlashGuard = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaEdition> = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/SphericalView = ...): io.github.yuroyami.kiteplayer/PlayerSnapshot // io.github.yuroyami.kiteplayer/PlayerSnapshot.copy|copy(io.github.yuroyami.kiteplayer.PlaybackStatus;io.github.yuroyami.kiteplayer.MediaItem?;kotlin.time.Duration?;kotlin.Boolean;io.github.yuroyami.kiteplayer.VideoSize?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Marker>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Double;kotlin.Float;kotlin.Boolean;io.github.yuroyami.kiteplayer.LoopMode;io.github.yuroyami.kiteplayer.VideoScale;io.github.yuroyami.kiteplayer.VideoAdjustments;io.github.yuroyami.kiteplayer.RenderQuality;io.github.yuroyami.kiteplayer.VideoTransform;kotlin.time.Duration;kotlin.Float;io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?;kotlin.Float;kotlin.Boolean;kotlin.String?;kotlin.time.Duration;kotlin.time.Duration?;kotlin.time.Duration?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PlaybackError?;io.github.yuroyami.kiteplayer.Generation;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>;kotlin.Int;kotlin.Int?;kotlin.Float?;kotlin.Float;kotlin.Boolean;io.github.yuroyami.kiteplayer.SleepTimer?;io.github.yuroyami.kiteplayer.EqualizerSettings;kotlin.Boolean;kotlin.collections.List<kotlin.Int>;kotlin.collections.Set<kotlin.Int>;kotlin.Boolean;kotlin.Int?;io.github.yuroyami.kiteplayer.HdrPolicy;io.github.yuroyami.kiteplayer.VideoDynamicRange;kotlin.Boolean;io.github.yuroyami.kiteplayer.StereoMode;kotlin.String?;kotlin.Boolean;kotlin.Float;kotlin.Double;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteplayer.FlashGuard;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaEdition>;kotlin.Int?;io.github.yuroyami.kiteplayer.SphericalView){}[0]
     final fun copy(io.github.yuroyami.kiteplayer/PlaybackStatus = ..., io.github.yuroyami.kiteplayer/MediaItem? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., io.github.yuroyami.kiteplayer/Tracks = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Marker> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Double = ..., kotlin/Float = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/LoopMode = ..., io.github.yuroyami.kiteplayer/VideoScale = ..., io.github.yuroyami.kiteplayer/VideoAdjustments = ..., io.github.yuroyami.kiteplayer/RenderQuality = ..., io.github.yuroyami.kiteplayer/VideoTransform = ..., kotlin.time/Duration = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride? = ..., kotlin/Float = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PlaybackError? = ..., io.github.yuroyami.kiteplayer/Generation = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> = ..., kotlin/Int = ..., kotlin/Int? = ..., kotlin/Float? = ..., kotlin/Float = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/SleepTimer? = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/Int> = ..., kotlin.collections/Set<kotlin/Int> = ..., kotlin/Boolean = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/HdrPolicy = ..., io.github.yuroyami.kiteplayer/VideoDynamicRange = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/StereoMode = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Float = ..., kotlin/Double = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/FlashGuard = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaEdition> = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/SphericalView = ..., kotlin/Float? = ..., io.github.yuroyami.kiteplayer/AudioOutputState? = ...): io.github.yuroyami.kiteplayer/PlayerSnapshot // io.github.yuroyami.kiteplayer/PlayerSnapshot.copy|copy(io.github.yuroyami.kiteplayer.PlaybackStatus;io.github.yuroyami.kiteplayer.MediaItem?;kotlin.time.Duration?;kotlin.Boolean;io.github.yuroyami.kiteplayer.VideoSize?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Marker>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Double;kotlin.Float;kotlin.Boolean;io.github.yuroyami.kiteplayer.LoopMode;io.github.yuroyami.kiteplayer.VideoScale;io.github.yuroyami.kiteplayer.VideoAdjustments;io.github.yuroyami.kiteplayer.RenderQuality;io.github.yuroyami.kiteplayer.VideoTransform;kotlin.time.Duration;kotlin.Float;io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?;kotlin.Float;kotlin.Boolean;kotlin.String?;kotlin.time.Duration;kotlin.time.Duration?;kotlin.time.Duration?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PlaybackError?;io.github.yuroyami.kiteplayer.Generation;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>;kotlin.Int;kotlin.Int?;kotlin.Float?;kotlin.Float;kotlin.Boolean;io.github.yuroyami.kiteplayer.SleepTimer?;io.github.yuroyami.kiteplayer.EqualizerSettings;kotlin.Boolean;kotlin.collections.List<kotlin.Int>;kotlin.collections.Set<kotlin.Int>;kotlin.Boolean;kotlin.Int?;io.github.yuroyami.kiteplayer.HdrPolicy;io.github.yuroyami.kiteplayer.VideoDynamicRange;kotlin.Boolean;io.github.yuroyami.kiteplayer.StereoMode;kotlin.String?;kotlin.Boolean;kotlin.Float;kotlin.Double;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteplayer.FlashGuard;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaEdition>;kotlin.Int?;io.github.yuroyami.kiteplayer.SphericalView;kotlin.Float?;io.github.yuroyami.kiteplayer.AudioOutputState?){}[0]
+    final fun copy(io.github.yuroyami.kiteplayer/PlaybackStatus = ..., io.github.yuroyami.kiteplayer/MediaItem? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., io.github.yuroyami.kiteplayer/Tracks = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Marker> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Double = ..., kotlin/Float = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/LoopMode = ..., io.github.yuroyami.kiteplayer/VideoScale = ..., io.github.yuroyami.kiteplayer/VideoAdjustments = ..., io.github.yuroyami.kiteplayer/RenderQuality = ..., io.github.yuroyami.kiteplayer/VideoTransform = ..., kotlin.time/Duration = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride? = ..., kotlin/Float = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/PlaybackError? = ..., io.github.yuroyami.kiteplayer/Generation = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> = ..., kotlin/Int = ..., kotlin/Int? = ..., kotlin/Float? = ..., kotlin/Float = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/SleepTimer? = ..., io.github.yuroyami.kiteplayer/EqualizerSettings = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/Int> = ..., kotlin.collections/Set<kotlin/Int> = ..., kotlin/Boolean = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/HdrPolicy = ..., io.github.yuroyami.kiteplayer/VideoDynamicRange = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/StereoMode = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Float = ..., kotlin/Double = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/FlashGuard = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaEdition> = ..., kotlin/Int? = ..., io.github.yuroyami.kiteplayer/SphericalView = ..., kotlin/Float? = ..., io.github.yuroyami.kiteplayer/AudioOutputState? = ..., io.github.yuroyami.kiteplayer/Stereo3dMode = ...): io.github.yuroyami.kiteplayer/PlayerSnapshot // io.github.yuroyami.kiteplayer/PlayerSnapshot.copy|copy(io.github.yuroyami.kiteplayer.PlaybackStatus;io.github.yuroyami.kiteplayer.MediaItem?;kotlin.time.Duration?;kotlin.Boolean;io.github.yuroyami.kiteplayer.VideoSize?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Marker>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Double;kotlin.Float;kotlin.Boolean;io.github.yuroyami.kiteplayer.LoopMode;io.github.yuroyami.kiteplayer.VideoScale;io.github.yuroyami.kiteplayer.VideoAdjustments;io.github.yuroyami.kiteplayer.RenderQuality;io.github.yuroyami.kiteplayer.VideoTransform;kotlin.time.Duration;kotlin.Float;io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?;kotlin.Float;kotlin.Boolean;kotlin.String?;kotlin.time.Duration;kotlin.time.Duration?;kotlin.time.Duration?;kotlin.Boolean;io.github.yuroyami.kiteplayer.PlaybackError?;io.github.yuroyami.kiteplayer.Generation;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>;kotlin.Int;kotlin.Int?;kotlin.Float?;kotlin.Float;kotlin.Boolean;io.github.yuroyami.kiteplayer.SleepTimer?;io.github.yuroyami.kiteplayer.EqualizerSettings;kotlin.Boolean;kotlin.collections.List<kotlin.Int>;kotlin.collections.Set<kotlin.Int>;kotlin.Boolean;kotlin.Int?;io.github.yuroyami.kiteplayer.HdrPolicy;io.github.yuroyami.kiteplayer.VideoDynamicRange;kotlin.Boolean;io.github.yuroyami.kiteplayer.StereoMode;kotlin.String?;kotlin.Boolean;kotlin.Float;kotlin.Double;kotlin.Boolean;kotlin.Boolean;io.github.yuroyami.kiteplayer.FlashGuard;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaEdition>;kotlin.Int?;io.github.yuroyami.kiteplayer.SphericalView;kotlin.Float?;io.github.yuroyami.kiteplayer.AudioOutputState?;io.github.yuroyami.kiteplayer.Stereo3dMode){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlayerSnapshot.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlayerSnapshot.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/PlayerSnapshot.toString|toString(){}[0]
@@ -4156,6 +4541,7 @@ final class io.github.yuroyami.kiteplayer/PlaylistException : kotlin/Exception {
 
 final class io.github.yuroyami.kiteplayer/Progress { // io.github.yuroyami.kiteplayer/Progress|null[0]
     constructor <init>(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.collections/List<kotlin.ranges/ClosedRange<kotlin.time/Duration>> = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ...) // io.github.yuroyami.kiteplayer/Progress.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;kotlin.collections.List<kotlin.ranges.ClosedRange<kotlin.time.Duration>>;kotlin.Long?;kotlin.Long?;kotlin.Long?){}[0]
+    constructor <init>(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.collections/List<kotlin.ranges/ClosedRange<kotlin.time/Duration>> = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/LiveWindow? = ...) // io.github.yuroyami.kiteplayer/Progress.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;kotlin.collections.List<kotlin.ranges.ClosedRange<kotlin.time.Duration>>;kotlin.Long?;kotlin.Long?;kotlin.Long?;io.github.yuroyami.kiteplayer.LiveWindow?){}[0]
 
     final val bufferedAhead // io.github.yuroyami.kiteplayer/Progress.bufferedAhead|{}bufferedAhead[0]
         final fun <get-bufferedAhead>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/Progress.bufferedAhead.<get-bufferedAhead>|<get-bufferedAhead>(){}[0]
@@ -4167,6 +4553,8 @@ final class io.github.yuroyami.kiteplayer/Progress { // io.github.yuroyami.kitep
         final fun <get-firstTimeOfDayMillis>(): kotlin/Long? // io.github.yuroyami.kiteplayer/Progress.firstTimeOfDayMillis.<get-firstTimeOfDayMillis>|<get-firstTimeOfDayMillis>(){}[0]
     final val lastTimeOfDayMillis // io.github.yuroyami.kiteplayer/Progress.lastTimeOfDayMillis|{}lastTimeOfDayMillis[0]
         final fun <get-lastTimeOfDayMillis>(): kotlin/Long? // io.github.yuroyami.kiteplayer/Progress.lastTimeOfDayMillis.<get-lastTimeOfDayMillis>|<get-lastTimeOfDayMillis>(){}[0]
+    final val liveWindow // io.github.yuroyami.kiteplayer/Progress.liveWindow|{}liveWindow[0]
+        final fun <get-liveWindow>(): io.github.yuroyami.kiteplayer/LiveWindow? // io.github.yuroyami.kiteplayer/Progress.liveWindow.<get-liveWindow>|<get-liveWindow>(){}[0]
     final val position // io.github.yuroyami.kiteplayer/Progress.position|{}position[0]
         final fun <get-position>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/Progress.position.<get-position>|<get-position>(){}[0]
     final val positionMillis // io.github.yuroyami.kiteplayer/Progress.positionMillis|{}positionMillis[0]
@@ -4175,6 +4563,7 @@ final class io.github.yuroyami.kiteplayer/Progress { // io.github.yuroyami.kitep
         final fun <get-timeOfDayMillis>(): kotlin/Long? // io.github.yuroyami.kiteplayer/Progress.timeOfDayMillis.<get-timeOfDayMillis>|<get-timeOfDayMillis>(){}[0]
 
     final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.collections/List<kotlin.ranges/ClosedRange<kotlin.time/Duration>> = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ...): io.github.yuroyami.kiteplayer/Progress // io.github.yuroyami.kiteplayer/Progress.copy|copy(kotlin.time.Duration;kotlin.time.Duration;kotlin.collections.List<kotlin.ranges.ClosedRange<kotlin.time.Duration>>;kotlin.Long?;kotlin.Long?;kotlin.Long?){}[0]
+    final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.collections/List<kotlin.ranges/ClosedRange<kotlin.time/Duration>> = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/LiveWindow? = ...): io.github.yuroyami.kiteplayer/Progress // io.github.yuroyami.kiteplayer/Progress.copy|copy(kotlin.time.Duration;kotlin.time.Duration;kotlin.collections.List<kotlin.ranges.ClosedRange<kotlin.time.Duration>>;kotlin.Long?;kotlin.Long?;kotlin.Long?;io.github.yuroyami.kiteplayer.LiveWindow?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/Progress.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/Progress.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/Progress.toString|toString(){}[0]
@@ -4266,6 +4655,39 @@ final class io.github.yuroyami.kiteplayer/RenderQuality { // io.github.yuroyami.
     }
 }
 
+final class io.github.yuroyami.kiteplayer/Scte35Splice : io.github.yuroyami.kiteplayer/TimedEvent { // io.github.yuroyami.kiteplayer/Scte35Splice|null[0]
+    constructor <init>(kotlin.time/Duration, kotlin.time/Duration?, kotlin/Int, kotlin/ByteArray) // io.github.yuroyami.kiteplayer/Scte35Splice.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration?;kotlin.Int;kotlin.ByteArray){}[0]
+
+    final val commandType // io.github.yuroyami.kiteplayer/Scte35Splice.commandType|{}commandType[0]
+        final fun <get-commandType>(): kotlin/Int // io.github.yuroyami.kiteplayer/Scte35Splice.commandType.<get-commandType>|<get-commandType>(){}[0]
+    final val duration // io.github.yuroyami.kiteplayer/Scte35Splice.duration|{}duration[0]
+        final fun <get-duration>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/Scte35Splice.duration.<get-duration>|<get-duration>(){}[0]
+    final val position // io.github.yuroyami.kiteplayer/Scte35Splice.position|{}position[0]
+        final fun <get-position>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/Scte35Splice.position.<get-position>|<get-position>(){}[0]
+    final val section // io.github.yuroyami.kiteplayer/Scte35Splice.section|{}section[0]
+        final fun <get-section>(): kotlin/ByteArray // io.github.yuroyami.kiteplayer/Scte35Splice.section.<get-section>|<get-section>(){}[0]
+
+    final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin/Int = ..., kotlin/ByteArray = ...): io.github.yuroyami.kiteplayer/Scte35Splice // io.github.yuroyami.kiteplayer/Scte35Splice.copy|copy(kotlin.time.Duration;kotlin.time.Duration?;kotlin.Int;kotlin.ByteArray){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/Scte35Splice.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/Scte35Splice.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/Scte35Splice.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer/Scte35Splice.Companion|null[0]
+        final const val BANDWIDTH_RESERVATION // io.github.yuroyami.kiteplayer/Scte35Splice.Companion.BANDWIDTH_RESERVATION|{}BANDWIDTH_RESERVATION[0]
+            final fun <get-BANDWIDTH_RESERVATION>(): kotlin/Int // io.github.yuroyami.kiteplayer/Scte35Splice.Companion.BANDWIDTH_RESERVATION.<get-BANDWIDTH_RESERVATION>|<get-BANDWIDTH_RESERVATION>(){}[0]
+        final const val PRIVATE_COMMAND // io.github.yuroyami.kiteplayer/Scte35Splice.Companion.PRIVATE_COMMAND|{}PRIVATE_COMMAND[0]
+            final fun <get-PRIVATE_COMMAND>(): kotlin/Int // io.github.yuroyami.kiteplayer/Scte35Splice.Companion.PRIVATE_COMMAND.<get-PRIVATE_COMMAND>|<get-PRIVATE_COMMAND>(){}[0]
+        final const val SPLICE_INSERT // io.github.yuroyami.kiteplayer/Scte35Splice.Companion.SPLICE_INSERT|{}SPLICE_INSERT[0]
+            final fun <get-SPLICE_INSERT>(): kotlin/Int // io.github.yuroyami.kiteplayer/Scte35Splice.Companion.SPLICE_INSERT.<get-SPLICE_INSERT>|<get-SPLICE_INSERT>(){}[0]
+        final const val SPLICE_NULL // io.github.yuroyami.kiteplayer/Scte35Splice.Companion.SPLICE_NULL|{}SPLICE_NULL[0]
+            final fun <get-SPLICE_NULL>(): kotlin/Int // io.github.yuroyami.kiteplayer/Scte35Splice.Companion.SPLICE_NULL.<get-SPLICE_NULL>|<get-SPLICE_NULL>(){}[0]
+        final const val SPLICE_SCHEDULE // io.github.yuroyami.kiteplayer/Scte35Splice.Companion.SPLICE_SCHEDULE|{}SPLICE_SCHEDULE[0]
+            final fun <get-SPLICE_SCHEDULE>(): kotlin/Int // io.github.yuroyami.kiteplayer/Scte35Splice.Companion.SPLICE_SCHEDULE.<get-SPLICE_SCHEDULE>|<get-SPLICE_SCHEDULE>(){}[0]
+        final const val TIME_SIGNAL // io.github.yuroyami.kiteplayer/Scte35Splice.Companion.TIME_SIGNAL|{}TIME_SIGNAL[0]
+            final fun <get-TIME_SIGNAL>(): kotlin/Int // io.github.yuroyami.kiteplayer/Scte35Splice.Companion.TIME_SIGNAL.<get-TIME_SIGNAL>|<get-TIME_SIGNAL>(){}[0]
+    }
+}
+
 final class io.github.yuroyami.kiteplayer/SourceRefusal { // io.github.yuroyami.kiteplayer/SourceRefusal|null[0]
     constructor <init>(kotlin/String, kotlin/Int) // io.github.yuroyami.kiteplayer/SourceRefusal.<init>|<init>(kotlin.String;kotlin.Int){}[0]
 
@@ -4298,6 +4720,22 @@ final class io.github.yuroyami.kiteplayer/SphericalView { // io.github.yuroyami.
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/SphericalView.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/SphericalView.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/SphericalView.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer/Stereo3dLayout { // io.github.yuroyami.kiteplayer/Stereo3dLayout|null[0]
+    constructor <init>(io.github.yuroyami.kiteplayer/Stereo3dArrangement, kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/StereoEye? = ...) // io.github.yuroyami.kiteplayer/Stereo3dLayout.<init>|<init>(io.github.yuroyami.kiteplayer.Stereo3dArrangement;kotlin.Boolean;io.github.yuroyami.kiteplayer.StereoEye?){}[0]
+
+    final val arrangement // io.github.yuroyami.kiteplayer/Stereo3dLayout.arrangement|{}arrangement[0]
+        final fun <get-arrangement>(): io.github.yuroyami.kiteplayer/Stereo3dArrangement // io.github.yuroyami.kiteplayer/Stereo3dLayout.arrangement.<get-arrangement>|<get-arrangement>(){}[0]
+    final val inverted // io.github.yuroyami.kiteplayer/Stereo3dLayout.inverted|{}inverted[0]
+        final fun <get-inverted>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/Stereo3dLayout.inverted.<get-inverted>|<get-inverted>(){}[0]
+    final val primaryEye // io.github.yuroyami.kiteplayer/Stereo3dLayout.primaryEye|{}primaryEye[0]
+        final fun <get-primaryEye>(): io.github.yuroyami.kiteplayer/StereoEye? // io.github.yuroyami.kiteplayer/Stereo3dLayout.primaryEye.<get-primaryEye>|<get-primaryEye>(){}[0]
+
+    final fun copy(io.github.yuroyami.kiteplayer/Stereo3dArrangement = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/StereoEye? = ...): io.github.yuroyami.kiteplayer/Stereo3dLayout // io.github.yuroyami.kiteplayer/Stereo3dLayout.copy|copy(io.github.yuroyami.kiteplayer.Stereo3dArrangement;kotlin.Boolean;io.github.yuroyami.kiteplayer.StereoEye?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/Stereo3dLayout.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/Stereo3dLayout.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/Stereo3dLayout.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer/StreamThumbnail { // io.github.yuroyami.kiteplayer/StreamThumbnail|null[0]
@@ -4522,6 +4960,7 @@ final class io.github.yuroyami.kiteplayer/TimedWarning { // io.github.yuroyami.k
 final class io.github.yuroyami.kiteplayer/TrackInfo { // io.github.yuroyami.kiteplayer/TrackInfo|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer/TrackId, io.github.yuroyami.kiteplayer/TrackKind, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., kotlin/Double? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteplayer/DolbyVisionInfo? = ..., io.github.yuroyami.kiteplayer/VideoProjection? = ...) // io.github.yuroyami.kiteplayer/TrackInfo.<init>|<init>(io.github.yuroyami.kiteplayer.TrackId;io.github.yuroyami.kiteplayer.TrackKind;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Long?;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Double?;kotlin.Int?;kotlin.Int?;kotlin.Boolean;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteplayer.DolbyVisionInfo?;io.github.yuroyami.kiteplayer.VideoProjection?){}[0]
     constructor <init>(io.github.yuroyami.kiteplayer/TrackId, io.github.yuroyami.kiteplayer/TrackKind, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., kotlin/Double? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteplayer/DolbyVisionInfo? = ..., io.github.yuroyami.kiteplayer/VideoProjection? = ..., kotlin/Int = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/TrackInfo.<init>|<init>(io.github.yuroyami.kiteplayer.TrackId;io.github.yuroyami.kiteplayer.TrackKind;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Long?;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Double?;kotlin.Int?;kotlin.Int?;kotlin.Boolean;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteplayer.DolbyVisionInfo?;io.github.yuroyami.kiteplayer.VideoProjection?;kotlin.Int;kotlin.Boolean){}[0]
+    constructor <init>(io.github.yuroyami.kiteplayer/TrackId, io.github.yuroyami.kiteplayer/TrackKind, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., kotlin/Double? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteplayer/DolbyVisionInfo? = ..., io.github.yuroyami.kiteplayer/VideoProjection? = ..., kotlin/Int = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/Stereo3dLayout? = ...) // io.github.yuroyami.kiteplayer/TrackInfo.<init>|<init>(io.github.yuroyami.kiteplayer.TrackId;io.github.yuroyami.kiteplayer.TrackKind;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Long?;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Double?;kotlin.Int?;kotlin.Int?;kotlin.Boolean;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteplayer.DolbyVisionInfo?;io.github.yuroyami.kiteplayer.VideoProjection?;kotlin.Int;kotlin.Boolean;io.github.yuroyami.kiteplayer.Stereo3dLayout?){}[0]
 
     final val bitrate // io.github.yuroyami.kiteplayer/TrackInfo.bitrate|{}bitrate[0]
         final fun <get-bitrate>(): kotlin/Long? // io.github.yuroyami.kiteplayer/TrackInfo.bitrate.<get-bitrate>|<get-bitrate>(){}[0]
@@ -4559,6 +4998,8 @@ final class io.github.yuroyami.kiteplayer/TrackInfo { // io.github.yuroyami.kite
         final fun <get-rotationDegrees>(): kotlin/Int // io.github.yuroyami.kiteplayer/TrackInfo.rotationDegrees.<get-rotationDegrees>|<get-rotationDegrees>(){}[0]
     final val sampleRate // io.github.yuroyami.kiteplayer/TrackInfo.sampleRate|{}sampleRate[0]
         final fun <get-sampleRate>(): kotlin/Int? // io.github.yuroyami.kiteplayer/TrackInfo.sampleRate.<get-sampleRate>|<get-sampleRate>(){}[0]
+    final val stereo3d // io.github.yuroyami.kiteplayer/TrackInfo.stereo3d|{}stereo3d[0]
+        final fun <get-stereo3d>(): io.github.yuroyami.kiteplayer/Stereo3dLayout? // io.github.yuroyami.kiteplayer/TrackInfo.stereo3d.<get-stereo3d>|<get-stereo3d>(){}[0]
     final val title // io.github.yuroyami.kiteplayer/TrackInfo.title|{}title[0]
         final fun <get-title>(): kotlin/String? // io.github.yuroyami.kiteplayer/TrackInfo.title.<get-title>|<get-title>(){}[0]
     final val videoSize // io.github.yuroyami.kiteplayer/TrackInfo.videoSize|{}videoSize[0]
@@ -4566,6 +5007,7 @@ final class io.github.yuroyami.kiteplayer/TrackInfo { // io.github.yuroyami.kite
 
     final fun copy(io.github.yuroyami.kiteplayer/TrackId = ..., io.github.yuroyami.kiteplayer/TrackKind = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., kotlin/Double? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteplayer/DolbyVisionInfo? = ..., io.github.yuroyami.kiteplayer/VideoProjection? = ...): io.github.yuroyami.kiteplayer/TrackInfo // io.github.yuroyami.kiteplayer/TrackInfo.copy|copy(io.github.yuroyami.kiteplayer.TrackId;io.github.yuroyami.kiteplayer.TrackKind;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Long?;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Double?;kotlin.Int?;kotlin.Int?;kotlin.Boolean;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteplayer.DolbyVisionInfo?;io.github.yuroyami.kiteplayer.VideoProjection?){}[0]
     final fun copy(io.github.yuroyami.kiteplayer/TrackId = ..., io.github.yuroyami.kiteplayer/TrackKind = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., kotlin/Double? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteplayer/DolbyVisionInfo? = ..., io.github.yuroyami.kiteplayer/VideoProjection? = ..., kotlin/Int = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/TrackInfo // io.github.yuroyami.kiteplayer/TrackInfo.copy|copy(io.github.yuroyami.kiteplayer.TrackId;io.github.yuroyami.kiteplayer.TrackKind;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Long?;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Double?;kotlin.Int?;kotlin.Int?;kotlin.Boolean;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteplayer.DolbyVisionInfo?;io.github.yuroyami.kiteplayer.VideoProjection?;kotlin.Int;kotlin.Boolean){}[0]
+    final fun copy(io.github.yuroyami.kiteplayer/TrackId = ..., io.github.yuroyami.kiteplayer/TrackKind = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer/VideoSize? = ..., kotlin/Double? = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., io.github.yuroyami.kiteplayer/DolbyVisionInfo? = ..., io.github.yuroyami.kiteplayer/VideoProjection? = ..., kotlin/Int = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/Stereo3dLayout? = ...): io.github.yuroyami.kiteplayer/TrackInfo // io.github.yuroyami.kiteplayer/TrackInfo.copy|copy(io.github.yuroyami.kiteplayer.TrackId;io.github.yuroyami.kiteplayer.TrackKind;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Long?;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Double?;kotlin.Int?;kotlin.Int?;kotlin.Boolean;kotlin.collections.Map<kotlin.String,kotlin.String>;io.github.yuroyami.kiteplayer.DolbyVisionInfo?;io.github.yuroyami.kiteplayer.VideoProjection?;kotlin.Int;kotlin.Boolean;io.github.yuroyami.kiteplayer.Stereo3dLayout?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/TrackInfo.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/TrackInfo.hashCode|hashCode(){}[0]
     final fun isLanguage(kotlin/String): kotlin/Boolean // io.github.yuroyami.kiteplayer/TrackInfo.isLanguage|isLanguage(kotlin.String){}[0]
@@ -5004,6 +5446,23 @@ sealed class io.github.yuroyami.kiteplayer/PlaybackError { // io.github.yuroyami
         final fun copy(kotlin.collections/List<io.github.yuroyami.kiteplayer/TrackInfo> = ...): io.github.yuroyami.kiteplayer/PlaybackError.NoPlayableStream // io.github.yuroyami.kiteplayer/PlaybackError.NoPlayableStream.copy|copy(kotlin.collections.List<io.github.yuroyami.kiteplayer.TrackInfo>){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlaybackError.NoPlayableStream.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlaybackError.NoPlayableStream.hashCode|hashCode(){}[0]
+    }
+
+    final class NotDownloaded : io.github.yuroyami.kiteplayer/PlaybackError { // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded|null[0]
+        constructor <init>(kotlin/String, kotlin/String) // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+        final val message // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded.message|{}message[0]
+            final fun <get-message>(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded.message.<get-message>|<get-message>(){}[0]
+        final val resource // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded.resource|{}resource[0]
+            final fun <get-resource>(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded.resource.<get-resource>|<get-resource>(){}[0]
+        final val uri // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded.uri|{}uri[0]
+            final fun <get-uri>(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded.uri.<get-uri>|<get-uri>(){}[0]
+
+        final fun component1(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded.component1|component1(){}[0]
+        final fun component2(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ...): io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded.copy|copy(kotlin.String;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlaybackError.NotDownloaded.hashCode|hashCode(){}[0]
     }
 
     final class NotMedia : io.github.yuroyami.kiteplayer/PlaybackError { // io.github.yuroyami.kiteplayer/PlaybackError.NotMedia|null[0]
@@ -5811,6 +6270,23 @@ sealed class io.github.yuroyami.kiteplayer/PlaybackWarning { // io.github.yuroya
         final fun copy(kotlin/String = ...): io.github.yuroyami.kiteplayer/PlaybackWarning.StartupIncomplete // io.github.yuroyami.kiteplayer/PlaybackWarning.StartupIncomplete.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlaybackWarning.StartupIncomplete.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlaybackWarning.StartupIncomplete.hashCode|hashCode(){}[0]
+    }
+
+    final class Stereo3dModeUnavailable : io.github.yuroyami.kiteplayer/PlaybackWarning { // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable|null[0]
+        constructor <init>(io.github.yuroyami.kiteplayer/Stereo3dMode, kotlin/String) // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable.<init>|<init>(io.github.yuroyami.kiteplayer.Stereo3dMode;kotlin.String){}[0]
+
+        final val detail // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable.detail|{}detail[0]
+            final fun <get-detail>(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable.detail.<get-detail>|<get-detail>(){}[0]
+        final val message // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable.message|{}message[0]
+            final fun <get-message>(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable.message.<get-message>|<get-message>(){}[0]
+        final val mode // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable.mode|{}mode[0]
+            final fun <get-mode>(): io.github.yuroyami.kiteplayer/Stereo3dMode // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable.mode.<get-mode>|<get-mode>(){}[0]
+
+        final fun component1(): io.github.yuroyami.kiteplayer/Stereo3dMode // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable.component1|component1(){}[0]
+        final fun component2(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable.component2|component2(){}[0]
+        final fun copy(io.github.yuroyami.kiteplayer/Stereo3dMode = ..., kotlin/String = ...): io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable.copy|copy(io.github.yuroyami.kiteplayer.Stereo3dMode;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlaybackWarning.Stereo3dModeUnavailable.hashCode|hashCode(){}[0]
     }
 
     final class StreamRunSkipped : io.github.yuroyami.kiteplayer/PlaybackWarning { // io.github.yuroyami.kiteplayer/PlaybackWarning.StreamRunSkipped|null[0]

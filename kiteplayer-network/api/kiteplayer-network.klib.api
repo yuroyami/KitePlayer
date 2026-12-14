@@ -6,6 +6,42 @@
 // - Show declarations: true
 
 // Library unique name: <io.github.yuroyami:kiteplayer-network>
+final class io.github.yuroyami.kiteplayer.network/DownloadProgress { // io.github.yuroyami.kiteplayer.network/DownloadProgress|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Long) // io.github.yuroyami.kiteplayer.network/DownloadProgress.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Long){}[0]
+
+    final val bytesDone // io.github.yuroyami.kiteplayer.network/DownloadProgress.bytesDone|{}bytesDone[0]
+        final fun <get-bytesDone>(): kotlin/Long // io.github.yuroyami.kiteplayer.network/DownloadProgress.bytesDone.<get-bytesDone>|<get-bytesDone>(){}[0]
+    final val finished // io.github.yuroyami.kiteplayer.network/DownloadProgress.finished|{}finished[0]
+        final fun <get-finished>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/DownloadProgress.finished.<get-finished>|<get-finished>(){}[0]
+    final val resourcesDone // io.github.yuroyami.kiteplayer.network/DownloadProgress.resourcesDone|{}resourcesDone[0]
+        final fun <get-resourcesDone>(): kotlin/Int // io.github.yuroyami.kiteplayer.network/DownloadProgress.resourcesDone.<get-resourcesDone>|<get-resourcesDone>(){}[0]
+    final val resourcesTotal // io.github.yuroyami.kiteplayer.network/DownloadProgress.resourcesTotal|{}resourcesTotal[0]
+        final fun <get-resourcesTotal>(): kotlin/Int // io.github.yuroyami.kiteplayer.network/DownloadProgress.resourcesTotal.<get-resourcesTotal>|<get-resourcesTotal>(){}[0]
+
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Long = ...): io.github.yuroyami.kiteplayer.network/DownloadProgress // io.github.yuroyami.kiteplayer.network/DownloadProgress.copy|copy(kotlin.Int;kotlin.Int;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/DownloadProgress.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.network/DownloadProgress.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.network/DownloadProgress.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.network/DownloadSelection { // io.github.yuroyami.kiteplayer.network/DownloadSelection|null[0]
+    constructor <init>(kotlin/Int? = ..., kotlin/Long? = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ...) // io.github.yuroyami.kiteplayer.network/DownloadSelection.<init>|<init>(kotlin.Int?;kotlin.Long?;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
+
+    final val audioLanguages // io.github.yuroyami.kiteplayer.network/DownloadSelection.audioLanguages|{}audioLanguages[0]
+        final fun <get-audioLanguages>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.network/DownloadSelection.audioLanguages.<get-audioLanguages>|<get-audioLanguages>(){}[0]
+    final val maxBitrate // io.github.yuroyami.kiteplayer.network/DownloadSelection.maxBitrate|{}maxBitrate[0]
+        final fun <get-maxBitrate>(): kotlin/Long? // io.github.yuroyami.kiteplayer.network/DownloadSelection.maxBitrate.<get-maxBitrate>|<get-maxBitrate>(){}[0]
+    final val maxVideoHeight // io.github.yuroyami.kiteplayer.network/DownloadSelection.maxVideoHeight|{}maxVideoHeight[0]
+        final fun <get-maxVideoHeight>(): kotlin/Int? // io.github.yuroyami.kiteplayer.network/DownloadSelection.maxVideoHeight.<get-maxVideoHeight>|<get-maxVideoHeight>(){}[0]
+    final val subtitleLanguages // io.github.yuroyami.kiteplayer.network/DownloadSelection.subtitleLanguages|{}subtitleLanguages[0]
+        final fun <get-subtitleLanguages>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.network/DownloadSelection.subtitleLanguages.<get-subtitleLanguages>|<get-subtitleLanguages>(){}[0]
+
+    final fun copy(kotlin/Int? = ..., kotlin/Long? = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ...): io.github.yuroyami.kiteplayer.network/DownloadSelection // io.github.yuroyami.kiteplayer.network/DownloadSelection.copy|copy(kotlin.Int?;kotlin.Long?;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/DownloadSelection.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.network/DownloadSelection.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.network/DownloadSelection.toString|toString(){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.network/HttpReaderPolicy { // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy|null[0]
     constructor <init>(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ...) // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration){}[0]
     constructor <init>(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ...) // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration){}[0]
@@ -72,4 +108,11 @@ final object io.github.yuroyami.kiteplayer.network.dash/Dash { // io.github.yuro
     final suspend fun mediaItemFor(kotlin/String, io.ktor.client/HttpClient, io.github.yuroyami.kiteplayer.network.dash/DashUrlPolicy = ..., kotlin/Long = ..., kotlin/Long = ..., io.github.yuroyami.kiteplayer.network/HttpReaderPolicy = ...): io.github.yuroyami.kiteplayer/MediaItem // io.github.yuroyami.kiteplayer.network.dash/Dash.mediaItemFor|mediaItemFor(kotlin.String;io.ktor.client.HttpClient;io.github.yuroyami.kiteplayer.network.dash.DashUrlPolicy;kotlin.Long;kotlin.Long;io.github.yuroyami.kiteplayer.network.HttpReaderPolicy){}[0]
 }
 
+final object io.github.yuroyami.kiteplayer.network/KiteDownloads { // io.github.yuroyami.kiteplayer.network/KiteDownloads|null[0]
+    final fun download(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.network/DownloadSelection = ..., io.github.yuroyami.kiteplayer/SegmentStore): kotlinx.coroutines.flow/Flow<io.github.yuroyami.kiteplayer.network/DownloadProgress> // io.github.yuroyami.kiteplayer.network/KiteDownloads.download|download(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.network.DownloadSelection;io.github.yuroyami.kiteplayer.SegmentStore){}[0]
+    final fun remove(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer/SegmentStore) // io.github.yuroyami.kiteplayer.network/KiteDownloads.remove|remove(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.SegmentStore){}[0]
+    final fun status(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer/SegmentStore): io.github.yuroyami.kiteplayer.network/DownloadProgress? // io.github.yuroyami.kiteplayer.network/KiteDownloads.status|status(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.SegmentStore){}[0]
+}
+
+final fun io.github.yuroyami.kiteplayer.network/fileDownloadStore(kotlin/String, kotlin/String = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/SegmentStore? // io.github.yuroyami.kiteplayer.network/fileDownloadStore|fileDownloadStore(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
 final fun io.github.yuroyami.kiteplayer.network/fileSegmentStore(kotlin/String, kotlin/Long, kotlin/String = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/SegmentStore? // io.github.yuroyami.kiteplayer.network/fileSegmentStore|fileSegmentStore(kotlin.String;kotlin.Long;kotlin.String;kotlin.Boolean){}[0]

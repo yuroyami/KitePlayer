@@ -69,6 +69,22 @@ class FontFilePickerTest {
     }
 
     @Test
+    fun theVariableCjkCollectionOfSomeAndroid15BuildsFitsTheDefaultBudget() {
+        // The variable collection is installed under the static one's name, at 32,355,424 bytes (#1035).
+        val android15 = android.map { if (it.name == "NotoSansCJK-Regular.ttc") FontFileCandidate(it.name, 32_355_424, it.path) else it }
+        val picked = pick(android15)
+        assertEquals("NotoSansCJK-Regular.ttc", picked[2], "picked: $picked")
+        assertTrue("NotoSansThai-Regular.ttf" in picked, "the other scripts no longer fit: $picked")
+    }
+
+    @Test
+    fun aBudgetBelowTheEastAsianChargeStillLeavesTheCollectionOut() {
+        val picked = pick(android, budgetMegabytes = 8)
+        assertEquals("Roboto-Regular.ttf", picked.first())
+        assertTrue("NotoSansCJK-Regular.ttc" !in picked, "picked: $picked")
+    }
+
+    @Test
     fun emojiAndSymbolFacesGoLastAndAFileTooBigForWhatIsLeftIsSkipped() {
         val picked = pick(android)
         assertTrue("NotoColorEmoji.ttf" !in picked, "ten megabytes of emoji fitted into the five left: $picked")

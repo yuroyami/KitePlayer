@@ -128,6 +128,13 @@
 # 54,574 over the budget of 1,017,118 before that change, from the features that landed since the
 # last raise; those were not measured one by one. The codec module kept its 1,976,969 bytes.
 #
+# The worker budget is now 1.05 MiB. The 16 commits after the last raise grew the worker from
+# 1,081,415 bytes to 1,093,423, 12,008 more and 2,904 over the budget of 1,090,519. Three of their
+# changes reach the worker: the passthrough of encoded audio to a receiver (#180, #1008), the reason
+# an audio sink gives for a refused output mode (#432), and the video decoder that the flash guard
+# builds again (#562). Built with Kotlin Toolchain 0.15.0, it measures 1,093,462 bytes, 39 more. The
+# codec module kept its 1,976,969 bytes.
+#
 # Both budgets are ratchets: a new KiteFFmpeg pin, or player code, that grows a module past its
 # budget fails here, and raising a budget is a decision made in the same commit, with both numbers
 # in its message. Each file's SHA-256 is printed beside its size, so a failure names the exact bytes
@@ -143,7 +150,7 @@ cd "$ROOT"
 # 1.47 MiB.
 BUDGET_BYTES=1981808
 # 1.04 MiB.
-WORKER_BUDGET_BYTES=1090519
+WORKER_BUDGET_BYTES=1101004
 
 # Measures the files after the label gzipped, prints a table, and fails when the sum is over the budget.
 measure() { # <label> <budget bytes> <file>...

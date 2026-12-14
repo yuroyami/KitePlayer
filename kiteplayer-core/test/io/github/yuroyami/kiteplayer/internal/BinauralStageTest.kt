@@ -62,10 +62,10 @@ class BinauralStageTest {
         val (left, right) = set.at(expected.azimuth)
         val what = "${expected.azimuth} degrees at ${set.rate} Hz"
         assertEquals(expected.leftPeakAt, peakAt(left), "the left peak of $what")
-        assertEquals(expected.leftPeak, left[expected.leftPeakAt], "the left peak of $what")
+        assertEquals(expected.leftPeak, left[expected.leftPeakAt], FLOAT_TOLERANCE, "the left peak of $what")
         assertEquals(expected.leftSum, left.sumOf { it.toDouble() }, 1e-6, "the left sum of $what")
         assertEquals(expected.rightPeakAt, peakAt(right), "the right peak of $what")
-        assertEquals(expected.rightPeak, right[expected.rightPeakAt], "the right peak of $what")
+        assertEquals(expected.rightPeak, right[expected.rightPeakAt], FLOAT_TOLERANCE, "the right peak of $what")
         assertEquals(expected.rightSum, right.sumOf { it.toDouble() }, 1e-6, "the right sum of $what")
     }
 
@@ -132,8 +132,8 @@ class BinauralStageTest {
         val folding = AudioPipeline(layout, AudioFormat(48_000, 2, SampleFormat.F32), downmix = DownmixConfig(includeLfe = true), binaural = true)
         val input = FloatArray(6 * 4).also { it[3] = 1f }
         folding.process(input, 4)
-        assertEquals(0.70710677f, folding.output[0])
-        assertEquals(0.70710677f, folding.output[1])
+        assertEquals(0.70710677f, folding.output[0], FLOAT_TOLERANCE)
+        assertEquals(0.70710677f, folding.output[1], FLOAT_TOLERANCE)
     }
 
     @Test
@@ -179,3 +179,6 @@ class BinauralStageTest {
         assertFalse(expected.contentEquals(on.output.copyOf(frames * 2)), "the binaural downmix changed nothing")
     }
 }
+
+// Kotlin/JS reads a FloatArray element back as a 64-bit number, so it misses a Float literal by the float's rounding.
+private const val FLOAT_TOLERANCE = 1e-6f

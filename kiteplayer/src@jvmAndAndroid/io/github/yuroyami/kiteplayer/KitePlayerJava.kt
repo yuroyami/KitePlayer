@@ -130,6 +130,9 @@ public class KitePlayerJava(
     /** `KitePlayer.seekToLiveEdge`: back to the live edge of a live stream's window (#677). */
     public fun seekToLiveEdgeAsync(): CompletableFuture<Void?> = launchCall { player.seekToLiveEdge() }
 
+    /** `KitePlayer.skipInterstitial`: ends the interstitial asset that plays now, true when it did (#1010). */
+    public fun skipInterstitialAsync(): CompletableFuture<Boolean> = calls.future { player.skipInterstitial() }
+
     /** `KitePlayer.stop`. */
     public fun stopAsync(): CompletableFuture<Void?> = launchCall { player.stop() }
 

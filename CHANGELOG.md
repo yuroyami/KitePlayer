@@ -47,8 +47,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   streams. `docs/timed-events.md` says how each is placed. `DashAdaptationSet.inbandEventSchemes`
   lists the declared schemes.
 - The public shape of HLS interstitials (#1010): `PlayerConfig.interstitials`,
-  `KitePlayer.interstitial` with `InterstitialPlayback`, `KitePlayer.skipInterstitial`, and
-  `PlayerEvent.InterstitialStarted` and `InterstitialEnded` with `InterstitialEnd`.
+  `KitePlayer.interstitial` with `InterstitialPlayback`, `KitePlayer.skipInterstitial` (and
+  `KitePlayerJava.skipInterstitialAsync` for Java), and `PlayerEvent.InterstitialStarted` and
+  `InterstitialEnded` with `InterstitialEnd`.
   `docs/interstitials.md` gives the resume rule after an asset and the seek rule across one. The
   player plays an interstitial's assets, from `X-ASSET-URI` or an `X-ASSET-LIST`, at its start
   through the gapless handoff, with `X-RESUME-OFFSET`, `X-PLAYOUT-LIMIT`, `X-RESTRICT` (`SKIP` and

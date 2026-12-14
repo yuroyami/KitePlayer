@@ -154,15 +154,15 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   run that plays ends once every playlist lists the part, and the player opens the next stream run
   at its first segment. Playlists that number their discontinuities differently are not cut: the
   stream ends at the part with `NotMedia`, which the player does not retry. A stream with one
-  variant is not cut yet.
+  variant, or a media playlist opened with no master, is cut the same way (#1017).
 - `PlayerMediaSource.streamRuns`, `SourceRun` and `SourceRuns` let a backend list the stream runs
   of a stream, and `DemuxPolicy.streamRun` opens one of them. `PlaybackWarning.StreamRunSkipped`
   says that a stream run could not play and was left out.
-- `DashRepresentation.audioSamplingRate` gives the sample rate a manifest states.
+- `DashRepresentation.audioSamplingRate` gives the sample rate a manifest states (#1018).
 - `MetalPictureReader.readRgba` takes an array to reuse (#1002). A read of the same size writes
   into it, so a caller that passes back its last array allocates again only when the size changes.
-- `Thumbnails.at`, `Waveforms.of` and `AudioAnalysis.measureLoudness` read every stream run of
-  such a stream.
+- `Thumbnails.at`, `Waveforms.of`, `AudioAnalysis.measureLoudness` and `KitePlayer.scanAudio`
+  read every stream run of such a stream (#1019).
 - The Metal renderer behind the native views of iOS and macOS draws a view into a 360 degree video
   (#586). It drew the picture flat and warned `ProjectionUnavailable`. The scale mode, the framing,
   linear-light scaling and the animation upscaler do not apply while a view is drawn. Android's
@@ -252,6 +252,61 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   opening the input again. The defaults keep today's behaviour, so a source of your own keeps
   compiling. `KiteFFmpegSource` forwards the three members to KiteFFmpeg, and a cut also ends a
   read that waits inside the item's own `MediaIo` reader.
+
+- On the web, the canvas and the Compose renderers decode video through the browser's own decoder
+  (WebCodecs) where they can, with FFmpeg's decoder as the fallback (#642). The browser decoder
+  takes AV1 whenever the browser can decode it, and H.264, HEVC and VP9 only where the browser
+  decodes them in hardware. `isConfigSupported` answers for each stream, and every other stream
+  goes to FFmpeg. The browser's `VideoFrame` goes to the canvas or to the WebGL pass as it is, so
+  its pixels never enter Kotlin memory. The diagnostics dump names the video decoder.
+- A live HLS or DASH stream can seek back inside the window of segments that it lists (#677).
+  `Progress.liveWindow` gives that window as a `LiveWindow`, with its start and its live edge on
+  the item's timeline. A seek inside the window opens the stream again at the segment that holds
+  the target and decodes forward to it. A seek at or past the edge, and `KitePlayer.seekToLiveEdge`,
+  open the stream where a fresh open starts. A backend reports the window through
+  `PlayerMediaSource.liveWindow`, and `DemuxPolicy.liveStart` tells it how far behind the edge an
+  open starts. `docs/live-window.md` is the contract. `KitePlayerJava.seekToLiveEdgeAsync` and the
+  web worker carry the call.
+- `KiteDownloads` downloads one rendition of a finished HLS or DASH stream for offline playback
+  (#680). `DownloadSelection` picks the rendition, and `DownloadProgress` reports how far the
+  download came. It stores the rendition with every playlist, map, key and segment that it needs,
+  in a store that `fileDownloadStore` makes and that never evicts. A stopped download resumes from
+  what is stored. With `NetworkConfig.downloadStore` set, the automatic transport answers a stored
+  resource with no request. With `NetworkConfig.offline` set, the player fails what is missing with
+  `PlaybackError.NotDownloaded`. A player in a web worker takes `offline` but no download store.
+  `docs/offline-downloads.md` shows how to schedule a download.
+- The visualiser holds a whole composed frame to a budget (#682): 14 ms of a 60 Hz frame, and less
+  on a faster display. Its `RenderQuality` measures the frame, with one drawing or two in a change,
+  their echoes, their fronts and the finishing pass. When five of the last ten frames run over, it
+  gives up detail in the order of `VizQualityStep`: the glow, the echo resolution, the caps of
+  spawned pools, and the outgoing drawing's echo during a change. It takes them back in the reverse
+  order once frames are quick again. Timing, the sharp front and the flash guard never change.
+  `RenderStats` reports the frame's cost, the budget and what was given up.
+- A stereo 3D or spatial video shows one eye, the one that the file names or else the left, where
+  it showed two pictures side by side (#697). `TrackInfo.stereo3d` gives the layout as a
+  `Stereo3dLayout` with a `Stereo3dArrangement`: side by side, top and bottom, multiview or other.
+  `KitePlayer.setStereo3dMode` picks a `Stereo3dMode`: the primary eye, the left eye, the right
+  eye, the frame as stored, or a red and cyan anaglyph. `KiteVideo` draws the anaglyph where
+  Compose draws with Skia. Every other renderer shows the primary eye and warns
+  `Stereo3dModeUnavailable` once. `docs/stereo-video.md` describes the shape.
+- `AudioConfig.binauralDownmix`, off by default, folds a surround source into two channels for
+  headphones (#1013). Each speaker of 2.1 to 7.1 passes through the head-related impulse responses
+  of the SADIE II KU 100 dummy head from its direction, one per ear. The fold does not run when the
+  output already places the sound around the listener. `NOTICE` records the response set and its
+  license, the Apache License 2.0.
+- On Android, the direct MediaCodec path of the native view plays a Dolby Vision stream whose base
+  layer does not play alone, such as profile 5, through the device's own Dolby Vision decoder
+  (#485). It takes a `video/dolby-vision` decoder that lists the stream's profile at its level or
+  above, as Media3 does. Without one, the path refuses the stream as before, and the CPU composes
+  it. The Compose bridge and the GL route of the native view still refuse it. No device with such
+  a decoder has confirmed this yet.
+- While the flash guard is on, the Android native view dims flashing video too (#562). MediaCodec
+  then writes into a texture, and a GL pass of the view draws each picture into the view's Surface,
+  measured and dimmed as the Android GL renderer does. With the guard off, the view keeps the
+  direct path. A stream that the GL route cannot take, such as HDR below Android 12, stays on the
+  direct path, and the log says why. `VideoRenderer.flashGuardChoosesDecoder`, false by default,
+  lets a renderer say that the guard changes its decoder, so the engine builds the video decoder
+  again when the guard changes.
 
 ### Changed
 
@@ -400,6 +455,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   first change of variant. After a change, it decrypts a segment of the new variant, writes it
   again and encrypts it again under the key that the served playlist names. On the JVM and Android
   this uses `javax.crypto`, and on iOS and macOS it uses CommonCrypto.
+- The Night Drive drawing eases its exposure, its crests and the kick of its glow, so it flashes
+  saturated red less often (#972). In the flash survey's case, Night Drive under Prism at 200 bpm,
+  the count of red flashes falls from 5 to 1.
 
 ### Removed
 
@@ -493,9 +551,20 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   The part plays as a stream run of its own (#621).
 - Paletted and grey video shows its picture (#740). The FFmpeg decoder converts a software frame
   in a palette, grey, grey with alpha or 1-bit layout to RGBA before a renderer sees it, on every
-  target but the web. Before,
-  these frames reached the engine as `Opaque`, and no renderer outside the web drew them. Grey
-  deeper than 8 bits warns `ColorApproximated` once, because RGBA keeps 8 bits a channel.
+  target but the web. Before, these frames reached the engine as `Opaque`, and no renderer
+  outside the web drew them. Grey deeper than 8 bits warns `ColorApproximated` once, because RGBA
+  keeps 8 bits a channel.
+- An HLS stream in MPEG-TS whose picture changes codec at a discontinuity, on the same PID, plays
+  on as a new stream run (#1020). FFmpeg kept the first codec of the PID and fed the new packets
+  to the old decoder, so the picture froze. The plan of the stream runs reads the program map at
+  the start of each part, and again at each live reload.
+- A song with embedded cover art keeps playing across trips away from the app under
+  `BackgroundPolicy.ContinueAudio` (#1023). The cover counted as a picture, so the policy switched
+  video off and on at each trip, and on Android that stopped the song at each return.
+- A seek that aborts at the park step no longer loses one shown picture and the packet that the
+  decoder refused (#1009). The video lane keeps both while the seek runs and places them again when
+  the seek aborts. A frame that the lane kept no longer outlives its decoder when the picture is
+  turned off or switched right after such a seek.
 
 ## [0.4.0] - 2026-11-21
 

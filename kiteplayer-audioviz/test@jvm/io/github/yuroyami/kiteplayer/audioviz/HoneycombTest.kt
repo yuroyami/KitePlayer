@@ -2,7 +2,6 @@ package io.github.yuroyami.kiteplayer.audioviz
 
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.unit.Density
@@ -10,41 +9,50 @@ import androidx.compose.ui.unit.LayoutDirection
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.HiveField
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.HiveLayout
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.HiveMesh
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.HivePaint
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Honeycomb
-import java.awt.image.BufferedImage
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The port of Soundcloud Visualizer by Michael Bromley: it draws, it stands still in silence, and it keeps the page's volume and its pole. */
+/** Honeycomb: a lit metal hive whose glass channel follows the bands, a low hit's wave and the sections. */
 class HoneycombTest {
 
     init { useSkiaGraphics() }
 
-    @Test
-    fun drawsSixtyFramesOfTheLivelySongWithInkAndNoBlowOut() {
-        var peakInk = 0f
-        var peakBlown = 0f
-        RenderHarness.forEachFrame(Honeycomb(), 320, 200, 60, VizPalette.Prism, RenderHarness.Song.Lively) { bitmap, step ->
-            if (step < 30) return@forEachFrame
-            val image = with(RenderHarness) { bitmap.toBufferedImage() }
-            peakInk = maxOf(peakInk, inkFraction(image))
-            peakBlown = maxOf(peakBlown, blownFraction(image))
+    private fun frameOf(
+        step: Int,
+        bands: FloatArray,
+        kick: Float = 0f,
+        energy: Float = 0.5f,
+        treble: Float = 0.25f,
+        delta: Float = 1f / 60f,
+    ): SpectrumFrame = SpectrumFrame(
+        ptsMicros = (step * delta * 1_000_000).toLong(), bands = bands, peaks = bands, scope = FloatArray(64),
+        level = 0.5f, bass = 0f, mid = 0f, treble = treble, beat = kick, pulse = kick, kick = kick, energy = energy,
+    )
+
+    private fun flat(value: Float) = FloatArray(BANDS) { value }
+
+    /** Bands 16 to 35 at 0.32, their neighbours at 0.17 and the rest at 0.035, as in the scripted capture. */
+    private fun channel() = FloatArray(BANDS) {
+        when (it) {
+            in 16 until 36 -> 0.32f
+            in 12 until 16, in 36 until 40 -> 0.17f
+            else -> 0.035f
         }
-        assertTrue(peakInk > 0.004f, "the honeycomb should put ink down, had $peakInk")
-        assertTrue(peakBlown <= 0.3f, "the picture should not saturate to white, had $peakBlown")
     }
 
-    @Test
-    fun standsStillInSilenceAndMovesUnderMusic() {
-        val silence = meanChange(RenderHarness.Song.Silence)
-        val music = meanChange(RenderHarness.Song.Lively)
-        assertTrue(silence < 0.0005f, "silence should hold the picture still, changed $silence")
-        assertTrue(music > 0.002f, "music should move the picture, changed $music")
-        assertTrue(silence <= 0.2f * music, "silence $silence against music $music")
+    private fun run(honeycomb: Honeycomb, frames: Int, width: Int = 416, height: Int = 234, delta: Float = 1f / 60f,
+                    source: (Int) -> SpectrumFrame, each: (Int) -> Unit = {}) {
+        RenderHarness.forEachFrameOf(honeycomb, width, height, frames, VizPalette.Artist, source = source, delta = delta) { _, step -> each(step) }
     }
 
     @Test
@@ -56,7 +64,7 @@ class HoneycombTest {
         assertEquals(0.8f, analyser.smoothing)
         assertEquals(-100f, analyser.minDecibels)
         assertEquals(-30f, analyser.maxDecibels)
-        run(honeycomb, RenderHarness.Song.Lively, rate = 60, seconds = 2f)
+        play(honeycomb, RenderHarness.Song.Lively, rate = 60, seconds = 2f)
         assertEquals(analyser.frequencyBytes.take(80).sum(), honeycomb.volume)
         assertTrue(honeycomb.volume > 4_000, "a loud drum loop gives a large volume, had ${honeycomb.volume}")
     }
@@ -65,375 +73,309 @@ class HoneycombTest {
     fun theReadsRunEveryTwentyMillisecondsOfHeardTimeAtAnyScreenRate() {
         for (rate in listOf(30, 60, 90, 120, 144)) {
             val honeycomb = Honeycomb()
-            run(honeycomb, RenderHarness.Song.Lively, rate = rate, seconds = 2f)
+            play(honeycomb, RenderHarness.Song.Lively, rate = rate, seconds = 2f)
             assertTrue(honeycomb.ticks in 98L..100L, "$rate Hz gave ${honeycomb.ticks} reads in two seconds")
         }
         val silent = Honeycomb()
-        run(silent, RenderHarness.Song.Silence, rate = 60, seconds = 2f)
-        assertEquals(0L, silent.ticks, "silence is not heard, so nothing is read and nothing turns")
+        play(silent, RenderHarness.Song.Silence, rate = 60, seconds = 2f)
+        assertEquals(0L, silent.ticks, "silence is not heard, so nothing is read")
     }
 
     @Test
-    fun theTangentPoleSitsBetweenAVolumeOf9424And9425() {
-        assertEquals(2.0, Honeycomb.mentalFactor(9_424))
-        assertEquals(-20.0, Honeycomb.mentalFactor(9_425))
-        // The push is held at 2 from 7,955 up to the pole, and at -20 for 150 past it.
-        assertEquals(2.0, Honeycomb.mentalFactor(7_955))
-        assertTrue(Honeycomb.mentalFactor(7_954) < 2.0)
-        assertEquals(-20.0, Honeycomb.mentalFactor(9_574))
-        assertTrue(Honeycomb.mentalFactor(9_575) > -20.0)
-        assertTrue(Honeycomb.mentalFactor(18_849) < 0.0 && Honeycomb.mentalFactor(18_851) > 0.0)
-        // One step of volume across the pole turns a corner's push from outward to ten times as far inward.
-        val out = Honeycomb.offsetFactor(distance = 400.0, volume = 9_424, high = 200.0)
-        val back = Honeycomb.offsetFactor(distance = 400.0, volume = 9_425, high = 200.0)
-        assertTrue(out > 0.0 && back < 0.0, "outward below the pole, inward above it: $out and $back")
-        assertEquals(-10.0, back / out, 0.01)
-        assertTrue(abs(back) > 400.0, "past the pole a corner 400 dp out is thrown through the middle, moved $back")
-        assertTrue(Honeycomb.offsetFactor(400.0, 9_425, -1.0).isNaN(), "a peak below zero has no push, as on the page")
-    }
-
-    @Test
-    fun theCornersFollowTheJumpAtThePoleAtABoundedSpeed() {
-        // The drum loop carries the volume across the tangent's pole, where the page's factor jumps
-        // from 2 to -20 in one read and blanks the honeycomb for a frame: a flash at every crossing.
-        val honeycomb = Honeycomb()
-        var page = Honeycomb.mentalFactor(0)
-        var used = honeycomb.factor
-        var widestJump = 0.0
-        var widestStep = 0.0
-        run(honeycomb, RenderHarness.Song.Lively, rate = 60, seconds = 4f) {
-            val next = Honeycomb.mentalFactor(honeycomb.volume)
-            widestJump = maxOf(widestJump, abs(next - page))
-            widestStep = maxOf(widestStep, abs(honeycomb.factor - used))
-            page = next
-            used = honeycomb.factor
-        }
-        assertTrue(widestJump > 10.0, "the song should carry the page's factor across the pole, it jumped $widestJump")
-        // The harness steps by 1f / 60, a Float, so the bound takes the same frame time.
-        val bound = Honeycomb.FACTOR_SPEED * (1f / 60).toDouble()
-        assertTrue(widestStep <= bound + 1e-9, "the corners moved $widestStep of the factor in one frame, against $bound")
-    }
-
-    @Test
-    fun theHoneycombHas127TilesSizedByTheLongerSideInDp() {
-        for ((density, scale) in listOf(1f to 1, 2f to 2, 3f to 3)) {
-            val honeycomb = Honeycomb()
-            run(honeycomb, RenderHarness.Song.Silence, rate = 60, seconds = 0.05f, width = 960 * scale, height = 540 * scale, density = density)
-            assertEquals(38.4, honeycomb.tileSize, 1e-9, "max(960, 540) / 25 in dp at density $density")
-            // The centre tile's first corner points straight down, one tile size from the middle.
-            assertEquals(0.0, honeycomb.vertexX[0], 1e-9)
-            assertEquals(38.4, honeycomb.vertexY[0], 1e-9)
-            var farthest = 0.0
-            for (corner in 0 until Honeycomb.TILES * Honeycomb.SIDES) {
-                farthest = maxOf(farthest, sqrt(honeycomb.vertexX[corner] * honeycomb.vertexX[corner] + honeycomb.vertexY[corner] * honeycomb.vertexY[corner]))
+    fun everyNeighbourPairIsMutual() {
+        for ((w, h) in listOf(416f to 234f, 216f to 384f, 133f to 416f, 416f to 173f)) {
+            val layout = HiveLayout(w, h)
+            for (cell in 0 until layout.count) for (k in 0 until 6) {
+                val other = layout.neighbour[cell * 6 + k]
+                if (other < 0) continue
+                assertEquals(cell, layout.neighbour[other * 6 + (k + 3) % 6], "cell $cell direction $k at ${w}x$h")
             }
-            // Six rings of tiles 67 dp apart, plus a tile size.
-            assertTrue(farthest in 400.0..450.0, "the outer ring's corners reach $farthest dp")
-            assertEquals(0, honeycomb.ringOf(0))
-            for (num in 1..6) assertEquals(1, honeycomb.ringOf(num), "tile $num")
-            assertEquals(6, honeycomb.ringOf(126))
-            for (num in 0 until Honeycomb.TILES) {
-                val p = honeycomb.positionOf(num)
-                assertTrue(p >= 0f && p < (honeycomb.ringOf(num) + 1f) / (4 + 1), "tile $num at $p")
+        }
+    }
+
+    @Test
+    fun neighboursShareAWholeEdge() {
+        val layout = HiveLayout(416f, 234f)
+        val r = layout.radius
+        var checked = 0
+        for (cell in 0 until layout.count) for (edge in 0 until 6) {
+            val other = layout.neighbour[cell * 6 + (edge + 1) % 6]
+            if (other < 0) continue
+            // Edge k of a cell is edge k + 3 of the neighbour, its corners in the other order.
+            val ax = layout.x[cell] + layout.cornerX(edge, r)
+            val ay = layout.y[cell] + layout.cornerY(edge, r)
+            val bx = layout.x[cell] + layout.cornerX((edge + 1) % 6, r)
+            val by = layout.y[cell] + layout.cornerY((edge + 1) % 6, r)
+            val o = (edge + 3) % 6
+            val cx = layout.x[other] + layout.cornerX(o, r)
+            val cy = layout.y[other] + layout.cornerY(o, r)
+            val dx = layout.x[other] + layout.cornerX((o + 1) % 6, r)
+            val dy = layout.y[other] + layout.cornerY((o + 1) % 6, r)
+            assertTrue(hypot(ax - dx, ay - dy) < 1e-3f && hypot(bx - cx, by - cy) < 1e-3f, "cell $cell edge $edge")
+            checked++
+        }
+        assertTrue(checked > 500, "checked $checked shared edges")
+    }
+
+    @Test
+    fun theViewIsCroppedThroughCellsAtEveryAspect() {
+        assertEquals(10f, HiveLayout(1920f, 1080f).columns, 0.2f, "about ten cells across a wide view")
+        val tall = HiveLayout(216f, 384f).columns
+        assertTrue(tall in 7f..9.5f, "a phone shows 7 to 9 columns, had $tall")
+        for (aspect in listOf(0.32f, 0.5625f, 1f, 1.78f, 2.4f)) {
+            val w = 400f
+            val h = w / aspect
+            val layout = HiveLayout(w, h)
+            val r = layout.radius
+            // Every point of the view, at the plate and at the highest top, lies on a cell the view holds.
+            for (iy in 0..40) for (ix in 0..40) {
+                val px = w * ix / 40f
+                val py = h * iy / 40f
+                assertTrue(layout.cellAt(px, py) >= 0, "aspect $aspect: the plate at $px, $py")
+                val raised = py + HiveLayout.RISE * r * (Honeycomb.IDLE + HiveMesh.RELIEF * 1.5f)
+                assertTrue(layout.cellAt(px, raised) >= 0, "aspect $aspect: a raised top at $px, $py")
             }
-            assertEquals(0f, honeycomb.positionOf(0))
+            assertTrue(layout.count < 2_000, "aspect $aspect holds ${layout.count} cells")
         }
     }
 
     @Test
-    fun theAlphaRampIsThePages() {
-        assertEquals(0.024, Honeycomb.alphaOf(0.0), 0.001)
-        assertEquals(0.34, Honeycomb.alphaOf(32.0), 0.01)
-        assertEquals(0.68, Honeycomb.alphaOf(64.0), 0.01)
-        assertEquals(0.88, Honeycomb.alphaOf(96.0), 0.01)
-        assertTrue(Honeycomb.alphaOf(160.0) > 0.99)
+    fun theChannelRunsThroughTheThreeAnchorsAsConnectedCells() {
+        for ((w, h) in listOf(416f to 234f, 216f to 384f)) {
+            val layout = HiveLayout(w, h)
+            val field = HiveField(layout, Honeycomb.SEED)
+            val path = field.path
+            assertTrue(path.size >= 8, "the channel has ${path.size} cells")
+            for (i in 1 until path.size) {
+                val a = path[i - 1]
+                val b = path[i]
+                assertTrue((0 until 6).any { layout.neighbour[a * 6 + it] == b }, "cells $i and ${i - 1} touch at ${w}x$h")
+            }
+            assertEquals(path.size, path.toSet().size, "no repeats")
+            for ((share, cell) in listOf(0 to path.first(), 1 to path[nearestTo(layout, path, 0.51f, 0.54f)], 2 to path.last())) {
+                val sx = layout.screenX(layout.x[cell]) / w
+                val sy = layout.screenY(layout.y[cell], 0f) / h
+                val gap = hypot((sx - HiveField.ANCHOR_X[share]) * w, (sy - HiveField.ANCHOR_Y[share]) * h)
+                assertTrue(gap < 1.5f * layout.radius, "anchor $share is ${gap / layout.radius} radii from the channel at ${w}x$h")
+            }
+            assertTrue(field.branch.isNotEmpty(), "a short branch leaves the channel")
+        }
+    }
+
+    private fun nearestTo(layout: HiveLayout, path: IntArray, x: Float, y: Float): Int = path.indices.minBy {
+        hypot(layout.screenX(layout.x[path[it]]) - x * layout.width, layout.screenY(layout.y[path[it]], 0f) - y * layout.height)
     }
 
     @Test
-    fun theTilesReadTheWholeSpectrumWithTheBassInTheMiddle() {
-        val low = Honeycomb()
-        RenderHarness.forEachFrameOf(low, 160, 90, 120, VizPalette.Prism, source = { step -> InjectedFrames.toneFrame(step, lowBand = true) }) { _, _ -> }
-        val lowCentre = low.tileValue(0)
-        val lowOuter = (91..126).map { low.tileValue(it) }.average()
-        val high = Honeycomb()
-        RenderHarness.forEachFrameOf(high, 160, 90, 120, VizPalette.Prism, source = { step -> InjectedFrames.toneFrame(step, lowBand = false) }) { _, _ -> }
-        val highCentre = high.tileValue(0)
-        val highMiddle = (19..36).maxOf { high.tileValue(it) }
-        println("bass tone: centre tile $lowCentre, mean of ring 6 $lowOuter")
-        println("treble tone: centre tile $highCentre, largest of ring 3 $highMiddle")
-        assertTrue(lowCentre > 150.0, "a bass tone lights the centre, had $lowCentre")
-        assertTrue(lowOuter < 20.0, "a bass tone leaves the outer ring dim, had $lowOuter")
-        assertTrue(highCentre < 60.0, "a treble tone leaves the centre dim, had $highCentre")
-        assertTrue(highMiddle > 150.0, "a treble tone lights ring 3, had $highMiddle")
+    fun aBirthGrowsAnOffshootWithoutMovingTheChannel() {
+        val layout = HiveLayout(416f, 234f)
+        val field = HiveField(layout, Honeycomb.SEED)
+        val path = field.path.copyOf()
+        val branch = field.branch.copyOf()
+        val before = FloatArray(layout.count) { field.distance[it * HiveField.FORM_COUNT + HiveField.BRANCHES] }
+        field.addOffshoot()
+        assertEquals(1, field.offshootCount)
+        assertContentEquals(path, field.path)
+        assertContentEquals(branch, field.branch)
+        var nearer = 0
+        for (cell in 0 until layout.count) {
+            val after = field.distance[cell * HiveField.FORM_COUNT + HiveField.BRANCHES]
+            assertTrue(after <= before[cell], "an offshoot only adds lit cells")
+            if (after < before[cell]) nearer++
+        }
+        assertTrue(nearer > 0, "the offshoot lights cells that were dark")
     }
 
     @Test
-    fun aTilesHueMovesWithItsLevelOverThePalette() {
-        val dim = Honeycomb.fillOf(20.0, 1f, VizPalette.Prism, 0f, 0)
-        val middle = Honeycomb.fillOf(120.0, 1f, VizPalette.Prism, 0f, 0)
-        val bright = Honeycomb.fillOf(240.0, 1f, VizPalette.Prism, 0f, 0)
-        val fire = Honeycomb.fillOf(200.0, 1f, VizPalette.Fire, 0f, 0)
-        val prism = Honeycomb.fillOf(200.0, 1f, VizPalette.Prism, 0f, 0)
-        println("fills: 20 $dim, 120 $middle, 240 $bright, Prism 200 $prism, Fire 200 $fire")
-        println(
-            "fill distances: 20 to 120 ${colourDistance(dim, middle)}, 120 to 240 ${colourDistance(middle, bright)}, " +
-                "20 to 240 ${colourDistance(dim, bright)}, Prism to Fire ${colourDistance(prism, fire)}",
-        )
-        // A dim tile keeps the palette's lightness floor, so its distance to the middle tile is the smallest.
-        assertTrue(colourDistance(dim, middle) > 0.12f, "20 against 120: ${colourDistance(dim, middle)}")
-        assertTrue(colourDistance(middle, bright) > 0.12f, "120 against 240: ${colourDistance(middle, bright)}")
-        assertTrue(colourDistance(dim, bright) > 0.12f, "20 against 240: ${colourDistance(dim, bright)}")
-        assertTrue(colourDistance(prism, fire) > 0.12f, "Prism against Fire: ${colourDistance(prism, fire)}")
-        assertTrue(Honeycomb.fillOf(0.0, 1f, VizPalette.Prism, 0f, 0).alpha >= Honeycomb.ALPHA_FLOOR)
-    }
-
-    @Test
-    fun theHiveTurnsANotchOnEachBeatAndIsStillInSilence() {
-        // One run, a pulse then silence: a second harness run would restart the drawing and prove nothing.
+    fun aQuietHiveIsAnUnlitRelief() {
         val honeycomb = Honeycomb()
-        val silent = RenderHarness.player(RenderHarness.Song.Silence, 8f)
-        val turns = FloatArray(840)
-        RenderHarness.forEachFrameOf(
-            honeycomb, 96, 54, 840, VizPalette.Prism,
-            source = { step -> if (step < 600) InjectedFrames.frame(VizDriver.Pulse, step) else silent.next(1f / 60f) },
-        ) { _, step ->
-            turns[step] = honeycomb.turnValue
-        }
-        val notch = Honeycomb.NOTCH
-        assertTrue(abs(turns[599]) >= 14 * notch && abs(turns[599]) <= 20 * notch, "the turn ended at ${turns[599] / notch} notches")
-        var still = 0
-        var snapped = 0
-        for (step in 61..599) {
-            val moved = abs(turns[step] - turns[step - 1])
-            if (moved < notch / 20) still++
-            if (moved > notch / 4) snapped++
-        }
-        println("final turn ${turns[599] / notch} notches, $still still frames, $snapped snapping frames")
-        assertTrue(still >= 10, "the turn should hold between beats, held on $still frames")
-        assertTrue(snapped >= 10, "the turn should step on a beat, stepped on $snapped frames")
-
-        var widest = 0f
-        for (step in 720..839) widest = maxOf(widest, abs(turns[step] - turns[step - 1]))
-        println("silence: widest change between two frames $widest")
-        assertTrue(widest < 1e-4f, "a silence should hold the turn, it moved $widest")
+        run(honeycomb, 120, source = { frameOf(it, flat(0f), energy = 0f) })
+        val n = honeycomb.cellCount
+        assertTrue(n > 100, "the view holds $n cells")
+        val heights = (0 until n).map { honeycomb.heightOf(it) }
+        assertTrue((0 until n).all { honeycomb.glowOf(it) == 0f && honeycomb.raiseOf(it) == 0f }, "nothing is lit or raised in a quiet hive")
+        assertTrue(heights.max() - heights.min() > 0.03f * HiveLayout(416f, 234f).radius, "the tops keep a low relief")
+        assertTrue(honeycomb.wallsShown > 0, "the relief shows a few walls")
+        assertEquals(0, honeycomb.litWallsShown, "and none of them is lit")
     }
 
     @Test
-    fun aMorphFlipsTheTurn() {
+    fun theChannelLightsAndMostTopsStayDark() {
         val honeycomb = Honeycomb()
-        honeycomb.reset()
-        assertEquals(1f, honeycomb.turnSign)
-        honeycomb.onMorph()
-        assertEquals(-1f, honeycomb.turnSign)
-        honeycomb.onMorph()
-        assertEquals(1f, honeycomb.turnSign)
+        run(honeycomb, 90, source = { frameOf(it, channel()) })
+        val n = honeycomb.cellCount
+        val lit = (0 until n).count { honeycomb.glowOf(it) > 0.25f }
+        val share = lit / n.toFloat()
+        println("honeycomb: $lit of $n cells lit, walls ${honeycomb.wallsShown}, lit walls ${honeycomb.litWallsShown}")
+        assertTrue(lit >= 6, "the channel lights, had $lit cells")
+        assertTrue(share <= 0.35f, "at least 65 percent of the tops stay dark, lit $share")
+        assertTrue(honeycomb.litWallsShown >= 6, "the lit cells show glass walls, had ${honeycomb.litWallsShown}")
     }
 
     @Test
-    fun theHiveGrowsARingOnEachBirthAndShrinksOnABreakdown() {
-        val honeycomb = Honeycomb()
-        honeycomb.reset()
-        assertEquals(4, honeycomb.ringsTarget)
-        repeat(2) { honeycomb.grow() }
-        assertEquals(6, honeycomb.ringsTarget)
-        honeycomb.grow()
-        assertEquals(6, honeycomb.ringsTarget, "the hive stops at six rings")
-        honeycomb.collapse()
-        assertEquals(2, honeycomb.ringsTarget)
-        honeycomb.grow()
-        assertEquals(3, honeycomb.ringsTarget)
-
-        // The harness restarts the drawing before its first frame, so the growth is asked for after that.
-        val following = Honeycomb()
-        var grown = false
-        val shown = FloatArray(600)
-        RenderHarness.forEachFrameOf(
-            following, 64, 36, 600, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(null, step) },
-            beforeDraw = {
-                if (!grown) {
-                    following.grow()
-                    grown = true
-                }
-            },
-        ) { _, step ->
-            shown[step] = following.ringsShownValue
-        }
-        println("rings shown: step 29 ${shown[29]}, step 599 ${shown[599]}")
-        assertTrue(shown[29] > 4f && shown[29] < 5f, "half a second in the fifth ring is half grown, had ${shown[29]}")
-        assertTrue(shown[599] > 4.9f, "ten seconds in the fifth ring is fully grown, had ${shown[599]}")
-    }
-
-    @Test
-    fun aKickOpensTheLoudCells() {
-        val hit = InjectedFrames.HIT_STEPS[1]
-        val opens = HashMap<VizDriver?, FloatArray>()
-        val lumas = HashMap<VizDriver?, Float>()
-        for (driver in listOf(VizDriver.LowHit, null)) {
+    fun aLowZoneAndAHighZoneLightOppositeEndsOfTheChannel() {
+        fun litProgress(low: Boolean): Float {
             val honeycomb = Honeycomb()
-            val open = FloatArray(120)
-            RenderHarness.forEachFrameOf(
-                honeycomb, 160, 90, 120, VizPalette.Prism,
-                // Only the first hit counts.
-                source = { step -> loudCentre(InjectedFrames.frame(if (step < hit) driver else null, step)) },
-            ) { bitmap, step ->
-                open[step] = honeycomb.openValue
-                if (step == InjectedFrames.HIT_STEPS[0]) {
-                    val pixels = IntArray(160 * 90)
-                    bitmap.readPixels(pixels)
-                    var sum = 0f
-                    var count = 0
-                    for (y in 36 until 54) {
-                        for (x in 64 until 96) {
-                            val pixel = pixels[y * 160 + x]
-                            sum += (0.2126f * (pixel shr 16 and 0xFF) + 0.7152f * (pixel shr 8 and 0xFF) + 0.0722f * (pixel and 0xFF)) / 255f
-                            count++
-                        }
-                    }
-                    lumas[driver] = sum / count
+            val bands = FloatArray(BANDS) { if ((low && it < 8) || (!low && it >= 40)) 0.5f else 0f }
+            run(honeycomb, 60, source = { frameOf(it, bands, energy = 0f) })
+            val field = checkNotNull(honeycomb.field)
+            var sum = 0f
+            var weight = 0f
+            for (cell in 0 until honeycomb.cellCount) {
+                val g = honeycomb.glowOf(cell)
+                sum += g * field.progress[cell * HiveField.FORM_COUNT + HiveField.VEIN]
+                weight += g
+            }
+            assertTrue(weight > 1f, "something lit for the ${if (low) "low" else "high"} tone")
+            return sum / weight
+        }
+        val low = litProgress(true)
+        val high = litProgress(false)
+        assertTrue(low < 0.25f && high > 0.75f, "low lights near the start ($low), high near the end ($high)")
+    }
+
+    @Test
+    fun aLowHitReachesTheFirstHopAfter70Milliseconds() {
+        for (rate in listOf(60, 120)) {
+            val delta = 1f / rate
+            val honeycomb = Honeycomb()
+            val hitStep = rate / 2
+            var cell = -1
+            var best = 0f
+            var bestStep = -1
+            run(honeycomb, rate, delta = delta, source = { frameOf(it, flat(0f), kick = if (it == hitStep) 0.9f else 0f, delta = delta) }) { step ->
+                val field = checkNotNull(honeycomb.field)
+                if (cell < 0) cell = (0 until honeycomb.cellCount).first { field.fromOrigin[it] == 1f && field.distance[it * HiveField.FORM_COUNT] <= 1f }
+                if (step >= hitStep && honeycomb.raiseOf(cell) > best) {
+                    best = honeycomb.raiseOf(cell)
+                    bestStep = step
                 }
             }
-            opens[driver] = open
+            val seconds = (bestStep - hitStep) * delta
+            println("honeycomb: the first hop peaks ${(seconds * 1000).toInt()} ms after the hit at $rate Hz")
+            assertTrue(best > 0.05f, "the wave lifts the first hop, had $best")
+            assertEquals(0.070f, seconds, 1f / 60f, "the first hop at $rate Hz")
         }
-        val kicked = opens.getValue(VizDriver.LowHit)
-        val still = opens.getValue(null)
-        val first = InjectedFrames.HIT_STEPS[0]
-        val kickedLuma = lumas.getValue(VizDriver.LowHit)
-        val stillLuma = lumas.getValue(null)
-        println("open at the hit ${kicked[first]}, 45 steps later ${kicked[first + 45]}")
-        println("middle luma at the hit: kick $kickedLuma, no kick $stillLuma")
-        assertTrue(kicked[first] > 0.5f, "a kick opens the cells, had ${kicked[first]}")
-        assertTrue(kicked[first + 45] < 0.1f, "they close within a second, had ${kicked[first + 45]}")
-        assertTrue(still.all { it == 0f }, "without a kick nothing opens")
-        assertTrue(abs(kickedLuma - stillLuma) > 0.01f, "the open cells light the middle: $kickedLuma against $stillLuma")
     }
 
     @Test
-    fun theDiscProjectsAsTheFlatLayout() {
-        val honeycomb = renderTwoSilentFramesIn("Disc", 960, 540)
-        println(
-            "disc, tile 0 corner 0: page (${honeycomb.cornerPageX(0, 0)}, ${honeycomb.cornerPageY(0, 0)}) " +
-                "screen (${honeycomb.cornerScreenX(0, 0)}, ${honeycomb.cornerScreenY(0, 0)})",
-        )
-        for (num in listOf(0, 126)) {
-            for (corner in 0 until Honeycomb.SIDES) {
-                val pageX = honeycomb.cornerPageX(num, corner)
-                val pageY = honeycomb.cornerPageY(num, corner)
-                val screenX = honeycomb.cornerScreenX(num, corner)
-                val screenY = honeycomb.cornerScreenY(num, corner)
-                assertTrue(abs(screenX - (480f + pageX)) < 0.5f, "tile $num corner $corner: screen x $screenX against 480 + page x $pageX")
-                assertTrue(abs(screenY - (270f + pageY)) < 0.5f, "tile $num corner $corner: screen y $screenY against 270 + page y $pageY")
+    fun repeatedHitsSaturateAndTheReliefStaysBounded() {
+        val honeycomb = Honeycomb()
+        val r = HiveLayout(416f, 234f).radius
+        var most = 0f
+        var highest = 0f
+        run(honeycomb, 240, source = { frameOf(it, flat(0.9f), kick = if (it % 6 == 0) 1f else 0f) }) {
+            for (cell in 0 until honeycomb.cellCount) {
+                most = maxOf(most, honeycomb.raiseOf(cell))
+                highest = maxOf(highest, honeycomb.heightOf(cell))
             }
         }
+        assertTrue(most <= 1f, "the rise saturates at 1, had $most")
+        assertTrue(highest <= r * (Honeycomb.IDLE + HiveMesh.RELIEF) + 1e-3f, "no top rises past 0.42 of a radius over the relief, had ${highest / r}")
+        assertTrue(most > 0.9f, "loud bands and hits reach the full rise, had $most")
     }
 
     @Test
-    fun theFormStartsAsADiscAndChangesOnTheDrumLoop() {
-        assertEquals("Disc", Honeycomb().forms.form)
-        val honeycomb = Honeycomb()
-        RenderHarness.forEachFrame(honeycomb, 64, 36, 7200, VizPalette.Prism, RenderHarness.Song.Lively) { _, _ -> }
-        val forms = honeycomb.forms
-        println("drum loop, two minutes: ${forms.morphs} morphs, ${forms.births} births, ends on ${forms.form}")
-        assertTrue(forms.morphs >= 3, "the drum loop should morph at least three times, had ${forms.morphs}")
-        assertTrue(forms.births >= 1, "the drum loop should give at least one birth, had ${forms.births}")
-        assertTrue(forms.form in Honeycomb.FORMS, "the form should be one of the four, was ${forms.form}")
-    }
-
-    @Test
-    fun theDomeLiftsTheCentreTowardTheViewer() {
-        val disc = renderTwoSilentFramesIn("Disc", 960, 540)
-        val dome = renderTwoSilentFramesIn("Dome", 960, 540)
-        val discWidth = widthOf(disc, 0)
-        val domeWidth = widthOf(dome, 0)
-        val discRim = widthOf(disc, 126)
-        val domeRim = widthOf(dome, 126)
-        val centreGrowth = domeWidth / discWidth
-        val rimGrowth = domeRim / discRim
-        println("centre tile width: disc $discWidth, dome $domeWidth; rim tile 126 width: disc $discRim, dome $domeRim")
-        assertTrue(domeWidth >= 1.05f * discWidth, "the middle tile should be nearer the eye: width $domeWidth against $discWidth")
-        // The rim's corners sit on the sphere too and the tilt moves them, so the rim's width changes as well, 66 to 43
-        // on this canvas. The dome shows as the middle growing far more than the rim.
-        assertTrue(centreGrowth >= 1.2f * rimGrowth, "the middle should grow far more than the rim: $centreGrowth against $rimGrowth")
-    }
-
-    @Test
-    fun theTunnelShowsThePastInItsOuterRings() {
-        val honeycomb = Honeycomb()
-        RenderHarness.forEachFrameOf(
-            honeycomb, 160, 90, 300, VizPalette.Prism,
-            source = { step -> InjectedFrames.toneFrame(step, lowBand = step < 180) },
-            beforeDraw = { honeycomb.jumpTo("Tunnel") },
-        ) { _, _ -> }
-        // The low tone ran from step 60 to 179, then the high tone. Ring 3 reads about three beats back.
-        val tile = honeycomb.tileNearest(3, 0f)
-        val ringValue = honeycomb.tileValue(tile)
-        val centreValue = honeycomb.tileValue(0)
-        println("tunnel after 300 steps: ring 3 tile $tile shows $ringValue, centre shows $centreValue, ring 3 beat time ${3 * 0.78f} s")
-        assertTrue(ringValue > 150.0, "ring 3 should still show the low tone from three beats back, had $ringValue")
-        assertTrue(centreValue < 60.0, "the centre should show the live high tone at the bass position, had $centreValue")
-    }
-
-    @Test
-    fun aDropShattersTheHiveAndItReassemblesWithinACycle() {
-        val honeycomb = Honeycomb()
-        val shatter = FloatArray(400)
-        var formAtTen = ""
-        RenderHarness.forEachFrameOf(
-            honeycomb, 96, 54, 400, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(VizDriver.Drop, step) },
-        ) { _, step ->
-            shatter[step] = honeycomb.shatterValue
-            if (step == InjectedFrames.STRUCTURE_STEP + 10) formAtTen = honeycomb.forms.form
+    fun aRaisedRearCellShowsItsFrontWallsAndNoWallShowsThroughATallerNeighbour() {
+        val layout = HiveLayout(416f, 234f)
+        val n = layout.count
+        val heights = FloatArray(n)
+        val glow = FloatArray(n)
+        // One raised cell in the middle, all its neighbours flat.
+        val raised = layout.cellAt(208f, 117f)
+        heights[raised] = 8f
+        glow[raised] = 1f
+        val mesh = HiveMesh()
+        val paint = HivePaint().apply { rimR = 1f; rimG = 0.77f; rimB = 0.37f; footR = 0.37f; footG = 0.19f; footB = 0.05f }
+        fun draw() {
+            val bitmap = ImageBitmap(416, 234)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(416f, 234f)) {
+                with(mesh) { draw(layout, heights, glow, FloatArray(n), FloatArray(n), paint, 0.91f, detailed = true) }
+            }
         }
-        val at = InjectedFrames.STRUCTURE_STEP
-        val peak = (at..at + 2).maxOf { shatter[it] }
-        println("drop: shatter peak $peak, 240 steps later ${shatter[at + 240]}, form ten steps after the drop $formAtTen")
-        assertTrue(peak > 0.8f, "a drop should shatter the hive, peak $peak")
-        assertTrue(shatter[at + 240] < 0.1f, "the hive should be whole within a cycle, had ${shatter[at + 240]}")
-        assertEquals("Shatter", formAtTen)
+        draw()
+        val facing = (0 until 6).count { HiveLayout.EDGE_SIN[it] > HiveMesh.FACING_FLOOR }
+        assertEquals(facing, mesh.walls, "the raised cell shows its walls that face the viewer, and nothing else does")
+        assertEquals(facing, mesh.litWalls)
+        // Raise the cell in front of it higher: the rear cell's wall toward it goes.
+        val front = layout.neighbour[raised * 6 + 1]
+        heights[front] = 12f
+        draw()
+        assertEquals(facing - 1 + facing, mesh.walls, "the taller front cell hides the wall behind it and shows its own")
+        assertEquals(0f, HiveMesh.wallSpan(8f, 12f), "a wall never shows below a taller neighbour's top")
     }
 
-    /** A fresh drawing held in [form] for two silent frames of [width] by [height], so the lens and the weights are settled. */
-    private fun renderTwoSilentFramesIn(form: String, width: Int, height: Int): Honeycomb {
+    @Test
+    fun aSectionMovesTheChannelToAnotherFormWithoutAJump() {
         val honeycomb = Honeycomb()
-        val silent = RenderHarness.player(RenderHarness.Song.Silence, 2f)
-        RenderHarness.forEachFrameOf(
-            honeycomb, width, height, 2, VizPalette.Prism,
-            source = { silent.next(1f / 60f) },
-            beforeDraw = { honeycomb.jumpTo(form) },
-        ) { _, _ -> }
-        return honeycomb
+        var biggestStep = 0f
+        var totalChange = 0f
+        var answeredAt = -1
+        val before = FloatArray(4_000)
+        val previous = FloatArray(4_000)
+        run(honeycomb, InjectedFrames.STRUCTURE_STEP + 100, source = { InjectedFrames.frame(VizDriver.Section, it) }) { step ->
+            val n = honeycomb.cellCount
+            if (step == InjectedFrames.STRUCTURE_STEP - 1) for (cell in 0 until n) before[cell] = honeycomb.raiseOf(cell)
+            if (step >= InjectedFrames.STRUCTURE_STEP) {
+                for (cell in 0 until n) biggestStep = maxOf(biggestStep, abs(honeycomb.raiseOf(cell) - previous[cell]))
+                if (answeredAt < 0 && honeycomb.weightOf(HiveField.BRANCHES) > 0f) answeredAt = step
+            }
+            for (cell in 0 until n) previous[cell] = honeycomb.raiseOf(cell)
+            if (step == InjectedFrames.STRUCTURE_STEP + 99) for (cell in 0 until n) totalChange = maxOf(totalChange, abs(honeycomb.raiseOf(cell) - before[cell]))
+        }
+        assertEquals("Branches", honeycomb.forms.form)
+        assertEquals(InjectedFrames.STRUCTURE_STEP, answeredAt, "the change starts on the section's own step")
+        assertTrue(totalChange > 0.15f, "the branch lights, the largest change was $totalChange")
+        // Every change goes through a cell's own rise of 0.045 s, so no cell moves further in one frame.
+        val attack = 1f - kotlin.math.exp(-(1f / 60f) / Honeycomb.ATTACK)
+        assertTrue(biggestStep <= attack + 1e-3f, "no cell jumps at the section, the largest step was $biggestStep against $attack")
     }
 
-    /** The width on the canvas of tile [num], from its corners. */
-    private fun widthOf(honeycomb: Honeycomb, num: Int): Float {
-        val xs = (0 until Honeycomb.SIDES).map { honeycomb.cornerScreenX(num, it) }
-        return xs.max() - xs.min()
+    @Test
+    fun aRestartDrawsTheSamePictureAgain() {
+        val honeycomb = Honeycomb()
+        fun pixels(): IntArray {
+            val out = IntArray(160 * 90)
+            RenderHarness.forEachFrame(honeycomb, 160, 90, 150, VizPalette.Artist, RenderHarness.Song.Lively) { bitmap, step ->
+                if (step == 149) bitmap.readPixels(out)
+            }
+            return out
+        }
+        assertContentEquals(pixels(), pixels())
     }
 
-    /** The baseline with the lowest twenty bands raised, so the centre tiles are loud. */
-    private fun loudCentre(base: SpectrumFrame): SpectrumFrame {
-        val bands = base.bands.copyOf().also { for (b in 0 until 20) it[b] = 0.9f }
-        val peaks = base.peaks.copyOf().also { for (b in 0 until 20) it[b] = 0.95f }
-        val relative = base.bandsRel.copyOf().also { for (b in 0 until 20) it[b] = 0.9f }
-        return SpectrumFrame(
-            ptsMicros = base.ptsMicros, bands = bands, peaks = peaks, scope = base.scope,
-            level = base.level, bass = base.bass, mid = base.mid, treble = base.treble,
-            beat = base.beat, pulse = base.pulse, bandsRel = relative,
-            levelRel = base.levelRel, bassRel = base.bassRel, midRel = base.midRel,
-            trebleRel = base.trebleRel, kick = base.kick, snare = base.snare, hat = base.hat,
-            onsetStrength = base.onsetStrength, novelty = base.novelty, kickPulse = base.kickPulse,
-            snarePulse = base.snarePulse, hatPulse = base.hatPulse, energy = base.energy,
-            density = base.density, mood = base.mood, loudShort = base.loudShort,
-            loudLong = base.loudLong, trend = base.trend, generation = base.generation,
-            hasTimestamp = true, events = base.events,
-        )
+    @Test
+    fun drawsTheLivelySongAndStandsStillInSilence() {
+        val silence = meanChange(RenderHarness.Song.Silence)
+        val music = meanChange(RenderHarness.Song.Lively)
+        println("honeycomb: change in silence $silence, under music $music")
+        assertTrue(silence < 0.0005f, "silence should hold the picture still, changed $silence")
+        assertTrue(music > 0.002f, "music should move the picture, changed $music")
     }
 
-    private fun colourDistance(a: Color, b: Color): Float = (abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)) / 3f
+    @Test
+    fun aPaletteTintsTheGlassAndNotTheMetal() {
+        val layout = HiveLayout(160f, 90f)
+        val n = layout.count
+        val heights = FloatArray(n) { 2f }
+        val glow = FloatArray(n)
+        val mesh = HiveMesh()
+        val metal = HivePaint().apply { rimR = 1f; footR = 1f }
+        val other = HivePaint().apply { rimB = 1f; footB = 1f }
+        fun draw(paint: HivePaint): IntArray {
+            val bitmap = ImageBitmap(160, 90)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(160f, 90f)) {
+                with(mesh) { draw(layout, heights, glow, FloatArray(n), FloatArray(n), paint.also { mesh.rim(it) }, 0.91f, detailed = true) }
+            }
+            return IntArray(160 * 90).also { bitmap.readPixels(it) }
+        }
+        assertContentEquals(draw(metal), draw(other), "with no glass lit the two palettes draw the same metal")
+        glow.fill(1f)
+        assertTrue(!draw(metal).contentEquals(draw(other)), "lit glass takes the palette")
+    }
 
-    /** Draws [honeycomb] for [seconds] at [rate] frames a second, the way a window does. */
-    private fun run(
+    /** Plays [song] at [rate] through [honeycomb], as the player would, for the analyser tests kept from the port. */
+    private fun play(
         honeycomb: Honeycomb,
         song: RenderHarness.Song,
         rate: Int,
@@ -466,60 +408,30 @@ class HoneycombTest {
         }
     }
 
-    /** The mean frame-to-frame change over the last second of three. */
     private fun meanChange(song: RenderHarness.Song): Float {
         var previous: IntArray? = null
-        var change = 0f
+        var total = 0f
         var counted = 0
-        RenderHarness.forEachFrame(Honeycomb(), 320, 200, 180, VizPalette.Prism, song) { bitmap, step ->
-            val pixels = IntArray(320 * 200)
+        RenderHarness.forEachFrame(Honeycomb(), 160, 90, 180, VizPalette.Artist, song) { bitmap, step ->
+            val pixels = IntArray(160 * 90)
             bitmap.readPixels(pixels)
-            if (step >= 120) {
-                previous?.let {
-                    change += difference(it, pixels)
-                    counted++
-                }
-            }
+            if (step >= 120) previous?.let { total += difference(it, pixels); counted++ }
             previous = pixels
         }
-        return change / counted.coerceAtLeast(1)
+        return total / counted.coerceAtLeast(1)
     }
 
     private fun difference(a: IntArray, b: IntArray): Float {
         var sum = 0L
-        for (index in a.indices) {
-            sum += abs((a[index] shr 16 and 0xFF) - (b[index] shr 16 and 0xFF)) +
-                abs((a[index] shr 8 and 0xFF) - (b[index] shr 8 and 0xFF)) +
-                abs((a[index] and 0xFF) - (b[index] and 0xFF))
+        for (i in a.indices) {
+            val p = a[i]
+            val q = b[i]
+            sum += abs((p shr 16 and 0xFF) - (q shr 16 and 0xFF)) + abs((p shr 8 and 0xFF) - (q shr 8 and 0xFF)) + abs((p and 0xFF) - (q and 0xFF))
         }
         return sum / (a.size * 3f * 255f)
     }
 
-    /** How much of the image stopped being the corner colour, as the contact sheet measures it. */
-    private fun inkFraction(image: BufferedImage): Float {
-        val background = image.getRGB(0, 0)
-        var different = 0
-        for (y in 0 until image.height step 2) {
-            for (x in 0 until image.width step 2) {
-                val pixel = image.getRGB(x, y)
-                val distance = abs((pixel shr 16 and 0xFF) - (background shr 16 and 0xFF)) +
-                    abs((pixel shr 8 and 0xFF) - (background shr 8 and 0xFF)) +
-                    abs((pixel and 0xFF) - (background and 0xFF))
-                if (distance > 18) different++
-            }
-        }
-        return different.toFloat() / ((image.width / 2) * (image.height / 2))
-    }
-
-    /** How much of the image is at or near full brightness on every channel, as the contact sheet measures it. */
-    private fun blownFraction(image: BufferedImage): Float {
-        var blown = 0
-        for (y in 0 until image.height step 2) {
-            for (x in 0 until image.width step 2) {
-                val pixel = image.getRGB(x, y)
-                if ((pixel shr 16 and 0xFF) > 245 && (pixel shr 8 and 0xFF) > 245 && (pixel and 0xFF) > 245) blown++
-            }
-        }
-        return blown.toFloat() / ((image.width / 2) * (image.height / 2))
+    private companion object {
+        const val BANDS = 48
     }
 }

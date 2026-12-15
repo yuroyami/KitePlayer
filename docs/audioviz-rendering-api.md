@@ -320,28 +320,25 @@ peak hold, the white edges, the stars and the glow. It is a hive that grows and 
   as weights, and Shatter, which a drop brings for one cycle. The form is published through
   `Visualization.forms`.
 
-## Bars, a city
+## Bars, a print
 
-`Bars` keeps its meter: the fixed height map, the falling caps, the cells, the complementary bar,
-the sweep and the embers. The meter is now the front row of a city.
+`Bars` draws the spectrum as flat ink columns on paper. Each column has a small ivory mark that
+holds its peak.
 
-- Behind the front row stand 64 rows of the spectrum's past, one row per fifteenth of a second,
-  receding into fog. The walls and the ceiling reflect them.
-- The live waveform runs as a bright rail along the floor's front edge. In a silence the hall is
-  empty: a floor grid and a faint flat rail.
-- The forms are Hall, Canyon (each half of the spectrum stands on one wall), Lake (the rows stand
-  further apart and mirror below the water line, with the rail as the shore) and Tower (the rows
-  are floors stacked upward, which the camera rises along). The rows bend from one form to the
-  next over two to four cycles at the evolution pace, and on a birth the front row bursts into
-  embers. The form is published through `Visualization.forms`.
-- A kick sends a wave back through the rows, sixty rows a second. A snare runs the sweep over the
-  caps. Hats and a steady trickle raise embers, at most two hundred a second. A drop lifts every
-  row toward its peak and the room light to full for a cycle. A breakdown sinks the rows to a
-  quarter of their height until the next turn, and only the rail plays.
-- The camera looks down on the city from above and cranes round it on the slow cycle, rolling at
-  most 0.02 rad. A pause holds it and a silence brings it home. It never cuts, shakes or punches.
-- Each bar wears the palette by band, walked by the genes; the caps are white; the room light
-  follows the level. The bloom is 0.5.
+- A wide view has 32 columns and a tall view 22. A tiny view has as many as fit three pixels each.
+  The analyser bands keep the fixed height map: the sensitivity in dB, the frequency balance and
+  the height curve. The bands are then grouped onto the columns.
+- A column rises at once and falls with a time constant of 0.18 s. Its mark holds for 0.115 s
+  after a new high, then falls at 0.62 of the full height a second, never below the column.
+- One baseline runs under all columns. Nothing moves the composition: there is no camera move,
+  trail or glow, and the paper follows only the light the flash guard allows.
+- The forms are Tight and Open. A morph moves the gutter between 0.30 and 0.39 of the column pitch
+  over several cycles. A birth brings a group of marks into focus. The form is published through
+  `Visualization.forms`.
+- Under the Artist palette the paper is red (#D45E59), the ink is near black and the marks are
+  ivory. That red is the one nearest to vermilion that the saturated red rule allows. Another
+  palette prints its middle colour as the paper, a contrasting neutral as the ink and its cap
+  colour as the marks. The "Dark paper" control swaps paper and ink.
 
 ## Ocean Mist, a sea that remembers
 

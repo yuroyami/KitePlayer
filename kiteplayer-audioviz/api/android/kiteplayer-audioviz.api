@@ -964,6 +964,7 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizPalette$Compani
 	public final fun fromImage (Ljava/lang/String;Landroidx/compose/ui/graphics/ImageBitmap;)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizPalette;
 	public final fun getAcid ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizPalette;
 	public final fun getAmbience ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizPalette;
+	public final fun getArtist ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizPalette;
 	public final fun getClassic ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizPalette;
 	public final fun getEmber ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizPalette;
 	public final fun getEntries ()Ljava/util/List;

@@ -22,6 +22,9 @@ import kotlin.math.floor
  * a rainbow that wandered in.
  *
  * Twelve are built in. [fromColors] and [fromImage] build new ones, for example from an album cover.
+ *
+ * [Artist] is a thirteenth value that is not in [entries]. It asks each drawing to use its own
+ * colours. A drawing with no colours of its own shows [Prism] instead.
  */
 @Immutable
 public class VizPalette internal constructor(
@@ -294,7 +297,27 @@ public class VizPalette internal constructor(
             hueSpan = 130f,
         )
 
-        /** Every built-in palette, in the order a player cycles through them. */
+        /**
+         * The Artist's palette: each drawing shows its own colours.
+         *
+         * The surfaces and the public render calls recognise this one object by identity and swap
+         * in the colours of the drawing they draw. A drawing with no colours of its own gets
+         * [Prism]. A palette built elsewhere with the same name is an ordinary palette.
+         *
+         * Its own stops are neutral greys, for code that reads it directly. It is not in [entries].
+         */
+        public val Artist: VizPalette = VizPalette(
+            "Artist's palette",
+            Oklch(0.32f, 0.00f, 0f),
+            Oklch(0.62f, 0.00f, 0f),
+            Oklch(0.90f, 0.00f, 0f),
+            Oklch(0.98f, 0.00f, 0f),
+            Oklch(0.10f, 0.00f, 0f),
+            baseHue = 0f,
+            hueSpan = 0f,
+        )
+
+        /** Every built-in palette, in the order a player cycles through them. [Artist] is not one of them. */
         public val entries: List<VizPalette> = listOf(Classic, Fire, Ambience, Prism, Vapor, Ember, Ice, Acid, Mono, Sodium, Ultraviolet, Sunset)
 
         /**

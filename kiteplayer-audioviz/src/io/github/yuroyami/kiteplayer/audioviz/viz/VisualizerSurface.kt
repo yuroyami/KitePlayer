@@ -85,7 +85,7 @@ public fun VisualizerSurface(
     val renderQuality = quality ?: remember { RenderQuality() }
     val clock = remember { VizClock() }
     if (!visible) {
-        Canvas(modifier.fillMaxSize()) { drawRect(palette.background) }
+        Canvas(modifier.fillMaxSize()) { drawRect(paletteFor(palette, visualization).background) }
         return
     }
     val motion = if (reducedMotion) REDUCED_MOTION else 1f
@@ -130,7 +130,7 @@ private fun VisualizerCanvas(
     // Buffers of its own for each drawing, so no redraw lays another drawing's echoes under it.
     val buffers = remember(visualization) { FeedbackBuffers() }
     val demand = rememberAnalyserDemand()
-    val fade = remember { PaletteFade() }
+    val look = remember { LookResolver() }
     // Read at every step, so a replaced analysis source is followed without restarting the drawing.
     val currentFrame by rememberUpdatedState(frame)
 
@@ -159,20 +159,11 @@ private fun VisualizerCanvas(
         demand?.outputs = analyserOutputsOf(visualization)
         val heard = tick?.frame ?: Snapshot.withoutReadObservation { frame() }
         val current = calmReading.of(heard, motionScale, deltaSeconds)
-        // The palette asked for, faded in over eight usable pulses or three seconds, leaning towards the key.
-        val shown = fade.advance(palette, current, deltaSeconds)
-        val state = VizRenderState(
-            frame = current,
-            timeSeconds = tick?.timeSeconds ?: 0f,
-            deltaSeconds = deltaSeconds,
-            palette = shown,
-            musicTime = tick?.musicTime ?: 0f,
-            future = future,
-        )
-        state.instant = tick?.instant ?: 0.0
-        state.motionScale = motionScale
-        state.lightScale = guard.allowance(lightFor(current.energy), deltaSeconds)
-        state.poolShare = quality?.poolShare ?: 1f
+        // The palette asked for, with Artist resolved for this drawing, faded in over eight usable
+        // pulses or three seconds, and leaning towards the key unless it is the drawing's own.
+        val shown = look.advance(palette, visualization, current, deltaSeconds)
+        val light = guard.allowance(lightFor(current.energy), deltaSeconds)
+        val state = renderStateOf(current, tick, deltaSeconds, shown, future, motionScale, light, quality)
         allowance?.set(0, state.lightScale)
         try {
             val trail = visualization.trailAt(current.mood).coerceIn(0f, 0.995f)
@@ -323,7 +314,8 @@ private class VizClock {
  * the new drawing. Pass the bitmap from the frame before as [previous].
  *
  * Public because offscreen rendering has to produce the same picture the window does. Lay the
- * result over the rest with [drawComposedFrame].
+ * result over the rest with [drawComposedFrame]. A state built with [VizPalette.Artist] is drawn in
+ * the drawing's own colours.
  */
 @AudioVizAuthoringApi
 public fun DrawScope.drawVisualizationFrame(
@@ -331,18 +323,36 @@ public fun DrawScope.drawVisualizationFrame(
     state: VizRenderState,
     previous: ImageBitmap?,
 ) {
-    drawEchoLayer(visualization, state, previous, null)
+    drawEchoLayer(visualization, state.resolvedFor(visualization), previous, null)
 }
 
 /**
  * One whole frame: the background, the ground, the echo layer and the front.
  *
  * [echo] is the drawing's echo bitmap for this frame from [drawVisualizationFrame]. Pass null for a
- * drawing with no trail, and its echo layer is drawn straight here instead.
+ * drawing with no trail, and its echo layer is drawn straight here instead. A state built with
+ * [VizPalette.Artist] is drawn in the drawing's own colours.
  */
 @AudioVizAuthoringApi
 public fun DrawScope.drawComposedFrame(visualization: Visualization, state: VizRenderState, echo: ImageBitmap?) {
-    composeFrame(visualization, state, echo, null)
+    composeFrame(visualization, state.resolvedFor(visualization), echo, null)
+}
+
+/** The render state of one step of a surface, with the values only the surface sets. */
+private fun renderStateOf(
+    frame: SpectrumFrame,
+    tick: VizTick?,
+    deltaSeconds: Float,
+    palette: VizPalette,
+    future: VizFuture?,
+    motionScale: Float,
+    lightScale: Float,
+    quality: RenderQuality?,
+): VizRenderState = VizRenderState(frame, tick?.timeSeconds ?: 0f, deltaSeconds, palette, tick?.musicTime ?: 0f, future).also {
+    it.instant = tick?.instant ?: 0.0
+    it.motionScale = motionScale
+    it.lightScale = lightScale
+    it.poolShare = quality?.poolShare ?: 1f
 }
 
 /** The same frame, with the time spent on each layer noted in [stats] when given. */
@@ -677,7 +687,7 @@ public fun DirectedVisualizerSurface(
     val renderQuality = quality ?: remember { RenderQuality() }
     val clock = remember { VizClock() }
     if (!visible) {
-        Canvas(modifier.fillMaxSize()) { drawRect(palette.background) }
+        Canvas(modifier.fillMaxSize()) { drawRect(paletteFor(palette, director.current).background) }
         return
     }
     val motion = if (reducedMotion) REDUCED_MOTION else 1f
@@ -720,11 +730,10 @@ private fun DirectedCanvas(
 ) {
     val guard = remember(flashesPerSecond) { FlashGuard(flashesPerSecond) }
     val calmReading = remember { CalmReading() }
-    // A replaced director starts afresh: its drawings restart and none of the old one's echoes carry
-    // over. The clock, the palette fade and the flash allowance carry on, as they belong to the screen.
+    // A replaced director starts afresh: its drawings restart, and none of the old one's echoes or
+    // palette fades carry over. The clock and the flash allowance carry on, as they belong to the screen.
     val stage = remember(director) { Stage() }
     val blend = remember { TransitionBlend() }
-    val fade = remember { PaletteFade() }
     val demand = rememberAnalyserDemand()
     // Read at every step, so a replaced analysis source is followed without restarting anything.
     val currentFrame by rememberUpdatedState(frame)
@@ -746,16 +755,19 @@ private fun DirectedCanvas(
         val deltaSeconds = if (fresh) tick?.deltaSeconds ?: 0f else 0f
         val heard = tick?.frame ?: Snapshot.withoutReadObservation { frame() }
         val current = calmReading.of(heard, motionScale, deltaSeconds)
-        val shown = fade.advance(palette, current, deltaSeconds)
-        val state = VizRenderState(current, tick?.timeSeconds ?: 0f, deltaSeconds, shown, tick?.musicTime ?: 0f, future)
-        state.instant = tick?.instant ?: 0.0
-        state.motionScale = motionScale
-        state.lightScale = guard.allowance(lightFor(current.energy), deltaSeconds)
-        state.poolShare = quality?.poolShare ?: 1f
-        allowance?.set(0, state.lightScale)
+        val light = guard.allowance(lightFor(current.energy), deltaSeconds)
+        allowance?.set(0, light)
         stage.follow(director)
         val next = director.incoming
         val showing = director.current
+        // One state for each side, built from the same reading, instant and allowances, each in the
+        // palette of its own slot, so an arriving drawing never starts in the outgoing one's colours.
+        val state = renderStateOf(current, tick, deltaSeconds,
+            stage.looks.steady.advance(palette, showing, current, deltaSeconds), future, motionScale, light, quality)
+        val incoming = next?.let {
+            renderStateOf(current, tick, deltaSeconds,
+                stage.looks.arriving.advance(palette, it, current, deltaSeconds), future, motionScale, light, quality)
+        }
         // Both drawings of a change read the analysis, so the analyser fills what either reads (#949).
         demand?.outputs = analyserOutputsOf(showing) or (next?.let(::analyserOutputsOf) ?: 0)
         var offers = offersOf(showing, current.mood) or (next?.let { offersOf(it, current.mood) } ?: 0)
@@ -769,13 +781,17 @@ private fun DirectedCanvas(
                 return@Canvas
             }
 
+            val arriving = checkNotNull(incoming)
             val progress = director.progress
             // On a platform whose bitmaps run no shader, a change that renders into bitmaps would show
             // a drawing with no fallback as its background alone, so such a pair crossfades (#947).
             val transition = transitionFor(director.transition, showing, next)
-            drawRect(shown.background)
+            // Each background in its own layer: the outgoing one opaque, the incoming one over it at
+            // the progress, so the midpoint is not darkened by fading the first one out as well.
+            drawRect(state.palette.background)
+            drawRect(arriving.palette.background, alpha = progress.coerceIn(0f, 1f))
             showing.ground?.let { drawGround(it, state, if (next.ground == null) 1f - progress else 1f) }
-            next.ground?.let { drawGround(it, state, progress) }
+            next.ground?.let { drawGround(it, arriving, progress) }
 
             if (transition == VizTransition.WarpHandoff) {
                 if (stage.handingOff) {
@@ -783,11 +799,11 @@ private fun DirectedCanvas(
                     stage.arriving.inherit(stage.steady.render(this, showing, state, echoScaleOf(showing, quality)))
                     stage.handingOff = false
                 }
-                stage.arriving.frameFor(fresh, this, next, state, echoScaleOf(next, quality), stats)?.let { stretch(it) }
+                stage.arriving.frameFor(fresh, this, next, arriving, echoScaleOf(next, quality), stats)?.let { stretch(it) }
                 withAlpha(1f - progress) { with(showing) { drawFront(state) } }
-                withAlpha(progress) { with(next) { drawFront(state) } }
+                withAlpha(progress) { with(next) { drawFront(arriving) } }
                 showing.detail?.let { drawDetail(it, state, 1f - progress) }
-                next.detail?.let { drawDetail(it, state, progress) }
+                next.detail?.let { drawDetail(it, arriving, progress) }
                 return@Canvas
             }
 
@@ -809,13 +825,13 @@ private fun DirectedCanvas(
                 drawTransitionLayers(
                     blend, transition, progress,
                     from = outgoing,
-                    to = { drawTransitionEcho(stage.arriving, next, state, echoScaleOf(next, quality), stats, fresh) },
+                    to = { drawTransitionEcho(stage.arriving, next, arriving, echoScaleOf(next, quality), stats, fresh) },
                 )
             } else {
                 state.echoSeconds = outgoingSeconds
                 val from = stage.steady.frameFor(drawOutgoing, this, showing, state, echoScaleOf(showing, quality), stats)
                 state.echoSeconds = deltaSeconds
-                val to = stage.arriving.frameFor(fresh, this, next, state, echoScaleOf(next, quality), stats)
+                val to = stage.arriving.frameFor(fresh, this, next, arriving, echoScaleOf(next, quality), stats)
                 if (from == null || to == null) return@Canvas
                 val brush = blend.prepare(from, to, transition, progress, size.width, size.height)
                 if (brush != null) {
@@ -826,9 +842,9 @@ private fun DirectedCanvas(
                 }
             }
             withAlpha(1f - progress) { with(showing) { drawFront(state) } }
-            withAlpha(progress) { with(next) { drawFront(state) } }
+            withAlpha(progress) { with(next) { drawFront(arriving) } }
             showing.detail?.let { drawDetail(it, state, 1f - progress) }
-            next.detail?.let { drawDetail(it, state, progress) }
+            next.detail?.let { drawDetail(it, arriving, progress) }
         } finally {
             quality?.let { it.charge(it.now() - started, offers, deltaSeconds) }
         }
@@ -860,6 +876,8 @@ private fun DrawScope.drawTransitionEcho(
 private class Stage {
     var steady = VizRenderer()
     var arriving = VizRenderer()
+    /** The palette of each slot, which moves with its renderer. */
+    val looks = SlotLooks()
     var handingOff = false
     private var arrivingFor: Visualization? = null
 
@@ -898,6 +916,7 @@ private class Stage {
         if (next != null && next !== arrivingFor) {
             next.restart()
             arriving.discard()
+            looks.arrive()
             arrivingFor = next
             handingOff = director.transition == VizTransition.WarpHandoff
             outgoingSkipped = false
@@ -911,6 +930,7 @@ private class Stage {
                 // Nothing reads the outgoing renderer until the next change, which discards it
                 // before its first use, so its two echo bitmaps go now rather than then (#953).
                 finished.discard()
+                looks.promote()
                 showingFor = director.current
             }
             arrivingFor = null
@@ -952,10 +972,13 @@ private inline fun DrawScope.withAlpha(alpha: Float, block: DrawScope.() -> Unit
     }
 }
 
-/** A whole frame of a drawing that is not inside a [VisualizerSurface], with no trail. */
+/**
+ * A whole frame of a drawing that is not inside a [VisualizerSurface], with no trail. A state built
+ * with [VizPalette.Artist] is drawn in the drawing's own colours.
+ */
 @AudioVizAuthoringApi
 public fun DrawScope.drawVisualization(visualization: Visualization, state: VizRenderState) {
-    composeFrame(visualization, state, null, null)
+    composeFrame(visualization, state.resolvedFor(visualization), null, null)
 }
 
 /**

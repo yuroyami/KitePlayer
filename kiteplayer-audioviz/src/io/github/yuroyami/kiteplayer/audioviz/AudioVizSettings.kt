@@ -39,6 +39,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.PostSwitches
 import io.github.yuroyami.kiteplayer.audioviz.viz.RenderStats
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizQualityStep
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
+import io.github.yuroyami.kiteplayer.audioviz.viz.paletteFor
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizParam
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizTransition
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.ChoiceGene
@@ -52,13 +53,14 @@ import kotlin.math.roundToInt
  * pass, the render detail with a frame-time bar, and the director. Every control writes straight
  * into what the drawing reads on its next frame, so a change shows at once.
  *
- * [palettes] are the swatches offered. Add one made with `VizPalette.fromImage` to offer the album's colours.
+ * [palettes] are the swatches offered: the built-in ones and [VizPalette.Artist] by default. Add one
+ * made with `VizPalette.fromImage` to offer the album's colours.
  */
 @Composable
 public fun AudioVizSettings(
     state: AudioVizState,
     modifier: Modifier = Modifier,
-    palettes: List<VizPalette> = VizPalette.entries,
+    palettes: List<VizPalette> = DEFAULT_PALETTES,
 ) {
     // The drawing, its genes and the stats change without telling Compose, so the panel reads them
     // again twice a second.
@@ -91,7 +93,9 @@ public fun AudioVizSettings(
 
         Heading("Palette")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (palette in palettes) Swatch(palette, chosen = palette == state.palette) { state.palette = palette }
+            for (palette in palettes) {
+                Swatch(palette, paletteFor(palette, drawing), chosen = palette === state.palette) { state.palette = palette }
+            }
         }
         Note(state.palette.name)
 
@@ -256,9 +260,15 @@ private fun quality(stats: RenderStats): String {
     }
 }
 
-/** A small strip painted with the palette's ramp, outlined when it is the one in use. */
+/** The swatches the panel offers when the caller names none: the twelve built-in palettes, then Artist. */
+private val DEFAULT_PALETTES: List<VizPalette> = VizPalette.entries + VizPalette.Artist
+
+/**
+ * A small strip painted with the ramp of [shows], outlined when [palette] is the one in use. For
+ * Artist, [shows] is the look of the drawing on screen.
+ */
 @Composable
-private fun Swatch(palette: VizPalette, chosen: Boolean, onPick: () -> Unit) {
+private fun Swatch(palette: VizPalette, shows: VizPalette, chosen: Boolean, onPick: () -> Unit) {
     Canvas(
         Modifier
             .size(44.dp, 22.dp)
@@ -269,7 +279,7 @@ private fun Swatch(palette: VizPalette, chosen: Boolean, onPick: () -> Unit) {
             .selectable(selected = chosen, role = Role.RadioButton, onClick = onPick)
             .semantics { contentDescription = palette.name },
     ) {
-        drawRect(Brush.horizontalGradient(List(8) { palette.ramp(it / 7f) }))
+        drawRect(Brush.horizontalGradient(List(8) { shows.ramp(it / 7f) }))
     }
 }
 

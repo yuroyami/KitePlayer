@@ -129,6 +129,30 @@ class FlashCaptureTest {
         assertTrue(problems.isEmpty(), "changes of drawing that flash saturated red:\n" + problems.joinToString("\n"))
     }
 
+    /**
+     * The red rule across the change between the two red prints, Bars and Silk, in both
+     * directions, in Artist, Sunset and Prism (#1058).
+     */
+    @Test
+    fun barsAndSilkChangeWithoutSaturatedRed() {
+        val problems = ArrayList<String>()
+        for (palette in listOf(VizPalette.Artist, VizPalette.Sunset, VizPalette.Prism)) {
+            val pair = VizCatalog.create().filter { it.name == "Bars" || it.name == "Silk" }
+            val director = VizDirector(pair, seed = 3L, minimumHoldSeconds = 2f).apply { maximumHoldSeconds = 2f }
+            val shown = ArrayList<String>()
+            val song = SyntheticSong.drumLoop(TRANSITION_SECONDS + 4f)
+            capture(song, (TRANSITION_SECONDS * 60f).toInt(), onFrame = {
+                if (shown.lastOrNull() != director.current.name) shown += director.current.name
+            }) { frame ->
+                DirectedVisualizerSurface(director, frame, palette, Modifier.fillMaxSize())
+            }
+            println("  Bars and Silk in ${palette.name}: shown $shown, $redFlashesSeen red flashes a second at most")
+            assertTrue(shown.size >= 3, "the director must change both ways between Bars and Silk, showed only $shown")
+            if (redFlashesSeen > 0) problems += "Bars and Silk in ${palette.name}: $redFlashesSeen saturated red flashes a second"
+        }
+        assertTrue(problems.isEmpty(), "changes between Bars and Silk that flash saturated red:\n" + problems.joinToString("\n"))
+    }
+
     /** Adds a problem when the last run flashed saturated red at all (#784). */
     private fun noRed(drawing: Visualization, where: String, problems: MutableList<String>) {
         if (redFlashesSeen > 0) problems += "${drawing.name}: $redFlashesSeen saturated red flashes a second $where"

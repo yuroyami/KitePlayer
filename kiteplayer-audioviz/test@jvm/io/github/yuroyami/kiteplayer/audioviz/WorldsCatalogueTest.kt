@@ -154,7 +154,7 @@ class WorldsCatalogueTest {
                 "range" to "light paper: more music is more ink and a darker frame, so the mean luma falls the wrong way; BarsTest.quieterMusicPutsDownLessInkAndDrumsDoNotSaturate and the print check of MappingQualificationTest measure the ink instead",
             ),
             "Silk" to mapOf(
-                "range" to "light paper: more music is more ink and a darker frame, so the mean luma falls the wrong way; SilkTest.quietAndLoudAreDifferentClothsByInk measures the ink share instead",
+                "range" to "light paper: more music is more ink and a darker frame, so the mean luma falls the wrong way; SilkTest.aQuieterPassageIsThinnerAndPaler and the print check of MappingQualificationTest measure the ink instead",
             ),
         )
 

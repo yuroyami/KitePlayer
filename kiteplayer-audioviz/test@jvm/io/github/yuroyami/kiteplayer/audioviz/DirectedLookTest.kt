@@ -207,6 +207,11 @@ class DirectedLookTest {
                 val own = artistLookOf(drawing)?.palette
                 assertSame(own ?: VizPalette.Prism, shown, "${drawing.name} resolves to ${own?.name ?: "Prism"}")
             }
+            // Bars and Silk both have a look now, so each side of their change keeps its own (#1058).
+            if (setOf(from, to) == setOf("Bars", "Silk")) {
+                assertTrue(artistLookOf(a) != null && artistLookOf(b) != null, "$from and $to each have a look")
+                assertTrue(shownA !== shownB, "$from and $to show two different looks across the change")
+            }
         }
     }
 }

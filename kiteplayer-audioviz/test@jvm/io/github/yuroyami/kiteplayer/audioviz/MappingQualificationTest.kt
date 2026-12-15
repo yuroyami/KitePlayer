@@ -35,6 +35,8 @@ class MappingQualificationTest {
         val change: Float, val brightness: Float, val ink: Float,
         /** The steps whose change is a spike, and how big each one is. */
         val spikes: List<Pair<Int, Float>>,
+        /** Each settled frame's luma histogram, for the paper-relative ink of a print (#1052). */
+        val histograms: List<IntArray>,
     )
 
     /** Renders [drawing] against [samples] and measures the settled part of the run. */
@@ -47,6 +49,7 @@ class MappingQualificationTest {
         var luma = 0f
         var ink = 0f
         var counted = 0
+        val histograms = ArrayList<IntArray>()
         RenderHarness.forEachFrameOf(
             drawing, width, height, frames, VizPalette.Prism,
             source = { player.next(delta) },
@@ -57,6 +60,7 @@ class MappingQualificationTest {
                 previous?.let { changes += difference(it, pixels) }
                 luma += meanLuma(pixels)
                 ink += ink(pixels)
+                histograms += PrintInk.histogram(pixels)
                 counted++
                 previous = pixels
             }
@@ -66,7 +70,7 @@ class MappingQualificationTest {
         val middle = if (sorted.isEmpty()) 0f else sorted[sorted.size / 2]
         val limit = maxOf(middle * 3f, 0.004f)
         val spikes = changes.indices.filter { changes[it] > limit }.map { from + it + 1 to changes[it] }
-        return Run(mean, luma / counted.coerceAtLeast(1), ink / counted.coerceAtLeast(1), spikes)
+        return Run(mean, luma / counted.coerceAtLeast(1), ink / counted.coerceAtLeast(1), spikes, histograms)
     }
 
     @Test
@@ -96,11 +100,19 @@ class MappingQualificationTest {
         val rows = eachDrawing { index, drawing ->
             val loud = run(DriverProbe.drawing(index), loudSong, 2f, 300, loudSide)
             val quiet = run(DriverProbe.drawing(index), quietSong, 2f, 300, quietSide)
-            val best = maxOf(fall(loud.brightness, quiet.brightness), fall(loud.ink, quiet.ink))
+            val dark = maxOf(fall(loud.brightness, quiet.brightness), fall(loud.ink, quiet.ink))
+            // A print measures its dark ink against its own paper, and only that (#1052).
+            val print = drawing.name in PRINTS
+            val inkLevel = PrintInk.inkLevel(loud.histograms + quiet.histograms)
+            val loudPrint = PrintInk.ink(loud.histograms, inkLevel)
+            val quietPrint = PrintInk.ink(quiet.histograms, inkLevel)
+            val best = if (print) fall(loudPrint, quietPrint) else dark
             Triple(
                 drawing.name,
                 "light ${round(loud.brightness)} to ${round(quiet.brightness)}" +
-                    " size ${round(loud.ink)} to ${round(quiet.ink)}  fall ${round(best)}",
+                    " size ${round(loud.ink)} to ${round(quiet.ink)}" +
+                    (if (print) " print ink ${round(loudPrint)} to ${round(quietPrint)}" else "") +
+                    "  fall ${round(best)}",
                 if (best >= LOUDER) emptyList() else listOf("fell only ${round(best)}"),
             )
         }
@@ -219,33 +231,35 @@ class MappingQualificationTest {
         return left
     }
 
-    private fun fall(loud: Float, quiet: Float): Float = if (loud <= 1e-6f) 0f else (loud - quiet) / loud
-
     private fun round(value: Float): String = ((value * 1000).roundToInt() / 1000f).toString().padStart(6)
 
-    private fun luma(pixel: Int): Float =
-        0.2126f * (pixel shr 16 and 0xFF) / 255f + 0.7152f * (pixel shr 8 and 0xFF) / 255f +
-            0.0722f * (pixel and 0xFF) / 255f
+    internal companion object {
+        /** How much lower the quiet reading is, as a share of the loud one. */
+        internal fun fall(loud: Float, quiet: Float): Float = if (loud <= 1e-6f) 0f else (loud - quiet) / loud
 
-    private fun meanLuma(pixels: IntArray): Float {
-        var sum = 0f
-        for (pixel in pixels) sum += luma(pixel)
-        return sum / pixels.size
-    }
+        internal fun luma(pixel: Int): Float =
+            0.2126f * (pixel shr 16 and 0xFF) / 255f + 0.7152f * (pixel shr 8 and 0xFF) / 255f +
+                0.0722f * (pixel and 0xFF) / 255f
 
-    private fun ink(pixels: IntArray): Float {
-        var count = 0
-        for (pixel in pixels) if (luma(pixel) > 0.12f) count++
-        return count.toFloat() / pixels.size
-    }
+        internal fun meanLuma(pixels: IntArray): Float {
+            var sum = 0f
+            for (pixel in pixels) sum += luma(pixel)
+            return sum / pixels.size
+        }
 
-    private fun difference(a: IntArray, b: IntArray): Float {
-        var sum = 0f
-        for (index in a.indices) sum += abs(luma(a[index]) - luma(b[index]))
-        return sum / a.size
-    }
+        /** The share of pixels above a dark floor: ink on a dark background. */
+        internal fun ink(pixels: IntArray): Float {
+            var count = 0
+            for (pixel in pixels) if (luma(pixel) > 0.12f) count++
+            return count.toFloat() / pixels.size
+        }
 
-    private companion object {
+        internal fun difference(a: IntArray, b: IntArray): Float {
+            var sum = 0f
+            for (index in a.indices) sum += abs(luma(a[index]) - luma(b[index]))
+            return sum / a.size
+        }
+
         /**
          * How long each fixture runs.
          *
@@ -271,10 +285,170 @@ class MappingQualificationTest {
         /** How much lower a 12 dB quieter passage must read. *Judgement.* */
         const val LOUDER = 0.1f
 
+        /**
+         * The drawings that print dark ink on light paper. The loud check reads their ink against
+         * their own paper (#1052). Bars and Silk join when their print looks land (#1055, #1058).
+         */
+        val PRINTS: Set<String> = emptySet()
+
         /** Spikes allowed after the attack of a held tone: the attack itself and one settling frame. */
         const val MOST_SPIKES = 2
 
         /** How far apart the same music, a quarter of a second late, must draw. *Judgement.* */
         const val SHIFTED = 0.004f
+    }
+}
+
+/**
+ * Ink measured against a print's own paper, for drawings that print dark ink on light paper (#1052).
+ *
+ * The global ink share counts every pixel above a dark floor, so on light paper every paper pixel
+ * is ink and louder music, which adds dark ink, reads as less. Here each frame's paper is its 90th
+ * luma percentile, and the ink level is the 2nd percentile of both runs together. A pixel is
+ * `sat((paper - luma) / max(0.12, paper - ink level))` ink. Paper taken per frame means a
+ * background that changes alone moves no ink.
+ */
+internal object PrintInk {
+    private const val BINS = 256
+
+    /** The frame's luma, counted into 256 bins. */
+    fun histogram(pixels: IntArray): IntArray {
+        val bins = IntArray(BINS)
+        for (pixel in pixels) bins[(MappingQualificationTest.luma(pixel) * (BINS - 1) + 0.5f).toInt().coerceIn(0, BINS - 1)]++
+        return bins
+    }
+
+    /** The luma that a share [q] of the counted pixels are at or below. */
+    fun percentile(bins: IntArray, q: Float): Float {
+        val total = bins.sum()
+        if (total == 0) return 0f
+        val wanted = q * total
+        var seen = 0
+        for (bin in bins.indices) {
+            seen += bins[bin]
+            if (seen >= wanted) return bin / (BINS - 1f)
+        }
+        return 1f
+    }
+
+    /** The darkest ink of all these frames together: their 2nd luma percentile. */
+    fun inkLevel(frames: List<IntArray>): Float {
+        val pooled = IntArray(BINS)
+        for (frame in frames) for (bin in 0 until BINS) pooled[bin] += frame[bin]
+        return percentile(pooled, 0.02f)
+    }
+
+    /** The mean paper-relative ink of these frames, from 0 (bare paper) to 1 (all ink). */
+    fun ink(frames: List<IntArray>, inkLevel: Float): Float {
+        if (frames.isEmpty()) return 0f
+        var sum = 0f
+        for (frame in frames) {
+            val paper = percentile(frame, 0.9f)
+            val range = maxOf(0.12f, paper - inkLevel)
+            var weighted = 0f
+            var total = 0
+            for (bin in 0 until BINS) {
+                val count = frame[bin]
+                if (count == 0) continue
+                weighted += count * ((paper - bin / (BINS - 1f)) / range).coerceIn(0f, 1f)
+                total += count
+            }
+            sum += weighted / total
+        }
+        return sum / frames.size
+    }
+}
+
+/**
+ * Control frames for the paper-relative ink of a print (#1052). Each control is a pair of runs,
+ * one for loud music and one for quiet, built by hand. A blank page, a full field, a static poster
+ * and a background that changes alone must each fail a gate. A print whose ink grows with the
+ * music must pass, which the global measure got wrong.
+ */
+class PrintInkTest {
+
+    private val width = 128
+    private val height = 80
+    private val frames = 60
+
+    /** The gates a print's loud and quiet runs fail: "loud" for too small a fall, "moves" for a still picture. */
+    private class Reading(val oldFall: Float, val newFall: Float, val change: Float) {
+        val failed: List<String> get() = buildList {
+            if (newFall < MappingQualificationTest.LOUDER) add("loud")
+            if (change < MappingQualificationTest.MINIMUM_MUSIC) add("moves")
+        }
+    }
+
+    private fun read(name: String, loud: List<IntArray>, quiet: List<IntArray>): Reading {
+        val loudBins = loud.map(PrintInk::histogram)
+        val quietBins = quiet.map(PrintInk::histogram)
+        val level = PrintInk.inkLevel(loudBins + quietBins)
+        val newFall = MappingQualificationTest.fall(PrintInk.ink(loudBins, level), PrintInk.ink(quietBins, level))
+        val oldFall = maxOf(
+            MappingQualificationTest.fall(loud.map(MappingQualificationTest::meanLuma).average().toFloat(), quiet.map(MappingQualificationTest::meanLuma).average().toFloat()),
+            MappingQualificationTest.fall(loud.map(MappingQualificationTest::ink).average().toFloat(), quiet.map(MappingQualificationTest::ink).average().toFloat()),
+        )
+        var change = 0f
+        for (i in 1 until loud.size) change += MappingQualificationTest.difference(loud[i - 1], loud[i])
+        change /= (loud.size - 1).coerceAtLeast(1)
+        val reading = Reading(oldFall, newFall, change)
+        println("  ${name.padEnd(28)} old fall ${"%.3f".format(oldFall)}  new fall ${"%.3f".format(newFall)}  change ${"%.4f".format(change)}  fails ${reading.failed}")
+        return reading
+    }
+
+    private fun grey(level: Float): Int {
+        val v = (level * 255f + 0.5f).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+    }
+
+    /** A frame of [paper] with ink columns covering [share] of the width, the columns shifted by [phase]. */
+    private fun print(paper: Float, ink: Float, share: Float, phase: Int): IntArray {
+        val out = IntArray(width * height)
+        val paperPixel = grey(paper)
+        val inkPixel = grey(ink)
+        for (y in 0 until height) for (x in 0 until width) {
+            val column = (x + phase) % 16
+            out[y * width + x] = if (column < share * 16f && y > height / 4) inkPixel else paperPixel
+        }
+        return out
+    }
+
+    private fun run(frame: (Int) -> IntArray): List<IntArray> = List(frames) { frame(it) }
+
+    @Test
+    fun aBlankPageFailsAGate() {
+        val page = run { print(0.85f, 0.08f, 0f, 0) }
+        assertTrue(read("blank page", page, page).failed.isNotEmpty())
+    }
+
+    @Test
+    fun aConstantFullFieldFailsAGate() {
+        val field = run { print(0.85f, 0.08f, 1f, 0) }
+        assertTrue(read("constant full field", field, field).failed.isNotEmpty())
+    }
+
+    @Test
+    fun aPerfectStaticPosterFailsAGate() {
+        val poster = run { print(0.85f, 0.08f, 0.5f, 3) }
+        assertTrue(read("perfect static poster", poster, poster).failed.isNotEmpty())
+    }
+
+    @Test
+    fun aBackgroundThatChangesAloneFailsAGate() {
+        // The same ink poster on paper that swings far in the loud run and a little in the quiet one.
+        val loud = run { print(if (it % 2 == 0) 0.92f else 0.55f, 0.08f, 0.4f, 3) }
+        val quiet = run { print(if (it % 2 == 0) 0.92f else 0.82f, 0.08f, 0.4f, 3) }
+        val reading = read("background changes alone", loud, quiet)
+        assertTrue(reading.failed.isNotEmpty())
+    }
+
+    @Test
+    fun inkThatGrowsWithTheMusicPassesOnlyThePaperMeasure() {
+        // Steady paper, more moving ink when loud. The global measure reads it as quieter.
+        val loud = run { print(0.85f, 0.08f, 0.45f + 0.1f * (it % 3) / 2f, it) }
+        val quiet = run { print(0.85f, 0.08f, 0.15f, it) }
+        val reading = read("ink grows with the music", loud, quiet)
+        assertTrue(reading.failed.isEmpty(), "a print whose ink follows the music must pass: ${reading.failed}")
+        assertTrue(reading.oldFall < MappingQualificationTest.LOUDER, "the global measure was expected to fail this print")
     }
 }

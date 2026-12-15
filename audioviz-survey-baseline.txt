@@ -29,7 +29,6 @@ anchorless Honeycomb: one hive sits in the middle and turns in place, and the st
 anchorless Fracture: a flight down a corridor that fills the frame; the strips and the dust stream past, and none is an actor of its own.
 
 known anchors #1030 Night Drive: declares no anchors; its source is held for #971 and #972.
-known driver-injection #1029 Honeycomb: a section's change of form moves the picture by 0.003 and shows at step 87.
 known mapping-silence #1026 Lines: the drum loop moves the picture by 0.003, under the 0.004 asked of any drawing.
 known mood-lively #1028 Ocean Mist: x1.99 busier under the drum loop than under the pad, against x2.
 known mood-lively #1028 Pipe: x1.71 busier under the drum loop than under the pad, against x2.

@@ -5,7 +5,10 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.Composable
+import io.github.yuroyami.kiteplayer.audioviz.viz.DirectedVisualizerSurface
 import io.github.yuroyami.kiteplayer.audioviz.viz.VisualizerSurface
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizDirector
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCatalog
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.Visualization
@@ -37,12 +40,14 @@ class FlashCaptureTest {
         // AUDIOVIZ_SURVEY names the drawings to render, comma separated, for checking one of them.
         val chosen = System.getenv("AUDIOVIZ_SURVEY")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()?.takeIf { it.isNotEmpty() }
         for (drawing in VizCatalog.create().filter { chosen == null || it.name in chosen }) {
+            // The policy allows no saturated red flashing at all (#784), so every run is read for it (#1050).
             val fast = busiest(drawing, SyntheticSong.drumLoop(frames / 60f + 4f, beatsPerMinute = 200f))
             val fastSwing = swing
-            // The policy allows no saturated red flashing at all (#784).
-            if (redFlashesSeen > 0) problems += "${drawing.name}: $redFlashesSeen saturated red flashes a second"
+            noRed(drawing, "at 200 BPM", problems)
             val loop = busiest(drawing, SyntheticSong.drumLoop(frames / 60f + 4f))
+            noRed(drawing, "on the drum loop", problems)
             val calm = busiest(drawing, SyntheticSong.drumLoop(frames / 60f + 4f, beatsPerMinute = 200f), reducedMotion = true)
+            noRed(drawing, "with reduced motion", problems)
             println("  ${drawing.name.padEnd(20)} $fast $loop calm $calm   swing ${(fastSwing * 100).toInt()} ${(swing * 100).toInt()}")
             if (fast > MOST || loop > MOST) problems += "${drawing.name}: $fast and $loop"
             // Reduced motion has to bring the picture inside the policy and never make it worse.
@@ -51,6 +56,79 @@ class FlashCaptureTest {
             if (calm > MOST || calm > fast + 1) problems += "${drawing.name}: $calm with reduced motion, $fast without"
         }
         assertTrue(problems.isEmpty(), "drawings whose finished picture flashes too often:\n" + problems.joinToString("\n"))
+    }
+
+    /**
+     * The red rule read beyond the default look: every other palette, a phone in portrait with and
+     * without reduced motion, every control at its highest value, and the canvas path of a drawing
+     * that has one (#1050). The fixture is the fast drum loop of the main test.
+     */
+    @Test
+    fun noPaletteSizeOrControlFlashesSaturatedRed() {
+        val problems = ArrayList<String>()
+        val chosen = System.getenv("AUDIOVIZ_SURVEY")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()?.takeIf { it.isNotEmpty() }
+        val names = VizCatalog.create().map { it.name }.filter { chosen == null || it in chosen }
+        val song = SyntheticSong.drumLoop(frames / 60f + 4f, beatsPerMinute = 200f)
+        // A fresh instance for each run, so no run inherits the state or the controls of the last.
+        fun fresh(name: String) = VizCatalog.create().first { it.name == name }
+        for (name in names) {
+            for (palette in VizPalette.entries) {
+                if (palette === VizPalette.Prism) continue
+                val drawing = fresh(name)
+                busiest(drawing, song, palette = palette)
+                noRed(drawing, "in ${palette.name}", problems)
+            }
+            for (calm in listOf(false, true)) {
+                val drawing = fresh(name)
+                busiest(drawing, song, reducedMotion = calm, wide = height, tall = width)
+                noRed(drawing, if (calm) "on a phone with reduced motion" else "on a phone", problems)
+            }
+            val strongest = fresh(name)
+            if (strongest.params.isNotEmpty()) {
+                for (param in strongest.params) param.value = param.max
+                busiest(strongest, song)
+                noRed(strongest, "with every control at its highest", problems)
+            }
+            val portable = fresh(name)
+            val forced = when (portable) {
+                is io.github.yuroyami.kiteplayer.audioviz.viz.presets.Contour -> { portable.forcePortable = true; true }
+                is io.github.yuroyami.kiteplayer.audioviz.viz.shader.NeonLoFi -> { portable.forcePortable = true; true }
+                else -> false
+            }
+            if (forced) {
+                busiest(portable, song)
+                noRed(portable, "on the canvas path", problems)
+            }
+            println("  ${name.padEnd(20)} red checked in ${VizPalette.entries.size - 1} palettes, phone, controls" + if (forced) ", canvas" else "")
+        }
+        assertTrue(problems.isEmpty(), "drawings that flash saturated red:\n" + problems.joinToString("\n"))
+    }
+
+    /**
+     * The red rule read across changes of drawing: a director with short holds walks through the
+     * catalogue on the drum loop, so outgoing and incoming drawings share frames (#1050). Sunset is
+     * the warmest palette, Prism the default.
+     */
+    @Test
+    fun noTransitionFlashesSaturatedRed() {
+        val problems = ArrayList<String>()
+        for (palette in listOf(VizPalette.Prism, VizPalette.Sunset)) {
+            val director = VizDirector(VizCatalog.create(), seed = 11L, minimumHoldSeconds = 2f).apply { maximumHoldSeconds = 2f }
+            val shown = LinkedHashSet<String>()
+            val song = SyntheticSong.drumLoop(TRANSITION_SECONDS + 4f)
+            capture(song, (TRANSITION_SECONDS * 60f).toInt(), onFrame = { shown += director.current.name }) { frame ->
+                DirectedVisualizerSurface(director, frame, palette, Modifier.fillMaxSize())
+            }
+            println("  transitions in ${palette.name}: ${shown.size} drawings shown, $redFlashesSeen red flashes a second at most")
+            assertTrue(shown.size >= 4, "the director must change drawing several times, showed only $shown")
+            if (redFlashesSeen > 0) problems += "transitions in ${palette.name} through $shown: $redFlashesSeen saturated red flashes a second"
+        }
+        assertTrue(problems.isEmpty(), "changes of drawing that flash saturated red:\n" + problems.joinToString("\n"))
+    }
+
+    /** Adds a problem when the last run flashed saturated red at all (#784). */
+    private fun noRed(drawing: Visualization, where: String, problems: MutableList<String>) {
+        if (redFlashesSeen > 0) problems += "${drawing.name}: $redFlashesSeen saturated red flashes a second $where"
     }
 
     /** The largest share of the picture that swung together in the last run. Diagnostics. */
@@ -292,18 +370,39 @@ class FlashCaptureTest {
     }
 
     /** Flashes in the busiest rolling second of a run of [drawing] against [samples]. */
-    private fun busiest(drawing: Visualization, samples: FloatArray, reducedMotion: Boolean = false): Int {
-        val player = SongPlayer(samples)
-        var current = player.latest
-        val scene = ImageComposeScene(width, height, Density(1f), content = {
+    private fun busiest(
+        drawing: Visualization,
+        samples: FloatArray,
+        reducedMotion: Boolean = false,
+        palette: VizPalette = VizPalette.Prism,
+        wide: Int = width,
+        tall: Int = height,
+    ): Int {
+        return capture(samples, frames, wide, tall) { frame ->
             VisualizerSurface(
                 visualization = drawing,
-                frame = { current },
-                palette = VizPalette.Prism,
+                frame = frame,
+                palette = palette,
                 modifier = Modifier.fillMaxSize(),
                 reducedMotion = reducedMotion,
             )
-        })
+        }
+    }
+
+    /** Renders [content] for [count] frames of [samples] and answers the busiest second's flashes. */
+    private fun capture(
+        samples: FloatArray,
+        count: Int,
+        wide: Int = width,
+        tall: Int = height,
+        onFrame: () -> Unit = {},
+        content: @Composable (() -> SpectrumFrame) -> Unit,
+    ): Int {
+        val width = wide
+        val height = tall
+        val player = SongPlayer(samples)
+        var current = player.latest
+        val scene = ImageComposeScene(width, height, Density(1f), content = { content { current } })
         val counter = CellFlashes(width, height)
         val redCounter = redCellFlashes(width, height)
         var most = 0
@@ -312,10 +411,11 @@ class FlashCaptureTest {
         val red = FloatArray(width * height)
         var nanos = 0L
         val pixels = IntArray(width * height)
-        repeat(frames) {
+        repeat(count) {
             current = player.next(1f / 60f)
             nanos += 16_666_667L
             val image = scene.render(nanos).toComposeImageBitmap()
+            onFrame()
             image.readPixels(pixels)
             for (index in pixels.indices) {
                 light[index] = luma(pixels[index])
@@ -337,6 +437,9 @@ class FlashCaptureTest {
     internal companion object {
         /** The project's policy: at most three in any rolling second, with no area exception. */
         const val MOST = 3
+
+        /** Seconds the transition run lasts: long enough for a director with two second holds to change several times. */
+        const val TRANSITION_SECONDS = 20f
 
         /** The opposing change in relative luminance that makes a leg of a flash. WCAG 2.2. */
         const val STEP = 0.10f

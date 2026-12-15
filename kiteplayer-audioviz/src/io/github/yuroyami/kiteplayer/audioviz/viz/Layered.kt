@@ -61,21 +61,23 @@ internal class Kit(
         }
         val dt = step.of(state) ?: return null
         if (size.height > 0f) aspect = size.width / size.height
-        gestures.update(state)
-        impulses.advance(state.stepSeconds)
-        evolution.update(state, gestures)
-        genes.advance(gestures, dt, evolution.morph)
-        camera.advance(state)
-        split.update(state.frame.bandsRel)
-        ground?.walk = genes.walk
-        detail?.walk = genes.walk
-        return if (dt == state.deltaSeconds) state
+        // Every clock gets the state with the step this instant really adds, so none integrates it twice (#1049).
+        val stepped = if (dt == state.deltaSeconds) state
             else VizRenderState(state.frame, state.timeSeconds, dt, state.palette, state.musicTime, state.future).also {
                 it.motionScale = state.motionScale
                 it.lightScale = state.lightScale
                 it.instant = state.instant
                 it.poolShare = state.poolShare
             }
+        gestures.update(stepped)
+        impulses.advance(stepped.stepSeconds)
+        evolution.update(stepped, gestures)
+        genes.advance(gestures, dt, evolution.morph)
+        camera.advance(stepped)
+        split.update(stepped.frame.bandsRel)
+        ground?.walk = genes.walk
+        detail?.walk = genes.walk
+        return stepped
     }
 
     /** Sets anchor [index] to a point given in shares of the screen before the camera. */

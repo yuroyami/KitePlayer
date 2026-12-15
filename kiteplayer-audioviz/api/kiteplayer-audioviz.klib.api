@@ -1050,6 +1050,8 @@ final class io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette { // io.github
             final fun <get-Acid>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette // io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette.Companion.Acid.<get-Acid>|<get-Acid>(){}[0]
         final val Ambience // io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette.Companion.Ambience|{}Ambience[0]
             final fun <get-Ambience>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette // io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette.Companion.Ambience.<get-Ambience>|<get-Ambience>(){}[0]
+        final val Artist // io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette.Companion.Artist|{}Artist[0]
+            final fun <get-Artist>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette // io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette.Companion.Artist.<get-Artist>|<get-Artist>(){}[0]
         final val Classic // io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette.Companion.Classic|{}Classic[0]
             final fun <get-Classic>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette // io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette.Companion.Classic.<get-Classic>|<get-Classic>(){}[0]
         final val Ember // io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette.Companion.Ember|{}Ember[0]

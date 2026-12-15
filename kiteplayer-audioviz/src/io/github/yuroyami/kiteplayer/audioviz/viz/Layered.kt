@@ -62,13 +62,7 @@ internal class Kit(
         val dt = step.of(state) ?: return null
         if (size.height > 0f) aspect = size.width / size.height
         // Every clock gets the state with the step this instant really adds, so none integrates it twice (#1049).
-        val stepped = if (dt == state.deltaSeconds) state
-            else VizRenderState(state.frame, state.timeSeconds, dt, state.palette, state.musicTime, state.future).also {
-                it.motionScale = state.motionScale
-                it.lightScale = state.lightScale
-                it.instant = state.instant
-                it.poolShare = state.poolShare
-            }
+        val stepped = if (dt == state.deltaSeconds) state else state.copied(deltaSeconds = dt)
         gestures.update(stepped)
         impulses.advance(stepped.stepSeconds)
         evolution.update(stepped, gestures)

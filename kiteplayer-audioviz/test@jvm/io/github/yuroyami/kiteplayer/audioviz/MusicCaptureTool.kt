@@ -58,7 +58,7 @@ class MusicCaptureTool {
         useSkiaGraphics()
         val label = System.getenv("VIZ_LABEL")?.takeIf { it.isNotBlank() } ?: "capture"
         val palettes = (System.getenv("VIZ_PALETTES") ?: "Prism").split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            .mapNotNull { name -> VizPalette.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: run { println("no palette $name"); null } }
+            .mapNotNull { name -> CaptureOutput.named(name) ?: run { println("no palette $name"); null } }
         val cases = buildList {
             add(Case("416x234-s39", Song.Lively, 9f, 416, 234, 39))
             add(Case("416x234-s78", Song.Lively, 9f, 416, 234, 78))
@@ -70,7 +70,7 @@ class MusicCaptureTool {
             val folder = CaptureOutput.folderFor(drawing, "build/captures/music")
             val manifest = File(folder, "music-manifest.txt")
             for (palette in palettes) for (case in cases) {
-                val stem = "$label-${palette.name.lowercase()}-${case.name}"
+                val stem = "$label-${palette.name.lowercase().substringBefore('\'')}-${case.name}"
                 val fresh = VizCatalog.create().first { it.name == drawing.name }
                 val started = System.nanoTime()
                 val times = render(fresh, case, palette, File(folder, "$stem.png"))

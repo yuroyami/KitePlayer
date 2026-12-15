@@ -12,6 +12,9 @@ import kotlin.math.round
  * degrees towards the key's own colour, so two songs in the same palette still look a little different.
  * The lean comes in over two seconds, and its hue moves at most a quarter turn a second. When the key
  * becomes unknown the lean keeps its hue and fades out over eight seconds instead of snapping back.
+ *
+ * A drawing's own colours under the Artist palette are locked: `lean = false` eases the lean to
+ * zero over two seconds and keeps it there.
  */
 internal class PaletteFade {
     private var target: VizPalette? = null
@@ -25,8 +28,30 @@ internal class PaletteFade {
     private var leanAmount = 0f
     private var hasLeanHue = false
 
-    fun advance(wanted: VizPalette, frame: SpectrumFrame, deltaSeconds: Float): VizPalette =
-        leanTowardsKey(blend(wanted, frame, deltaSeconds), frame, deltaSeconds)
+    fun advance(wanted: VizPalette, frame: SpectrumFrame, deltaSeconds: Float, lean: Boolean = true): VizPalette =
+        leanTowardsKey(blend(wanted, frame, deltaSeconds), frame, deltaSeconds, lean)
+
+    /** Shows [palette] at once, with no fade from what was shown. The lean is kept. */
+    fun snapTo(palette: VizPalette) {
+        target = palette
+        mixed = palette
+        from = null
+        progress = 1f
+    }
+
+    /** Forgets everything, as a new fade would. */
+    fun reset() {
+        target = null
+        from = null
+        mixed = null
+        progress = 1f
+        leanedFrom = null
+        leanedBy = 0f
+        leaned = null
+        leanHue = 0f
+        leanAmount = 0f
+        hasLeanHue = false
+    }
 
     private fun blend(wanted: VizPalette, frame: SpectrumFrame, deltaSeconds: Float): VizPalette {
         val shown = mixed
@@ -49,9 +74,10 @@ internal class PaletteFade {
         return next
     }
 
-    private fun leanTowardsKey(base: VizPalette, frame: SpectrumFrame, deltaSeconds: Float): VizPalette {
-        val dt = deltaSeconds.takeIf { it.isFinite() && it > 0f } ?: 0f
-        val sure = ((frame.keyConfidence - 0.6f) / 0.4f).coerceIn(0f, 1f)
+    private fun leanTowardsKey(base: VizPalette, frame: SpectrumFrame, deltaSeconds: Float, lean: Boolean): VizPalette {
+        // A plain test rather than takeIf, which boxes the Float on every step.
+        val dt = if (deltaSeconds.isFinite() && deltaSeconds > 0f) deltaSeconds else 0f
+        val sure = if (lean) ((frame.keyConfidence - 0.6f) / 0.4f).coerceIn(0f, 1f) else 0f
         if (sure > 0f) {
             if (!hasLeanHue) {
                 leanHue = frame.keyHue
@@ -65,8 +91,9 @@ internal class PaletteFade {
             }
         }
         // Rise over two seconds; fall over eight, keeping the last hue while it fades.
+        // Locked colours ease out at the rise rate rather than the slow fade.
         leanAmount = if (sure >= leanAmount) minOf(sure, leanAmount + dt / RISE_SECONDS)
-            else maxOf(sure, leanAmount - dt / FADE_SECONDS)
+            else maxOf(sure, leanAmount - dt / if (lean) FADE_SECONDS else RISE_SECONDS)
         if (leanAmount <= 0f || !hasLeanHue) return base
         var towards = leanHue * 360f - base.baseHue
         while (towards > 180f) towards -= 360f

@@ -56,7 +56,7 @@ class ScriptedCaptureTool {
         assumeTrue("Set VIZ_CUE to drawing names or 'all' to render scripted moments", wanted != null)
         useSkiaGraphics()
         val size = (System.getenv("VIZ_SIZE") ?: "416x234").split("x").map { it.trim().toInt() }
-        val palette = CaptureOutput.palette(System.getenv("VIZ_PALETTE"), VizPalette.entries.firstOrNull { it.name == "Artist" } ?: VizPalette.Prism)
+        val palette = CaptureOutput.palette(System.getenv("VIZ_PALETTE"), VizPalette.Artist)
         val runs = (System.getenv("VIZ_CUE_RUNS") ?: "material,guarded").split(",").map { it.trim() }
         val variantNames = (System.getenv("VIZ_CUE_VARIANTS") ?: "base").split(",").map { it.trim() }
         for (drawing in CaptureOutput.choose(checkNotNull(wanted))) {
@@ -202,8 +202,14 @@ internal object CaptureOutput {
         }
     }
 
-    fun palette(name: String?, default: VizPalette): VizPalette =
-        VizPalette.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: default
+    fun palette(name: String?, default: VizPalette): VizPalette = named(name) ?: default
+
+    /** A built-in palette by name, or Artist by "Artist" or its full name, or null. */
+    fun named(name: String?): VizPalette? = when {
+        name == null -> null
+        name.equals("Artist", ignoreCase = true) || name.equals(VizPalette.Artist.name, ignoreCase = true) -> VizPalette.Artist
+        else -> VizPalette.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    }
 
     fun parameters(drawing: Visualization): String =
         drawing.params.joinToString(", ") { "${it.name}=${it.value}" }.ifEmpty { "none" }

@@ -27,13 +27,13 @@ internal class HivePaint {
 
 /**
  * Builds the hive as triangles: for each cell, from far to near, a lit seam, the glass walls it
- * shows above the neighbour in front, a bevel ring and a top, graphite or, when lit, glass.
+ * shows above the neighbour in front, a bevel ring and a graphite top.
  *
  * Heights are in pixels. A wall is drawn only where it faces the viewer and only the part above the
  * neighbouring top, so no wall shows through a taller neighbour. Whole cells go into a batch, and a
  * batch is drawn before it could overflow the mesh. The metal takes one strip light from the upper
- * left. The glass runs from dark amber at its foot to gold at its rim. A dark cell's top stays
- * graphite, and a lit cell's top turns to glass.
+ * left. A lit cell's walls and the joint around its cap are glass, amber at the foot and gold at
+ * the top. Every cap stays dark graphite.
  */
 internal class HiveMesh {
 
@@ -75,14 +75,22 @@ internal class HiveMesh {
             val cell = layout.order[at]
             if (mesh.vertexCount + CELL_VERTICES > BATCH_VERTICES) flush()
             val h = height[cell]
-            val g = glow[cell].coerceIn(0f, 1f)
+            // Glass reads its glow on an S curve: a faint glow stays dark, a half-lit cell already shows warm glass.
+            val g = glass(glow[cell])
             val cx = layout.screenX(layout.x[cell])
             val baseY = layout.y[cell]
 
-            // A lit seam: a full cell at the top's height, so only the joint around the top glows.
+            val reg = register?.get(cell)?.coerceIn(0f, 1f) ?: 0f
+            // The glass warms from deep amber at the channel's low end toward gold at its high end.
+            val warm = REGISTER * reg
+            val glassR = paint.footR + (paint.rimR - paint.footR) * warm
+            val glassG = paint.footG + (paint.rimG - paint.footG) * warm
+            val glassB = paint.footB + (paint.rimB - paint.footB) * warm
+
+            // A lit joint: a full cell at the top's height, so only the gap around the cap glows.
             if (g > SEAM_FLOOR) {
                 val k = g * SEAM * paint.glass
-                val colour = argb(paint.footR * k, paint.footG * k, paint.footB * k)
+                val colour = argb(glassR * k, glassG * k, glassB * k)
                 val mid = mesh.vertex(cx, layout.screenY(baseY, h), colour)
                 val first = mesh.vertexCount
                 for (c in 0 until 6) {
@@ -91,7 +99,8 @@ internal class HiveMesh {
                 for (c in 0 until 6) mesh.triangle(mid, first + c, first + (c + 1) % 6)
             }
 
-            // The walls that face the viewer, above the neighbour in front.
+            // The walls that face the viewer, above the neighbour in front. A lit cell's walls are
+            // glass, gold at the top and amber at the foot. A dark wall catches a lit neighbour's light.
             for (edge in 0 until 6) {
                 val facing = HiveLayout.EDGE_SIN[edge]
                 if (facing <= FACING_FLOOR) continue
@@ -107,14 +116,21 @@ internal class HiveMesh {
                 val by = baseY + layout.cornerY(b, cap)
                 val light = dot(HiveLayout.EDGE_COS[edge], facing)
                 val steel = (WALL_DARK + WALL_LIT * light) * m
-                // Glass reads brighter where the wall is taller: more glass for the light to cross.
-                val depth = ((h - foot) / (RELIEF * r)).coerceIn(0f, 1f)
-                val lit = g * (0.55f + 0.45f * depth)
+                val lit = g
                 if (lit > 0.05f) litWalls++
-                val gl = paint.glass * lit
+                val spill = SPILL * (if (other >= 0) glass(glow[other]) else 0f)
+                val gl = paint.glass * (WALL_GLOW * lit + spill)
                 val keep = 1f - lit
-                val top = argb(steel * keep * GRAPHITE_R + paint.rimR * gl, steel * keep * GRAPHITE_G + paint.rimG * gl, steel * keep * GRAPHITE_B + paint.rimB * gl)
-                val low = argb(steel * keep * FOOT_DARK * GRAPHITE_R + paint.footR * gl, steel * keep * FOOT_DARK * GRAPHITE_G + paint.footG * gl, steel * keep * FOOT_DARK * GRAPHITE_B + paint.footB * gl)
+                val top = argb(
+                    steel * keep * GRAPHITE_R + (glassR + (paint.rimR - glassR) * TOP_MIX) * gl,
+                    steel * keep * GRAPHITE_G + (glassG + (paint.rimG - glassG) * TOP_MIX) * gl,
+                    steel * keep * GRAPHITE_B + (glassB + (paint.rimB - glassB) * TOP_MIX) * gl,
+                )
+                val low = argb(
+                    steel * keep * FOOT_DARK * GRAPHITE_R + glassR * gl * FOOT_GLOW,
+                    steel * keep * FOOT_DARK * GRAPHITE_G + glassG * gl * FOOT_GLOW,
+                    steel * keep * FOOT_DARK * GRAPHITE_B + glassB * gl * FOOT_GLOW,
+                )
                 val p = mesh.vertex(ax, layout.screenY(ay, h), top)
                 val q = mesh.vertex(bx, layout.screenY(by, h), top)
                 val u = mesh.vertex(bx, layout.screenY(by, foot), low)
@@ -122,7 +138,7 @@ internal class HiveMesh {
                 mesh.quad(p, q, u, v)
             }
 
-            // The top: contact shadows from taller neighbours darken the corners they share.
+            // The cap: contact shadows from taller neighbours darken the corners they share.
             val rough = roughness[cell]
             for (c in 0 until 6) {
                 var shadow = 0f
@@ -134,26 +150,23 @@ internal class HiveMesh {
                 cornerShade[c] = 1f - SHADOW * shadow
             }
             val treble = paint.treble * highlight[cell]
-            // A lit channel cell has a glass top: the light shows through it, brightest at the rim.
-            val o = glassTop(g)
-            val reg = register?.get(cell)?.coerceIn(0f, 1f) ?: 0f
-            // A dimly lit cell is dark glass, never a grey and amber mix.
-            val through = o * paint.glass * (GLASS_DIM + (1f - GLASS_DIM) * g)
+            // The cap's own glass shows only as a thin line on its bevel.
+            val own = RIM_GLOW * g * paint.glass
             if (detailed) {
                 for (edge in 0 until 6) {
                     val a = edge
                     val b = (edge + 1) % 6
                     val facing = dot(HiveLayout.EDGE_COS[edge], HiveLayout.EDGE_SIN[edge])
-                    val shade = (BEVEL_DARK + (BEVEL_LIT - BEVEL_DARK) * facing * facing * facing) * m * (0.9f + 0.2f * rough) * (1f - o)
-                    // The glass beside this edge, and the treble on a lifted cell, catch on the bevel.
+                    val shade = (BEVEL_DARK + (BEVEL_LIT - BEVEL_DARK) * facing * facing * facing) * m * (0.9f + 0.2f * rough)
+                    // The glass beside this edge catches on the bevel.
                     val other = layout.neighbour[cell * 6 + b]
                     val near = if (other >= 0) glow[other].coerceIn(0f, 1f) else 0f
-                    val catch = GLINT * near * near * paint.glass * (1f - o) + RIM_GLOW * through
+                    val catch = GLINT * near * near * paint.glass + own
                     // Treble is a pale glint on the lit side of a lifted cell's bevel.
                     val spark = SPARK * treble * facing * facing * paint.glass
                     val outerA = colourOf(shade * cornerShade[a], catch, spark)
                     val outerB = colourOf(shade * cornerShade[b], catch, spark)
-                    val innerColour = colourOf(shade, catch * 0.6f, spark * 0.5f)
+                    val innerColour = colourOf(shade, catch * 0.4f, spark * 0.5f)
                     val p = mesh.vertex(cx + layout.cornerX(a, cap), layout.screenY(baseY + layout.cornerY(a, cap), h), outerA)
                     val q = mesh.vertex(cx + layout.cornerX(b, cap), layout.screenY(baseY + layout.cornerY(b, cap), h), outerB)
                     val u = mesh.vertex(cx + layout.cornerX(b, inner), layout.screenY(baseY + layout.cornerY(b, inner), h), innerColour)
@@ -165,43 +178,28 @@ internal class HiveMesh {
                 val first = mesh.vertexCount
                 for (c in 0 until 6) {
                     val facing = dot(HiveLayout.CORNER_COS[c], HiveLayout.CORNER_SIN[c])
-                    val shade = (BEVEL_DARK + (BEVEL_LIT - BEVEL_DARK) * facing * facing * facing) * m * cornerShade[c] * (1f - o)
-                    mesh.vertex(cx + layout.cornerX(c, cap), layout.screenY(baseY + layout.cornerY(c, cap), h), colourOf(shade, RIM_GLOW * through))
-                    mesh.vertex(cx + layout.cornerX(c, inner), layout.screenY(baseY + layout.cornerY(c, inner), h), colourOf(shade * 0.8f, RIM_GLOW * through))
+                    val shade = (BEVEL_DARK + (BEVEL_LIT - BEVEL_DARK) * facing * facing * facing) * m * cornerShade[c]
+                    mesh.vertex(cx + layout.cornerX(c, cap), layout.screenY(baseY + layout.cornerY(c, cap), h), colourOf(shade, own))
+                    mesh.vertex(cx + layout.cornerX(c, inner), layout.screenY(baseY + layout.cornerY(c, inner), h), colourOf(shade * 0.8f, own * 0.4f))
                 }
                 for (c in 0 until 6) {
                     val n = (c + 1) % 6
                     mesh.quad(first + c * 2, first + n * 2, first + n * 2 + 1, first + c * 2 + 1)
                 }
             }
+            // A brushed graphite top: lighter toward the light, darker away from it.
             val base = (CAP_BASE * (0.88f + 0.24f * rough)) * m
-            val keep = 1f - o
-            // The glass warms from deep amber at the channel's low end to pale gold at its high end.
-            val core = REGISTER_CORE * reg
-            val coreR = (paint.footR + (paint.rimR - paint.footR) * core) * through * CORE
-            val coreG = (paint.footG + (paint.rimG - paint.footG) * core) * through * CORE
-            val coreB = (paint.footB + (paint.rimB - paint.footB) * core) * through * CORE
-            val edgeMix = EDGE_MIX + (1f - EDGE_MIX) * REGISTER_EDGE * reg
-            // The glass top runs from the dark foot colour in the middle to the rim colour at its edge.
-            val centre = mesh.vertex(cx, layout.screenY(baseY, h), argb(
-                base * keep * GRAPHITE_R + coreR,
-                base * keep * GRAPHITE_G + coreG,
-                base * keep * GRAPHITE_B + coreB,
-            ))
+            val centre = mesh.vertex(cx, layout.screenY(baseY, h), colourOf(base, 0f))
             val first = mesh.vertexCount
             for (c in 0 until 6) {
                 val toward = dot(HiveLayout.CORNER_COS[c], HiveLayout.CORNER_SIN[c])
-                val shade = (base + CAP_SLOPE * m * (toward - 0.5f)) * cornerShade[c] * keep
-                mesh.vertex(cx + layout.cornerX(c, inner), layout.screenY(baseY + layout.cornerY(c, inner), h), argb(
-                    shade * GRAPHITE_R + (paint.footR + (paint.rimR - paint.footR) * edgeMix) * through,
-                    shade * GRAPHITE_G + (paint.footG + (paint.rimG - paint.footG) * edgeMix) * through,
-                    shade * GRAPHITE_B + (paint.footB + (paint.rimB - paint.footB) * edgeMix) * through,
-                ))
+                val shade = (base + CAP_SLOPE * m * (toward - 0.5f)) * cornerShade[c]
+                mesh.vertex(cx + layout.cornerX(c, inner), layout.screenY(baseY + layout.cornerY(c, inner), h), colourOf(shade, 0f))
             }
             for (c in 0 until 6) mesh.triangle(centre, first + c, first + (c + 1) % 6)
 
             // Machining marks: two faint strips across a graphite top, inside the bevel.
-            if (detailed && o < 0.5f) {
+            if (detailed) {
                 val mark = colourOf(base * MARK_GAIN, 0f)
                 for (line in 0 until 2) {
                     val offset = (if (line == 0) -MARK_OFFSET else MARK_OFFSET) * inner
@@ -255,10 +253,10 @@ internal class HiveMesh {
         const val CELL_VERTICES = 58
 
         /** The top's radius as a share of the cell's. The rest is the joint. */
-        const val CAP = 0.96f
+        const val CAP = 0.84f
 
         /** How far a relief may rise, as a share of the radius. */
-        const val RELIEF = 0.42f
+        const val RELIEF = 0.7f
 
         /** The light comes from the upper left: its direction on the screen. */
         private val LIGHT_X = -0.55f / sqrt(0.55f * 0.55f + 0.83f * 0.83f)
@@ -271,32 +269,30 @@ internal class HiveMesh {
 
         // Metal values at full light, as display values.
         const val PLATE = 0.015f
-        const val CAP_BASE = 0.26f
+        const val CAP_BASE = 0.27f
         const val CAP_SLOPE = 0.16f
         const val BEVEL_LIT = 0.95f
         const val BEVEL_DARK = 0.025f
-        const val WALL_DARK = 0.03f
+        const val WALL_DARK = 0.04f
         const val WALL_LIT = 0.08f
         const val FOOT_DARK = 0.6f
         const val MARK_GAIN = 1.12f
 
-        /** A glass top shows from this glow and fully from the next. */
-        const val GLASS_FROM = 0.14f
-        const val GLASS_TO = 0.4f
+        /** How far the register moves the glass toward the rim colour at the channel's high end. */
+        const val REGISTER = 0.7f
 
-        /** How far the register moves a glass top's middle and edge toward the rim colour at the high end. */
-        const val REGISTER_CORE = 0.8f
-        const val REGISTER_EDGE = 0.8f
+        /** A lit wall's glass, as a share of the glass colour, and how far its top leans to the rim. */
+        const val WALL_GLOW = 0.85f
+        const val TOP_MIX = 0.6f
 
-        /** A glass top's light at the lowest glow, as a share of its full light. */
-        const val GLASS_DIM = 0.35f
+        /** A lit wall's foot, as a share of its glass light: light comes up from the plate. */
+        const val FOOT_GLOW = 1.1f
 
-        /** The glass top's middle, as a share of the foot colour, and how far its edge leans to the rim. */
-        const val CORE = 1.2f
-        const val EDGE_MIX = 0.4f
+        /** A dark wall's catch of the lit cell in front of it. */
+        const val SPILL = 0.8f
 
-        /** A glass top's bevel, as a share of the rim colour. */
-        const val RIM_GLOW = 1.25f
+        /** A lit cap's thin line of glass on its bevel. */
+        const val RIM_GLOW = 0.5f
 
         /** The treble's pale glint on a lifted bevel at full treble. */
         const val SPARK = 1f
@@ -305,7 +301,7 @@ internal class HiveMesh {
         const val GLINT = 1f
 
         /** The seam's share of the glass foot colour. */
-        const val SEAM = 1.3f
+        const val SEAM = 1.2f
         const val SEAM_FLOOR = 0.03f
 
         /** A taller neighbour darkens shared corners by up to this, over this share of the radius of height. */
@@ -327,11 +323,14 @@ internal class HiveMesh {
         /** The height of wall a cell [h] high shows above a neighbour [foot] high: none below a taller one. */
         fun wallSpan(h: Float, foot: Float): Float = max(0f, h - foot)
 
-        /** How much of a cell's top is glass at glow [g]: none on a dark cell, all on a lit one. */
-        fun glassTop(g: Float): Float {
-            val t = ((g - GLASS_FROM) / (GLASS_TO - GLASS_FROM)).coerceIn(0f, 1f)
+        /** The glass light a cell shows at glow [glow]: none below 0.06, full from 0.45. */
+        fun glass(glow: Float): Float {
+            val t = ((glow - GLASS_FROM) / (GLASS_TO - GLASS_FROM)).coerceIn(0f, 1f)
             return t * t * (3f - 2f * t)
         }
+
+        const val GLASS_FROM = 0.06f
+        const val GLASS_TO = 0.45f
 
         /** How much an outward normal (x, y) faces the light, 0 away to 1 toward. */
         fun dot(x: Float, y: Float): Float = (0.5f + 0.5f * (x * LIGHT_X + y * LIGHT_Y)).coerceIn(0f, 1f)

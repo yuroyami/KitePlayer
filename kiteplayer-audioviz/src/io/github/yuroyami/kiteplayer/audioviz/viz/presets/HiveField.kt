@@ -275,8 +275,8 @@ internal class HiveField(private val layout: HiveLayout, seed: Long) {
         /** A cell no source reaches. */
         const val FAR = 99f
 
-        /** The side falloff of a cell [d] hops from its form's channel: exp(-0.9 d²). */
-        fun falloff(d: Float): Float = exp(-0.9f * d * d)
+        /** The side falloff of a cell [d] hops from its form's channel: exp(-0.35 d²), wide for large cells. */
+        fun falloff(d: Float): Float = exp(-0.35f * d * d)
 
         private fun catmull(p0: Float, p1: Float, p2: Float, p3: Float, t: Float): Float {
             val t2 = t * t

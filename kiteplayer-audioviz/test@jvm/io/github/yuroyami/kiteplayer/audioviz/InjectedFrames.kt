@@ -48,7 +48,7 @@ internal object InjectedFrames {
     private val basePower = powerOf(baseBands)
     private val loudPower = powerOf(FloatArray(BANDS) { (baseBands[it] * 1.9f).coerceAtMost(1f) })
 
-    private fun powerOf(bands: FloatArray): PowerSpectrum {
+    internal fun powerOf(bands: FloatArray): PowerSpectrum {
         val floor = 10.0.pow(-1.25)
         val bandPower = FloatArray(BANDS) { ((floor + bands[it] * (1.0 - floor)).pow(4) / 100.0).toFloat() }
         val bins = FloatArray(FFT / 2 + 1)

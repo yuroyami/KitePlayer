@@ -344,25 +344,35 @@ holds its peak.
 
 ## Ocean Mist, a sea that remembers
 
-`Ocean Mist` keeps its sea under a moon: the front row is the live waveform, with the kick's crest,
-the snare's spray, the hats' glitter, the drop's wave and its break, the mist and the key lean.
+`Ocean Mist` draws a night sea under a fixed moon. Each sound travels from the near water out to
+the horizon.
 
-- Every row behind the front one is the waveform one thirtieth of a heard second earlier, 96 rows
-  from the shared row history, so the swell rolling to the horizon is the last three seconds of
-  sound. Each row is a line over dark water of its own colour. The bass raises the long swell and
-  the treble adds fine ripples.
-- The moon's reflection is the spectrum: the width of the glitter column on each row is that
-  row's band, the bass in front and the treble far out. The moon breathes with the bass and
-  crosses the sky once per walk of the genes, never on a section.
-- The forms are Glass, Swell and Storm, which the energy and the mood move between, and Tide,
-  which a breakdown brings: the water draws back and leaves wet sand with the moon's streak on
-  it. At each morph the swell turns, from the front row out, and the horizon moves. At each birth
-  a front with its own hue rolls in from the horizon. The form is published through
-  `Visualization.forms`.
-- The viewer glides forward and down on the slow cycle and never cuts. The horizon drifts with
-  the mood. A drop also lights the sky for a tenth of a second, under the flash guard. The sky
-  walks from dusk to night to dawn over the song.
-- The weather, the horizon, the moon and the sky move on heard time, so a silence holds them.
+- The sea is a history of the waveform: 96 rows, 30 for each heard second. The newest row lies at
+  the bottom edge, and a row reaches the horizon about three seconds after it was heard. The rows
+  are written on heard time, so a pause holds the sea and a seek or a new song clears it.
+- Each row keeps what was captured with it: its waveform, its share of a low hit's lift, its part
+  of the spectrum, its treble and its level. A low hit lifts the newest rows in a smooth lobe, and
+  that crest rolls out with its rows. Nothing scales the whole sea by the music of the moment.
+- The sea is inked in families of fine teal lines read from the rows at fractional ages. A nearer
+  line hides what lies behind it. Far lines thin out before they would crowd closer than about
+  1.3 pixels. The level sets how bright the lines, the sky and the mist are, so a quiet passage
+  reads as a darker night. The moon and its reflection keep their light.
+- The moon's reflection is a broken strip of silver slivers under the moon. It is narrow at the
+  horizon and wider in front. On each row it is as wide as that row's part of the spectrum, the
+  bass in front and the treble far out, and a wide stereo mix widens it. Loud treble breaks the
+  strip apart, and water in front hides it.
+- A drop puts one broad crest across the front of the sea and cuts the moonlight for about half a
+  second. The reflection then returns from the horizon to the front over about 1.4 s. The sky
+  never flashes.
+- The forms are Clear, Hazy and Crossed. A morph turns the chop the other way and clears or
+  thickens the mist on the horizon. A breakdown brings the haze. A birth adds a second swell
+  train from the other side. The form is published through `Visualization.forms`.
+- The moon, the horizon and the viewpoint never move. A wide view puts the horizon at 0.48 of the
+  height and a tall view at 0.35.
+- Under the Artist palette the sky is midnight (#061525), the lines are deep teal (#105061) and
+  teal (#43B7C2), and the moon is cream (#FFF0D1). Prism shows the same colours. Another palette
+  maps its background, low, middle and cap colours onto the sky, the lines and the moon, with
+  their colour lowered until no saturated red is left.
 
 ## Silk, a dyed scarf
 

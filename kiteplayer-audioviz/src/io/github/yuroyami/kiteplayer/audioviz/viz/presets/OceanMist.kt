@@ -1,14 +1,16 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
-import io.github.yuroyami.kiteplayer.audioviz.AudioEvent
-import io.github.yuroyami.kiteplayer.audioviz.AudioEventKind
+import io.github.yuroyami.kiteplayer.Generation
+import io.github.yuroyami.kiteplayer.audioviz.SpectrumFrame
+import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
+import io.github.yuroyami.kiteplayer.audioviz.viz.BandProjector
 import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
 import io.github.yuroyami.kiteplayer.audioviz.viz.FormReadout
+import io.github.yuroyami.kiteplayer.audioviz.viz.HasArtistLook
+import io.github.yuroyami.kiteplayer.audioviz.viz.HeardRows
 import io.github.yuroyami.kiteplayer.audioviz.viz.Kit
 import io.github.yuroyami.kiteplayer.audioviz.viz.Layered
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
@@ -24,20 +26,17 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizParam
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
-import io.github.yuroyami.kiteplayer.audioviz.viz.inGamut
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.glow
-import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Envelope
-import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Slew
-import io.github.yuroyami.kiteplayer.audioviz.viz.retentionOf
-import io.github.yuroyami.kiteplayer.audioviz.viz.sampleAt
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -46,22 +45,26 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 
 /**
- * A night sea seen from a low cliff, under a low white moon. The sea is the memory of the song: the
- * front row is the waveform now, and each of the 95 rows behind it is the waveform one thirtieth of a
- * second earlier, so the swell rolling to the horizon is the last three seconds of sound. Each row is
- * a line over a band of dark water of its own colour, so the rows read as one surface. The treble
- * ripples the rows finely and the bass raises the long swell.
+ * A night sea under a fixed moon, where each sound travels out to sea.
  *
- * The moon's reflection is the spectrum: the glitter column on each row is as wide as that row's
- * band, the bass in front and the treble at the horizon, and the moon breathes with the bass. Mist
- * lies on the horizon. The level sets the light, a kick lifts the front rows, a snare throws spray,
- * and the hats thicken the glitter. On a drop a wave three times the normal swell rolls in over a bar
- * and breaks across the whole width, under a short flash of lightning in the sky.
+ * The sea is a history of the waveform: 96 rows, 30 for each heard second, written by [HeardRows].
+ * The newest row lies at the bottom edge and each older row lies farther out, so a row reaches the
+ * horizon about three seconds after it was heard. Each row keeps what was captured with it: its
+ * waveform, its share of a low hit's lift, its part of the spectrum, its treble and its level.
+ * Nothing scales the whole sea by the music of the moment, so a kick shows as a crest that rises in
+ * front and rolls away to the horizon.
  *
- * The weather sets the form: Glass when the music is calm, Swell, Storm when it is loud and dark,
- * and Tide in a breakdown, when the water draws back off a band of wet sand. A morph turns the swell
- * the other way and moves the horizon; a birth rolls a front of a new hue in from the horizon. The
- * viewer glides forward and down on the slow cycle, and the moon and the sky walk from dusk to night.
+ * The sea is inked in families of fine teal lines read from the rows at fractional ages. A nearer
+ * line hides what lies behind it, so the crests stand over dark troughs. The moon's reflection is a
+ * broken strip of silver slivers on the lines under the moon: narrow at the horizon, wider in front,
+ * and as wide on each row as that row's part of the spectrum, the bass in front and the treble far
+ * out. Loud treble breaks the strip apart and a pad lets it close again.
+ *
+ * A drop puts one broad crest across the front of the sea, which cuts the moonlight for about half a
+ * second; the reflection then returns from the horizon to the front. The forms are Clear, Hazy and
+ * Crossed: a morph turns the chop the other way and clears or thickens the mist on the horizon, a
+ * breakdown brings the haze, and a birth adds a second swell train from the other side. The moon,
+ * the horizon and the camera never move.
  */
 internal class OceanMist : Layered(
     name = "Ocean Mist",
@@ -71,289 +74,253 @@ internal class OceanMist : Layered(
         // A fixed viewpoint: the shared camera's snare nudge and drop whip never reach this picture.
         camera = Camera2D(wander = 0f, punch = 0f, roll = 0f, shake = 0f, cuts = false, minZoom = 1f, maxZoom = 1f, seed = 203),
     ),
-) {
+), HasArtistLook {
+
+    override val artistLook: ArtistLook = LOOK
+
     override val mapping: VizMapping by mappingOf(
-        VizDrive(VizDriver.LowHit, VizProperty.Shape, VizCurve.Scaled, VizResponse.envelope(KICK_SECONDS)),
         VizDrive(VizDriver.Waveform, VizProperty.Shape),
-        VizDrive(VizDriver.Bass, VizProperty.Size, response = VizResponse.envelope(BASS_FALL)),
-        VizDrive(VizDriver.Bass, VizProperty.Brightness, response = VizResponse.envelope(GLOW_FALL)),
+        VizDrive(VizDriver.Bass, VizProperty.Shape, response = VizResponse.envelope(BASS_FALL)),
+        VizDrive(VizDriver.LowHit, VizProperty.Shape, VizCurve.Scaled, VizResponse.envelope(LIFT_SETTLE)),
+        // The bands and the stereo width set how far the reflection's glints spread on each row.
+        VizDrive(VizDriver.Bands, VizProperty.Texture),
+        VizDrive(VizDriver.Width, VizProperty.Texture, response = VizResponse.envelope(WIDTH_SECONDS)),
+        VizDrive(VizDriver.Treble, VizProperty.Texture, response = VizResponse.envelope(TREBLE_SECONDS)),
         VizDrive(VizDriver.Level, VizProperty.Brightness, response = VizResponse.envelope(LIGHT_RISE)),
-        VizDrive(VizDriver.Level, VizProperty.Speed, response = VizResponse.Rate),
-        VizDrive(VizDriver.BodyHit, VizProperty.Spawn, VizCurve.Scaled, VizResponse.lifetime(SPRAY_LIFE)),
-        VizDrive(VizDriver.HighHit, VizProperty.Spawn, VizCurve.Scaled, VizResponse.envelope(HAT_SECONDS)),
         VizDrive(VizDriver.Mood, VizProperty.Shape, response = VizResponse.envelope(MOOD_SECONDS)),
-        VizDrive(VizDriver.Breakdown, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(1f)),
-        // The morph: the swell turns and the horizon moves.
-        VizDrive(VizDriver.Section, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(1f)),
-        VizDrive(VizDriver.Drop, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(WAVE_SECONDS)),
-        VizDrive(VizDriver.Key, VizProperty.Colour, response = VizResponse.envelope(KEY_SECONDS)),
-        echoes = true,
+        VizDrive(VizDriver.Breakdown, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(HAZE_SECONDS)),
+        // The morph: the chop turns and the horizon clears or thickens.
+        VizDrive(VizDriver.Section, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(HAZE_SECONDS)),
+        VizDrive(VizDriver.Drop, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(DROP_SETTLE)),
+        silence = VizSilence.Still,
         reads = setOf(VizNeed.StereoTraces, VizNeed.MonoScope),
     )
 
     override val cameraOnEcho: Boolean get() = false
     override val frontParallax: Float get() = 0f
-    override val post: PostSpec get() = FINISH
+    override val post: PostSpec get() = PostSpec.Off
+    override val paintsWholeScreen: Boolean get() = true
 
     override val forms: FormReadout get() = FormReadout(formName, evolution.morphs, evolution.births)
 
-    /** The background trail: how long the moon's glow lingers. The sea itself never smears. */
-    override val trail: Float get() = trails.value
-
     private val waveHeight = VizParam("Wave height", 0.3f, 1.8f, 1f)
     private val mistAmount = VizParam("Mist", 0f, 2f, 1f)
-    private val trails = VizParam("Trails", 0f, 0.85f, 0.6f)
     private val stereo = VizParam("Stereo traces", 0f, 1f, 0f).apply { step = 1f; toggle = true }
-    override val params: List<VizParam> = listOf(waveHeight, mistAmount, trails, stereo)
+    override val params: List<VizParam> = listOf(waveHeight, mistAmount, stereo)
 
-    // The front row as it was, one row per sixtieth of a heard second. Each is POINTS heights in swell units.
-    private val history = History()
+    /** The sea's memory: one row each thirtieth of a heard second, the newest at the front. */
+    private val rows = HeardRows(CHANNELS, ROWS_PER_SECOND, ROWS + 2, heldFrom = HELD_FROM)
 
-    /** Heard seconds since the drawing started, the clock of [history]. */
+    /** The live sample that [rows] writes from and reads at age 0. */
+    private val now = FloatArray(CHANNELS)
+    private val rowBuffer = FloatArray(CHANNELS)
+
+    /** Heard seconds since the drawing started: the clock the lines and the carrier ride on. */
     private var heard = 0.0
-    private var treble = 0f
-    private var bands = FloatArray(0)
 
-    // The live front row, what it was a frame ago, this frame's reading, and the two stereo traces.
-    private val live = FloatArray(POINTS)
-    private val before = FloatArray(POINTS)
+    // The live front row of each channel, and this frame's readings of the waveform.
+    private val liveLeft = FloatArray(POINTS)
+    private val liveRight = FloatArray(POINTS)
     private val reading = FloatArray(POINTS)
-    private val leftRow = FloatArray(POINTS)
-    private val rightRow = FloatArray(POINTS)
     private val readingLeft = FloatArray(POINTS)
     private val readingRight = FloatArray(POINTS)
-    private val middle = FloatArray(SCOPE_USE)
+
+    private val projector = BandProjector()
+    private val bandsNow = FloatArray(BANDS_KEPT)
 
     // Smoothed readings of the music.
     private var mood = 0.5f
     private var bass = 0f
-    private var glow = 0f
     private var energy = 0f
+    private var slowEnergy = 0f
     private var width = 0f
-    private var awake = 0f
-    private var hats = 0f
-    private var lean = 0f
+    private var treble = 0f
 
-    // Gestures.
-    private var kickLift = 0f
-    private val runnerX = FloatArray(RUNNERS)
-    private val runnerAge = FloatArray(RUNNERS) { RUNNER_LIFE }
-    private val runnerStrength = FloatArray(RUNNERS)
-    private var nextRunner = 0
+    // The low hit's lift as captured, where its lobe sits, and the drop's broad crest.
+    private var lift = 0f
+    private var lobe = 0.5f
+    private var hits = 0
+    private var lastHit = Double.NaN
     private var crestX = 0.5f
-    private var crestHeight = 0f
-    private var breakdown = 0f
+    private var dropCrest = 0f
+    private var dropAge = -1f
 
-    // The weather and its forms: the tide a breakdown brings, the swell's direction and the horizon a morph moves.
-    private var weather = 0.5f
-    private var storm = 0f
-    private var glass = 0f
-    private val tide = Envelope(1f, 0.5f)
-    private var inTide = false
-    private var swellSign = 1f
-    private var horizonTarget = HORIZON
-    private val horizonSlew = Slew(HORIZON_SPEED, HORIZON)
-    private var horizon = HORIZON
-    private var front = FRONT
+    // The forms: the chop's direction, the haze on the horizon and the second swell train.
+    private var chop = 1f
+    private var hazeTarget = 0f
+    private var haze = 0f
+    private var crossTarget = 0f
+    private var cross = 0f
+    private var crossSign = -1f
 
-    // The weather front a birth rolls in from the horizon, as a hue turn in degrees.
-    private var frontMarker = 0f
-    private var frontOn = false
-    private var bornTurn = 0f
-    private var seaTurn = 0f
+    // What the last frame came from, so a seek or a new song clears the sea.
+    private var lastGeneration: Generation? = null
+    private var lastRevision = 0L
+    private var lastPts = Long.MIN_VALUE
 
-    // The camera glide on the slow cycle, the drop's lightning and the walking sky.
-    private val presence = Envelope(2f, 0.5f)
-    private val glide = Slew(GLIDE_SPEED)
-    private var lightning = 0f
-    private var skyTurn = 0f
-    private var skyLift = WALK_LIFT
-    private val moonSlew = Slew(MOON_SPEED, MOON_LEFT)
-    private val turnSlew = Slew(WALK_TURN_SPEED)
-    private val liftSlew = Slew(WALK_LIFT_SPEED, WALK_LIFT)
-
-    // The wave: its progress over one bar, how long that bar is, the break it ends in, and the mist it blows off.
-    private var waveOn = false
-    private var waveAt = 0f
-    private var waveBar = 2f
-    private var waveFall = 0f
-    private var breakLight = 0f
-    private var blow = 0f
-    private var foam = 0f
-    private var anticipated: AudioEvent? = null
-
-    // The moon, in shares of the screen, placed by the walk.
-    private var moonX = MOON_LEFT
-    private var moonRise = MOON_RISE_LOW
-
-    // Slow clocks: the glitter shimmer, which keeps a slow pace in silence, and the drift of the mist.
-    private var shimmer = 0f
-    private var drift = 0f
-
-    private val spray = pool(SPRAY_CAPACITY)
-
-    // Colours, worked out once a frame.
-    private var cachedPalette: VizPalette? = null
-    private var lowHue = OWN_HORIZON_HUE
-    private var midHue = OWN_MIST_HUE
-    private var highHue = OWN_FRONT_HUE
-    private var capHue = OWN_GLITTER_HUE
-    private var horizonHue = OWN_HORIZON_HUE
-    private var frontHue = OWN_FRONT_HUE
-    private var glitterArgb = 0
-    private var mistArgb = 0
-    private var haloArgb = 0
-    private var rightArgb = 0
-    private var groundArgb = 0
-    private var light = 0.35f
-
-    /** The share of light the flash guard allows. The glitter floor sits under it. */
-    private var allowed = 1f
-    private var lit = 0f
     private var motion = 1f
 
-    // Drawing scratch, sized once.
-    private val sea = TriangleMesh(maxVertices = MESH_VERTICES)
-    private val mist = TriangleMesh(maxVertices = (MIST_COLUMNS + 1) * 8 + 8)
-    private val moonFace = TriangleMesh(maxVertices = 49 + 4 * 25 + 8)
-    private val halo = TriangleMesh(maxVertices = 80)
-    private val drops = TriangleMesh(maxVertices = SPRAY_CAPACITY * (DROP_SIDES * 2 + 1) + 8)
+    // Colours, worked out once for each palette, at full light.
+    private var cachedPalette: VizPalette? = null
+    private var skyTop = 0
+    private var skyLow = 0
+    private var seaTop = 0
+    private var seaLow = 0
+    private var deep = 0
+    private var teal = 0
+    private var foam = 0
+    private var silver = 0
+    private var moonCream = 0
+    private var moonLimb = 0
+    private var mistColour = 0
+
+    // Lines of the sea as laid out for the last view, nearest first.
+    private val lineAge = DoubleArray(MAX_LINES)
+    private val lineId = LongArray(MAX_LINES)
+    private val lineAlpha = FloatArray(MAX_LINES)
+    private val lineEnergy = FloatArray(MAX_LINES)
+    private val lineTreble = FloatArray(MAX_LINES)
+    private val lineWidth = FloatArray(MAX_LINES)
+    private val lineBand = FloatArray(MAX_LINES)
+    private val ys = FloatArray(MAX_LINES * MAX_POINTS)
+    private val crests = FloatArray(MAX_LINES * MAX_POINTS)
+    private val visible = BooleanArray(MAX_LINES * MAX_POINTS)
+    /** The highest a point may stand and still show above the lines in front of it. */
+    private val cover = FloatArray(MAX_LINES * MAX_POINTS)
+    private val runAt = FloatArray(MAX_POINTS + 2)
+    private val envelope = FloatArray(MAX_POINTS)
     private val xs = FloatArray(MAX_POINTS)
-    private var ysFar = FloatArray(MAX_POINTS)
-    private var ysNear = FloatArray(MAX_POINTS)
-    private var whiteFar = FloatArray(MAX_POINTS)
-    private var whiteNear = FloatArray(MAX_POINTS)
-    private val ysLeft = FloatArray(MAX_POINTS)
-    private val ysRight = FloatArray(MAX_POINTS)
-    private val whiteLeft = FloatArray(MAX_POINTS)
-    private val whiteRight = FloatArray(MAX_POINTS)
-    private val orderRing = IntArray(ROWS + 1)
-    private val orderSlot = FloatArray(ROWS + 1)
+    private var lineCount = 0
+    private var pointCount = 0
 
-    /** The front row as it is drawn now, in swell units, with both ends at the level. */
-    internal val frontRow: FloatArray get() = live
+    private val mesh = TriangleMesh(maxVertices = MESH_VERTICES)
 
-    /** How strongly the treble ripples the rows, 0 to about 1. */
-    internal val rippleValue: Float get() = treble
+    /** The reflection as drawn in the last frame: its light, the light it would have unhidden, and its centre. */
+    private var shownLight = 0f
+    private var possibleLight = 0f
+    private var shownX = 0f
 
-    /** The moon's radius, as a share of the picture's shorter side. */
-    internal val moonRadiusValue: Float get() = MOON_RADIUS * (1f + MOON_BREATH * bass)
+    /** The front row as it is now, in swell units, from the left channel. */
+    internal val frontRow: FloatArray get() = liveLeft
 
-    /** The form on screen: Tide while the tide is in, else the weather's Glass, Swell or Storm. */
+    /** The form on screen: Crossed while a second swell train runs, else Hazy or Clear. */
     internal val formName: String
         get() = when {
-            tide.value > 0.5f -> FORMS[3]
-            weather < GLASS_BELOW -> FORMS[0]
-            weather > STORM_ABOVE -> FORMS[2]
-            else -> FORMS[1]
+            cross > 0.5f -> FORMS[2]
+            haze > 0.5f -> FORMS[1]
+            else -> FORMS[0]
         }
 
-    internal val swellSignValue: Float get() = swellSign
-    internal val horizonTargetValue: Float get() = horizonAim()
-    internal val horizonValue: Float get() = horizonSlew.value
-    internal val frontMarkerValue: Float get() = frontMarker
-    internal val glideValue: Float get() = glide.value
-    internal val moonXValue: Float get() = moonX
-    internal val moonRiseValue: Float get() = moonRise
-    internal val walkValue: Float get() = genes.walk
+    internal val chopValue: Float get() = chop
+    internal val hazeValue: Float get() = haze
+    internal val crossValue: Float get() = cross
 
-    /** The hue turn of row [slot], in degrees: the arriving front's near its marker, the sea's own elsewhere. */
-    internal fun rowHueOffset(slot: Float): Float =
-        if (frontOn && abs(slot - frontMarker) <= FRONT_ROWS) bornTurn else seaTurn
+    /** Share of the reflection's light the last frame showed, against all it could show unhidden. */
+    internal val reflectionShown: Float get() = if (possibleLight > 0f) shownLight / possibleLight else 0f
 
-    /** Turns the swell the other way and moves the horizon, as the music's own morph does. */
-    internal fun morph() {
-        swellSign = -swellSign
-        // Always a move the eye can see: away from where the horizon stands, toward the other half of its range.
-        val reach = HORIZON_STEP + HORIZON_STEP_MORE * random.next()
-        val middle = 0.5f * (HORIZON_LOW + HORIZON_HIGH)
-        horizonTarget = (horizonTarget + if (horizonTarget > middle) -reach else reach).coerceIn(HORIZON_LOW, HORIZON_HIGH)
-    }
+    /** The x of the reflection's light-weighted centre in the last frame, as a share of the width. */
+    internal val reflectionCentre: Float get() = shownX
 
-    /** Rolls a front of a new hue in from the horizon, as the music's own birth does. */
-    internal fun birth() {
-        frontMarker = ROWS - 1f
-        frontOn = true
-        val span = min(cachedPalette?.hueSpan ?: FRONT_SPAN, FRONT_SPAN)
-        val size = (0.25f + 0.5f * random.next()) * span
-        bornTurn = if (seaTurn > 0f) -size else size
-    }
+    /** The drop mask on a line at [nearness], 0 hidden to 1 shown. */
+    internal fun reflectionMask(nearness: Float): Float = dropMask(nearness)
 
-    private fun horizonAim(): Float = horizonTarget + MOOD_HORIZON * (mood - 0.5f) - STORM_HORIZON * storm
+    /** The lift a low hit left on the sea at [ageSeconds] back, 0 to 1. */
+    internal fun liftAt(ageSeconds: Double): Float = rows.read(ageSeconds, LIFT, now)
 
     /** Row [row] of the sea at its 48 points: row 0 is the live row, row k is the front row k thirtieths of a second ago. */
-    internal fun rowSamples(row: Int): FloatArray {
-        if (row == 0) return live.copyOf()
-        val stored = history.row(row / ROWS_PER_SECOND)
-        return FloatArray(POINTS) { history.sample(stored, it / (POINTS - 1f)) }
+    internal fun rowSamples(row: Int): FloatArray = FloatArray(POINTS) { rows.read(row / ROWS_PER_SECOND.toDouble(), LEFT + it, now) }
+
+    /** Turns the chop the other way, changes the horizon from clear to hazy or back, and ends a second train. */
+    internal fun morph() {
+        chop = -chop
+        hazeTarget = if (hazeTarget > 0.5f) 0f else 1f
+        crossTarget = 0f
     }
 
-    /** The width of the moon's glitter column on row [slot], as a share of the picture's width. */
-    internal fun columnWidthAt(slot: Float): Float = columnWidth(slot, 1f, min(1f, 1f / kit.aspect))
-
-    init {
-        calmSea()
+    /** Adds a second swell train from the other side, as the music's own birth does. */
+    internal fun birth() {
+        crossTarget = 1f
+        crossSign = -crossSign
     }
 
     override fun advance(state: VizRenderState) {
         val frame = state.frame
-        val dt = state.deltaSeconds.coerceIn(0f, 0.1f)
-        // Anything that moves on its own stops while the player is paused; the music clock stops in silence too.
-        val own = if (frame.held) 0f else dt
-        val step = state.stepSeconds.coerceIn(0f, 0.1f)
-        val audible = frame.audible
+        val own = if (frame.held) 0f else state.deltaSeconds.coerceIn(0f, 0.1f)
+        val step = state.stepSeconds.coerceIn(0f, 0.25f)
         motion = state.motionScale.coerceIn(0f, 1f)
+        followDiscontinuity(state)
 
         mood += (frame.mood - mood) * settle(own, MOOD_SECONDS)
         bass += (frame.bassRel - bass) * settle(own, if (frame.bassRel > bass) BASS_RISE else BASS_FALL)
-        glow += (frame.bassRel - glow) * settle(own, if (frame.bassRel > glow) GLOW_RISE else GLOW_FALL)
         energy += (frame.energy - energy) * settle(own, if (frame.energy > energy) LIGHT_RISE else LIGHT_FALL)
+        slowEnergy += (frame.energy - slowEnergy) * settle(own, SLOW_LIGHT_SECONDS)
         width += (frame.width - width) * settle(own, WIDTH_SECONDS)
-        awake += (audible - awake) * settle(own, AWAKE_SECONDS)
-        hats *= exp(-own / HAT_SECONDS)
-        if (gestures.hat > 0f) hats = min(HAT_MOST, hats + HAT_JUMP * gestures.hatAccent)
-        leanTowardsKey(frame.keyHue, frame.keyConfidence, own)
+        treble += (frame.trebleRel - treble) * settle(own, TREBLE_SECONDS)
 
-        // The weather is the music's: it changes on the heard clock and holds through a silence.
-        weather += (0.5f * frame.energy + 0.5f * frame.mood - weather) * settle(step, MOOD_SECONDS)
-        storm = ((weather - STORM_ABOVE) / (1f - STORM_ABOVE)).coerceIn(0f, 1f)
-        glass = ((GLASS_BELOW - weather) / GLASS_BELOW).coerceIn(0f, 1f)
-        followForms(state, step, own)
-
-        readRows(state, own)
-        heard += step
-        history.push(live, heard)
-        bands = frame.bandsRel
-        val top = bands.size - bands.size / 3
-        var high = 0f
-        for (band in top until bands.size) high += bands[band]
-        if (bands.size > top) high /= bands.size - top
-        treble += (high - treble) * settle(own, TREBLE_SECONDS)
+        readRows(frame, own)
         findCrest()
 
-        kickLift *= exp(-own / KICK_SECONDS)
+        // A low hit is captured once, into the rows written from now on, and travels out with them.
+        lift *= exp(-step / LIFT_TAU)
+        dropCrest *= exp(-step / DROP_TAU)
+        if (dropAge >= 0f) dropAge += step
         if (gestures.kick > 0f) {
-            kickLift = max(kickLift, KICK_JUMP * gestures.kickAccent)
-            runnerX[nextRunner] = crestX
-            runnerAge[nextRunner] = 0f
-            runnerStrength[nextRunner] = (0.45f + 0.35f * gestures.kickAccent).coerceAtMost(1f)
-            nextRunner = (nextRunner + 1) % RUNNERS
+            lift = max(lift, gestures.kick.coerceIn(0f, 1f))
+            hits++
+            lobe = lobeFor(hits)
+            lastHit = heard
         }
-        for (index in 0 until RUNNERS) runnerAge[index] = min(RUNNER_LIFE, runnerAge[index] + own)
 
-        val count = gestures.snareSpawn(SPRAY_SNARE)
-        if (count > 0) throwSpray(count, state.motionScale)
-        spray.advance(own, SPRAY_GRAVITY, SPRAY_DRAG)
+        // One structure event at most a frame: a drop first, then a breakdown, then the morph a section brings.
+        if (gestures.drop) {
+            dropCrest = 1f
+            dropAge = 0f
+        } else if (gestures.breakdown) {
+            // A breakdown draws half the haze in at once, so the horizon answers on its frame.
+            hazeTarget = 1f
+            haze = max(haze, HAZE_JUMP)
+        } else if (evolution.morph) {
+            morph()
+        }
+        if (evolution.birth) birth()
+        // The haze comes in quickly and clears slowly.
+        haze += (hazeTarget - haze) * settle(step, if (hazeTarget > haze) HAZE_RISE else HAZE_SECONDS / 3f)
+        cross += (crossTarget - cross) * settle(step, HAZE_SECONDS / 3f)
 
-        followStructure(state, step, own)
-        paint(state)
-        shimmer += own * (SHIMMER_IDLE + SHIMMER_PLAYING * awake + SHIMMER_HATS * min(1f, hats))
-        drift += step * MIST_DRIFT
+        projector.project(frame.bandsRel, bandsNow)
+        liveLeft.copyInto(now, LEFT)
+        liveRight.copyInto(now, RIGHT)
+        bandsNow.copyInto(now, BAND)
+        now[ENERGY] = energy
+        now[WIDTH] = width
+        now[TREBLE] = treble
+        now[LIFT] = lift
+        now[LOBE] = lobe
+        now[DROP] = dropCrest
+        rows.push(now, step.toDouble())
+        heard += step
+        placeAnchor()
     }
 
-    /** Reads this frame's waveform into the live front row, and the two channels for the stereo traces. */
-    private fun readRows(state: VizRenderState, own: Float) {
+    /** Clears the sea on a new song, a new analysis or a jump back in time, before new audio comes in. */
+    private fun followDiscontinuity(state: VizRenderState) {
         val frame = state.frame
+        val jumpedBack = lastPts != Long.MIN_VALUE && frame.ptsMicros < lastPts - BACKWARD_MICROS
+        val changed = lastGeneration != null && (frame.generation != lastGeneration || frame.analysisRevision != lastRevision)
+        if (jumpedBack || changed) {
+            rows.clear()
+            lift = 0f
+            dropCrest = 0f
+            dropAge = -1f
+            lastHit = Double.NaN
+        }
+        lastGeneration = frame.generation
+        lastRevision = frame.analysisRevision
+        lastPts = frame.ptsMicros
+    }
+
+    /** Reads this frame's waveform into the live front row of each channel. */
+    private fun readRows(frame: SpectrumFrame, own: Float) {
         val swell = SWELL_FLOOR + SWELL_BASS * bass
         val gain = frame.waveformGain * COMPRESS
         val follow = settle(own, LIVE_SECONDS) * frame.audible
@@ -362,27 +329,22 @@ internal class OceanMist : Layered(
             val left = frame.scopeLeft
             val right = frame.scopeRight
             val count = min(SCOPE_USE, min(left.size, right.size))
-            for (index in 0 until count) middle[index] = 0.5f * (left[index] + right[index])
             if (count >= MIN_SCOPE) {
-                extract(middle, count, gain, swell, reading)
                 extract(left, count, gain, swell, readingLeft)
                 extract(right, count, gain, swell, readingRight)
-                if (swellSign < 0f) {
-                    reading.reverse()
+                if (chop < 0f) {
                     readingLeft.reverse()
                     readingRight.reverse()
                 }
-                blendInto(leftRow, readingLeft, follow)
-                blendInto(rightRow, readingRight, follow)
-                blendInto(live, reading, follow)
+                blendInto(liveLeft, readingLeft, follow)
+                blendInto(liveRight, readingRight, follow)
             }
         } else if (frame.scope.size >= MIN_SCOPE) {
             extract(frame.scope, min(SCOPE_USE, frame.scope.size), gain, swell, reading)
-            // A turned swell enters the front row mirrored, and rolls out to the horizon with the rows.
-            if (swellSign < 0f) reading.reverse()
-            blendInto(live, reading, follow)
-            live.copyInto(leftRow)
-            live.copyInto(rightRow)
+            // A turned chop enters the front row mirrored, and rolls out to the horizon with the rows.
+            if (chop < 0f) reading.reverse()
+            blendInto(liveLeft, reading, follow)
+            liveLeft.copyInto(liveRight)
         }
     }
 
@@ -434,842 +396,660 @@ internal class OceanMist : Layered(
         return sum
     }
 
-    /** Where the front row stands highest, which is where spray leaves and a kick's white crest starts. */
+    /** Where the live front row stands highest, inside the middle of the width. */
     private fun findCrest() {
-        var best = POINTS / 10
-        for (point in POINTS / 10 until POINTS - POINTS / 10) {
-            if (max(leftRow[point], rightRow[point]) > max(leftRow[best], rightRow[best])) best = point
+        var best = POINTS / 8
+        for (point in POINTS / 8 until POINTS - POINTS / 8) {
+            if (max(liveLeft[point], liveRight[point]) > max(liveLeft[best], liveRight[best])) best = point
         }
         crestX = best.toFloat() / (POINTS - 1)
-        crestHeight = max(leftRow[best], rightRow[best])
     }
 
-    private fun throwSpray(count: Int, motion: Float) {
-        val aspect = kit.aspect
-        val unit = min(aspect, 1f)
-        val top = front - unit * SWELL * waveHeight.value * crestHeight
-        repeat(min(count, SPRAY_BURST_MOST)) {
-            val angle = -1.5707964f + (random.next() - 0.5f) * 1.8f
-            val speed = unit * (0.35f + 0.55f * random.next()) * (0.4f + 0.6f * motion)
-            spray.spawn(
-                atX = crestX + (random.next() - 0.5f) * SPRAY_SPREAD,
-                atY = top - unit * 0.015f * random.next(),
-                speedX = cos(angle) * speed / aspect,
-                speedY = sin(angle) * speed,
-                seconds = SPRAY_LIFE * (0.6f + 0.8f * random.next()),
-                tintPosition = 0f,
-                radius = 0.6f + 0.8f * random.next(),
-            )
-        }
+    /** The centre of the [count]th hit's lobe: half the live crest, half a fixed walk, so successive hits spread out. */
+    private fun lobeFor(count: Int): Float {
+        val walk = 0.5f + 0.618034f * count
+        val spread = LOBE_LOW + (LOBE_HIGH - LOBE_LOW) * (walk - floor(walk))
+        return (0.5f * spread + 0.5f * crestX).coerceIn(LOBE_LOW, LOBE_HIGH)
     }
 
-    /**
-     * The forms: a drop's lightning, a breakdown's tide, a morph's turn and a birth's front, then the
-     * glide on the slow cycle and the moon and the sky on the walk.
-     */
-    private fun followForms(state: VizRenderState, step: Float, own: Float) {
-        // One frame can carry several events: a drop is also a section and a surge, a breakdown also a section.
-        if (evolution.bloom) {
-            lightning = 1f
-        } else if (evolution.collapse) {
-            inTide = true
-        } else if (evolution.morph) {
-            morph()
-        }
-        if (evolution.collapse) inTide = true else if (gestures.turn || gestures.surge) inTide = false
-        if (evolution.birth) birth()
-        lightning *= exp(-own / LIGHTNING_SECONDS)
-
-        tide.advance(if (inTide) 1f else 0f, own)
-        breakdown = tide.value
-        front = FRONT - TIDE_RECEDE * tide.value
-        horizonSlew.advance(horizonAim(), step)
-
-        if (frontOn) {
-            frontMarker -= step * ROWS / (2f * gestures.cycleSeconds.coerceAtLeast(0.5f))
-            if (frontMarker <= 0f) {
-                frontMarker = 0f
-                seaTurn = bornTurn
-                frontOn = false
-            }
-        }
-
-        // Paused, the camera holds; in a silence the presence falls and the viewer comes home.
-        presence.advance(state.frame.audible, own)
-        val swing = 0.5f - 0.5f * cos(gestures.slowCyclePhase * TAU)
-        glide.advance(swing * presence.value * state.motionScale.coerceIn(0f, 1f), own)
-        horizon = horizonSlew.value - GLIDE_DOWN * glide.value
-
-        // The walk is not wrapped, so it is read only through a cosine. Its cycles run on in a silence,
-        // so the moon and the sky follow it on the heard clock and hold still until the music returns.
-        val share = 0.5f - 0.5f * cos(genes.walk * TAU)
-        moonX = moonSlew.advance(MOON_LEFT + (MOON_RIGHT - MOON_LEFT) * share, step)
-        val placed = ((moonX - MOON_LEFT) / (MOON_RIGHT - MOON_LEFT)).coerceIn(0f, 1f)
-        moonRise = MOON_RISE_LOW + (MOON_RISE_HIGH - MOON_RISE_LOW) * sin(PI_F * placed)
-        // The one actor is the moon, which walks the sky with the song. It stands a radius of the
-        // shorter side above the horizon, as it is drawn.
-        kit.place(0, moonX, horizon - moonRise * min(kit.aspect, 1f), parallax = 0f)
-        skyTurn = turnSlew.advance(skyHueOffsetFor(genes.walk), step)
-        skyLift = liftSlew.advance(skyLiftFor(genes.walk), step)
-    }
-
-    /** The drop's wave and its foam. */
-    private fun followStructure(state: VizRenderState, step: Float, own: Float) {
-        val bar = gestures.cycleSeconds.coerceIn(WAVE_BAR_SHORTEST, WAVE_BAR_LONGEST)
-        val motion = state.motionScale.coerceIn(0f, 1f)
-
-        // The wave starts on the drop, or earlier when the queued audio already shows the drop coming.
-        val upcoming = state.future?.nextEvent(AudioEventKind.Drop)
-        if (upcoming != null && !waveOn) {
-            val event = upcoming.event
-            if (upcoming.secondsUntil in 0f..bar && event.detection.confidence >= FORESIGHT_CONFIDENCE &&
-                !event.sameIdentity(anticipated) &&
-                event.generation == state.frame.generation && event.analysisRevision == state.frame.analysisRevision) {
-                anticipated = event
-                startWave(bar)
-            }
-        }
-        if (gestures.surge && !waveOn) startWave(bar)
-        if (waveOn) {
-            waveAt += step / waveBar
-            foamCrest(own, motion)
-            if (waveAt >= 1f) breakWave(motion)
-        }
-        waveFall *= exp(-own / WAVE_FALL_SECONDS)
-        breakLight *= exp(-own / BREAK_SECONDS)
-        blow += ((if (waveOn) 1f else 0f) - blow) * settle(own, if (waveOn) waveBar * 0.3f else BLOW_RETURN)
-    }
-
-    private fun startWave(bar: Float) {
-        waveOn = true
-        waveAt = 0f
-        waveBar = bar
-        foam = 0f
-    }
-
-    /** Foam blown off the wave's crest as it rolls in, thicker as it comes nearer. */
-    private fun foamCrest(own: Float, motion: Float) {
-        val slot = WAVE_START * (1f - waveAt)
-        val near = nearness(slot)
-        foam += own * FOAM_RATE * smoothstep(0f, WAVE_RISE, waveAt) * (0.3f + 0.7f * near) * (0.3f + 0.7f * motion)
-        val aspect = kit.aspect
-        val unit = min(aspect, 1f)
-        val amplitude = unit * SWELL * waveHeight.value * RATIO.pow(slot * AMP_POWER)
-        val top = horizon + (front - horizon) * near - amplitude * WAVE_HEIGHT
-        while (foam >= 1f) {
-            foam -= 1f
-            val angle = -1.5707964f + (random.next() - 0.5f) * 1.4f
-            val speed = unit * (0.08f + 0.25f * random.next()) * (0.3f + 0.7f * near) * (0.4f + 0.6f * motion)
-            spray.spawn(
-                atX = random.next(),
-                atY = top,
-                speedX = cos(angle) * speed / aspect,
-                speedY = sin(angle) * speed,
-                seconds = SPRAY_LIFE * (0.4f + 0.5f * random.next()),
-                tintPosition = 0f,
-                radius = (0.35f + 0.9f * near) * (0.6f + 0.6f * random.next()),
-            )
-        }
-    }
-
-    /** The wave reaches the front row and breaks across the whole width in white spray. */
-    private fun breakWave(motion: Float) {
-        waveOn = false
-        waveAt = 0f
-        waveFall = 1f
-        breakLight = 1f
-        val aspect = kit.aspect
-        val unit = min(aspect, 1f)
-        val count = (SPRAY_BREAK * (0.3f + 0.7f * motion)).toInt()
-        repeat(count) {
-            val x = random.next()
-            val point = (x * (POINTS - 1)).toInt()
-            val top = front - unit * SWELL * waveHeight.value * (WAVE_HEIGHT + live[point])
-            val angle = -1.5707964f + (random.next() - 0.5f) * 2.2f
-            val speed = unit * (0.3f + 0.8f * random.next()) * (0.4f + 0.6f * motion)
-            spray.spawn(
-                atX = x,
-                atY = top + unit * 0.02f * random.next(),
-                speedX = cos(angle) * speed / aspect,
-                speedY = sin(angle) * speed,
-                seconds = SPRAY_LIFE * (0.8f + 1.0f * random.next()),
-                tintPosition = 0f,
-                radius = 0.7f + 1.1f * random.next(),
-            )
-        }
-    }
-
-    /** Turns the row colours up to [LEAN_MOST] degrees towards the key, as sure as the key is. */
-    private fun leanTowardsKey(keyHue: Float, confidence: Float, own: Float) {
-        val sure = ((confidence - 0.6f) / 0.4f).coerceIn(0f, 1f)
-        var towards = keyHue * 360f - (OWN_HORIZON_HUE + OWN_FRONT_HUE) * 0.5f
-        while (towards > 180f) towards -= 360f
-        while (towards < -180f) towards += 360f
-        val target = towards.coerceIn(-LEAN_MOST, LEAN_MOST) * sure
-        lean += (target - lean) * settle(own, KEY_SECONDS)
+    /** The one anchor: the crest of the newest low hit as it travels out, or the front crest without one. */
+    private fun placeAnchor() {
+        val land = landscapeShare(kit.aspect)
+        val horizon = HORIZON_PORTRAIT + (HORIZON_WIDE - HORIZON_PORTRAIT) * land
+        val age = if (lastHit.isNaN()) 0.0 else (heard - lastHit).coerceAtLeast(0.0)
+        val tracked = !lastHit.isNaN() && age < AGE_SPAN
+        val n = if (tracked) (1f - (age / AGE_SPAN).toFloat()) else 1f
+        val x = if (tracked) rows.read(age, LOBE, now) else crestX
+        val y = horizon + (BOTTOM - horizon) * n.pow(BASE_POWER) - LIFT_HEIGHT * amplitude(n) / amplitude(1f) * rows.read(age, LIFT, now)
+        kit.place(0, x, min(y, 0.99f), parallax = 0f)
     }
 
     override fun DrawScope.drawEcho(state: VizRenderState) {
-        // The moon's glow, the one soft light in the sky. A longer trail keeps it longer, at the same brightness.
-        val keep = 1f - retentionOf(trail, state.deltaSeconds)
-        val unit = size.minDimension
-        val radius = unit * moonRadiusValue
-        val x = moonX * size.width
-        val y = horizon * size.height - moonRise * unit
-        val alpha = (HALO_FLOOR + HALO_BASS * glow) * state.lightScale * keep
-        halo.clear()
-        halo.glow(x, y, radius * 2.6f, withAlpha(haloArgb, alpha), sides = 32)
-        halo.glow(x, y, radius * 7f, withAlpha(haloArgb, alpha * 0.5f), sides = 32)
-        // The drop's lightning: one short lift of the sky alone, under the flash guard.
-        if (lightning > 0.01f) {
-            val flash = withAlpha(haloArgb, LIGHTNING * lightning * state.lightScale)
-            val sky = horizon * size.height
-            val a = halo.vertex(0f, 0f, flash)
-            val b = halo.vertex(size.width, 0f, flash)
-            val c = halo.vertex(size.width, sky, flash)
-            val d = halo.vertex(0f, sky, flash)
-            halo.quad(a, b, c, d)
-        }
-        drawMesh(halo, BlendMode.Plus)
-    }
-
-    override fun DrawScope.drawTop(state: VizRenderState) {
-        if (size.width < 2f || size.height < 2f) return
-        drawMoon(state)
-        drawSea(state)
-        drawMist(state)
-        drawSpray(state)
-    }
-
-    /** This frame's colours: the drawing's own, or the palette's when one was chosen, read at full strength. */
-    private fun paint(state: VizRenderState) {
-        val palette = state.palette
-        if (palette !== cachedPalette) {
-            cachedPalette = palette
-            lowHue = palette.low.toOklab().hue
-            midHue = palette.mid.toOklab().hue
-            highHue = palette.high.toOklab().hue
-            capHue = palette.cap.toOklab().hue
-        }
-        // A palette that walks the whole circle names no colour of its own, so the sea keeps its swatches.
-        val own = ((palette.hueSpan - 300f) / 60f).coerceIn(0f, 1f)
-        horizonHue = mixHue(lowHue, OWN_HORIZON_HUE + lean, own) + skyTurn
-        frontHue = mixHue(highHue, OWN_FRONT_HUE + lean, own) + skyTurn
-        val glitterHue = mixHue(capHue, OWN_GLITTER_HUE, own)
-        val mistHue = mixHue(midHue, OWN_MIST_HUE, own)
-        // The light follows the level; the idle share stands only while nothing is heard, and hands over smoothly.
-        val base = max(IDLE_LIGHT * (1f - awake), lightFor(energy))
-        lit = ((base - IDLE_LIGHT) / (1f - IDLE_LIGHT)).coerceIn(0f, 1f)
-        allowed = state.lightScale.coerceIn(0f, 1f)
-        light = base * allowed
-        glitterArgb = colourOf(GLITTER_L, min(GLITTER_C, limitOf(GLITTER_L, glitterHue)), glitterHue).toArgb()
-        mistArgb = colourOf(MIST_L, min(MIST_C, limitOf(MIST_L, mistHue)), mistHue).toArgb()
-        haloArgb = colourOf(HALO_L, min(HALO_C, limitOf(HALO_L, mistHue)), mistHue).toArgb()
-        val rightHue = horizonHue
-        val rightL = cuspOf(rightHue) + 0.03f
-        rightArgb = scaled(colourOf(rightL, max(0f, limitOf(rightL, rightHue) - HEADROOM), rightHue).toArgb(), light)
-        groundArgb = palette.background.toArgb()
-    }
-
-    /**
-     * The row colour [along] the way from the horizon (0) to the front (1), at the screen's strongest
-     * chroma, turned by [extra] degrees. The walking sky lifts the far rows at dusk and lowers them at night.
-     */
-    private fun rowArgb(along: Float, extra: Float = 0f): Int {
-        var turn = frontHue - horizonHue
-        while (turn > 180f) turn -= 360f
-        while (turn < -180f) turn += 360f
-        var hue = horizonHue + turn * along + extra
-        hue -= 360f * kotlin.math.floor(hue / 360f)
-        val lightness = (min(cuspOf(hue) - HORIZON_DEPTH * (1f - along), 0.5f + 0.5f * along) + skyLift * (1f - along))
-            .coerceIn(0.05f, 0.95f)
-        return colourOf(lightness, max(0f, limitOf(lightness, hue) - HEADROOM), hue).toArgb()
-    }
-
-    private fun DrawScope.drawMoon(state: VizRenderState) {
-        val unit = size.minDimension
-        val radius = unit * moonRadiusValue
-        val x = moonX * size.width
-        val y = horizon * size.height - moonRise * unit
-        val white = (MOON_LIGHT + (1f - MOON_LIGHT) * lit) * state.lightScale
-        // The rim is a little darker than the middle, as on the real moon, so the disc reads as a
-        // sphere rather than as a lamp; the soft grey seas give it the moon's face.
-        drawCircle(Color(white * LIMB, white * LIMB, white * (LIMB + 0.03f)), radius, Offset(x, y))
-        moonFace.clear()
-        moonFace.glow(x, y, radius, grey(white, white, white, 1f), sides = 48)
-        for (sea in MARIA_X.indices) {
-            moonFace.glow(
-                x + MARIA_X[sea] * radius, y + MARIA_Y[sea] * radius, MARIA_R[sea] * radius,
-                grey(white * 0.7f, white * 0.72f, white * 0.78f, MARIA_ALPHA[sea]), sides = 24,
-            )
-        }
-        drawMesh(moonFace)
-    }
-
-    /**
-     * The rows, farthest first, each a sharp line over a band of the ground colour that reaches down to
-     * the row in front, so every row hides what lies behind it and the sea reads as one surface.
-     */
-    private fun DrawScope.drawSea(state: VizRenderState) {
         val w = size.width
         val h = size.height
-        val unit = size.minDimension
-        val points = pointsFor(w)
-        for (index in 0 until points) xs[index] = w * index / (points - 1)
-        val count = orderRows(h)
-        val stereoOn = stereo.value >= 0.5f
-        sea.clear()
-        rowY(orderRing[0], orderSlot[0], points, ysFar, whiteFar, stereoOn, w, h, unit)
-        for (entry in 0 until count) {
-            val slot = orderSlot[entry]
-            val nearest = entry == count - 1
-            if (nearest) {
-                ysNear.fill(h + 2f, 0, points)
-            } else {
-                rowY(orderRing[entry + 1], orderSlot[entry + 1], points, ysNear, whiteNear, stereoOn, w, h, unit)
-            }
-            if (sea.vertexCount + points * 10 + GLITTER_VERTICES > sea.maxVertices) {
-                drawMesh(sea)
-                sea.clear()
-            }
-            val depth = (1f - slot / (ROWS - 1)).coerceIn(0f, 1f)
-            val fade = (ROWS - slot).coerceIn(0f, 1f)
-            val colour = scaled(rowArgb(depth.pow(COLOUR_CURVE), rowHueOffset(slot)), light * fade)
-            // Under the front row the tide leaves wet sand where the water was.
-            val water = scaled(colour, FILL_LIGHT)
-            addBand(ysFar, ysNear, points, if (nearest) blend(water, scaled(rowArgb(1f), light * SAND_LIGHT), tide.value) else water)
-            val white = scaled(WHITE, light * fade)
-            val half = lineHalf(slot, unit)
-            if (orderRing[entry] == LIVE && stereoOn) {
-                addLine(ysRight, whiteRight, points, rightArgb, white, half)
-                addLine(ysLeft, whiteLeft, points, colour, white, half)
-            } else {
-                addLine(ysFar, whiteFar, points, colour, white, half)
-            }
-            addGlitter(slot, orderRing[entry], points, fade, w, unit)
-            val swapY = ysFar
-            ysFar = ysNear
-            ysNear = swapY
-            val swapWhite = whiteFar
-            whiteFar = whiteNear
-            whiteNear = swapWhite
-        }
-        if (tide.value > 0.01f) addStreak(w, h, unit)
-        drawMesh(sea)
+        if (w < 2f || h < 2f) return
+        prepareColours(state.palette)
+        val ls = state.lightScale.coerceIn(0f, 1f)
+        val land = landscapeShare(w / h)
+        val horizon = (HORIZON_PORTRAIT + (HORIZON_WIDE - HORIZON_PORTRAIT) * land) * h
+        val unit = min(w, h)
+        mesh.clear()
+        flushScope = this
+        poolShareSeen = state.poolShare
+        val skyLight = ls * (SKY_FLOOR + (1f - SKY_FLOOR) * nightLight(slowEnergy))
+        addSky(w, horizon, skyLight)
+        addMoon(w, h, unit, land, ls)
+        addSeaGround(w, h, horizon, skyLight)
+        layoutLines(w, h)
+        addLines(w, h, unit, ls)
+        addMist(w, h, horizon, unit, land, ls)
+        drawMesh(mesh)
+        mesh.clear()
+        flushScope = null
     }
 
-    /** The moon's light on the wet sand: a soft vertical streak under the moon, below the water's edge. */
-    private fun addStreak(w: Float, h: Float, unit: Float) {
-        val half = MOON_RADIUS * unit
-        val top = front * h
-        val argb = withAlpha(haloArgb, STREAK * tide.value * light)
+    override fun DrawScope.drawTop(state: VizRenderState) {}
+
+    /** A midnight gradient, lighter towards the horizon, so the upper quarter stays almost empty. */
+    private fun addSky(w: Float, horizon: Float, light: Float) {
+        val top = scaled(skyTop, light)
+        val low = scaled(skyLow, light)
+        val mid = blend(top, low, 0.35f)
+        val bend = horizon * 0.55f
+        val a = mesh.vertex(0f, 0f, top)
+        val b = mesh.vertex(w, 0f, top)
+        val c = mesh.vertex(w, bend, mid)
+        val d = mesh.vertex(0f, bend, mid)
+        val e = mesh.vertex(w, horizon + 1f, low)
+        val f = mesh.vertex(0f, horizon + 1f, low)
+        mesh.quad(a, b, c, d)
+        mesh.quad(d, c, e, f)
+    }
+
+    /** The fixed moon: a cream disc with a slightly warm, darker limb and a faint close halo. */
+    private fun addMoon(w: Float, h: Float, unit: Float, land: Float, ls: Float) {
+        val x = moonShareX(land) * w
+        val y = moonShareY(land) * h
+        val radius = MOON_DIAMETER * 0.5f * unit
+        mesh.glow(x, y, radius * HALO_REACH, withAlpha(scaled(moonCream, ls), HALO_ALPHA), sides = 40)
+        disc(x, y, radius, scaled(moonLimb, ls))
+        disc(x, y, radius * 0.8f, scaled(moonCream, ls))
+        mesh.glow(x, y, radius * 0.98f, withAlpha(scaled(moonCream, ls), 0.7f), sides = 40)
+        for (sea in MARIA_X.indices) {
+            mesh.glow(x + MARIA_X[sea] * radius, y + MARIA_Y[sea] * radius, MARIA_R[sea] * radius,
+                withAlpha(scaled(moonLimb, ls * 0.9f), MARIA_ALPHA[sea]), sides = 18)
+        }
+    }
+
+    private fun disc(x: Float, y: Float, radius: Float, argb: Int) {
+        val sides = 40
+        if (mesh.vertexCount + sides * 2 + 1 > mesh.maxVertices) return
         val clear = argb and 0x00FFFFFF
-        val x = moonX * w
-        val a = sea.vertex(x - half, top, clear)
-        val b = sea.vertex(x, top, argb)
-        val c = sea.vertex(x + half, top, clear)
-        val d = sea.vertex(x - half, h, clear)
-        val e = sea.vertex(x, h, withAlpha(haloArgb, 0f))
-        val f = sea.vertex(x + half, h, clear)
-        sea.quad(a, b, e, d)
-        sea.quad(b, c, f, e)
+        val middle = mesh.vertex(x, y, argb)
+        val first = mesh.vertexCount
+        for (side in 0 until sides) {
+            val angle = TAU * side / sides
+            val c = kotlin.math.cos(angle)
+            val s = sin(angle)
+            mesh.vertex(x + c * radius, y + s * radius, argb)
+            mesh.vertex(x + c * (radius + 0.8f), y + s * (radius + 0.8f), clear)
+        }
+        for (side in 0 until sides) {
+            val a = first + side * 2
+            val b = first + ((side + 1) % sides) * 2
+            mesh.triangle(middle, a, b)
+            mesh.quad(a, b, b + 1, a + 1)
+        }
     }
 
-    private fun pointsFor(width: Float): Int = (width / PIXELS_PER_POINT).toInt().coerceIn(MIN_POINTS, MAX_POINTS)
-
-    /** The rows to draw into [orderRing] and [orderSlot], farthest first and the live row last, and how many. */
-    private fun orderRows(height: Float): Int {
-        val span = (FRONT - HORIZON) * height
-        // Rows closer together than this merge into a smear, so a small picture keeps every second or third one.
-        val farGap = span * (1f - FAR) * (1f - RATIO) / (1f - RATIO_LAST) * RATIO_LAST
-        val stride = when {
-            farGap >= MIN_GAP -> 1
-            farGap * 2f >= MIN_GAP -> 2
-            farGap * 3f >= MIN_GAP -> 3
-            else -> 4
-        }
-        // One remembered row for each thirtieth of a heard second, placed by its age, so it rolls out
-        // smoothly and keeps its seed for its whole life. Gathered newest first, then turned far to near.
-        var count = 0
-        var ring = history.newestRow
-        var lastBucket = Long.MIN_VALUE
-        while (ring >= 0) {
-            val time = history.time(ring)
-            val slot = ((heard - time) * ROWS_PER_SECOND).toFloat()
-            if (slot > ROWS) break
-            val bucket = kotlin.math.floor(time * ROWS_PER_SECOND).toLong()
-            if (bucket != lastBucket) {
-                lastBucket = bucket
-                if (slot > 0f && bucket % stride == 0L && count < ROWS) {
-                    orderRing[count] = ring
-                    orderSlot[count] = slot
-                    count++
-                }
-            }
-            ring = history.older(ring)
-        }
-        orderRing.reverse(0, count)
-        orderSlot.reverse(0, count)
-        orderRing[count] = LIVE
-        orderSlot[count] = 0f
-        return count + 1
+    /** The water's own dark body under the lines, a little lighter at the horizon where the mist lies. */
+    private fun addSeaGround(w: Float, h: Float, horizon: Float, light: Float) {
+        val top = scaled(seaTop, light)
+        val low = scaled(seaLow, light)
+        val a = mesh.vertex(0f, horizon, top)
+        val b = mesh.vertex(w, horizon, top)
+        val c = mesh.vertex(w, h, low)
+        val d = mesh.vertex(0f, h, low)
+        mesh.quad(a, b, c, d)
     }
 
     /**
-     * How many rows show somewhere on a [width] by [height] picture of the sea as it stands: a row
-     * shows where its line rises above every row in front of it.
+     * Lays out the lines of the sea for a [w] by [h] view, nearest first, and marks where each one
+     * shows above every line in front of it.
+     *
+     * The lines sit on a grid of fixed birth times, so each one travels with its rows and keeps its
+     * identity. Near the front a row gets several lines at fractional ages; farther out only the
+     * lines on a coarser grid stay, and the others fade out before they would crowd closer than
+     * [MERGE_PIXELS].
      */
-    internal fun visibleRows(width: Float, height: Float): Int {
-        val points = pointsFor(width)
-        val unit = min(width, height)
-        val count = orderRows(height)
-        val envelope = FloatArray(points) { Float.MAX_VALUE }
-        val ys = FloatArray(MAX_POINTS)
-        val white = FloatArray(MAX_POINTS)
-        var shown = 0
-        for (entry in count - 1 downTo 0) {
-            rowY(orderRing[entry], orderSlot[entry], points, ys, white, stereo.value >= 0.5f, width, height, unit)
-            var visible = false
+    internal fun layoutLines(w: Float, h: Float) {
+        val land = landscapeShare(w / h)
+        val horizonShare = HORIZON_PORTRAIT + (HORIZON_WIDE - HORIZON_PORTRAIT) * land
+        val horizon = horizonShare * h
+        val depth = (BOTTOM - horizonShare) * h
+        val unit = min(w, h)
+        val points = (w / PIXELS_PER_POINT).toInt().coerceIn(MIN_POINTS, MAX_POINTS)
+        pointCount = points
+        for (index in 0 until points) xs[index] = w * (EDGE_FROM + (1f - 2f * EDGE_FROM) * index / (points - 1))
+
+        // The wanted gap between lines, wider when the surface asks for less detail.
+        val gap = max(MIN_GAP_PIXELS, unit * LINE_GAP) * if (poolShareSeen < 1f) 1.5f else 1f
+        val rowPixels = depth * BASE_POWER / AGE_SPAN.toFloat() / ROWS_PER_SECOND
+        var fine = 1
+        while (fine < MAX_FINE && rowPixels / (fine * 2) >= gap) fine *= 2
+        val spacing = 1.0 / (ROWS_PER_SECOND * fine)
+        val newest = floor(heard / spacing).toLong()
+
+        val written = (rows.count - 1).coerceAtLeast(0) / ROWS_PER_SECOND.toDouble()
+        val stereoOn = stereo.value >= 0.5f
+        val soft = SOFT_FLOOR + (1f - SOFT_FLOOR) * motion
+        val waves = waveHeight.value * soft
+        val front = amplitude(1f)
+        var count = 0
+        var j = 0L
+        while (count < MAX_LINES) {
+            val id = newest - j
+            j++
+            val age = heard - id * spacing
+            if (age > AGE_SPAN) break
+            val n = (1f - (age / AGE_SPAN).toFloat()).coerceIn(0f, 1f)
+            // Fine lines a gap needs here, and whether this line's place on the grid keeps it.
+            val local = depth * BASE_POWER * n.pow(BASE_POWER - 1f) / AGE_SPAN.toFloat() * spacing.toFloat()
+            val needed = log2((gap / local.coerceAtLeast(1e-4f)).coerceAtLeast(1e-3f))
+            val alpha = (levelOf(id) - needed + 1f).coerceIn(0f, 1f) * smoothstep(0f, FAR_FADE, n)
+            if (alpha <= 0.02f) continue
+            val base = horizon + depth * n.pow(BASE_POWER)
+            val amp = amplitude(n) * h * waves
+            if (base - amp * 2.5f - LIFT_HEIGHT * h > h + 2f) continue
+
+            rows.readRow(age, now, rowBuffer)
+            val birth = heard - age
+            lineAge[count] = age
+            lineId[count] = id
+            lineAlpha[count] = alpha
+            // Water older than anything heard yet takes the light of now, so a young history still reads as sea.
+            lineEnergy[count] = if (age > written) max(rowBuffer[ENERGY], energy) else rowBuffer[ENERGY]
+            lineTreble[count] = rowBuffer[TREBLE]
+            lineWidth[count] = rowBuffer[WIDTH]
+            lineBand[count] = bandAt(1f - n)
+
+            val repeats = 1f + (REPEAT_FAR - 1f) * (1f - n)
+            val phase = PHASE_SWAY * sin(TAU * (birth * PHASE_RATE).toFloat())
+            val shift = SHIFT * n * sin(TAU * (birth * SHIFT_RATE + 0.31).toFloat())
+            val ratio = amp / (front * h * waves).coerceAtLeast(1e-6f)
+            val lifted = LIFT_HEIGHT * h * ratio * rowBuffer[LIFT] * soft
+            val dropped = DROP_HEIGHT * h * ratio * rowBuffer[DROP] * soft
+            val lobeCentre = rowBuffer[LOBE]
+            val lobeSpread = LOBE_SIGMA * (0.55f + 0.45f * n)
+            val mix = if (stereoOn) (id % 3L).toFloat() * 0.5f else 0f
+            val ripple = RIPPLE * h * n * rowBuffer[TREBLE] * soft
+            val second = cross * CROSS_SHARE
+            val row = count * MAX_POINTS
+            val birthF = (birth % 1000.0).toFloat()
             for (index in 0 until points) {
-                if (ys[index] < envelope[index] - 1f) visible = true
-                envelope[index] = min(envelope[index], ys[index])
+                val u = xs[index] / w
+                val across = if (chop < 0f) 1f - u else u
+                var at = repeats * (across + shift - 0.5f) + 0.5f + phase
+                at -= floor(at)
+                val left = periodic(rowBuffer, LEFT, at)
+                val value = if (mix == 0f) left else left + (periodic(rowBuffer, RIGHT, at) - left) * mix
+                val wave = repeats * (across - 0.5f)
+                val carrier = CARRIER * (0.6f * sin(TAU * (1.1f * wave + 0.23f * birthF)) +
+                    0.4f * sin(TAU * (2.3f * wave - 0.17f * birthF + 0.4f)) +
+                    second * sin(TAU * (2.3f * crossSign * wave - 0.19f * birthF + 0.15f)))
+                val swell = value + carrier
+                val d = (u - lobeCentre) / lobeSpread
+                val lobeShare = exp(-0.5f * d * d)
+                val raise = lifted * lobeShare + dropped
+                val crest = (swell + raise / (amp.coerceAtLeast(1e-3f) * 4f)).coerceIn(-2f, 2f)
+                val fine = ripple * smoothstep(-0.3f, 0.6f, crest) * sin(TAU * (u * RIPPLE_WAVES + birthF * 1.3f))
+                ys[row + index] = base - amp * swell - raise - fine
+                crests[row + index] = crest
             }
-            if (visible) shown++
+            count++
+        }
+        lineCount = count
+
+        // Front to back: a line shows only where it rises clear of every line in front of it.
+        envelope.fill(Float.MAX_VALUE, 0, points)
+        for (line in 0 until count) {
+            val row = line * MAX_POINTS
+            for (index in 0 until points) {
+                val y = ys[row + index]
+                val limit = min(envelope[index] - MERGE_PIXELS, h + 1f)
+                cover[row + index] = limit
+                visible[row + index] = y < limit
+                if (y < envelope[index]) envelope[index] = y
+            }
+        }
+    }
+
+    /** How many stored rows show somewhere on a [width] by [height] picture of the sea as it stands. */
+    internal fun visibleRows(width: Float, height: Float): Int {
+        layoutLines(width, height)
+        var shown = 0
+        var lastRow = -1
+        for (line in 0 until lineCount) {
+            val row = floor(lineAge[line] * ROWS_PER_SECOND).toInt()
+            if (row == lastRow) continue
+            var any = false
+            for (index in 0 until pointCount) if (visible[line * MAX_POINTS + index]) { any = true; break }
+            if (any) {
+                shown++
+                lastRow = row
+            }
         }
         return shown
     }
 
-    /**
-     * The screen heights of one row into [ys], and how white each point of its line is into [white].
-     * The live row with the stereo traces on answers the higher of its two traces, which its band hides under.
-     */
-    private fun rowY(
-        ring: Int, slot: Float, points: Int, ys: FloatArray, white: FloatArray, stereoOn: Boolean,
-        w: Float, h: Float, unit: Float,
-    ) {
-        if (ring == LIVE && stereoOn) {
-            traceY(leftRow, LIVE, slot, points, ysLeft, whiteLeft, true, 0, w, h, unit)
-            traceY(rightRow, LIVE, slot, points, ysRight, whiteRight, true, 0, w, h, unit)
-            for (index in 0 until points) {
-                ys[index] = min(ysLeft[index], ysRight[index])
-                white[index] = max(whiteLeft[index], whiteRight[index])
+    /** The lines far to near, each in its visible runs, and the moon's slivers on them. */
+    private fun addLines(w: Float, h: Float, unit: Float, ls: Float) {
+        val points = pointCount
+        val scale = max(unit / REFERENCE_SIZE, MIN_SCALE)
+        val land = landscapeShare(w / h)
+        val moonX = moonShareX(land)
+        var light = 0f
+        var possible = 0f
+        var weightedX = 0f
+        for (line in lineCount - 1 downTo 0) {
+            if (mesh.vertexCount + points * 4 + points * 8 + 16 > mesh.maxVertices) flush()
+            val row = line * MAX_POINTS
+            val n = (1f - (lineAge[line] / AGE_SPAN).toFloat()).coerceIn(0f, 1f)
+            val alpha = lineAlpha[line]
+            val lit = (AMBIENT + (1f - AMBIENT) * nightLight(lineEnergy[line])) * ls
+            val fog = (1f - n) * (1f - n) * (FOG + HAZE_FOG * haze)
+            val thinnest = (THIN_PIXELS * scale).coerceAtLeast(MIN_HALF * 2f)
+            val thickest = (THICK_PIXELS * scale).coerceAtLeast(thinnest)
+            var runStart = -1
+            for (index in 0..points) {
+                val shown = index < points && visible[row + index]
+                if (shown && runStart < 0) runStart = index
+                if (!shown && runStart >= 0) {
+                    addRun(row, runStart, index - 1, n, alpha, lit, fog, thinnest, thickest)
+                    runStart = -1
+                }
             }
-        } else if (ring == LIVE) {
-            traceY(live, LIVE, slot, points, ys, white, true, 0, w, h, unit)
-        } else {
-            traceY(live, ring, slot, points, ys, white, false, ring, w, h, unit)
+
+            // The moon's path on this line: short broken slivers where the light falls, on lit faces only.
+            val strip = (STRIP_FAR + (STRIP_NEAR - STRIP_FAR) * n.pow(1.3f)) * (0.35f + 1.1f * lineBand[line]) *
+                (1f + STRIP_STEREO * sqrt(lineWidth[line].coerceIn(0f, 1f)))
+            val sigma = min(strip, STRIP_MOST) * 0.4f
+            val mask = dropMask(n)
+            val keep = KEEP_CALM - KEEP_TREBLE * lineTreble[line].coerceIn(0f, 1f)
+            val sliverLight = (SLIVER_FLOOR + (1f - SLIVER_FLOOR) * nightLight(lineEnergy[line])) * ls
+            val thick = (SLIVER_PIXELS * (0.6f + 0.8f * n)) * scale
+            for (index in 0 until points - 1) {
+                val x0 = xs[index]
+                val x1 = xs[index + 1]
+                val slope = (ys[row + index + 1] - ys[row + index]) / (x1 - x0)
+                val centre = (x0 + x1) * 0.5f / w
+                val d = (centre - moonX + slope * SLOPE_SHIFT) / sigma
+                if (abs(d) > 3f) continue
+                val g = exp(-0.5f * d * d)
+                val facing = 1f - (abs(slope) * FACING).coerceIn(0f, 1f)
+                val strength = g * facing * (0.45f + 0.55f * lineBand[line]) * alpha
+                if (strength < 0.02f) continue
+                for (cell in 0 until 2) {
+                    if (hash01((lineId[line] * 977L + index * 2L + cell).toInt()) > keep) continue
+                    possible += strength
+                    if (!visible[row + index] || !visible[row + index + 1]) continue
+                    val shown = strength * mask
+                    if (shown < 0.02f) continue
+                    light += shown
+                    weightedX += shown * centre
+                    // Each sliver starts and ends at its own place, so the slivers of near lines never line up.
+                    val key = (lineId[line] * 7919L + index * 31L + cell).toInt()
+                    val start = cell * 0.5f + 0.3f * hash01(key)
+                    val from = x0 + (x1 - x0) * start
+                    val to = x0 + (x1 - x0) * (start + 0.25f + 0.45f * hash01(key + 17))
+                    val y0 = ys[row + index] + (ys[row + index + 1] - ys[row + index]) * (from - x0) / (x1 - x0)
+                    val y1 = ys[row + index] + (ys[row + index + 1] - ys[row + index]) * (to - x0) / (x1 - x0)
+                    addSliver(from, y0 - thick * 0.4f, to, y1 - thick * 0.4f, thick, withAlpha(scaled(silver, sliverLight), (shown * 1.6f).coerceAtMost(1f)))
+                }
+            }
         }
+        shownLight = light
+        possibleLight = possible
+        shownX = if (light > 0f) weightedX / light else moonX
     }
 
-    /** One row's line: [data] for the live rows, or the history row [stored] when it is not [LIVE]. */
-    private fun traceY(
-        data: FloatArray,
-        stored: Int,
-        slot: Float,
-        points: Int,
-        ys: FloatArray,
-        white: FloatArray,
-        liveRow: Boolean,
-        seed: Int,
-        w: Float,
-        h: Float,
-        unit: Float,
-    ) {
-        val near = nearness(slot)
-        val amplitude = unit * SWELL * waveHeight.value * RATIO.pow(slot * AMP_POWER) * (1f + GLIDE_SWELL * glide.value)
-        val base = horizon * h + (front - horizon) * h * near
-        val repeats = 1f + (REPEAT_FAR - 1f) * (1f - near)
-        val phase = if (liveRow) 0f else hash01(seed) * (repeats - 1f) / (REPEAT_FAR - 1f)
-        val flatten = (1f - FLATTEN * breakdown) * (1f - GLASS_FLATTEN * glass)
-        // Under reduced motion the wave is a sweep of white light rather than a wall.
-        val wave = waveLift(slot) * motion
-        val lift = kickLift * KICK_LIFT * unit * exp(-slot / KICK_DEPTH)
-        val waveWhite = waveWhite(slot)
-        val breakWhite = breakLight * (1f - slot / BREAK_ROWS).coerceIn(0f, 1f)
-        // Fine treble ripples over the swell, fading toward the horizon with the rows.
-        val ripple = RIPPLE * unit * treble * near
-        for (index in 0 until points) {
-            val across = index.toFloat() / (points - 1)
-            var at = repeats * (across - 0.5f) + 0.5f + phase
-            at -= kotlin.math.floor(at)
-            val value = (if (stored == LIVE) periodic(data, 0, at) else history.sample(stored, at)) * flatten
-            val ridge = 1f + 0.12f * sin(TAU * (1.3f * across + 0.21f))
-            val fine = ripple * sin(TAU * (across * RIPPLE_WAVES + slot * 0.37f + shimmer * 0.5f))
-            ys[index] = base - amplitude * (value + wave * ridge) - lift - fine
-            var whiteness = crest(value)
-            if (liveRow) whiteness = max(whiteness, runnerWhite(across * w, w))
-            white[index] = max(max(whiteness, waveWhite), breakWhite).coerceAtMost(1f)
-        }
-    }
-
-    /** The wave's lift at [slot], in swell units: a wall at the wave's row, steep in front, gentle behind. */
-    private fun waveLift(slot: Float): Float {
-        val height = if (waveOn) WAVE_HEIGHT * smoothstep(0f, WAVE_RISE, waveAt) else 0f
-        val fallen = WAVE_HEIGHT * waveFall
-        var lift = 0f
-        if (height > 0f) {
-            val crest = WAVE_START * (1f - waveAt)
-            val distance = slot - crest
-            val spread = if (distance < 0f) WAVE_FRONT else WAVE_BACK
-            lift = height * exp(-(distance / spread) * (distance / spread))
-        }
-        if (fallen > 0f) lift += fallen * exp(-slot / 2f)
-        return lift
-    }
-
-    /** How white the wave makes the line at [slot]: its crest is white from the moment it appears far out. */
-    private fun waveWhite(slot: Float): Float {
-        if (!waveOn) return 0f
-        val crest = WAVE_START * (1f - waveAt)
-        val distance = (slot - crest) / WAVE_WHITE_ROWS
-        return exp(-distance * distance)
-    }
-
-    private fun runnerWhite(x: Float, w: Float): Float {
-        var most = 0f
-        for (index in 0 until RUNNERS) {
-            val age = runnerAge[index]
-            if (age >= RUNNER_LIFE) continue
-            val travelled = age * RUNNER_SPEED * w
-            val origin = runnerX[index] * w
-            val reach = RUNNER_HALF * w
-            val nearest = min(abs(x - (origin + travelled)), abs(x - (origin - travelled)))
-            val window = (1f - nearest / reach).coerceIn(0f, 1f)
-            val fade = 1f - age / RUNNER_LIFE
-            most = max(most, runnerStrength[index] * fade * window * window)
-        }
-        return most
-    }
-
-    private fun crest(value: Float): Float = smoothstep(CREST, CREST + CREST_SOFT, value)
-
-    /** Share of the way from the horizon (0) to the front row (1) at which row [slot] lies. */
-    private fun nearness(slot: Float): Float {
-        // The glide carries the viewer forward, so each row lies a little farther out; none passes the horizon.
-        val at = slot + GLIDE_ROWS * glide.value
-        return (FAR + (1f - FAR) * (RATIO.pow(at) - RATIO_LAST) / (1f - RATIO_LAST)).coerceAtLeast(0f)
-    }
-
-    private fun lineHalf(slot: Float, unit: Float): Float {
-        val scale = sqrt(unit.coerceAtLeast(1f) / REFERENCE_HEIGHT).coerceIn(0.6f, 1.6f)
-        return LINE_PX * scale * (0.75f + 0.25f * RATIO.pow(slot * AMP_POWER)) * 0.5f
-    }
-
-    /** A band of dark water in the row's own colour, from its line down past the row in front of it. */
-    private fun addBand(top: FloatArray, bottom: FloatArray, points: Int, argb: Int) {
-        val first = sea.vertexCount
-        for (index in 0 until points) {
-            sea.vertex(xs[index], top[index], argb)
-            sea.vertex(xs[index], max(top[index], bottom[index]) + BAND_OVERLAP, argb)
-        }
-        for (index in 0 until points - 1) {
-            val a = first + index * 2
-            sea.quad(a, a + 2, a + 3, a + 1)
-        }
-    }
-
-    /** A sharp line through [ys], with a one pixel feather on each side so the edge is smooth without blur. */
-    private fun addLine(ys: FloatArray, white: FloatArray, points: Int, colour: Int, bright: Int, half: Float) {
-        val first = sea.vertexCount
-        for (index in 0 until points) {
-            val before = max(index - 1, 0)
-            val after = min(index + 1, points - 1)
-            val dx = xs[after] - xs[before]
-            val dy = ys[after] - ys[before]
+    /**
+     * One visible run of a line: a thin stroke with a soft edge, brighter and a little thicker on its
+     * crests. Both ends stop where the line passes behind the water in front, not at the last point.
+     */
+    private fun addRun(row: Int, from: Int, to: Int, n: Float, alpha: Float, lit: Float, fog: Float, thinnest: Float, thickest: Float) {
+        var count = 0
+        if (from > 0) runAt[count++] = crossing(row, from - 1, from)
+        for (index in from..to) runAt[count++] = index.toFloat()
+        if (to < pointCount - 1) runAt[count++] = crossing(row, to, to + 1)
+        if (count < 2) return
+        val first = mesh.vertexCount
+        for (k in 0 until count) {
+            val at = runAt[k]
+            val before = runAt[max(k - 1, 0)]
+            val after = runAt[min(k + 1, count - 1)]
+            val dx = sampleX(after) - sampleX(before)
+            val dy = sampleY(row, after) - sampleY(row, before)
             val length = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-3f)
             val nx = -dy / length
             val ny = dx / length
-            val whiteness = white[index]
-            val argb = blend(colour, bright, whiteness)
+            val crest = smoothstep(CREST_FROM, CREST_TO, sampleCrest(row, at))
+            val ridge = blend(deep, teal, (0.35f + 0.65f * crest) * (0.7f + 0.3f * n))
+            val colour = blend(ridge, foam, smoothstep(0.55f, 1f, crest) * n * FOAM_SHARE)
+            val bright = lit * (0.55f + 0.45f * crest)
+            val argb = withAlpha(blend(scaled(colour, bright), scaled(mistColour, lit * MIST_TINT), fog), alpha)
             val clear = argb and 0x00FFFFFF
-            val thick = half * (1f + 0.6f * whiteness)
-            val core = (thick - 0.5f).coerceAtLeast(0f)
-            val edge = thick + 0.5f
-            val x = xs[index]
-            val y = ys[index]
-            sea.vertex(x + nx * edge, y + ny * edge, clear)
-            sea.vertex(x + nx * core, y + ny * core, argb)
-            sea.vertex(x - nx * core, y - ny * core, argb)
-            sea.vertex(x - nx * edge, y - ny * edge, clear)
+            val thick = thinnest + (thickest - thinnest) * n * (0.4f + 0.6f * crest)
+            val half = (thick * 0.5f).coerceAtLeast(MIN_HALF)
+            // A solid core of at least half a pixel, so the far hairlines still read after smoothing.
+            val core = (half - 0.35f).coerceAtLeast(0.25f)
+            val edge = core + 0.7f
+            val x = sampleX(at)
+            val y = sampleY(row, at)
+            mesh.vertex(x + nx * edge, y + ny * edge, clear)
+            mesh.vertex(x + nx * core, y + ny * core, argb)
+            mesh.vertex(x - nx * core, y - ny * core, argb)
+            mesh.vertex(x - nx * edge, y - ny * edge, clear)
         }
-        for (index in 0 until points - 1) {
-            val a = first + index * 4
+        for (k in 0 until count - 1) {
+            val a = first + k * 4
             val b = a + 4
-            sea.quad(a, b, b + 1, a + 1)
-            sea.quad(a + 1, b + 1, b + 2, a + 2)
-            sea.quad(a + 2, b + 2, b + 3, a + 3)
+            mesh.quad(a, b, b + 1, a + 1)
+            mesh.quad(a + 1, b + 1, b + 2, a + 2)
+            mesh.quad(a + 2, b + 2, b + 3, a + 3)
         }
     }
 
-    /**
-     * How wide the moon's path is on row [slot]: narrow at the horizon and wider in front, wider still
-     * for a wide stereo mix, and as wide as the row's band, the bass in front and the treble far out.
-     */
-    private fun columnWidth(slot: Float, w: Float, unit: Float): Float {
-        val near = nearness(slot)
-        val spread = sqrt(width.coerceIn(0f, 1f))
-        val column = unit * MOON_RADIUS * (0.8f + 1.2f * spread) +
-            (w * (COLUMN_MONO + COLUMN_WIDE * spread) - unit * MOON_RADIUS * (0.8f + 1.2f * spread)) * near
-        return column * (COLUMN_BAND_FLOOR + COLUMN_BAND_GAIN * bands.sampleAt(1f - near))
+    /** Where between points [a] and [b] the line passes behind the water in front, as a point position. */
+    private fun crossing(row: Int, a: Int, b: Int): Float {
+        val d0 = ys[row + a] - cover[row + a]
+        val d1 = ys[row + b] - cover[row + b]
+        val t = if (d0 == d1) 0.5f else (d0 / (d0 - d1)).coerceIn(0f, 1f)
+        return a + (b - a) * t
     }
 
-    /** The moon's path on the water: glints on this row inside its column under the moon. The hats light more of them. */
-    private fun addGlitter(slot: Float, ring: Int, points: Int, fade: Float, w: Float, unit: Float) {
-        val near = nearness(slot)
-        val column = columnWidth(slot, w, unit)
-        val centre = moonX * w
-        val density = GLITTER_FLOOR + (1f - GLITTER_FLOOR) * min(1f, hats)
-        val seed = if (ring == LIVE) -7 else ring
-        val candidates = ((GLITTER_BASE + GLITTER_WIDE * (column / (w * (COLUMN_MONO + COLUMN_WIDE)))) *
-            (0.4f + 0.8f * density)).toInt()
-        val ys = ysFar
-        for (index in 0 until candidates) {
-            val key = seed * 31 + index * 7919
-            val side = hash01(key) * 2f - 1f
-            val offset = if (side < 0f) -(-side).pow(1.4f) else side.pow(1.4f)
-            val x = centre + offset * column
-            if (x < 1f || x > w - 1f) continue
-            val rate = 0.6f + 1.1f * hash01(key + 1)
-            val phase = hash01(key + 2)
-            val wave = 0.5f + 0.5f * sin(TAU * (shimmer * rate + phase))
-            val twinkle = wave * wave
-            val strength = twinkle * density * (1f - 0.55f * abs(offset)) * fade
-            if (strength < GLITTER_CUT) continue
-            val at = x / w * (points - 1)
-            val low = at.toInt().coerceIn(0, points - 2)
-            val y = ys[low] + (ys[low + 1] - ys[low]) * (at - low) - 0.5f
-            val length = (2f + 7f * near) * (unit / REFERENCE_HEIGHT).coerceIn(0.6f, 2f)
-            // A glint is either there or not; the twinkle mostly decides whether, and a little how bright.
-            val argb = scaled(glitterArgb, max(light, GLITTER_LIGHT * allowed) * (0.55f + 0.45f * min(1f, strength * 2f)))
-            addGlint(x, y, length, argb)
-            if (strength > GLINT_GLOW) sea.glow(x, y, length * 1.1f, withAlpha(argb, 0.45f * strength), sides = 6)
-        }
+    private fun sampleX(at: Float): Float {
+        val low = at.toInt().coerceIn(0, pointCount - 1)
+        val high = min(low + 1, pointCount - 1)
+        return xs[low] + (xs[high] - xs[low]) * (at - low)
     }
 
-    private fun addGlint(x: Float, y: Float, length: Float, argb: Int) {
-        if (sea.vertexCount + 5 > sea.maxVertices) return
+    private fun sampleY(row: Int, at: Float): Float {
+        val low = at.toInt().coerceIn(0, pointCount - 1)
+        val high = min(low + 1, pointCount - 1)
+        return ys[row + low] + (ys[row + high] - ys[row + low]) * (at - low)
+    }
+
+    private fun sampleCrest(row: Int, at: Float): Float {
+        val low = at.toInt().coerceIn(0, pointCount - 1)
+        val high = min(low + 1, pointCount - 1)
+        return crests[row + low] + (crests[row + high] - crests[row + low]) * (at - low)
+    }
+
+    private fun addSliver(x0: Float, y0: Float, x1: Float, y1: Float, thick: Float, argb: Int) {
+        val half = (thick * 0.5f).coerceAtLeast(MIN_HALF)
         val clear = argb and 0x00FFFFFF
-        val middle = sea.vertex(x, y, argb)
-        val left = sea.vertex(x - length, y, clear)
-        val above = sea.vertex(x, y - 1.3f, clear)
-        val right = sea.vertex(x + length, y, clear)
-        val below = sea.vertex(x, y + 1.3f, clear)
-        sea.triangle(middle, left, above)
-        sea.triangle(middle, above, right)
-        sea.triangle(middle, right, below)
-        sea.triangle(middle, below, left)
+        val a = mesh.vertex(x0, y0, clear)
+        val b = mesh.vertex(x0 + (x1 - x0) * 0.2f, y0 + (y1 - y0) * 0.2f - half, argb)
+        val c = mesh.vertex(x0 + (x1 - x0) * 0.8f, y0 + (y1 - y0) * 0.8f - half, argb)
+        val d = mesh.vertex(x1, y1, clear)
+        val e = mesh.vertex(x0 + (x1 - x0) * 0.8f, y0 + (y1 - y0) * 0.8f + half, argb)
+        val f = mesh.vertex(x0 + (x1 - x0) * 0.2f, y0 + (y1 - y0) * 0.2f + half, argb)
+        mesh.triangle(a, b, f)
+        mesh.quad(b, c, e, f)
+        mesh.triangle(c, d, e)
     }
 
     /**
-     * The mist: two banks of pale light. The far one lies on the horizon with a ragged top where the
-     * fog piles up; a thinner one breaks into wisps lower on the sea and drifts the other way. Both
-     * glow brighter under the moon. The far bank rolls over the far half of the sea in a breakdown,
-     * both blow off on the drop, and they thin in a silence.
+     * Two banks of mist from one stable density tile: a ragged one on the horizon and a thin, patchy
+     * one a little nearer. Both are lighter under the moon. The haze form thickens them.
      */
-    private fun DrawScope.drawMist(state: VizRenderState) {
-        val w = size.width
-        val h = size.height
-        val horizonY = horizon * h
-        val lifted = blow * MIST_BLOW * h
-        val farHalf = horizon * h + (front - horizon) * h * nearness(ROWS * 0.5f)
-        val strength = ((MIST_IDLE + (MIST_PLAYING - MIST_IDLE) * awake * (0.5f + 0.5f * lit) + MIST_BREAKDOWN * breakdown +
-            STORM_MIST * storm) *
-            mistAmount.value * (1f - 0.85f * blow)).coerceIn(0f, MIST_MOST) * state.lightScale
+    private fun addMist(w: Float, h: Float, horizon: Float, unit: Float, land: Float, ls: Float) {
+        val strength = (MIST_CLEAR + (MIST_HAZY - MIST_CLEAR) * haze) * mistAmount.value
         if (strength <= 0.002f) return
-        val moon = moonX * w
-        mist.clear()
-        addBank(
-            w, horizonY - lifted, h * MIST_UP * (0.7f + 0.3f * awake),
-            h * MIST_DOWN + breakdown * (farHalf - horizonY - h * MIST_DOWN), h * MIST_TAIL,
-            strength, drift, broken = false, moon,
-        )
-        val nearY = horizonY + (front - horizon) * h * NEAR_BANK - lifted * 0.5f
-        addBank(w, nearY, h * NEAR_UP, h * NEAR_DOWN, h * NEAR_TAIL, strength * NEAR_SHARE, -0.7f * drift + 0.37f, broken = true, moon)
-        drawMesh(mist, BlendMode.Plus)
+        if (mesh.vertexCount + (MIST_COLUMNS + 1) * 8 > mesh.maxVertices) flush()
+        val light = ls * (MIST_FLOOR + (1f - MIST_FLOOR) * nightLight(slowEnergy))
+        val colour = scaled(mistColour, light)
+        val moon = moonShareX(land)
+        val drift = (heard * MIST_DRIFT % 1.0).toFloat()
+        bank(w, horizon - h * 0.004f, h * (MIST_UP + MIST_UP_HAZE * haze), h * MIST_DOWN, strength, drift, 0f, false, moon, colour)
+        bank(w, horizon + h * NEAR_BANK, h * NEAR_UP, h * NEAR_DOWN, strength * NEAR_SHARE, -0.6f * drift, 0.37f, true, moon, colour)
     }
 
-    /** One bank of mist across the width: its top is ragged and its light is patchy, and brighter under the moon. */
-    private fun addBank(
-        w: Float, base: Float, up: Float, down: Float, tail: Float,
-        strength: Float, phase: Float, broken: Boolean, moon: Float,
+    private fun bank(
+        w: Float, base: Float, up: Float, down: Float, strength: Float, drift: Float, offset: Float,
+        broken: Boolean, moon: Float, colour: Int,
     ) {
-        val start = mist.vertexCount
+        val start = mesh.vertexCount
         for (column in 0..MIST_COLUMNS) {
             val across = column.toFloat() / MIST_COLUMNS
-            val x = across * w
-            val body = 0.5f + 0.5f * (0.5f * sin(TAU * (2.3f * across + phase)) +
-                0.3f * sin(TAU * (5.1f * across - 1.3f * phase) + 1.7f) +
-                0.2f * sin(TAU * (9.7f * across + 0.6f * phase) + 4.1f))
-            // A broken bank thins to nothing between its patches, so it reads as wisps.
-            val patch = if (broken) smoothstep(0.35f, 0.75f, body) else 0.3f + 0.7f * body
-            val off = (x - moon) / (MOON_SPREAD * w)
+            // Two scales of the tile: the body sets the bank's light, the crown its ragged top.
+            val body = smoothstep(0.25f, 0.75f, densityAt(across * MIST_REPEAT + drift + offset))
+            val crown = densityAt(across * MIST_REPEAT * 1.4f + offset + 0.5f - drift)
+            val patch = if (broken) smoothstep(0.5f, 0.9f, body) else 0.2f + 0.8f * body
+            val off = (across - moon) / MOON_SPREAD
             val moonlit = 1f + MOONLIT * exp(-off * off)
             val alpha = (strength * patch * moonlit).coerceAtMost(MIST_MOST)
-            mist.vertex(x, base - up * (0.45f + 0.55f * body), withAlpha(mistArgb, 0f))
-            mist.vertex(x, base, withAlpha(mistArgb, alpha))
-            mist.vertex(x, base + down, withAlpha(mistArgb, alpha * MIST_LOW))
-            mist.vertex(x, base + down + tail, withAlpha(mistArgb, 0f))
+            val x = across * w
+            mesh.vertex(x, base - up * (0.25f + 0.75f * body + 0.35f * crown), withAlpha(colour, 0f))
+            mesh.vertex(x, base - up * (0.18f + 0.45f * body), withAlpha(colour, alpha))
+            mesh.vertex(x, base + down * (0.3f + 0.4f * body), withAlpha(colour, alpha * MIST_LOW))
+            mesh.vertex(x, base + down * (1.2f + 0.5f * body), withAlpha(colour, 0f))
         }
         for (column in 0 until MIST_COLUMNS) {
             val a = start + column * 4
             val b = a + 4
-            mist.quad(a, b, b + 1, a + 1)
-            mist.quad(a + 1, b + 1, b + 2, a + 2)
-            mist.quad(a + 2, b + 2, b + 3, a + 3)
+            mesh.quad(a, b, b + 1, a + 1)
+            mesh.quad(a + 1, b + 1, b + 2, a + 2)
+            mesh.quad(a + 2, b + 2, b + 3, a + 3)
         }
     }
 
-    /** Spray off the crests: small white drops that rise, fall and fade. */
-    private fun DrawScope.drawSpray(state: VizRenderState) {
-        drops.clear()
-        val w = size.width
-        val h = size.height
-        val unit = size.minDimension
-        val bright = (SPRAY_LIGHT + (1f - SPRAY_LIGHT) * lit) * state.lightScale
-        val scale = (unit / REFERENCE_HEIGHT).coerceIn(0.6f, 2f)
-        for (slot in 0 until spray.capacity) {
-            val left = spray.remaining(slot)
-            if (left <= 0f) continue
-            val alpha = (left * 2.5f).coerceAtMost(1f)
-            addDrop(spray.x[slot] * w, spray.y[slot] * h, 1.6f * scale * spray.size[slot] + 0.7f, scaled(withAlpha(WHITE, alpha), bright))
-        }
-        drawMesh(drops)
+    private var flushScope: DrawScope? = null
+    private var poolShareSeen = 1f
+
+    private fun flush() {
+        flushScope?.drawMesh(mesh)
+        mesh.clear()
     }
 
-    /** One drop of spray: a solid round core with a thin soft edge. */
-    private fun addDrop(x: Float, y: Float, radius: Float, argb: Int) {
-        if (drops.vertexCount + DROP_SIDES * 2 + 1 > drops.maxVertices) return
-        val clear = argb and 0x00FFFFFF
-        val middle = drops.vertex(x, y, argb)
-        val first = drops.vertexCount
-        for (side in 0 until DROP_SIDES) {
-            val angle = TAU * side / DROP_SIDES
-            val c = cos(angle)
-            val s = sin(angle)
-            drops.vertex(x + c * radius, y + s * radius, argb)
-            drops.vertex(x + c * (radius + 0.8f), y + s * (radius + 0.8f), clear)
+    /** The reflection's mask after a drop on a line at [nearness]: hidden first, then back from the horizon to the front. */
+    private fun dropMask(nearness: Float): Float {
+        if (dropAge < 0f) return 1f
+        val back = DROP_HIDE + DROP_RESTORE * nearness
+        return smoothstep(back - DROP_EASE, back, dropAge)
+    }
+
+    /** The kept band energy at [position], 0 the lowest band and 1 the highest, through the fixed F curve. */
+    private fun bandAt(position: Float): Float {
+        val at = position.coerceIn(0f, 1f) * (BANDS_KEPT - 1)
+        val low = at.toInt().coerceAtMost(BANDS_KEPT - 2)
+        val share = at - low
+        val value = rowBuffer[BAND + low] + (rowBuffer[BAND + low + 1] - rowBuffer[BAND + low]) * share
+        return (value / BAND_KNEE).coerceIn(0f, 1f).pow(0.8f)
+    }
+
+    /** This palette's colours at full light: the look's own swatches, or the palette's hues read safely. */
+    private fun prepareColours(palette: VizPalette) {
+        if (palette === cachedPalette) return
+        cachedPalette = palette
+        val own = palette === LOOK.palette || palette.hueSpan > 300f
+        if (own) {
+            skyTop = SKY.toArgb()
+            skyLow = SKY_LOW.toArgb()
+            seaTop = SEA_TOP.toArgb()
+            seaLow = SEA_LOW.toArgb()
+            deep = DEEP.toArgb()
+            teal = TEAL.toArgb()
+            foam = FOAM.toArgb()
+            silver = SILVER.toArgb()
+            moonCream = CREAM.toArgb()
+            moonLimb = LIMB.toArgb()
+            mistColour = MIST.toArgb()
+            return
         }
-        for (side in 0 until DROP_SIDES) {
-            val a = first + side * 2
-            val b = first + ((side + 1) % DROP_SIDES) * 2
-            drops.triangle(middle, a, b)
-            drops.quad(a, b, b + 1, a + 1)
-        }
+        val ground = palette.background.toOklab().toOklch()
+        val low = palette.low.toOklab().toOklch()
+        val mid = palette.mid.toOklab().toOklch()
+        val cap = palette.cap.toOklab().toOklch()
+        val skyHue = if (ground.chroma > 0.02f) ground.hue else low.hue
+        skyTop = safe(0.13f, min(ground.chroma, 0.035f), skyHue)
+        skyLow = safe(0.22f, min(max(ground.chroma, low.chroma), 0.045f), skyHue)
+        seaTop = safe(0.18f, min(low.chroma, 0.04f), low.hue)
+        seaLow = safe(0.09f, min(low.chroma, 0.03f), low.hue)
+        deep = safe(0.42f, min(low.chroma, 0.09f), low.hue)
+        teal = safe(0.72f, min(mid.chroma, 0.12f), mid.hue)
+        foam = safe(0.86f, min(mid.chroma, 0.07f), mid.hue)
+        silver = safe(0.92f, min(cap.chroma, 0.04f), cap.hue)
+        moonCream = safe(0.96f, min(cap.chroma, 0.035f), cap.hue)
+        moonLimb = safe(0.86f, min(cap.chroma + 0.02f, 0.06f), cap.hue)
+        mistColour = safe(0.66f, min(mid.chroma, 0.03f), mid.hue)
     }
 
     override fun onReset() {
-        calmSea()
+        rows.clear()
+        now.fill(0f)
         heard = 0.0
-        treble = 0f
-        bands = FloatArray(0)
+        liveLeft.fill(0f)
+        liveRight.fill(0f)
         mood = 0.5f
         bass = 0f
-        glow = 0f
         energy = 0f
+        slowEnergy = 0f
         width = 0f
-        awake = 0f
-        hats = 0f
-        lean = 0f
-        kickLift = 0f
-        runnerAge.fill(RUNNER_LIFE)
-        nextRunner = 0
+        treble = 0f
+        lift = 0f
+        lobe = 0.5f
+        hits = 0
+        lastHit = Double.NaN
         crestX = 0.5f
-        crestHeight = 0f
-        breakdown = 0f
-        weather = 0.5f
-        storm = 0f
-        glass = 0f
-        tide.reset()
-        inTide = false
-        swellSign = 1f
-        horizonTarget = HORIZON
-        horizonSlew.reset(HORIZON)
-        horizon = HORIZON
-        front = FRONT
-        frontMarker = 0f
-        frontOn = false
-        bornTurn = 0f
-        seaTurn = 0f
-        presence.reset()
-        glide.reset()
-        lightning = 0f
-        skyTurn = 0f
-        skyLift = WALK_LIFT
-        moonSlew.reset(MOON_LEFT)
-        turnSlew.reset()
-        liftSlew.reset(WALK_LIFT)
-        waveOn = false
-        waveAt = 0f
-        waveBar = 2f
-        waveFall = 0f
-        breakLight = 0f
-        blow = 0f
-        foam = 0f
-        anticipated = null
-        moonX = MOON_LEFT
-        moonRise = MOON_RISE_LOW
-        shimmer = 0f
-        drift = 0f
-        spray.clear()
+        dropCrest = 0f
+        dropAge = -1f
+        chop = 1f
+        hazeTarget = 0f
+        haze = 0f
+        crossTarget = 0f
+        cross = 0f
+        crossSign = -1f
+        lastGeneration = null
+        lastRevision = 0L
+        lastPts = Long.MIN_VALUE
         cachedPalette = null
-    }
-
-    /** The sea before any music: a calm, low swell in every remembered row, so the picture is whole from its first frame. */
-    private fun calmSea() {
-        history.clear()
-        val row = FloatArray(POINTS)
-        for (index in 0 until CALM_ROWS) {
-            val first = hash01(index * 13 + 5) * TAU
-            val second = hash01(index * 17 + 3) * TAU
-            for (point in 0 until POINTS) {
-                val along = point.toFloat() / (POINTS - 1)
-                row[point] = CALM_SWELL * (sin(TAU * 2f * along + first) - sin(first)) +
-                    CALM_SWELL * 0.35f * (sin(TAU * 5f * along + second) - sin(second))
-            }
-            // Dated before the first frame, a sixtieth apart, so the first real row lands after them.
-            history.push(row, -(CALM_ROWS - index) / 60.0)
-        }
-        for (point in 0 until POINTS) {
-            val along = point.toFloat() / (POINTS - 1)
-            live[point] = CALM_SWELL * sin(TAU * 2f * along)
-        }
-        live.copyInto(before)
-        live.copyInto(leftRow)
-        live.copyInto(rightRow)
+        shownLight = 0f
+        possibleLight = 0f
+        lineCount = 0
     }
 
     internal companion object {
-        const val LIVE = -1
+        // The frame. Heights are shares of the picture's height, x positions of its width.
+        const val HORIZON_WIDE = 0.48f
+        const val HORIZON_PORTRAIT = 0.35f
+        /** Where the newest row lies before its swell lifts it: just under the bottom edge. */
+        const val BOTTOM = 1.02f
+        const val BASE_POWER = 1.65f
+        const val MOON_X_WIDE = 0.255f
+        const val MOON_Y_WIDE = 0.295f
+        const val MOON_X_PORTRAIT = 0.29f
+        const val MOON_Y_PORTRAIT = 0.215f
+        /** The moon's diameter, as a share of the picture's shorter side. */
+        const val MOON_DIAMETER = 0.12f
 
-        // The frame. Heights are shares of the picture's height.
-        const val HORIZON = 0.38f
-        const val FRONT = 0.9f
-        /** Rows of the sea, the live one included. */
+        /** Rows of the sea, and rows for each heard second: the row at the horizon is about three seconds old. */
         const val ROWS = 96
-        /** Rows of the sea for each heard second: each row is the front row a thirtieth of a second earlier. */
         const val ROWS_PER_SECOND = 30f
-        const val CALM_ROWS = 200
+        val AGE_SPAN: Double = (ROWS - 1) / ROWS_PER_SECOND.toDouble()
         const val POINTS = 48
-        /** Each row is this much closer to the one behind it than to the one in front. */
-        const val RATIO = 0.988f
-        val RATIO_LAST: Float = RATIO.pow(ROWS - 1)
-        /** How far above the horizon the last row lies, as a share of the way to the front row. */
-        const val FAR = 0.012f
-        /** Swell in front, as a share of the picture's shorter side. */
-        const val SWELL = 0.13f
-        /** How fast the swell shrinks with distance, against how fast the rows close up. */
-        const val AMP_POWER = 1.35f
-        /** How many times the farthest row repeats its waveform across the width. */
-        const val REPEAT_FAR = 3.2f
-        const val LINE_PX = 1.5f
-        const val REFERENCE_HEIGHT = 540f
-        const val MIN_GAP = 1.5f
+
+        // The channels of one row: the two traces, the kept bands, then the readings, then the held impulses.
+        const val BANDS_KEPT = 8
+        const val LEFT = 0
+        const val RIGHT = POINTS
+        const val BAND = 2 * POINTS
+        const val ENERGY = BAND + BANDS_KEPT
+        const val WIDTH = ENERGY + 1
+        const val TREBLE = WIDTH + 1
+        const val HELD_FROM = TREBLE + 1
+        const val LIFT = HELD_FROM
+        const val LOBE = LIFT + 1
+        const val DROP = LOBE + 1
+        const val CHANNELS = DROP + 1
+
+        // The lines.
+        const val MAX_LINES = 240
+        const val MAX_POINTS = 136
+        const val MIN_POINTS = 40
         const val PIXELS_PER_POINT = 8f
-        const val MIN_POINTS = 48
-        const val MAX_POINTS = 128
-        const val BAND_OVERLAP = 1.2f
+        /** The lines run a little past both side edges. */
+        const val EDGE_FROM = -0.04f
+        /** The wanted gap between two lines, as a share of the shorter side, and never under this many pixels. */
+        const val LINE_GAP = 1f / 190f
+        const val MIN_GAP_PIXELS = 1.5f
+        /** Lines closer than this to the one in front merge into it. */
+        const val MERGE_PIXELS = 1.3f
+        const val MAX_FINE = 8
+        /** The last stretch before the horizon over which the lines fade into the mist. */
+        const val FAR_FADE = 0.06f
+        /** How the swell's height falls with distance: (0.006 + 0.068 n^1.4) of the height. */
+        const val AMP_NEAR = 0.1f
+        const val AMP_FAR = 0.006f
+        const val AMP_POWER = 1.4f
+        /** How many times the farthest row repeats its waveform across the width. */
+        const val REPEAT_FAR = 3f
+        const val SHIFT = 0.018f
+        const val SHIFT_RATE = 0.045
+        const val PHASE_SWAY = 0.12f
+        const val PHASE_RATE = 0.07
+        /** The carrier swell that keeps a sea with an empty history reading as water, in swell units. */
+        const val CARRIER = 0.45f
+        const val CROSS_SHARE = 0.8f
+        /** Reduced motion keeps this share of the vertical swell. */
+        const val SOFT_FLOOR = 0.35f
+        const val RIPPLE = 0.012f
+        const val RIPPLE_WAVES = 29f
+        const val REFERENCE_SIZE = 1080f
+        const val MIN_SCALE = 0.5f
+        const val THIN_PIXELS = 0.75f
+        const val THICK_PIXELS = 1.8f
+        const val MIN_HALF = 0.3f
+        const val CREST_FROM = -0.15f
+        const val CREST_TO = 0.85f
+        const val FOG = 0.45f
+        /** How much more the haze form fogs the far lines. */
+        const val HAZE_FOG = 0.45f
+        /** How far the nearest crests lighten from teal towards foam. */
+        const val FOAM_SHARE = 0.6f
+        const val MIST_TINT = 0.5f
         const val MESH_VERTICES = 32_000
-        const val GLITTER_VERTICES = 600
+
+        // The low hit: its lift at the front, its lobe, and how long it lasts as rows are written.
+        const val LIFT_HEIGHT = 0.045f
+        const val LIFT_TAU = 0.07f
+        const val LIFT_SETTLE = 0.3f
+        const val LOBE_SIGMA = 0.102f
+        const val LOBE_LOW = 0.15f
+        const val LOBE_HIGH = 0.85f
+
+        // The drop: one broad crest, the moonlight cut, then the reflection back from far to near.
+        const val DROP_HEIGHT = 0.07f
+        const val DROP_TAU = 0.15f
+        const val DROP_SETTLE = 1.9f
+        const val DROP_HIDE = 0.5f
+        const val DROP_RESTORE = 1.4f
+        const val DROP_EASE = 0.3f
+        const val BACKWARD_MICROS = 250_000L
+
+        // The reflection: the strip's width as a share of the width, far and near, and its slivers.
+        const val STRIP_FAR = 0.05f
+        const val STRIP_NEAR = 0.15f
+        const val STRIP_STEREO = 5f
+        const val STRIP_MOST = 0.8f
+        const val SLOPE_SHIFT = 0.03f
+        const val FACING = 2.5f
+        const val KEEP_CALM = 0.9f
+        const val KEEP_TREBLE = 0.3f
+        const val SLIVER_FLOOR = 0.85f
+        const val SLIVER_PIXELS = 2.4f
+        const val BAND_KNEE = 0.45f
 
         // Reading the waveform.
         const val SCOPE_USE = 256
@@ -1283,210 +1063,145 @@ internal class OceanMist : Layered(
         /** The waveform under the shared trace gain, through a soft limit: its median lands near half a swell. */
         const val COMPRESS = 2.2f
         const val SWELL_FLOOR = 0.55f
-        const val SWELL_BASS = 0.9f
+        const val SWELL_BASS = 1.2f
         const val LIVE_SECONDS = 0.07f
-        const val CALM_SWELL = 0.22f
-        /** The water between two rows, as a share of the row line's light. */
-        const val FILL_LIGHT = 0.35f
-        /** The treble's ripples: their height as a share of the shorter side, and how many cross the width. */
-        const val RIPPLE = 0.012f
-        const val RIPPLE_WAVES = 14f
-        const val TREBLE_SECONDS = 0.2f
-        /** How much larger the moon is at full bass. */
-        const val MOON_BREATH = 0.12f
-        /** The glitter column's width on a silent band, and what a full band adds. */
-        const val COLUMN_BAND_FLOOR = 0.4f
-        const val COLUMN_BAND_GAIN = 1.2f
 
         // The light.
-        const val LIGHT_FLOOR = 0.06f
-        /** How much light the sea keeps in a silence and on the first frame. */
-        const val IDLE_LIGHT = 0.35f
-        const val MOON_LIGHT = 0.85f
-        const val SPRAY_LIGHT = 0.55f
+        /** The light the lines keep in a silence, against what the level adds. */
+        const val AMBIENT = 0.35f
+        const val SKY_FLOOR = 0.2f
+        const val MIST_FLOOR = 0.5f
         const val LIGHT_RISE = 0.35f
         const val LIGHT_FALL = 1f
+        const val SLOW_LIGHT_SECONDS = 1.5f
         const val BASS_RISE = 0.04f
         const val BASS_FALL = 0.2f
-        const val GLOW_RISE = 0.12f
-        const val GLOW_FALL = 0.5f
-        const val HALO_FLOOR = 0.08f
-        const val HALO_BASS = 0.5f
-        const val AWAKE_SECONDS = 0.8f
         const val MOOD_SECONDS = 1.5f
-        const val WIDTH_SECONDS = 0.6f
+        const val WIDTH_SECONDS = 0.15f
+        const val TREBLE_SECONDS = 0.2f
+        const val HAZE_SECONDS = 2f
+        const val HAZE_RISE = 0.1f
+        const val HAZE_JUMP = 0.5f
 
-        // Colours: the drawing's own swatches, and the rules for reading any hue at full strength.
-        const val OWN_HORIZON_HUE = 262f
-        const val OWN_FRONT_HUE = 205f
-        const val OWN_GLITTER_HUE = 88f
-        const val OWN_MIST_HUE = 230f
-        const val HORIZON_DEPTH = 0.095f
-        const val HEADROOM = 0.012f
-        const val COLOUR_CURVE = 1.2f
-        const val GLITTER_L = 0.93f
-        const val GLITTER_C = 0.08f
-        const val MIST_L = 0.8f
-        const val MIST_C = 0.06f
-        const val HALO_L = 0.92f
-        const val HALO_C = 0.05f
-        const val LEAN_MOST = 25f
-        const val KEY_SECONDS = 2f
-        const val WHITE = -1
-        const val CREST = 0.85f
-        const val CREST_SOFT = 0.25f
-
-        // The moon, in shares of the shorter side above the horizon, and of the width across.
-        const val MOON_RADIUS = 0.048f
-        /** How light the moon's rim is against its middle. */
-        const val LIMB = 0.8f
-        // The moon's seas: centres and radii in moon radii, and how dark each one is.
+        // The moon.
+        const val HALO_REACH = 2.2f
+        const val HALO_ALPHA = 0.12f
         val MARIA_X = floatArrayOf(-0.3f, 0.32f, -0.05f, 0.18f)
         val MARIA_Y = floatArrayOf(-0.25f, 0.05f, 0.42f, -0.42f)
         val MARIA_R = floatArrayOf(0.4f, 0.3f, 0.24f, 0.16f)
-        val MARIA_ALPHA = floatArrayOf(0.55f, 0.5f, 0.45f, 0.35f)
-        const val MOON_RISE_LOW = 0.085f
-        const val MOON_RISE_HIGH = 0.15f
-        const val MOON_LEFT = 0.2f
-        const val MOON_RIGHT = 0.8f
-
-        // The glitter.
-        const val COLUMN_MONO = 0.05f
-        const val COLUMN_WIDE = 0.3f
-        /** Glints a row can hold: a few in any column, and more the wider the column, so a wide one is as dense. */
-        const val GLITTER_BASE = 3f
-        const val GLITTER_WIDE = 30f
-        const val GLITTER_FLOOR = 0.35f
-        const val GLITTER_CUT = 0.06f
-        const val GLINT_GLOW = 0.4f
-        /** The glitter is moonlight, so it keeps most of its light when the music is quiet. */
-        const val GLITTER_LIGHT = 0.7f
-        const val HAT_SECONDS = 0.45f
-        const val HAT_JUMP = 0.8f
-        const val HAT_MOST = 1.4f
-        const val SHIMMER_IDLE = 0.25f
-        const val SHIMMER_PLAYING = 1f
-        const val SHIMMER_HATS = 1.2f
-
-        // The kick: the front rows lift, and a white crest runs out both ways along the front row.
-        const val KICK_SECONDS = 0.2f
-        const val KICK_JUMP = 0.6f
-        const val KICK_LIFT = 0.045f
-        const val KICK_DEPTH = 2.5f
-        const val RUNNERS = 4
-        const val RUNNER_LIFE = 0.45f
-        const val RUNNER_SPEED = 1.1f
-        const val RUNNER_HALF = 0.05f
-
-        // Spray, in shares of the height a second.
-        const val SPRAY_CAPACITY = 220
-        const val DROP_SIDES = 6
-        const val SPRAY_SNARE = 20
-        /** How wide a stretch of the crest a snare's spray leaves from, as a share of the width. */
-        const val SPRAY_SPREAD = 0.09f
-        const val SPRAY_BURST_MOST = 28
-        const val SPRAY_BREAK = 140
-        const val SPRAY_LIFE = 0.9f
-        const val SPRAY_GRAVITY = 1.6f
-        const val SPRAY_DRAG = 0.6f
+        val MARIA_ALPHA = floatArrayOf(0.22f, 0.2f, 0.18f, 0.14f)
 
         // The mist.
         const val MIST_COLUMNS = 64
-        /** The near bank of wisps: where it lies down the sea, its height, and its share of the far bank's light. */
-        const val NEAR_BANK = 0.3f
-        const val NEAR_UP = 0.035f
-        const val NEAR_DOWN = 0.02f
-        const val NEAR_TAIL = 0.03f
-        const val NEAR_SHARE = 0.75f
-        /** How much brighter the mist is under the moon, and how wide that brighter stretch is. */
-        const val MOONLIT = 1.3f
-        const val MOON_SPREAD = 0.16f
-        const val MIST_UP = 0.09f
-        const val MIST_DOWN = 0.05f
-        const val MIST_TAIL = 0.05f
-        const val MIST_LOW = 0.45f
-        const val MIST_IDLE = 0.12f
-        const val MIST_PLAYING = 0.22f
-        const val MIST_BREAKDOWN = 0.06f
-        /** Additive mist is never more than a quarter of its colour. */
-        const val MIST_MOST = 0.25f
-        const val MIST_BLOW = 0.12f
-        const val MIST_DRIFT = 0.05f
-        const val BLOW_RETURN = 3f
+        const val MIST_REPEAT = 2.2f
+        const val MIST_CLEAR = 0.65f
+        const val MIST_HAZY = 1f
+        const val MIST_MOST = 0.85f
+        const val MIST_UP = 0.19f
+        const val MIST_UP_HAZE = 0.08f
+        const val MIST_DOWN = 0.03f
+        const val MIST_LOW = 0.55f
+        const val NEAR_BANK = 0.07f
+        const val NEAR_UP = 0.018f
+        const val NEAR_DOWN = 0.018f
+        const val NEAR_SHARE = 0.3f
+        const val MOONLIT = 1f
+        const val MOON_SPREAD = 0.18f
+        const val MIST_DRIFT = 0.004
 
-        // The breakdown's tide: how much it flattens the swell and how far the water draws back.
-        const val FLATTEN = 0.55f
-        const val TIDE_RECEDE = 0.12f
-        /** The wet sand's light, as a share of the sea's, and the moon's streak on it. */
-        const val SAND_LIGHT = 0.25f
-        const val STREAK = 0.3f
+        val FORMS = listOf("Clear", "Hazy", "Crossed")
 
-        // The weather and its forms.
-        val FORMS = listOf("Glass", "Swell", "Storm", "Tide")
-        const val GLASS_BELOW = 0.3f
-        const val STORM_ABOVE = 0.65f
-        /** How much a storm lowers the horizon and thickens the mist, and how much glass flattens the swell. */
-        const val STORM_HORIZON = 0.04f
-        const val STORM_MIST = 0.5f
-        const val GLASS_FLATTEN = 0.5f
+        /** The look's own colours: midnight, deep teal, teal and cream. */
+        val SKY = Color(0xFF061525)
+        val SKY_LOW = Color(0xFF0C2536)
+        val SEA_TOP = Color(0xFF0A2230)
+        val SEA_LOW = Color(0xFF020A12)
+        val DEEP = Color(0xFF105061)
+        val TEAL = Color(0xFF43B7C2)
+        val FOAM = Color(0xFF8FDCE0)
+        val CREAM = Color(0xFFFFF0D1)
+        val LIMB = Color(0xFFE9CFA3)
+        val SILVER = Color(0xFFFFEFCC)
+        val MIST = Color(0xFFB2C3CF)
+        private val LOOK = ArtistLook(background = SKY, low = DEEP, mid = TEAL, high = CREAM, cap = CREAM,
+            materials = mapOf("sky" to SKY, "deep" to DEEP, "teal" to TEAL, "moon" to CREAM, "mist" to MIST))
 
-        // The morph: the horizon's range, how far one morph moves it at least and at most, and how fast it follows.
-        const val HORIZON_LOW = 0.33f
-        const val HORIZON_HIGH = 0.43f
-        const val HORIZON_STEP = 0.03f
-        const val HORIZON_STEP_MORE = 0.04f
-        const val HORIZON_SPEED = 0.06f
-        const val MOOD_HORIZON = 0.03f
+        /** The shared light curve, squared, so a quiet passage reads as a darker night than a loud one. */
+        fun nightLight(energy: Float): Float = lightFor(energy).let { it * it }
 
-        /** The birth's front: the rows it covers on each side of its marker, and the most of a palette's span it turns. */
-        const val FRONT_ROWS = 6f
-        const val FRONT_SPAN = 60f
+        /** 0 for a tall view, 1 for a wide one, blended around square. */
+        fun landscapeShare(aspect: Float): Float = smoothstep(0.8f, 1.25f, aspect)
 
-        // The camera glide: its speed, how many rows it carries the viewer forward, how it grows the swell and lowers the horizon.
-        const val GLIDE_SPEED = 0.15f
-        const val GLIDE_ROWS = 3f
-        const val GLIDE_SWELL = 0.12f
-        const val GLIDE_DOWN = 0.02f
+        fun moonShareX(land: Float): Float = MOON_X_PORTRAIT + (MOON_X_WIDE - MOON_X_PORTRAIT) * land
+        fun moonShareY(land: Float): Float = MOON_Y_PORTRAIT + (MOON_Y_WIDE - MOON_Y_PORTRAIT) * land
 
-        // The drop's lightning, a share of the allowed light over the sky.
-        const val LIGHTNING = 0.3f
-        const val LIGHTNING_SECONDS = 0.12f
+        /** The swell's height at [nearness], as a share of the picture's height. */
+        fun amplitude(nearness: Float): Float = AMP_FAR + AMP_NEAR * nearness.coerceIn(0f, 1f).pow(AMP_POWER)
 
-        // The walking sky: the hue turn in degrees and the lift of the far rows' lightness.
-        const val WALK_TURN = 35f
-        const val WALK_LIFT = 0.06f
-        /** How fast the moon, the sky's turn and its lift follow the walk: about twice the walk's own fastest pace. */
-        const val MOON_SPEED = 0.05f
-        const val WALK_TURN_SPEED = 6f
-        const val WALK_LIFT_SPEED = 0.01f
-        const val PI_F = 3.1415927f
+        /** How deep [id] sits in the grid of line births: 0 for odd, one more for each factor of two. */
+        fun levelOf(id: Long): Float {
+            if (id == 0L) return 16f
+            return java.lang.Long.numberOfTrailingZeros(id).coerceAtMost(16).toFloat()
+        }
 
-        /** The sky's hue turn in degrees at [walk]: a sine, since the walk is not wrapped. */
-        fun skyHueOffsetFor(walk: Float): Float = WALK_TURN * sin(walk * TAU)
+        fun log2(value: Float): Float = ln(value) / LN2
+        private val LN2 = ln(2f)
 
-        /** The lift of the far rows' lightness at [walk]: dusk at 0, night at a half, dawn at 1. */
-        fun skyLiftFor(walk: Float): Float = WALK_LIFT * cos(walk * TAU)
+        /** A colour from lightness, chroma and hue with its chroma lowered until it holds no saturated red. */
+        fun safe(lightness: Float, chroma: Float, hue: Float): Int {
+            var c = chroma
+            while (c > 0f) {
+                val tried = colourOf(lightness, c, hue)
+                if (redShare(tried) <= RED_SHARE_LIMIT) return tried.toArgb()
+                c = max(0f, c - 0.005f)
+            }
+            return colourOf(lightness, 0f, hue).toArgb()
+        }
 
-        // The wave.
-        const val WAVE_SECONDS = 2f
-        /** The support a queued drop needs before the wave starts early for it. */
-        const val FORESIGHT_CONFIDENCE = 0.6f
-        const val WAVE_BAR_SHORTEST = 1.2f
-        const val WAVE_BAR_LONGEST = 4.5f
-        const val WAVE_START = 58f
-        const val WAVE_HEIGHT = 2.4f
-        const val WAVE_RISE = 0.2f
-        const val WAVE_FRONT = 2.6f
-        const val WAVE_BACK = 3.2f
-        const val WAVE_WHITE_ROWS = 1.3f
-        const val WAVE_FALL_SECONDS = 0.18f
-        const val BREAK_SECONDS = 0.35f
-        const val BREAK_ROWS = 4f
-        /** Foam drops a second off the rolling wave's crest, when it is near. */
-        const val FOAM_RATE = 90f
+        /** The most red a colour may hold: red over R + G + B in linear light, well under the red rule's 0.8. */
+        const val RED_SHARE_LIMIT = 0.6f
 
-        /** The finishing pass: only the hottest parts, the moon, the white crests and the spray, glow. */
-        val FINISH = PostSpec(bloom = 0.45f, bloomRadius = 0.025f, threshold = 0.8f, vignette = 0.2f, grain = 0f, glitch = false, aberration = 0f)
+        fun redShare(colour: Color): Float {
+            val r = linear(colour.red)
+            val sum = r + linear(colour.green) + linear(colour.blue)
+            return if (sum > 0f) r / sum else 0f
+        }
+
+        private fun linear(channel: Float): Float =
+            if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).pow(2.4f)
+
+        private val DENSITY = FloatArray(DENSITY_SIZE) { index ->
+            // Three octaves of smooth value noise round a loop, so the tile has no seam.
+            var sum = 0f
+            var weight = 0f
+            var scale = 1f
+            for (octave in 0 until 3) {
+                val cells = 2 shl octave
+                val at = index.toFloat() / DENSITY_SIZE * cells
+                val cell = at.toInt()
+                val t = at - cell
+                val a = hash01(cell % cells * 131 + octave * 7919)
+                val b = hash01((cell + 1) % cells * 131 + octave * 7919)
+                val s = t * t * (3f - 2f * t)
+                sum += (a + (b - a) * s) * scale
+                weight += scale
+                scale *= 0.5f
+            }
+            sum / weight
+        }
+
+        const val DENSITY_SIZE = 256
+
+        /** The mist's density at [position], which wraps round once a unit. */
+        fun densityAt(position: Float): Float {
+            var at = position - floor(position)
+            at *= DENSITY_SIZE
+            val low = at.toInt().coerceIn(0, DENSITY_SIZE - 1)
+            val share = at - low
+            val a = DENSITY[low]
+            val b = DENSITY[(low + 1) % DENSITY_SIZE]
+            return a + (b - a) * share
+        }
 
         private val GAUSS = FloatArray(GAUSS_STEPS + 1) { step ->
             val d = step.toFloat() / GAUSS_STEPS * GAUSS_REACH
@@ -1499,58 +1214,6 @@ internal class OceanMist : Layered(
         }
 
         const val GAUSS_STEPS = 256
-
-        /**
-         * The lightness at which [hue] is most colourful.
-         *
-         * The shared cusp table also accepts a large chroma right next to black, where its gamut
-         * tolerance is bigger than the colour itself, and so puts the cusp of cyan and teal at black.
-         * This one searches only from [CUSP_FLOOR] up, where that tolerance does not matter.
-         */
-        fun cuspOf(hue: Float): Float {
-            var h = hue % 360f
-            if (h < 0f) h += 360f
-            val low = h.toInt().coerceIn(0, 359)
-            val share = h - low
-            return CUSPS[low] * (1f - share) + CUSPS[(low + 1) % 360] * share
-        }
-
-        private val CUSPS: FloatArray by lazy { FloatArray(360) { searchCusp(it.toFloat()) } }
-
-        /** The chroma limit rises to one peak and falls again with lightness, so a golden-section search finds it. */
-        private fun searchCusp(hue: Float): Float {
-            var a = CUSP_FLOOR
-            var b = 0.995f
-            var c = b - GOLDEN * (b - a)
-            var d = a + GOLDEN * (b - a)
-            var atC = limitOf(c, hue)
-            var atD = limitOf(d, hue)
-            repeat(CUSP_STEPS) {
-                if (atC > atD) {
-                    b = d; d = c; atD = atC
-                    c = b - GOLDEN * (b - a); atC = limitOf(c, hue)
-                } else {
-                    a = c; c = d; atC = atD
-                    d = a + GOLDEN * (b - a); atD = limitOf(d, hue)
-                }
-            }
-            return (a + b) * 0.5f
-        }
-
-        /** The most chroma a screen shows at [lightness] and [hue], found by halving. */
-        fun limitOf(lightness: Float, hue: Float): Float {
-            var lower = 0f
-            var upper = 0.4f
-            repeat(16) {
-                val middle = (lower + upper) * 0.5f
-                if (inGamut(lightness, middle, hue)) lower = middle else upper = middle
-            }
-            return lower
-        }
-
-        const val CUSP_FLOOR = 0.3f
-        const val CUSP_STEPS = 24
-        const val GOLDEN = 0.618034f
 
         fun settle(dt: Float, seconds: Float): Float = if (dt <= 0f) 0f else 1f - exp(-dt / seconds.coerceAtLeast(1e-3f))
 
@@ -1570,7 +1233,7 @@ internal class OceanMist : Layered(
             return (x ushr 8) / 16_777_216f
         }
 
-        /** The row at [at], 0 to 1, read smoothly between its points and wrapping round, since both ends are zero. */
+        /** The trace at [at], 0 to 1, read smoothly between its points from [offset] and wrapping round, since both ends are zero. */
         fun periodic(data: FloatArray, offset: Int, at: Float): Float {
             val position = at * (POINTS - 1)
             val index = position.toInt().coerceIn(0, POINTS - 2)
@@ -1593,21 +1256,6 @@ internal class OceanMist : Layered(
             if (share <= 0f) return
             for (index in target.indices) target[index] += (source[index] - target[index]) * share
         }
-
-        /** The hue [share] of the way from [from] to [to], the short way round. */
-        fun mixHue(from: Float, to: Float, share: Float): Float {
-            var turn = to - from
-            while (turn > 180f) turn -= 360f
-            while (turn < -180f) turn += 360f
-            return from + turn * share
-        }
-
-        /** An opaque-channel colour from three shares of white and an alpha. */
-        fun grey(red: Float, green: Float, blue: Float, alpha: Float): Int =
-            ((alpha.coerceIn(0f, 1f) * 255f + 0.5f).toInt() shl 24) or
-                ((red.coerceIn(0f, 1f) * 255f + 0.5f).toInt() shl 16) or
-                ((green.coerceIn(0f, 1f) * 255f + 0.5f).toInt() shl 8) or
-                (blue.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
 
         fun withAlpha(argb: Int, alpha: Float): Int =
             ((alpha.coerceIn(0f, 1f) * 255f + 0.5f).toInt() shl 24) or (argb and 0x00FFFFFF)

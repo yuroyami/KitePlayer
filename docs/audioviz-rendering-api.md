@@ -63,14 +63,11 @@ from the original.
 | Silk | Silk (codevember, day 21) | Matt DesLauriers | [page](http://mattdesl.github.io/codevember/21.html), [code](https://github.com/mattdesl/codevember) | MIT |
 | Lines | Lines | Silvio Paganini (FLUUUID) | [page](https://labs.fluuu.id/lines/), [code](https://github.com/fluuuid/labs) | ISC, declared in `package.json` |
 | Honeycomb | Soundcloud Visualizer | Michael Bromley | [page](https://www.michaelbromley.co.uk/experiments/soundcloud-vis/), [code](https://github.com/michaelbromley/soundcloud-visualizer) | MIT |
-| Fracture | Vissonance: Fracture, and Vissonance: Silk as its dust | Tariq Soliman | [page](https://tariqksoliman.github.io/Vissonance/), [code](https://github.com/tariqksoliman/Vissonance) | MIT |
+| Fracture | Vissonance: Fracture | Tariq Soliman | [page](https://tariqksoliman.github.io/Vissonance/), [code](https://github.com/tariqksoliman/Vissonance) | MIT |
 | Iris | Vissonance: Iris; the dots of Audible Visuals: Wavy Spiral, in Iris's rings | Tariq Soliman; Sonia Boller | [page](https://tariqksoliman.github.io/Vissonance/), [code](https://github.com/tariqksoliman/Vissonance); [page](https://soniaboller.github.io/audible-visuals/), [code](https://github.com/soniaboller/soniaboller.github.io) | MIT; Apache 2.0 text in the older [audible-visuals](https://github.com/soniaboller/audible-visuals) repository, copyright line left blank |
 
 Iris also carries Kaleidoscope, this library's own drawing, as its petals. Silk once carried the
 stage of Fluctus, another of this library's own drawings, and the name Fluctus still opens Silk.
-
-Tariq Soliman's Silk lives inside Fracture as its dust, because the catalogue's Silk is Matt DesLauriers'
-piece.
 
 The category contract has been removed: custom `Visualization` implementations no longer declare
 `family`; `VizFamily` and `VizCatalog.byFamily()` are no longer exposed. Clients that used those
@@ -455,32 +452,33 @@ drop and the break on a drop.
   cuts, and a pause holds it. Cyan and orchid are the rings on the default palette, and any other
   palette gives its own pair. Light follows the level.
 
-## Fracture, a shattered corridor
+## Fracture, a pane of dark glass
 
-`Fracture` keeps its flight down a corridor whose floor and ceiling are the spectrum. It keeps
-the page's loudness laws for the flight, the squeeze and the hue, and the page's clipping. The
-one slit is now a cracked plane of many shards.
+`Fracture` draws one pane of dark glass with one crack across it. Light lies behind the pane, and
+the crack is where it shows. The pane stays still. Only the crack moves, and it always closes back
+onto the same line.
 
-- Each of the 64 strips shows its own time slice of the spectrum, four heard seconds across the
-  corridor, so the corridor is a spectrogram you fly into. Each shard tilts by its own level,
-  alternate shards the other way.
-- The roll turns one way in the first half of each cycle and back in the second, faster when
-  louder. A morph turns the roll and every shard's tilt the other way.
-- Tariq Soliman's Silk flies over the corridor as glass dust: one hexagon per band of 512, with
-  its log scale, its thirty unit climb and its four way mirror. Fracture absorbed it.
-- Twelve cracks of light lie on the floor and the ceiling. The main crack runs down the middle of
-  the floor and carries the live waveform. A kick runs four cracks again from their start, a
-  snare flips a pane of four shards, a hat glints the dust, and a birth grows a new crack network.
-- The forms are Corridor, Spiral (the roll at full speed), Shatter (a drop bursts the shards
-  outward for one cycle) and Fuse (a breakdown stops the tilt and the roll, and the cracks heal
-  into one plane until the music turns). They are published through `Visualization.forms`.
-- The flight runs at half the page's speed with no drive and at the page's speed at full drive.
-  Nothing rolls on the level alone.
-- On Prism the strips keep the page's one hue from the loudness. On any other palette each column
-  takes its hue from the palette by band and by the slow colour walk. The hue turns up to 30
-  degrees toward the key.
-- The page's white clear is a dim space now, and the flat ground keeps a faint glow near the
-  camera. Light follows the level, with a quarter kept in a silence.
+- The crack runs from the lower left to the upper right in a wide frame, and from the bottom to the
+  top on a phone. It has 25 points, and each point takes one band of the spectrum, low bands at the
+  lower end.
+- Each side of the crack is a fixed set of facets: a thin bevel at the crack, broad facets beyond
+  it and a last row past the edge of the frame. The facets cover the whole frame with no gap and no
+  overlap, and no hit turns a facet over.
+- The bass keeps the crack breathing a little open and carries its light deeper into the glass. A
+  kick opens the crack from the middle outward in about a quarter of a second. A snare brightens the
+  crack and tilts one group of facets for a moment. A hat and the treble glint one bevel and
+  brighten the sheen on the glass and the spectral fringe on a few edges.
+- A drop opens the whole crack, holds it and closes it over about a second. A breakdown fuses the
+  crack into a dim hairline until the music turns.
+- A morph turns the studio light that the facets reflect. A birth reveals one more facet that the
+  crack lights from inside. The forms are Sealed, Open and Fused. They are published through
+  `Visualization.forms`.
+- While music plays, the studio light turns slowly, so its sheen travels across the still glass.
+- Silence holds the pane and the light still. Reduced motion holds the crack shut and keeps its
+  light.
+- Under Artist, Fracture shows its own look: near-black glass, a cool grey sheen and a violet crack
+  with a pale core. Another palette tints the glass and the light from its own colours. No colour of
+  the light passes three quarters red.
 
 ## Glitch, a broadcast that keeps breaking
 

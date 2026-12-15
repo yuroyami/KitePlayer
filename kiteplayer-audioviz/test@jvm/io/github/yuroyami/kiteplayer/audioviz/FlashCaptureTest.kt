@@ -72,7 +72,10 @@ class FlashCaptureTest {
         // A fresh instance for each run, so no run inherits the state or the controls of the last.
         fun fresh(name: String) = VizCatalog.create().first { it.name == name }
         for (name in names) {
-            for (palette in VizPalette.entries) {
+            // Artist is read only for a drawing with a look of its own; for the rest it shows Prism.
+            val own = io.github.yuroyami.kiteplayer.audioviz.viz.artistLookOf(fresh(name)) != null
+            val palettes = if (own) VizPalette.entries + VizPalette.Artist else VizPalette.entries
+            for (palette in palettes) {
                 if (palette === VizPalette.Prism) continue
                 val drawing = fresh(name)
                 busiest(drawing, song, palette = palette)
@@ -99,7 +102,7 @@ class FlashCaptureTest {
                 busiest(portable, song)
                 noRed(portable, "on the canvas path", problems)
             }
-            println("  ${name.padEnd(20)} red checked in ${VizPalette.entries.size - 1} palettes, phone, controls" + if (forced) ", canvas" else "")
+            println("  ${name.padEnd(20)} red checked in ${palettes.size - 1} palettes, phone, controls" + if (forced) ", canvas" else "")
         }
         assertTrue(problems.isEmpty(), "drawings that flash saturated red:\n" + problems.joinToString("\n"))
     }

@@ -1,6 +1,13 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import io.github.yuroyami.kiteplayer.audioviz.viz.Kit
+import io.github.yuroyami.kiteplayer.audioviz.viz.Layered
+import io.github.yuroyami.kiteplayer.audioviz.viz.Visualization
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCatalog
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizEnergy
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
+import io.github.yuroyami.kiteplayer.audioviz.viz.ground.GroundKind
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderPreset
 import kotlin.test.Test
@@ -63,8 +70,7 @@ class FlashGuardReachTest {
     }
 
     /** The mean luma of the ground alone, drawn over the background, at one allowed light. */
-    private fun groundLuma(index: Int, light: Float): Pair<String, Float>? {
-        val drawing = DriverProbe.drawing(index)
+    private fun groundLuma(drawing: Visualization, light: Float): Pair<String, Float>? {
         if (drawing.ground == null) return null
         val player = RenderHarness.player(RenderHarness.Song.Lively, 6f)
         var shown = 0f
@@ -92,12 +98,16 @@ class FlashGuardReachTest {
         // What the ground adds is what it lifts above the plain background it is drawn over.
         val background = VizPalette.Prism.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue }
         val rows = RenderHarness.inParallel(indices) { index ->
-            val full = groundLuma(index, 1f) ?: return@inParallel null
-            val half = groundLuma(index, 0.5f)!!
+            val full = groundLuma(DriverProbe.drawing(index), 1f) ?: return@inParallel null
+            val half = groundLuma(DriverProbe.drawing(index), 0.5f)!!
             Triple(full.first, full.second - background, half.second - background)
-        }.filterNotNull()
+        }.filterNotNull() + RenderHarness.inParallel(GroundKind.entries.toList()) { kind ->
+            // The catalogue may have no ground left, so each kind is also read under a bare drawing.
+            val full = groundLuma(GroundOnly(kind), 1f)!!
+            val half = groundLuma(GroundOnly(kind), 0.5f)!!
+            Triple(full.first, full.second - background, half.second - background)
+        }
         for ((name, full, half) in rows) println("ground $name: added light at full $full, at half $half")
-        assertTrue(rows.isNotEmpty(), "no drawing has a ground")
         val stubborn = rows.filter { (_, full, half) -> full > 0.002f && half > full * 0.75f }
         assertTrue(
             stubborn.isEmpty(),
@@ -190,4 +200,10 @@ class FlashGuardReachTest {
          */
         const val MOST_SHARE = 0.8f
     }
+}
+
+/** A drawing that is only a ground of one [kind], so the ground's own light can be read. */
+private class GroundOnly(kind: GroundKind) : Layered("Ground ${kind.name}", VizEnergy.Mid, Kit(seed = 7L, groundKind = kind)) {
+    override fun advance(state: VizRenderState) {}
+    override fun DrawScope.drawEcho(state: VizRenderState) {}
 }

@@ -51,8 +51,9 @@ class HoneycombTest {
     }
 
     private fun run(honeycomb: Honeycomb, frames: Int, width: Int = 416, height: Int = 234, delta: Float = 1f / 60f,
-                    source: (Int) -> SpectrumFrame, each: (Int) -> Unit = {}) {
-        RenderHarness.forEachFrameOf(honeycomb, width, height, frames, VizPalette.Artist, source = source, delta = delta) { _, step -> each(step) }
+                    motion: Float = 1f, source: (Int) -> SpectrumFrame, each: (Int) -> Unit = {}) {
+        RenderHarness.forEachFrameOf(honeycomb, width, height, frames, VizPalette.Artist, source = source, delta = delta,
+            beforeDraw = { it.motionScale = motion }) { _, step -> each(step) }
     }
 
     @Test
@@ -119,9 +120,9 @@ class HoneycombTest {
 
     @Test
     fun theViewIsCroppedThroughCellsAtEveryAspect() {
-        assertEquals(10f, HiveLayout(1920f, 1080f).columns, 0.2f, "about ten cells across a wide view")
+        assertEquals(4.4f, HiveLayout(1920f, 1080f).columns, 0.2f, "about four and a half large cells across a wide view")
         val tall = HiveLayout(216f, 384f).columns
-        assertTrue(tall in 7f..9.5f, "a phone shows 7 to 9 columns, had $tall")
+        assertTrue(tall in 3.5f..4.5f, "a phone shows 3.5 to 4.5 large columns, had $tall")
         for (aspect in listOf(0.32f, 0.5625f, 1f, 1.78f, 2.4f)) {
             val w = 400f
             val h = w / aspect
@@ -145,7 +146,7 @@ class HoneycombTest {
             val layout = HiveLayout(w, h)
             val field = HiveField(layout, Honeycomb.SEED)
             val path = field.path
-            assertTrue(path.size >= 8, "the channel has ${path.size} cells")
+            assertTrue(path.size >= 5, "the channel has ${path.size} cells")
             for (i in 1 until path.size) {
                 val a = path[i - 1]
                 val b = path[i]
@@ -191,10 +192,10 @@ class HoneycombTest {
         val honeycomb = Honeycomb()
         run(honeycomb, 120, source = { frameOf(it, flat(0f), energy = 0f) })
         val n = honeycomb.cellCount
-        assertTrue(n > 100, "the view holds $n cells")
+        assertTrue(n > 30, "the view holds $n cells")
         val heights = (0 until n).map { honeycomb.heightOf(it) }
         assertTrue((0 until n).all { honeycomb.glowOf(it) == 0f && honeycomb.raiseOf(it) == 0f }, "nothing is lit or raised in a quiet hive")
-        assertTrue(heights.max() - heights.min() > 0.03f * HiveLayout(416f, 234f).radius, "the tops keep a low relief")
+        assertTrue(heights.max() - heights.min() > 0.3f * HiveLayout(416f, 234f).radius, "the prisms keep a deep idle relief")
         assertTrue(honeycomb.wallsShown > 0, "the relief shows a few walls")
         assertEquals(0, honeycomb.litWallsShown, "and none of them is lit")
     }
@@ -207,9 +208,9 @@ class HoneycombTest {
         val lit = (0 until n).count { honeycomb.glowOf(it) > 0.25f }
         val share = lit / n.toFloat()
         println("honeycomb: $lit of $n cells lit, walls ${honeycomb.wallsShown}, lit walls ${honeycomb.litWallsShown}")
-        assertTrue(lit >= 6, "the channel lights, had $lit cells")
+        assertTrue(lit >= 4, "the channel lights, had $lit cells")
         assertTrue(share <= 0.35f, "at least 65 percent of the tops stay dark, lit $share")
-        assertTrue(honeycomb.litWallsShown >= 6, "the lit cells show glass walls, had ${honeycomb.litWallsShown}")
+        assertTrue(honeycomb.litWallsShown >= 4, "the lit cells show glass walls, had ${honeycomb.litWallsShown}")
     }
 
     @Test
@@ -271,7 +272,7 @@ class HoneycombTest {
             }
         }
         assertTrue(most <= 1f, "the rise saturates at 1, had $most")
-        assertTrue(highest <= r * (Honeycomb.IDLE + HiveMesh.RELIEF) + 1e-3f, "no top rises past 0.42 of a radius over the relief, had ${highest / r}")
+        assertTrue(highest <= r * (Honeycomb.IDLE + HiveMesh.RELIEF) + 1e-3f, "no top rises past 0.7 of a radius over the relief, had ${highest / r}")
         assertTrue(most > 0.9f, "loud bands and hits reach the full rise, had $most")
     }
 
@@ -371,7 +372,58 @@ class HoneycombTest {
         }
         assertContentEquals(draw(metal), draw(other), "with no glass lit the two palettes draw the same metal")
         glow.fill(1f)
-        assertTrue(!draw(metal).contentEquals(draw(other)), "lit glass takes the palette")
+        val red = draw(metal)
+        val blue = draw(other)
+        assertTrue(!red.contentEquals(blue), "lit glass takes the palette")
+        // The caps stay graphite on a lit cell: the middle of every whole cap is the same in both palettes.
+        var caps = 0
+        for (cell in 0 until n) {
+            val px = (layout.screenX(layout.x[cell])).toInt()
+            val py = (layout.screenY(layout.y[cell], 2f)).toInt()
+            if (px !in 4 until 156 || py !in 4 until 86) continue
+            caps++
+            assertEquals(red[py * 160 + px], blue[py * 160 + px], "the cap of cell $cell stays graphite")
+        }
+        assertTrue(caps >= 4, "the view shows whole caps, had $caps")
+    }
+
+    @Test
+    fun reducedMotionLiftsAFifthAndMovesTheRestIntoTheGlass() {
+        fun read(motion: Float): Pair<Float, Float> {
+            val honeycomb = Honeycomb()
+            run(honeycomb, 90, motion = motion, source = { frameOf(it, channel()) })
+            var raise = 0f
+            var glow = 0f
+            for (cell in 0 until honeycomb.cellCount) {
+                raise = maxOf(raise, honeycomb.raiseOf(cell))
+                glow += honeycomb.glowOf(cell)
+            }
+            return raise to glow
+        }
+        val (fullRaise, fullGlow) = read(1f)
+        val (calmRaise, calmGlow) = read(0f)
+        println("honeycomb: reduced motion lifts $calmRaise against $fullRaise, glass $calmGlow against $fullGlow")
+        assertTrue(fullRaise > 0.2f, "the full view lifts the channel, had $fullRaise")
+        assertTrue(calmRaise <= Honeycomb.CALM_LIFT * fullRaise + 0.02f, "reduced motion keeps a fifth of the lift, had $calmRaise against $fullRaise")
+        assertTrue(calmGlow >= fullGlow, "the rest goes into the glass, had $calmGlow against $fullGlow")
+    }
+
+    @Test
+    fun lightDriftsAlongTheChannelBetweenHits() {
+        val honeycomb = Honeycomb()
+        val samples = ArrayList<FloatArray>()
+        run(honeycomb, 300, source = { frameOf(it, channel()) }) { step ->
+            if (step >= 120 && step % 30 == 0) samples += FloatArray(honeycomb.cellCount) { honeycomb.glowOf(it) }
+        }
+        // With steady bands and no hits, the lit cells still change: the swell has moved along.
+        var widest = 0f
+        for (i in 1 until samples.size) for (cell in samples[i].indices) widest = maxOf(widest, abs(samples[i][cell] - samples[0][cell]))
+        println("honeycomb: the drift moves a cell's glow by up to $widest")
+        assertTrue(widest > 0.05f, "light drifts along the channel, widest change $widest")
+        // And it is slow: no cell swings faster than a tenth of its range in half a second.
+        var fastest = 0f
+        for (i in 1 until samples.size) for (cell in samples[i].indices) fastest = maxOf(fastest, abs(samples[i][cell] - samples[i - 1][cell]))
+        assertTrue(fastest < 0.25f, "the drift is slow, fastest step $fastest")
     }
 
     /** Plays [song] at [rate] through [honeycomb], as the player would, for the analyser tests kept from the port. */

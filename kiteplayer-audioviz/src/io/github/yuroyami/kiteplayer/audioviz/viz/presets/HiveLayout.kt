@@ -23,7 +23,7 @@ import kotlin.math.sqrt
  */
 internal class HiveLayout(val width: Float, val height: Float) {
 
-    /** Cells across the view: 10 in a wide view, fewer in a tall one, more in a very wide one. */
+    /** Cells across the view: about 4.4 in a wide view, fewer in a tall one, more in a very wide one. */
     val columns: Float = columnsFor(if (height > 0f) width / height else 1f)
 
     /** The cell radius, centre to corner, in pixels. */
@@ -149,10 +149,10 @@ internal class HiveLayout(val width: Float, val height: Float) {
         const val TURN = -0.12f
 
         /** How much the oblique view shortens the depth of the plate. */
-        const val TILT = 0.76f
+        const val TILT = 0.62f
 
         /** How far up the screen one pixel of height moves a point. */
-        const val RISE = 0.65f
+        const val RISE = 0.85f
 
         /** Axial steps to the six neighbours, at 0, 60, 120, 180, 240 and 300 degrees before the turn. */
         val DQ = intArrayOf(1, 0, -1, -1, 0, 1)
@@ -168,8 +168,8 @@ internal class HiveLayout(val width: Float, val height: Float) {
 
         private const val PI_F = 3.1415927f
 
-        /** Cells across for a view of [aspect], width over height: about 10 at 16:9 and 7.4 at 9:16. */
-        fun columnsFor(aspect: Float): Float = (6.2f + 2.1f * aspect).coerceIn(7f, 13f)
+        /** Cells across for a view of [aspect], width over height: about 4.4 at 16:9 and 3.6 at 9:16. A close macro view. */
+        fun columnsFor(aspect: Float): Float = (2.6f + aspect).coerceIn(3.6f, 6f)
 
         private fun key(q: Int, s: Int): Long = (q.toLong() shl 32) or (s.toLong() and 0xFFFFFFFFL)
 

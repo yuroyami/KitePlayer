@@ -301,20 +301,25 @@ knee at byte 100, perspective and fog, flat in silence. Around that it is a road
 
 ## Honeycomb, a hive
 
-`Honeycomb` draws a plate of hexagonal graphite cells, seen from above at a slight tilt. A channel
-of glass cells runs from the lower left to the upper right and lights with the music.
+`Honeycomb` draws a close view of tall graphite prisms in a hexagonal grid, seen from a steep
+fixed angle. About four and a half cells show across a wide view. A channel of glass runs from the
+lower left to the upper right and lights with the music.
 
 - The channel is a path of connected cells. The low end of the channel reads the low bands and
   the high end reads the high bands, so a bass line and a cymbal light opposite ends.
+- A lit cell rises. Its walls and the gap around its cap turn to glass, amber at the foot and gold
+  at the top. Every cap stays dark brushed graphite. A dark wall catches the light of a lit cell in
+  front of it.
 - A low hit sends a wave of light along the channel. The wave reaches the next cell about 70 ms
-  later and lifts each cell it passes. Repeated hits saturate, and the relief stays bounded.
-- A lit cell rises from the plate and its top turns to glass in the palette's mid and high
-  colours. The metal is the same in every palette. Treble puts a pale glint on the bevels of
-  lifted cells.
+  later. Between hits a slow swell of light drifts up the channel.
+- The metal is the same in every palette. The palette colours the glass. Treble puts a pale glint
+  on the bevels of lifted cells.
 - The forms are Vein (one channel), Branches (the channel with side branches) and Links (short
   chains of cells along the channel). A section change moves the light to the next form over
   about 1.4 s, a drop brings Branches and a breakdown brings Links. A birth grows a short offshoot
   from the channel. The form is published through `Visualization.forms`.
+- Reduced motion keeps a fifth of the lift and puts the rest into the glass light. The drift
+  slows too.
 - The camera does not move. In silence the hive is an unlit relief and stands still.
 
 ## Bars, a print

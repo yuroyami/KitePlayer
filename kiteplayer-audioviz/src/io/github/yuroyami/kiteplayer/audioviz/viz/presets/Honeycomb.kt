@@ -24,6 +24,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.WebAudioAnalyser
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
@@ -49,16 +50,18 @@ import kotlin.math.pow
  * sum of the lowest 80 bins, which now sets how much light the glass lets through. The page's
  * polar rings, its tangent push, its stars, its background and its turn are gone (#1056).
  *
- * The picture. [HiveLayout] lays a turned lattice of pointy-top cells under a fixed oblique view,
- * cropped through cells on every side. [HiveField] runs a channel from the lower left, through the
- * middle, to the upper right, and each cell reads the band zone at its place along the channel,
- * over 12 zones. The level adds a faint pilot light to the whole channel. A cell near the
- * channel rises up to 0.42 of a radius above the plate. Once lit, its walls and its top turn to
- * glass, dark amber in the middle and gold at the rim, warmer toward the channel's high end.
- * Unlit tops stay graphite. A low hit sends a wave along the cells from the channel's low end, one
- * hop every 70 ms. Treble puts a pale glint on the bevels of lifted cells. A rim colour that would
- * be saturated red leans toward the palette's cap. [HiveMesh] draws it all as one batch of
- * triangles.
+ * The picture. [HiveLayout] lays a turned lattice of large pointy-top cells, about 4.4 across a
+ * wide view, under a fixed steep oblique view, cropped through cells on every side. Each cell is a
+ * graphite prism of its own idle height. [HiveField] runs a channel from the lower left, through
+ * the middle, to the upper right, and each cell reads the band zone at its place along the
+ * channel, over 12 zones. The level adds a faint pilot light to the whole channel, and a slow
+ * swell of light drifts up the channel between hits. A lit cell rises up to 0.7 of a radius. Its
+ * walls and the joint around its cap turn to glass, amber at the foot and gold at the top, warmer
+ * toward the channel's high end. Dark walls catch the light of a lit cell in front. Every cap stays
+ * dark brushed graphite. A low hit sends a wave along the cells from the channel's low end, one
+ * hop every 70 ms. Treble puts a pale glint on the bevels of lifted cells. Reduced motion keeps a
+ * fifth of the lift and moves the rest into the glass. A rim colour that would be saturated red
+ * leans toward the palette's cap. [HiveMesh] draws it all as batches of triangles.
  *
  * The forms are Vein (the whole channel), Branches (the channel with a branch and the offshoots of
  * births) and Links (short pieces of the channel). A drop goes to Branches, a breakdown to Links,
@@ -187,6 +190,9 @@ internal class Honeycomb : Layered(
     // A change of form lights the new form's cells at once, then settles into the eased weights.
     private var flare = 0f
 
+    // The phase of the light's drift along the channel, in cycles.
+    private var drift = 0f
+
     /** Sends a low hit's wave of strength [k], as a kick does. */
     internal fun launch(k: Float) {
         var slot = waveCount
@@ -269,6 +275,8 @@ internal class Honeycomb : Layered(
         val treble = frame.trebleRel
         // The level keeps a faint pilot light in the channel, so its form shows in any music.
         val pilot = PILOT * frame.energy.coerceIn(0f, 1f)
+        // Between hits a slow swell of light drifts up the channel, slower under reduced motion.
+        drift = (drift + dt * DRIFT_RATE * (CALM_DRIFT + (1f - CALM_DRIFT) * motion)) % 1f
         for (cell in 0 until layout.count) {
             var target = 0f
             var channel = 0f
@@ -283,6 +291,8 @@ internal class Honeycomb : Layered(
                 val zone = smooth(ZONE_LOW, ZONE_HIGH, zoneAt(field.progress[cell * HiveField.FORM_COUNT + f]))
                 target += w * near * (pilot + (1f - pilot) * zone)
             }
+            val swell = 0.5f - 0.5f * cos(TWO_PI * (field.fromOrigin[cell] / DRIFT_CELLS - drift))
+            target *= 1f - DRIFT_DEPTH * swell
             val fresh = HiveField.falloff(field.distance[cell * HiveField.FORM_COUNT + formTo])
             target = max(target, FLARE * flare * fresh)
             val was = open[cell]
@@ -299,7 +309,7 @@ internal class Honeycomb : Layered(
             val shown = full * (CALM_LIFT + (1f - CALM_LIFT) * motion)
             val before = raise[cell]
             raise[cell] = shown
-            glow[cell] = (full + (full - shown) * 0.5f).coerceIn(0f, 1f)
+            glow[cell] = (full + (full - shown) * CALM_GLASS).coerceIn(0f, 1f)
             recent[cell] = max(recent[cell] * fade, ((shown - before) * RECENT_GAIN).coerceIn(0f, 1f))
             register[cell] = along
             sparkle[cell] = max(recent[cell], STEADY_SPARKLE * shown)
@@ -442,6 +452,7 @@ internal class Honeycomb : Layered(
         register = FloatArray(0)
         waveCount = 0
         flare = 0f
+        drift = 0f
         weightFrom.fill(0f)
         weightFrom[HiveField.VEIN] = 1f
         weight.fill(0f)
@@ -472,10 +483,10 @@ internal class Honeycomb : Layered(
 
         /** A zone opens its cells from this level and fully at the next. */
         const val ZONE_LOW = 0.07f
-        const val ZONE_HIGH = 0.39f
+        const val ZONE_HIGH = 0.32f
 
         /** The channel's pilot light at full level, under the zones. */
-        const val PILOT = 0.4f
+        const val PILOT = 0.55f
 
         /** The envelope of a cell: a quick rise and a slower recovery, in seconds. */
         const val ATTACK = 0.045f
@@ -503,10 +514,18 @@ internal class Honeycomb : Layered(
         const val STEADY_SPARKLE = 0.7f
 
         /** The idle relief of a quiet cell, as a share of the radius. */
-        const val IDLE = 0.1f
+        const val IDLE = 0.5f
 
-        /** Reduced motion keeps this share of the lift. */
+        /** Reduced motion keeps this share of the lift, and moves this share of the rest into the glass. */
         const val CALM_LIFT = 0.2f
+        const val CALM_GLASS = 1f
+
+        /** The slow drift of light along the channel: its depth, its wavelength in cells and its rate in cycles a second. */
+        const val DRIFT_DEPTH = 0.4f
+        const val DRIFT_CELLS = 4f
+        const val DRIFT_RATE = 0.22f
+        const val CALM_DRIFT = 0.4f
+        const val TWO_PI = 6.2831855f
 
         /** How long the treble's catch on a lifted bevel lasts, and how fast a rise sets it. */
         const val RECENT_SECONDS = 0.3f

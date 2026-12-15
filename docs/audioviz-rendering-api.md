@@ -301,24 +301,21 @@ knee at byte 100, perspective and fog, flat in silence. Around that it is a road
 
 ## Honeycomb, a hive
 
-`Honeycomb` keeps its port's hexagon tiles that light like a meter, the bass in the middle, the
-peak hold, the white edges, the stars and the glow. It is a hive that grows and turns.
+`Honeycomb` draws a plate of hexagonal graphite cells, seen from above at a slight tilt. A channel
+of glass cells runs from the lower left to the upper right and lights with the music.
 
-- The tiles read the spectrum bands by ring and angle, the bass at the centre and the treble on
-  the outermost ring the hive shows, so the whole hive lights whatever its size. Each tile's hue
-  comes from the palette by its level, rotated by its ring and walked by the genes; a quiet tile is
-  dim colour, not black.
-- The hive turns in notches, one outer tile's angle per beat while the pulse is usable, and turns
-  the other way at each morph. Without a pulse it turns slowly at the mood's pace. It is still in
-  silence.
-- The hive shows four to six rings: a birth or a surge adds one, a breakdown takes it back to two,
-  over a cycle. A kick opens the loud cells and light pours out. The push through the middle stays,
-  rate limited.
-- The forms are Disc, Dome (the hive bulges toward the viewer under a tilted camera) and Tunnel
-  (the rings sink into depth and each shows the spectrum of one beat earlier than the ring inside
-  it, so the sound steps outward), which the evolution pacer takes turns through over two cycles,
-  as weights, and Shatter, which a drop brings for one cycle. The form is published through
-  `Visualization.forms`.
+- The channel is a path of connected cells. The low end of the channel reads the low bands and
+  the high end reads the high bands, so a bass line and a cymbal light opposite ends.
+- A low hit sends a wave of light along the channel. The wave reaches the next cell about 70 ms
+  later and lifts each cell it passes. Repeated hits saturate, and the relief stays bounded.
+- A lit cell rises from the plate and its top turns to glass in the palette's mid and high
+  colours. The metal is the same in every palette. Treble puts a pale glint on the bevels of
+  lifted cells.
+- The forms are Vein (one channel), Branches (the channel with side branches) and Links (short
+  chains of cells along the channel). A section change moves the light to the next form over
+  about 1.4 s, a drop brings Branches and a breakdown brings Links. A birth grows a short offshoot
+  from the channel. The form is published through `Visualization.forms`.
+- The camera does not move. In silence the hive is an unlit relief and stands still.
 
 ## Bars, a print
 

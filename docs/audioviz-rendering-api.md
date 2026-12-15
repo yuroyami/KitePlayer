@@ -66,8 +66,8 @@ from the original.
 | Fracture | Vissonance: Fracture, and Vissonance: Silk as its dust | Tariq Soliman | [page](https://tariqksoliman.github.io/Vissonance/), [code](https://github.com/tariqksoliman/Vissonance) | MIT |
 | Iris | Vissonance: Iris; the dots of Audible Visuals: Wavy Spiral, in Iris's rings | Tariq Soliman; Sonia Boller | [page](https://tariqksoliman.github.io/Vissonance/), [code](https://github.com/tariqksoliman/Vissonance); [page](https://soniaboller.github.io/audible-visuals/), [code](https://github.com/soniaboller/soniaboller.github.io) | MIT; Apache 2.0 text in the older [audible-visuals](https://github.com/soniaboller/audible-visuals) repository, copyright line left blank |
 
-Iris also carries Kaleidoscope, this library's own drawing, as its petals. Silk carries the stage of
-Fluctus, another of this library's own drawings.
+Iris also carries Kaleidoscope, this library's own drawing, as its petals. Silk once carried the
+stage of Fluctus, another of this library's own drawings, and the name Fluctus still opens Silk.
 
 Tariq Soliman's Silk lives inside Fracture as its dust, because the catalogue's Silk is Matt DesLauriers'
 piece.
@@ -362,32 +362,33 @@ the snare's spray, the hats' glitter, the drop's wave and its break, the mist an
   walks from dusk to night to dawn over the song.
 - The weather, the horizon, the moon and the sky move on heard time, so a silence holds them.
 
-## Silk, a cloth of sound
+## Silk, a dyed scarf
 
-`Silk` keeps its ribbons on light paper, the catalogue's one bright drawing, with the vignette
-and the grain. A faint wash from the cool half of the palette lies over the paper. The ribbons
-now take one of four forms.
+`Silk` draws one translucent scarf on warm ivory paper. The scarf enters at the lower left, twists
+once in the middle and opens into a fan at the upper right. It always reaches two opposite edges
+of the frame, in a wide frame and on a phone.
 
-- Cloth: a sheet of fifty rows. Each row is the spectrum one sixteenth of a heard second earlier,
-  so the sheet holds the last three seconds of sound. Across is frequency on the engine's ERB
-  bands, height is level, and the front edge carries the live waveform. The drawing opens on the
-  Cloth.
-- Tube rolls the cloth round the viewer, who looks down its axis. Veil hangs the cloth from above,
-  seen from the side, with time running down.
-- Strand: the port's fine ribbons twisting round one line. The twist follows the energy and
-  turns the other way at each morph. A birth weaves a second strand in.
-- The forms change at the music's pace, and each point of the sheet blends from one form to the
-  next. A drop lays the cloth out, and a breakdown hangs the veil. The form is published through
-  `Visualization.forms`.
-- The sheet floats over Fluctus's stage, which this drawing absorbed: a floor under a soft shadow,
-  seen from twenty degrees up, with a horizon. The camera orbits on the slow cycle and moves
-  closer in a bright mood. It never moves on a beat.
-- A kick sends a crest from the front row to the back. A snare pleats the sheet. A hat makes the
-  threads shimmer. The bass billows the cloth, a drop lifts the billow for a cycle, and a
-  breakdown stills it until the music turns.
-- The rows take the palette from front to back, walked by the genes. The paper follows the
-  allowed light, and the ink follows the level. On this light paper more music means more ink,
-  so a loud frame is darker than a quiet one.
+- The scarf is a lattice of 129 by 49 points, 65 by 25 on a low quality setting. Along the scarf
+  is heard time and across it is frequency. A row across the scarf is the spectrum some time ago,
+  so the scarf holds the last three seconds of sound. The rows take 16 samples a heard second and
+  write nothing under a pause.
+- The dye is a colour that a light passes through, not a paint. Its strength is the optical depth:
+  how thick the cloth is, how dense the dye is, and how steeply the cloth turns away from the
+  viewer. Thin cloth reads peach, a fold reads vermilion and two layers over each other read a
+  dark claret. The scarf is drawn as two washes, so the order of the triangles does not matter.
+- Fine threads run along the scarf. They fade where they crowd, and every sixth thread catches a
+  glint that follows the treble.
+- A kick sends a crest across the scarf from one hem to the other in 0.9 seconds. Up to six crests
+  travel at once. A snare deepens the pleats.
+- The middle band sets the width, and the level sets how dense the dye is. A passage 12 dB quieter
+  is narrower and paler, so it puts down less ink on the paper.
+- A drop unfurls the scarf for one cycle. A breakdown gathers it until the music turns. The drape
+  changes between three forms at the music's pace: Drift, Billow and Furl. The form is published
+  through `Visualization.forms`.
+- Silence holds the scarf still, and reduced motion stops the twist.
+- Under Artist, Silk shows its own look: ivory, peach, vermilion and claret. Another palette changes
+  the dye and keeps the ivory paper. No colour of the dye passes three quarters red, so the
+  scarf never shows a saturated red flash.
 
 ## Twin Bloom, a garden
 

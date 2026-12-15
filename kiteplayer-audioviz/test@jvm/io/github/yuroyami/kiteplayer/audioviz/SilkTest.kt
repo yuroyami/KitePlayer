@@ -1,18 +1,24 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
+import io.github.yuroyami.kiteplayer.audioviz.viz.paletteFor
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.AshimaNoise
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Silk
-import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkStrand
-import io.github.yuroyami.kiteplayer.audioviz.viz.presets.hslRgb
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkCloth
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkCrests
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkRows
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkWeave
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class SilkTest {
@@ -20,386 +26,344 @@ class SilkTest {
     init { useSkiaGraphics() }
 
     @Test
-    fun drawsTheStrandOnTheLivelySong() {
+    fun drawsOneDyedClothOnWarmPaper() {
         val silk = Silk()
         assertEquals(PostSpec.Off, silk.post)
-        var ink = 0f
-        var blown = 0f
-        var grain = 0f
-        RenderHarness.forEachFrame(silk, 320, 180, 60, VizPalette.Prism, RenderHarness.Song.Lively,
-            beforeDraw = { silk.jumpTo(Silk.STRAND) }) { bitmap, step ->
-            if (step < 30) return@forEachFrame
+        assertSame(SilkWeave.LOOK.palette, paletteFor(VizPalette.Artist, silk), "Silk shows its own look under Artist")
+        var cloth = 0f
+        var paper = 0f
+        RenderHarness.forEachFrame(silk, 320, 180, 90, SilkWeave.LOOK.palette, RenderHarness.Song.Lively) { bitmap, step ->
+            if (step != 89) return@forEachFrame
             val pixels = pixels(bitmap)
-            ink = maxOf(ink, ribbonShare(pixels))
-            blown = maxOf(blown, blownShare(pixels))
-            // The grey corner carries the coloured grain only when the vignette's shader ran.
-            var tinted = 0
-            for (y in 0 until 20) for (x in 0 until 20) if (chroma(pixels[y * 320 + x]) >= 3) tinted++
-            grain = maxOf(grain, tinted / 400f)
+            val ivory = SilkWeave.PAPER.toArgb()
+            paper = pixels.count { near(it, ivory, 4) }.toFloat() / pixels.size
+            cloth = pixels.count { luma(it) < luma(ivory) - 0.08f }.toFloat() / pixels.size
         }
-        assertTrue(ink > 0.004f, "the ribbons should put coloured ink down, had ${ink * 100} percent")
-        assertTrue(blown < 0.3f, "at most the white middle of the vignette may sit at full brightness, had ${blown * 100} percent")
-        assertTrue(grain > 0.5f, "the vignette should carry its coloured grain, had ${grain * 100} percent tinted")
+        println("silk: cloth covers $cloth of the frame, bare paper $paper")
+        assertTrue(cloth in 0.25f..0.9f, "one cloth covers much of the frame, had $cloth")
+        assertTrue(paper > 0.05f, "the ivory paper shows round the cloth, had $paper")
     }
 
     @Test
-    fun silenceHoldsTheStrandStill() {
+    fun theClothTouchesTwoOppositeBordersInEveryPose() {
+        for ((w, h) in listOf(416 to 234, 216 to 384, 300 to 300)) {
+            val silk = Silk()
+            var touched = BooleanArray(4)
+            RenderHarness.forEachFrame(silk, w, h, 60, SilkWeave.LOOK.palette, RenderHarness.Song.Lively) { bitmap, step ->
+                if (step != 59) return@forEachFrame
+                val pixels = pixels(bitmap)
+                val paper = luma(SilkWeave.PAPER.toArgb())
+                fun inked(x: Int, y: Int) = luma(pixels[y * w + x]) < paper - 0.05f
+                touched = booleanArrayOf(
+                    (0 until h).any { inked(0, it) }, (0 until h).any { inked(w - 1, it) },
+                    (0 until w).any { inked(it, 0) }, (0 until w).any { inked(it, h - 1) },
+                )
+            }
+            println("silk at $w x $h touches left, right, top, bottom: ${touched.toList()}")
+            assertTrue((touched[0] && touched[1]) || (touched[2] && touched[3]), "the cloth runs from edge to edge at $w x $h")
+            assertTrue(touched[0] && touched[2] || touched[1] && touched[3] || touched[0] && touched[3],
+                "the cloth enters at the lower left and leaves at the upper right at $w x $h")
+        }
+    }
+
+    @Test
+    fun theProjectedSpanAndTheHemsHoldAtThreeAspects() {
+        for ((w, h) in listOf(416 to 234, 216 to 384, 300 to 300)) {
+            val silk = Silk()
+            RenderHarness.forEachFrame(silk, w, h, 40, SilkWeave.LOOK.palette, RenderHarness.Song.Lively) { _, _ -> }
+            val cloth = silk.cloth
+            val bounds = FloatArray(4)
+            cloth.bounds(bounds)
+            assertTrue(bounds[0] < 0f && bounds[2] > w, "the cloth spans the width at $w x $h: ${bounds.toList()}")
+            assertTrue(bounds[1] < h * 0.2f && bounds[3] > h * 0.8f, "the cloth spans the height at $w x $h: ${bounds.toList()}")
+            // Connected hems: no two neighbours along a hem or across the cloth are far apart.
+            val d = minOf(w, h).toFloat()
+            var widest = 0f
+            for (i in 0 until cloth.along - 1) for (j in 0 until cloth.across) {
+                val a = cloth.index(i, j)
+                val b = cloth.index(i + 1, j)
+                widest = maxOf(widest, hypot(cloth.sx[b] - cloth.sx[a], cloth.sy[b] - cloth.sy[a]))
+            }
+            for (i in 0 until cloth.along) for (j in 0 until cloth.across - 1) {
+                val a = cloth.index(i, j)
+                widest = maxOf(widest, hypot(cloth.sx[a + 1] - cloth.sx[a], cloth.sy[a + 1] - cloth.sy[a]))
+            }
+            println("silk at $w x $h: bounds ${bounds.toList()}, widest lattice step $widest")
+            assertTrue(widest < 0.06f * maxOf(w, h) + 0.02f * d, "the lattice holds together, widest step $widest")
+        }
+    }
+
+    @Test
+    fun theDyeDeepensMonotonicallyTowardGrazing() {
+        var last = -1f
+        for (k in 100 downTo 0) {
+            val depth = SilkWeave.opticalDepth(Silk.THICKNESS, 1f, k / 100f)
+            assertTrue(depth >= last, "the optical depth grows as the cloth turns away, at facing ${k / 100f}")
+            last = depth
+        }
+        assertEquals(SilkWeave.opticalDepth(1f, 1f, 0.1f), SilkWeave.opticalDepth(1f, 1f, 0f), "the path stops growing at grazing")
+        val weave = SilkWeave()
+        weave.prepare(SilkWeave.LOOK.palette, 1f)
+        var lastLuma = 2f
+        var lastWash = -1f
+        var lastDeep = -1f
+        for (k in 0..60) {
+            val depth = k * 0.1f
+            val wash = SilkWeave.washAlpha(depth)
+            val deep = SilkWeave.deepAlpha(depth)
+            assertTrue(wash >= lastWash && deep >= lastDeep, "the washes thicken with depth at $depth")
+            lastWash = wash
+            lastDeep = deep
+            val over = over(over(weave.paper, weave.wash(depth, wash)), weave.deep(deep))
+            val l = luma(over)
+            assertTrue(l <= lastLuma + 1e-3f, "deeper dye is darker over the paper at $depth: $l after $lastLuma")
+            lastLuma = l
+        }
+        // Thin cloth reads peach and a deep path a dark claret.
+        val thin = over(weave.paper, weave.wash(0.4f, SilkWeave.washAlpha(0.4f)))
+        val deep = over(over(weave.paper, weave.wash(5f, SilkWeave.washAlpha(5f))), weave.deep(SilkWeave.deepAlpha(5f)))
+        println("silk: thin cloth ${hex(thin)}, deep ${hex(deep)}")
+        assertTrue(luma(thin) > 0.45f && luma(deep) < 0.2f, "thin is light and deep is dark: ${hex(thin)} ${hex(deep)}")
+    }
+
+    @Test
+    fun theDyeStaysClearOfSaturatedRedInEveryPalette() {
+        for (palette in VizPalette.entries + SilkWeave.LOOK.palette) {
+            val stops = SilkWeave.stopsOf(palette)
+            for (stop in stops) assertTrue(SilkWeave.redShare(stop) <= SilkWeave.RED_SHARE_LIMIT + 1e-3f,
+                "${palette.name}: ${hex(stop.toArgb())} holds ${SilkWeave.redShare(stop)} red")
+            // Plain alpha mixes in encoded values, so every mix of two colours the cloth lays down is read too.
+            val all = stops.map { it.toArgb() } + SilkWeave.PAPER.toArgb()
+            for (a in all) for (b in all) for (k in 1..9) {
+                val mixed = mix(a, b, k / 10f)
+                assertTrue(FlashCaptureTest.redness(mixed) == 0f, "${palette.name}: the mix ${hex(mixed)} is saturated red")
+            }
+        }
+        // And on screen: the drum loop in Artist puts down no saturated red at all.
+        var red = 0
+        RenderHarness.forEachFrame(Silk(), 160, 90, 120, SilkWeave.LOOK.palette, RenderHarness.Song.Lively) { bitmap, step ->
+            if (step % 10 != 9) return@forEachFrame
+            red += pixels(bitmap).count { FlashCaptureTest.redness(it) > 0f }
+        }
+        assertEquals(0, red, "pixels of saturated red in Artist")
+    }
+
+    @Test
+    fun aManualPaletteChangesTheDyeAndTheIvoryPaperStays() {
+        val artist = SilkWeave()
+        artist.prepare(SilkWeave.LOOK.palette, 1f)
+        val ice = SilkWeave()
+        ice.prepare(VizPalette.Ice, 1f)
+        assertEquals(artist.paper, ice.paper, "the paper stays warm ivory")
+        assertTrue(abs(hue(artist.wash(1f, 1f)) - hue(ice.wash(1f, 1f))) > 30f, "the dye takes the palette's hue")
+        // Half the light dims the paper and the dye alike.
+        val dim = SilkWeave()
+        dim.prepare(SilkWeave.LOOK.palette, 0.5f)
+        assertTrue(luma(dim.paper) < luma(artist.paper) * 0.6f)
+    }
+
+    @Test
+    fun theRowsKeepTheSpectrumsPastInHeardTime() {
+        fun history(rate: Int): SilkRows {
+            val rows = SilkRows()
+            val values = FloatArray(SilkRows.COLUMNS)
+            val frames = rate * 2
+            for (n in 0 until frames) {
+                // One second of a low value, then one second of a high one.
+                values.fill(if (n < rate) 0.1f else 0.9f)
+                rows.push(values, 1f / rate)
+            }
+            return rows
+        }
+        for (rate in listOf(30, 60, 90, 120)) {
+            val rows = history(rate)
+            assertEquals(0.9f, rows.sample(0.5f, 0f), 1e-4f, "age 0 is the live input at $rate Hz")
+            assertEquals(0.9f, rows.sample(0.5f, 0.5f), 0.02f, "half a second back is the high value at $rate Hz")
+            assertEquals(0.1f, rows.sample(0.5f, 1.5f), 0.02f, "a second and a half back is the low value at $rate Hz")
+        }
+        // A pause writes nothing, and a long gap starts the past again.
+        val rows = history(60)
+        val stored = rows.stored
+        val values = FloatArray(SilkRows.COLUMNS) { 0.5f }
+        repeat(100) { rows.push(values, 0f) }
+        assertEquals(stored, rows.stored, "a pause writes no rows")
+        assertEquals(0.9f, rows.sample(0.5f, 0.5f), 0.02f, "a pause keeps the past")
+        rows.push(values, 2f)
+        assertEquals(0.5f, rows.sample(0.5f, 1.5f), 1e-4f, "a long gap leaves no ghost of the old past")
+    }
+
+    @Test
+    fun aRowAcrossTheClothIsTheSpectrumThatLongAgo() {
+        val silk = Silk()
+        var now = 0f
+        var past = 0f
+        RenderHarness.forEachFrameOf(silk, 160, 90, 260, VizPalette.Prism,
+            source = { step -> InjectedFrames.toneFrame(step, lowBand = step < 200) }) { _, step ->
+            if (step != 250) return@forEachFrameOf
+            now = silk.rows.sample(0.05f, 0f)
+            past = silk.rows.sample(0.05f, 1.5f)
+        }
+        println("silk: the low place reads $now now and $past a second and a half back")
+        assertTrue(past > now + 0.2f, "the far side of the cloth still holds the low tone: $past against $now")
+    }
+
+    @Test
+    fun aCrestCrossesTheClothInPointNineSeconds() {
+        val crests = SilkCrests()
+        crests.add(1f)
+        fun peakAt(): Float = (0..200).maxBy { crests.lift(-1f + it / 100f, 1f) }.let { -1f + it / 100f }
+        assertEquals(-1f, peakAt(), 0.02f, "a crest starts at its hem")
+        crests.advance(0.45f)
+        assertEquals(0f, peakAt(), 0.03f, "at 0.45 s the crest is at mid-width")
+        crests.advance(0.45f)
+        assertEquals(1f, peakAt(), 0.03f, "at 0.9 s it reaches the opposite hem")
+        crests.advance(0.5f)
+        assertEquals(0, crests.count, "a crossed crest leaves the cloth")
+        // Up to six at once, the oldest giving way.
+        repeat(8) { crests.add(0.5f); crests.advance(0.01f) }
+        assertEquals(SilkCrests.MOST, crests.count)
+        // Under reduced motion a crest stops short and fades rather than snapping off.
+        val short = SilkCrests()
+        short.add(1f)
+        short.advance(0.8f)
+        assertTrue(short.lift(0.8f, 0.5f) < 0.05f, "a crest past a shortened reach has faded")
+    }
+
+    @Test
+    fun aKickSendsACrestThroughTheDrawing() {
+        val silk = Silk()
+        var at66 = -1f
+        var at93 = -1f
+        RenderHarness.forEachFrameOf(silk, 64, 36, 120, VizPalette.Prism,
+            source = { step -> InjectedFrames.frame(if (step < 90) VizDriver.LowHit else null, step) }) { _, step ->
+            if (step == 66) at66 = if (silk.crests.count > 0) silk.crests.travel(0) else -1f
+            if (step == 93) at93 = (0 until silk.crests.count).minOf { silk.crests.travel(it) }
+        }
+        println("silk: the crest at ${at66} on the kick's frame and $at93 27 frames later")
+        assertTrue(at66 in 0f..0.05f, "the kick starts a crest at the hem, at $at66")
+        assertEquals(0.5f, at93, 0.05f, "the crest is mid-width 0.45 s later, at $at93")
+    }
+
+    @Test
+    fun aTwistMovesTheClothSmoothlyWithNoJump() {
+        val silk = Silk()
+        RenderHarness.forEachFrame(silk, 200, 120, 30, SilkWeave.LOOK.palette, RenderHarness.Song.Lively) { _, _ -> }
+        val cloth = SilkCloth()
+        val pose = silk.pose
+        val stage = io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkStage()
+        val lastX = FloatArray(SilkCloth.ALONG * SilkCloth.ACROSS)
+        val lastY = FloatArray(lastX.size)
+        var biggest = 0f
+        val start = pose.twistPhase
+        for (n in 0..200) {
+            pose.twistPhase = start + n * 0.02f
+            cloth.build(200f, 120f, pose, silk.rows, silk.crests, stage, 21.5f)
+            if (n > 0) for (k in lastX.indices) biggest = maxOf(biggest, hypot(cloth.sx[k] - lastX[k], cloth.sy[k] - lastY[k]))
+            cloth.sx.copyInto(lastX)
+            cloth.sy.copyInto(lastY)
+        }
+        println("silk: a twist step of 0.02 moves any corner at most $biggest px")
+        assertTrue(biggest < 1.5f, "a small twist moves the cloth a little, never a jump: $biggest px")
+    }
+
+    @Test
+    fun silenceHoldsTheClothStill() {
         val quiet = meanChange(RenderHarness.Song.Silence)
         val lively = meanChange(RenderHarness.Song.Lively)
-        println("Silk frame-to-frame change: silence $quiet, lively $lively")
-        assertTrue(lively > 0.002f, "the strand should move under music, changed $lively a frame")
-        assertTrue(quiet <= 0.05f * lively, "silence should hold the strand still: $quiet against $lively")
-
-        val clothQuiet = meanChange(RenderHarness.Song.Silence, Silk.CLOTH)
-        val clothLively = meanChange(RenderHarness.Song.Lively, Silk.CLOTH)
-        println("Silk cloth frame-to-frame change: silence $clothQuiet, lively $clothLively")
-        assertTrue(clothLively > 0.002f, "the cloth should move under music, changed $clothLively a frame")
-        assertTrue(clothQuiet <= 0.05f * clothLively, "silence should hold the cloth still: $clothQuiet against $clothLively")
+        println("silk frame-to-frame change: silence $quiet, lively $lively")
+        assertTrue(lively > 0.002f, "the cloth moves under music, changed $lively a frame")
+        assertTrue(quiet <= 0.05f * lively, "silence holds the cloth still: $quiet against $lively")
     }
 
     @Test
-    fun lineThreeDAddsOneToClipW() {
-        // A silent strand at time 0: the ends have no radius, so they sit at y = z = 0.
-        val strand = SilkStrand()
-        strand.frame(1920f, 1080f, 0f)
-        strand.line(0)
-        val aspect = 1920f / 1080f
-        // With the page's +1 on w, x = 1 lands at FOCAL / aspect / 1.5, about 0.80 of the half width.
-        val share = SilkStrand.FOCAL / aspect / (SilkStrand.CAMERA_DISTANCE + 1f)
-        assertEquals(960f + 960f * share, strand.centreX[SilkStrand.STEPS - 1], 0.01f)
-        assertEquals(960f - 960f * share, strand.centreX[0], 0.01f)
-        assertEquals(0.804f, share, 0.002f)
-        // Without it the end would sit at FOCAL / aspect / 0.5, far outside the frame.
-        assertTrue(SilkStrand.FOCAL / aspect / SilkStrand.CAMERA_DISTANCE > 2f)
-
-        // A portrait frame keeps the share of the width the strand has at 16:9.
-        strand.frame(1080f, 2400f, 0f)
-        strand.line(0)
-        val portrait = (strand.centreX[SilkStrand.STEPS - 1] - 540f) / 540f
-        assertEquals(SilkStrand.FOCAL / SilkStrand.FRAMING_ASPECT / 1.5f, portrait, 0.001f)
-    }
-
-    @Test
-    fun theRenderedStrandFitsInsideTheFrame() {
-        var left = Int.MAX_VALUE
-        var right = -1
-        val width = 480
-        val height = 270
-        val silk = Silk()
-        RenderHarness.forEachFrame(silk, width, height, 60, VizPalette.Prism, RenderHarness.Song.Lively,
-            beforeDraw = { silk.jumpTo(Silk.STRAND) }) { bitmap, step ->
-            if (step < 30) return@forEachFrame
-            val pixels = pixels(bitmap)
-            val paper = paperChroma(pixels)
-            for (y in 0 until height) for (x in 0 until width) {
-                if (chroma(pixels[y * width + x]) - paper > RIBBON_CHROMA) {
-                    left = minOf(left, x)
-                    right = maxOf(right, x)
-                }
-            }
-        }
-        // The ends sit near 0.10 and 0.90 of the width and fade out a little inside them.
-        assertTrue(left > width * 0.05f && right < width * 0.95f, "the strand should end inside the frame: $left to $right")
-        assertTrue(right - left > width * 0.6f, "the strand should span most of the width: $left to $right")
-    }
-
-    @Test
-    fun theSpectrumLiesAlongTheStrandBassAtTheLeft() {
-        val silk = Silk()
-        RenderHarness.forEachFrameOf(silk, 64, 36, 90, VizPalette.Prism,
-            source = { step -> InjectedFrames.toneFrame(step, lowBand = true) }) { _, _ -> }
-        val frequencies = silk.strand.frequencies
-        val sixth = SilkStrand.STEPS / 6
-        val left = (0 until sixth).map { frequencies[it] }.average()
-        val right = (SilkStrand.STEPS / 2 until SilkStrand.STEPS).map { frequencies[it] }.average()
-        println("silk: a low tone reads $left in the strand's first sixth and $right in its last half")
-        // The base frame keeps about 0.11 in the upper bands, read as its square root.
-        assertTrue(left > 0.8f, "the bass sits at the left of the strand, read $left")
-        assertTrue(right < 0.4f, "the treble half stays near the base frame, read $right")
-    }
-
-    @Test
-    fun aLowToneRaisesTheLeftRowsToFullHeight() {
-        fun front(lowBand: Boolean): Pair<Double, Double> {
+    fun aQuieterPassageIsThinnerAndPaler() {
+        val loudSong = SyntheticSong.drumLoop(12f)
+        val quietSong = FloatArray(loudSong.size) { loudSong[it] * 0.25f }
+        fun run(samples: FloatArray): Triple<Float, Float, List<IntArray>> {
             val silk = Silk()
-            var low = 0.0
-            var tone = 0.0
-            RenderHarness.forEachFrameOf(silk, 160, 90, 120, VizPalette.Prism,
-                source = { step -> InjectedFrames.toneFrame(step, lowBand) },
-                beforeDraw = { silk.jumpTo(Silk.CLOTH) }) { _, step ->
-                if (step != 100) return@forEachFrameOf
-                low = (0..16).map { silk.rowHeight(0, it / 100f).toDouble() }.average()
-                tone = if (lowBand) (50..100).map { silk.rowHeight(0, it / 100f).toDouble() }.average()
-                    else (64..78).map { silk.rowHeight(0, it / 100f).toDouble() }.average()
-            }
-            return low to tone
-        }
-        val (lowLeft, lowRest) = front(lowBand = true)
-        val (highLeft, highPlace) = front(lowBand = false)
-        println("silk: a low tone lifts the front row to $lowLeft at the left and $lowRest over the right half; " +
-            "a high tone to $highLeft at the left and $highPlace at its own place")
-        assertTrue(lowLeft > 3.0 * lowRest, "a low tone raises the left of the front row: $lowLeft against $lowRest")
-        assertTrue(highPlace > 2.0 * highLeft, "a high tone raises its own place instead: $highPlace against $highLeft")
-    }
-
-    @Test
-    fun aRowBehindTheFrontRowIsTheFrontRowThatLongAgo() {
-        val silk = Silk()
-        val heights = FloatArray(4)
-        RenderHarness.forEachFrameOf(silk, 160, 90, 260, VizPalette.Prism,
-            source = { step -> InjectedFrames.toneFrame(step, lowBand = step < 230) },
-            beforeDraw = { silk.jumpTo(Silk.CLOTH) }) { _, step ->
-            if (step != 250) return@forEachFrameOf
-            heights[0] = silk.rowHeight(0, 0.08f)
-            heights[1] = silk.rowHeight(40, 0.08f)
-            heights[2] = silk.rowHeight(0, 0.7f)
-            heights[3] = silk.rowHeight(40, 0.7f)
-        }
-        println("silk: at the left the front row is ${heights[0]} and row 40 ${heights[1]}; " +
-            "at 0.7 the front row is ${heights[2]} and row 40 ${heights[3]}")
-        assertTrue(heights[0] < heights[1], "row 40 still holds the low tone of 2.5 seconds ago: ${heights[0]} against ${heights[1]}")
-        assertTrue(heights[2] > heights[3], "the front row holds the high tone now: ${heights[2]} against ${heights[3]}")
-    }
-
-    @Test
-    fun theStageHasAHorizonAndAShadow() {
-        val silk = Silk()
-        var horizon = 0f
-        var below = 0f
-        var paper = 0f
-        RenderHarness.forEachFrame(silk, 320, 180, 60, VizPalette.Prism, RenderHarness.Song.Lively,
-            beforeDraw = { silk.jumpTo(Silk.CLOTH) }) { bitmap, step ->
-            if (step != 59) return@forEachFrame
-            horizon = silk.horizonY()
-            val pixels = pixels(bitmap)
-            val bottom = silk.clothBottomY().toInt().coerceIn(0, 179)
-            var total = 0f
+            val player = SongPlayer(samples, referencePower = MappingQualificationTest.REFERENCE)
+            var width = 0f
+            var density = 0f
             var count = 0
-            for (y in bottom + 1..minOf(bottom + 20, 179)) for (x in 0 until 320) {
-                total += luma(pixels[y * 320 + x]); count++
+            val histograms = ArrayList<IntArray>()
+            RenderHarness.forEachFrameOf(silk, 160, 90, 300, SilkWeave.LOOK.palette, source = { player.next(1f / 60f) }) { bitmap, step ->
+                if (step < 120) return@forEachFrameOf
+                width += silk.cloth.halfWidth.average().toFloat()
+                density += silk.density
+                histograms += PrintInk.histogram(pixels(bitmap))
+                count++
             }
-            below = total / count.coerceAtLeast(1)
-            var corner = 0f
-            for (y in 0 until 10) for (x in 0 until 10) corner += luma(pixels[y * 320 + x])
-            paper = corner / 100f
+            return Triple(width / count, density / count, histograms)
         }
-        println("silk: horizon at $horizon of 180; under the cloth $below, the paper at the corner $paper")
-        // Fluctus's camera puts the horizon about a seventh of the way down.
-        assertTrue(horizon in 0.05f * 180f..0.4f * 180f, "the horizon sits in the upper part, at $horizon")
-        assertTrue(below < paper - 0.03f, "the shadow under the cloth is darker than the paper: $below against $paper")
+        val (loudWidth, loudDensity, loudInk) = run(loudSong)
+        val (quietWidth, quietDensity, quietInk) = run(quietSong)
+        val level = PrintInk.inkLevel(loudInk + quietInk)
+        val loudPrint = PrintInk.ink(loudInk, level)
+        val quietPrint = PrintInk.ink(quietInk, level)
+        println("silk: 12 dB down the width $loudWidth to $quietWidth, the dye $loudDensity to $quietDensity, the ink $loudPrint to $quietPrint")
+        assertTrue(quietWidth < loudWidth * 0.95f, "a quieter passage is thinner")
+        assertTrue(quietDensity < loudDensity * 0.9f, "a quieter passage is paler")
+        assertTrue(quietPrint < loudPrint * 0.9f, "a quieter passage puts down less ink against the paper")
     }
 
     @Test
-    fun theFormsCycleOnTheDrumLoopAndADropUnrollsTheTube() {
+    fun aDropUnfurlsAndABreakdownGathers() {
+        fun widthAfter(driver: VizDriver, step: Int): Float {
+            val silk = Silk()
+            var width = 0f
+            RenderHarness.forEachFrameOf(silk, 64, 36, step + 1, VizPalette.Prism,
+                source = { s -> InjectedFrames.frame(driver, s) }) { _, s -> if (s == step) width = silk.widthValue }
+            return width
+        }
+        val dropped = widthAfter(VizDriver.Drop, 110)
+        val gathered = widthAfter(VizDriver.Breakdown, 160)
+        println("silk: the width ${dropped} after a drop and $gathered after a breakdown")
+        assertTrue(dropped > 1.1f, "a drop unfurls the cloth, $dropped")
+        assertTrue(gathered < 0.85f, "a breakdown gathers it, $gathered")
+    }
+
+    @Test
+    fun aMorphChangesTheDrapeWithoutAJump() {
         val silk = Silk()
         RenderHarness.forEach(silk, 3600)
         println("silk: ${silk.forms.morphs} morphs in a minute of drums, now ${silk.forms.form}")
-        assertTrue(silk.forms.morphs >= 1, "the drums change the form")
+        assertTrue(silk.forms.morphs >= 1, "the drums change the drape")
         assertTrue(silk.forms.form in Silk.FORMS)
 
-        val dropped = Silk()
-        var started = false
-        var at67 = -1f
-        var at256 = ""
-        var full = -1
-        RenderHarness.forEachFrameOf(dropped, 64, 36, 260, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(VizDriver.Drop, step) },
-            beforeDraw = { if (!started) { dropped.jumpTo(Silk.TUBE); started = true } }) { _, step ->
-            if (step == 67) at67 = dropped.morphValue
-            if (full < 0 && step > 67 && dropped.morphValue >= 1f) full = step
-            if (step == 256) at256 = dropped.forms.form
-        }
-        println("silk: the drop's morph at $at67 a frame after it, whole at step $full; the form at step 256 is $at256")
-        assertTrue(at67 < 0.1f, "the drop starts a morph, at $at67")
-        assertTrue(full in 68..257, "the cloth lies out within one cycle, at step $full")
-        assertEquals("Cloth", at256)
-    }
-
-    @Test
-    fun aMorphBlendsThePositionsWithoutAJump() {
-        val silk = Silk()
-        var started = false
-        val point = FloatArray(3)
-        val last = FloatArray(3)
+        val moving = Silk()
+        var last: FloatArray? = null
         var biggest = 0f
-        RenderHarness.forEachFrameOf(silk, 64, 36, 821, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(null, step) },
-            beforeDraw = { if (!started) { silk.jumpTo(Silk.CLOTH); started = true } }) { _, step ->
-            if (step == 59) silk.morphTo(Silk.VEIL)
-            silk.vertexWorld(25, 100, point)
-            if (step > 0) biggest = maxOf(biggest, kotlin.math.sqrt((0..2).sumOf { ((point[it] - last[it]) * (point[it] - last[it])).toDouble() }).toFloat())
-            point.copyInto(last)
+        var settled = ""
+        RenderHarness.forEachFrameOf(moving, 120, 68, 700, VizPalette.Prism,
+            source = { step -> InjectedFrames.frame(null, step) }) { _, step ->
+            if (step == 60) moving.morphTo(Silk.BILLOW)
+            if (step > 60 && settled.isEmpty() && moving.morphValue >= 0.6f) settled = moving.forms.form
+            val now = moving.cloth.sx.copyOf()
+            last?.let { before -> for (k in now.indices) biggest = maxOf(biggest, abs(now[k] - before[k])) }
+            last = now
         }
-        println("silk: the morph moved a point at most $biggest units a frame, ending at ${point.toList()} as ${silk.forms.form}")
-        assertTrue(biggest < 2f, "a morph blends without a jump, moved $biggest")
-        assertEquals("Veil", silk.forms.form)
-        assertEquals(1f, silk.morphValue)
+        println("silk: a morph moved a corner at most $biggest px a frame")
+        assertTrue(biggest < 3f, "a morph eases the drape, moved $biggest px")
+        assertEquals("Billow", settled)
     }
 
     @Test
-    fun theTwistFollowsTheEnergyAndFlipsOnAMorph() {
-        val calm = Silk()
-        RenderHarness.forEach(calm, 200, RenderHarness.Song.Calm)
+    fun reducedMotionHoldsTheTwist() {
         val lively = Silk()
-        RenderHarness.forEach(lively, 200, RenderHarness.Song.Lively)
-        println("silk: the twist reached ${calm.twistValue} on the calm pad and ${lively.twistValue} on the drums")
-        assertTrue(abs(lively.twistValue) > abs(calm.twistValue), "louder music twists faster")
-        val sign = lively.twistSignValue
-        lively.morph()
-        assertEquals(-sign, lively.twistSignValue, "a morph turns the twist the other way")
+        RenderHarness.forEach(lively, 200)
+        val calm = Silk()
+        RenderHarness.forEachFrameOf(calm, 64, 36, 200, VizPalette.Prism,
+            source = { step -> InjectedFrames.frame(VizDriver.LowHit, step) }, beforeDraw = { it.motionScale = 0f }) { _, _ -> }
+        println("silk: the twist reached ${lively.twistValue} with motion and ${calm.twistValue} without")
+        assertTrue(lively.twistValue > 0f)
+        assertEquals(0f, calm.twistValue, "reduced motion holds the twist")
     }
 
     @Test
-    fun aBirthWeavesASecondStrandIn() {
-        fun inkAt150(born: Boolean): Pair<Float, Int> {
-            val silk = Silk()
-            var ink = 0f
-            var count = 0
-            RenderHarness.forEachFrameOf(silk, 160, 90, 151, VizPalette.Prism,
-                source = { step -> InjectedFrames.frame(null, step) },
-                beforeDraw = { silk.jumpTo(Silk.STRAND) }) { bitmap, step ->
-                if (born && step == 70) silk.birth()
-                if (step == 71) count = silk.strandCount
-                // The total colour above the paper's, so faint ribbons count by how much ink they carry.
-                if (step == 150) {
-                    val pixels = pixels(bitmap)
-                    val paper = paperChroma(pixels)
-                    ink = pixels.sumOf { maxOf(chroma(it) - paper, 0).toLong() }.toFloat()
-                }
-            }
-            return ink to count
-        }
-        val (still, _) = inkAt150(born = false)
-        val (born, count) = inkAt150(born = true)
-        println("silk: ink $born with a second strand, $still without; $count strands after the birth")
-        assertEquals(2, count)
-        // The wash's share of each ribbon pixel is taken out with the paper, so the gain reads lower than the lines added.
-        assertTrue(born > still * 1.1f, "the second strand adds ink: $born against $still")
-    }
-
-    @Test
-    fun quietAndLoudAreDifferentClothsByInk() {
-        // On light paper more music is more ink. A pixel is inked when it is darker by 0.1 than the
-        // same pixel in silence, so the vignette's dark corners do not count.
-        fun last(song: RenderHarness.Song): java.awt.image.BufferedImage {
-            var image: java.awt.image.BufferedImage? = null
-            RenderHarness.forEachFrame(Silk(), 160, 90, 600, VizPalette.Prism, song) { bitmap, step ->
-                if (step == 599) image = with(RenderHarness) { bitmap.toBufferedImage() }
-            }
-            return image!!
-        }
-        val paper = last(RenderHarness.Song.Silence)
-        fun inkShare(image: java.awt.image.BufferedImage): Float {
-            var inked = 0
-            for (y in 0 until image.height) for (x in 0 until image.width) {
-                if (luma(image.getRGB(x, y)) < luma(paper.getRGB(x, y)) - 0.1f) inked++
-            }
-            return inked / (image.width * image.height).toFloat()
-        }
-        val calm = inkShare(last(RenderHarness.Song.Calm))
-        val lively = inkShare(last(RenderHarness.Song.Lively))
-        println("silk: ink covers $calm of the frame on the calm song and $lively on the lively one")
-        assertTrue(lively >= calm * 1.4f, "loud music inks more of the paper, $calm against $lively")
-    }
-
-    @Test
-    fun aKickSendsACrestFromTheFrontToTheBack() {
-        val silk = Silk()
-        var started = false
-        var at66 = -2f
-        var at76 = -2f
-        var at106 = -2f
-        var near = 0f
-        var far = 0f
-        // One hit, at step 66; the hit at 96 would start a new crest.
-        RenderHarness.forEachFrameOf(silk, 64, 36, 140, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(if (step < 90) VizDriver.LowHit else null, step) },
-            beforeDraw = { if (!started) { silk.jumpTo(Silk.CLOTH); started = true } }) { _, step ->
-            if (step == 66) at66 = silk.crestAt
-            if (step == 76) at76 = silk.crestAt
-            if (step == 106) at106 = silk.crestAt
-            if (step == 72) { near = silk.rowLift(5); far = silk.rowLift(40) }
-        }
-        println("silk: the crest at row $at66, $at76 and $at106 at steps 66, 76 and 106; at step 72 row 5 lifts $near and row 40 $far")
-        assertEquals(0f, at66, "the kick starts a crest at the front row")
-        assertTrue(at76 > 8f, "the crest runs back, at row $at76 ten steps later")
-        assertTrue(at106 > 35f, "the crest runs back at sixty rows a second, at row $at106")
-        assertTrue(near > far, "the crest lifts the front rows first, $near against $far")
-    }
-
-    @Test
-    fun aSnarePleatsTheClothAndAHatShimmersIt() {
-        fun follow(driver: VizDriver, read: (Silk) -> Float): Pair<Float, Float> {
-            val silk = Silk()
-            var started = false
-            var at67 = -1f
-            var at127 = -1f
-            RenderHarness.forEachFrameOf(silk, 64, 36, 128, VizPalette.Prism,
-                source = { step -> InjectedFrames.frame(if (step < 90) driver else null, step) },
-                beforeDraw = { if (!started) { silk.jumpTo(Silk.CLOTH); started = true } }) { _, step ->
-                if (step == 67) at67 = read(silk)
-                if (step == 127) at127 = read(silk)
-            }
-            return at67 to at127
-        }
-        val (pleat, pleatLater) = follow(VizDriver.BodyHit) { it.pleatValue }
-        val (shimmer, shimmerLater) = follow(VizDriver.HighHit) { it.shimmerValue }
-        println("silk: the pleat $pleat after a snare and $pleatLater a second later; the shimmer $shimmer after a hat and $shimmerLater")
-        assertTrue(pleat > 0.5f, "a snare pleats the cloth, $pleat")
-        assertTrue(pleatLater < 0.1f, "the pleat falls within a second, $pleatLater")
-        assertTrue(shimmer > 0.5f, "a hat shimmers the threads, $shimmer")
-        assertTrue(shimmerLater < 0.1f, "the shimmer falls within a second, $shimmerLater")
-    }
-
-    @Test
-    fun aDropBillowsAndABreakdownStillsTheCloth() {
-        val dropped = Silk()
-        var started = false
-        var billowAt70 = -1f
-        var dropForm = ""
-        RenderHarness.forEachFrameOf(dropped, 64, 36, 257, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(VizDriver.Drop, step) },
-            beforeDraw = { if (!started) { dropped.jumpTo(Silk.TUBE); started = true } }) { _, step ->
-            if (step == 70) billowAt70 = dropped.billowValue
-            if (step == 256) dropForm = dropped.forms.form
-        }
-        val stilled = Silk()
-        var billowAt126 = -1f
-        var breakdownForm = ""
-        RenderHarness.forEachFrameOf(stilled, 64, 36, 447, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(VizDriver.Breakdown, step) }) { _, step ->
-            if (step == 126) billowAt126 = stilled.billowValue
-            if (step == 446) breakdownForm = stilled.forms.form
-        }
-        println("silk: the billow $billowAt70 after a drop, form $dropForm; $billowAt126 after a breakdown, form $breakdownForm")
-        assertTrue(billowAt70 > 0.5f, "a drop billows the cloth, $billowAt70")
-        assertEquals("Cloth", dropForm)
-        assertTrue(billowAt126 < 0.1f, "a breakdown stills the billow, $billowAt126")
-        assertEquals("Veil", breakdownForm)
-    }
-
-    @Test
-    fun theCameraOrbitsOnTheSlowCycleAndNeverCuts() {
-        val silk = Silk()
-        var started = false
-        var last = 0f
-        var biggest = 0f
-        var lowest = 0f
-        var highest = 0f
-        RenderHarness.forEach(silk, 1800, beforeDraw = { if (!started) { silk.jumpTo(Silk.CLOTH); started = true } }) { step ->
-            if (step > 0) biggest = maxOf(biggest, abs(silk.orbitValue - last))
-            last = silk.orbitValue
-            lowest = minOf(lowest, last)
-            highest = maxOf(highest, last)
-        }
-        println("silk: the orbit ran from $lowest to $highest, at most $biggest a frame")
-        assertTrue(lowest < -0.05f && highest > 0.05f, "the orbit swings both ways: $lowest to $highest")
-        assertTrue(biggest <= 0.01f, "the orbit never cuts, moved $biggest in a frame")
-
-        val quiet = Silk()
-        var at60 = Float.NaN
-        RenderHarness.forEach(quiet, 300, RenderHarness.Song.Silence) { step -> if (step == 60) at60 = quiet.orbitValue }
-        assertEquals(at60, quiet.orbitValue, "a silence holds the camera")
+    fun threadsFadeWhereTheyCrowd() {
+        assertEquals(Silk.FEW_THREADS, Silk.threadCount(60f))
+        assertEquals(Silk.MOST_THREADS, Silk.threadCount(1080f))
+        assertTrue(Silk.threadCount(234f) in Silk.FEW_THREADS..Silk.MOST_THREADS)
     }
 
     @Test
@@ -418,30 +382,12 @@ class SilkTest {
         assertTrue(worst < 1e-5f, "the table noise should match the shader's arithmetic, differed by $worst")
     }
 
-    @Test
-    fun ribbonColoursFollowTheShadersHsl() {
-        // hsl(0.5, 0.7, 0.6) is (0.32, 0.88, 0.88); hue 0.7 and 0.9 are the violet and the magenta.
-        assertColour(0x52E0E0, hslRgb(0.5f, 0.7f, 0.6f))
-        assertColour(0x6E52E0, hslRgb(0.7f, 0.7f, 0.6f))
-        assertColour(0xE052A7, hslRgb(0.9f, 0.7f, 0.6f))
-    }
-
-    private fun assertColour(expected: Int, actual: Int) {
-        for (shift in listOf(16, 8, 0)) {
-            val a = expected shr shift and 0xFF
-            val b = actual shr shift and 0xFF
-            assertTrue(abs(a - b) <= 1, "colour ${actual.toString(16)} should be ${expected.toString(16)}")
-        }
-    }
-
-    /** The mean luma change between consecutive frames, after the strand or the [form] settles. */
-    private fun meanChange(song: RenderHarness.Song, form: Int = Silk.STRAND): Float {
+    /** The mean luma change between consecutive frames, once the cloth settles. */
+    private fun meanChange(song: RenderHarness.Song): Float {
         var previous: IntArray? = null
         var sum = 0f
         var count = 0
-        val silk = Silk()
-        RenderHarness.forEachFrame(silk, 160, 90, 150, VizPalette.Prism, song,
-            beforeDraw = { silk.jumpTo(form) }) { bitmap, step ->
+        RenderHarness.forEachFrame(Silk(), 160, 90, 150, SilkWeave.LOOK.palette, song) { bitmap, step ->
             if (step < 60) return@forEachFrame
             val pixels = pixels(bitmap)
             previous?.let { before ->
@@ -455,43 +401,50 @@ class SilkTest {
         return sum / count.coerceAtLeast(1)
     }
 
-    /** Renders [frames] of [song] at 64 by 36 and hands each step to [onStep]. */
-    private fun RenderHarness.forEach(
-        silk: Silk, frames: Int, song: RenderHarness.Song = RenderHarness.Song.Lively,
-        beforeDraw: (io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState) -> Unit = {},
-        onStep: (Int) -> Unit = {},
-    ) = forEachFrame(silk, 64, 36, frames, VizPalette.Prism, song, beforeDraw = beforeDraw) { _, step -> onStep(step) }
+    private fun RenderHarness.forEach(silk: Silk, frames: Int) =
+        forEachFrame(silk, 64, 36, frames, VizPalette.Prism, RenderHarness.Song.Lively) { _, _ -> }
 
     private fun pixels(bitmap: ImageBitmap): IntArray =
         IntArray(bitmap.width * bitmap.height).also { bitmap.readPixels(it) }
 
-    /** The share of pixels coloured by a ribbon. The vignette is grey, with grain of a few levels. */
-    private fun ribbonShare(pixels: IntArray): Float {
-        val paper = paperChroma(pixels)
-        return pixels.count { chroma(it) - paper > RIBBON_CHROMA }.toFloat() / pixels.size
+    private fun hypot(x: Float, y: Float): Float = sqrt(x * x + y * y)
+
+    private fun Color.toArgb(): Int =
+        (0xFF shl 24) or ((red * 255f + 0.5f).toInt() shl 16) or ((green * 255f + 0.5f).toInt() shl 8) or (blue * 255f + 0.5f).toInt()
+
+    private fun near(a: Int, b: Int, tolerance: Int): Boolean =
+        listOf(16, 8, 0).all { abs((a shr it and 0xFF) - (b shr it and 0xFF)) <= tolerance }
+
+    /** [top] laid over the opaque [under] with plain alpha, as the mesh does. */
+    private fun over(under: Int, top: Int): Int {
+        val a = (top ushr 24) / 255f
+        fun ch(shift: Int) = ((top shr shift and 0xFF) * a + (under shr shift and 0xFF) * (1f - a) + 0.5f).toInt()
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
-    /** The paper's own colour under the palette wash: the median pixel's chroma, as most pixels are paper. */
-    private fun paperChroma(pixels: IntArray): Int = pixels.map { chroma(it) }.sorted()[pixels.size / 2]
-
-    private fun blownShare(pixels: IntArray): Float = pixels.count {
-        (it shr 16 and 0xFF) > 245 && (it shr 8 and 0xFF) > 245 && (it and 0xFF) > 245
-    }.toFloat() / pixels.size
-
-    private fun chroma(pixel: Int): Int {
-        val r = pixel shr 16 and 0xFF
-        val g = pixel shr 8 and 0xFF
-        val b = pixel and 0xFF
-        return maxOf(r, g, b) - minOf(r, g, b)
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        fun ch(shift: Int) = ((a shr shift and 0xFF) * (1f - t) + (b shr shift and 0xFF) * t + 0.5f).toInt()
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
-    private fun luma(pixel: Int): Float =
-        0.2126f * (pixel shr 16 and 0xFF) / 255f + 0.7152f * (pixel shr 8 and 0xFF) / 255f +
-            0.0722f * (pixel and 0xFF) / 255f
-
-    private companion object {
-        const val RIBBON_CHROMA = 30
+    private fun hue(argb: Int): Float {
+        val r = (argb shr 16 and 0xFF) / 255f
+        val g = (argb shr 8 and 0xFF) / 255f
+        val b = (argb and 0xFF) / 255f
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        if (max == min) return 0f
+        val h = when (max) {
+            r -> (g - b) / (max - min)
+            g -> 2f + (b - r) / (max - min)
+            else -> 4f + (r - g) / (max - min)
+        } * 60f
+        return if (h < 0f) h + 360f else h
     }
+
+    private fun hex(argb: Int): String = "#%06X".format(argb and 0xFFFFFF)
+
+    private fun luma(pixel: Int): Float = FlashCaptureTest.luma(pixel)
 }
 
 /** glsl-noise's `simplex/3d` written out as the shader has it, vector by vector, to check the tables against. */

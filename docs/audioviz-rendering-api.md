@@ -500,32 +500,37 @@ onto the same line.
   with a pale core. Another palette tints the glass and the light from its own colours. No colour of
   the light passes three quarters red.
 
-## Glitch, a broadcast that keeps breaking
+## Glitch, clean scan fields that tear on a hit
 
-`Glitch` keeps its six swatches, one set of three per section, the waveform trace, the datamosh,
-the stall before a drop and the scanlines.
+`Glitch` draws a clean signal, so that a fault on a hit stands out.
 
-- The picture is the spectrogram as large blocks. Across is time, four heard seconds scrolling to
-  the left. Up is band, with the bass at the bottom. A block takes the first, second or third
-  swatch of the set by its level.
-- For the eyes: every block is at least 24 px on both sides, neighbouring blocks differ in light
-  by at most half, and the hues change only with the set. The flash guard dims every layer,
-  including the split, the tears, the static and the datamosh.
-- The faults: a kick splits the red, green and blue layers for about 120 ms, a snare tears slices
-  sideways (further when the spectrum changed more), and a hat slips one row of blocks one to two
-  blocks sideways for two to four frames. Dense music joins the blocks into pairs and fours, and
-  a slow tracking roll follows the cycle.
-- A section changes the channel to the next set behind three frames of static. A drop freezes
-  the frame into a datamosh until a first beat. A breakdown is dead air: the picture collapses
-  into one bright line over a faint static until the music turns.
-- The forms are Broadcast, Tracking (the roll reaches twice as far), Mosh (a datamosh starts
-  every cycle with no drop) and Dead air. They are published through `Visualization.forms`. A
-  birth wipes the next set in from the top.
-- The key biases which set the next section brings, and the slow colour walk turns the hues a
-  little within a set. On Prism the swatches are the drawing's own. Any other palette pulls each
-  swatch's hue about a third of the way toward the palette's colours.
-- There is no camera: it is a screen. Light follows the level. In a silence the blocks keep 30
-  percent light and the trace lies flat.
+- A white trace of the newest waveform runs across a band of dirty black in the middle third. The
+  trace reads 256 to 768 points of the mono scope, by the view's width, with the shared gain
+  applied once. A low hit thickens it by up to 0.8 of its width.
+- Above and below the band, two scan fields of horizontal tracks hold the recent spectrum. Across
+  is frequency. The distance out from the centre is age: about 1.8 heard seconds in a wide view
+  and 1.25 in a tall one. The field above leans toward the high bands and the field below toward
+  the low ones. The history is written at 32 rows a heard second.
+- The tracks are fixed on the screen, about 27 a field at 416 × 234. Where the level crosses a
+  track's threshold, the track shows a run: a dim olive carrier under a brighter mark, 0.25 to 0.72
+  of the track pitch tall. Quiet music leaves thin olive traces on black. Loud music approaches a
+  plate of acid yellow, and the dark line between the tracks stays.
+- A body hit tears one narrow group of tracks, 0.02 to 0.045 of the height, sideways past a slanted
+  cut by 0.035 to 0.13 of the width. The tear holds for 18 ms and has gone by 90 ms. A strong hit
+  shows a stair-step edge. A thin red edge and a faint cyan line show in the gap only. A lockout of
+  0.22 s keeps a fast drum fill legible.
+- A drop rolls the outer rows through one full height in 0.46 heard seconds and ends at an offset of
+  exactly zero. Neither a tear nor a roll reaches the centre band or the trace.
+- The forms are Broadcast, Fine (short marks and a dense carrier) and Long (long marks and a sparse
+  carrier). They are published through `Visualization.forms`. A birth sends a family of three thin
+  lines of the signal out through the fields.
+- The controls are Persistence (the history span), Tracking (how far the thresholds drift) and
+  Fault depth (how far a tear shifts, 0 for none).
+- Reduced motion keeps a smaller tear and never rolls. A tile at lower quality drops the carrier
+  first. A pause holds every pixel, and a seek clears the history.
+- Under Artist, Glitch shows its own look: dirty black #090908, olive #383927, acid yellow #F7F207
+  and a warm white #FFFCF1. Another palette sets the signal from its own middle and high colours,
+  with any saturated red lowered.
 
 ## The flash guard
 

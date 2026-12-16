@@ -1,13 +1,10 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
+import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
 import io.github.yuroyami.kiteplayer.audioviz.viz.FormReadout
+import io.github.yuroyami.kiteplayer.audioviz.viz.HasArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.Kit
 import io.github.yuroyami.kiteplayer.audioviz.viz.Layered
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
@@ -17,132 +14,139 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizEnergy
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizMapping
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizNeed
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizParam
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
-import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
-import kotlin.math.roundToInt
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.GlitchFields.Companion.GROUPS
+import kotlin.math.abs
 
 /**
- * The music's own signal as a broken broadcast: the spectrogram as large blocks. Across is time, four
- * heard seconds scrolling to the left; up is band, with the bass at the bottom. A block takes the first,
- * second or third swatch of the set by its level. The waveform is a thick white trace across a clear band
- * in the middle, and while the beat is known a brighter scan bar rolls down once a bar. Dense music coarsens the blocks into
- * pairs and fours; that reads the frame's density, which no driver names, so the mapping declares nothing
- * for it. The key biases only which set the next section brings, so it declares nothing either.
+ * The music's own signal as a clean broadcast that breaks for a moment on a hit.
  *
- * The drums break it the way damaged video breaks: a kick splits the red, green and blue layers for
- * a moment, a snare tears slices sideways by how much the spectrum changed, and a hat slips one row of
- * blocks. These faults last from two to seven frames, too short for the mapping's measure across more
- * than a second, so the mapping declares none of them. A section changes the channel to the next set,
- * which the key biases, and the walk turns the hues a little within a set. A palette other than Prism
- * pulls every swatch's hue part of the way toward its own colours. A breakdown collapses the picture into
- * one bright line over a faint static, and a drop freezes the frame into a datamosh that smears into the
- * new picture until a clean frame snaps back on the next first beat.
+ * A white trace of the newest waveform runs across a band of dirty black in the middle. Above and
+ * below it, two scan fields of tightly spaced horizontal tracks hold the spectrum's recent past:
+ * across is frequency, and the distance out from the centre is age, about 1.8 heard seconds at the
+ * outer edge. The field above leans toward the high bands and the field below toward the low ones.
+ * Quiet music leaves thin olive traces on black; loud music fills the fields toward a plate of acid
+ * yellow, with the dark lines between the tracks kept.
  *
- * The forms are Broadcast, Tracking (the roll reaches twice as far), Mosh (a datamosh every cycle) and
- * Dead air (the breakdown). A birth tears a new set in from the top.
+ * A body hit tears one narrow group of tracks sideways past a slanted cut, with a thin red edge in
+ * the gap, and the tracks snap back within 0.09 s. A drop rolls the outer rows through one full
+ * height. A low hit thickens the trace a little. The trace and the centre band never move with a
+ * fault. A morph changes the mark lengths and the carrier, and a birth sends a family of thin lines
+ * of the signal out through the fields.
  *
- * For the eyes: every block is at least 24 pixels, the hues change only with the set, neighbouring blocks
- * step by at most half the light, nothing is a hairline, and the flash guard dims every layer, the static
- * and the datamosh included.
+ * The forms are Broadcast, Fine (short marks, a dense carrier) and Long (long marks, a sparse
+ * carrier). The controls are Persistence (the history span), Tracking (how far the thresholds
+ * drift) and Fault depth (how far a tear shifts, 0 for none).
  */
 internal class Glitch : Layered(
     "Glitch", VizEnergy.Mid,
     Kit(7_315L, camera = Camera2D(wander = 0f, punch = 0f, roll = 0f, shake = 0f,
         cuts = false, minZoom = 1f, maxZoom = 1f)),
-) {
+), HasArtistLook {
+
+    override val artistLook: ArtistLook = LOOK
+
     override val paintsWholeScreen: Boolean get() = true
     override val cameraOnEcho: Boolean get() = false
     override val frontParallax: Float get() = 0f
 
     override val mapping: VizMapping by mappingOf(
-        VizDrive(VizDriver.Bands, VizProperty.Brightness, response = VizResponse.envelope(GlitchScene.GLOW_RISE)),
-        // The newest column of blocks is the bands now.
-        VizDrive(VizDriver.Bands, VizProperty.Shape, response = VizResponse.envelope(GlitchScene.GLOW_RISE)),
-        VizDrive(VizDriver.Level, VizProperty.Brightness),
+        // The newest tracks are the bands now; older ones carry them outward.
+        VizDrive(VizDriver.Bands, VizProperty.Texture),
         VizDrive(VizDriver.Waveform, VizProperty.Shape),
-        // The pulse sets how fast the scan bar rolls; the mood paces the cycle while no pulse is known.
-        VizDrive(VizDriver.Pulse, VizProperty.Shape, response = VizResponse.Rate),
-        VizDrive(VizDriver.Mood, VizProperty.Shape, response = VizResponse.Rate),
-        VizDrive(VizDriver.Section, VizProperty.Colour, VizCurve.Discrete),
-        VizDrive(VizDriver.Section, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(1f)),
+        VizDrive(VizDriver.BodyHit, VizProperty.Shape),
+        VizDrive(VizDriver.LowHit, VizProperty.Size),
         VizDrive(VizDriver.Drop, VizProperty.Shape, VizCurve.Discrete),
-        VizDrive(VizDriver.Breakdown, VizProperty.Shape, VizCurve.Discrete),
         silence = VizSilence.Still,
         reads = setOf(VizNeed.MonoScope),
     )
 
-    /**
-     * Only the lines of an old screen, every third row 15 percent darker, and a little glow on what is
-     * white. The split is drawn by the drawing itself, sideways and for a moment after a kick, and the
-     * drop has its own moment, so the finishing pass adds neither.
-     */
-    override val post: PostSpec = PostSpec(bloom = 0.2f, bloomRadius = 0.02f, threshold = 0.85f,
-        vignette = 0f, grain = 0f, glitch = false, aberration = 0f, scanlines = SCANLINES)
+    /** The light is in the drawing itself, so no finishing pass runs. */
+    override val post: PostSpec get() = PostSpec.Off
 
-    /** The picture as numbers. Tests read it to know which fault a frame shows. */
+    private val persistence = VizParam("Persistence", 0.6f, 1.3f, 1f)
+    private val tracking = VizParam("Tracking", 0f, 1f, 0.5f)
+    private val faultDepth = VizParam("Fault depth", 0f, 1.5f, 1f)
+    override val params: List<VizParam> = listOf(persistence, tracking, faultDepth)
+
+    /** The signal as numbers. Tests read it to know which fault a frame shows. */
     internal val scene = GlitchScene()
-    private val geometry = GlitchGeometry()
-    private val fields = GlitchFields()
+    internal val geometry = GlitchGeometry()
+
+    // The view as last drawn, for the anchors of the next step.
+    private var viewWidth = 0f
+    private var viewHeight = 0f
 
     override val forms: FormReadout
         get() = FormReadout(GlitchScene.FORMS[scene.form], evolution.morphs, evolution.births)
 
     override fun advance(state: VizRenderState) {
-        scene.advance(state, gestures, evolution, random, genes.walk)
-        // The one actor is the scan bar rolling down the screen once a bar.
-        kit.place(0, 0.5f, scene.scanAt.coerceIn(0f, 1f), parallax = 0f)
+        scene.advance(state, gestures, evolution, random, faultDepth.value)
+        placeAnchors()
     }
 
-    // Everything is drawn sharp in the front. The datamosh keeps its own frames.
+    /**
+     * Anchor 0 is the trace's crest, the point of the newest window farthest from the axis. Anchor 1
+     * is a birth's newest line while one travels, else the strongest group of the newest upper track.
+     */
+    private fun placeAnchors() {
+        if (viewWidth <= 0f || viewHeight <= 0f) {
+            kit.place(0, 0.5f, 0.5f, parallax = 0f)
+            kit.place(1, 0.5f, 0.3f, parallax = 0f)
+            return
+        }
+        val count = scene.points
+        var crest = 0
+        for (point in 1 until count) if (abs(scene.trace[point]) > abs(scene.trace[crest])) crest = point
+        kit.place(0, crest / (count - 1f), geometry.traceY(scene.trace[crest]) / viewHeight, parallax = 0f)
+        var strongest = 0
+        val live = scene.fields.live
+        for (group in 1 until GROUPS) if (live[GROUPS + group] > live[GROUPS + strongest]) strongest = group
+        val y = if (scene.familyHeard.isNaN()) {
+            geometry.centreTop - geometry.spacing * 0.5f
+        } else {
+            val at = ((scene.fields.heard - scene.familyHeard) / geometry.span).toFloat().coerceIn(0f, 1f)
+            geometry.centreTop * (1f - at)
+        }
+        kit.place(1, (strongest + 0.5f) / GROUPS, y / viewHeight, parallax = 0f)
+    }
+
+    // Everything is drawn sharp in the front.
     override fun DrawScope.drawEcho(state: VizRenderState) {}
 
     override fun DrawScope.drawTop(state: VizRenderState) {
-        // The frame last shown is still in the batch until it is rebuilt, so it is the one that freezes.
-        if (scene.takeMoshStart()) with(fields) { freeze(geometry.picture, scene) }
-        scene.layout(size.width, size.height)
-        geometry.build(scene, size.width, size.height, state.palette)
-        if (scene.moshing) with(fields) { slide(geometry.picture, scene, scene.takeMoshSeconds()) }
-        drawRect(Color.Black)
-        val light = state.lightScale.coerceIn(0f, 1f)
-        if (scene.staticOn) {
-            with(fields) { drawStatic(scene, light) }
-            return
-        }
-        // Dead air: a faint static under the line of a breakdown.
-        if (scene.deadAir) with(fields) { drawStatic(scene, light * GlitchScene.DEAD_AIR_STATIC / GlitchFields.STATIC_LIGHT) }
-        val split = (scene.split * size.width).roundToInt().toFloat()
-        val reduced = state.motionScale < 1f
-        signal(split, reduced, light)
-        for (slice in 0 until scene.slices) {
-            val top = (scene.sliceTop[slice] * size.height).roundToInt().toFloat()
-            val bottom = ((scene.sliceTop[slice] + scene.sliceHeight[slice]) * size.height).roundToInt().toFloat()
-            val shift = (scene.sliceShift[slice] * size.width).roundToInt().toFloat()
-            if (bottom <= top || shift == 0f) continue
-            // A torn slice slides sideways and wraps round, the way a line of a signal loses its hold.
-            val wrap = if (shift > 0f) shift - size.width else shift + size.width
-            clipRect(0f, top, size.width, bottom) {
-                drawRect(Color.Black, Offset(0f, top), Size(size.width, bottom - top))
-                translate(shift, 0f) { signal(split, reduced, light) }
-                translate(wrap, 0f) { signal(split, reduced, light) }
-            }
-        }
-        if (!scene.moshing) with(geometry) { drawScan(scene, light) }
-    }
-
-    /** The picture, or the datamosh at [light] while one runs. The picture is already lit. */
-    private fun DrawScope.signal(split: Float, reduced: Boolean, light: Float) {
-        if (scene.moshing) with(fields) { drawMosh(split, reduced, light) } else with(geometry) { drawPicture(split) }
+        viewWidth = size.width
+        viewHeight = size.height
+        geometry.layout(size.width, size.height, persistence.value)
+        scene.fitTrace(size.width)
+        geometry.prepare(state.palette, state.lightScale.coerceIn(0f, 1f))
+        // A tile at lower quality drops the faint carrier first.
+        geometry.build(scene, tracking.value, faultDepth.value, state.motionScale.coerceIn(0f, 1f), carrierOn = state.poolShare >= 1f)
+        with(geometry) { drawPicture(scene, scene.lowHit) }
     }
 
     override fun onReset() {
         scene.reset()
-        fields.reset()
     }
 
-    private companion object {
-        /** The tile's dark row is 0.45 grey, so this much of it darkens every third row by 15 percent. */
-        const val SCANLINES = 0.27f
+    internal companion object {
+        val LOOK = ArtistLook(
+            background = GlitchGeometry.DIRTY_BLACK,
+            low = GlitchGeometry.OLIVE,
+            mid = GlitchGeometry.ACID,
+            high = GlitchGeometry.PAPER_WHITE,
+            cap = GlitchGeometry.PAPER_WHITE,
+            materials = mapOf(
+                "ground" to GlitchGeometry.DIRTY_BLACK,
+                "carrier" to GlitchGeometry.OLIVE,
+                "signal" to GlitchGeometry.ACID,
+                "trace" to GlitchGeometry.PAPER_WHITE,
+                "tear" to GlitchGeometry.TEAR_RED,
+                "registration" to GlitchGeometry.REGISTRATION,
+            ),
+        )
     }
 }

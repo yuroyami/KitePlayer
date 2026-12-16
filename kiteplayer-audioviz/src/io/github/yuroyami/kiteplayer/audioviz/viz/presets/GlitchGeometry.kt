@@ -1,308 +1,502 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
-import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
-import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
-import io.github.yuroyami.kiteplayer.audioviz.viz.presets.GlitchScene.Companion.ROWS_MOST
-import io.github.yuroyami.kiteplayer.audioviz.viz.presets.GlitchScene.Companion.SCAN_HALF
-import io.github.yuroyami.kiteplayer.audioviz.viz.presets.GlitchScene.Companion.TRACE_BAND
-import io.github.yuroyami.kiteplayer.audioviz.viz.presets.GlitchScene.Companion.TRACE_POINTS
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.GlitchFields.Companion.GROUPS
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * The clean picture of [Glitch] as one batch of shapes: the blocks of the spectrogram and the trace.
+ * The picture of [Glitch]: two scan fields of horizontal tracks around a black centre band, and
+ * the white trace across that band.
  *
- * The blocks keep hard pixel edges and a one pixel gap. When the colour layers split, the batch is drawn
- * three times, once per channel, each on a layer of its own that adds its light, so where the layers meet
- * the colour is the same and only the edges show red, green and blue.
+ * Each track is fixed on the screen and shows the history at its own age, so the signal flows
+ * outward from the centre while no track moves. Where the interpolated level crosses the track's
+ * threshold, the track shows a run: a dim carrier under a brighter mark. A tear shifts the part of
+ * a few tracks past a slanted cut and shows a thin red and cyan edge in the gap only. The centre
+ * band is filled after the fields, so nothing of the fields reaches it.
  */
 internal class GlitchGeometry {
 
-    /** The picture as last built, in the pixels of the canvas it was built for. */
+    /** The fields as last built, in the pixels of the view. */
     val picture = TriangleMesh(maxVertices = MOST_VERTICES, maxIndices = MOST_INDICES)
 
-    private val saved = IntArray(MOST_VERTICES)
-    private val adding = Paint().apply { blendMode = BlendMode.Plus }
-    private val traceX = FloatArray(TRACE_POINTS)
-    private val traceY = FloatArray(TRACE_POINTS)
+    /** The layout of the last [layout] call. */
+    var width = 0f
+        private set
+    var height = 0f
+        private set
 
-    // How far the walk turns every swatch hue in this build, in degrees.
-    private var turn = 0f
+    /** The shorter reference side: the height of a 16:9 view of the same width, or the height itself. */
+    var base = 0f
+        private set
+    var centreTop = 0f
+        private set
+    var centreBottom = 0f
+        private set
 
-    // Each swatch's hue in this build: its own on Prism, pulled toward the palette on any other.
-    private val hues = SWATCH_HUE.copyOf()
-    private var huesFor: String? = VizPalette.Prism.name
+    /** The pitch of one track, in whole pixels, and how many tracks each field holds. */
+    var spacing = 3
+        private set
+    var tracksUp = 0
+        private set
+    var tracksDown = 0
+        private set
 
-    /** Builds [picture] from [scene] for a canvas of [width] by [height] pixels, in [palette]. */
-    fun build(scene: GlitchScene, width: Float, height: Float, palette: VizPalette = VizPalette.Prism) {
+    /** Heard seconds from the innermost track to the outermost. */
+    var span = SPAN_WIDE
+        private set
+
+    private val values = FloatArray(GROUPS)
+    private val samples = FloatArray(MOST_SAMPLES)
+    private val gapFrom = FloatArray(MOST_GAPS)
+    private val gapTo = FloatArray(MOST_GAPS)
+    private var gaps = 0
+    private val path = Path()
+    private var stroke = Stroke(1f)
+
+    // The colours of the last palette and light, as packed ARGB.
+    private var coloursFor: VizPalette? = null
+    private var coloursLight = Float.NaN
+    var ground = Color.Black
+        private set
+    private var groundArgb = 0
+    private var carrier = 0
+    private var mark = 0
+    private var bright = 0
+    private var red = 0
+    private var cyan = 0
+    var traceColour = Color.White
+        private set
+
+    /** Fits the bands, the tracks and the history span to a view of [w] by [h] at [persistence]. */
+    fun layout(w: Float, h: Float, persistence: Float) {
+        width = w
+        height = h
+        base = min(h, w * REFERENCE_ASPECT).coerceAtLeast(1f)
+        val half = (CENTRE_HALF * base).roundToInt().toFloat()
+        centreTop = (h * 0.5f - half).roundToInt().toFloat().coerceAtLeast(0f)
+        centreBottom = (h * 0.5f + half).roundToInt().toFloat().coerceAtMost(h)
+        // The pitch follows the shorter side, so a tall phone keeps tracks as fine as a wide view.
+        spacing = (PITCH * sqrt(min(w, h) / REFERENCE_HEIGHT)).roundToInt().coerceAtLeast(2)
+        tracksUp = ceil(centreTop / spacing).toInt().coerceAtLeast(1)
+        tracksDown = ceil((h - centreBottom) / spacing).toInt().coerceAtLeast(1)
+        // A tall view extends the fields and covers a shorter history.
+        val portrait = h > w
+        span = ((if (portrait) SPAN_TALL else SPAN_WIDE) * persistence).coerceIn(0.4f, MOST_SPAN)
+    }
+
+    /** The heard age of track [track] of a field with [tracks] tracks. */
+    fun ageOf(track: Float, tracks: Int): Double = (track * span / tracks.coerceAtLeast(1)).toDouble()
+
+    /** The y of the trace for a sample [value] in [-1, 1]. */
+    fun traceY(value: Float): Float = height * 0.5f - TRACE_REACH * base * value
+
+    /**
+     * Builds the fields from [scene]. [tracking] varies the thresholds, [faultDepth] scales a tear,
+     * [motion] is the reduced-motion scale and [carrierOn] is false when a tile drops the carrier.
+     */
+    fun build(scene: GlitchScene, tracking: Float, faultDepth: Float, motion: Float, carrierOn: Boolean) {
         picture.clear()
         if (width <= 0f || height <= 0f) return
-        val middle = height * 0.5f
-        turn = scene.walkTurn
-        pickHues(palette)
-        if (scene.collapse >= MERGE_AT) addLine(scene, scene.set, width, height, middle) else addBlocks(scene, width, height, middle)
-        addTrace(scene, width, height, middle, scene.collapse)
+        val reach = scene.carrierReach()
+        val share = scene.markShare()
+        val gapCount = scene.gapCount()
+        val roll = scene.rollOffset
+        for (upper in BOTH) {
+            val tracks = if (upper) tracksUp else tracksDown
+            val fieldHeight = if (upper) centreTop else height - centreBottom
+            if (fieldHeight < 1f) continue
+            val rolled = (roll * fieldHeight).roundToInt()
+            val torn = scene.tearShift > 0f && scene.tearUpper == upper && faultDepth > 0f
+            val groupFrom = (scene.tearAt * fieldHeight - scene.tearHeight * height * 0.5f)
+            val groupTo = (scene.tearAt * fieldHeight + scene.tearHeight * height * 0.5f)
+            var stepIndex = 0
+            for (track in 0 until tracks) {
+                val age = ageOf(track.toFloat(), tracks)
+                scene.fields.read(age, upper, values)
+                val row = scene.fields.rowAt(age)
+                // The slot's distance from the inner edge, moved outward by a roll and wrapped.
+                val inner = wrapInt(track * spacing + rolled, fieldHeight.toInt().coerceAtLeast(1)).toFloat()
+                val slotTop = if (upper) centreTop - inner - spacing else centreBottom + inner
+                val centreOfSlot = (track + 0.5f) * spacing
+                var shift = 0f
+                if (torn && centreOfSlot in groupFrom..groupTo) {
+                    val step = if (scene.tearSteps) 1f - STEP_FALL * stepIndex else 1f
+                    val calm = if (motion < 1f) CALM_TEAR else 1f
+                    shift = (scene.tearShift * faultDepth * calm * step * width).roundToInt().toFloat()
+                    stepIndex++
+                }
+                val cut = width * (CUT_AT + CUT_SLANT * (0.5f - (slotTop + spacing * 0.5f) / height))
+                track(scene, row, track, values, tracking, reach, share, gapCount, slotTop, shift, cut, carrierOn)
+            }
+        }
+        addFamily(scene)
+    }
+
+    /** One track: its carrier and its marks, split by its seeded gaps and by a tear. */
+    private fun track(
+        scene: GlitchScene, row: Double, track: Int, values: FloatArray, tracking: Float, reach: Float,
+        share: Float, gapCount: Float, slotTop: Float, shift: Float, cut: Float, carrierOn: Boolean,
+    ) {
+        val count = min(MOST_SAMPLES, max(MIN_SAMPLES, (width / SAMPLE_PX).toInt()))
+        val drift = TRACKING_DRIFT * tracking * GlitchFields.smoothNoise(row / DRIFT_ROWS, DRIFT_SEED)
+        val threshold = THRESHOLD + drift
+        for (index in 0 until count) {
+            val x = index / (count - 1f)
+            var level = levelAt(values, x)
+            // A few dark notches along the inner edge, from a threshold raised in places.
+            if (track < NOTCH_TRACKS) level -= notch(x, row, track, tracking)
+            samples[index] = level
+        }
+        seedGaps(row, gapCount)
+        if (carrierOn) runs(count, threshold - reach, threshold, slotTop, shift, cut, carrier = true, share)
+        runs(count, threshold, threshold, slotTop, shift, cut, carrier = false, share)
+        if (shift >= 2f * edgeWidth() + 1f) addEdges(slotTop, shift, cut)
+    }
+
+    /** The level of [values] at [x], a share of the width, between the group centres. */
+    private fun levelAt(values: FloatArray, x: Float): Float {
+        val at = (x * GROUPS - 0.5f).coerceIn(0f, GROUPS - 1f)
+        val low = at.toInt().coerceAtMost(GROUPS - 1)
+        val high = min(low + 1, GROUPS - 1)
+        return values[low] + (values[high] - values[low]) * (at - low)
+    }
+
+    /** How far the threshold rises at [x] on an inner track: three seeded notches that drift with the row. */
+    private fun notch(x: Float, row: Double, track: Int, tracking: Float): Float {
+        var sum = 0f
+        for (n in 0 until NOTCHES) {
+            val centre = wrap(0.5f + 0.5f * GlitchFields.hash(n.toLong(), NOTCH_SEED) + (row * NOTCH_DRIFT).toFloat())
+            val open = 0.5f + 0.5f * GlitchFields.smoothNoise(row / NOTCH_ROWS + n * 3.1, NOTCH_SEED + 1)
+            val d = (x - centre) / NOTCH_WIDTH
+            sum += open * kotlin.math.exp(-0.5f * d * d)
+        }
+        return NOTCH_DEPTH * (0.4f + tracking) * (1f - track / NOTCH_TRACKS.toFloat()) * sum
     }
 
     /**
-     * The spectrogram: bass in the bottom row, the newest column on the right, a clear band across the middle
-     * for the ribbon. A collapse folds the rows toward the middle; the tracking roll moves them and wraps. A
-     * hat's slipped row slides sideways and wraps round.
+     * The seeded gaps of a track, as pixel ranges, sorted along x. They belong to a block of stored
+     * rows, so they travel outward with the signal and never flicker in place.
      */
-    private fun addBlocks(scene: GlitchScene, width: Float, height: Float, middle: Float) {
-        val collapse = scene.collapse
-        val columns = scene.columns
-        val rows = scene.rows
-        val cellWidth = width / columns
-        val band = height * TRACE_BAND
-        val cellHeight = (height - band) / rows
-        val lower = rows / 2
-        val fold = 1f - collapse * (1f - LINE_SHARE)
-        val roll = scene.trackingY * height * (1f - collapse)
-        val slip = (scene.slipShift * width).roundToInt().toFloat()
-        for (column in 0 until columns) {
-            val left = (column * cellWidth).roundToInt().toFloat()
-            val right = ((column + 1) * cellWidth).roundToInt().toFloat() - GAP
-            if (right <= left) continue
-            for (row in 0 until rows) {
-                val shift = if (row == scene.slipRow) slip else 0f
-                val floor = if (row < lower) height - row * cellHeight else height - row * cellHeight - band
-                val top = (middle + (floor - cellHeight - middle) * fold + roll).roundToInt().toFloat()
-                val bottom = (middle + (floor - middle) * fold + roll).roundToInt().toFloat() - GAP
-                if (bottom <= top) continue
-                var light = scene.blockLight(column, row)
-                light += (1f - light) * collapse * LINE_LIGHT
-                var white = scene.white[column * ROWS_MOST + row]
-                white += (1f - white) * collapse * LINE_WHITE
-                val colour = colour(swatchOf(scene.setOfRow(row), scene.blockLevel(column, row)), light, white)
-                if (shift == 0f) {
-                    addWrapped(left, right, top, bottom, height, colour)
-                } else {
-                    // A slipped block that leaves one side of the screen comes back on the other.
-                    addWrapped(left + shift, right + shift, top, bottom, height, colour)
-                    val wrap = if (shift > 0f) -width else width
-                    if (left + shift < 0f || right + shift > width) {
-                        addWrapped(left + shift + wrap, right + shift + wrap, top, bottom, height, colour)
+    private fun seedGaps(row: Double, gapCount: Float) {
+        gaps = 0
+        // A block of rows about one track tall, so a gap reads as a dash and not as a stacked block.
+        val rowsPerTrack = span * GlitchFields.ROWS_PER_SECOND / max(1, max(tracksUp, tracksDown))
+        val blockRows = max(GAP_ROWS_LEAST, rowsPerTrack.toDouble())
+        val whole = ceil(gapCount).toInt().coerceIn(0, MOST_GAPS)
+        for (n in 0 until whole) {
+            // Each gap changes blocks at its own phase, so the tracks never all change on one frame.
+            val block = floor(row / blockRows + (n * GOLDEN) % 1.0).toLong()
+            val weight = min(1f, gapCount - n)
+            val open = GlitchFields.hash(block * MOST_GAPS + n, GAP_SEED)
+            val wide = GAP_WIDTH * width * weight * (0.25f + 0.75f * (0.5f + 0.5f * open))
+            if (wide < 1f) continue
+            val centre = (0.5f + 0.5f * GlitchFields.hash(block * MOST_GAPS + n, GAP_SEED + 1)) * width
+            var at = gaps
+            while (at > 0 && gapFrom[at - 1] > centre - wide / 2f) {
+                gapFrom[at] = gapFrom[at - 1]
+                gapTo[at] = gapTo[at - 1]
+                at--
+            }
+            gapFrom[at] = (centre - wide / 2f).roundToInt().toFloat()
+            gapTo[at] = (centre + wide / 2f).roundToInt().toFloat()
+            gaps++
+        }
+    }
+
+    /** The runs of the samples above [from], each split by the gaps and drawn as a carrier or a mark. */
+    private fun runs(count: Int, from: Float, threshold: Float, slotTop: Float, shift: Float, cut: Float, carrier: Boolean, share: Float) {
+        var start = -1f
+        var sum = 0f
+        var n = 0
+        for (index in 0 until count) {
+            val level = samples[index]
+            val x = index * width / (count - 1f)
+            val above = level >= from
+            if (above && start < 0f) {
+                start = if (index == 0) 0f else crossing(index - 1, index, from, count)
+                sum = 0f
+                n = 0
+            }
+            if (above) {
+                sum += level
+                n++
+            }
+            if (start >= 0f && (!above || index == count - 1)) {
+                val end = if (above) x else crossing(index - 1, index, from, count)
+                emit(start, end, sum / max(1, n), threshold, slotTop, shift, cut, carrier, share)
+                start = -1f
+            }
+        }
+    }
+
+    /** Where the samples between [a] and [b] cross [level], in pixels. */
+    private fun crossing(a: Int, b: Int, level: Float, count: Int): Float {
+        val va = samples[a]
+        val vb = samples[b]
+        val t = if (vb == va) 0.5f else ((level - va) / (vb - va)).coerceIn(0f, 1f)
+        return (a + t) * width / (count - 1f)
+    }
+
+    /** One run from [left] to [right], cut by the gaps and by a tear. */
+    private fun emit(left: Float, right: Float, mean: Float, threshold: Float, slotTop: Float, shift: Float, cut: Float, carrier: Boolean, share: Float) {
+        val tall: Float
+        val colour: Int
+        if (carrier) {
+            tall = CARRIER_SHARE * spacing
+            colour = this.carrier
+        } else {
+            val strong = GlitchScene.smooth(threshold, threshold + MARK_RANGE, mean)
+            tall = min(spacing - 1f, spacing * (LEAST_SHARE + (share - LEAST_SHARE) * strong)).coerceAtLeast(0.3f)
+            colour = mixArgb(this.carrier, if (mean > threshold + BRIGHT_FROM) mixArgb(mark, bright, BRIGHT_MIX) else mark, 0.3f + 0.7f * strong)
+        }
+        var a = left
+        for (g in 0..gaps) {
+            val b = if (g < gaps) min(right, gapFrom[g]) else right
+            if (b - a >= 1f) piece(a, b, slotTop, tall, colour, shift, cut)
+            if (g < gaps) a = max(a, gapTo[g])
+            if (a >= right) break
+        }
+    }
+
+    /** A piece of a run, its part past the cut shifted sideways by [shift] pixels. */
+    private fun piece(a: Float, b: Float, slotTop: Float, tall: Float, colour: Int, shift: Float, cut: Float) {
+        if (shift <= 0f) {
+            rect(a, b, slotTop, tall, colour)
+            return
+        }
+        if (a < cut) rect(a, min(b, cut), slotTop, tall, colour)
+        if (b > cut) rect(max(a, cut) + shift, min(b + shift, width), slotTop, tall, colour)
+    }
+
+    /** A mark of [tall] pixels centred in its slot: whole rows, plus one row of averaged coverage. */
+    private fun rect(a: Float, b: Float, slotTop: Float, tall: Float, colour: Int) {
+        if (b - a < 1f || picture.vertexCount > MOST_VERTICES - 8) return
+        val whole = floor(tall)
+        val part = tall - whole
+        val top = slotTop + floor((spacing - ceil(tall)) * 0.5f)
+        val l = a.roundToInt().toFloat()
+        val r = b.roundToInt().toFloat()
+        if (r <= l) return
+        if (whole >= 1f) picture.bar(l, r, top, top + whole, colour, colour)
+        if (part > PART_LEAST) {
+            val faded = mixArgb(groundArgb, colour, part)
+            picture.bar(l, r, top + whole, top + whole + 1f, faded, faded)
+        }
+    }
+
+    private fun edgeWidth(): Float = max(1f, (EDGE * min(width, height)).roundToInt().toFloat())
+
+    /** The warm red edge on the cut and a faint cool registration line on the shifted side, in the gap only. */
+    private fun addEdges(slotTop: Float, shift: Float, cut: Float) {
+        val edge = edgeWidth()
+        val l = cut.roundToInt().toFloat()
+        val bottom = slotTop + spacing - 1f
+        if (l < width) picture.bar(l, min(l + edge, width), slotTop, bottom, red, red)
+        val r = (cut + shift).roundToInt().toFloat()
+        if (r - edge < width) picture.bar(r - edge, min(r, width), slotTop, bottom, cyan, cyan)
+    }
+
+    /** A birth's family of lines: three thin lines of the signal at its birth, travelling outward with the rows. */
+    private fun addFamily(scene: GlitchScene) {
+        val born = scene.familyHeard
+        if (born.isNaN()) return
+        val age = scene.fields.heard - born
+        for (line in 0 until FAMILY_LINES) {
+            val at = age - line * FAMILY_STEP
+            if (at < 0.0 || at > span) continue
+            for (upper in BOTH) {
+                val tracks = if (upper) tracksUp else tracksDown
+                val inner = ((at / span) * tracks * spacing).roundToInt().toFloat()
+                // The line sits in the dark row at the edge of a track slot.
+                val y = if (upper) centreTop - inner - spacing else centreBottom + inner + spacing - 1f
+                if (y < 0f || y >= height || (y >= centreTop && y < centreBottom)) continue
+                val offset = if (upper) GROUPS else 0
+                var start = -1
+                for (group in 0..GROUPS) {
+                    val on = group < GROUPS && scene.family[offset + group] >= THRESHOLD
+                    if (on && start < 0) start = group
+                    if (!on && start >= 0) {
+                        picture.bar(start * width / GROUPS, group * width / GROUPS, y, y + 1f, bright, bright)
+                        start = -1
                     }
                 }
             }
         }
     }
 
-    /** One block, the part rolled past an edge drawn at the other edge. */
-    private fun addWrapped(left: Float, right: Float, top: Float, bottom: Float, height: Float, colour: Int) {
-        when {
-            bottom > height -> {
-                if (top < height) picture.bar(left, right, top, height, colour, colour)
-                picture.bar(left, right, max(0f, top - height), bottom - height, colour, colour)
+    /** Fills the view: the ground, the fields, the black centre band, then the trace on top. */
+    fun DrawScope.drawPicture(scene: GlitchScene, lowHit: Float) {
+        drawRect(ground)
+        drawMesh(picture)
+        drawRect(ground, Offset(0f, centreTop), Size(width, centreBottom - centreTop))
+        val count = scene.points
+        // A box of about [TRACE_BLUR_PX] pixels, so a noisy window draws a line and never fills an area.
+        val reach = ((TRACE_BLUR_PX * count / width.coerceAtLeast(1f)).toInt() / 2).coerceIn(0, 8)
+        path.reset()
+        for (point in 0 until count) {
+            var sum = 0f
+            var n = 0
+            for (k in point - reach..point + reach) {
+                if (k < 0 || k >= count) continue
+                sum += scene.trace[k]
+                n++
             }
-            top < 0f -> {
-                if (bottom > 0f) picture.bar(left, right, 0f, bottom, colour, colour)
-                picture.bar(left, right, top + height, min(height, bottom + height), colour, colour)
+            val x = point * width / (count - 1f)
+            val y = traceY(sum / n)
+            if (point == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        val thin = (base / TRACE_DIVISOR).coerceIn(1f, 2f)
+        val wanted = ((thin * (1f + TRACE_HIT * lowHit)) * 10f).roundToInt() / 10f
+        if (abs(stroke.width - wanted) > 0.01f) stroke = Stroke(wanted, cap = StrokeCap.Butt, join = StrokeJoin.Round)
+        drawPath(path, traceColour, style = stroke)
+    }
+
+    /** Works out the colours for [palette] at [light], once per change. */
+    fun prepare(palette: VizPalette, light: Float) {
+        if (palette === coloursFor && light == coloursLight) return
+        coloursFor = palette
+        coloursLight = light
+        val own = palette === Glitch.LOOK.palette
+        val groundBase = if (own) DIRTY_BLACK else mixed(DIRTY_BLACK, palette.background, 0.35f)
+        val markBase = if (own) ACID else SilkWeave.redSafe(mixed(palette.mid, palette.high, 0.35f))
+        val carrierBase = if (own) OLIVE else mixed(groundBase, markBase, 0.22f)
+        val brightBase = if (own) PAPER_WHITE else SilkWeave.redSafe(mixed(palette.high, Color.White, 0.5f))
+        val traceBase = if (own) PAPER_WHITE else mixed(palette.cap, Color.White, 0.65f)
+        ground = lit(groundBase, light)
+        groundArgb = ground.toArgb()
+        carrier = lit(carrierBase, light).toArgb()
+        mark = lit(markBase, light).toArgb()
+        bright = lit(brightBase, light).toArgb()
+        red = lit(TEAR_RED, light).toArgb()
+        cyan = lit(mixed(DIRTY_BLACK, REGISTRATION, 0.45f), light).toArgb()
+        traceColour = lit(traceBase, light)
+    }
+
+    internal companion object {
+        // The look: dirty black, olive carrier, acid yellow signal and a warm white trace.
+        val DIRTY_BLACK = Color(0xFF090908)
+        val OLIVE = Color(0xFF383927)
+        val ACID = Color(0xFFF7F207)
+        val PAPER_WHITE = Color(0xFFFFFCF1)
+
+        /** The warm red of the cut and the cool registration line, shown only in a tear's gap. */
+        val TEAR_RED = Color(0xFFD9402B)
+        val REGISTRATION = Color(0xFF6FD6E8)
+
+        /** A 16:9 view's height over its width. */
+        const val REFERENCE_ASPECT = 0.5625f
+        const val REFERENCE_HEIGHT = 234f
+
+        /** Half the centre band, and the trace's reach for a full-scale sample, as shares of the base. */
+        const val CENTRE_HALF = 0.16f
+        const val TRACE_REACH = 0.112f
+
+        /** The track pitch at the reference size, in pixels. 26 or 27 tracks a field there. */
+        const val PITCH = 2.9f
+
+        /** Heard seconds the fields cover across their tracks in a wide and a tall view, and the most. */
+        const val SPAN_WIDE = 1.8f
+        const val SPAN_TALL = 1.25f
+        const val MOST_SPAN = 2.4f
+
+        /** The level a mark needs, how far the threshold drifts with the row, and over how many rows. */
+        const val THRESHOLD = 0.3f
+        const val TRACKING_DRIFT = 0.09f
+        const val DRIFT_ROWS = 5.0
+        const val DRIFT_SEED = 41
+
+        /** The notches of the inner tracks. */
+        const val NOTCH_TRACKS = 3
+        const val NOTCHES = 3
+        const val NOTCH_WIDTH = 0.015f
+        const val NOTCH_DEPTH = 0.45f
+        const val NOTCH_ROWS = 4.0
+        const val NOTCH_DRIFT = 0.002
+        const val NOTCH_SEED = 77
+
+        /** The seeded gaps: the most on a track, their widest share of the width, and the fewest rows that share them. */
+        const val MOST_GAPS = 12
+        const val GAP_WIDTH = 0.02f
+        const val GAP_ROWS_LEAST = 0.5
+        const val GOLDEN = 0.6180339887498949
+        const val GAP_SEED = 913
+
+        /** The carrier's share of a slot, the least mark's share, and the level range a mark grows over. */
+        const val CARRIER_SHARE = 0.25f
+        const val LEAST_SHARE = 0.25f
+        const val MARK_RANGE = 0.45f
+
+        /** A mark this far over its threshold takes some of the white. */
+        const val BRIGHT_FROM = 0.55f
+        const val BRIGHT_MIX = 0.25f
+
+        /** A partial row lighter than this is not drawn. */
+        const val PART_LEAST = 0.08f
+
+        /** The slanted cut: x / W = CUT_AT + CUT_SLANT (0.5 - y / H). */
+        const val CUT_AT = 0.68f
+        const val CUT_SLANT = 0.24f
+
+        /** Each step of a stair-step tear shifts this much less than the one before. */
+        const val STEP_FALL = 0.22f
+
+        /** Under reduced motion a tear is local registration only. */
+        const val CALM_TEAR = 0.35f
+
+        /** Each coloured edge of a tear is at most this share of the shorter side. */
+        const val EDGE = 0.0069f
+
+        /** The trace is base / 180 wide, 1 to 2 pixels, and a low hit adds up to 0.8 of that. */
+        const val TRACE_DIVISOR = 180f
+        const val TRACE_HIT = 0.8f
+
+        /** The width of the trace's display filter, in pixels. */
+        const val TRACE_BLUR_PX = 4f
+
+        const val FAMILY_LINES = 3
+        const val FAMILY_STEP = 0.15
+
+        const val SAMPLE_PX = 2f
+        const val MIN_SAMPLES = 64
+        const val MOST_SAMPLES = 512
+
+        const val MOST_VERTICES = 32_000
+        const val MOST_INDICES = 48_000
+
+        val BOTH = booleanArrayOf(true, false)
+
+        fun mixed(a: Color, b: Color, t: Float): Color =
+            Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t)
+
+        fun lit(colour: Color, light: Float): Color =
+            Color(colour.red * light, colour.green * light, colour.blue * light)
+
+        fun mixArgb(a: Int, b: Int, t: Float): Int {
+            fun channel(shift: Int): Int {
+                val x = (a ushr shift) and 0xFF
+                val y = (b ushr shift) and 0xFF
+                return (x + (y - x) * t.coerceIn(0f, 1f)).roundToInt().coerceIn(0, 255)
             }
-            else -> picture.bar(left, right, top, bottom, colour, colour)
+            return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
         }
-    }
 
-    /** The line of a breakdown: one bright bar per column, closing its gaps as the picture folds away. */
-    private fun addLine(scene: GlitchScene, set: Int, width: Float, height: Float, middle: Float) {
-        val collapse = scene.collapse
-        val half = max(height * 0.5f * (1f - collapse * (1f - LINE_SHARE)), 1f)
-        val top = (middle - half).roundToInt().toFloat()
-        val bottom = (middle + half).roundToInt().toFloat().coerceAtLeast(top + 1f)
-        val share = BAR_SHARE + (1f - BAR_SHARE) * collapse
-        val columns = scene.columns
-        for (column in 0 until columns) {
-            val left = (column * width / columns).roundToInt().toFloat()
-            val slot = ((column + 1) * width / columns).roundToInt().toFloat() - left
-            if (slot < 1f) continue
-            val right = left + max(1f, (slot * share).roundToInt().toFloat())
-            var light = 0f
-            var white = 0f
-            var level = 0f
-            for (row in 0 until scene.rows) {
-                light += scene.blockLight(column, row)
-                white += scene.white[column * ROWS_MOST + row]
-                level += scene.blockLevel(column, row)
-            }
-            light /= scene.rows
-            white /= scene.rows
-            level /= scene.rows
-            light += (1f - light) * collapse * LINE_LIGHT
-            white += (1f - white) * collapse * LINE_WHITE
-            val colour = colour(swatchOf(set, level), light, white)
-            picture.bar(left, right, top, bottom, colour, colour)
-        }
-    }
-
-    /**
-     * Draws [picture] on a black ground, with its red layer [split] pixels to the left and its blue
-     * layer as far to the right. Below a pixel the layers stand together and it draws once.
-     */
-    fun DrawScope.drawPicture(split: Float) {
-        if (split < 1f) {
-            drawMesh(picture)
-            return
-        }
-        val count = picture.vertexCount
-        picture.colors.copyInto(saved, 0, 0, count)
-        for (channel in CHANNELS.indices) {
-            val mask = CHANNELS[channel]
-            for (vertex in 0 until count) picture.colors[vertex] = saved[vertex] and mask
-            translate((channel - 1) * split, 0f) {
-                drawIntoCanvas { canvas ->
-                    // The layer adds to what is under it, while the shapes inside cover each other.
-                    canvas.saveLayer(Rect(-split, 0f, size.width + split, size.height), adding)
-                    drawMesh(picture)
-                    canvas.restore()
-                }
-            }
-        }
-        saved.copyInto(picture.colors, 0, 0, count)
-    }
-
-    /**
-     * The scan bar: a band of added light that travels down the blocks, at [light]. It brightens by screen
-     * row, not by block, because a block lit whole is a third of a small screen turning on at once. The
-     * band is kept to where the picture is, so the black between the blocks stays black.
-     */
-    fun DrawScope.drawScan(scene: GlitchScene, light: Float) {
-        val glow = SCAN_GLOW * scene.scanStrength * (1f - scene.collapse) * light.coerceIn(0f, 1f)
-        if (glow < 0.004f) return
-        val reach = SCAN_HALF * size.height
-        val centre = scene.scanAt * size.height
-        val lit = Color.White.copy(alpha = glow)
-        drawIntoCanvas { canvas ->
-            canvas.saveLayer(Rect(0f, centre - reach, size.width, centre + reach), adding)
-            drawMesh(picture)
-            drawRect(
-                Brush.verticalGradient(0f to Color.Transparent, 0.5f to lit, 1f to Color.Transparent,
-                    startY = centre - reach, endY = centre + reach),
-                topLeft = Offset(0f, centre - reach), size = Size(size.width, 2f * reach), blendMode = BlendMode.SrcIn,
-            )
-            canvas.restore()
-        }
-    }
-
-    /** The waveform as a thick white ribbon across the middle, or along the line of a breakdown. */
-    private fun addTrace(scene: GlitchScene, width: Float, height: Float, middle: Float, collapse: Float) {
-        val reach = height * 0.5f * (TRACE_REACH + (LINE_REACH - TRACE_REACH) * collapse)
-        for (point in 0 until TRACE_POINTS) {
-            traceX[point] = width * point / (TRACE_POINTS - 1)
-            traceY[point] = middle - scene.trace[point] * reach
-        }
-        val thick = max(2f, min(width, height) * TRACE_THICKNESS) * 0.5f
-        val grey = colour(0, scene.traceExposure, 1f)
-        var previous = -1
-        for (point in 0 until TRACE_POINTS) {
-            val before = max(0, point - 1)
-            val after = min(TRACE_POINTS - 1, point + 1)
-            val dx = traceX[after] - traceX[before]
-            val dy = traceY[after] - traceY[before]
-            val length = sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
-            val nx = -dy / length * thick
-            val ny = dx / length * thick
-            val upper = picture.vertex(traceX[point] + nx, traceY[point] + ny, grey)
-            picture.vertex(traceX[point] - nx, traceY[point] - ny, grey)
-            if (upper < 0) return
-            if (previous >= 0) picture.quad(previous, upper, upper + 1, previous + 1)
-            previous = upper
-        }
-    }
-
-    /** Swatch n moves [PALETTE_MIX] of the way to the palette's colour at n sixths of its span. The grey stays. */
-    private fun pickHues(palette: VizPalette) {
-        if (palette.name == huesFor) return
-        huesFor = palette.name
-        val prism = palette.name == VizPalette.Prism.name
-        for (swatch in 1 until SWATCH_HUE.size) {
-            val own = SWATCH_HUE[swatch]
-            var toward = palette.baseHue + (swatch - 1) / 6f * palette.hueSpan - own
-            // The short way round.
-            toward -= 360f * round(toward / 360f)
-            hues[swatch] = if (prism) own else own + toward * PALETTE_MIX
-        }
-    }
-
-    /**
-     * A swatch at [light], in linear light, moved [white] of the way to white, its hue turned by the walk.
-     * The swatches are the idea of this drawing, so a palette other than Prism only pulls their hues.
-     */
-    private fun colour(hue: Int, light: Float, white: Float): Int {
-        val lightness = SWATCH_LIGHTNESS[hue]
-        val chroma = SWATCH_CHROMA[hue]
-        val towards = white.coerceIn(0f, 1f)
-        val lifted = lightness + (1f - lightness) * towards
-        val colourful = min(chroma * (1f - towards), mostChroma(lifted, hues[hue] + turn))
-        // The light scales lightness and chroma as the other drawings scale their colours, so a calm song
-        // reads as a dimmer screen and not only as a different swatch.
-        val scale = light.coerceIn(0f, 1f)
-        return colourOf(lifted * scale, colourful * scale, hues[hue] + turn).toArgb()
-    }
-
-    private companion object {
-        const val MOST_VERTICES = 6_000
-        const val MOST_INDICES = 9_000
-
-        /** The black gap below and to the right of every block, in pixels. */
-        const val GAP = 1f
-
-        /** Past this much collapse the rows merge into one bar per column. */
-        const val MERGE_AT = 0.5f
-
-        /** How much of its slot a column of the line fills before the line closes. */
-        const val BAR_SHARE = 0.7f
-
-        /** How far a palette other than Prism pulls each swatch hue toward its own. */
-        const val PALETTE_MIX = 0.35f
-
-        /** The line of a breakdown, as a share of the height, and how bright and white it glows. */
-        const val LINE_SHARE = 0.012f
-        const val LINE_LIGHT = 0.85f
-        const val LINE_WHITE = 0.5f
-
-        /** How far the trace swings for a full-scale wave, as a share of the half height. */
-        const val TRACE_REACH = 0.3f
-        const val LINE_REACH = 0.08f
-        const val TRACE_THICKNESS = 0.011f
-
-        /** The light the scan bar adds at its middle, under the 0.1 step that makes half of a flash. */
-        const val SCAN_GLOW = 0.08f
-
-        /** Red, green and blue alone, alpha kept. */
-        val CHANNELS = intArrayOf(0xFFFF0000.toInt(), 0xFF00FF00.toInt(), 0xFF0000FF.toInt())
-
-        // The swatches as Oklch lightness, chroma and hue: white for the trace, then cyan, magenta,
-        // yellow, gold, orchid and orange. Each vivid one sits near its hue's cusp, inside sRGB.
-        val SWATCH_LIGHTNESS = floatArrayOf(1f, 0.86f, 0.64f, 0.95f, 0.84f, 0.62f, 0.72f)
-        val SWATCH_CHROMA = floatArrayOf(0f, 0.14f, 0.26f, 0.16f, 0.17f, 0.25f, 0.19f)
-        val SWATCH_HUE = floatArrayOf(0f, 205f, 350f, 105f, 85f, 320f, 50f)
-
-        /**
-         * Three colours at a time: a quiet block takes the first, a loud one the third. A channel change
-         * moves to the next set, and every block changes colour with it. No set holds red, green or blue:
-         * those appear only as the fringes of a split.
-         */
-        val SETS = arrayOf(intArrayOf(1, 2, 3), intArrayOf(4, 1, 5), intArrayOf(5, 6, 1))
-
-        /** The swatch of [set] for a block at [level]: its strength in thirds. */
-        fun swatchOf(set: Int, level: Float): Int = SETS[set][min(2, (GlitchScene.response(level) * 3f).toInt())]
+        private fun wrapInt(value: Int, modulo: Int): Int = ((value % modulo) + modulo) % modulo
     }
 }

@@ -66,7 +66,9 @@ from the original.
 | Fracture | Vissonance: Fracture | Tariq Soliman | [page](https://tariqksoliman.github.io/Vissonance/), [code](https://github.com/tariqksoliman/Vissonance) | MIT |
 | Iris | Vissonance: Iris; the dots of Audible Visuals: Wavy Spiral, in Iris's rings | Tariq Soliman; Sonia Boller | [page](https://tariqksoliman.github.io/Vissonance/), [code](https://github.com/tariqksoliman/Vissonance); [page](https://soniaboller.github.io/audible-visuals/), [code](https://github.com/soniaboller/soniaboller.github.io) | MIT; Apache 2.0 text in the older [audible-visuals](https://github.com/soniaboller/audible-visuals) repository, copyright line left blank |
 
-Iris also carries Kaleidoscope, this library's own drawing, as its petals. Silk once carried the
+Iris began as a port of Vissonance's Iris, with the Wavy Spiral dots in its rings and Kaleidoscope,
+this library's own drawing, as its petals. It is now redrawn as fibre tissue, and the row above keeps
+its origin. Silk once carried the
 stage of Fluctus, another of this library's own drawings, and the name Fluctus still opens Silk.
 
 The category contract has been removed: custom `Visualization` implementations no longer declare
@@ -237,28 +239,36 @@ the gold of a drop and the arc limit. `WorldsCatalogueTest` checks that a low an
 different pictures, that the loud picture covers at least a fifth of the frame, that a calm pad is
 at least 40 percent dimmer than a drum loop, and that two palettes draw different pictures.
 
-## Iris, an eye
+## Iris, a pupil in fibre tissue
 
-`Iris` is an eye drawn with meshes, so it runs on every Android version. Its memory is geometry,
-not a field.
+`Iris` is a round black pupil in dense fibre tissue, drawn as one triangle mesh, so it runs on every
+Android version. The tissue comes from a fixed polar texture of fibre bundles that is baked once.
 
-- The fibres are Vissonance's Iris: 128 spokes round a pupil, the spectrum mirrored left and right
-  with the bass at the top, shaded by depth. Each fibre's hue comes from the palette, spread over at
-  least 120 degrees and walked by the genes; its saturation and light follow its own band. A frame
-  that carries no fine power spectrum feeds the fibres from its bands instead.
-- The petals are the stereo trace folded into wedges: the middle of the two channels along a wedge
-  and their difference across it. They are as large as the trace is loud.
-- The petals and the rings take the register's colour: where the weight of the spectrum sits turns
-  their hue round the palette, so dark music and bright music colour the flower differently.
-- The rings are past waveforms. One is born each visual cycle, on each kick and on each change of
-  form, and holds the waveform of that moment as 128 dots. It spreads outward at the music's pace
-  and fades over eight cycles, so its distance from the middle is how long ago it was born.
-- Two dark lids open with the level. A silence closes them to a slit, and so does a breakdown,
-  until the next turn.
-- The forms are Eye, Flower and Mandala, which take turns at the pace of the evolution pacer, and
-  Vortex, which runs for one cycle on a drop or a surge: the pupil opens, the rings fly inward and
-  the petals part into a magenta and a cyan image that slide back together.
-- A kick dilates the pupil, a snare throws shards off the petal tips, and a hat sparkles there.
+- **Pupil.** The pupil stays a true circle. Its radius is 0.125 of the short side of the view at
+  rest. The bass opens it by up to 0.034 more, and each low hit by up to 0.066 more, with a time
+  constant of 0.117 s. The radius never goes past 0.225.
+- **Compression.** As the pupil opens, the tissue between the pupil and 0.51 of the short side is
+  pushed outward and compressed. The texture past 0.51 does not move, so the outer grain stays still.
+- **Bands.** The spectrum is cut into 10 groups of bands. Each group owns a fixed sector of the iris,
+  bass to treble round the circle, with a quiet gap between treble and bass. A loud group pulls the
+  fibres of its sector together by up to 18 percent, toward the sector's middle, and lights the
+  sector. The sectors never rotate.
+- **Collar.** A ragged gold collar sits at about 0.28 of the short side. A morph changes its
+  corrugation between two forms, Crown and Torn. A birth reveals one more braided bundle, up to six.
+- **Structure.** A breakdown cools the tissue toward petrol over 0.64 s. A drop sends one warm front
+  from the pupil to the far corner over 1.05 s. With reduced motion the dilation is smaller, and an
+  inner gradient replaces the front.
+- **Light.** The level sets the light, on a steeper curve than the shared light, so a calm passage
+  is clearly darker than a loud one. The tissue mixes six pigments: near-black, petrol, copper, a
+  deeper copper near the pupil, gold on the fold tips, and a grey-blue at the pupil's lip and in
+  the pockets of the lace.
+- **Controls.** Dilation scales the pupil's movement, Fibre relief scales the shading of the
+  fibres, and Oxidation moves the tissue between petrol and copper.
+- **Look.** Iris has its own Artist look: #050706, #225A59, #AE682F and #F2BC64. Every other palette
+  gives its low, middle and high colours to the petrol, copper and gold at their own lightness. No
+  pigment holds more than 0.74 of its light in red, so no palette draws a saturated red.
+- **Quality.** At a reduced quality, or in a view under 120 px on its short side, the mesh drops to
+  144 by 24 cells and leaves out the loose filaments.
 
 ## Pipe, a flight forward
 

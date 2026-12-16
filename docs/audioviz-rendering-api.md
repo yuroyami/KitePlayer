@@ -280,21 +280,31 @@ tube with the bass along the floor and the treble across the ceiling.
   rings. A snare sends a bright ring rushing in from the far point. Hats throw sparks. Light follows
   the level.
 
-## Lines, a road through sound
+## Lines, a stack of ridges
 
-`Lines` keeps its port: black, 22 hairlines, one frequency band per line drawn bin by bin, the
-knee at byte 100, perspective and fog, flat in silence. Around that it is a road.
+`Lines` draws a fixed stack of ivory ridges on black. Each ridge is the spectrum at one moment,
+and a nearer ridge hides the lines behind it.
 
-- The stack follows a path in depth that bends with the stereo balance and dips with the level,
-  and the camera glides along it on the slow cycle. At rest the camera is the port's, so a song's
-  first seconds look as they did.
-- A kick lifts the two middle lines and the lift runs outward through the stack one line per
-  page frame. A snare raises the peaks for a beat. The ends shimmer as before.
-- The fog takes a faint hue from the palette on quiet far lines. Peaks stay white.
-- The forms are Flat, Tunnel (the lines wrap round the viewer), Mirror (reflected below) and Fan
-  (the lines radiate from a point, the bass lines nearest). The evolution pacer takes turns through
-  them over four cycles, as weights, so a morph never jumps. Lines has no birth. The form is
-  published through `Visualization.forms`.
+- The nearest row is the music now. Each row behind it is the music a little earlier, up to
+  1.2 heard seconds at the back, so a hit shows as one clean ridge that moves back through the
+  stack. The rows rest from 0.87 of the height at the front to 0.47 at the back.
+- The bands lie across the view: the lows between 0.17 and 0.34 of the width, the mids up to 0.65
+  and the highs up to 0.87. Both ends of every ridge are level and reach the edges.
+- The ridges rise over about 0.14 s and fall over about 0.12 s. A ridge that snapped up and down
+  with each drum hit would make the fine lines flash.
+- A low hit adds a bump left of the middle, and a body hit one in the middle. A bump swells in
+  over about 0.05 s and falls over about 0.35 s. Each bump is stored with the sound, so it
+  travels back with its row.
+- The level sets how bright the lines are, and the light follows it over about 0.6 s. Taller
+  ridges hide more lines, so the level cannot show as the amount of ink.
+- The view never moves. There is no camera, tunnel, zoom, fan or mirror. Each row is shifted a
+  little to the right the farther back it is, which gives the stack its depth.
+- The forms are Narrow and Broad, the width of the shoulder under each peak. A morph moves between
+  them over a few cycles, and a drop starts that move at once. A birth slowly adds harmonics
+  from the band an octave below. The form is published through `Visualization.forms`.
+- The controls are Shoulder, Relief and Wake. Wake shortens how far back the stack reaches.
+- Under the Artist palette the ridges are neutral ivory on near black. Another palette tints the
+  lines with its high colour on a dark ground in its own hue.
 
 ## Honeycomb, a hive
 

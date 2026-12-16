@@ -3,28 +3,29 @@ package io.github.yuroyami.kiteplayer.audioviz
 import io.github.yuroyami.kiteplayer.audioviz.RenderHarness.toBufferedImage
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
-import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
-import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gestures
+import io.github.yuroyami.kiteplayer.audioviz.viz.artistLookOf
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Bars
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Contour
-import org.junit.Assume.assumeTrue
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.PaperInk
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.PaperRelief
+import androidx.compose.ui.graphics.Color
 import java.awt.image.BufferedImage
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import java.util.ArrayDeque
 import javax.imageio.ImageIO
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.hypot
-import kotlin.math.pow
-import kotlin.math.sin
+import kotlin.math.floor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The contour map: a map from the first frame, still in silence, islands where the bands are, rings
- * in the water, and the tides. Most checks read the drawing's own sea level and heights, because a
- * picture of a sea level is much harder to measure than the number itself.
+ * The paper coastline: one connected red bank, hills that close their own contours, one saddle
+ * between two neighbours, sheets that rise away from the shore, a shoreline that stays inside its
+ * bounds, a canvas path that draws the same sheets as the shader, and edges that hold still.
+ *
+ * Most checks read the height map in sheets, because a sheet edge in a picture is much harder to
+ * measure than the number itself.
  */
 class ContourTest {
 
@@ -33,49 +34,186 @@ class ContourTest {
     private val directory = File("build/contour-preview").apply { mkdirs() }
 
     @Test
-    fun theLinePassCompiles() {
+    fun thePaperPassCompiles() {
         val contour = Contour()
         assertTrue(contour.runs, "the contour shader did not compile:\n${contour.compileError}")
     }
 
     @Test
-    fun theMapPutsInkDownWithoutBlowingOut() {
-        var ink = 0f
-        var blown = 0f
-        var last: BufferedImage? = null
-        RenderHarness.forEachFrame(Contour(), 320, 180, 60, VizPalette.Prism, RenderHarness.Song.Lively) { bitmap, step ->
-            if (step < 30 || step % 5 != 4) return@forEachFrame
-            val image = bitmap.toBufferedImage()
-            ink = maxOf(ink, inkFraction(image))
-            blown = maxOf(blown, blownFraction(image))
-            last = image
+    fun theRedBankAndTheChannelAreEachOneConnectedRegion() {
+        for ((label, contour) in listOf("silent" to settled(0f), "loud" to settled(0.9f))) {
+            val relief = contour.relief
+            val bank = components(relief) { k -> relief.height[k] >= 0f && relief.bank[k] >= 0.5f }
+            val water = components(relief) { k -> relief.height[k] < 0f }
+            assertEquals(1, bank, "the red bank is one piece when $label")
+            assertEquals(1, water, "the channel is one piece when $label")
         }
-        last?.let { ImageIO.write(it, "png", File(directory, "lively.png")) }
-        assertTrue(ink > 0.004f, "the map should put ink down, had $ink")
-        assertTrue(blown < 0.3f, "the map should not saturate to white, had $blown")
     }
 
     @Test
-    fun theFirstFrameShowsTheMapAtAThirdOfItsLight() {
-        val image = RenderHarness.render(Contour(), 320, 180, 1, VizPalette.Prism, RenderHarness.Song.Silence)
-        ImageIO.write(image, "png", File(directory, "first-frame.png"))
-        val ink = inkFraction(image)
-        var brightest = 0
-        for (y in 0 until image.height) for (x in 0 until image.width) {
-            val pixel = image.getRGB(x, y)
-            brightest = maxOf(brightest, pixel shr 16 and 0xFF, pixel shr 8 and 0xFF, pixel and 0xFF)
+    fun aHeldGroupClosesNewContoursRoundItsSummit() {
+        val quiet = settled(0f)
+        val group = 4
+        val loud = settled(0f, held = setOf(group))
+        val relief = loud.relief
+        val centre = centreOf(relief, group)
+        val before = quiet.relief.height[centre]
+        val summit = highestNear(relief, group)
+        val after = relief.height[summit]
+        println("hill of group $group: $before sheets in silence, ${relief.height[centre]} held, summit $after")
+        assertTrue(relief.height[centre] - before >= 2f, "a held group should raise its hill by two sheets or more, $before to ${relief.height[centre]}")
+        // The top sheet round the summit is an island: it does not reach the shore or the frame.
+        val level = floor(after)
+        val region = regionFrom(relief, summit) { k -> relief.height[k] >= level }
+        assertTrue(region.none { relief.height[it] < 0.5f }, "the summit's top sheet must not touch the water")
+        assertTrue(region.none { onFrame(relief, it) }, "the summit's top sheet must close inside the view")
+    }
+
+    @Test
+    fun twoSustainedNeighboursJoinOverOneSaddle() {
+        val a = 3
+        val b = 4
+        val joined = settled(0f, held = setOf(a, b), seconds = 3f)
+        val relief = joined.relief
+        val from = highestNear(relief, a)
+        val to = highestNear(relief, b)
+        val passJoined = pass(relief, from, to)
+        val lowerSummit = minOf(relief.height[from], relief.height[to])
+        // The same hills with every saddle flat.
+        val saddles = relief.saddles.copyOf()
+        relief.saddles.fill(0f)
+        relief.build()
+        val passApart = pass(relief, from, to)
+        relief.saddles.fill(0f)
+        saddles.copyInto(relief.saddles)
+        relief.build()
+        println("pass between hills $a and $b: $passApart without the saddle, $passJoined with it, lower summit $lowerSummit")
+        assertTrue(joined.joinedOf(a) > 0.8f, "two held neighbours should be joined after three seconds, ${joined.joinedOf(a)}")
+        assertTrue(passJoined - passApart >= 1f, "the saddle should lift the pass by a sheet or more, $passApart to $passJoined")
+        assertTrue(passJoined < lowerSummit, "it stays a saddle: the pass $passJoined is below both summits ($lowerSummit)")
+        // Only the pair is joined, and the channel stays open.
+        for (group in 0 until PaperRelief.GROUPS) if (group != a) assertTrue(joined.joinedOf(group) < 0.05f, "pair $group should stay apart")
+        assertEquals(1, components(relief) { k -> relief.height[k] < 0f }, "the channel stays one piece")
+    }
+
+    @Test
+    fun theSheetsRiseAwayFromTheShoreOneSeamAtATime() {
+        val relief = settled(0f).relief
+        // Down each column, from the water up into the upper bank: no sheet is skipped and none comes back.
+        var checked = 0
+        for (column in 10 until relief.columns - 10 step 10) {
+            var row = (0 until relief.rows).lastOrNull { relief.heightAt(column, it) < 0f && relief.acrossAt(column, it) > 0f } ?: continue
+            var previous = relief.heightAt(column, row)
+            var seams = 0
+            var last = floor(previous)
+            while (row > 0 && relief.acrossAt(column, row - 1) - relief.acrossAt(column, row) > 0f) {
+                row--
+                val here = relief.heightAt(column, row)
+                val inside = relief.acrossAt(column, row) - relief.upperShore(relief.arcAt(column, row))
+                if (inside > 0.2f) break
+                assertTrue(here >= previous - 0.02f, "column $column: the height fell from $previous to $here near the shore")
+                val sheet = floor(here)
+                assertTrue(sheet - last <= 1f, "column $column skipped a sheet between $last and $sheet")
+                if (sheet > last) seams++
+                last = sheet
+                previous = here
+            }
+            assertTrue(seams >= 3, "column $column should cross at least three seams near the shore, crossed $seams")
+            checked++
         }
-        assertTrue(ink > 0.01f, "the first frame should already show the map, had ink $ink")
-        assertTrue(brightest in 50..120, "an idle map is lit at about a third, had a brightest channel of $brightest")
+        assertTrue(checked >= 8, "enough columns reach from the water into the upper bank, $checked did")
+    }
+
+    @Test
+    fun theShorelineStaysInsideItsBoundsWithEveryHitAndControl() {
+        val contour = Contour()
+        contour.params.first { it.name == "Channel width" }.value = 0.7f
+        RenderHarness.forEachFrameOf(contour, 96, 54, 200, VizPalette.Prism,
+            source = { step -> InjectedFrames.frame(VizDriver.LowHit, step, strength = 1f) }) { _, step ->
+            val relief = contour.relief
+            for (column in 0 until relief.columns) {
+                var water = 0
+                for (row in 0 until relief.rows) if (relief.heightAt(column, row) < 0f) water++
+                assertTrue(water >= 2, "step $step: column $column has no water, the channel was dammed")
+            }
+            for (s in listOf(relief.firstArc, (relief.firstArc + relief.lastArc) / 2f, relief.lastArc)) {
+                val shore = relief.upperShore(s) - relief.pushAt(s)
+                assertTrue(shore >= 0.0099f, "step $step: the red bank came to $shore of the guide at $s")
+            }
+        }
+    }
+
+    @Test
+    fun aLowHitPushesTheRedBankOnItsFrameAndRecoversInHalfASecond() {
+        val contour = Contour()
+        val pushes = FloatArray(200)
+        RenderHarness.forEachFrameOf(contour, 96, 54, 200, VizPalette.Prism,
+            source = { step -> InjectedFrames.frame(if (step == InjectedFrames.HIT_STEPS[0]) VizDriver.LowHit else null, step) }) { _, step ->
+            pushes[step] = contour.pushNow
+        }
+        val hit = InjectedFrames.HIT_STEPS[0]
+        println("push before ${pushes[hit - 1]}, on the hit ${pushes[hit]}, 0.5 s later ${pushes[hit + 30]}")
+        assertTrue(pushes[hit - 1] < 1e-4f, "nothing pushes before the hit")
+        assertTrue(pushes[hit] > 0.02f && pushes[hit] <= Contour.PUSH_MOST, "the hit pushes on its own frame, ${pushes[hit]}")
+        assertTrue(pushes[hit + 30] < 0.06f * pushes[hit], "the bank is back within half a second, ${pushes[hit + 30]}")
+    }
+
+    @Test
+    fun reducedMotionFreezesTheShoreAndWidensTheInkInstead() {
+        val contour = Contour()
+        val shore = FloatArray(200)
+        RenderHarness.forEachFrameOf(contour, 96, 54, 200, VizPalette.Prism,
+            source = { step -> InjectedFrames.frame(VizDriver.LowHit, step) }, beforeDraw = { it.motionScale = 0f }) { _, step ->
+            shore[step] = contour.relief.push
+        }
+        assertTrue(shore.all { it == 0f }, "reduced motion must not move the shore")
+        assertTrue(contour.pushNow >= 0f)
+    }
+
+    @Test
+    fun aSlowCrescendoDrawsNewContoursWithoutMovingTheCoast() {
+        val contour = Contour()
+        val group = 6
+        val summits = ArrayList<Float>()
+        var shoreBefore: FloatArray? = null
+        var worstShore = 0f
+        RenderHarness.forEachFrameOf(contour, 96, 54, 600, VizPalette.Prism, source = { step ->
+            val level = 0.6f * step / 600f
+            bandsFrame(step, 0f, mapOf(group to level))
+        }) { _, step ->
+            val relief = contour.relief
+            summits += relief.height[centreOf(relief, group)]
+            val shore = waterline(relief)
+            shoreBefore?.let { old -> for (i in old.indices) worstShore = maxOf(worstShore, abs(old[i] - shore[i])) }
+            shoreBefore = shore
+        }
+        val steps = summits.zipWithNext { a, b -> b - a }
+        println("crescendo: summit ${summits.first()} to ${summits.last()}, largest step ${steps.max()}, shore moved at most $worstShore rows")
+        assertTrue(summits.last() - summits.first() >= 2f, "the crescendo should add sheets round the summit")
+        assertTrue(steps.max() < 0.1f, "no sheet pops: the largest step was ${steps.max()}")
+        assertTrue(worstShore < 0.01f, "the coast never moves without a hit, moved $worstShore")
+    }
+
+    @Test
+    fun steadyMusicHoldsEverySheetEdgeStill() {
+        val contour = Contour()
+        var before: FloatArray? = null
+        var worst = 0f
+        RenderHarness.forEachFrameOf(contour, 96, 54, 240, VizPalette.Prism,
+            source = { step -> bandsFrame(step, 0.3f, emptyMap()) }) { _, step ->
+            val now = contour.relief.height.copyOf()
+            if (step > 180) before?.let { for (i in it.indices) worst = maxOf(worst, abs(it[i] - now[i])) }
+            before = now
+        }
+        assertTrue(worst < 0.002f, "a steady sound should hold the sheets still, they moved $worst")
     }
 
     @Test
     fun silenceHoldsTheMapStill() {
         val quiet = meanChange(RenderHarness.Song.Silence)
         val music = meanChange(RenderHarness.Song.Lively)
-        assertTrue(music > 0.002f, "music should move the map, had $music")
-        assertTrue(quiet <= 0.2f * music, "silence should move the map far less than music: $quiet against $music")
-        assertTrue(quiet < 0.0005f, "an idle map should not move at all, had $quiet")
+        assertTrue(music > 0.0005f, "music should move the map, had $music")
+        assertTrue(quiet < 0.0002f, "an idle map should not move at all, had $quiet")
     }
 
     @Test
@@ -86,7 +224,7 @@ class ContourTest {
         var before: IntArray? = null
         var changed = 0
         RenderHarness.forEachFrameOf(contour, 160, 90, 110, VizPalette.Prism, source = { step ->
-            if (step < 80) player.next(1f / 60f).also { held = it } else checkNotNull(held).withEvents(held = true)
+            if (step < 80) player.next(1f / 60f).also { held = it } else checkNotNull(held).withPulseHeld().withEvents(held = true)
         }) { bitmap, step ->
             if (step < 81) return@forEachFrameOf
             val pixels = IntArray(bitmap.width * bitmap.height).also { bitmap.readPixels(it) }
@@ -97,424 +235,321 @@ class ContourTest {
     }
 
     @Test
-    fun aLowToneRaisesAMiddleIslandAndAHighToneAnEdgeIslet() {
-        val low = liftsFor(tone(55f))
-        val high = liftsFor(tone(10_000f))
-        val lowest = low.indices.maxBy { low[it] }
-        val highest = high.indices.maxBy { high[it] }
-        println("low tone lifts ${low.joinToString { "%.2f".format(it) }}")
-        println("high tone lifts ${high.joinToString { "%.2f".format(it) }}")
-        assertTrue(lowest <= 3, "a low tone should raise an island in the middle, raised $lowest")
-        assertTrue(highest >= 24, "a high tone should raise an islet at the edge, raised $highest")
-        assertTrue(low.drop(8).all { it < 0.1f }, "a low tone should leave the outer islands flat")
-        assertTrue(high.take(16).all { it < 0.1f }, "a high tone should leave the inner islands flat")
-    }
-
-    @Test
-    fun onsetsSendRingsThroughTheWater() {
-        val contour = Contour().apply { forcePortable = true }
-        val alive = IntArray(140)
-        RenderHarness.forEachFrameOf(contour, 96, 54, 140, VizPalette.Prism,
-            source = { InjectedFrames.frame(VizDriver.Onset, it) }) { _, step -> alive[step] = contour.ringsAlive }
-        assertTrue(alive[InjectedFrames.HIT_STEPS.first() - 1] == 0, "no ring before the first onset")
-        assertTrue(alive[InjectedFrames.HIT_STEPS.first() + 1] >= 1, "an onset should send a ring out")
-        assertTrue(alive[InjectedFrames.HIT_STEPS.last() + 1] >= 3, "each onset should send its own ring, had ${alive[InjectedFrames.HIT_STEPS.last() + 1]}")
-    }
-
-    @Test
-    fun aSteadyLoudPassageKeepsRingsMovingThroughWater() {
-        val contour = Contour().apply { forcePortable = true }
-        var withRings = 0
-        var counted = 0
-        var lowestSea = Float.MAX_VALUE
-        RenderHarness.forEachFrame(contour, 160, 90, 360, VizPalette.Prism, RenderHarness.Song.Lively) { _, step ->
-            if (step < 60) return@forEachFrame
-            counted++
-            if (contour.ringsAlive > 0) withRings++
-            lowestSea = minOf(lowestSea, contour.sea)
-        }
-        assertTrue(withRings > counted * 0.8f, "rings should be in the water most of the time, were in $withRings of $counted frames")
-        assertTrue(lowestSea > 2f, "loud music lowers the sea but leaves water for the rings, went down to $lowestSea")
-    }
-
-    @Test
-    fun aDropBringsLowTideForABar() {
+    fun aBreakdownSeparatesTheTerraces() {
         val contour = Contour()
-        val sea = FloatArray(560)
-        val tide = FloatArray(560)
-        val drop = InjectedFrames.STRUCTURE_STEP
-        // No pulse in these frames, so a bar is the free cycle of 3.12 s and a beat a quarter of it.
-        val beat = 47
-        val bar = 187
-        val pictures = mapOf(drop - 1 to "before-low-tide.png", drop + beat + bar / 2 to "low-tide.png")
-        var drawn = 0
-        RenderHarness.forEachFrameOf(contour, 480, 270, 560, VizPalette.Prism,
-            source = { InjectedFrames.frame(VizDriver.Drop, it) },
-            beforeDraw = { contour.forcePortable = drawn++ !in pictures }) { bitmap, step ->
-            sea[step] = contour.sea
-            tide[step] = contour.lowTide
-            pictures[step]?.let { ImageIO.write(bitmap.toBufferedImage(), "png", File(directory, it)) }
-        }
-        assertTrue(sea[drop - 1] > 2f, "the sea should stand above the seabed before the drop, was ${sea[drop - 1]}")
-        assertTrue(sea[drop + beat + 3] < 0f, "the sea should be out within a beat of the drop, was ${sea[drop + beat + 3]}")
-        assertTrue(tide[drop + beat + bar - 5] > 0.99f, "low tide should hold for a bar")
-        assertTrue(tide[drop + beat + 2 * bar + 5] == 0f && sea[drop + beat + 2 * bar + 5] > 2f,
-            "the sea should be back over the next bar, was ${sea[drop + beat + 2 * bar + 5]}")
+        val joined = FloatArray(200)
+        RenderHarness.forEachFrameOf(contour, 96, 54, 200, VizPalette.Prism, source = { step ->
+            bandsFrame(step, 0f, mapOf(3 to 0.9f, 4 to 0.9f), VizDriver.Breakdown)
+        }) { _, step -> joined[step] = contour.joinedOf(3) }
+        val at = InjectedFrames.STRUCTURE_STEP
+        println("joined before the breakdown ${joined[at - 1]}, a second after ${joined[at + 60]}")
+        assertTrue(joined[at - 1] > 0.7f, "the pair joins first, ${joined[at - 1]}")
+        assertTrue(joined[at + 60] < 0.5f * joined[at - 1], "a breakdown separates them, ${joined[at + 60]}")
     }
 
     @Test
-    fun underReducedMotionLowTideIsColourAndLightNotMovement() {
-        val contour = Contour().apply { forcePortable = true }
-        val sea = FloatArray(200)
-        val tide = FloatArray(200)
-        RenderHarness.forEachFrameOf(contour, 96, 54, 200, VizPalette.Prism,
-            source = { InjectedFrames.frame(VizDriver.Drop, it) }, beforeDraw = { it.motionScale = 0.15f }) { _, step ->
-            sea[step] = contour.sea
-            tide[step] = contour.lowTide
-        }
-        val drop = InjectedFrames.STRUCTURE_STEP
-        assertTrue(tide[drop + 60] > 0.99f, "low tide should still come under reduced motion")
-        assertTrue(abs(sea[drop + 60] - sea[drop - 1]) < 0.3f, "but the coastline should stay put, went from ${sea[drop - 1]} to ${sea[drop + 60]}")
-    }
-
-    @Test
-    fun aBreakdownBringsHighTide() {
+    fun aMorphReshapesTheBayAndABirthGrowsALowFold() {
         val contour = Contour()
-        var landBefore = 0f
-        var drawn = 0
-        RenderHarness.forEachFrameOf(contour, 480, 270, 320, VizPalette.Prism,
-            source = { InjectedFrames.frame(VizDriver.Breakdown, it) },
-            beforeDraw = { contour.forcePortable = drawn++ < 319 }) { bitmap, step ->
-            if (step == InjectedFrames.STRUCTURE_STEP - 1) landBefore = contour.landShare()
-            if (step == 319) ImageIO.write(bitmap.toBufferedImage(), "png", File(directory, "high-tide.png"))
+        val before = FloatArray(PaperRelief.CELLS)
+        var previous: FloatArray? = null
+        var jump = 0f
+        RenderHarness.forEachFrameOf(contour, 96, 54, 600, VizPalette.Prism, source = { step ->
+            if (step == 200) { contour.morphTo(Contour.COVE); contour.birth() }
+            bandsFrame(step, 0f, mapOf(5 to 0.9f))
+        }) { _, step ->
+            val now = contour.relief.height
+            if (step == 199) System.arraycopy(now, 0, before, 0, before.size)
+            if (step >= 200) previous?.let { for (i in it.indices) jump = maxOf(jump, abs(it[i] - now[i])) }
+            previous = now.copyOf()
         }
-        val landAfter = contour.landShare()
-        assertTrue(contour.sea >= contour.tallest - 1.6f, "high tide should leave only the tallest summits dry: sea ${contour.sea}, top ${contour.tallest}")
-        assertTrue(landAfter < 0.05f && landAfter < landBefore, "high tide should cover most land: $landBefore before, $landAfter after")
+        var moved = 0
+        for (i in before.indices) if (floor(before[i]) != floor(contour.relief.height[i])) moved++
+        println("a morph and a birth moved $moved vertices to another sheet, the largest step was $jump sheets")
+        assertEquals("Cove", contour.forms?.form, "the morph names its form")
+        assertTrue(jump < 0.3f, "a morph and a birth glide in without a jump, $jump")
+        assertTrue(moved > 200, "a morph and a birth change the map visibly, $moved vertices moved")
+        assertTrue(contour.relief.foldHeight.any { it > 0.02f }, "the birth grew a fold")
     }
 
     @Test
-    fun aSlowCrescendoSlidesItsLines() {
-        val seconds = 10f
-        val rate = 48_000
-        val samples = FloatArray((seconds * rate).toInt()) { index ->
-            val time = index.toFloat() / rate
-            val swell = 0.01f + 0.3f * (time / seconds)
-            swell * (sin(2f * PI.toFloat() * 110f * time) + sin(2f * PI.toFloat() * 440f * time + 1f) +
-                sin(2f * PI.toFloat() * 1_760f * time + 2f) + sin(2f * PI.toFloat() * 5_000f * time + 3f)) / 4f
-        }
-        val player = SongPlayer(samples)
-        val changes = ArrayList<Float>()
-        var previous: IntArray? = null
-        RenderHarness.forEachFrameOf(Contour(), 160, 90, 360, VizPalette.Prism, source = { player.next(1f / 60f) }) { bitmap, step ->
-            val pixels = IntArray(bitmap.width * bitmap.height).also { bitmap.readPixels(it) }
-            previous?.let { if (step > 30) changes += difference(it, pixels) }
-            previous = pixels
-        }
-        val sorted = changes.sorted()
-        val middle = sorted[sorted.size / 2]
-        val worst = sorted.last()
-        println("crescendo: median change $middle, worst $worst")
-        assertTrue(worst <= maxOf(middle * 6f, 0.004f), "a line popped: the worst frame changed $worst against a median of $middle")
-    }
-
-    @Test
-    fun theCanvasStandInDrawsTheLand() {
-        val shader = RenderHarness.render(Contour(), 320, 180, 40, VizPalette.Prism)
-        val canvas = RenderHarness.render(Contour().apply { forcePortable = true }, 320, 180, 40, VizPalette.Prism)
-        ImageIO.write(canvas, "png", File(directory, "stand-in.png"))
+    fun theCanvasPathDrawsTheSameSheetsAtTwelveCrossSections() {
+        val width = 320
+        val height = 180
+        val shader = renderAt(Contour(), width, height, portable = false)
+        val canvas = renderAt(Contour(), width, height, portable = true)
         ImageIO.write(shader, "png", File(directory, "shader.png"))
-        val shaderInk = inkFraction(shader)
-        val canvasInk = inkFraction(canvas)
-        // The stand-in draws the land's lines only; the shader adds the sea and the wash.
-        assertTrue(canvasInk > 0.004f, "the stand-in should draw the land, had $canvasInk")
-        assertTrue(canvasInk <= shaderInk * 1.1f, "the stand-in should not draw more than the shader: $canvasInk against $shaderInk")
+        ImageIO.write(canvas, "png", File(directory, "canvas.png"))
+        var same = 0
+        var total = 0
+        for (section in 0 until 12) {
+            val y = (height * (section + 0.5f) / 12f).toInt()
+            for (x in 0 until width) {
+                total++
+                if (close(shader.getRGB(x, y), canvas.getRGB(x, y), 40)) same++
+            }
+        }
+        val share = same.toFloat() / total
+        println("the canvas path matches the shader on ${(share * 100).toInt()} percent of 12 cross sections")
+        assertTrue(share > 0.8f, "the canvas path should draw the same sheets, matched only $share")
     }
 
     @Test
-    fun probeBandsWhenRequested() {
-        val path = System.getenv("CONTOUR_PROBE")
-        assumeTrue("Optional band probe", path != null)
-        val buffer = ByteBuffer.wrap(File(checkNotNull(path)).readBytes()).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-        val samples = FloatArray(buffer.remaining()).also { buffer.get(it) }
-        val player = SongPlayer(samples, bandCount = 48)
-        val gestures = Gestures()
-        var elapsed = 0f
-        for (step in 0 until 60 * 60) {
-            elapsed += 1f / 60f
-            val frame = player.next(1f / 60f)
-            gestures.update(VizRenderState(frame, elapsed, 1f / 60f, VizPalette.Prism))
-            if (gestures.turn || gestures.surge) println("t=${"%.1f".format(elapsed + 3f)} turn=${gestures.turn} surge=${gestures.surge}")
+    fun thePhoneShowsTheSameMapTransposed() {
+        val contour = settled(0.3f, width = 54, height = 96)
+        val relief = contour.relief
+        assertTrue(!relief.wide && relief.columns == PaperRelief.SHORT && relief.rows == PaperRelief.LONG)
+        // The channel runs from the top edge to the bottom edge: every row holds water.
+        for (row in 0 until relief.rows) {
+            assertTrue((0 until relief.columns).any { relief.heightAt(it, row) < 0f }, "row $row of the phone has no water")
+        }
+        assertEquals(1, components(relief) { k -> relief.height[k] < 0f }, "the phone's channel is one piece")
+    }
+
+    @Test
+    fun everyPaletteKeepsItsSheetsInOrderOfLightAndClearOfSaturatedRed() {
+        val contour = Contour()
+        val palettes = VizPalette.entries + VizPalette.Artist + contour.artistLook.palette
+        for (palette in palettes) {
+            val stops = if (palette === contour.artistLook.palette) null else PaperInk.stopsOf(palette)
+            val colours = stops ?: arrayOf(PaperInk.DEEP, PaperInk.NAVY, PaperInk.UP_LOW, PaperInk.COBALT, PaperInk.UP_HIGH,
+                PaperInk.LO_LOW, PaperInk.LO_HIGH, PaperInk.CREAM, PaperInk.VERMILION)
+            for (colour in colours) assertTrue(Bars.redShare(colour) <= Bars.RED_SHARE_LIMIT + 1e-3f,
+                "${palette.name}: ${hex(colour)} holds a red share of ${Bars.redShare(colour)}")
+            // Deep, water, the upper ramp, and cream lighter than all of them.
+            val l = colours.map { luma(it) }
+            assertTrue(l[0] <= l[1] + 0.01f && l[1] < l[2] && l[2] < l[3] && l[3] < l[4] && l[4] < l[7],
+                "${palette.name} keeps the order of light: ${l.joinToString { "%.2f".format(it) }}")
         }
     }
 
-    /** Each island's lift after four seconds of [samples], drawn on the canvas stand-in to keep it quick. */
-    private fun liftsFor(samples: FloatArray): FloatArray {
-        val contour = Contour().apply { forcePortable = true }
-        val player = SongPlayer(samples, bandCount = 48)
-        RenderHarness.forEachFrameOf(contour, 96, 54, 240, VizPalette.Prism, source = { player.next(1f / 60f) }) { _, _ -> }
-        return FloatArray(32) { contour.lift(it) }
+    @Test
+    fun theArtistLookIsContoursOwnAndReadsLikeTheReference() {
+        val contour = Contour()
+        assertTrue(artistLookOf(contour) != null, "Contour declares a look")
+        val image = renderLoud(contour, 416, 234, contour.artistLook.palette)
+        ImageIO.write(image, "png", File(directory, "artist.png"))
+        val lumas = ArrayList<Int>()
+        for (y in 0 until image.height) for (x in 0 until image.width) {
+            val p = image.getRGB(x, y)
+            lumas += ((0.2126 * (p shr 16 and 0xFF) + 0.7152 * (p shr 8 and 0xFF) + 0.0722 * (p and 0xFF))).toInt()
+        }
+        lumas.sort()
+        val p10 = lumas[lumas.size / 10]
+        val p50 = lumas[lumas.size / 2]
+        val p90 = lumas[lumas.size * 9 / 10]
+        println("Artist at a loud moment: P10 $p10, P50 $p50, P90 $p90 (reference 21, 48, 124)")
+        assertTrue(p10 in 8..40 && p50 in 30..80 && p90 in 80..170, "the value structure should read like the reference")
     }
 
-    private fun tone(hertz: Float): FloatArray {
-        val rate = 48_000
-        return FloatArray(rate * 9) { index ->
-            val time = index.toFloat() / rate
-            0.3f * sin(2f * PI.toFloat() * hertz * time)
+    // Helpers.
+
+    /** A fresh Contour after [seconds] of a flat spectrum at [floor] with the [held] groups at 0.9. */
+    private fun settled(
+        floor: Float, held: Set<Int> = emptySet(), seconds: Float = 3f, width: Int = 96, height: Int = 54,
+    ): Contour {
+        val contour = Contour()
+        val frames = (seconds * 60f).toInt().coerceAtLeast(1)
+        RenderHarness.forEachFrameOf(contour, width, height, frames, VizPalette.Prism,
+            source = { step -> bandsFrame(step, floor, held.associateWith { 0.9f }) }) { _, _ -> }
+        return contour
+    }
+
+    /** A frame whose 48 bands sit at [floor], with the bands under each group of [groups] at its level. */
+    private fun bandsFrame(step: Int, floor: Float, groups: Map<Int, Float>, driver: VizDriver? = null): SpectrumFrame {
+        val base = InjectedFrames.frame(driver, step)
+        val bands = FloatArray(InjectedFrames.BANDS) { floor }
+        for ((group, level) in groups) {
+            val from = group * InjectedFrames.BANDS / PaperRelief.GROUPS
+            val to = (group + 1) * InjectedFrames.BANDS / PaperRelief.GROUPS
+            for (b in from until to) bands[b] = level
+        }
+        return SpectrumFrame(
+            ptsMicros = base.ptsMicros, bands = bands, peaks = bands, scope = base.scope,
+            level = base.level, bass = base.bass, mid = base.mid, treble = base.treble, beat = base.beat, pulse = base.pulse,
+            bandsRel = bands, kick = base.kick, snare = base.snare, hat = base.hat, onsetStrength = base.onsetStrength, levelRel = base.levelRel, bassRel = base.bassRel, midRel = base.midRel,
+            trebleRel = base.trebleRel, energy = base.energy, density = base.density, mood = base.mood,
+            loudShort = base.loudShort, loudLong = base.loudLong, trend = base.trend,
+            generation = base.generation, hasTimestamp = true, events = base.events,
+        )
+    }
+
+    /** The vertex nearest the centre of hill [group]. */
+    private fun centreOf(relief: PaperRelief, group: Int): Int {
+        val arc = relief.hillArc(group)
+        val upper = group < PaperRelief.HILLS_PER_BANK
+        var best = -1
+        var bestGap = Float.MAX_VALUE
+        for (k in 0 until relief.columns * relief.rows) {
+            val column = k % relief.columns
+            val row = k / relief.columns
+            val across = relief.acrossAt(column, row)
+            if ((across >= 0f) != upper) continue
+            val s = relief.arcAt(column, row)
+            val inside = if (upper) across - relief.upperShore(s) else -across - relief.lowerShore(s)
+            val gap = abs(s - arc) + abs(inside - PaperRelief.HILL_INSIDE)
+            if (gap < bestGap) {
+                bestGap = gap
+                best = k
+            }
+        }
+        return best
+    }
+
+    /** The local summit reached by climbing from the centre of hill [group]. */
+    private fun highestNear(relief: PaperRelief, group: Int): Int {
+        var at = centreOf(relief, group)
+        while (true) {
+            val column = at % relief.columns
+            val row = at / relief.columns
+            var next = at
+            for ((dc, dr) in NEIGHBOURS + DIAGONALS) {
+                val c = column + dc
+                val r = row + dr
+                if (c < 0 || r < 0 || c >= relief.columns || r >= relief.rows) continue
+                val n = r * relief.columns + c
+                if (relief.height[n] > relief.height[next]) next = n
+            }
+            if (next == at) return at
+            at = next
         }
     }
 
-    /** The mean change from frame to frame over the second half of a three second render. */
+    /**
+     * The highest height at which [from] and [to] are joined by a path that never goes lower, keeping
+     * to the band of the bank where the hills stand, so a route round through the inland is not counted.
+     */
+    private fun pass(relief: PaperRelief, from: Int, to: Int): Float {
+        fun near(k: Int): Boolean {
+            val column = k % relief.columns
+            val row = k / relief.columns
+            val across = relief.acrossAt(column, row)
+            val s = relief.arcAt(column, row)
+            val inside = if (across >= 0f) across - relief.upperShore(s) else -across - relief.lowerShore(s)
+            return inside < PaperRelief.HILL_INSIDE + 0.08f
+        }
+        var low = 0f
+        var high = minOf(relief.height[from], relief.height[to])
+        repeat(30) {
+            val middle = (low + high) / 2f
+            if (to in regionFrom(relief, from) { k -> relief.height[k] >= middle && near(k) }) low = middle else high = middle
+        }
+        return low
+    }
+
+    private fun regionFrom(relief: PaperRelief, start: Int, inside: (Int) -> Boolean): Set<Int> {
+        val seen = HashSet<Int>()
+        if (!inside(start)) return seen
+        val queue = ArrayDeque<Int>()
+        queue.add(start)
+        seen.add(start)
+        while (queue.isNotEmpty()) {
+            val k = queue.poll()
+            val column = k % relief.columns
+            val row = k / relief.columns
+            for ((dc, dr) in NEIGHBOURS) {
+                val c = column + dc
+                val r = row + dr
+                if (c < 0 || r < 0 || c >= relief.columns || r >= relief.rows) continue
+                val n = r * relief.columns + c
+                if (n !in seen && inside(n)) {
+                    seen.add(n)
+                    queue.add(n)
+                }
+            }
+        }
+        return seen
+    }
+
+    private fun components(relief: PaperRelief, inside: (Int) -> Boolean): Int {
+        val seen = HashSet<Int>()
+        var count = 0
+        for (k in 0 until relief.columns * relief.rows) {
+            if (k in seen || !inside(k)) continue
+            val region = regionFrom(relief, k, inside)
+            // A sliver of a few vertices at the frame is a corner of the map, not a piece of its own.
+            if (region.size > 12) count++
+            seen.addAll(region)
+        }
+        return count
+    }
+
+    private fun onFrame(relief: PaperRelief, k: Int): Boolean {
+        val column = k % relief.columns
+        val row = k / relief.columns
+        return column == 0 || row == 0 || column == relief.columns - 1 || row == relief.rows - 1
+    }
+
+    /** The waterline of the upper bank in each column, in rows, found to a fraction of a row. */
+    private fun waterline(relief: PaperRelief): FloatArray = FloatArray(relief.columns) { column ->
+        var found = -1f
+        for (row in relief.rows - 1 downTo 1) {
+            val below = relief.heightAt(column, row)
+            val above = relief.heightAt(column, row - 1)
+            if (relief.acrossAt(column, row - 1) > 0f && below < 0f && above >= 0f) {
+                found = row - 1 + above / (above - below)
+                break
+            }
+        }
+        found
+    }
+
+    private fun renderAt(contour: Contour, width: Int, height: Int, portable: Boolean): BufferedImage {
+        contour.forcePortable = portable
+        var last: BufferedImage? = null
+        RenderHarness.forEachFrameOf(contour, width, height, 150, VizPalette.Prism,
+            source = { step -> loudFrame(step) }) { bitmap, step -> if (step == 149) last = bitmap.toBufferedImage() }
+        return checkNotNull(last)
+    }
+
+    private fun renderLoud(contour: Contour, width: Int, height: Int, palette: VizPalette): BufferedImage {
+        var last: BufferedImage? = null
+        RenderHarness.forEachFrameOf(contour, width, height, 150, palette,
+            source = { step -> loudFrame(step) }) { bitmap, step -> if (step == 149) last = bitmap.toBufferedImage() }
+        return checkNotNull(last)
+    }
+
+    /** A loud passage with four held groups, two on each bank. */
+    private fun loudFrame(step: Int): SpectrumFrame {
+        val base = bandsFrame(step, 0.25f, mapOf(3 to 0.8f, 4 to 0.7f, 15 to 0.8f, 16 to 0.6f))
+        return SpectrumFrame(
+            ptsMicros = base.ptsMicros, bands = base.bands, peaks = base.peaks, scope = base.scope,
+            level = 0.8f, bass = 0.7f, mid = 0.6f, treble = 0.4f, beat = 0f, pulse = 0f,
+            bandsRel = base.bands, levelRel = 0.8f, bassRel = 0.7f, midRel = 0.6f, trebleRel = 0.4f,
+            energy = 0.8f, density = 0.6f, mood = 0.7f, loudShort = 0.8f, loudLong = 0.8f, trend = 1f,
+            generation = base.generation, hasTimestamp = true, events = base.events,
+        )
+    }
+
     private fun meanChange(song: RenderHarness.Song): Float {
         var previous: IntArray? = null
-        var sum = 0f
+        var total = 0f
         var count = 0
-        RenderHarness.forEachFrame(Contour(), 160, 90, 180, VizPalette.Prism, song) { bitmap, step ->
+        RenderHarness.forEachFrame(Contour(), 160, 90, 150, VizPalette.Prism, song) { bitmap, step ->
             val pixels = IntArray(bitmap.width * bitmap.height).also { bitmap.readPixels(it) }
-            if (step >= 90) previous?.let {
-                sum += difference(it, pixels)
-                count++
-            }
+            if (step > 60) previous?.let { total += difference(it, pixels); count++ }
             previous = pixels
         }
-        return if (count == 0) 0f else sum / count
+        return total / count.coerceAtLeast(1)
     }
 
     private fun difference(a: IntArray, b: IntArray): Float {
-        var sum = 0f
-        for (index in a.indices) sum += abs(luma(a[index]) - luma(b[index]))
-        return sum / a.size
+        var sum = 0L
+        for (i in a.indices) sum += abs((a[i] shr 8 and 0xFF) - (b[i] shr 8 and 0xFF))
+        return sum / (a.size * 255f)
     }
 
-    private fun luma(pixel: Int): Float =
-        0.2126f * (pixel shr 16 and 0xFF) / 255f + 0.7152f * (pixel shr 8 and 0xFF) / 255f + 0.0722f * (pixel and 0xFF) / 255f
+    private fun close(a: Int, b: Int, tolerance: Int): Boolean =
+        abs((a shr 16 and 0xFF) - (b shr 16 and 0xFF)) <= tolerance &&
+            abs((a shr 8 and 0xFF) - (b shr 8 and 0xFF)) <= tolerance &&
+            abs((a and 0xFF) - (b and 0xFF)) <= tolerance
 
-    /** How much of the image stopped being the corner colour, the measure the contact sheet uses. */
-    private fun inkFraction(image: BufferedImage): Float {
-        val background = image.getRGB(0, 0)
-        var different = 0
-        for (y in 0 until image.height step 2) for (x in 0 until image.width step 2) {
-            val pixel = image.getRGB(x, y)
-            val distance = abs((pixel shr 16 and 0xFF) - (background shr 16 and 0xFF)) +
-                abs((pixel shr 8 and 0xFF) - (background shr 8 and 0xFF)) + abs((pixel and 0xFF) - (background and 0xFF))
-            if (distance > 18) different++
-        }
-        return different.toFloat() / ((image.width / 2) * (image.height / 2))
-    }
+    private fun luma(colour: Color): Float = 0.2126f * colour.red + 0.7152f * colour.green + 0.0722f * colour.blue
 
-    private fun blownFraction(image: BufferedImage): Float {
-        var blown = 0
-        for (y in 0 until image.height step 2) for (x in 0 until image.width step 2) {
-            val pixel = image.getRGB(x, y)
-            if ((pixel shr 16 and 0xFF) > 245 && (pixel shr 8 and 0xFF) > 245 && (pixel and 0xFF) > 245) blown++
-        }
-        return blown.toFloat() / ((image.width / 2) * (image.height / 2))
-    }
-
-    @Test
-    fun inkDroppedByAKickIsStillInTheSeaASecondLaterAndHasMoved() {
-        val contour = Contour().apply { forcePortable = true }
-        val kick = InjectedFrames.HIT_STEPS.first()
-        val atKick = FloatArray(SEA_SAMPLES)
-        val later = FloatArray(SEA_SAMPLES)
-        RenderHarness.forEachFrameOf(contour, 96, 54, kick + 61, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(if (step == kick) VizDriver.LowHit else null, step) }) { _, step ->
-            if (step == kick) sampleSea(contour, atKick)
-            if (step == kick + 60) sampleSea(contour, later)
-        }
-        val before = atKick.sum()
-        val after = later.sum()
-        // A second of a three second half life.
-        val keep = 0.5f.pow(1f / 3f)
-        var moved = 0f
-        for (index in 0 until SEA_SAMPLES) moved += abs(atKick[index] * keep - later[index])
-        println("contour: ink $before at the kick, $after a second later, moved ${moved / (before * keep)}")
-        assertEquals(1, contour.drops, "one kick drops one drop of ink")
-        assertTrue(before > 1f, "the kick put ink in the sea, had $before")
-        assertTrue(after > before * 0.5f, "a second later most of the ink is still there: $before to $after")
-        assertTrue(moved > before * keep * 0.1f, "and the currents have moved it, moved $moved")
-    }
-
-    @Test
-    fun theSeaDrawsLinesOnlyBelowSeaLevel() {
-        val width = 320
-        val height = 180
-        val plain = seaPicture(Contour(), width, height, pour = false)
-        val pouredContour = Contour()
-        val poured = seaPicture(pouredContour, width, height, pour = true)
-        var differing = 0
-        var onLand = 0
-        for (y in 0 until height) for (x in 0 until width) {
-            val a = plain[y * width + x]
-            val b = poured[y * width + x]
-            val distance = abs((a shr 16 and 0xFF) - (b shr 16 and 0xFF)) +
-                abs((a shr 8 and 0xFF) - (b shr 8 and 0xFF)) + abs((a and 0xFF) - (b and 0xFF))
-            if (distance <= 24) continue
-            differing++
-            if (pouredContour.depthAt(x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat()) < -1f) onLand++
-        }
-        println("contour: the poured ink changed $differing pixels, $onLand of them on land")
-        assertTrue(differing > width * height / 100, "pouring ink should draw sea lines, changed $differing pixels")
-        assertTrue(onLand <= differing / 50, "ink lines must stay under the water, $onLand of $differing were on land")
-    }
-
-    private fun sampleSea(contour: Contour, into: FloatArray) {
-        var index = 0
-        for (row in 0 until 23) for (column in 0 until 41) {
-            into[index++] = contour.inkAt(-1.6f + column * 0.08f, -0.88f + row * 0.08f)
-        }
-    }
-
-    private fun seaPicture(contour: Contour, width: Int, height: Int, pour: Boolean): IntArray {
-        val pixels = IntArray(width * height)
-        RenderHarness.forEachFrameOf(contour, width, height, 30, VizPalette.Prism,
-            source = { InjectedFrames.frame(null, it) },
-            beforeDraw = { if (pour) contour.pourInkForTest() }) { bitmap, step ->
-            if (step == 29) bitmap.readPixels(pixels)
-        }
-        return pixels
-    }
-
-    @Test
-    fun theScrollStandsStillInSilenceAndMovesWithMusic() {
-        val quiet = Contour().apply { forcePortable = true }
-        RenderHarness.forEachFrame(quiet, 96, 54, 120, VizPalette.Prism, RenderHarness.Song.Silence) { _, _ -> }
-        val music = Contour().apply { forcePortable = true }
-        RenderHarness.forEachFrame(music, 96, 54, 120, VizPalette.Prism, RenderHarness.Song.Lively) { _, _ -> }
-        println("contour: scrolled ${quiet.scroll} in silence, ${music.scroll} under the drum loop")
-        assertEquals(0.0, quiet.scroll, "a silent map does not scroll")
-        assertTrue(music.scroll > 0.2, "music scrolls the map, scrolled ${music.scroll}")
-    }
-
-    @Test
-    fun aLoudMomentDriftsSouthThroughTheNorthStrip() {
-        val burst = 60 until 90
-        val end = 130
-        val plain = Contour().apply { forcePortable = true }
-        val loud = Contour().apply { forcePortable = true }
-        RenderHarness.forEachFrameOf(plain, 96, 54, end + 1, VizPalette.Prism, source = { InjectedFrames.frame(null, it) }) { _, _ -> }
-        RenderHarness.forEachFrameOf(loud, 96, 54, end + 1, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(if (step in burst) VizDriver.Bands else null, step) }) { _, _ -> }
-        val top = loud.northTop
-        val newest = rowDifference(plain, loud, top)
-        var deeper = 0f
-        for (r in 1 until loud.northRows) deeper = maxOf(deeper, rowDifference(plain, loud, top + r))
-        println("contour: the newest north row differs by $newest, the rows below by up to $deeper")
-        assertTrue(newest < 0.05f, "the newest row is the music of now, not the burst: $newest")
-        assertTrue(deeper > 0.3f, "the burst of a second ago still stands in the north: $deeper")
-    }
-
-    @Test
-    fun theCoastlinesCarryTheWaveformAndStayOneLine() {
-        val plain = Contour().apply { forcePortable = true }
-        val wavy = Contour().apply { forcePortable = true }
-        RenderHarness.forEachFrameOf(plain, 96, 54, 80, VizPalette.Prism, source = { InjectedFrames.frame(null, it) }) { _, _ -> }
-        RenderHarness.forEachFrameOf(wavy, 96, 54, 80, VizPalette.Prism,
-            source = { InjectedFrames.frame(VizDriver.Waveform, it) }) { _, _ -> }
-        var total = 0f
-        var most = 0f
-        for (row in 0 until plain.gridRows) for (column in 0 until plain.gridColumns) {
-            val change = abs(plain.heightAt(column, row) - wavy.heightAt(column, row))
-            total += change
-            most = maxOf(most, change)
-        }
-        println("contour: the waveform moved the ground by $total levels in all, at most $most")
-        assertTrue(total > 2f, "a louder waveform should move the coasts, moved $total")
-        // Twice the coast wave of 0.45 levels: small enough that a coast stays one line.
-        assertTrue(most <= 0.9f, "the coast wave must stay small, reached $most levels")
-    }
-
-    private fun rowDifference(a: Contour, b: Contour, row: Int): Float {
-        var most = 0f
-        for (column in 0 until a.gridColumns) most = maxOf(most, abs(a.heightAt(column, row) - b.heightAt(column, row)))
-        return most
-    }
-
-    @Test
-    fun aFormChangeGlidesTheIslandsToTheNextLayout() {
-        val contour = Contour().apply { forcePortable = true }
-        val startX = FloatArray(32)
-        val startY = FloatArray(32)
-        var oneFrame = 0f
-        var formAfter = ""
-        var drawn = 0
-        RenderHarness.forEachFrameOf(contour, 96, 54, 900, VizPalette.Prism,
-            source = { InjectedFrames.frame(null, it) },
-            beforeDraw = { if (drawn++ == 30) contour.morphForTest() }) { _, step ->
-            if (step == 29) for (island in 0 until 32) {
-                startX[island] = contour.islandX(island)
-                startY[island] = contour.islandY(island)
-            }
-            if (step == 30) {
-                oneFrame = (0 until 32).maxOf { hypot(contour.islandX(it) - startX[it], contour.islandY(it) - startY[it]) }
-                formAfter = contour.formName
-            }
-        }
-        val total = (0 until 32).sumOf { hypot(contour.islandX(it) - startX[it], contour.islandY(it) - startY[it]).toDouble() }
-        println("contour: $oneFrame cells in the first frame of the glide, $total cells in all")
-        assertEquals("Ridge", formAfter)
-        assertTrue(oneFrame < 0.5f, "a morph glides, it does not jump: $oneFrame cells in one frame")
-        assertTrue(total > 40.0, "after the glide the islands stand somewhere else: $total cells in all")
-    }
-
-    @Test
-    fun theDrumLoopChangesTheFormsAndRaisesNewIslandGroups() {
-        val contour = Contour().apply { forcePortable = true }
-        val seen = LinkedHashSet<String>()
-        RenderHarness.forEachFrame(contour, 96, 54, 7_200, VizPalette.Prism, RenderHarness.Song.Lively) { _, _ ->
-            seen += contour.formName
-        }
-        println("contour: forms seen $seen, ${contour.groupsRaised} island groups raised, ${contour.forms.morphs} morphs")
-        assertTrue(seen.size >= 3, "two minutes of drums must show at least three forms, showed $seen")
-        assertTrue(contour.groupsRaised >= 2, "two minutes of drums must raise at least two island groups")
-    }
-
-    @Test
-    fun aSnareCracksAnIsland() {
-        val hit = InjectedFrames.HIT_STEPS.first()
-        val plain = Contour().apply { forcePortable = true }
-        val snared = Contour().apply { forcePortable = true }
-        var open = 0
-        RenderHarness.forEachFrameOf(plain, 96, 54, hit + 1, VizPalette.Prism, source = { InjectedFrames.frame(null, it) }) { _, _ -> }
-        RenderHarness.forEachFrameOf(snared, 96, 54, hit + 1, VizPalette.Prism,
-            source = { InjectedFrames.frame(VizDriver.BodyHit, it) }) { _, step ->
-            if (step == hit) open = snared.cracksOpen
-        }
-        var deepest = 0f
-        for (row in 0 until plain.gridRows) for (column in 0 until plain.gridColumns) {
-            deepest = minOf(deepest, snared.heightAt(column, row) - plain.heightAt(column, row))
-        }
-        println("contour: the crack cut $deepest levels")
-        assertEquals(1, open, "one snare opens one crack")
-        assertTrue(deepest < -1f, "the crack cuts into the island, cut $deepest")
-    }
-
-    @Test
-    fun aDropTurnsTheCurrentsGold() {
-        val contour = Contour().apply { forcePortable = true }
-        val gold = FloatArray(200)
-        RenderHarness.forEachFrameOf(contour, 96, 54, 200, VizPalette.Prism,
-            source = { InjectedFrames.frame(VizDriver.Drop, it) }) { _, step -> gold[step] = contour.goldShare }
-        val drop = InjectedFrames.STRUCTURE_STEP
-        assertEquals(0f, gold[drop - 1], 1e-6f)
-        assertTrue(gold[drop + 60] > 0.99f, "a beat after the drop the currents are gold, ${gold[drop + 60]}")
-    }
-
-    @Test
-    fun aBreakdownStillsTheSeaAndGrowsFoam() {
-        val contour = Contour().apply { forcePortable = true }
-        var stirBefore = 0f
-        RenderHarness.forEachFrameOf(contour, 96, 54, 400, VizPalette.Prism,
-            source = { InjectedFrames.frame(VizDriver.Breakdown, it) }) { _, step ->
-            if (step == InjectedFrames.STRUCTURE_STEP - 1) stirBefore = contour.stirring
-        }
-        println("contour: stirring $stirBefore before the breakdown, ${contour.stirring} after, foam ${contour.foamLevel}, ${contour.foamCells()} cells of lace")
-        assertTrue(stirBefore > 0.05f && contour.stirring < 0.05f * stirBefore, "the breakdown stills the sea")
-        assertTrue(contour.foamLevel > 0.9f, "the foam shows, ${contour.foamLevel}")
-        assertTrue(contour.foamCells() > 0, "lace grows in the still sea")
-    }
+    private fun hex(colour: Color): String =
+        "#%02X%02X%02X".format((colour.red * 255).toInt(), (colour.green * 255).toInt(), (colour.blue * 255).toInt())
 
     private companion object {
-        const val SEA_SAMPLES = 41 * 23
+        val NEIGHBOURS = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+        val DIAGONALS = listOf(1 to 1, -1 to -1, 1 to -1, -1 to 1)
     }
 }

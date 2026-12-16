@@ -1,0 +1,486 @@
+package io.github.yuroyami.kiteplayer.audioviz.viz.presets
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
+import io.github.yuroyami.kiteplayer.audioviz.viz.Oklch
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
+import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
+import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
+import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
+import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
+import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * The canvas path of [Contour], for surfaces without runtime shaders: the same sheets as the
+ * shader, cut from the same height map.
+ *
+ * The grid is first smoothed with the shader's own B-spline weights, so a vertex holds the height
+ * the shader shows there. Each cell is split into two triangles. In a saddle cell the sign of
+ * f00 · f11 - f10 · f01, with the level subtracted from the corners, picks the diagonal, so the
+ * two paths join the same corners. Each sheet is filled from low to high as the part of each
+ * triangle at or above its level, after a soft copy of it shifted away from the light, which is its
+ * shadow on the sheets below. Antialiased lips then trace every sheet edge, and the red waterline of
+ * the upper bank is stroked once.
+ */
+internal class PaperMarch {
+
+    private val mesh = TriangleMesh(maxVertices = MESH_VERTICES, maxIndices = MESH_VERTICES * 3)
+
+    // The smoothed grid at the drawn stride, its positions and banks.
+    private val values = FloatArray(PaperRelief.CELLS)
+    private val banks = FloatArray(PaperRelief.CELLS)
+    private val px = FloatArray(PaperRelief.CELLS)
+    private val py = FloatArray(PaperRelief.CELLS)
+    private val wideRows = FloatArray(PaperRelief.CELLS)
+    private var across = 0
+    private var down = 0
+
+    private val creamPath = Path()
+    private val redPath = Path()
+    private val lipPaths = Array(2 * LEVELS) { Path() }
+
+    // One clipped polygon, at most four corners.
+    private val polyX = FloatArray(4)
+    private val polyY = FloatArray(4)
+
+    private var stroke = Stroke(1f)
+    private var creamStroke = Stroke(1f)
+    private var redStroke = Stroke(1f)
+
+    /** Draws [relief] into the whole scope with [ink], at every [stride]th vertex. */
+    fun draw(scope: DrawScope, relief: PaperRelief, ink: PaperInk, stride: Int, look: PaperLook) {
+        val width = scope.size.width
+        val height = scope.size.height
+        scope.drawRect(Color(ink.sheetArgb(-2, true)))
+        if (width < 1f || height < 1f) return
+        sample(relief, stride, width, height)
+        mesh.clear()
+        val shadowX = -look.lightX * look.shadowPx
+        val shadowY = -look.lightY * look.shadowPx
+        for (level in -1 until LEVELS) {
+            if (level >= 0) {
+                // Two soft copies of the sheet, shifted away from the light, before the sheet itself.
+                sheet(scope, level, ink.shadowArgb(SHADOW_NEAR * look.shadow), shadowX * 0.5f, shadowY * 0.5f, shadowOnly = true)
+                sheet(scope, level, ink.shadowArgb(SHADOW_FAR * look.shadow), shadowX, shadowY, shadowOnly = true)
+            }
+            sheet(scope, level, 0, 0f, 0f, shadowOnly = false, ink = ink)
+        }
+        if (mesh.vertexCount > 0) scope.drawMesh(mesh)
+        mesh.clear()
+        lines(scope, ink, look)
+    }
+
+    /** The relief's heights smoothed with the B-spline, at every [stride]th vertex, and their positions. */
+    private fun sample(relief: PaperRelief, stride: Int, width: Float, height: Float) {
+        val columns = relief.columns
+        val rows = relief.rows
+        val source = relief.height
+        // Rows first: the B-spline at each vertex is (1, 4, 1) / 6 of its neighbours.
+        for (row in 0 until rows) {
+            val base = row * columns
+            for (column in 0 until columns) {
+                val left = source[base + max(column - 1, 0)]
+                val right = source[base + min(column + 1, columns - 1)]
+                wideRows[base + column] = (left + 4f * source[base + column] + right) / 6f
+            }
+        }
+        across = (columns - 1 + stride - 1) / stride + 1
+        down = (rows - 1 + stride - 1) / stride + 1
+        for (j in 0 until down) {
+            val row = min(j * stride, rows - 1)
+            for (i in 0 until across) {
+                val column = min(i * stride, columns - 1)
+                val above = wideRows[max(row - 1, 0) * columns + column]
+                val below = wideRows[min(row + 1, rows - 1) * columns + column]
+                val k = j * across + i
+                values[k] = (above + 4f * wideRows[row * columns + column] + below) / 6f
+                banks[k] = relief.bank[row * columns + column]
+                px[k] = column / (columns - 1f) * width
+                py[k] = row / (rows - 1f) * height
+            }
+        }
+    }
+
+    /** One sheet: the part of every triangle at or above [level], shifted by [dx], [dy]. */
+    private fun sheet(
+        scope: DrawScope, level: Int, shadow: Int, dx: Float, dy: Float, shadowOnly: Boolean, ink: PaperInk? = null,
+    ) {
+        val l = level.toFloat()
+        val upperColour = ink?.sheetArgb(level, true) ?: shadow
+        val lowerColour = ink?.sheetArgb(level, false) ?: shadow
+        for (j in 0 until down - 1) {
+            for (i in 0 until across - 1) {
+                val a = j * across + i
+                val b = a + 1
+                val d = a + across
+                val c = d + 1
+                val fa = values[a] - l
+                val fb = values[b] - l
+                val fc = values[c] - l
+                val fd = values[d] - l
+                val low = min(min(fa, fb), min(fc, fd))
+                val high = max(max(fa, fb), max(fc, fd))
+                // Nothing of this sheet here, or the next sheet covers all of it.
+                if (high < 0f || low >= 1f) continue
+                // A shadow only matters near the sheet's edge.
+                if (shadowOnly && low >= SHADOW_BAND) continue
+                // The diagonal that keeps the right corners joined in a saddle; a to c otherwise.
+                val saddle = (fa >= 0f) == (fc >= 0f) && (fb >= 0f) == (fd >= 0f) && (fa >= 0f) != (fb >= 0f)
+                val acrossAc = !saddle || fa * fc - fb * fd >= 0f
+                val upper = banks[a] + banks[b] + banks[c] + banks[d] >= 2f
+                val colour = if (upper) upperColour else lowerColour
+                if (acrossAc) {
+                    clip(scope, a, b, c, fa, fb, fc, colour, dx, dy)
+                    clip(scope, a, c, d, fa, fc, fd, colour, dx, dy)
+                } else {
+                    clip(scope, a, b, d, fa, fb, fd, colour, dx, dy)
+                    clip(scope, b, c, d, fb, fc, fd, colour, dx, dy)
+                }
+            }
+        }
+    }
+
+    /** The part of triangle [p], [q], [r] where its value is at least 0, as one or two triangles. */
+    private fun clip(scope: DrawScope, p: Int, q: Int, r: Int, fp: Float, fq: Float, fr: Float, colour: Int, dx: Float, dy: Float) {
+        if (fp < 0f && fq < 0f && fr < 0f) return
+        var n = 0
+        n = corner(p, q, fp, fq, n)
+        n = corner(q, r, fq, fr, n)
+        n = corner(r, p, fr, fp, n)
+        if (n < 3) return
+        if (mesh.vertexCount + 4 > MESH_VERTICES) {
+            scope.drawMesh(mesh)
+            mesh.clear()
+        }
+        val first = mesh.vertex(polyX[0] + dx, polyY[0] + dy, colour)
+        val second = mesh.vertex(polyX[1] + dx, polyY[1] + dy, colour)
+        val third = mesh.vertex(polyX[2] + dx, polyY[2] + dy, colour)
+        mesh.triangle(first, second, third)
+        if (n == 4) {
+            val fourth = mesh.vertex(polyX[3] + dx, polyY[3] + dy, colour)
+            mesh.triangle(first, third, fourth)
+        }
+    }
+
+    /** Adds the edge from [from] to [to]: its start when inside, and its crossing when it leaves or enters. */
+    private fun corner(from: Int, to: Int, fFrom: Float, fTo: Float, n: Int): Int {
+        var at = n
+        if (fFrom >= 0f && at < 4) {
+            polyX[at] = px[from]
+            polyY[at] = py[from]
+            at++
+        }
+        if ((fFrom >= 0f) != (fTo >= 0f) && at < 4) {
+            val t = fFrom / (fFrom - fTo)
+            polyX[at] = px[from] + (px[to] - px[from]) * t
+            polyY[at] = py[from] + (py[to] - py[from]) * t
+            at++
+        }
+        return at
+    }
+
+    /** The antialiased lips of every sheet edge, the cream ones, and the red waterline. */
+    private fun lines(scope: DrawScope, ink: PaperInk, look: PaperLook) {
+        creamPath.reset()
+        redPath.reset()
+        for (path in lipPaths) path.reset()
+        for (j in 0 until down - 1) {
+            for (i in 0 until across - 1) {
+                val a = j * across + i
+                val b = a + 1
+                val d = a + across
+                val c = d + 1
+                val low = min(min(values[a], values[b]), min(values[c], values[d]))
+                val high = max(max(values[a], values[b]), max(values[c], values[d]))
+                val first = max(0, floor(low).toInt() + 1)
+                val last = min(LEVELS - 1, floor(high).toInt())
+                if (first > last) continue
+                val upper = banks[a] + banks[b] + banks[c] + banks[d] >= 2f
+                for (level in first..last) {
+                    val path = when {
+                        level == 0 && upper -> redPath
+                        level >= 1 && level % (if (upper) look.creamUpper else look.creamLower) == 0 -> creamPath
+                        else -> lipPaths[level * 2 + if (upper) 1 else 0]
+                    }
+                    cross(path, level.toFloat(), a, b, c, d)
+                }
+            }
+        }
+        if (look.lipPx != stroke.width) stroke = Stroke(look.lipPx, cap = StrokeCap.Round)
+        if (look.creamPx != creamStroke.width) creamStroke = Stroke(look.creamPx, cap = StrokeCap.Round)
+        if (look.redPx != redStroke.width) redStroke = Stroke(look.redPx, cap = StrokeCap.Round)
+        for (level in 0 until LEVELS) {
+            for (side in 0..1) {
+                val path = lipPaths[level * 2 + side]
+                if (!path.isEmpty) scope.drawPath(path, Color(ink.lipArgb(level, side == 1)), style = stroke)
+            }
+        }
+        scope.drawPath(creamPath, Color(ink.creamArgb), style = creamStroke)
+        scope.drawPath(redPath, Color(ink.redArgb), style = redStroke)
+    }
+
+    /** One cell of marching squares for [level], with the saddle rule of the fills. */
+    private fun cross(path: Path, level: Float, a: Int, b: Int, c: Int, d: Int) {
+        val fa = values[a] - level
+        val fb = values[b] - level
+        val fc = values[c] - level
+        val fd = values[d] - level
+        val pattern = (if (fa >= 0f) 1 else 0) or (if (fb >= 0f) 2 else 0) or (if (fc >= 0f) 4 else 0) or (if (fd >= 0f) 8 else 0)
+        if (pattern == 0 || pattern == 15) return
+        val topX = px[a] + (px[b] - px[a]) * crossing(fa, fb)
+        val top = py[a]
+        val rightY = py[b] + (py[c] - py[b]) * crossing(fb, fc)
+        val right = px[b]
+        val bottomX = px[d] + (px[c] - px[d]) * crossing(fd, fc)
+        val bottom = py[d]
+        val leftY = py[a] + (py[d] - py[a]) * crossing(fa, fd)
+        val left = px[a]
+        when (pattern) {
+            1, 14 -> segment(path, topX, top, left, leftY)
+            2, 13 -> segment(path, topX, top, right, rightY)
+            3, 12 -> segment(path, left, leftY, right, rightY)
+            4, 11 -> segment(path, right, rightY, bottomX, bottom)
+            6, 9 -> segment(path, topX, top, bottomX, bottom)
+            7, 8 -> segment(path, left, leftY, bottomX, bottom)
+            5, 10 -> {
+                // a and c on one side: joined through the middle when the saddle sign says so.
+                val joinedAc = fa * fc - fb * fd >= 0f
+                if ((pattern == 5) == joinedAc) {
+                    segment(path, topX, top, right, rightY)
+                    segment(path, left, leftY, bottomX, bottom)
+                } else {
+                    segment(path, topX, top, left, leftY)
+                    segment(path, right, rightY, bottomX, bottom)
+                }
+            }
+        }
+    }
+
+    private fun crossing(from: Float, to: Float): Float {
+        val span = from - to
+        return if (span == 0f) 0.5f else (from / span).coerceIn(0f, 1f)
+    }
+
+    private fun segment(path: Path, x1: Float, y1: Float, x2: Float, y2: Float) {
+        path.moveTo(x1, y1)
+        path.lineTo(x2, y2)
+    }
+
+    internal companion object {
+        /** Sheets 0 to 15 can be drawn: the land reaches about 15 sheets with every hill up. */
+        const val LEVELS = 16
+        private const val MESH_VERTICES = 30_000
+
+        /** Sheet values under this much above a level carry its shadow. */
+        private const val SHADOW_BAND = 0.6f
+        private const val SHADOW_NEAR = 0.55f
+        private const val SHADOW_FAR = 0.45f
+    }
+}
+
+/** How [PaperMarch] and the shader draw the paper this frame, in pixels where it says so. */
+internal class PaperLook {
+    /** Unit step toward the light. */
+    var lightX: Float = -0.6f
+    var lightY: Float = -0.8f
+    var shadowPx: Float = 2f
+    /** How dark a shadow is at its darkest, 0 to 1. */
+    var shadow: Float = 0.5f
+    var lipPx: Float = 1f
+    var creamPx: Float = 1.2f
+    var redPx: Float = 2f
+    var creamUpper: Int = 2
+    var creamLower: Int = 1
+}
+
+/**
+ * The colours of Contour's paper for one palette and one light: two water sheets, a ramp per bank,
+ * the cream lips and the one red accent. Every colour is lit in linear light, so its hue and its
+ * red share stay, and every colour is kept under the red share of the flash rule.
+ */
+internal class PaperInk {
+    // sRGB, after the light, for the shader.
+    val deep = FloatArray(3)
+    val water = FloatArray(3)
+    val upLow = FloatArray(3)
+    val upMid = FloatArray(3)
+    val upHigh = FloatArray(3)
+    val loLow = FloatArray(3)
+    val loHigh = FloatArray(3)
+    val cream = FloatArray(3)
+    val red = FloatArray(3)
+
+    private val upperSheets = IntArray(PaperMarch.LEVELS + 2)
+    private val lowerSheets = IntArray(PaperMarch.LEVELS + 2)
+    private val upperLips = IntArray(PaperMarch.LEVELS)
+    private val lowerLips = IntArray(PaperMarch.LEVELS)
+    var creamArgb: Int = 0
+        private set
+    var redArgb: Int = 0
+        private set
+
+    private var preparedFor: VizPalette? = null
+    private var preparedLight = Float.NaN
+
+    /** Works out the colours for [palette] at [light]; [artist] is Contour's own look, shown as it is. */
+    fun prepare(palette: VizPalette, artist: ArtistLook, light: Float) {
+        val bright = light.coerceIn(0f, 1f)
+        if (palette === preparedFor && bright == preparedLight) return
+        preparedFor = palette
+        preparedLight = bright
+        val stops = if (palette === artist.palette) ARTIST_STOPS else stopsOf(palette)
+        put(deep, stops[0], bright)
+        put(water, stops[1], bright)
+        put(upLow, stops[2], bright)
+        put(upMid, stops[3], bright)
+        put(upHigh, stops[4], bright)
+        put(loLow, stops[5], bright)
+        put(loHigh, stops[6], bright)
+        put(cream, stops[7], bright)
+        put(red, stops[8], bright)
+        for (level in -2 until PaperMarch.LEVELS) {
+            upperSheets[level + 2] = argb(sheet(level, true))
+            lowerSheets[level + 2] = argb(sheet(level, false))
+        }
+        for (level in 0 until PaperMarch.LEVELS) {
+            upperLips[level] = argb(lifted(sheet(level, true)))
+            lowerLips[level] = argb(lifted(sheet(level, false)))
+        }
+        creamArgb = argb(cream)
+        redArgb = argb(red)
+    }
+
+    /** Sheet [level]'s colour, as the shader's sheet function gives it, packed. */
+    fun sheetArgb(level: Int, upper: Boolean): Int {
+        val at = (level.coerceIn(-2, PaperMarch.LEVELS - 1)) + 2
+        return if (upper) upperSheets[at] else lowerSheets[at]
+    }
+
+    fun lipArgb(level: Int, upper: Boolean): Int = if (upper) upperLips[level] else lowerLips[level]
+
+    /** Black at [alpha], for a shadow laid over the sheets below. */
+    fun shadowArgb(alpha: Float): Int = ((alpha.coerceIn(0f, 1f) * 255f + 0.5f).toInt() shl 24) or SHADOW_RGB
+
+    private val scratch = FloatArray(3)
+
+    private fun sheet(level: Int, upper: Boolean): FloatArray {
+        val out = scratch
+        when {
+            level <= -2 -> deep.copyInto(out)
+            level == -1 -> water.copyInto(out)
+            else -> {
+                val t = (level / TOP_SHEET).coerceIn(0f, 1f)
+                for (c in 0..2) {
+                    out[c] = if (upper) {
+                        if (t < 0.5f) upLow[c] + (upMid[c] - upLow[c]) * t * 2f else upMid[c] + (upHigh[c] - upMid[c]) * (t * 2f - 1f)
+                    } else {
+                        loLow[c] + (loHigh[c] - loLow[c]) * t
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    private fun lifted(colour: FloatArray): FloatArray {
+        for (c in 0..2) colour[c] = (colour[c] * (1f + LIP_LIFT)).coerceAtMost(1f)
+        return colour
+    }
+
+    private fun put(into: FloatArray, colour: Color, light: Float) {
+        val lit = Bars.lit(colour, light)
+        into[0] = lit.red
+        into[1] = lit.green
+        into[2] = lit.blue
+    }
+
+    fun reset() {
+        preparedFor = null
+        preparedLight = Float.NaN
+    }
+
+    internal companion object {
+        /** The sheet at which each bank's ramp reaches its highest colour. */
+        const val TOP_SHEET = 14f
+
+        /** How much a plain lip lightens the sheet it sits on. */
+        const val LIP_LIFT = 0.28f
+
+        private const val SHADOW_RGB = 0x02060C
+
+        // The look's own colours, from the reference: navy water, cobalt and marine terraces, cream and vermilion.
+        val DEEP = Color(0xFF071830)
+        val NAVY = Color(0xFF09203F)
+        val UP_LOW = Color(0xFF0C2F4F)
+        val COBALT = Color(0xFF285D8A)
+        val UP_HIGH = Color(0xFF4F86B2)
+        val LO_LOW = Color(0xFF081A30)
+        val LO_HIGH = Color(0xFF1A4166)
+        val CREAM = Color(0xFFEFDFC0)
+
+        /** The reference vermilion #F45131, with its chroma lowered until it passes the red rule. */
+        val VERMILION: Color = Bars.printSafe(Color(0xFFF45131))
+
+        private val ARTIST_STOPS = arrayOf(DEEP, NAVY, UP_LOW, COBALT, UP_HIGH, LO_LOW, LO_HIGH, CREAM, VERMILION)
+
+        /** The look's lightness for each stop, so any palette keeps the same order of light. */
+        private val LIGHTNESS = FloatArray(ARTIST_STOPS.size) { ARTIST_STOPS[it].toOklab().toOklch().lightness }
+
+        /**
+         * A palette's colours on the look's lightness: the water from its ground, the upper bank from
+         * its ramp, the lower bank from its low end, cream from its cap, and the accent from the hue
+         * farthest from its middle.
+         */
+        fun stopsOf(palette: VizPalette): Array<Color> {
+            val ground = palette.background.toOklab().toOklch()
+            val low = palette.low.toOklab().toOklch()
+            val mid = palette.mid.toOklab().toOklch()
+            val high = palette.high.toOklab().toOklch()
+            val cap = palette.cap.toOklab().toOklch()
+            var accentHue = cap.hue
+            var farthest = -1f
+            for (stop in listOf(low, high, cap)) {
+                val gap = hueGap(stop.hue, mid.hue)
+                if (stop.chroma > 0.03f && gap > farthest) {
+                    farthest = gap
+                    accentHue = stop.hue
+                }
+            }
+            return arrayOf(
+                at(0, ground, 0.03f),
+                at(1, low, 0.05f),
+                at(2, low, 0.10f),
+                at(3, mid, 0.13f),
+                at(4, high, 0.11f),
+                at(5, low, 0.08f),
+                at(6, mid, 0.10f),
+                at(7, cap, 0.035f),
+                Bars.printSafe(colourOf(0.66f, min(0.17f, mostChroma(0.66f, accentHue) - 0.01f), accentHue)),
+            )
+        }
+
+        private fun at(stop: Int, from: Oklch, most: Float): Color {
+            val lightness = LIGHTNESS[stop]
+            val chroma = min(min(from.chroma, most), max(0f, mostChroma(lightness, from.hue) - 0.005f))
+            return Bars.printSafe(colourOf(lightness, chroma, from.hue))
+        }
+
+        private fun hueGap(a: Float, b: Float): Float {
+            val gap = abs(a - b) % 360f
+            return if (gap > 180f) 360f - gap else gap
+        }
+
+        private fun argb(rgb: FloatArray): Int =
+            (0xFF shl 24) or (channel(rgb[0]) shl 16) or (channel(rgb[1]) shl 8) or channel(rgb[2])
+
+        private fun channel(value: Float): Int = (value.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+    }
+}

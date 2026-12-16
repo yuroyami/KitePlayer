@@ -144,11 +144,9 @@ class WorldsCatalogueTest {
          */
         private val EXEMPT: Map<String, Map<String, String>> = mapOf(
             "Lines" to mapOf(
-                "signal" to "the law's tone frames carry no power spectrum and Lines hears through the page analyser; LinesTest drives it with real songs",
-                "coverage" to "spec 5.13: white hairlines on black, kept; the frame is lit space",
-                "palette" to "spec 5.13: white on black, kept, with the palette only as a faint fog tint",
-                "range" to "spec 5.13: light stays on lightScale so the flat stack is today's picture; the range shows as peaks",
-                "births" to "spec 5.13: no birth, the owner said it does everything right",
+                "coverage" to "ivory ridges on black (#1060): the lines are the drawing and the black between them is the sky and the valleys",
+                "palette" to "ivory ridges on black (#1060): a palette tints the thin lines and keeps the ground dark, so most of the frame stays near black whatever the palette",
+                "range" to "ivory ridges on black (#1060): louder music raises the ridges rather than the light; LinesTest.reducedMotionLowersTheRidgesAndKeepsTheHistory and the loud check of MappingQualificationTest read the height",
             ),
             "Bars" to mapOf(
                 "range" to "light paper: more music is more ink and a darker frame, so the mean luma falls the wrong way; BarsTest.quieterMusicPutsDownLessInkAndDrumsDoNotSaturate and the print check of MappingQualificationTest measure the ink instead",

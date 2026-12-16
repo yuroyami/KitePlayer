@@ -48,13 +48,15 @@ import kotlin.math.sqrt
  *
  * The crack runs from just below the left edge to the upper right, more steeply on a tall view.
  * Its geometry is [ObsidianTopology]: broad dark facets on both sides, and narrow bevels at the
- * cut. [FaultMotion] holds what the music does. The bass keeps the crack breathing and carries its
- * light deeper into the glass, and a low hit opens it from the middle outwards. The bands along
- * the cut light the bevels, low bands at the lower left. A body hit turns one group of facets so
- * that they catch the studio light. The treble glints a bevel and brightens the spectral fringes
- * and the sheen on the glass. A drop opens the whole crack and closes it over a second, a
- * breakdown fuses it into a dim hairline, a morph turns the studio light, and a birth reveals a
- * latent branch facet. Reduced motion holds the crack still and keeps the light.
+ * cut. The light in the crack is a jagged pale core with a violet bloom and short forks that grow
+ * as it opens, and lit facets show thin specular edges. [FaultMotion] holds what the music does.
+ * The bass keeps the crack breathing and carries its light deeper into the glass, and a low hit
+ * opens it from the middle outwards. The bands along the cut light the bevels, low bands at the
+ * lower left. A body hit turns one group of facets so that they catch the studio light. The treble
+ * glints a bevel and brightens the spectral fringes and widens the sheen on the glass. A drop
+ * opens the whole crack and closes it over a second, a breakdown fuses it into a dim hairline, a
+ * morph turns the studio light, and a birth reveals a latent branch facet. Reduced motion holds
+ * the crack still and keeps the light.
  */
 internal class Fracture : Layered(
     name = "Fracture",
@@ -72,7 +74,7 @@ internal class Fracture : Layered(
     override val mapping: VizMapping by mappingOf(
         // The bass keeps the crack breathing, and the bands along the cut light the bevels.
         VizDrive(VizDriver.Bass, VizProperty.Shape),
-        VizDrive(VizDriver.Bands, VizProperty.Texture),
+        VizDrive(VizDriver.Bands, VizProperty.Brightness),
         VizDrive(VizDriver.Treble, VizProperty.Texture),
         VizDrive(VizDriver.Level, VizProperty.Brightness),
         // A low hit opens the crack from the middle, and a body hit turns a group of facets.
@@ -106,6 +108,15 @@ internal class Fracture : Layered(
     private val mesh = TriangleMesh(maxVertices = MESH_VERTICES, maxIndices = MESH_VERTICES * 2)
     private val shades = Shades()
     private val rgb = FloatArray(3)
+
+    // Each facet's strip reflection this frame, for its specular edges.
+    private val reflected = FloatArray(ObsidianTopology.FACETS)
+
+    // The crack's light as a fine jagged line: its points, their light and how far the crack opened there.
+    private val boltX = FloatArray(BOLT_POINTS)
+    private val boltY = FloatArray(BOLT_POINTS)
+    private val boltLight = FloatArray(BOLT_POINTS)
+    private val boltGap = FloatArray(BOLT_POINTS)
 
     // What the music has set, kept between the advance and the draw.
     private var openScale = 1f
@@ -181,8 +192,10 @@ internal class Fracture : Layered(
 
         drawUnderlay()
         drawFacets()
+        drawEdges()
         drawHalo()
         drawBevels(tiny)
+        drawBolt(tiny)
         if (!tiny) drawRims()
     }
 
@@ -268,7 +281,8 @@ internal class Fracture : Layered(
         val sinStrip = sin(motion.stripAngle)
         val turn = motion.tilt * MAX_TILT
         val sheen = SHEEN_REST + (1f - SHEEN_REST) * FaultMotion.F(motion.treble, FaultMotion.TREBLE_FULL) * SHEEN_TREBLE
-        // The bass carries the crack's light deeper into the glass.
+        // The treble widens the strip, so more facets gleam; the bass carries the crack's light deeper into the glass.
+        val stripWidth = STRIP_WIDTH * (1f + STRIP_TREBLE * FaultMotion.F(motion.treble, FaultMotion.TREBLE_FULL))
         val reach = GLOW_REACH * (1f + GLOW_BASS * FaultMotion.F(motion.bass, FaultMotion.BASS_FULL))
         val cosTurn = cos(turn)
         val sinTurn = sin(turn)
@@ -284,7 +298,8 @@ internal class Fracture : Layered(
                 nx = rx
             }
             // The treble brightens the sheen, so the highs show on the glass as well as on the bevels.
-            val reflection = FaultMotion.G(nx * cosStrip + ny * sinStrip - STRIP_AT, STRIP_WIDTH) * sheen
+            val reflection = FaultMotion.G(nx * cosStrip + ny * sinStrip - STRIP_AT, stripWidth) * sheen
+            reflected[f] = reflection
             // Squared shade keeps most facets near black and lets a few stand out, as cut glass does.
             val shade = t.shade[f] * t.shade[f]
             val tone = if (kind == ObsidianTopology.KIND_INNER) INNER_TONE + INNER_SPREAD * shade else OUTER_TONE + OUTER_SPREAD * shade
@@ -300,6 +315,154 @@ internal class Fracture : Layered(
         }
         drawMesh(mesh)
     }
+
+    /** Thin specular rims where two facets meet: bright where a facet catches the strip, faint elsewhere. */
+    private fun DrawScope.drawEdges() {
+        val t = topology
+        mesh.clear()
+        val half = EDGE_HALF * t.shortest / REFERENCE
+        val reach = GLOW_REACH
+        for (e in 0 until t.edgeCount) {
+            val a = t.edgeA[e]
+            val b = t.edgeB[e]
+            val left = t.edgeLeft[e]
+            val right = t.edgeRight[e]
+            val spec = maxOf(if (left >= 0) reflected[left] else 0f, if (right >= 0) reflected[right] else 0f)
+            val near = (light[t.station[a]] * exp(-t.seamDistance[a] / reach) + light[t.station[b]] * exp(-t.seamDistance[b] / reach)) / 2f
+            val white = EDGE_REST + EDGE_SPEC * spec
+            val violet = EDGE_GLOW * near
+            val amount = (white + violet) * lift
+            if (amount <= 1e-3f) continue
+            for (c in 0..2) rgb[c] = (shades.strip[c] * white + shades.glow[c] * violet) / (white + violet)
+            val colour = (alpha(amount) shl 24) or packed(rgb)
+            ribbon(px[a], py[a], px[b], py[b], half, colour)
+        }
+        drawMesh(mesh)
+    }
+
+    /** A straight ribbon from one point to another, [half] wide on each side, in one colour. */
+    private fun ribbon(x0: Float, y0: Float, x1: Float, y1: Float, half: Float, colour: Int) {
+        val dx = x1 - x0
+        val dy = y1 - y0
+        val length = sqrt(dx * dx + dy * dy)
+        if (length < 0.5f) return
+        val nx = -dy / length * half
+        val ny = dx / length * half
+        val v = mesh.vertex(x0 + nx, y0 + ny, colour)
+        mesh.vertex(x1 + nx, y1 + ny, colour)
+        mesh.vertex(x1 - nx, y1 - ny, colour)
+        mesh.vertex(x0 - nx, y0 - ny, colour)
+        if (v >= 0) mesh.quad(v, v + 1, v + 2, v + 3)
+    }
+
+    /**
+     * The crack's light as lightning: a fine jagged pale core with a soft violet bloom along the
+     * seam, and short forks that grow as the crack opens.
+     */
+    private fun DrawScope.drawBolt(tiny: Boolean) {
+        val t = topology
+        val d = t.shortest
+        val unit = d / REFERENCE
+        // The jagged line: JAG_STEPS points between each pair of crack points, pushed sideways.
+        var n = 0
+        for (k in 0 until ObsidianTopology.STATIONS) {
+            val a = t.index(0, ObsidianTopology.SEAM, k)
+            val b = t.index(1, ObsidianTopology.SEAM, k)
+            val cx = (px[a] + px[b]) / 2f
+            val cy = (py[a] + py[b]) / 2f
+            if (k == ObsidianTopology.STATIONS - 1) {
+                boltX[n] = cx; boltY[n] = cy; boltLight[n] = light[k]; boltGap[n] = halfGap[k]; n++
+                break
+            }
+            val a1 = t.index(0, ObsidianTopology.SEAM, k + 1)
+            val b1 = t.index(1, ObsidianTopology.SEAM, k + 1)
+            val nx = (px[a1] + px[b1]) / 2f
+            val ny = (py[a1] + py[b1]) / 2f
+            val dx = nx - cx
+            val dy = ny - cy
+            val length = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-3f)
+            for (j in 0 until ObsidianTopology.JAG_STEPS) {
+                val f = j.toFloat() / ObsidianTopology.JAG_STEPS
+                val push = if (j == 0) 0f else t.jag[k * ObsidianTopology.JAG_STEPS + j] * d * (1f + JAG_OPEN * opening(halfGap[k]))
+                boltX[n] = cx + dx * f - dy / length * push
+                boltY[n] = cy + dy * f + dx / length * push
+                boltLight[n] = light[k] + (light[k + 1] - light[k]) * f
+                boltGap[n] = halfGap[k] + (halfGap[k + 1] - halfGap[k]) * f
+                n++
+            }
+        }
+        mesh.clear()
+        // The bass widens the bloom, as it carries the light deeper into the glass.
+        val bloom = BLOOM_HALF * unit * (1f + BLOOM_BASS * FaultMotion.F(motion.bass, FaultMotion.BASS_FULL))
+        val core = CORE_HALF * unit
+        strand(n, bloom, BLOOM_OPEN, shades.glow, BLOOM_LIGHT)
+        strand(n, core, CORE_OPEN, shades.core, CORE_LIGHT)
+        if (!tiny) drawForks(d, unit)
+        drawMesh(mesh)
+    }
+
+    /** One soft strand along the bolt: [half] wide plus [open] of the opening, fading out to the sides. */
+    private fun strand(count: Int, half: Float, open: Float, colour: FloatArray, amount: Float) {
+        var before = -1
+        for (i in 0 until count) {
+            val prev = maxOf(0, i - 1)
+            val next = minOf(count - 1, i + 1)
+            val dx = boltX[next] - boltX[prev]
+            val dy = boltY[next] - boltY[prev]
+            val length = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-3f)
+            val width = half + open * boltGap[i]
+            val nx = -dy / length * width
+            val ny = dx / length * width
+            val centre = argbAlpha(colour, amount * boltLight[i])
+            val edge = centre and 0x00FFFFFF
+            val v = mesh.vertex(boltX[i] + nx, boltY[i] + ny, edge)
+            mesh.vertex(boltX[i], boltY[i], centre)
+            mesh.vertex(boltX[i] - nx, boltY[i] - ny, edge)
+            if (before >= 0 && v >= 0) {
+                mesh.quad(before, v, v + 1, before + 1)
+                mesh.quad(before + 1, v + 1, v + 2, before + 2)
+            }
+            before = v
+        }
+    }
+
+    /** Short forks off the crack, longer and brighter the wider the crack is open at their root. */
+    private fun drawForks(d: Float, unit: Float) {
+        val t = topology
+        for (f in 0 until ObsidianTopology.FORKS) {
+            val k = t.forkStation[f]
+            val root = k * ObsidianTopology.JAG_STEPS
+            val grow = FORK_REST + (1f - FORK_REST) * opening(halfGap[k])
+            val shine = light[k] * FORK_LIGHT * grow
+            if (shine * lift <= 1e-3f) continue
+            val prev = boltX[root + 1] - boltX[root - 1]
+            val prevY = boltY[root + 1] - boltY[root - 1]
+            val length = sqrt(prev * prev + prevY * prevY).coerceAtLeast(1e-3f)
+            val tx = prev / length
+            val ty = prevY / length
+            val sign = if (t.forkSide[f] == 0) 1f else -1f
+            val turn = t.forkTurn[f]
+            // Along the crack, turned toward the fork's own side.
+            val dx = tx * cos(turn) + sign * t.ox * sin(turn)
+            val dy = ty * cos(turn) + sign * t.oy * sin(turn)
+            val reach = t.forkLength[f] * d * grow
+            var lastX = boltX[root]
+            var lastY = boltY[root]
+            for (p in 1..ObsidianTopology.FORK_POINTS) {
+                val along = p.toFloat() / ObsidianTopology.FORK_POINTS * reach
+                val side = t.forkJag[f * ObsidianTopology.FORK_POINTS + p - 1] * reach
+                val x = boltX[root] + dx * along - dy * side
+                val y = boltY[root] + dy * along + dx * side
+                val fade = 1f - (p - 1).toFloat() / ObsidianTopology.FORK_POINTS
+                ribbon(lastX, lastY, x, y, FORK_HALF * unit * fade.coerceAtLeast(0.5f), argbAlpha(shades.core, shine * fade))
+                lastX = x
+                lastY = y
+            }
+        }
+    }
+
+    /** How far the crack has opened, 0 shut to 1 at a strong hit, from a half gap in pixels. */
+    private fun opening(half: Float): Float = FaultMotion.F(half / (OPEN_FULL * topology.shortest), 1f)
 
     /** The light the crack spills onto the glass beside it, fading out within a short reach. */
     private fun DrawScope.drawHalo() {
@@ -459,7 +622,7 @@ internal class Fracture : Layered(
             preparedFor = palette
             if (palette === LOOK.palette) {
                 linear(BLACK_GLASS, dark)
-                linear(SMOKE, facet)
+                linear(GLASS_FACET, facet)
                 linear(STRIP, strip)
                 linear(VIOLET, glow)
                 linear(PALE_VIOLET, core)
@@ -467,7 +630,7 @@ internal class Fracture : Layered(
             }
             // Another palette keeps the dark glass and remaps the light inside it.
             linear(mixed(BLACK_GLASS, palette.background, 0.3f), dark)
-            linear(mixed(SMOKE, palette.low, 0.55f), facet)
+            linear(mixed(GLASS_FACET, palette.low, 0.3f), facet)
             linear(mixed(STRIP, palette.high, 0.25f), strip)
             linear(SilkWeave.redSafe(palette.mid), glow)
             linear(SilkWeave.redSafe(mixed(palette.high, Color.White, 0.45f)), core)
@@ -495,20 +658,23 @@ internal class Fracture : Layered(
         val VIOLET = Color(0xFF8255F5)
         val PALE_VIOLET = Color(0xFFE5D9FF)
         val STRIP = Color(0xFFB4AECB)
+
+        /** The body of a facet: smoke pulled toward neutral, so violet shows only as light from the crack. */
+        val GLASS_FACET = Color(0xFF1E1E24)
         val LOOK = ArtistLook(background = BLACK_GLASS, low = SMOKE, mid = VIOLET, high = PALE_VIOLET, cap = PALE_VIOLET,
-            materials = mapOf("glass" to BLACK_GLASS, "facet" to SMOKE, "light" to VIOLET, "core" to PALE_VIOLET, "strip" to STRIP))
+            materials = mapOf("glass" to BLACK_GLASS, "facet" to GLASS_FACET, "smoke" to SMOKE, "light" to VIOLET, "core" to PALE_VIOLET, "strip" to STRIP))
 
         /** The spectral fringe, from warm to cool, with the red end held at orange. */
         val SPECTRUM = intArrayOf(0xE07A3A, 0xC8D85A, 0x4FC4E6, 0x7A5CF0)
 
         // How the light reaches the glass. *Judgement*, tuned against the target still.
-        const val GLOW_REACH = 0.06f
+        const val GLOW_REACH = 0.03f
         const val GLOW_LIGHT = 0.14f
-        const val GLOW_BASS = 2f
+        const val GLOW_BASS = 2.5f
 
         /** Radians a second that the studio light turns at full level. */
         const val STRIP_DRIFT = 0.07f
-        const val HALO_REACH = 0.07f
+        const val HALO_REACH = 0.05f
         const val HALO_LIGHT = 0.35f
 
         /** The strip's sheen falls across a facet from one corner, so a lit facet reads as glass, not paint. */
@@ -517,11 +683,12 @@ internal class Fracture : Layered(
         const val SHEEN_TREBLE = 3f
         const val STRIP_AT = 0.62f
         const val STRIP_WIDTH = 0.05f
-        const val STRIP_LIGHT = 0.5f
+        const val STRIP_TREBLE = 1.2f
+        const val STRIP_LIGHT = 0.2f
         const val INNER_TONE = 0.05f
-        const val INNER_SPREAD = 0.45f
+        const val INNER_SPREAD = 0.35f
         const val OUTER_TONE = 0.0f
-        const val OUTER_SPREAD = 0.3f
+        const val OUTER_SPREAD = 0.25f
         const val BRANCH_LIGHT = 0.35f
         const val BEVEL_CUT = 1.0f
         const val BEVEL_FAR = 0.45f
@@ -530,8 +697,31 @@ internal class Fracture : Layered(
         const val BEVEL_BAND = 1.2f
         const val CUT_CORE = 0.8f
         const val UNDER_EDGE = 0.9f
-        const val UNDER_CORE = 1.6f
+        const val UNDER_CORE = 1.0f
         const val MIDDLE_TAPER = 0.35f
+
+        // The specular rims: their half width in pixels at the reference size, the faint rest, the strip's share and the crack's.
+        const val EDGE_HALF = 0.5f
+        const val EDGE_REST = 0.02f
+        const val EDGE_SPEC = 0.9f
+        const val EDGE_GLOW = 0.35f
+
+        // The bolt: half widths in pixels at the reference size, the share of the opening they add, and their light.
+        const val BOLT_POINTS = (ObsidianTopology.STATIONS - 1) * ObsidianTopology.JAG_STEPS + 1
+        const val BLOOM_HALF = 5f
+        const val BLOOM_OPEN = 1.2f
+        const val BLOOM_LIGHT = 0.45f
+        const val BLOOM_BASS = 1.5f
+        const val CORE_HALF = 1.1f
+        const val CORE_OPEN = 0.25f
+        const val CORE_LIGHT = 0.95f
+        const val JAG_OPEN = 1.5f
+        const val FORK_REST = 0.45f
+        const val FORK_LIGHT = 1.1f
+        const val FORK_HALF = 0.7f
+
+        /** A half gap of this share of D counts as fully open for the jag and the forks. */
+        const val OPEN_FULL = 0.02f
 
         /** A body hit turns a group of facet normals by up to 9 degrees. */
         val MAX_TILT: Float = (9.0 * kotlin.math.PI / 180.0).toFloat()
@@ -559,7 +749,7 @@ internal class Fracture : Layered(
 
         private const val FLIP_TRIES = 4
         private const val SEEK_MICROS = 250_000L
-        private const val MESH_VERTICES = 1024
+        private const val MESH_VERTICES = 2048
 
         private val ENCODE = IntArray(4096) {
             val v = it / 4095f

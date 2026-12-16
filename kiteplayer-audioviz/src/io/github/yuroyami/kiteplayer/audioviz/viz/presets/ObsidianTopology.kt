@@ -86,6 +86,24 @@ internal class ObsidianTopology(seed: Long = SEED) {
     val fringeFrom = IntArray(FRINGES)
     val fringeTo = IntArray(FRINGES)
 
+    /** Facet boundaries that carry a specular edge: two vertices and the facet on each side, -1 for a bevel. */
+    val edgeA = IntArray(EDGES)
+    val edgeB = IntArray(EDGES)
+    val edgeLeft = IntArray(EDGES)
+    val edgeRight = IntArray(EDGES)
+    var edgeCount = 0
+        private set
+
+    /** The fine jag of the crack's light: sideways offsets of [JAG_STEPS] points between each pair of crack points, in shares of D. */
+    val jag = FloatArray((STATIONS - 1) * JAG_STEPS)
+
+    /** Forked side branches of the crack's light: the crack point each starts at, its side, turn and the jag of its points. */
+    val forkStation = IntArray(FORKS)
+    val forkSide = IntArray(FORKS)
+    val forkTurn = FloatArray(FORKS)
+    val forkLength = FloatArray(FORKS)
+    val forkJag = FloatArray(FORKS * FORK_POINTS)
+
     // Scratch for the build: the crack while it is split, and the rows of one side.
     private val crackX = FloatArray(STATIONS)
     private val crackY = FloatArray(STATIONS)
@@ -155,6 +173,48 @@ internal class ObsidianTopology(seed: Long = SEED) {
         for (side in 0..1) buildSide(side, d)
         triangulate()
         chooseFacetsAndFringes()
+        findEdges()
+        chooseJag()
+    }
+
+    /** Collects every edge where two different facets meet, so a lit facet can show a thin specular rim. */
+    private fun findEdges() {
+        edgeCount = 0
+        for (i in 0 until triangleCount) {
+            for (e in 0..2) {
+                val a = when (e) { 0 -> triangleA[i]; 1 -> triangleB[i]; else -> triangleC[i] }
+                val b = when (e) { 0 -> triangleB[i]; 1 -> triangleC[i]; else -> triangleA[i] }
+                // The edge is walked a to b here and b to a by its neighbour; take it once, from the neighbour.
+                for (j in 0 until triangleCount) {
+                    if (j == i) continue
+                    val walks = (triangleA[j] == b && triangleB[j] == a) || (triangleB[j] == b && triangleC[j] == a) ||
+                        (triangleC[j] == b && triangleA[j] == a)
+                    if (!walks) continue
+                    if (j < i || facet[j] == facet[i]) break
+                    if (kind[i] == KIND_BEVEL && kind[j] == KIND_BEVEL) break
+                    if (edgeCount < EDGES) {
+                        edgeA[edgeCount] = a
+                        edgeB[edgeCount] = b
+                        edgeLeft[edgeCount] = if (kind[i] == KIND_BEVEL) -1 else facet[i]
+                        edgeRight[edgeCount] = if (kind[j] == KIND_BEVEL) -1 else facet[j]
+                        edgeCount++
+                    }
+                    break
+                }
+            }
+        }
+    }
+
+    /** Seeds the fine jag along the crack and the forks that branch off it. */
+    private fun chooseJag() {
+        for (n in jag.indices) jag[n] = random.signed() * JAG
+        for (f in 0 until FORKS) {
+            forkStation[f] = (2 + (f + random.next()) * (STATIONS - 5) / FORKS).toInt().coerceIn(2, STATIONS - 3)
+            forkSide[f] = f % 2
+            forkTurn[f] = FORK_TURN_LOW + (FORK_TURN_HIGH - FORK_TURN_LOW) * random.next()
+            forkLength[f] = FORK_LENGTH * (0.6f + 0.8f * random.next())
+            for (p in 0 until FORK_POINTS) forkJag[f * FORK_POINTS + p] = random.signed() * FORK_JAG
+        }
     }
 
     /** The vertex index of point [i] of [row] on [side]. */
@@ -435,6 +495,21 @@ internal class ObsidianTopology(seed: Long = SEED) {
         const val OUTER_CLEAR = 0.12f
 
         const val GROUPS = 3
+
+        /** Room for facet boundaries; a pane has about one and a half per triangle. */
+        const val EDGES = TRIANGLES * 2
+
+        /** Points between two crack points, and their sideways jag, in shares of D. */
+        const val JAG_STEPS = 4
+        const val JAG = 0.006f
+
+        /** Forked side branches of the light, their points, turn from the crack in radians, length and jag in shares of D. */
+        const val FORKS = 7
+        const val FORK_POINTS = 4
+        const val FORK_TURN_LOW = 0.45f
+        const val FORK_TURN_HIGH = 1.0f
+        const val FORK_LENGTH = 0.09f
+        const val FORK_JAG = 0.25f
         const val BRANCHES = 4
         const val FRINGES = 3
 

@@ -295,6 +295,23 @@ class FractureTest {
     }
 
     @Test
+    fun specularEdgesSitOnlyWhereTwoFacetsMeetAndTheForksStayOnTheCrack() {
+        val topology = Fracture().topology
+        topology.build(416f, 234f)
+        assertTrue(topology.edgeCount > 40, "the pane has facet boundaries to rim, had ${topology.edgeCount}")
+        for (e in 0 until topology.edgeCount) {
+            val left = topology.edgeLeft[e]
+            val right = topology.edgeRight[e]
+            assertTrue(left != right, "edge $e separates two different facets")
+            assertTrue(left >= 0 || right >= 0, "edge $e touches at least one broad facet")
+        }
+        assertTrue(topology.jag.any { it != 0f }, "the crack's light has a fine jag")
+        for (f in 0 until ObsidianTopology.FORKS) {
+            assertTrue(topology.forkStation[f] in 2 until ObsidianTopology.STATIONS - 2, "fork $f starts inside the crack")
+        }
+    }
+
+    @Test
     fun tinyAndOddSizesStayFinite() {
         for ((w, h) in listOf(1 to 1, 2 to 3, 37 to 11, 11 to 37, 96 to 54)) {
             val fracture = Fracture()

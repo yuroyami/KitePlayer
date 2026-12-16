@@ -37,8 +37,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * A gas giant rising out of the lower right corner of a fixed view, its ring sweeping in from the
- * upper left, behind the bright limb and back across the planet in front.
+ * A gas giant at the right edge of a fixed view, its ring a loop seen a little from above: the far
+ * side runs along the top behind the planet, and the near side crosses in front lower down.
  *
  * The planet barely moves, so the music has fixed places to show. Each latitude belt is one band's
  * recent past: the newest column sits on a lit meridian in view and streams away from it on both
@@ -716,7 +716,7 @@ internal class Odyssey : ShaderPreset(
         const val SHADOW = 2
         const val START_FORM = SUNRISE
         val FORM_NAMES = arrayOf("Sunrise", "Eclipse", "Shadow")
-        val SUN_ANGLES = floatArrayOf(48f * PI.toFloat() / 180f, 28f * PI.toFloat() / 180f, 12f * PI.toFloat() / 180f)
+        val SUN_ANGLES = floatArrayOf(65f * PI.toFloat() / 180f, 32f * PI.toFloat() / 180f, 12f * PI.toFloat() / 180f)
         const val SUN_SECONDS = 8f
         /** The share a drop adds to the sunlight at its height, and the seconds it takes to get there. */
         const val DROP_LIFT = 0.25f

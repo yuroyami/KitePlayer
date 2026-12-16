@@ -24,11 +24,15 @@ number as a time, and the surface fades by `2^(-dt / half life)`.
 `Odyssey` is a gas giant with a ring, seen from a fixed view and drawn by one shader with exact
 sphere and plane tests. Each pixel's line of sight meets the planet, the ring plane, or nothing.
 
-- The planet rises out of the lower right corner. Its bright limb crosses the middle of a wide
-  screen. The ring is wide and passes close to the viewer, so only its near side shows. It is one
-  shallow band that enters through the left edge, crosses in front of the planet and leaves
-  through the right edge. Both ends of its loop and its far side lie off the screen.
-  On a portrait screen the limb runs through the centre and the upper half stays clear.
+- The planet sits at the right edge. Its bright limb enters from the bottom and leaves through
+  the right edge.
+- The view looks down on the ring a little, so the ring shows as a loop. Its far side runs along
+  the top of the view and passes behind the planet. Its near side crosses in front of the planet
+  lower down. The loop turns at the left edge.
+- A narrow sliver of dark sky lies between the two sides of the loop. The planet's limb closes it
+  on the right.
+- Each screen shape has its own pose: ultra wide, wide, square and portrait. A portrait screen
+  shows part of the loop, and its upper left stays clear of the planet.
 - The planet does not move, so the music has fixed places to show. Each belt of latitude is one
   band's past, twelve seconds of it. Eddies warp the belts and fine streaks run along the flow.
   The low quality path drops both. The newest column sits on a lit meridian in view and streams

@@ -47,12 +47,12 @@ class OdysseyTest {
     fun theLimbRunsThroughTheTargetsPointsInAWideView() {
         val pose = pose(16f / 9f)
         val bottom = limbAcross(pose, 0.999f)
-        val middle = limbAcross(pose, 0.51f)
+        val middle = limbAcross(pose, 0.5f)
         val right = limbDown(pose, 0.999f)
-        println("odyssey: the limb meets the bottom at $bottom, row 0.51 at $middle, the right edge at $right")
-        assertEquals(0.38f, bottom, 0.02f, "the limb enters near (0.38, 1)")
-        assertEquals(0.63f, middle, 0.02f, "the limb passes the bright point near (0.63, 0.51)")
-        assertEquals(0.25f, right, 0.02f, "the limb leaves near (1, 0.25)")
+        println("odyssey: the limb meets the bottom at $bottom, row 0.5 at $middle, the right edge at $right")
+        assertEquals(0.722f, bottom, 0.02f, "the limb enters near (0.722, 1)")
+        assertEquals(0.681f, middle, 0.02f, "the limb passes the bright point near (0.681, 0.5)")
+        assertEquals(0.033f, right, 0.02f, "the limb leaves near (1, 0.033)")
         // A plain sphere mask: the corner below the limb is planet, the top left is not.
         val ray = FloatArray(3)
         pose.rayThrough(0.95f, 0.95f, ray)
@@ -62,58 +62,67 @@ class OdysseyTest {
     }
 
     @Test
-    fun theRingCrossesTheViewAsOneBandWithItsLoopOutOfView() {
+    fun theRingShowsAsALoopAroundADarkGap() {
         for (aspect in listOf(16f / 9f, 20f / 9f, 4f / 3f)) {
             val pose = pose(aspect)
             val counts = IntArray(4)
-            var frontOverPlanet = 0
-            var farSide = 0
-            var leftEdge = 0
-            var rightEdge = 0
+            var near = 0
+            var far = 0
+            var nearOverPlanet = 0
+            var gapColumns = 0
             val ray = FloatArray(3)
             val c = pose.centre
-            for (j in 0 until 90) for (i in 0 until 160) {
-                val x = (i + 0.5f) / 160f
-                val y = (j + 0.5f) / 90f
-                val kind = pose.classify(x, y)
-                counts[kind]++
-                if (kind != OrbitPose.RING_FRONT) continue
-                pose.rayThrough(x, y, ray)
-                if (pose.planetHit(ray) > 0f) frontOverPlanet++
-                // A ring point beyond the plane through the planet's centre is on the far side of the loop.
-                val t = pose.planeHit(ray)
-                if ((ray[0] * t - c[0]) * c[0] + (ray[1] * t - c[1]) * c[1] + (ray[2] * t - c[2]) * c[2] > 0f) farSide++
-                if (x < 0.05f && y < 0.5f) leftEdge++
-                if (x > 0.95f && y > 0.5f) rightEdge++
+            for (i in 0 until 160) {
+                // Down each column: the far side, then dark sky, then the near side.
+                var stage = 0
+                for (j in 0 until 90) {
+                    val x = (i + 0.5f) / 160f
+                    val y = (j + 0.5f) / 90f
+                    val kind = pose.classify(x, y)
+                    counts[kind]++
+                    var side = 0
+                    if (kind == OrbitPose.RING_FRONT) {
+                        pose.rayThrough(x, y, ray)
+                        // A ring point beyond the plane through the planet's centre is on the far side.
+                        val t = pose.planeHit(ray)
+                        val beyond = (ray[0] * t - c[0]) * c[0] + (ray[1] * t - c[1]) * c[1] + (ray[2] * t - c[2]) * c[2] > 0f
+                        if (beyond) { far++; side = 1 } else { near++; side = 2 }
+                        if (!beyond && pose.planetHit(ray) > 0f) nearOverPlanet++
+                    }
+                    stage = when {
+                        stage == 0 && side == 1 -> 1
+                        stage == 1 && kind == OrbitPose.SPACE -> 2
+                        stage == 2 && side == 2 -> 3
+                        else -> stage
+                    }
+                }
+                if (stage == 3) gapColumns++
             }
-            println("odyssey: aspect $aspect space ${counts[0]}, planet ${counts[1]}, ring in front ${counts[2]}, " +
-                "ring behind ${counts[3]}; in front of the planet $frontOverPlanet, far side $farSide")
-            assertTrue(leftEdge > 0, "the ring enters through the upper half of the left edge at aspect $aspect")
-            assertTrue(rightEdge > 0, "the ring leaves through the lower half of the right edge at aspect $aspect")
-            assertTrue(frontOverPlanet > 0, "the ring crosses in front of the planet at aspect $aspect")
-            assertTrue(farSide < 160 * 90 / 100, "the loop's far side stays out of view at aspect $aspect: $farSide")
-            assertEquals(OrbitPose.SPACE, pose.classify(0.97f, 0.03f), "the space near the top right stays empty")
-            // The planet's share counts the disc behind the ring too, since the ring is see-through.
-            val planetShare = (counts[1] + frontOverPlanet).toFloat() / (160 * 90)
-            assertTrue(planetShare in 0.12f..0.5f, "the planet fills a corner, not the view: $planetShare")
-            val ringShare = counts[2].toFloat() / (160 * 90)
-            assertTrue(ringShare < 0.5f, "the ring leaves most of the view to the planet and the sky: $ringShare")
+            val shown = counts[2].toFloat() / (160 * 90)
+            println("odyssey: aspect $aspect space ${counts[0]}, planet ${counts[1]}, far side $far, near side $near, " +
+                "hidden behind the planet ${counts[3]}, near side over the planet $nearOverPlanet, gap columns $gapColumns")
+            assertTrue(far > 0, "the far side shows at aspect $aspect")
+            assertTrue(counts[3] > 0, "the far side passes behind the planet at aspect $aspect")
+            assertTrue(nearOverPlanet > 0, "the near side crosses in front of the planet at aspect $aspect")
+            assertTrue(gapColumns > 0, "dark sky lies between the far and the near side at aspect $aspect")
+            assertTrue(shown < 0.6f, "the ring covers less than 60 percent of the view at aspect $aspect: $shown")
+            assertEquals(OrbitPose.SPACE, pose.classify(0.05f, 0.95f), "the lower left corner stays empty")
         }
     }
 
     @Test
-    fun thePortraitViewPutsTheLimbThroughTheCentreAndKeepsTheUpperHalfClear() {
+    fun thePortraitViewKeepsThePlanetRightAndTheUpperLeftClear() {
         val pose = pose(9f / 16f)
         val ray = FloatArray(3)
         var high = 0
-        for (j in 0 until 45) for (i in 0 until 50) {
-            pose.rayThrough((i + 0.5f) / 50f, (j + 0.5f) / 100f, ray)
+        for (j in 0 until 40) for (i in 0 until 45) {
+            pose.rayThrough((i + 0.5f) / 100f, (j + 0.5f) / 100f, ray)
             if (pose.planetHit(ray) > 0f) high++
         }
-        val atCentre = limbDown(pose, 0.5f)
-        println("odyssey: portrait limb at ${atCentre} down the middle column, $high planet samples above 0.45")
-        assertEquals(0, high, "no planet in the upper half")
-        assertEquals(0.52f, atCentre, 0.04f, "the limb passes near the centre")
+        val across = limbAcross(pose, 0.442f)
+        println("odyssey: portrait limb at $across across row 0.442, $high planet samples in the upper left")
+        assertEquals(0, high, "no planet in the upper left")
+        assertEquals(0.557f, across, 0.02f, "the limb passes near (0.557, 0.442)")
     }
 
     @Test

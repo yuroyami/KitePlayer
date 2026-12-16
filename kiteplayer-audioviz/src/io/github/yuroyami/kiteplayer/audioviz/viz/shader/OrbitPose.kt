@@ -233,11 +233,12 @@ internal class OrbitPose {
 
         // Three limb points (x, y shares from the top left), the ring's long axis below the
         // horizontal, the share of a circle its open side shows, and its inner and outer edge in
-        // planet radii. The ring is wide and close, so only its near side shows: a long shallow band.
-        val KEY_ULTRA = floatArrayOf(0.38f, 1.0f, 1.0f, 0.25f, 0.63f, 0.51f, rad(26f), 0.035f, 2.4f, 2.69f)
-        val KEY_WIDE = floatArrayOf(0.38f, 1.0f, 1.0f, 0.25f, 0.63f, 0.51f, rad(19.5f), 0.06f, 2.5f, 3.0f)
-        val KEY_SQUARE = floatArrayOf(0.2f, 0.95f, 1.0f, 0.36f, 0.58f, 0.52f, rad(26f), 0.12f, 2.6f, 3.05f)
-        val KEY_PORTRAIT = floatArrayOf(0.0f, 0.80f, 1.0f, 0.47f, 0.5f, 0.52f, rad(44f), 0.18f, 2.6f, 3.05f)
+        // planet radii. A negative share shows the ring from above: its far side runs along the
+        // top of the view behind the planet, and its near side crosses in front lower down.
+        val KEY_ULTRA = floatArrayOf(0.734f, 1.0f, 1.0f, 0.095f, 0.6825f, 0.5f, rad(17.6f), -0.177f, 2.08f, 3.86f)
+        val KEY_WIDE = floatArrayOf(0.722f, 1.0f, 1.0f, 0.033f, 0.681f, 0.5f, rad(18.6f), -0.174f, 1.98f, 3.49f)
+        val KEY_SQUARE = floatArrayOf(0.626f, 1.0f, 1.0f, 0.107f, 0.662f, 0.28f, rad(27f), -0.182f, 1.77f, 2.92f)
+        val KEY_PORTRAIT = floatArrayOf(0.533f, 1.0f, 1.0f, 0.191f, 0.557f, 0.442f, rad(33.5f), -0.24f, 1.35f, 2.18f)
 
         /** The crest of a low hit's wave at ring share [q], [age] seconds after the hit, before its strength. */
         fun waveAt(q: Float, age: Float): Float {

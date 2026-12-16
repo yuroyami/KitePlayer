@@ -245,23 +245,26 @@ at least 40 percent dimmer than a drum loop, and that two palettes draw differen
 Android version. The tissue comes from a fixed polar texture of fibre bundles that is baked once.
 
 - **Pupil.** The pupil stays a true circle. Its radius is 0.125 of the short side of the view at
-  rest. The bass opens it by up to 0.034 more, and each low hit by up to 0.066 more, with a time
-  constant of 0.117 s. The radius never goes past 0.225.
+  rest. The bass opens it by up to 0.034 more, in full at a bass of 0.9. Each low hit opens it by up
+  to 0.066 more, with a time constant of 0.117 s. The radius never goes past 0.225. A dark warm lip
+  rings the pupil.
 - **Compression.** As the pupil opens, the tissue between the pupil and 0.51 of the short side is
   pushed outward and compressed. The texture past 0.51 does not move, so the outer grain stays still.
 - **Bands.** The spectrum is cut into 10 groups of bands. Each group owns a fixed sector of the iris,
   bass to treble round the circle, with a quiet gap between treble and bass. A loud group pulls the
   fibres of its sector together by up to 18 percent, toward the sector's middle, and lights the
   sector. The sectors never rotate.
-- **Collar.** A ragged gold collar sits at about 0.28 of the short side. A morph changes its
+- **Collar.** A distinct, ragged gold ring sits at about 0.28 of the short side. A morph changes its
   corrugation between two forms, Crown and Torn. A birth reveals one more braided bundle, up to six.
+- **Crypts.** Dark lens-shaped pockets with raised gold rims cut through the lace. Toward the rim of
+  the iris they hold a dim grey-blue.
 - **Structure.** A breakdown cools the tissue toward petrol over 0.64 s. A drop sends one warm front
   from the pupil to the far corner over 1.05 s. With reduced motion the dilation is smaller, and an
   inner gradient replaces the front.
 - **Light.** The level sets the light, on a steeper curve than the shared light, so a calm passage
   is clearly darker than a loud one. The tissue mixes six pigments: near-black, petrol, copper, a
-  deeper copper near the pupil, gold on the fold tips, and a grey-blue at the pupil's lip and in
-  the pockets of the lace.
+  deeper copper near the pupil, gold on the fold tips and crypt rims, and a grey-blue in the outer
+  crypts.
 - **Controls.** Dilation scales the pupil's movement, Fibre relief scales the shading of the
   fibres, and Oxidation moves the tissue between petrol and copper.
 - **Look.** Iris has its own Artist look: #050706, #225A59, #AE682F and #F2BC64. Every other palette

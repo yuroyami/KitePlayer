@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * The tissue of [Iris] in its own polar coordinates, shared by every path that draws it.
@@ -242,6 +243,12 @@ internal class IrisAtlas private constructor() {
     /** The bundle density alone, before the fine ridges, for the filaments that ride on the bundles. */
     val bundles = FloatArray(STRIDE * OUT)
 
+    /** How deep a point sits in a crypt, the dark pocket between the fibre ridges: 0 on tissue, 1 at a crypt's middle. */
+    val crypt = FloatArray(STRIDE * OUT)
+
+    /** The raised rim round each crypt, 1 on its crest. */
+    val rim = FloatArray(STRIDE * OUT)
+
     /** The fractional row of material radius [r0]. */
     fun rowOf(r0: Float): Float {
         val t = ((r0 - IrisStroma.PUPIL_REST) / (IrisStroma.OUTER - IrisStroma.PUPIL_REST)).coerceIn(0f, 1f)
@@ -280,6 +287,9 @@ internal class IrisAtlas private constructor() {
         /** How many columns the coarse copy averages, a little over one fine fibre. */
         const val COARSE = 9
 
+        /** The crypts cut into the lace and the outer field. */
+        const val CRYPTS = 130
+
         fun r0OfRow(row: Int): Float {
             val t = row.toFloat() / (OUT - 1)
             return IrisStroma.PUPIL_REST + (IrisStroma.OUTER - IrisStroma.PUPIL_REST) * t.pow(RADIAL_POWER)
@@ -308,6 +318,22 @@ internal class IrisAtlas private constructor() {
                 drift[b] = (0.08f + 0.12f * s.hash(seed, 420 + b)) / s.BUNDLES
                 driftPhase[b] = 6.283f * s.hash(seed, 440 + b)
             }
+            // Crypts sit in the gaps between bundles: closed lenses, longer along the radius, smaller towards the rim.
+            val cryptTurn = FloatArray(CRYPTS)
+            val cryptR = FloatArray(CRYPTS)
+            val cryptWide = FloatArray(CRYPTS)
+            val cryptLong = FloatArray(CRYPTS)
+            for (k in 0 until CRYPTS) {
+                val gap = k % s.BUNDLES
+                val ring = s.hash(seed, 700 + k)
+                cryptR[k] = 0.34f + 0.8f * ring.pow(1.3f)
+                cryptTurn[k] = s.bundleCentre[gap] + (0.5f + 0.5f * (s.hash(seed, 760 + k) - 0.5f)) / s.BUNDLES
+                val wideD = (0.011f + 0.013f * s.hash(seed, 820 + k)) * (1.15f - 0.35f * s.smooth(0.4f, 1.1f, cryptR[k]))
+                cryptWide[k] = wideD / (6.283f * cryptR[k])
+                cryptLong[k] = (0.045f + 0.055f * s.hash(seed, 880 + k)) * (1.1f - 0.3f * s.smooth(0.4f, 1.1f, cryptR[k]))
+            }
+            val cryptRow = FloatArray(AROUND)
+            val rimRow = FloatArray(AROUND)
             val row = FloatArray(AROUND)
             val bundleRow = FloatArray(AROUND)
             val pocketRow = FloatArray(AROUND)
@@ -366,6 +392,23 @@ internal class IrisAtlas private constructor() {
                         pocketRow[index] = maxOf(pocketRow[index], bell(t) * minOf(1f, open / 6f))
                     }
                 }
+                cryptRow.fill(0f)
+                rimRow.fill(0f)
+                for (k in 0 until CRYPTS) {
+                    val u = (r0 - cryptR[k]) / cryptLong[k]
+                    if (u * u >= 1.6f) continue
+                    val reach = (cryptWide[k] * 1.4f * AROUND).toInt() + 1
+                    val middle = s.wrap(cryptTurn[k]) * AROUND
+                    for (step in -reach..reach) {
+                        val column = middle.toInt() + step
+                        val t = (column + 0.5f - middle) / AROUND / cryptWide[k]
+                        val e = sqrt(u * u + t * t)
+                        val index = ((column % AROUND) + AROUND) % AROUND
+                        cryptRow[index] = maxOf(cryptRow[index], 1f - s.smooth(0.7f, 1f, e))
+                        rimRow[index] = maxOf(rimRow[index], (1f - abs(e - 1.1f) / 0.28f).coerceAtLeast(0f))
+                    }
+                }
+                for (i in 0 until AROUND) cryptRow[i] = maxOf(cryptRow[i], pocketRow[i])
                 // Tissue between the bundles: fairly full near the pupil and in the lace, a thin weave outside.
                 val floor = 0.42f - 0.14f * s.smooth(0.24f, 0.4f, r0) - 0.16f * s.smooth(0.6f, 0.8f, r0)
                 val weaveShare = s.smooth(0.5f, 0.85f, r0)
@@ -373,16 +416,19 @@ internal class IrisAtlas private constructor() {
                     val turn = (i + 0.5f) / AROUND
                     val bundle = minOf(1f, bundleRow[i])
                     val w = turn + s.wander(turn, r0) * 0.6f
-                    val ridgeA = ridge(FINE_A * w + 0.9f * sin(13f * r0 + phaseA + 6.283f * 3f * turn), 2.2f)
-                    val ridgeB = ridge(FINE_B * (w + 0.0011f * sin(31f * r0 + 6.283f * 7f * turn)) + phaseB, 3f)
+                    val ridgeA = ridge(FINE_A * w + 0.9f * sin(13f * r0 + phaseA + 6.283f * 3f * turn), 3.2f)
+                    val ridgeB = ridge(FINE_B * (w + 0.0011f * sin(31f * r0 + 6.283f * 7f * turn)) + phaseB, 4.5f)
                     // Outside, the threads crimp from side to side and cross their neighbours now and then.
                     val crimp = w + 0.0026f * sin(41f * r0 + 6.283f * 13f * turn) + 0.0016f * sin(83f * r0 - 6.283f * 29f * turn)
-                    val cross = 0.55f * ridge(WEAVE * crimp + 0.3f * sin(23f * r0 + 6.283f * 5f * turn), 1.6f) +
-                        0.45f * ridge(FINE_B * crimp + 0.5f * sin(37f * r0 - 6.283f * 11f * turn), 2.4f)
+                    val cross = 0.55f * ridge(WEAVE * crimp + 0.3f * sin(23f * r0 + 6.283f * 5f * turn), 2.6f) +
+                        0.45f * ridge(FINE_B * crimp + 0.5f * sin(37f * r0 - 6.283f * 11f * turn), 3.5f)
                     val fine = (0.6f * ridgeA + 0.4f * ridgeB) * (1f - weaveShare) + cross * weaveShare
-                    val cover = (floor + (1f - floor) * bundle) * (1f - 0.3f * pocketRow[i])
-                    row[i] = cover * (0.1f + 0.9f * fine)
-                    height[i] = bundle * 0.7f + fine * (0.35f + 0.35f * bundle)
+                    // A crypt cuts the tissue away, and its rim stands up as a bright ridge.
+                    val hole = cryptRow[i]
+                    val rim = rimRow[i] * (1f - hole)
+                    val cover = (floor + (1f - floor) * bundle) * (1f - 0.92f * hole) + 0.45f * rim
+                    row[i] = (cover * (0.05f + 0.95f * fine) + 0.25f * rim).coerceAtMost(1.2f)
+                    height[i] = bundle * 0.7f + fine * (0.35f + 0.35f * bundle) + 0.6f * rim - 0.5f * hole
                     bundleRow[i] = bundle
                 }
                 val base = j * STRIDE
@@ -392,7 +438,9 @@ internal class IrisAtlas private constructor() {
                     val slope = (height[(i + 1) % AROUND] - height[(i + AROUND - 1) % AROUND]) * RELIEF_GAIN
                     atlas.relief[base + i] = slope.coerceIn(-1f, 1f)
                     val turn = (i + 0.5f) / AROUND
-                    atlas.warm[base + i] = warmAt(seed, turn, r0, bundleRow[i]) * (1f - 0.85f * pocketRow[i])
+                    atlas.warm[base + i] = warmAt(seed, turn, r0, bundleRow[i]) * (1f - 0.85f * cryptRow[i] * s.smooth(0.45f, 0.8f, r0))
+                    atlas.crypt[base + i] = cryptRow[i]
+                    atlas.rim[base + i] = rimRow[i] * (1f - cryptRow[i])
                 }
                 for (i in 0 until AROUND) {
                     var sumD = 0f
@@ -405,7 +453,7 @@ internal class IrisAtlas private constructor() {
                     atlas.densityCoarse[base + i] = sumD / COARSE
                     atlas.reliefCoarse[base + i] = sumR / COARSE
                 }
-                for (field in listOf(atlas.density, atlas.relief, atlas.warm, atlas.densityCoarse, atlas.reliefCoarse, atlas.bundles)) {
+                for (field in listOf(atlas.density, atlas.relief, atlas.warm, atlas.densityCoarse, atlas.reliefCoarse, atlas.bundles, atlas.crypt, atlas.rim)) {
                     field[base + AROUND] = field[base]
                 }
             }
@@ -424,7 +472,7 @@ internal class IrisAtlas private constructor() {
         }
 
         /** The slope of the fibre height across one column, scaled so a fine ridge's flank reads about 0.8. */
-        const val RELIEF_GAIN = 2.2f
+        const val RELIEF_GAIN = 3f
 
         /** A ridge with [count] crests a unit: 1 on a crest, folding to 0 between, sharpened by [power]. */
         private fun ridge(x: Float, power: Float): Float = (1f - abs(sin(PI.toFloat() * x))).pow(power)

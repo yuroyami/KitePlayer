@@ -204,7 +204,7 @@ internal class FaultMotion {
         const val FUSE_DIM = 0.8f
 
         const val BASS_FULL = 0.9f
-        const val BAND_FULL = 0.45f
+        const val BAND_FULL = 0.8f
         const val TREBLE_FULL = 0.45f
         const val TREBLE_GLINT = 0.6f
         const val HAT_GLINT = 0.5f

@@ -464,6 +464,10 @@ onto the same line.
 - Each side of the crack is a fixed set of facets: a thin bevel at the crack, broad facets beyond
   it and a last row past the edge of the frame. The facets cover the whole frame with no gap and no
   overlap, and no hit turns a facet over.
+- The light in the crack is drawn as lightning: a pale core with a fine jag and a soft violet bloom,
+  and seven short forks that grow longer and brighter as the crack opens. The violet stays near the
+  crack, and the glass away from it stays near black.
+- A facet that catches the studio light shows a thin bright edge where it meets its neighbours.
 - The bass keeps the crack breathing a little open and carries its light deeper into the glass. A
   kick opens the crack from the middle outward in about a quarter of a second. A snare brightens the
   crack and tilts one group of facets for a moment. A hat and the treble glint one bevel and

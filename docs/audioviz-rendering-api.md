@@ -89,8 +89,8 @@ geometry and scene weights without crossfading preset pictures.
 The consumed forms have no separate catalogue entries or duplicate implementations. Night Drive
 uses its own `Scene` control, whose default is `Auto`. Manual choices still transform continuously.
 
-Pipe is one shader, a flight forward through a tube of lit cells. Its forms change with the music;
-see "Pipe, a flight forward" below.
+Pipe is one shader, a dark ceramic tunnel where each hit travels toward the viewer as a hoop of
+light. Its forms change with the music; see "Pipe, a ceramic tunnel" below.
 
 Night Drive replaces Neon Lo-Fi and Terrain March. It is a drive at dusk: an indigo sky over a rose horizon, a gold
 to coral sun, black hills and twelve glass towers, and terraces with black faces and cyan to
@@ -276,25 +276,43 @@ Android version. The tissue comes from a fixed polar texture of fibre bundles th
 - **Quality.** At a reduced quality, or in a view under 120 px on its short side, the mesh drops to
   144 by 24 cells and leaves out the loose filaments.
 
-## Pipe, a flight forward
+## Pipe, a ceramic tunnel
 
-`Pipe` is one shader: a tube whose wall is lit cells, each ring one past spectrum wrapped round the
-tube with the bass along the floor and the treble across the ceiling.
+`Pipe` is one shader: a near-black ceramic tunnel, seen from inside, that bends out of sight. Each
+hit becomes a hoop of light that travels toward the viewer, so the tunnel shows the last few
+seconds of sound.
 
-- Rings are born at the far point, one for every sixteenth note, and stream toward the viewer. The
-  nearest rings are also lit by the live spectrum, in full at the mouth, so a hit is felt at the camera.
-- The tube bends with the stereo balance and the spectral centroid, and the camera banks into the
-  bend. Past rings curve into view on the inside of a bend.
-- The forms are Round, Square and Hex, which the evolution pacer takes turns through, Chamber (a
-  drop doubles the radius for about a cycle at light speed), Throat (a breakdown narrows the tube to
-  half speed and lit edges) and Fork (a birth splits the far point and the lane glides to one
-  branch over a cycle). The form is published through `Visualization.forms`.
-- Cells take their hue from the palette, the cool end at the floor and the warm end at the ceiling,
-  walked by the genes, with a new accent at each section. A new peak still burns white. The live
-  waveform runs as two rails along the floor, bright at the mouth.
-- A kick squeezes the tube and pushes the flight on for a moment, with a small flare on the nearest
-  rings. A snare sends a bright ring rushing in from the far point. Hats throw sparks. Light follows
-  the level.
+- The view looks into a bend to the right of the middle. The rings of the tunnel are nested
+  ellipses whose centres move left as they grow, so a hoop comes out high on the left and fades
+  along the lower right wall. A lip hides the deep arc of the bend.
+- The near edge of the turn hides the far side of every ring on the right. It catches a bright
+  crescent of light, strongest at the top, and a second rim catches the light low on the left.
+- Each hoop is a thin, sharp line with a near-white core and a tight glow. A far hoop is thinner
+  than a pixel, so it is drawn dimmer and about one pixel wide instead of as broken dashes.
+- Below each hoop on the floor, a row of short warm vertical streaks runs down and fades. The
+  streaks are strongest under the nearest hoops.
+- Every hoop takes 3.25 heard seconds from the far end to the viewer. The spacing of the hoops is
+  the spacing of the hits, and an impact never changes their speed. The depth falls by the same
+  ratio in each second, so the hoops crowd toward the far end. A hoop leaves only once it is
+  outside the frame.
+- A low hit queues one warm hoop at the exact time of the hit, and lights the nearest visible rib
+  on the same frame for about 0.12 s. A body hit adds one thinner, cooler hoop.
+- The bands light the wall round the tunnel, the bass along the floor and the treble across the
+  ceiling. A held bass lights the floor. The treble brightens the rib crests and the broad sheen
+  of the glaze. The level sets the light, and the wall takes less of it than the hoops do. While
+  there is sound, the glaze flows slowly toward the viewer.
+- A loud passage slowly eases the lip back to show more depth. A section and a drop ease the bend
+  and the roll to a new pose over about 6.5 s, and swing the sheen to a new side of the tube. A
+  drop also opens the depth for a while, and a breakdown closes it. Nothing moves the view itself.
+- The forms are Long window and Split strips, two layouts of the sheen, which a morph
+  turns between. A birth uncovers a recessed expansion joint in the wall. The form is published
+  through `Visualization.forms`.
+- The controls are Bend, Afterglow and Glaze.
+- **Look.** Pipe has its own Artist look: #080808, #342D29, #A68977 and #FFE5C7, with #D8D6CF for
+  the cool hoops of body hits. Every other palette keeps the lightness of each colour and takes
+  its hue from the palette with limited chroma, so no palette draws a saturated red.
+- **Reduced motion.** No hoop travels. Each hit lights the next rib in turn instead, from the far
+  end toward the viewer.
 
 ## Lines, a stack of ridges
 

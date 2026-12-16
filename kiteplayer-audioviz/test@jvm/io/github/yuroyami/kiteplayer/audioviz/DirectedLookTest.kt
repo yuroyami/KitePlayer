@@ -204,6 +204,7 @@ class DirectedLookTest {
             .plus(listOf("Contour" to "Silk", "Bars" to "Contour"))
             .plus(listOf("Pipe" to "Iris", "Iris" to "Pipe"))
             .plus(listOf("Odyssey" to "Silk", "Bars" to "Odyssey"))
+            .plus(listOf("Alchemy" to "Silk", "Bars" to "Alchemy"))
         for ((from, to) in pairs) {
             val a = catalogue.first { it.name == from }
             val b = catalogue.first { it.name == to }

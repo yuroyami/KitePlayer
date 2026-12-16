@@ -222,36 +222,64 @@ and a Canvas stand-in draws the same sheets where runtime shaders cannot run.
 - The drawing has an Artist look of its own: navy water, cobalt terraces, cream lips and a
   vermilion shore whose red share stays at or under the print limit.
 
-## Alchemy, a memory field
+## Alchemy, an ink eddy
 
-`Alchemy` keeps a memory field: a grid of 108 rows and as many columns as the screen's shape asks
-for, each cell holding ink and the ink's age. Every frame a drawer writes the signal into it, a flow
-carries it, and it fades with a half life of 1.4 seconds. The shader reads the grid with a cubic
-B-spline and draws it as banded ink lit from the upper left, with an iso-line at every band, so the
-small grid is crisp at the screen's own resolution. The live drawer is stroked on top at native
-resolution.
+`Alchemy` is a view down into the throat of an emerald ink eddy. A tilted black opening sits a
+little right of the middle, and translucent layers of ink fold round it and run off every edge.
 
-- Drawers: Ring, Radar, Dots, Polygon, Twin, Edge and Fan. Ring and Polygon draw the waveform and
-  the bands, Dots and Edge draw the bands, and the rest draw the waveform.
-- Flows: Swirl, Kaleido, Tunnel, Burst, Blocks, Shimmer, Julia and Drift. Their speeds follow the
-  music's pace, so a ballad swirls slowly and nothing moves in a silence or a pause.
-- The form is the pair of drawer and flow, published through `forms`. A morph of the evolution
-  pacer (`Evolution`, which paces form changes by how much is happening in the music) changes the
-  flow's parameters and may change the drawer. A birth changes the flow with a cross fade over one
-  cycle and picks a new drawer. A drop brings Burst. A breakdown brings Dots plus Drift, the Gas
-  form, which also draws thin gas filaments over the ink.
-- A kick pushes the whole field outward for a moment and sends a ring from the core. A snare flips
-  the spin and strikes a lightning arc, at most two a second. A hat throws sparks and specks of ink
-  past the ring, which the flow carries away. A drop turns the ink gold from the core out over one
-  beat, and the gold cools back from the rim over two cycles.
-- The ink takes the cool end of the palette's ramp. Its colour is walked by the ink's age and by
-  `Genes.walk`, and leans towards the song's key when the key is known. Gold is the one fixed
-  accent.
+- The lip of the opening is an ellipse with its long axis rising to the right by 22 degrees, 0.74
+  by 0.47 of the shorter side across. On a phone it stands up, and one dark channel runs down out
+  of it. The opening stays fixed on the screen, with no camera movement. Slow harmonics, the
+  waveform and the bands push the lip in and out, and a low hit swells it over 0.15 heard seconds.
+  The drawn lip is ragged and crisp, most broken below and to the right, with a dark crease where
+  the sheets fold over it. The lip never closes the opening. The sheets nearest the lip follow
+  its push, eased in heard time like the bands, so their crisp edges never shake with a beat.
+- Alchemy keeps a memory field: a grid of 108 rows and as many columns as the screen's shape asks
+  for, each cell holding ink and the ink's age. Each step one flow carries the old ink out of the
+  opening and round it, with a shear and two or three small counter-eddies near the lip. Then the
+  newest lip is written: a soft wash every step, and a dense crest about every 0.3 heard seconds
+  or on a low hit, at most one hit crest each 0.34 heard seconds. Each crest keeps the shape of
+  the lip at that moment, so every new sound leaves a layer. The ink fades with a half life of 1.2
+  heard seconds.
+- The bass and a low hit speed the outward flow; the middle band speeds the turn. The shader's
+  folds drift outward and turn with a third of the ink's turn, and the bass speeds both. The band
+  pressure round the lip, eased over 0.25 heard seconds, thickens the sheets on its side. The
+  treble, eased over 0.3 heard seconds, roughens the body of the sheets. The light follows the
+  energy eased over 0.6 heard seconds, so the ink brightens with the song and not with each beat.
+- Over the history the shader lays nine translucent sheets, so the first frame and a rest already
+  show the eddy. The sheets follow the streamlines of a sweep from the upper left to the lower
+  right that parts round the opening, so they pass it on both sides and no fold closes round it.
+  They drift away from the opening on both sides.
+- Each sheet is palest just behind its fold and fades through jade into dark over about 0.085 of
+  the view's height. The sheets below and right of the opening are lit the most. Sheets overlap
+  and show through each other, and each casts a dark crease on the side toward the opening.
+- Each sheet comes and goes along the sweep. Its crisp pale edge, one pixel wide at a view 234
+  pixels high, is a shorter stroke that starts and ends inside the fill. A low hit lifts the
+  fills near the opening a little, never the brightness of an edge. The extent of each sheet and
+  its body texture drift with the eddy's turn, so a faster turn reads as faster ink.
+- The history is read through the same folds and drawn as a fill. With full quality it also gets
+  short edge strokes where its ink crosses two levels, and the sheets get faint threads that run
+  with the sweep. A new crest fades in over 0.35 heard seconds.
+- A drop lays one gold filament of 96 points on the upper left fold. The same flow carries it, it
+  fades as it thins out or leaves the view, and it never crosses the clear core of the opening.
+  The rest of the ink stays green.
+- A morph turns the circulation and changes the shear. A birth adds a counter-eddy. A section or a
+  breakdown moves the genes, which reshape the folds. The form names the turn and the number of
+  eddies and is published through `forms`.
+- The controls are Viscosity (slower flow and longer layers), Curl (how hard the ink turns) and
+  Transparency (how much light the ink lets through).
+- A pause or a silence holds the picture still. Reduced motion holds the turn and the skirt, slows
+  the outward flow, calms the lip and keeps writing new layers, without a crest on each hit.
+- Under Artist, Alchemy shows its own look: near black, jade, mint and a gold filament. Another
+  palette changes the ink. No pixel passes 0.65 red in linear light, so Alchemy never shows a
+  saturated red flash.
 
-`AlchemyTest` covers the forms on a drum loop, the ink in music and in silence, the push of a kick,
-the gold of a drop and the arc limit. `WorldsCatalogueTest` checks that a low and a high tone draw
-different pictures, that the loud picture covers at least a fifth of the frame, that a calm pad is
-at least 40 percent dimmer than a drum loop, and that two palettes draw different pictures.
+`AlchemyTest` covers the ink in music and in silence, the push of a kick, the travel of one stripe
+at 0, 0.5, 1 and 2 seconds, a pause, the gold filament, the clear opening at high drive, the
+symmetry and the edges, red in every palette, the Artist look, reduced motion, the forms and the
+closed lip. `WorldsCatalogueTest` checks that a low and a high tone draw different pictures, that
+the loud picture covers at least a fifth of the frame, that a calm pad is at least 40 percent
+dimmer than a drum loop, and that two palettes draw different pictures.
 
 ## Iris, a pupil in fibre tissue
 

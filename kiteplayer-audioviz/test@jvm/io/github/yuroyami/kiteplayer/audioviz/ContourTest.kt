@@ -75,8 +75,8 @@ class ContourTest {
         val b = 4
         val joined = settled(0f, held = setOf(a, b), seconds = 3f)
         val relief = joined.relief
-        val from = highestNear(relief, a)
-        val to = highestNear(relief, b)
+        val from = highestNear(relief, a, onlyNear = true)
+        val to = highestNear(relief, b, onlyNear = true)
         val passJoined = pass(relief, from, to)
         val lowerSummit = minOf(relief.height[from], relief.height[to])
         // The same hills with every saddle flat.
@@ -87,7 +87,7 @@ class ContourTest {
         relief.saddles.fill(0f)
         saddles.copyInto(relief.saddles)
         relief.build()
-        println("pass between hills $a and $b: $passApart without the saddle, $passJoined with it, lower summit $lowerSummit")
+        println("pass between hills $a and $b: $passApart without the saddle, $passJoined with it, lower hill $lowerSummit")
         assertTrue(joined.joinedOf(a) > 0.8f, "two held neighbours should be joined after three seconds, ${joined.joinedOf(a)}")
         assertTrue(passJoined - passApart >= 1f, "the saddle should lift the pass by a sheet or more, $passApart to $passJoined")
         assertTrue(passJoined < lowerSummit, "it stays a saddle: the pass $passJoined is below both summits ($lowerSummit)")
@@ -102,7 +102,12 @@ class ContourTest {
         // Down each column, from the water up into the upper bank: no sheet is skipped and none comes back.
         var checked = 0
         for (column in 10 until relief.columns - 10 step 10) {
-            var row = (0 until relief.rows).lastOrNull { relief.heightAt(column, it) < 0f && relief.acrossAt(column, it) > 0f } ?: continue
+            // Start in the water on the upper shore's side of the channel's middle, where that shore is the nearer one.
+            var row = (0 until relief.rows).lastOrNull {
+                val s = relief.arcAt(column, it)
+                relief.heightAt(column, it) < 0f &&
+                    relief.acrossAt(column, it) > (relief.upperShore(s) - relief.lowerShore(s)) / 2f + 0.01f
+            } ?: continue
             var previous = relief.heightAt(column, row)
             var seams = 0
             var last = floor(previous)
@@ -311,7 +316,7 @@ class ContourTest {
         val palettes = VizPalette.entries + VizPalette.Artist + contour.artistLook.palette
         for (palette in palettes) {
             val stops = if (palette === contour.artistLook.palette) null else PaperInk.stopsOf(palette)
-            val colours = stops ?: arrayOf(PaperInk.DEEP, PaperInk.NAVY, PaperInk.UP_LOW, PaperInk.COBALT, PaperInk.UP_HIGH,
+            val colours = stops ?: arrayOf(PaperInk.DEEP, PaperInk.NAVY, PaperInk.UP_LOW, PaperInk.MARINE, PaperInk.UP_HIGH,
                 PaperInk.LO_LOW, PaperInk.LO_HIGH, PaperInk.CREAM, PaperInk.VERMILION)
             for (colour in colours) assertTrue(Bars.redShare(colour) <= Bars.RED_SHARE_LIMIT + 1e-3f,
                 "${palette.name}: ${hex(colour)} holds a red share of ${Bars.redShare(colour)}")
@@ -396,7 +401,7 @@ class ContourTest {
     }
 
     /** The local summit reached by climbing from the centre of hill [group]. */
-    private fun highestNear(relief: PaperRelief, group: Int): Int {
+    private fun highestNear(relief: PaperRelief, group: Int, onlyNear: Boolean = false): Int {
         var at = centreOf(relief, group)
         while (true) {
             val column = at % relief.columns
@@ -407,6 +412,7 @@ class ContourTest {
                 val r = row + dr
                 if (c < 0 || r < 0 || c >= relief.columns || r >= relief.rows) continue
                 val n = r * relief.columns + c
+                if (onlyNear && !nearTheHills(relief, n)) continue
                 if (relief.height[n] > relief.height[next]) next = n
             }
             if (next == at) return at
@@ -419,14 +425,7 @@ class ContourTest {
      * to the band of the bank where the hills stand, so a route round through the inland is not counted.
      */
     private fun pass(relief: PaperRelief, from: Int, to: Int): Float {
-        fun near(k: Int): Boolean {
-            val column = k % relief.columns
-            val row = k / relief.columns
-            val across = relief.acrossAt(column, row)
-            val s = relief.arcAt(column, row)
-            val inside = if (across >= 0f) across - relief.upperShore(s) else -across - relief.lowerShore(s)
-            return inside < PaperRelief.HILL_INSIDE + 0.08f
-        }
+        fun near(k: Int) = nearTheHills(relief, k)
         var low = 0f
         var high = minOf(relief.height[from], relief.height[to])
         repeat(30) {
@@ -434,6 +433,16 @@ class ContourTest {
             if (to in regionFrom(relief, from) { k -> relief.height[k] >= middle && near(k) }) low = middle else high = middle
         }
         return low
+    }
+
+    /** Whether vertex [k] lies in the band of its bank where the hills stand, short of the inland knolls. */
+    private fun nearTheHills(relief: PaperRelief, k: Int): Boolean {
+        val column = k % relief.columns
+        val row = k / relief.columns
+        val across = relief.acrossAt(column, row)
+        val s = relief.arcAt(column, row)
+        val inside = if (across >= 0f) across - relief.upperShore(s) else -across - relief.lowerShore(s)
+        return inside < PaperRelief.HILL_INSIDE + 0.08f
     }
 
     private fun regionFrom(relief: PaperRelief, start: Int, inside: (Int) -> Boolean): Set<Int> {

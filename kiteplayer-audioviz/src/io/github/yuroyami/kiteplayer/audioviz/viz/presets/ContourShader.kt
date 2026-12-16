@@ -9,8 +9,8 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.presets
  * give a cubic B-spline of the grid, smooth enough that a sheet edge can slide by a fraction of a
  * pixel. Eight more reads give that surface's slope, which turns the gap between a height and a
  * sheet edge into a distance in pixels, so every edge, lip and line keeps its width however steep
- * the ground is. Four more reads, offset toward the light, find a higher sheet that casts a thin
- * soft shadow on this one.
+ * the ground is. The slope's direction against the light decides which edges cast a soft shadow
+ * on the sheet below and which catch a band of light.
  *
  * Every colour arrives already lit, so the shader does no exposure of its own. The paper grain is
  * fixed to the map and never moves.
@@ -41,6 +41,8 @@ uniform float2 uLightDir;
 uniform float4 uPaper;
 // Every how many sheets a lip is cream, on the upper bank and on the lower bank.
 uniform float2 uCreamEvery;
+// The lit band along each sheet's own edge: its width in pixels and how much it lightens.
+uniform float2 uRelief;
 
 float heightOf(half4 texel) {
     return uCode.x + (float(texel.r) * 65280.0 + float(texel.g) * 255.0) / 65535.0 * uCode.y;
@@ -48,24 +50,6 @@ float heightOf(half4 texel) {
 
 float heightAt(float2 point) {
     return heightOf(uGrid.eval(point));
-}
-
-// The B-spline of the grid's height at c, in vertex units where vertex i sits at i.
-float splineHeight(float2 c) {
-    float2 i = floor(c);
-    float2 f = c - i;
-    float2 f2 = f * f;
-    float2 f3 = f2 * f;
-    float2 r = 1.0 - f;
-    float2 w0 = r * r * r / 6.0;
-    float2 w1 = (3.0 * f3 - 6.0 * f2 + 4.0) / 6.0;
-    float2 w3 = f3 / 6.0;
-    float2 lowPair = w0 + w1;
-    float2 highPair = 1.0 - lowPair;
-    float2 lowAt = i - 0.5 + w1 / lowPair;
-    float2 highAt = i + 1.5 + w3 / highPair;
-    return lowPair.y * (lowPair.x * heightAt(float2(lowAt.x, lowAt.y)) + highPair.x * heightAt(float2(highAt.x, lowAt.y))) +
-        highPair.y * (lowPair.x * heightAt(float2(lowAt.x, highAt.y)) + highPair.x * heightAt(float2(highAt.x, highAt.y)));
 }
 
 // The colour of sheet n: two water sheets, then a ramp per bank, mixed by how far the pixel is on the upper bank.
@@ -133,12 +117,21 @@ half4 main(float2 position) {
         colour = mix(colour, lit, lip);
     }
 
-    // The contact shadow: a higher sheet toward the light darkens this one, most at its foot.
-    float2 lightC = (position + uLightDir * uInk.w) * toGrid;
-    float toward = splineHeight(lightC);
-    float past = (toward - (floor(height) + 1.0)) / steep;
-    float shade = clamp(past / uInk.w, 0.0, 1.0) * uPaper.x;
-    colour *= 1.0 - shade;
+    // The relief of stacked paper. A higher sheet toward the light casts a soft shadow on the
+    // sheet below, darkest at its foot, and each sheet's own edge catches a band of light. Steep
+    // banks pack the bands close, so they read deepest there.
+    float base = floor(height);
+    float dUp = (base + 1.0 - height) / steep;
+    float dLow = (height - base) / steep;
+    float facing = dot(float2(across * toGrid.x, down * toGrid.y) / steep, uLightDir);
+    float shade = uPaper.x * smoothstep(-0.35, 0.65, facing);
+    float catches = uRelief.y * smoothstep(-0.35, 0.65, -facing) * step(-0.5, base);
+    float here = (1.0 - shade * exp(-dUp / uInk.w)) * (1.0 + catches * exp(-dLow / uRelief.x));
+    // Within a pixel of an edge, blend with the value just across it.
+    float factor = here;
+    if (dLow < 0.5) factor = mix(1.0 - shade, here, dLow + 0.5);
+    if (dUp < 0.5) factor = mix(1.0 + uRelief.y * smoothstep(-0.35, 0.65, -facing) * step(-1.5, base), here, dUp + 0.5);
+    colour *= factor;
 
     // The one red edge: the waterline of the upper bank.
     float red = clamp(uInk.x + 0.5 - abs(height / steep), 0.0, 1.0) * upper * step(abs(edge), 0.5);

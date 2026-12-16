@@ -256,7 +256,8 @@ internal class Contour : ShaderPreset(
 
         // Reduced motion keeps the shore still and shows the beat in the width of ink and shadow.
         val calmBeat = beat * (1f - motion)
-        paper.shadow = SHADOW_DARK * min(1f, depthParam.value) * (1f + 0.4f * calmBeat)
+        paper.shadow = (SHADOW_DARK * min(1f, depthParam.value) * (1f + 0.4f * calmBeat)).coerceAtMost(0.9f)
+        paper.lit = LIT_LIFT * min(1f, depthParam.value)
         paper.creamUpper = 2
         paper.creamLower = 1
         inkScale = 1f + CALM_INK * calmBeat
@@ -289,6 +290,7 @@ internal class Contour : ShaderPreset(
         paper.shadowPx = max(0.6f, SHADOW_REACH * unit * shadowScale)
         paper.redPx = max(1.2f, RED_WIDTH * unit * inkScale)
         paper.lipPx = max(0.7f, LIP_WIDTH * unit)
+        paper.litPx = max(0.8f, LIT_WIDTH * unit * shadowScale)
         paper.creamPx = max(0.9f, CREAM_WIDTH * unit * inkScale)
     }
 
@@ -325,6 +327,7 @@ internal class Contour : ShaderPreset(
         val grain = if (state.poolShare < 1f) 0f else GRAIN
         program.uniform("uPaper", paper.shadow, PaperInk.LIP_LIFT, grain, min(viewWidth, viewHeight))
         program.uniform("uCreamEvery", paper.creamUpper.toFloat(), paper.creamLower.toFloat())
+        program.uniform("uRelief", paper.litPx, paper.lit)
     }
 
     /** The relief as a picture: sixteen bits of height over red and green, the bank in blue. */
@@ -388,7 +391,7 @@ internal class Contour : ShaderPreset(
 
         /** The look's own colours, from the reference: navy, cobalt, cream and vermilion. */
         private val LOOK = ArtistLook(
-            background = PaperInk.NAVY, low = PaperInk.UP_LOW, mid = PaperInk.COBALT, high = PaperInk.UP_HIGH,
+            background = PaperInk.NAVY, low = PaperInk.UP_LOW, mid = PaperInk.MARINE, high = PaperInk.UP_HIGH,
             cap = PaperInk.CREAM,
             materials = mapOf(
                 "deep water" to PaperInk.DEEP, "water" to PaperInk.NAVY, "cream" to PaperInk.CREAM,
@@ -423,11 +426,13 @@ internal class Contour : ShaderPreset(
         const val LIGHT_SECONDS = 0.5f
 
         /** Widths in D: the red shore, a plain lip, a cream lip, and the shadow's reach. */
-        const val RED_WIDTH = 0.011f
+        const val RED_WIDTH = 0.015f
         const val LIP_WIDTH = 0.004f
         const val CREAM_WIDTH = 0.005f
-        const val SHADOW_REACH = 0.012f
-        const val SHADOW_DARK = 0.6f
+        const val SHADOW_REACH = 0.03f
+        const val SHADOW_DARK = 0.65f
+        const val LIT_WIDTH = 0.014f
+        const val LIT_LIFT = 0.65f
         const val GRAIN = 0.07f
 
         /** How much a hit widens the ink and the shadows under reduced motion. */

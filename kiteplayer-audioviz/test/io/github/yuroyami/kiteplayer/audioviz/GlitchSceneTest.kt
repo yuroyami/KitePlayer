@@ -103,8 +103,8 @@ class GlitchSceneTest {
     fun theTraceKeepsTheExtremesInTimeOrderAndItsPolarity() {
         val run = Run()
         val scope = FloatArray(1024)
-        scope[100] = 0.9f
-        scope[900] = -0.7f
+        scope[100] = 0.08f
+        scope[900] = -0.06f
         run.next(scope = scope)
         val points = run.scene.points
         var high = 0
@@ -114,8 +114,9 @@ class GlitchSceneTest {
             if (run.scene.trace[point] < run.scene.trace[low]) low = point
         }
         assertTrue(high < low, "time runs left to right")
-        assertEquals(0.9f, run.scene.trace[high], 1e-5f, "decimation lost the peak")
-        assertEquals(-0.7f, run.scene.trace[low], 1e-5f, "decimation lost the trough")
+        // The slow part is taken out, so a lone peak keeps all but a small share of its height.
+        assertEquals(0.08f * GlitchScene.TRACE_RANGE, run.scene.trace[high], 0.1f, "decimation lost the peak")
+        assertEquals(-0.06f * GlitchScene.TRACE_RANGE, run.scene.trace[low], 0.1f, "decimation lost the trough")
     }
 
     @Test

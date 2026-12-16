@@ -506,18 +506,27 @@ onto the same line.
 
 - A white trace of the newest waveform runs across a band of dirty black in the middle third. The
   trace reads 256 to 768 points of the mono scope, by the view's width, with the shared gain
-  applied once. A low hit thickens it by up to 0.8 of its width.
+  applied once and a fixed display range of 10. The slow part of the window is taken out, so the
+  trace is a zigzag of the signal's detail around a zero axis that never moves. A low hit thickens
+  it by up to 0.8 of its width.
+- The trace's light is capped so that its densest strip gives one flash cell at most 0.08 of linear
+  light. A dense zigzag is dimmer than a calm line, and the band never flashes.
 - Above and below the band, two scan fields of horizontal tracks hold the recent spectrum. Across
   is frequency. The distance out from the centre is age: about 1.8 heard seconds in a wide view
   and 1.25 in a tall one. The field above leans toward the high bands and the field below toward
   the low ones. The history is written at 32 rows a heard second.
 - The tracks are fixed on the screen, about 27 a field at 416 × 234. Where the level crosses a
-  track's threshold, the track shows a run: a dim olive carrier under a brighter mark, 0.25 to 0.72
+  track's threshold, the track shows a run: a dim olive carrier under a brighter mark, 0.25 to 0.9
   of the track pitch tall. Quiet music leaves thin olive traces on black. Loud music approaches a
-  plate of acid yellow, and the dark line between the tracks stays.
-- A body hit tears one narrow group of tracks, 0.02 to 0.045 of the height, sideways past a slanted
-  cut by 0.035 to 0.13 of the width. The tear holds for 18 ms and has gone by 90 ms. A strong hit
-  shows a stair-step edge. A thin red edge and a faint cyan line show in the gap only. A lockout of
+  plate of acid yellow, and a thin dark line between the tracks stays.
+- A low hit swells the six newest tracks of each field: their dark lines fill with a dim glow
+  under the marks, then fade with the hit.
+- A body hit tears a run of adjacent groups through both fields, each group 0.02 to 0.045 of the
+  height. The run covers 0.45 to 0.95 of each field, by strength. Each group slips sideways past
+  a slanted cut by its own share of 0.035 to 0.13 of the width, so the edge steps. The slipped
+  piece repeats the signal from just before the cut and leaves a narrow dark gap, 0.3 of the
+  shift. It pales and covers its dark line in step with the shift. A thin red edge and a faint
+  cyan line show in the gap only. The tear holds for 18 ms and has gone by 90 ms. A lockout of
   0.22 s keeps a fast drum fill legible.
 - A drop rolls the outer rows through one full height in 0.46 heard seconds and ends at an offset of
   exactly zero. Neither a tear nor a roll reaches the centre band or the trace.

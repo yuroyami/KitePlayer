@@ -85,11 +85,11 @@ internal class GlitchFields {
 
         /** The fixed scale k of F(x, k) for the lowest group, and how much lower it sits for the highest. */
         const val SCALE = 0.45f
-        const val TILT = 0.5f
+        const val TILT = 0.4f
 
         /**
          * F(x, k) = sat(x / k)^0.8, with k fixed per group: 0.45 at the low end, falling linearly to
-         * half that at the high end, because the highs of most music sit lower in the display heights.
+         * 0.6 of that at the high end, because the highs of most music sit lower in the display heights.
          */
         fun response(value: Float, share: Float = 0f): Float =
             (value / (SCALE * (1f - TILT * share.coerceIn(0f, 1f)))).coerceIn(0f, 1f).pow(0.8f)

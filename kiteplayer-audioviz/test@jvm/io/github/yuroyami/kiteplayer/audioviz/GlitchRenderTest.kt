@@ -34,7 +34,11 @@ class GlitchRenderTest {
         var yellowInside = 0
         for (y in g.centreTop.toInt() until g.centreBottom.toInt()) for (x in 0 until WIDTH) {
             val p = image.getRGB(x, y)
-            if (luma(p) > 0.8f) white++
+            // The trace is white, dimmed when it is dense enough to flash, so count neutral light.
+            val r = p shr 16 and 0xFF
+            val gr = p shr 8 and 0xFF
+            val b = p and 0xFF
+            if (luma(p) > 0.25f && maxOf(r, gr, b) - minOf(r, gr, b) < 40) white++
             if (isYellow(p)) yellowInside++
         }
         assertTrue(white > WIDTH / 2, "the trace runs across the centre: $white white pixels")
@@ -49,12 +53,13 @@ class GlitchRenderTest {
                 val p = image.getRGB(x, y)
                 outer++
                 if (isYellow(p)) yellow++
-                if (luma(p) < 0.08f) dark++
+                // A separator is a thin line well under the yellow's light, not always black.
+                if (luma(p) < 0.6f * luma(0xFFF7F207.toInt())) dark++
             }
         }
         println("glitch dense: yellow ${yellow * 100 / outer} percent and dark ${dark * 100 / outer} percent of the fields")
         assertTrue(yellow > outer / 2, "a dense signal fills the fields with yellow: ${yellow * 100 / outer} percent")
-        assertTrue(dark > outer / 5, "the dark lines between the tracks stay: ${dark * 100 / outer} percent dark")
+        assertTrue(dark > outer / 6, "the dark lines between the tracks stay: ${dark * 100 / outer} percent dim")
     }
 
     @Test
@@ -99,10 +104,13 @@ class GlitchRenderTest {
         val shifted = differingRows(clean.getValue(hitAt), tornImages.getValue(hitAt))
         println("glitch tear: $shifted rows shifted on the delivering frame")
         assertEquals(0, differingRows(clean.getValue(hitAt - 1), tornImages.getValue(hitAt - 1)), "nothing tears before the hit")
-        val most = (GlitchScene.GROUP_MOST * HEIGHT).roundToInt() + 2 * g.spacing
-        assertTrue(shifted in 2..most, "one narrow group of rows shifts: $shifted rows, at most $most")
-        // A strong hit shows a stair-step edge: the group's rows end their shift at different places.
+        // A strong hit tears a run of groups through both fields, so the break reads at a glance.
+        val fields = HEIGHT - (g.centreBottom - g.centreTop).roundToInt()
+        assertTrue(shifted >= fields / 2, "a strong hit tears most of both fields: $shifted rows of $fields")
         assertTrue(torn.scene.tearSteps, "a hit of 0.95 is a strong one")
+        // The groups step: their torn pieces start at more than one place.
+        val starts = tornStarts(clean.getValue(hitAt), tornImages.getValue(hitAt))
+        assertTrue(starts.size >= 3, "the torn groups make a staggered edge: shifts $starts")
         // At 0.10 s the tear is gone and the picture is the clean one again.
         assertContentEquals(pixels(clean.getValue(hitAt + 6)), pixels(tornImages.getValue(hitAt + 6)), "the tear has not resolved at 0.10 s")
     }
@@ -217,8 +225,10 @@ class GlitchRenderTest {
             var turns = 0
             var wasLit = false
             val x = w / 3
+            // A separator may be a thin row of part coverage, so lit means near the column's brightest.
+            val peak = (0 until g.centreTop.toInt()).maxOf { luma(image.getRGB(x, it)) }
             for (y in 0 until g.centreTop.toInt()) {
-                val lit = luma(image.getRGB(x, y)) > 0.2f
+                val lit = luma(image.getRGB(x, y)) > 0.7f * peak
                 if (lit && !wasLit) turns++
                 wasLit = lit
             }
@@ -234,15 +244,22 @@ class GlitchRenderTest {
             GlitchFrames.frame(it, LOUD, WAVE, hits = if (it == hitAt) listOf(AudioEventKind.BodyTransient to 1f) else emptyList())
         }.getValue(hitAt)
         var red = 0
-        for (p in pixels(image)) {
-            val r = p shr 16 and 0xFF
-            val gr = p shr 8 and 0xFF
-            val b = p and 0xFF
-            if (r > 150 && gr < 100 && b < 100) red++
+        var widest = 0
+        for (y in 0 until image.height) {
+            var inRow = 0
+            for (x in 0 until image.width) {
+                val p = image.getRGB(x, y)
+                val r = p shr 16 and 0xFF
+                val gr = p shr 8 and 0xFF
+                val b = p and 0xFF
+                if (r > 150 && gr < 100 && b < 100) inRow++
+            }
+            red += inRow
+            widest = maxOf(widest, inRow)
         }
-        // At most two pixels wide down a group of at most 0.045 of the height.
-        val most = 3 * (GlitchScene.GROUP_MOST * HEIGHT + 6).toInt()
-        assertTrue(red in 1..most, "the red edge covers $red pixels, at most $most")
+        // The red is an edge under 0.007 of the shorter side in every row: two pixels at this size.
+        assertTrue(red > 0, "a hard hit shows its red edge")
+        assertTrue(widest <= 2, "the red edge is $widest pixels wide in one row")
     }
 
     @Test
@@ -352,4 +369,24 @@ private fun litShare(image: BufferedImage, from: Int, to: Int): Float {
     var lit = 0
     for (y in 0 until image.height) for (x in from until to) if (luma(image.getRGB(x, y)) > 0.2f) lit++
     return lit.toFloat() / ((to - from) * image.height)
+}
+
+/** The distinct gap widths of the torn rows, from the red edge to the cool line, in pixels. */
+private fun tornStarts(clean: BufferedImage, torn: BufferedImage): Set<Int> {
+    val widths = HashSet<Int>()
+    for (y in 0 until torn.height) {
+        if (rows(clean, y, y + 1).contentEquals(rows(torn, y, y + 1))) continue
+        var red = -1
+        var cool = -1
+        for (x in 0 until torn.width) {
+            val p = torn.getRGB(x, y)
+            val r = p shr 16 and 0xFF
+            val g = p shr 8 and 0xFF
+            val b = p and 0xFF
+            if (red < 0 && r > 150 && g < 120 && b < 100) red = x
+            if (red >= 0 && x > red && b > r + 20 && g > r + 20) cool = x
+        }
+        if (red >= 0 && cool > red) widths += cool - red
+    }
+    return widths
 }

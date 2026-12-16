@@ -14,6 +14,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.abs
+import kotlin.math.cbrt
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -26,9 +27,10 @@ import kotlin.math.min
  * the shader shows there. Each cell is split into two triangles. In a saddle cell the sign of
  * f00 · f11 - f10 · f01, with the level subtracted from the corners, picks the diagonal, so the
  * two paths join the same corners. Each sheet is filled from low to high as the part of each
- * triangle at or above its level, after a soft copy of it shifted away from the light, which is its
- * shadow on the sheets below. Antialiased lips then trace every sheet edge, and the red waterline of
- * the upper bank is stroked once.
+ * triangle at or above its level. Three soft copies of it, shifted away from the light, come first
+ * and are its shadow on the sheets below. A lit copy comes next, and the sheet itself, shifted a
+ * little away from the light, leaves a lit band along the edges that face the light. Antialiased
+ * lips then trace every sheet edge, and the red waterline of the upper bank is stroked once.
  */
 internal class PaperMarch {
 
@@ -63,15 +65,25 @@ internal class PaperMarch {
         if (width < 1f || height < 1f) return
         sample(relief, stride, width, height)
         mesh.clear()
-        val shadowX = -look.lightX * look.shadowPx
-        val shadowY = -look.lightY * look.shadowPx
+        val awayX = -look.lightX
+        val awayY = -look.lightY
+        // Each copy of a shadow darkens by the same share, so three of them reach the look's darkness.
+        val copy = 1f - cbrt(1f - look.shadow.coerceIn(0f, 0.95f))
+        ink.prepareLit(look.lit)
         for (level in -1 until LEVELS) {
             if (level >= 0) {
-                // Two soft copies of the sheet, shifted away from the light, before the sheet itself.
-                sheet(scope, level, ink.shadowArgb(SHADOW_NEAR * look.shadow), shadowX * 0.5f, shadowY * 0.5f, shadowOnly = true)
-                sheet(scope, level, ink.shadowArgb(SHADOW_FAR * look.shadow), shadowX, shadowY, shadowOnly = true)
+                // Soft copies of the sheet, shifted away from the light, before the sheet itself.
+                for (step in 1..SHADOW_COPIES) {
+                    val reach = look.litPx + look.shadowPx * step / SHADOW_COPIES
+                    sheet(scope, level, ink.shadowArgb(copy), awayX * reach, awayY * reach, shadowOnly = true)
+                }
+                // The lit sheet, then the sheet itself shifted away from the light, which leaves a
+                // lit band along the edges that face the light.
+                sheet(scope, level, 0, 0f, 0f, shadowOnly = false, ink = ink, lit = true)
+                sheet(scope, level, 0, awayX * look.litPx, awayY * look.litPx, shadowOnly = false, ink = ink)
+            } else {
+                sheet(scope, level, 0, 0f, 0f, shadowOnly = false, ink = ink)
             }
-            sheet(scope, level, 0, 0f, 0f, shadowOnly = false, ink = ink)
         }
         if (mesh.vertexCount > 0) scope.drawMesh(mesh)
         mesh.clear()
@@ -112,10 +124,11 @@ internal class PaperMarch {
     /** One sheet: the part of every triangle at or above [level], shifted by [dx], [dy]. */
     private fun sheet(
         scope: DrawScope, level: Int, shadow: Int, dx: Float, dy: Float, shadowOnly: Boolean, ink: PaperInk? = null,
+        lit: Boolean = false,
     ) {
         val l = level.toFloat()
-        val upperColour = ink?.sheetArgb(level, true) ?: shadow
-        val lowerColour = ink?.sheetArgb(level, false) ?: shadow
+        val upperColour = ink?.let { if (lit) it.litArgb(level, true) else it.sheetArgb(level, true) } ?: shadow
+        val lowerColour = ink?.let { if (lit) it.litArgb(level, false) else it.sheetArgb(level, false) } ?: shadow
         for (j in 0 until down - 1) {
             for (i in 0 until across - 1) {
                 val a = j * across + i
@@ -280,9 +293,8 @@ internal class PaperMarch {
         private const val MESH_VERTICES = 30_000
 
         /** Sheet values under this much above a level carry its shadow. */
-        private const val SHADOW_BAND = 0.6f
-        private const val SHADOW_NEAR = 0.55f
-        private const val SHADOW_FAR = 0.45f
+        private const val SHADOW_BAND = 0.9f
+        private const val SHADOW_COPIES = 3
     }
 }
 
@@ -295,6 +307,9 @@ internal class PaperLook {
     /** How dark a shadow is at its darkest, 0 to 1. */
     var shadow: Float = 0.5f
     var lipPx: Float = 1f
+    /** The width of the lit band along each sheet's own edge, and how much it lightens. */
+    var litPx: Float = 1f
+    var lit: Float = 0.4f
     var creamPx: Float = 1.2f
     var redPx: Float = 2f
     var creamUpper: Int = 2
@@ -320,6 +335,9 @@ internal class PaperInk {
 
     private val upperSheets = IntArray(PaperMarch.LEVELS + 2)
     private val lowerSheets = IntArray(PaperMarch.LEVELS + 2)
+    private val upperLit = IntArray(PaperMarch.LEVELS)
+    private val lowerLit = IntArray(PaperMarch.LEVELS)
+    private var preparedLit = Float.NaN
     private val upperLips = IntArray(PaperMarch.LEVELS)
     private val lowerLips = IntArray(PaperMarch.LEVELS)
     var creamArgb: Int = 0
@@ -356,12 +374,29 @@ internal class PaperInk {
         }
         creamArgb = argb(cream)
         redArgb = argb(red)
+        preparedLit = Float.NaN
     }
 
     /** Sheet [level]'s colour, as the shader's sheet function gives it, packed. */
     fun sheetArgb(level: Int, upper: Boolean): Int {
         val at = (level.coerceIn(-2, PaperMarch.LEVELS - 1)) + 2
         return if (upper) upperSheets[at] else lowerSheets[at]
+    }
+
+    /** Works out the lit sheets, each lightened by [lift], once per palette, light and lift. */
+    fun prepareLit(lift: Float) {
+        if (lift == preparedLit) return
+        preparedLit = lift
+        for (level in 0 until PaperMarch.LEVELS) {
+            upperLit[level] = argb(scaled(sheet(level, true), 1f + lift))
+            lowerLit[level] = argb(scaled(sheet(level, false), 1f + lift))
+        }
+    }
+
+    /** Sheet [level]'s colour in its lit band, packed. */
+    fun litArgb(level: Int, upper: Boolean): Int {
+        val at = level.coerceIn(0, PaperMarch.LEVELS - 1)
+        return if (upper) upperLit[at] else lowerLit[at]
     }
 
     fun lipArgb(level: Int, upper: Boolean): Int = if (upper) upperLips[level] else lowerLips[level]
@@ -390,6 +425,11 @@ internal class PaperInk {
         return out
     }
 
+    private fun scaled(colour: FloatArray, by: Float): FloatArray {
+        for (c in 0..2) colour[c] = (colour[c] * by).coerceAtMost(1f)
+        return colour
+    }
+
     private fun lifted(colour: FloatArray): FloatArray {
         for (c in 0..2) colour[c] = (colour[c] * (1f + LIP_LIFT)).coerceAtMost(1f)
         return colour
@@ -403,13 +443,14 @@ internal class PaperInk {
     }
 
     fun reset() {
+        preparedLit = Float.NaN
         preparedFor = null
         preparedLight = Float.NaN
     }
 
     internal companion object {
         /** The sheet at which each bank's ramp reaches its highest colour. */
-        const val TOP_SHEET = 14f
+        const val TOP_SHEET = 16f
 
         /** How much a plain lip lightens the sheet it sits on. */
         const val LIP_LIFT = 0.28f
@@ -418,18 +459,20 @@ internal class PaperInk {
 
         // The look's own colours, from the reference: navy water, cobalt and marine terraces, cream and vermilion.
         val DEEP = Color(0xFF071830)
-        val NAVY = Color(0xFF09203F)
-        val UP_LOW = Color(0xFF0C2F4F)
-        val COBALT = Color(0xFF285D8A)
-        val UP_HIGH = Color(0xFF4F86B2)
-        val LO_LOW = Color(0xFF081A30)
-        val LO_HIGH = Color(0xFF1A4166)
+        val NAVY = Color(0xFF081D3A)
+        val UP_LOW = Color(0xFF0C2D4B)
+        val MARINE = Color(0xFF1A456C)
+
+        /** The top of the upper bank, a lighter cobalt. Its lit bands reach the palest blues of the reference. */
+        val UP_HIGH = Color(0xFF3473A6)
+        val LO_LOW = Color(0xFF0C2747)
+        val LO_HIGH = Color(0xFF1E4A70)
         val CREAM = Color(0xFFEFDFC0)
 
         /** The reference vermilion #F45131, with its chroma lowered until it passes the red rule. */
         val VERMILION: Color = Bars.printSafe(Color(0xFFF45131))
 
-        private val ARTIST_STOPS = arrayOf(DEEP, NAVY, UP_LOW, COBALT, UP_HIGH, LO_LOW, LO_HIGH, CREAM, VERMILION)
+        private val ARTIST_STOPS = arrayOf(DEEP, NAVY, UP_LOW, MARINE, UP_HIGH, LO_LOW, LO_HIGH, CREAM, VERMILION)
 
         /** The look's lightness for each stop, so any palette keeps the same order of light. */
         private val LIGHTNESS = FloatArray(ARTIST_STOPS.size) { ARTIST_STOPS[it].toOklab().toOklch().lightness }

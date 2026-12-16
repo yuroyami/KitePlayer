@@ -48,6 +48,8 @@ internal class PaperRelief {
     private val across = FloatArray(CELLS)
     private val terrain = FloatArray(CELLS)
     private val ripple = FloatArray(CELLS)
+    private val knoll = FloatArray(CELLS)
+    private val share = FloatArray(CELLS)
 
     // Sparse hill weights: at most two hills and one saddle reach a vertex.
     private val hillA = IntArray(CELLS)
@@ -119,13 +121,18 @@ internal class PaperRelief {
             val k = row * columns + column
             val (mapX, mapY) = mapPoint(column, row)
             nearest(mapX, mapY, k)
+            // The authored bends of the coast, strongest at the shores and fading inland, so the
+            // terraces follow them without creasing where two parts of the guide are equally near.
+            val bend = meander(share[k]) * (1f - smoothStep(MEANDER_HOLD, MEANDER_FADE, abs(across[k])) * (1f - MEANDER_INLAND))
             // The fixed wobble of the shores, three octaves, and the fixed lean of the terraces.
             val wobble = WOBBLE_LOW * noise(mapX * 2.3f, mapY * 2.3f, 11) +
                 WOBBLE_MID * noise(mapX * 4.6f, mapY * 4.6f, 17) + WOBBLE_HIGH * noise(mapX * 9.2f, mapY * 9.2f, 23)
-            across[k] += wobble
+            across[k] += wobble - bend
             terrain[k] = noise(mapX * 3.2f + 5f, mapY * 3.2f - 2f, 37)
             // The finer ripple that makes the contours meander into fingers, as cut paper does.
             ripple[k] = noise(mapX * 6.5f - 3f, mapY * 6.5f + 1f, 41) + 0.45f * noise(mapX * 13f, mapY * 13f, 43)
+            // Broad knolls inland, so the high ground keeps stepping up into nested islands.
+            knoll[k] = noise(mapX * 2.1f + 9f, mapY * 2.1f - 4f, 53) + 0.5f * noise(mapX * 4.3f - 7f, mapY * 4.3f + 2f, 59)
             bank[k] = if (across[k] >= 0f) 1f else 0f
             if (abs(across[k]) < 0.3f && mapX in 0f..longOverShort && mapY in 0f..1f) {
                 low = min(low, arc[k])
@@ -186,6 +193,7 @@ internal class PaperRelief {
         var best = Float.MAX_VALUE
         var bestArc = 0f
         var bestSide = 0f
+        var bestX = 0f
         for (i in 0 until GUIDE_SAMPLES - 1) {
             val ax = guideX[i]
             val ay = guideY[i]
@@ -200,11 +208,13 @@ internal class PaperRelief {
             if (distance2 < best) {
                 best = distance2
                 bestArc = guideS[i] + along * (guideS[i + 1] - guideS[i])
+                bestX = qx
                 // The normal (dy, -dx) points to the upper right of a guide that runs right and down.
                 bestSide = dy * (x - qx) - dx * (y - qy)
             }
         }
         arc[k] = bestArc
+        share[k] = bestX / longOverShort
         across[k] = if (bestSide >= 0f) sqrt(best) else -sqrt(best)
     }
 
@@ -285,17 +295,20 @@ internal class PaperRelief {
                 pushed = pushAt(s)
             }
             val d = across[k]
-            val inside = if (d >= 0f) d - upper + pushed else -d - lower
-            height[k] = if (inside < 0f) {
-                // The water: one navy sheet along each shore, the black-blue deep beyond it.
-                max(inside / WATER_SHEET, WATER_FLOOR)
+            val fromUpper = d - upper + pushed
+            val fromLower = -d - lower
+            height[k] = if (fromUpper < 0f && fromLower < 0f) {
+                // The water: deeper with the distance to the nearer shore, so its depth has no seam
+                // along the guide. One navy sheet along each shore, the black-blue deep beyond it.
+                max(max(fromUpper, fromLower) / WATER_SHEET, WATER_FLOOR)
             } else {
-                softTop(landHeight(k, inside, d >= 0f) / SHEET)
+                val upperSide = fromUpper >= fromLower
+                softTop(landHeight(k, if (upperSide) fromUpper else fromLower, upperSide) / SHEET)
             }
         }
     }
 
-    /** Eases the land into a ceiling above [KNEE], so the map keeps 13 land sheets and still rises. */
+    /** Eases the land into a ceiling above [KNEE], so the map keeps 16 land sheets and still rises. */
     private fun softTop(sheets: Float): Float =
         if (sheets <= KNEE) sheets else KNEE + (CEILING - KNEE) * tanh((sheets - KNEE) / (CEILING - KNEE))
 
@@ -310,6 +323,7 @@ internal class PaperRelief {
         if (taper <= 0f) return h
         h += lean * TERRAIN * terrain[k] * smoothStep(0.02f, 0.3f, inside)
         h += RIPPLE * ripple[k] * smoothStep(0.01f, 0.12f, inside)
+        h += KNOLL * knoll[k] * smoothStep(KNOLL_FROM, KNOLL_FULL, inside)
         var lift = 0f
         val a = hillA[k]
         if (a >= 0) lift += hills[a] * weightA[k]
@@ -380,8 +394,8 @@ internal class PaperRelief {
         private const val GUIDE_SAMPLES = 240
 
         /** The fixed displacement of the shores, two octaves, in D. */
-        const val WOBBLE_LOW = 0.045f
-        const val WOBBLE_MID = 0.07f
+        const val WOBBLE_LOW = 0.02f
+        const val WOBBLE_MID = 0.035f
         const val WOBBLE_HIGH = 0.012f
 
         /** The shores' base distances from the guide, and the least the upper one may come to. */
@@ -395,18 +409,18 @@ internal class PaperRelief {
         const val SHEET = 0.033f
 
         /** Where the land starts to ease into its ceiling, and the ceiling, in sheets. */
-        const val KNEE = 10.5f
-        const val CEILING = 13f
+        const val KNEE = 13f
+        const val CEILING = 15.8f
 
         /** How fast the land still climbs beyond the range, in D of height per D inside. */
-        const val BEYOND = 0.04f
+        const val BEYOND = 0.1f
 
         /** The lower bank's range and climb: its sheets lie closer together. */
         const val RANGE_LOWER = 0.28f
         const val BEYOND_LOWER = 0.55f
 
         /** Water deeper than this many D below the waterline is the second, darker sheet. */
-        const val WATER_SHEET = 0.16f
+        const val WATER_SHEET = 0.05f
         const val WATER_FLOOR = -2f
 
         /** The fixed lean of the terraces, in D, and the shore band over which the hills taper in. */
@@ -414,6 +428,34 @@ internal class PaperRelief {
 
         /** The height of the fine ripple, in D. Inland, where the slope is gentle, it bends contours most. */
         const val RIPPLE = 0.05f
+
+        /** The height of the inland knolls in D, and where they start and reach full height inside a bank. */
+        const val KNOLL = 0.11f
+        const val KNOLL_FROM = 0.22f
+        const val KNOLL_FULL = 0.5f
+
+        /**
+         * The authored bends of the red shore along the guide, in D toward the upper right, at every
+         * 0.05 of the view's long side from -0.05 to 1.05. Measured from the reference picture.
+         */
+        private val MEANDER = floatArrayOf(
+            0.040f, 0.040f, 0.033f, 0.023f, 0.032f, 0.112f, 0.098f, 0.045f, 0.000f, -0.006f, -0.031f, 0.073f,
+            0.106f, 0.065f, -0.038f, -0.089f, -0.102f, -0.060f, 0.003f, 0.007f, -0.009f, 0.037f, 0.037f,
+        )
+
+        /** The bends hold fully within this distance of the guide, fade by the next, and keep this share inland. */
+        const val MEANDER_HOLD = 0.25f
+        const val MEANDER_FADE = 0.7f
+        const val MEANDER_INLAND = 0.35f
+
+        /** The authored bend at [share] of the view's long side, in D. */
+        fun meander(share: Float): Float {
+            val at = ((share + 0.05f) / 0.05f).coerceIn(0f, MEANDER.size - 1f)
+            val i = min(at.toInt(), MEANDER.size - 2)
+            val f = at - i
+            val t = f * f * (3f - 2f * f)
+            return MEANDER[i] + (MEANDER[i + 1] - MEANDER[i]) * t
+        }
         const val TAPER = 0.06f
 
         /** Hills: 12 per bank, each reaching 0.7 spacings either way, so neighbours overlap at 1.4. */

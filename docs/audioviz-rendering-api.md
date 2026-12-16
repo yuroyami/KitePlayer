@@ -192,13 +192,16 @@ performance.
 `Contour` is a coastline seen straight down, built from layers of cut paper. One shader draws it,
 and a Canvas stand-in draws the same sheets where runtime shaders cannot run.
 
-- The coast: a fixed curve crosses the view from the upper left to the lower right. A navy channel
-  runs along it, and one red line marks the upper shore. The coast moves only on a low hit, which
+- The coast: a fixed curve crosses the view from the upper left to the lower right, with bends
+  measured from the reference picture. A navy channel runs along it, and one red line marks the
+  upper shore. The coast moves only on a low hit, which
   pushes the red shore toward the water by at most 3.5 percent of the short side for about a sixth
   of a second.
-- The land: each bank rises in sheets away from the water. A sheet edge carries a fine lip, cream
-  on every second sheet of the upper bank and on every sheet of the lower bank, and a short shadow
-  away from the light.
+- The land: each bank rises in sheets away from the water, and inland knolls keep the high ground
+  stepping up into nested islands. A sheet edge carries a fine lip, cream on every second sheet of
+  the upper bank and on every sheet of the lower bank. An edge that faces the light catches a lit
+  band, and an edge that faces away casts a soft shadow on the sheet below, so steep banks read
+  as thick stacked paper.
 - The bands: 24 groups of bands stand as hills, 12 on each bank. A held group closes new contours
   round its summit. Two neighbours held together for a while join over one saddle, and a breakdown
   separates them again.

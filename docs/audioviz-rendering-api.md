@@ -409,31 +409,35 @@ of the frame, in a wide frame and on a phone.
   the dye and keeps the ivory paper. No colour of the dye passes three quarters red, so the
   scarf never shows a saturated red flash.
 
-## Twin Bloom, a garden
+## Twin Bloom, two poppies
 
-`Twin Bloom` keeps its radial blooms whose petals are bands, the spring that answers a kick with
-lookahead, the petals that break off on a snare, the sparkles on a hat, the throw on a drop and
-the buds of a breakdown. It is a garden now.
+`Twin Bloom` draws two macro poppies that touch on a near black ground. The red one answers the
+bass and the lower mids, and the pale one answers the treble and the upper mids.
 
-- The garden starts as one bud on a short stem. Each birth plants a new bloom where the mix puts
-  it: across from the stereo balance, and further back the brighter the sound. The sixth birth
-  replaces the oldest bloom. A stem's height is the energy heard since its birth, and the live
-  waveform runs along it.
-- Every petal is one band, from the bass in the inner ring to the treble in the outer ring. Its
-  length runs the full range, from 0.2 of its full length in silence to all of it at full level.
-- Fallen petals settle on the ground into a carpet. The carpet is a memory field with a four
-  second half life that drifts slowly sideways, drawn as lit ink in four flat steps. On a device
-  without runtime shaders the carpet is not drawn.
-- The forms are Bud, Bloom, Field and Storm, named by what the garden shows and published
-  through `Visualization.forms`. At each change of form the blooms open or wilt with the slow
-  level over two cycles.
-- The view is fixed, with no orbit. One sway on the cycle moves three layers at three speeds: the
-  ground at half, the blooms at one, and a faint foreground petal at twice. The foreground petal
-  comes in with the music.
-- Each bloom takes its own place on the palette by birth order, walked by the genes and leaned
-  toward the key, so a garden holds several flowers. The rings of one bloom sit a step apart on
-  the palette. A faint ground in the palette's low colour lies under the garden. Light follows
-  the level, with a floor in silence.
+- In a wide view the red flower sits left of the middle and leaves the view at the top, the left
+  and the bottom. The pale flower sits to its right and a little lower, and one of its petals
+  spills over the red one. A tall view sets the two on a rising diagonal.
+- Each flower keeps the same petals for its whole life: 5 + 4 for the red one and 4 + 3 for the
+  pale one, each a curved sheet with its own seeded angle, width, fold, scalloped lip and veins.
+  The petals are drawn in a fixed order, far to near, so no petal pops in front of another. The
+  golden heart of dark stamens with yellow tips sits under one large front lip.
+- The petals are lit from behind and to the upper left. A petal reads darker near its root and
+  where it turns away from the viewer, lighter at its thin rim, and each petal casts a soft shadow
+  on the petals under it.
+- The bass opens the red cup with an attack of 0.025 s and recovers in about 0.65 s. The treble
+  opens the pale cup with an attack of 0.012 s, recovers in about 0.18 s and ruffles its lip. The
+  bands are grouped onto 32 groups, and each petal follows its own groups by up to 0.14 of its
+  opening. A wide stereo image moves the flowers apart, and two open cups draw them together.
+- A breakdown gathers the pale flower into a folded bud and a drop opens it again. A morph changes
+  the depth of the cups between Deep and Shallow, published through `Visualization.forms`. A birth
+  furls one petal, which then unfurls in place.
+- The mids grow both flowers a little, and the treble adds crimp and stronger veins. The level
+  lights the petals on a steep curve, so a quiet passage is clearly darker than a loud one.
+- The view never moves. Silence lets both cups close to rest and then holds the picture still.
+  Reduced motion holds the centres and slows the lip.
+- Under Artist, Twin Bloom shows its own look. Another palette changes the dye of both flowers and
+  keeps the pale one a clear step lighter. No petal colour passes the red share that the red rule
+  allows, so a moving petal never flashes saturated red.
 
 ## Thin Ice, two ring sources in dark ice
 

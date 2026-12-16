@@ -21,29 +21,40 @@ number as a time, and the surface fades by `2^(-dt / half life)`.
 
 ## Odyssey, a ringed planet
 
-`Odyssey` is a giant planet with a ring, drawn by one shader with exact sphere and plane tests:
-each pixel's line of sight meets the planet, the ring plane, the two moons, or nothing.
+`Odyssey` is a gas giant with a ring, seen from a fixed view and drawn by one shader with exact
+sphere and plane tests. Each pixel's line of sight meets the planet, the ring plane, or nothing.
 
-- The planet always overhangs the frame by about a third, in landscape and in portrait.
-- Each stripe of latitude is one band's recent past, twelve seconds of it. The newest column is
-  written at the longitude facing the camera and streams away from it on both sides, so "now"
-  is always in view and the oldest columns meet behind the planet.
-- The planet's weather is the music. A kick breeds a storm: an eddy dropped into a cloud memory
-  field of 96 by 48 cells at the stripe of the loudest low band. The storm shows as a swirl with
-  slope lighting, drifts with its stripe and fades over seconds. A snare strikes lightning on the
-  night side. A hat lights an aurora at the poles. The terminator softens with the energy.
-- The ring has 64 ringlets, one per band now. The ring's shadow lies on the clouds and the
-  planet's shadow lies across the ring. A kick also sends a ripple out through the ring.
-- The ring takes the palette's brightest end. Under the default palette it stays ice blue.
-- The camera orbits and never cuts. The four views are its targets: Day side, Ring plane and
-  Night side in turn at each morph, over at least one cycle, and Shadow on a breakdown. On top of
-  the target, the disc moves on a small ellipse at a speed from the drive. Its distance breathes
-  on the slow cycle and its axis tilts with the walk. The form is published through
-  `Visualization.forms`. A birth sends a comet across the sky.
-- On a drop the sun rises over the planet's limb over one beat, after a short flare. When the audio
-  ahead already holds the drop, the sun sets behind the planet just before it.
-- Light follows the level. The planet keeps 35 percent of its light in a silence, and the night
-  side is lifted to about four percent by light off the ring.
+- The planet rises out of the lower right corner. Its bright limb crosses the middle of a wide
+  screen. The ring is wide and passes close to the viewer, so only its near side shows. It is one
+  shallow band that enters through the left edge, crosses in front of the planet and leaves
+  through the right edge. Both ends of its loop and its far side lie off the screen.
+  On a portrait screen the limb runs through the centre and the upper half stays clear.
+- The planet does not move, so the music has fixed places to show. Each belt of latitude is one
+  band's past, twelve seconds of it. Eddies warp the belts and fine streaks run along the flow.
+  The low quality path drops both. The newest column sits on a lit meridian in view and streams
+  away from it on both sides. The broad cloud pattern of neighbouring belts drifts the other way.
+- The ring has a fixed material: an even band of many fine ringlets with thin gaps between them,
+  and one dark division near the outer edge. The tint moves between cream and pale lilac.
+  Ringlets narrower than a pixel blend into their mean.
+- The ring's 64 ringlets, one per band, set part of its density. A ringlet louder than the rest
+  of the spectrum shines and a quieter one dims, so a loud beat moves light around the ring
+  rather than lifting all of it. A low hit sends one wave across the
+  ring in 0.7 seconds, with a shallow trough behind the crest. The highs light a few fixed glints
+  on the ring's edges.
+- The ring's shadow lies on the clouds, and the planet's shadow lies across the ring with a soft
+  edge.
+- The forms are the sun's place, published through `Visualization.forms`. A drop eases the sun to
+  Sunrise over eight heard seconds. A section swings it between Sunrise and Eclipse. A breakdown
+  takes it to Shadow. A drop also lifts the sunlight by a quarter for a few seconds. A morph leans
+  the pole a little, and reduced motion holds the pose.
+- A birth seeds a storm: an eddy in a cloud memory field of 96 by 48 cells, in the loudest low
+  belt. The storm drifts with its belt and fades over seconds.
+- Under the Artist palette the planet is umber, amber and pale gold on a near-black sky, and the
+  ring is a neutral ice. Under any other palette the planet takes the palette's ramp and the ring
+  stays a neutral ice.
+- Light follows the long loudness, never the beat. The planet keeps 35 percent of its sunlight in
+  a silence. The night side keeps a faint light off the ring. A thin warm rim of atmosphere lies
+  along the lit limb.
 
 ## Flat preset catalogue
 

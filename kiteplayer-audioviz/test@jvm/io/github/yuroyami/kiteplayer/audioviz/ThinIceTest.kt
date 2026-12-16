@@ -4,55 +4,289 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import io.github.yuroyami.kiteplayer.Generation
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.drawComposedFrame
-import io.github.yuroyami.kiteplayer.audioviz.viz.restart
-import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
-import io.github.yuroyami.kiteplayer.audioviz.viz.VizFuture
-import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
-import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.IceContacts
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.IceCrossing
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.IceFronts
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.IceLayout
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.IcePaint
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.IceSeam
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.ThinIce
+import io.github.yuroyami.kiteplayer.audioviz.viz.restart
 import kotlin.math.abs
-import kotlin.math.min
+import kotlin.math.sqrt
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Thin Ice: ripples of two wells under black ice, white where they cross, and the ice breaking on a drop. */
+/** Thin Ice: two fixed ring sources in dark ice, whose crossings leave frost on a fault. */
 class ThinIceTest {
 
     init { useSkiaGraphics() }
 
+    private val bands = FloatArray(32) { 0.4f }
+
     @Test
-    fun theLivelySongDrawsTwoSetsOfRipplesWithoutBlowingOut() {
-        var ink = 0f
-        var blown = 0f
-        RenderHarness.forEachFrame(ThinIce(), 320, 180, 120, VizPalette.Prism, RenderHarness.Song.Lively) { bitmap, step ->
-            if (step < 60) return@forEachFrame
-            val pixels = IntArray(320 * 180)
-            bitmap.readPixels(pixels)
-            ink = maxOf(ink, pixels.count { luma(it) > 0.1f } / pixels.size.toFloat())
-            blown = maxOf(blown, pixels.count { luma(it) > 0.97f } / pixels.size.toFloat())
+    fun crossingsFollowTheCircleFormula() {
+        val out = FloatArray(2)
+        // Equal radii cross on the bisector, at a = L / 2.
+        assertEquals(IceCrossing.TWO, IceCrossing.of(1f, 0.6f, 0.6f, out))
+        assertTrue(abs(out[0] - 0.5f) < 1e-5f && abs(out[1] - sqrt(0.36f - 0.25f)) < 1e-5f, "equal radii: a ${out[0]}, h ${out[1]}")
+        // rA + rB = L touches once.
+        assertEquals(IceCrossing.TANGENT, IceCrossing.of(1f, 0.5f, 0.5f, out))
+        // Disjoint, nested and coincident circles have no crossing.
+        assertEquals(IceCrossing.NONE, IceCrossing.of(1f, 0.3f, 0.3f, out))
+        assertEquals(IceCrossing.NONE, IceCrossing.of(1f, 3f, 0.5f, out))
+        assertEquals(IceCrossing.NONE, IceCrossing.of(0f, 0.5f, 0.5f, out))
+        // Any two crossings lie on both circles.
+        val points = IceCrossing.points(0.2f, 0.3f, 0.5f, 0.9f, 0.6f, 0.4f)
+        assertEquals(2, points.size)
+        for ((x, y) in points) {
+            val ra = sqrt((x - 0.2f) * (x - 0.2f) + (y - 0.3f) * (y - 0.3f))
+            val rb = sqrt((x - 0.9f) * (x - 0.9f) + (y - 0.6f) * (y - 0.6f))
+            assertTrue(abs(ra - 0.5f) < 1e-4f && abs(rb - 0.4f) < 1e-4f, "crossing $x, $y is ${ra}, $rb from the centres")
         }
-        println("thin ice: ink $ink, blown $blown")
-        assertTrue(ink > 0.004f, "the rings should put ink down, had $ink")
-        assertTrue(blown < 0.05f, "only the crossings are white, had $blown blown out")
+    }
+
+    /** Runs a hit at each source together and answers when the fronts first touched, in heard seconds. */
+    private fun firstTouch(rate: Int): Pair<Float, IceContacts> {
+        val fronts = IceFronts()
+        val contacts = IceContacts()
+        fronts.add(0, 1f, 0f, 0L, bands)
+        fronts.add(1, 1f, 0f, 10_000L, bands)
+        val step = 1f / rate
+        var elapsed = 0f
+        var touched = -1f
+        while (elapsed < 1.5f) {
+            fronts.advance(step)
+            elapsed += step
+            contacts.advance(fronts, step, 1f, null)
+            if (touched < 0f && contacts.tangencies > 0) touched = elapsed - contacts.lastTangencyLag
+        }
+        return touched to contacts
     }
 
     @Test
-    fun silenceHoldsTheRingsStillAndLit() {
+    fun hitsHeardTogetherFirstTouchAfterAboutPoint82Seconds() {
+        val (touched, contacts) = firstTouch(60)
+        val expected = (0.5f - IceFronts.RADIUS_START) / IceFronts.RATE
+        println("thin ice: first touch at $touched, expected $expected")
+        assertTrue(abs(touched - expected) < 0.005f, "first touch at $touched, expected $expected")
+        assertTrue(abs(expected - 0.82f) < 0.01f)
+        assertTrue(contacts.laid > 0, "the touch laid frost")
+    }
+
+    @Test
+    fun theDeliveryRateDoesNotMoveTheContacts() {
+        val (slow, slowContacts) = firstTouch(30)
+        val (fast, fastContacts) = firstTouch(120)
+        assertTrue(abs(slow - fast) < 0.005f, "first touch at $slow at 30 Hz and $fast at 120 Hz")
+        // The first marks sit at the tangency point, the middle of the sources, at either rate.
+        for (contacts in listOf(slowContacts, fastContacts)) {
+            var nearest = Float.MAX_VALUE
+            for (index in 0 until contacts.filled) {
+                val du = contacts.markU[index] - 0.5f
+                val dv = contacts.markV[index]
+                nearest = minOf(nearest, sqrt(du * du + dv * dv))
+            }
+            assertTrue(nearest < 0.01f, "a mark sits on the tangency point, nearest $nearest")
+        }
+        val ratio = slowContacts.laid / fastContacts.laid.toFloat()
+        assertTrue(ratio in 0.75f..1.33f, "marks follow distance, not frames: ${slowContacts.laid} and ${fastContacts.laid}")
+    }
+
+    @Test
+    fun oneFamilyAloneLeavesNoContact() {
+        val fronts = IceFronts()
+        val contacts = IceContacts()
+        repeat(90) { frame ->
+            if (frame % 30 == 0) fronts.add(0, 1f, 0f, frame * 16_667L, bands)
+            fronts.advance(1f / 60f)
+            contacts.advance(fronts, 1f / 60f, 1f, null)
+        }
+        assertEquals(0, contacts.laid, "rings of one source never cross each other")
+    }
+
+    @Test
+    fun eachSourceKeepsAtMostThreeFronts() {
+        val fronts = IceFronts()
+        repeat(120) { frame ->
+            if (frame % 6 == 0) {
+                fronts.add(0, 0.5f + 0.02f * (frame % 5), 0f, frame * 16_667L, bands)
+                fronts.add(1, 0.6f, 0f, frame * 16_667L, bands)
+            }
+            fronts.advance(1f / 60f)
+            assertTrue(fronts.activeCount(0) <= IceFronts.ACTIVE && fronts.activeCount(1) <= IceFronts.ACTIVE,
+                "at most three active fronts a source, had ${fronts.activeCount(0)} and ${fronts.activeCount(1)}")
+            assertTrue(fronts.active <= 6)
+        }
+    }
+
+    @Test
+    fun hitsWithin45MillisecondsMakeOneFront() {
+        val fronts = IceFronts()
+        fronts.add(0, 0.5f, 0f, 1_000_000L, bands)
+        fronts.add(0, 0.9f, 0f, 1_040_000L, bands)
+        assertEquals(1, fronts.activeCount(0))
+        fronts.add(0, 0.9f, 0f, 1_100_000L, bands)
+        assertEquals(2, fronts.activeCount(0))
+    }
+
+    @Test
+    fun frostMarksAreGoneTwoSecondsAfterTheyAreLaid() {
+        val contacts = IceContacts()
+        assertTrue(contacts.fadeAt(0f) > 0.99f && contacts.fadeAt(1f) < 1f && contacts.fadeAt(2f) == 0f)
+        val (_, laidOnce) = firstTouch(60)
+        assertTrue(laidOnce.liveMarks() > 0)
+        val fronts = IceFronts()
+        // No front is left, so nothing new is laid and every mark ages out.
+        repeat(130) { laidOnce.advance(fronts, 1f / 60f, 1f, null) }
+        assertEquals(0, laidOnce.liveMarks(), "every mark has gone after two seconds")
+    }
+
+    @Test
+    fun aDropRevealsTheFaultAndErasesItFromBothEndsTowardTheMiddle() {
+        val seam = IceSeam(170L)
+        seam.reveal()
+        seam.advance(0.2f)
+        assertTrue(seam.revealAt(0.5f) == 1f && seam.revealAt(0.02f) == 0f, "the reveal runs out from the middle")
+        seam.advance(0.25f)
+        assertTrue(seam.revealAt(0.02f) == 1f && seam.revealAt(0.98f) == 1f, "the reveal holds the whole fault")
+        seam.advance(0.65f)
+        assertTrue(seam.revealAt(0.5f) == 1f && seam.revealAt(0.05f) == 0f && seam.revealAt(0.95f) == 0f,
+            "the erase eats both ends first")
+        seam.advance(0.8f)
+        assertTrue(seam.revealAge < 0f, "the reveal is over after ${IceSeam.REVEAL_END} s")
+    }
+
+    @Test
+    fun theSeamForgetsInAboutSixSecondsAndABreakdownHealsItSooner() {
+        val seam = IceSeam(170L)
+        repeat(10) { seam.deposit(0.5f + seam.offsetAt(0f), 0f, 1f) }
+        val start = seam.exposure.sum()
+        assertTrue(start > 0f, "a contact on the seam exposes it")
+        repeat(360) { seam.advance(1f / 60f) }
+        val after = seam.exposure.sum()
+        assertTrue(after < 0.06f * start, "six seconds leak most of it: $start became $after")
+        val healed = IceSeam(170L)
+        repeat(10) { healed.deposit(0.5f + healed.offsetAt(0f), 0f, 1f) }
+        healed.heal()
+        healed.deposit(0.5f + healed.offsetAt(0f), 0f, 1f)
+        repeat(60) { healed.advance(1f / 60f) }
+        assertTrue(healed.exposure.sum() < 0.05f * start, "a breakdown heals the seam within a second")
+    }
+
+    @Test
+    fun aContactFarFromTheSeamLeavesItAlone() {
+        val seam = IceSeam(170L)
+        seam.deposit(0.5f + seam.offsetAt(0f) + 0.3f, 0f, 1f)
+        assertEquals(0f, seam.exposure.sum())
+    }
+
+    @Test
+    fun theFaultIsTheBisectorOfTheSourcesInSharesOfTheScreen() {
+        for ((width, height) in listOf(16f to 9f, 9f to 16f)) {
+            val layout = IceLayout(170L)
+            layout.update(width, height)
+            val seam = IceSeam(170L)
+            seam.slope = layout.faultSlope
+            // Two points of the straight fault, with the seam's own offsets left out.
+            val x0 = layout.xOf(seam.uFrom(0f, -0.3f), seam.vFrom(0f, -0.3f)) / layout.width
+            val y0 = layout.yOf(seam.uFrom(0f, -0.3f), seam.vFrom(0f, -0.3f)) / layout.height
+            val x1 = layout.xOf(seam.uFrom(0f, 0.3f), seam.vFrom(0f, 0.3f)) / layout.width
+            val y1 = layout.yOf(seam.uFrom(0f, 0.3f), seam.vFrom(0f, 0.3f)) / layout.height
+            val sx = (layout.bx - layout.ax) / layout.width
+            val sy = (layout.by - layout.ay) / layout.height
+            val dot = (x1 - x0) * sx + (y1 - y0) * sy
+            assertTrue(abs(dot) < 1e-4f, "the fault meets the line of the sources square on a $width by $height screen, dot $dot")
+        }
+    }
+
+    @Test
+    fun theSourcesStayWithinTheirSeededReach() {
+        val layout = IceLayout(170L)
+        layout.update(16f, 9f)
+        assertTrue(abs(layout.ax / layout.width - 0.215f) * layout.width <= IceLayout.MOST_OFFSET + 1e-5f)
+        assertTrue(abs(layout.by / layout.height - 0.70f) * layout.height <= IceLayout.MOST_OFFSET + 1e-5f)
+        layout.update(9f, 16f)
+        assertTrue(abs(layout.ax / layout.width - 0.31f) * layout.width <= IceLayout.MOST_OFFSET + 1e-5f)
+        assertTrue(abs(layout.by / layout.height - 0.78f) * layout.height <= IceLayout.MOST_OFFSET + 1e-5f)
+    }
+
+    @Test
+    fun theBrightContactNeverReadsAsAThirdSource() {
+        assertTrue(ThinIce.HEAD_GLOW < ThinIce.GLOW_RADIUS / 4f, "a contact's glow is far smaller than a source's")
+        assertTrue(ThinIce.HEAD_RADIUS <= ThinIce.PIN_RADIUS, "a contact's core is no bigger than a pin")
+    }
+
+    @Test
+    fun everyHitStartsARingAndAnImpulse() {
+        val ice = ThinIce()
+        var fronts = 0
+        var impulses = 0
+        RenderHarness.forEachFrameOf(ice, 64, 36, 130, VizPalette.Prism,
+            source = { step -> InjectedFrames.frame(VizDriver.LowHit, step) }) { _, step ->
+            if (step == 129) {
+                fronts = ice.fronts.activeCount(0)
+                impulses = ice.impulseCount
+            }
+        }
+        assertEquals(3, fronts, "three low hits ring source A three times")
+        assertTrue(impulses >= 3, "each hit reaches the shared impulses, had $impulses")
+        assertEquals(0, ice.fronts.activeCount(1), "low hits never ring source B")
+    }
+
+    @Test
+    fun ringsBornABeatApartSitTheSameDistanceApart() {
+        val ice = ThinIce()
+        var radii = emptyList<Float>()
+        RenderHarness.forEachFrameOf(ice, 64, 36, 150, VizPalette.Prism,
+            source = { step -> InjectedFrames.frame(VizDriver.LowHit, step) }) { _, step ->
+            if (step == 149) radii = ice.fronts.radiiOf(0)
+        }
+        assertEquals(3, radii.size, "three kicks draw three rings, had $radii")
+        val first = radii[1] - radii[0]
+        val second = radii[2] - radii[1]
+        assertTrue(first > 0.01f && abs(first - second) < 0.02f * first + 1e-4f, "even rings: gaps $first and $second")
+    }
+
+    @Test
+    fun aTurnOfTheScreenKeepsTheRingsAndMovesTheSources() {
+        val ice = ThinIce()
+        val scope = CanvasDrawScope()
+        var step = 0
+        fun draw(width: Int, height: Int) {
+            val state = VizRenderState(InjectedFrames.frame(VizDriver.LowHit, step), step / 60f, 1f / 60f, VizPalette.Prism)
+            val bitmap = ImageBitmap(width, height)
+            scope.draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(width.toFloat(), height.toFloat())) { drawComposedFrame(ice, state, null) }
+            step++
+        }
+        ice.restart()
+        repeat(100) { draw(160, 90) }
+        val radii = ice.fronts.radiiOf(0)
+        assertTrue(radii.isNotEmpty())
+        // The turn is drawn at the same instant, so only the shape of the screen changes.
+        step--
+        draw(90, 160)
+        assertEquals(radii, ice.fronts.radiiOf(0), "the radii in units of L survive the turn")
+        assertTrue(abs(ice.layout.ax / ice.layout.width - 0.31f) * ice.layout.width <= IceLayout.MOST_OFFSET + 1e-5f,
+            "source A moved to its portrait place")
+    }
+
+    @Test
+    fun silenceHoldsTheIceStill() {
         var previous: IntArray? = null
         var change = 0f
         var counted = 0
-        var firstInk = 0f
-        val ice = ThinIce()
-        val before = ice.radiiOf(0)
-        RenderHarness.forEachFrame(ice, 160, 90, 180, VizPalette.Prism, RenderHarness.Song.Silence) { bitmap, step ->
+        RenderHarness.forEachFrame(ThinIce(), 160, 90, 180, VizPalette.Prism, RenderHarness.Song.Silence) { bitmap, step ->
             val pixels = IntArray(160 * 90)
             bitmap.readPixels(pixels)
-            if (step == 0) firstInk = pixels.count { luma(it) > 0.05f } / pixels.size.toFloat()
             if (step >= 60) {
                 previous?.let { old ->
                     change += old.indices.sumOf { abs(luma(old[it]) - luma(pixels[it])).toDouble() }.toFloat() / pixels.size
@@ -62,422 +296,45 @@ class ThinIceTest {
             previous = pixels
         }
         val mean = change / counted.coerceAtLeast(1)
-        println("thin ice: silence moved $mean a frame, first frame ink $firstInk")
-        assertTrue(mean < 0.0005f, "the rings hold still in silence, changed $mean")
-        assertTrue(firstInk > 0.01f, "the first silent frame already shows the rings, had $firstInk")
-        val after = ice.radiiOf(0)
-        assertTrue(after.size == before.size && after.indices.all { abs(after[it] - before[it]) < 1e-5f },
-            "no ring spreads in a silence: $before became $after")
+        assertTrue(mean < 0.0005f, "the ice holds still in silence, changed $mean")
     }
 
     @Test
-    fun theFirstRingsSitOnTheWellsOfAPortraitScreen() {
-        // A drawing starts out with the landscape shape and only learns the screen when it draws.
+    fun aMorphTurnsTheLightAndABirthRevealsABranchWhereContactsGathered() {
         val ice = ThinIce()
-        RenderHarness.forEachFrame(ice, 36, 64, 3, VizPalette.Prism, RenderHarness.Song.Silence) { _, _ -> }
-        for (well in 0 until 2) {
-            val (x, y) = ice.wellAt(well)
-            val centres = ice.ringCentresOf(well)
-            assertTrue(centres.isNotEmpty(), "well $well has no rings")
-            for ((cx, cy) in centres) {
-                assertTrue(abs(cx - x) < 1e-5f && abs(cy - y) < 1e-5f, "a ring of well $well is centred at $cx, $cy and the well is at $x, $y")
-            }
-        }
+        val before = ice.lightDirection
+        var turned = false
+        // The harness restarts the drawing first, so the morph comes with the first frame.
+        RenderHarness.forEachFrameOf(ice, 64, 36, 120, VizPalette.Prism, source = { step -> InjectedFrames.frame(null, step) },
+            beforeDraw = { if (!turned) { turned = true; ice.morph() } }) { _, _ -> }
+        assertTrue(abs(ice.lightDirection - before) > 0.3f, "the grazing light turned from $before to ${ice.lightDirection}")
+        val bin = IceSeam.BINS / 5
+        val b = -IceSeam.SPAN + (bin + 0.5f) * 2f * IceSeam.SPAN / IceSeam.BINS
+        repeat(10) { ice.seam.deposit(ice.seam.uFrom(ice.seam.offsetAt(b), b), ice.seam.vFrom(ice.seam.offsetAt(b), b), 1f) }
+        ice.birth()
+        assertEquals(1, ice.revealedBranches)
     }
 
     @Test
-    fun aTurnOfTheScreenTurnsTheCracksAndTheRingsTogether() {
-        val ice = ThinIce()
-        var step = 0
-        val dropAt = 150
-        val scope = CanvasDrawScope()
-        fun draw(width: Int, height: Int) {
-            val state = VizRenderState(InjectedFrames.frame(null, step), step / 60f, 1f / 60f, VizPalette.Prism, future = dropAhead(dropAt) { step })
-            val bitmap = ImageBitmap(width, height)
-            scope.draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(width.toFloat(), height.toFloat())) { drawComposedFrame(ice, state, null) }
-            step++
+    fun theLivelySongDrawsRingsAndFrostWithoutBlowingOut() {
+        var ink = 0f
+        var blown = 0f
+        RenderHarness.forEachFrame(ThinIce(), 320, 180, 120, VizPalette.Prism, RenderHarness.Song.Lively) { bitmap, step ->
+            if (step < 60) return@forEachFrame
+            val pixels = IntArray(320 * 180)
+            bitmap.readPixels(pixels)
+            ink = maxOf(ink, pixels.count { luma(it) > 0.2f } / pixels.size.toFloat())
+            blown = maxOf(blown, pixels.count { luma(it) > 0.97f } / pixels.size.toFloat())
         }
-        ice.restart()
-        repeat(dropAt - 1) { draw(160, 90) }
-        val before = ice.crackStarts()
-        val ringsBefore = ice.ringCentresOf(0)
-        assertTrue(before.isNotEmpty() && ringsBefore.isNotEmpty(), "the fixture needs cracks and rings to turn: ${before.size}, ${ringsBefore.size}")
-        // The next frame is drawn on a portrait screen, which turns the picture a quarter: the left
-        // of the landscape screen becomes the bottom. Cracks that creep out only move their far end.
-        draw(90, 160)
-        val after = ice.crackStarts()
-        val long = 160f / 90f
-        assertTrue(after.size >= before.size)
-        for ((index, start) in before.withIndex()) {
-            val (x, y) = after[index]
-            assertTrue(abs(x - start.second) < 1e-4f && abs(y - (long - start.first)) < 1e-4f,
-                "crack $index started at ${start.first}, ${start.second} and stands at $x, $y after the turn")
-        }
-        // Ring centres are shares of the screen, so the quarter turn moves them the same way.
-        for ((index, centre) in ice.ringCentresOf(0).withIndex()) {
-            val (x, y) = ringsBefore[index]
-            assertTrue(abs(centre.first - y) < 1e-4f && abs(centre.second - (1f - x)) < 1e-4f,
-                "a ring at $x, $y stands at $centre after the turn")
-        }
+        println("thin ice: ink $ink, blown $blown")
+        assertTrue(ink > 0.01f, "the rings and the frost put ink down, had $ink")
+        assertTrue(blown < 0.01f, "only fine contacts are near white, had $blown")
     }
 
     @Test
-    fun ringsBornABeatApartSitTheSameDistanceApart() {
-        val ice = ThinIce()
-        var radii = emptyList<Float>()
-        RenderHarness.forEachFrameOf(ice, 64, 36, 150, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(VizDriver.LowHit, step) }) { _, step ->
-            if (step == 149) radii = ice.radiiOf(0)
-        }
-        // The three injected kicks are half a second apart, so their rings are the three smallest.
-        val newest = radii.take(3)
-        println("thin ice: newest rings of well A at $newest")
-        assertTrue(newest.size == 3, "three kicks draw three rings, had $radii")
-        val first = newest[1] - newest[0]
-        val second = newest[2] - newest[1]
-        assertTrue(first > 0.01f && abs(first - second) < 0.02f * first + 1e-4f, "even rings: gaps $first and $second")
-    }
-
-    @Test
-    fun theCrossingPointsAreWhite() {
-        val ice = ThinIce()
-        val width = 640
-        val height = 360
-        var pixels = IntArray(0)
-        var points = emptyList<Pair<Float, Float>>()
-        RenderHarness.forEachFrame(ice, width, height, 90, VizPalette.Prism, RenderHarness.Song.Lively) { bitmap, step ->
-            if (step == 89) {
-                pixels = IntArray(width * height)
-                bitmap.readPixels(pixels)
-                points = ice.crossingPoints()
-            }
-        }
-        val unit = min(width, height).toFloat()
-        // The camera glides and dives the whole picture about the middle.
-        val glideX = ice.glideX * width
-        val glideY = ice.glideY * height
-        val dive = ice.diveValue
-        var checked = 0
-        var white = 0
-        for ((x, y) in points) {
-            val px = ((x * unit - width / 2f) * dive + width / 2f + glideX).toInt()
-            val py = ((y * unit - height / 2f) * dive + height / 2f + glideY).toInt()
-            if (px !in 2 until width - 2 || py !in 2 until height - 2) continue
-            checked++
-            var best = 0
-            for (oy in -1..1) for (ox in -1..1) {
-                val pixel = pixels[(py + oy) * width + px + ox]
-                val least = minOf(pixel shr 16 and 0xFF, pixel shr 8 and 0xFF, pixel and 0xFF)
-                best = maxOf(best, least)
-            }
-            if (best > 170) white++
-        }
-        println("thin ice: $white of $checked crossing points are white")
-        assertTrue(checked >= 4, "the two wells' rings should cross on screen, found $checked crossings")
-        assertTrue(white >= checked * 0.8f, "crossings should be white, $white of $checked were")
-    }
-
-    @Test
-    fun accentedKicksAddAtMostSixCracksASection() {
-        val ice = ThinIce()
-        var most = 0
-        var seen = 0
-        RenderHarness.forEachFrame(ice, 64, 36, 900, VizPalette.Prism, RenderHarness.Song.Lively) { _, _ ->
-            most = maxOf(most, ice.kickCracksThisSection)
-            seen = maxOf(seen, ice.cracks)
-        }
-        println("thin ice: at most $most kick cracks in a section, $seen cracks at once")
-        assertTrue(most in 1..6, "accented kicks crack the ice, at most six times a section, had $most")
-    }
-
-    @Test
-    fun cracksCreepOutOfTheWellsInTheLastBeatBeforeADrop() {
-        val ice = ThinIce()
-        var step = 0
-        val dropAt = 150
-        val counts = IntArray(dropAt)
-        RenderHarness.forEachFrameOf(ice, 64, 36, dropAt, VizPalette.Prism,
-            source = { at -> step = at; InjectedFrames.frame(null, at) }, future = { dropAhead(dropAt) { step } }) { _, at ->
-            counts[at] = ice.cracks
-        }
-        // With no pulse the free cycle here runs about three seconds, so its beat is about 47 steps.
-        println("thin ice: cracks before the drop ${counts.slice(0 until dropAt step 10)}")
-        assertTrue(counts[dropAt - 60] == 0, "no crack before the last beat, had ${counts[dropAt - 60]}")
-        assertTrue(counts[dropAt - 1] > 0, "cracks creep out of the wells before the drop")
-    }
-
-    @Test
-    fun aBreakdownHealsTheCracks() {
-        val ice = ThinIce()
-        var step = 0
-        // A drop that the audio ahead promised and that never came leaves its creeping cracks behind.
-        val dropAt = 40
-        val counts = IntArray(600)
-        RenderHarness.forEachFrameOf(ice, 64, 36, 600, VizPalette.Prism,
-            source = { at -> step = at; InjectedFrames.frame(VizDriver.Breakdown, at) }, future = { dropAhead(dropAt) { step } }) { _, at ->
-            counts[at] = ice.cracks
-        }
-        println("thin ice: cracks ${counts.slice(0 until 600 step 50)}")
-        assertTrue(counts[InjectedFrames.STRUCTURE_STEP] > 0, "the cracks stay until the breakdown")
-        assertTrue(counts[599] == 0, "a breakdown heals every crack, ${counts[599]} left")
-    }
-
-    /** Audio ahead that holds a drop at step [dropAt] while the render is before it. */
-    private fun dropAhead(dropAt: Int, now: () -> Int): VizFuture = object : VizFuture {
-        override fun at(secondsAhead: Float): SpectrumFrame? = null
-        override val nextOnsetSeconds: Float = -1f
-        override fun nextEvent(kind: AudioEventKind): UpcomingAudioEvent? {
-            val step = now()
-            if (kind != AudioEventKind.Drop || step >= dropAt) return null
-            val pts = dropAt * 1_000_000L / 60L
-            val event = AudioEvent(Generation.Initial, 0L, 1L,
-                AudioDetection(AudioEventKind.Drop, pts, pts, 0.8f, 0.9f, 0.5f), AudioEventSource.LiveStructure)
-            return UpcomingAudioEvent(event, (dropAt - step) / 60f)
-        }
-    }
-
-    @Test
-    fun aDropBreaksTheIceAndThePiecesAreGoneWithinABar() {
-        val ice = ThinIce()
-        val sinking = IntArray(600)
-        RenderHarness.forEachFrameOf(ice, 64, 36, 600, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(VizDriver.Drop, step) }) { _, step ->
-            sinking[step] = ice.sinking
-        }
-        val landed = InjectedFrames.STRUCTURE_STEP
-        val broke = (landed until 600).firstOrNull { sinking[it] > 0 } ?: -1
-        val gone = (broke until 600).firstOrNull { sinking[it] == 0 } ?: -1
-        println("thin ice: broke at $broke into ${sinking.getOrElse(broke) { 0 }} pieces, gone at $gone")
-        assertTrue(broke in landed..landed + 2, "the ice breaks on the drop, broke at $broke")
-        assertTrue(sinking[broke] >= 9, "the break cuts many pieces, had ${sinking[broke]}")
-        // The free cycle here runs about three seconds, and the pieces sink within one bar of it.
-        assertTrue(gone > broke && gone - broke < 4 * 60 + 30, "the pieces are gone within a bar, took ${gone - broke} steps")
-    }
-
-    @Test
-    fun aNewbornRingBendsByUpToTwelvePercent() {
-        assertTrue(ThinIce.SWING == 0.12f)
-        val ice = ThinIce()
-        var slot = -1
-        var born = 0f
-        var later = 0f
-        RenderHarness.forEachFrameOf(ice, 160, 90, 188, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(if (step <= 70) VizDriver.LowHit else null, step) }) { _, step ->
-            if (step == 67) {
-                slot = ice.newestRing
-                born = ice.amplitudeOf(slot)
-            }
-            if (step == 187) later = ice.amplitudeOf(slot)
-        }
-        println("thin ice: a newborn ring bends by $born, two seconds later by $later")
-        assertTrue(born > 0.1f, "a newborn ring bends by more than a tenth of the short side, had $born")
-        assertTrue(later < born * 0.6f, "the bend settles as the ring spreads, $born became $later")
-    }
-
-    @Test
-    fun hitsLandWhereTheMixPutsThem() {
-        val loud = FloatArray(256) { 0.9f * kotlin.math.sin(it * 0.3f) }
-        val soft = FloatArray(256) { 0.1f * kotlin.math.sin(it * 0.3f) }
-        fun place(driver: VizDriver, left: FloatArray, right: FloatArray): Pair<Float, Float> {
-            val ice = ThinIce()
-            var centre = 0f to 0f
-            RenderHarness.forEachFrameOf(ice, 90, 160, 67, VizPalette.Prism,
-                source = { step -> InjectedFrames.frame(driver, step, scopeLeft = left, scopeRight = right) }) { _, step ->
-                if (step == 66) centre = ice.ringCentreX(ice.newestRing) to ice.ringCentreY(ice.newestRing)
-            }
-            return centre
-        }
-        val kick = place(VizDriver.LowHit, loud, soft)
-        val hat = place(VizDriver.HighHit, soft, loud)
-        val snare = place(VizDriver.BodyHit, soft, soft)
-        println("thin ice: a kick mixed left rings at $kick, a hat mixed right at $hat, a centred snare at $snare")
-        assertTrue(kick.first < 0.4f && kick.second > 0.7f, "a kick mixed left rings low on the left, at $kick")
-        assertTrue(hat.first > 0.6f && hat.second < 0.3f, "a hat mixed right rings high on the right, at $hat")
-        assertTrue(abs(snare.first - 0.5f) < 0.1f && abs(snare.second - 0.5f) < 0.15f, "a centred snare rings in the middle, at $snare")
-    }
-
-    @Test
-    fun theWellsSitOnTheTwoLoudestBandGroups() {
-        fun leaderAlong(low: Boolean): Float {
-            val ice = ThinIce()
-            var along = 0f
-            RenderHarness.forEachFrameOf(ice, 90, 160, 180, VizPalette.Prism,
-                source = { step -> InjectedFrames.toneFrame(step, lowBand = low) }) { _, step ->
-                // The long side of a portrait screen runs up from its bass end at the bottom.
-                if (step == 179) along = 1f - ice.wellAt(0).second
-            }
-            return along
-        }
-        val low = leaderAlong(true)
-        val high = leaderAlong(false)
-        println("thin ice: the loudest well sits at $low of the long side under a low tone, at $high under a high one")
-        assertTrue(low < 0.25f, "a low tone puts the loudest well in the bass quarter, at $low")
-        // The high tone lies in the third quarter of the bands, so its well sits above the middle.
-        assertTrue(high > 0.55f, "a high tone puts the loudest well high, at $high")
-    }
-
-    @Test
-    fun aBirthMovesAWellToTheBandGroupThatBecameLoudest() {
-        val ice = ThinIce()
-        var ringsBefore = 0
-        var ringsAfter = 0
-        var cracksBefore = 0
-        var cracksAfter = 0
-        var along = 0f
-        RenderHarness.forEachFrameOf(ice, 90, 160, 271, VizPalette.Prism,
-            source = { step -> InjectedFrames.toneFrame(step, lowBand = false) }) { _, step ->
-            if (step == 80) {
-                ringsBefore = ice.radiiOf(1).size
-                cracksBefore = ice.cracks
-                ice.birth()
-                ringsAfter = ice.radiiOf(1).size
-                cracksAfter = ice.cracks
-            }
-            if (step == 270) along = 1f - ice.wellAt(1).second
-        }
-        println("thin ice: a birth moved well B to $along, rings $ringsBefore to $ringsAfter")
-        assertTrue(ice.wellMoves == 1, "the birth moved a well, counted ${ice.wellMoves}")
-        assertTrue(ringsAfter == ringsBefore + 1 && cracksAfter == cracksBefore, "the birth rings once and cracks nothing")
-        assertTrue(along > 0.55f, "well B slews to the loudest band group, at $along")
-    }
-
-    @Test
-    fun theImpulsesCarryEveryHit() {
-        val ice = ThinIce()
-        RenderHarness.forEachFrameOf(ice, 64, 36, 140, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(VizDriver.LowHit, step) }) { _, _ -> }
-        assertTrue(ice.impulseCount == 3, "three kicks put three hits in the impulse list, had ${ice.impulseCount}")
-    }
-
-    @Test
-    fun theSnowRemembersTheHats() {
-        val ice = ThinIce()
-        val share = FloatArray(300)
-        var front = 0f
-        var inside = 0f
-        RenderHarness.forEachFrameOf(ice, 96, 54, 300, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(VizDriver.HighHit, step) }) { _, step ->
-            share[step] = ice.driftInkShare()
-            if (step == 100) {
-                // The newest ring is the hat's; its front gathers snow, its middle does not.
-                val slot = ice.newestRing
-                val cx = ice.ringCentreX(slot)
-                val cy = ice.ringCentreY(slot)
-                val r = ice.radiusOf(slot)
-                // Radii are in shorter sides; the screen is 54 high, so a shorter side is the height.
-                front = ice.driftInkAt(cx + r * 54f / 96f, cy)
-                inside = ice.driftInkAt(cx + 0.5f * r * 54f / 96f, cy)
-            }
-        }
-        val still = ThinIce()
-        var stillShare = 0f
-        RenderHarness.forEachFrameOf(still, 96, 54, 300, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(null, step) }) { _, _ -> stillShare = maxOf(stillShare, still.driftInkShare()) }
-        println("thin ice: snow ${share[60]} at step 60, ${share[100]} at 100, ${share[299]} at 299; front $front, inside $inside; still $stillShare")
-        assertTrue(share[60] == 0f, "no snow before the first hat, had ${share[60]}")
-        assertTrue(share[100] > 0.002f && share[299] > 0.001f, "the hats lay snow that lasts, had ${share[100]} and ${share[299]}")
-        assertTrue(stillShare == 0f, "no hats, no snow, had $stillShare")
-        assertTrue(front > inside, "the ring front gathers snow: $front at the front, $inside inside")
-    }
-
-    @Test
-    fun theFormsFollowTheSong() {
-        fun formAt(driver: VizDriver?, step: Int, song: RenderHarness.Song? = null, start: Int = -1): String {
-            val ice = ThinIce()
-            var form = ""
-            if (song != null) {
-                RenderHarness.forEachFrame(ice, 64, 36, step + 1, VizPalette.Prism, song) { _, at -> if (at == step) form = ice.forms.form }
-            } else {
-                RenderHarness.forEachFrameOf(ice, 64, 36, step + 1, VizPalette.Prism,
-                    source = { at -> InjectedFrames.frame(driver, at) },
-                    beforeDraw = { if (start >= 0 && ice.forms.form == "Lake" && it.frame.ptsMicros == 0L) ice.jumpTo(start) }) { _, at ->
-                    if (at == step) form = ice.forms.form
-                }
-            }
-            return form
-        }
-        val frost = formAt(VizDriver.Breakdown, 126)
-        val shatter = formAt(VizDriver.Drop, 70)
-        val under = formAt(VizDriver.Drop, 66 + 200)
-        val lakeAgain = formAt(VizDriver.Section, 76, start = ThinIce.UNDERWATER)
-        val silent = formAt(null, 120, RenderHarness.Song.Silence)
-        val lively = formAt(null, 120, RenderHarness.Song.Lively)
-        println("thin ice: breakdown $frost, drop $shatter then $under, section after under water $lakeAgain, silence $silent, lively $lively")
-        assertTrue(frost == "Frost" && shatter == "Shatter" && under == "Underwater", "the forms follow the song")
-        assertTrue(lakeAgain == "Lake", "a section freezes a new lake, was $lakeAgain")
-        assertTrue(silent == "Lake" && lively == "Lake", "a steady song stays a lake")
-        val ice = ThinIce()
-        var lace = 0f
-        RenderHarness.forEachFrameOf(ice, 64, 36, 187, VizPalette.Prism,
-            source = { at -> InjectedFrames.frame(VizDriver.Breakdown, at) }) { _, at -> if (at == 186) lace = ice.laceShare() }
-        println("thin ice: lace share $lace in a breakdown")
-        assertTrue(lace > 0f, "frost grows lace, had $lace")
-    }
-
-    @Test
-    fun underwaterShowsTheRingsAsLightAndBubblesFromHats() {
-        val ice = ThinIce()
-        var bubblesBefore = -1
-        var bubblesAfter = 0
-        var mean = 0f
-        var white = 0
-        RenderHarness.forEachFrameOf(ice, 160, 90, 90, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(VizDriver.HighHit, step) },
-            beforeDraw = { ice.jumpTo(ThinIce.UNDERWATER) }) { bitmap, step ->
-            if (step == 65) bubblesBefore = ice.bubbleCount()
-            if (step == 89) {
-                bubblesAfter = ice.bubbleCount()
-                val pixels = IntArray(160 * 90)
-                bitmap.readPixels(pixels)
-                mean = pixels.sumOf { luma(it).toDouble() }.toFloat() / pixels.size
-                white = pixels.count { minOf(it shr 16 and 0xFF, it shr 8 and 0xFF, it and 0xFF) > 230 }
-            }
-        }
-        println("thin ice: under water bubbles $bubblesBefore then $bubblesAfter, mean luma $mean, white pixels $white")
-        assertTrue(bubblesAfter > bubblesBefore, "a hat under water sends up bubbles")
-        assertTrue(mean > 0.02f, "the deep is lit, mean luma $mean")
-        assertTrue(white < 5, "no white ring lines under water, had $white")
-    }
-
-    @Test
-    fun theCameraGlidesOnTheSlowCycleAndDivesOnADrop() {
-        val ice = ThinIce()
-        var lowest = 0f
-        var highest = 0f
-        var steepest = 0f
-        var last = 0f
-        RenderHarness.forEachFrame(ice, 64, 36, 1800, VizPalette.Prism, RenderHarness.Song.Lively) { _, step ->
-            val x = ice.glideX
-            if (step > 0) steepest = maxOf(steepest, abs(x - last))
-            last = x
-            lowest = minOf(lowest, x)
-            highest = maxOf(highest, x)
-        }
-        val quiet = ThinIce()
-        var quietMoved = 0f
-        var quietAt60 = 0f
-        RenderHarness.forEachFrame(quiet, 64, 36, 300, VizPalette.Prism, RenderHarness.Song.Silence) { _, step ->
-            if (step == 60) quietAt60 = quiet.glideX
-            if (step > 60) quietMoved = maxOf(quietMoved, abs(quiet.glideX - quietAt60))
-        }
-        val diver = ThinIce()
-        val dive = FloatArray(260)
-        RenderHarness.forEachFrameOf(diver, 64, 36, 260, VizPalette.Prism,
-            source = { step -> InjectedFrames.frame(VizDriver.Drop, step) }) { _, step -> dive[step] = diver.diveValue }
-        val diveStep = (1 until 260).maxOf { abs(dive[it] - dive[it - 1]) }
-        println("thin ice: glide $lowest to $highest, steepest $steepest a frame; silence moved $quietMoved; dive ${dive[65]} to ${dive[256]}, steepest $diveStep")
-        assertTrue(lowest < 0f && highest > 0f, "the glide takes both sides")
-        assertTrue(steepest <= 0.002f, "the glide never jumps, moved $steepest in a frame")
-        assertTrue(quietMoved == 0f, "a silence holds the camera, moved $quietMoved")
-        assertTrue(dive[65] == 1f && dive[256] > 1.5f, "the drop dives under the ice, ${dive[65]} to ${dive[256]}")
-        assertTrue(diveStep <= 0.25f / 60f + 1e-4f, "the dive never cuts, moved $diveStep in a frame")
-    }
-
-    @Test
-    fun noHitDriverDeclaresTheCamera() {
-        val hits = setOf(VizDriver.LowHit, VizDriver.BodyHit, VizDriver.HighHit, VizDriver.Onset)
-        val drives = checkNotNull(ThinIce().mapping).drives
-        assertTrue(drives.none { it.driver in hits && it.property == VizProperty.Camera }, "a hit moves the camera")
+    fun thinIceHasItsOwnArtistLook() {
+        assertTrue(ThinIce().artistLook === IcePaint.LOOK)
+        assertEquals(0xFF061320.toInt(), IcePaint.LOOK.background.toArgb())
     }
 
     private fun luma(pixel: Int): Float =

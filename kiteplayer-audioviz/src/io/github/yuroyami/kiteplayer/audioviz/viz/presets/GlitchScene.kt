@@ -15,8 +15,8 @@ import kotlin.math.min
  * that break the fields for a moment.
  *
  * The fields are written by [GlitchFields] on heard time. The trace is the newest mono scope window.
- * A body hit tears one narrow group of tracks sideways past a slanted cut, and the group snaps back
- * within 0.09 s. A drop rolls the outer rows through one full height. Neither fault touches the
+ * A body hit tears a run of narrow groups of tracks sideways past a slanted cut, and the groups
+ * snap back within 0.09 s. A drop rolls the outer rows through one full height. Neither fault touches the
  * centre band or the trace.
  *
  * Nothing here draws, so the rules of the picture can be checked without a canvas.
@@ -28,6 +28,7 @@ internal class GlitchScene {
 
     /** The trace across the width, already scaled by the shared gain and clamped to [-1, 1]. */
     val trace = FloatArray(MOST_POINTS)
+    private val raw = FloatArray(MOST_POINTS)
 
     /** How many points of [trace] hold the newest window. */
     var points: Int = LEAST_POINTS
@@ -37,8 +38,6 @@ internal class GlitchScene {
     var lowHit: Float = 0f
         private set
 
-    private val probe = FloatArray(GlitchFields.GROUPS)
-
     /** Seconds since the last tear began, or a large number when none is showing. */
     var tearAge: Float = NO_TEAR
         private set
@@ -47,16 +46,16 @@ internal class GlitchScene {
     var tearStrength: Float = 0f
         private set
 
-    /** True when the tear sits in the upper field, false for the lower one. */
-    var tearUpper: Boolean = true
-        private set
-
-    /** Where the torn group sits across its field, 0 at the inner edge, 1 at the outer edge. */
+    /** Where the torn run of groups is centred across each field, 0 at the inner edge, 1 at the outer edge. */
     var tearAt: Float = 0.5f
         private set
 
-    /** The torn group's height, as a share of the view height. */
+    /** The height of one torn group, as a share of the view height. */
     var tearHeight: Float = 0f
+        private set
+
+    /** The share of each field's height that the run of torn groups covers. */
+    var tearSpan: Float = 0f
         private set
 
     /** How many tears have begun, for tests and the readout. */
@@ -107,8 +106,14 @@ internal class GlitchScene {
             return most * (1f - smooth(TEAR_HOLD, TEAR_EASED, tearAge))
         }
 
-    /** True when the torn group shows a stair-step edge: only on the strongest hits. */
+    /** True when the strongest hits tear: the stair-step of the groups is then at its deepest. */
     val tearSteps: Boolean get() = tearStrength >= STEP_STRENGTH
+
+    /** How far group [index] of the current tear shifts, as a share of [tearShift]: a seeded stair. */
+    fun tearStep(index: Int): Float {
+        val depth = if (tearSteps) STAGGER_STRONG else STAGGER
+        return 1f - depth * (0.5f + 0.5f * GlitchFields.hash(tears * 64L + index, STAGGER_SEED))
+    }
 
     /**
      * The vertical offset of the outer rows, as a share of one field's height. A roll eases from 0
@@ -184,21 +189,10 @@ internal class GlitchScene {
     internal fun tear(strength: Float, random: Rng) {
         tearAge = 0f
         tearStrength = strength.within(0f, 1f)
-        // Of a few seeded places, the tear takes the one with the most signal past the cut.
-        var best = -1f
-        for (candidate in 0 until TEAR_CANDIDATES) {
-            val upper = random.next() < 0.5f
-            val at = 0.15f + 0.7f * random.next()
-            fields.read(at * TEAR_AGE_SPAN, upper, probe)
-            var signal = 0f
-            for (group in (GlitchFields.GROUPS * PAST_CUT).toInt() until GlitchFields.GROUPS) signal += probe[group]
-            if (signal > best) {
-                best = signal
-                tearUpper = upper
-                tearAt = at
-            }
-        }
+        // A run of adjacent groups through both fields, longer on a harder hit, so the break reads small.
+        tearAt = 0.35f + 0.3f * random.next()
         tearHeight = GROUP_LEAST + (GROUP_MOST - GROUP_LEAST) * tearStrength
+        tearSpan = SPAN_LEAST + (SPAN_MOST - SPAN_LEAST) * tearStrength
         lockout = LOCKOUT_SECONDS
         tears++
     }
@@ -226,6 +220,7 @@ internal class GlitchScene {
         tearAge = NO_TEAR
         tearStrength = 0f
         tearHeight = 0f
+        tearSpan = 0f
         tears = 0
         lockout = 0f
         rollAge = -1f
@@ -264,7 +259,7 @@ internal class GlitchScene {
                     val value = scope[index]
                     if (abs(value) > abs(extreme)) extreme = value
                 }
-                trace[point] = (extreme * gain).within(-1f, 1f)
+                raw[point] = extreme * gain
             }
         } else {
             for (point in 0 until count) {
@@ -272,8 +267,19 @@ internal class GlitchScene {
                 val low = at.toInt().coerceIn(0, size - 1)
                 val high = min(low + 1, size - 1)
                 val value = scope[low] + (scope[high] - scope[low]) * (at - low)
-                trace[point] = (value * gain).within(-1f, 1f)
+                raw[point] = value * gain
             }
+        }
+        // The slow part of the window (bass and offset) is taken out, so the trace shows the detail
+        // of the signal as a zigzag around a zero axis that never moves.
+        val reach = max(1, count / SLOW_SHARE)
+        for (point in 0 until count) {
+            var sum = 0f
+            // The window repeats its end samples, so both ends keep the same axis as the middle.
+            for (k in point - reach..point + reach) sum += raw[k.coerceIn(0, count - 1)]
+            // Both ends ease onto the axis over the same reach, so the slow part cannot curl them.
+            val edge = smooth(0f, reach.toFloat(), min(point, count - 1 - point).toFloat())
+            trace[point] = ((raw[point] - sum / (2 * reach + 1)) * TRACE_RANGE * edge).within(-1f, 1f)
         }
     }
 
@@ -303,10 +309,10 @@ internal class GlitchScene {
         const val LONG = 2
 
         /** The share of a track a mark fills at the strongest level, per form. */
-        val MARK_SHARE = floatArrayOf(0.72f, 0.62f, 0.72f)
+        val MARK_SHARE = floatArrayOf(0.85f, 0.75f, 0.9f)
 
         /** Seeded gaps along a track, per form: more gaps make shorter marks. */
-        val GAPS = floatArrayOf(5f, 10f, 2f)
+        val GAPS = floatArrayOf(1.5f, 3f, 0.5f)
 
         /** How far under the foreground threshold the carrier shows, per form. */
         val CARRIER_REACH = floatArrayOf(0.14f, 0.2f, 0.08f)
@@ -337,10 +343,14 @@ internal class GlitchScene {
         const val GROUP_LEAST = 0.02f
         const val GROUP_MOST = 0.045f
 
-        /** The seeded places a tear compares, the share of the width where the cut starts, and the span they read. */
-        const val TEAR_CANDIDATES = 4
-        const val PAST_CUT = 0.6f
-        const val TEAR_AGE_SPAN = 1.5
+        /** The share of each field a tear's run of groups covers, for the softest and strongest tear. */
+        const val SPAN_LEAST = 0.45f
+        const val SPAN_MOST = 0.95f
+
+        /** How far a group's shift may fall below the full shift, on an ordinary and a strong tear. */
+        const val STAGGER = 0.35f
+        const val STAGGER_STRONG = 0.55f
+        const val STAGGER_SEED = 271
 
         /** A tear this strong shows a stair-step edge. */
         const val STEP_STRENGTH = 0.75f
@@ -352,6 +362,12 @@ internal class GlitchScene {
         const val FAMILY_SECONDS = 2.6
 
         const val MOST_GAIN = 16f
+
+        /** The trace's fixed display range: a tenth of full scale after the shared gain reaches the band's reach. *Judgement.* */
+        const val TRACE_RANGE = 10f
+
+        /** The slow part of the trace is the mean over this fraction of the window, either side. */
+        const val SLOW_SHARE = 24
         const val MOST_STEP = 0.25f
         const val BACKWARD_MICROS = 250_000L
 

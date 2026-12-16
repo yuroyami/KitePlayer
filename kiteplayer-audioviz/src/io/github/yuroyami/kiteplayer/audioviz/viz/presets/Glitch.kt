@@ -31,9 +31,9 @@ import kotlin.math.abs
  * Quiet music leaves thin olive traces on black; loud music fills the fields toward a plate of acid
  * yellow, with the dark lines between the tracks kept.
  *
- * A body hit tears one narrow group of tracks sideways past a slanted cut, with a thin red edge in
- * the gap, and the tracks snap back within 0.09 s. A drop rolls the outer rows through one full
- * height. A low hit thickens the trace a little. The trace and the centre band never move with a
+ * A body hit tears a run of narrow groups of tracks through both fields sideways past a slanted
+ * cut, with a thin red edge in the gap, and the tracks snap back within 0.09 s. A drop rolls the
+ * outer rows through one full height. A low hit thickens the trace and swells the newest tracks. The trace and the centre band never move with a
  * fault. A morph changes the mark lengths and the carrier, and a birth sends a family of thin lines
  * of the signal out through the fields.
  *

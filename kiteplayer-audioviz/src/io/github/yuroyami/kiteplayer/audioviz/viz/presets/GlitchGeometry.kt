@@ -18,6 +18,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -69,6 +70,10 @@ internal class GlitchGeometry {
     private var gaps = 0
     private val path = Path()
     private var stroke = Stroke(1f)
+    private val bins = FloatArray(LIGHT_BINS)
+    private var swellNow = false
+    private var markNow = false
+    private var swell = 0
 
     // The colours of the last palette and light, as packed ARGB.
     private var coloursFor: VizPalette? = null
@@ -123,10 +128,13 @@ internal class GlitchGeometry {
             val fieldHeight = if (upper) centreTop else height - centreBottom
             if (fieldHeight < 1f) continue
             val rolled = (roll * fieldHeight).roundToInt()
-            val torn = scene.tearShift > 0f && scene.tearUpper == upper && faultDepth > 0f
-            val groupFrom = (scene.tearAt * fieldHeight - scene.tearHeight * height * 0.5f)
-            val groupTo = (scene.tearAt * fieldHeight + scene.tearHeight * height * 0.5f)
-            var stepIndex = 0
+            val torn = scene.tearShift > 0f && faultDepth > 0f
+            // The torn run is centred at tearAt and split into groups of tearHeight, each with its own shift.
+            val runHalf = scene.tearSpan * fieldHeight * 0.5f
+            val runCentre = (scene.tearAt * fieldHeight).coerceIn(runHalf, max(runHalf, fieldHeight - runHalf))
+            val groupFrom = runCentre - runHalf
+            val groupTo = runCentre + runHalf
+            val group = max(1f, scene.tearHeight * height)
             for (track in 0 until tracks) {
                 val age = ageOf(track.toFloat(), tracks)
                 scene.fields.read(age, upper, values)
@@ -137,12 +145,13 @@ internal class GlitchGeometry {
                 val centreOfSlot = (track + 0.5f) * spacing
                 var shift = 0f
                 if (torn && centreOfSlot in groupFrom..groupTo) {
-                    val step = if (scene.tearSteps) 1f - STEP_FALL * stepIndex else 1f
+                    val index = ((centreOfSlot - groupFrom) / group).toInt() + if (upper) 0 else 32
                     val calm = if (motion < 1f) CALM_TEAR else 1f
-                    shift = (scene.tearShift * faultDepth * calm * step * width).roundToInt().toFloat()
-                    stepIndex++
+                    shift = (scene.tearShift * faultDepth * calm * scene.tearStep(index) * width).roundToInt().toFloat()
                 }
                 val cut = width * (CUT_AT + CUT_SLANT * (0.5f - (slotTop + spacing * 0.5f) / height))
+                // A low hit swells the newest tracks: their dark lines fill with a dim glow under the marks.
+                swellNow = track < (scene.lowHit * SWELL_TRACKS).roundToInt()
                 track(scene, row, track, values, tracking, reach, share, gapCount, slotTop, shift, cut, carrierOn)
             }
         }
@@ -263,9 +272,10 @@ internal class GlitchGeometry {
             colour = this.carrier
         } else {
             val strong = GlitchScene.smooth(threshold, threshold + MARK_RANGE, mean)
-            tall = min(spacing - 1f, spacing * (LEAST_SHARE + (share - LEAST_SHARE) * strong)).coerceAtLeast(0.3f)
-            colour = mixArgb(this.carrier, if (mean > threshold + BRIGHT_FROM) mixArgb(mark, bright, BRIGHT_MIX) else mark, 0.3f + 0.7f * strong)
+            tall = min(spacing - if (spacing >= 3) SEPARATOR else 1f, spacing * (LEAST_SHARE + (share - LEAST_SHARE) * strong)).coerceAtLeast(0.3f)
+            colour = mixArgb(this.carrier, if (mean > threshold + BRIGHT_FROM) mixArgb(mark, bright, BRIGHT_MIX) else mark, MARK_FLOOR + (1f - MARK_FLOOR) * strong)
         }
+        markNow = !carrier
         var a = left
         for (g in 0..gaps) {
             val b = if (g < gaps) min(right, gapFrom[g]) else right
@@ -282,7 +292,14 @@ internal class GlitchGeometry {
             return
         }
         if (a < cut) rect(a, min(b, cut), slotTop, tall, colour)
-        if (b > cut) rect(max(a, cut) + shift, min(b + shift, width), slotTop, tall, colour)
+        // The torn piece starts a narrow gap past the cut and repeats the signal from just before it,
+        // as a slipped scan line does, so the break is a thin slanted line and not a wide wedge.
+        val from = cut - shift + gapOf(shift)
+        if (b <= from) return
+        // It bleeds over its dark line and pales a little in step with the shift, so the break reads small.
+        val torn = sqrt((shift / max(1f, GlitchScene.SHIFT_MOST * width)).coerceIn(0f, 1f))
+        val bled = tall + (spacing - tall) * torn
+        rect(max(a, from) + shift, min(b + shift, width), slotTop, bled, mixArgb(colour, bright, TORN_LIFT * torn))
     }
 
     /** A mark of [tall] pixels centred in its slot: whole rows, plus one row of averaged coverage. */
@@ -294,12 +311,16 @@ internal class GlitchGeometry {
         val l = a.roundToInt().toFloat()
         val r = b.roundToInt().toFloat()
         if (r <= l) return
+        if (swellNow && markNow) picture.bar(l, r, slotTop, slotTop + spacing, swell, swell)
         if (whole >= 1f) picture.bar(l, r, top, top + whole, colour, colour)
         if (part > PART_LEAST) {
             val faded = mixArgb(groundArgb, colour, part)
             picture.bar(l, r, top + whole, top + whole + 1f, faded, faded)
         }
     }
+
+    /** The dark gap a tear of [shift] pixels opens at the cut: a share of the shift, at least three edges wide. */
+    private fun gapOf(shift: Float): Float = min(shift, max(3f * edgeWidth(), TEAR_GAP * shift)).roundToInt().toFloat()
 
     private fun edgeWidth(): Float = max(1f, (EDGE * min(width, height)).roundToInt().toFloat())
 
@@ -309,7 +330,7 @@ internal class GlitchGeometry {
         val l = cut.roundToInt().toFloat()
         val bottom = slotTop + spacing - 1f
         if (l < width) picture.bar(l, min(l + edge, width), slotTop, bottom, red, red)
-        val r = (cut + shift).roundToInt().toFloat()
+        val r = (cut + gapOf(shift)).roundToInt().toFloat()
         if (r - edge < width) picture.bar(r - edge, min(r, width), slotTop, bottom, cyan, cyan)
     }
 
@@ -347,25 +368,33 @@ internal class GlitchGeometry {
         drawMesh(picture)
         drawRect(ground, Offset(0f, centreTop), Size(width, centreBottom - centreTop))
         val count = scene.points
-        // A box of about [TRACE_BLUR_PX] pixels, so a noisy window draws a line and never fills an area.
-        val reach = ((TRACE_BLUR_PX * count / width.coerceAtLeast(1f)).toInt() / 2).coerceIn(0, 8)
+        // A light filter over neighbouring points keeps the zigzag but drops single-pixel spikes.
         path.reset()
+        bins.fill(0f)
+        var lastX = 0f
+        var lastY = 0f
         for (point in 0 until count) {
-            var sum = 0f
-            var n = 0
-            for (k in point - reach..point + reach) {
-                if (k < 0 || k >= count) continue
-                sum += scene.trace[k]
-                n++
-            }
+            val before = scene.trace[max(0, point - 1)]
+            val after = scene.trace[min(count - 1, point + 1)]
             val x = point * width / (count - 1f)
-            val y = traceY(sum / n)
-            if (point == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val y = traceY(0.25f * before + 0.5f * scene.trace[point] + 0.25f * after)
+            if (point == 0) path.moveTo(x, y) else {
+                path.lineTo(x, y)
+                val bin = ((x + lastX) * 0.5f / width * LIGHT_BINS).toInt().coerceIn(0, LIGHT_BINS - 1)
+                bins[bin] += sqrt((x - lastX) * (x - lastX) + (y - lastY) * (y - lastY))
+            }
+            lastX = x
+            lastY = y
         }
         val thin = (base / TRACE_DIVISOR).coerceIn(1f, 2f)
         val wanted = ((thin * (1f + TRACE_HIT * lowHit)) * 10f).roundToInt() / 10f
         if (abs(stroke.width - wanted) > 0.01f) stroke = Stroke(wanted, cap = StrokeCap.Butt, join = StrokeJoin.Round)
-        drawPath(path, traceColour, style = stroke)
+        // Flash safe: the trace's light in its densest strip, spread over one flash cell, stays under
+        // CELL_LIGHT. Alpha works on sRGB values, so the linear share is turned back with gamma 2.2.
+        val densest = bins.max() / (width / LIGHT_BINS)
+        val share = densest * wanted / max(1f, height / FLASH_ROWS)
+        val linear = min(1f, CELL_LIGHT / max(share, 1e-3f))
+        drawPath(path, traceColour, alpha = linear.pow(1f / 2.2f), style = stroke)
     }
 
     /** Works out the colours for [palette] at [light], once per change. */
@@ -386,6 +415,7 @@ internal class GlitchGeometry {
         bright = lit(brightBase, light).toArgb()
         red = lit(TEAR_RED, light).toArgb()
         cyan = lit(mixed(DIRTY_BLACK, REGISTRATION, 0.45f), light).toArgb()
+        swell = lit(mixed(groundBase, markBase, SWELL_MIX), light).toArgb()
         traceColour = lit(traceBase, light)
     }
 
@@ -433,7 +463,7 @@ internal class GlitchGeometry {
 
         /** The seeded gaps: the most on a track, their widest share of the width, and the fewest rows that share them. */
         const val MOST_GAPS = 12
-        const val GAP_WIDTH = 0.02f
+        const val GAP_WIDTH = 0.012f
         const val GAP_ROWS_LEAST = 0.5
         const val GOLDEN = 0.6180339887498949
         const val GAP_SEED = 913
@@ -441,7 +471,13 @@ internal class GlitchGeometry {
         /** The carrier's share of a slot, the least mark's share, and the level range a mark grows over. */
         const val CARRIER_SHARE = 0.25f
         const val LEAST_SHARE = 0.25f
-        const val MARK_RANGE = 0.45f
+        const val MARK_RANGE = 0.2f
+
+        /** The least share of the full mark colour that a mark shows, over the carrier. */
+        const val MARK_FLOOR = 0.35f
+
+        /** The least dark line between two full tracks, in pixels: a thin line of part coverage. */
+        const val SEPARATOR = 0.45f
 
         /** A mark this far over its threshold takes some of the white. */
         const val BRIGHT_FROM = 0.55f
@@ -454,9 +490,6 @@ internal class GlitchGeometry {
         const val CUT_AT = 0.68f
         const val CUT_SLANT = 0.24f
 
-        /** Each step of a stair-step tear shifts this much less than the one before. */
-        const val STEP_FALL = 0.22f
-
         /** Under reduced motion a tear is local registration only. */
         const val CALM_TEAR = 0.35f
 
@@ -467,8 +500,24 @@ internal class GlitchGeometry {
         const val TRACE_DIVISOR = 180f
         const val TRACE_HIT = 0.8f
 
-        /** The width of the trace's display filter, in pixels. */
-        const val TRACE_BLUR_PX = 4f
+        /**
+         * The trace's light is checked in [LIGHT_BINS] strips across and against a cell [FLASH_ROWS]
+         * rows of the view tall, the grid of the flash measure. [CELL_LIGHT] is the most linear light
+         * the trace may give one cell, under the 0.10 step that counts as a flash.
+         */
+        const val LIGHT_BINS = 16
+
+        /** A full low hit swells this many of the newest tracks of each field, in a glow this far toward the mark. */
+        const val SWELL_TRACKS = 6f
+        const val SWELL_MIX = 0.3f
+
+        /** How far toward the bright colour the torn piece goes at the largest shift; it falls as the root of the shift. */
+        const val TORN_LIFT = 0.45f
+
+        /** The share of a tear's shift that shows as the dark gap at the cut. */
+        const val TEAR_GAP = 0.3f
+        const val FLASH_ROWS = 9f
+        const val CELL_LIGHT = 0.08f
 
         const val FAMILY_LINES = 3
         const val FAMILY_STEP = 0.15

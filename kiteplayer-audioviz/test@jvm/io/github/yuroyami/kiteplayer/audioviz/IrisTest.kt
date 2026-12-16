@@ -83,6 +83,49 @@ class IrisTest {
     }
 
     @Test
+    fun theLipRoundThePupilIsDarkAndWarmWithNoCoolRing() {
+        val pupil = 0.16f
+        val pixels = tissue(lit(pupil))
+        val radius = pupil * 180f
+        var cool = 0
+        for (k in 0 until 128) {
+            val angle = k * 2.0 * Math.PI / 128
+            for (step in 1..3) {
+                val r = radius + step
+                val pixel = pixels[(90f + sin(angle).toFloat() * r).toInt() * 320 + (160f + cos(angle).toFloat() * r).toInt()]
+                if (blue(pixel) > red(pixel) + 2) cool++
+                assertTrue(luma(pixel) < 60, "the lip is dark, ${hex(pixel)} at $step px out")
+            }
+        }
+        assertEquals(0, cool, "no blue-grey ring round the pupil")
+    }
+
+    @Test
+    fun theBassMovesThePupilAcrossAnOrdinaryRange() {
+        // A knee at 0.56 held the pupil near its widest for any bass from 0.5 up.
+        assertTrue(Iris.f(0.5f, Iris.BASS_FULL) < 0.7f)
+        fun pupilAt(bass: Float): Float {
+            val iris = Iris()
+            RenderHarness.forEachFrameOf(iris, 160, 90, 30, VizPalette.Prism, source = { step ->
+                val base = InjectedFrames.frame(null, step)
+                SpectrumFrame(
+                    ptsMicros = base.ptsMicros, bands = base.bands, peaks = base.peaks, scope = base.scope,
+                    level = base.level, bass = bass, mid = base.mid, treble = base.treble, beat = 0f, pulse = 0f,
+                    bandsRel = base.bandsRel, levelRel = base.levelRel, bassRel = bass, midRel = base.midRel,
+                    trebleRel = base.trebleRel, energy = base.energy, density = base.density, mood = base.mood,
+                    loudShort = base.loudShort, loudLong = base.loudLong, trend = base.trend,
+                    generation = base.generation, hasTimestamp = true, events = base.events,
+                )
+            }) { _, _ -> }
+            return iris.pupilDiameter
+        }
+        val half = pupilAt(0.5f)
+        val loud = pupilAt(0.85f)
+        println("iris: bass 0.5 gives a pupil of $half D, bass 0.85 gives $loud D")
+        assertTrue(loud - half > 0.018f, "the bass widens the pupil past 0.5: $half to $loud")
+    }
+
+    @Test
     fun thePupilOpensOnALowHitAndRelaxesWithinAThirdOfASecond() {
         val iris = Iris()
         val kick = InjectedFrames.HIT_STEPS.first()
@@ -98,7 +141,7 @@ class IrisTest {
             if (step == kick + 21) { later = iris.pupilDiameter; hitLater = iris.hit }
         }
         println("iris: pupil $before D before the kick, $atHit at it, $later 0.35 s later")
-        assertTrue(before >= 0.25f - 1e-4f && before < 0.33f, "the rest is a quarter of D plus the bass, was $before")
+        assertTrue(before >= 0.25f - 1e-4f && before < 0.31f, "the rest is a quarter of D plus the bass, was $before")
         assertTrue(hitAtKick > 0.5f, "the hit lands at once, envelope $hitAtKick")
         assertEquals(before + 2f * IrisStroma.HIT_DILATION * hitAtKick, atHit, 0.012f)
         assertTrue(hitLater < hitAtKick * exp(-0.33f / Iris.HIT_TAU), "0.35 s later about 5 percent is left, $hitLater of $hitAtKick")

@@ -19,7 +19,8 @@ import kotlin.math.sqrt
 
 /**
  * The pigments of [Iris] in linear light: the near-black space, the cool petrol, the warm copper,
- * the gold of the fold tips, the cool lip round the pupil and the ember, a deeper copper for the roots.
+ * the gold of the fold tips, the cool grey-blue of the outer crypts (named lip) and the ember, a
+ * deeper copper for the roots and the dark lip round the pupil.
  *
  * Under the Artist palette they are the drawing's own look. Another palette gives the cool pigment
  * its low colour, the copper its middle colour and the gold its high colour, each moved to the
@@ -182,7 +183,7 @@ internal class IrisDrive {
 
 /**
  * The portable path of [Iris]: the tissue as one polar mesh with a colour at each corner, the
- * fine filaments as thin strips, the collar's crest, then the black pupil and its cool lip.
+ * fine filaments as thin strips, the collar's crest, then the black pupil and its dark warm lip.
  *
  * The mesh is [STATIONS] angles by [RINGS] material radii, and its corners sit at fixed material
  * coordinates, so the atlas detail travels with the tissue when the pupil moves it. A tile uses
@@ -257,7 +258,7 @@ internal class IrisTissue {
         }
         for (j in 0 until rings) {
             val share = j.toFloat() / (rings - 1)
-            r0[j] = IrisStroma.PUPIL_REST + (end - IrisStroma.PUPIL_REST) * share.pow(1.5f)
+            r0[j] = IrisStroma.PUPIL_REST + (end - IrisStroma.PUPIL_REST) * share.pow(1.3f)
             row[j] = atlas.rowOf(r0[j])
             // Fine fibres closer than about 1.5 pixels give way to the filtered field.
             val period = TAU * r0[j] * unit / IrisAtlas.FINE_A
@@ -329,14 +330,15 @@ internal class IrisTissue {
                 var w = atlas.read(atlas.warm, m, rowAt)
                 w = (w * (0.55f + 0.9f * oxidation) + (oxidation - 0.5f) * 0.25f).coerceIn(0f, 1f)
                 w += (1f - w) * rootWarm
+                val rim = atlas.read(atlas.rim, m, rowAt)
                 val e = edge[i]
                 val inside = 1f - IrisStroma.smooth(e - 0.03f, e + 0.012f, rr)
-                val crest = bump((rr - (e - 0.006f)) / 0.016f)
+                val crest = bump((rr - (e - 0.008f)) / 0.02f)
                 val gap = bump((rr - (e + 0.03f)) / 0.032f) * (1f - inside)
                 val braid = braidHere[i] * braidAt(rr, m)
                 d = min(1f, d + braid * 0.6f)
                 val warm = w * heldWarm
-                var goldShare = crest * 0.75f + inside * d * d * d * 0.08f + bandGold[i] * BAND_GOLD * nearPupil + braid * 0.5f + lace * d * d * d * 0.3f + outside * d * d * 0.22f
+                var goldShare = crest * 0.75f + inside * d * d * d * 0.08f + bandGold[i] * BAND_GOLD * nearPupil + braid * 0.5f + lace * d * d * d * 0.3f + outside * d * d * 0.22f + RIM_GOLD * rim
                 goldShare = (goldShare * (0.25f + 0.75f * warm) + frontGlow).coerceIn(0f, 1f)
                 // The pigment: petrol to copper by the warm mask, then towards gold on the fold tips.
                 // The cool side of the tissue is petrol lifted towards the lip's grey-blue, as in the lace pockets.
@@ -355,11 +357,12 @@ internal class IrisTissue {
                 val ag = pg + (paint.gold[1] - pg) * goldShare
                 val ab = pb + (paint.gold[2] - pb) * goldShare
                 val cover = (1.7f * d.pow(1.35f) * (1f + 0.3f * inside)).coerceAtMost(1.7f)
-                val value = cover * (1f - 0.45f * gap) * furrow * outerFade * (1f + LACE_LIFT * lace) * (1f + BAND_LIFT * bandGold[i] * bandReach)
+                val value = cover * (1f - 0.45f * gap) * furrow * outerFade * (1f + LACE_LIFT * lace) * (1f + BAND_LIFT * bandGold[i] * bandReach) *
+                    (1f + COLLAR_GLOW * crest + RIM_GLOW * rim)
                 // One grazing key light from the upper left picks out the slopes across the fibres.
                 val shade = (0.75f + 0.9f * rel * facing[i]).coerceIn(0.1f, 1.8f) * value * light
-                // The pockets of the lace hold a dim grey-blue, not black.
-                val pocket = POCKET * lace * (1f - d) * (1f - gap) * (1f - w) * (1f - w)
+                // The crypts are near black in the lace and hold a dim grey-blue towards the rim.
+                val pocket = POCKET * atlas.read(atlas.crypt, m, rowAt) * outside * (1f - w)
                 val cr = (paint.crevice[0] + (paint.lip[0] * 0.5f - paint.crevice[0]) * pocket) * light
                 val cg = (paint.crevice[1] + (paint.lip[1] * 0.5f - paint.crevice[1]) * pocket) * light
                 val cb = (paint.crevice[2] + (paint.lip[2] * 0.5f - paint.crevice[2]) * pocket) * light
@@ -377,12 +380,12 @@ internal class IrisTissue {
         }
         drawMesh(mesh)
         drawLines(paint, drive, low)
-        // The pupil: an exact black disc, then a very narrow cool lip just outside it.
+        // The pupil: an exact black disc, then a narrow dark warm lip just outside it.
         drawCircle(Color(paint.crevice[0].enc(), paint.crevice[1].enc(), paint.crevice[2].enc()), pupilPx, androidx.compose.ui.geometry.Offset(middleX, middleY))
         val lipWidth = max(1f, unit * LIP_WIDTH)
         val k = LIP_LIGHT * light
         drawCircle(
-            Color(IrisPaint.encode(paint.lip[0] * k) / 255f, IrisPaint.encode(paint.lip[1] * k) / 255f, IrisPaint.encode(paint.lip[2] * k) / 255f),
+            Color(IrisPaint.encode(paint.ember[0] * k) / 255f, IrisPaint.encode(paint.ember[1] * k) / 255f, IrisPaint.encode(paint.ember[2] * k) / 255f),
             pupilPx + lipWidth * 0.5f, androidx.compose.ui.geometry.Offset(middleX, middleY), style = lipStroke(lipWidth),
         )
     }
@@ -474,8 +477,8 @@ internal class IrisTissue {
             return 0.15f * shared + 0.85f * shared.pow(3f)
         }
 
-        const val STATIONS = 512
-        const val RINGS = 56
+        const val STATIONS = 448
+        const val RINGS = 72
         const val TILE_STATIONS = 144
         const val TILE_RINGS = 24
         const val FILAMENTS = 340
@@ -483,24 +486,27 @@ internal class IrisTissue {
         const val TAU = (2.0 * PI).toFloat()
 
         /** Widths in D units. */
-        const val LIP_WIDTH = 0.003f
-        const val CREST_WIDTH = 0.0016f
+        const val LIP_WIDTH = 0.006f
+        const val CREST_WIDTH = 0.0045f
         const val FILAMENT_WIDTH = 0.0028f
 
-        const val LIP_LIGHT = 0.22f
-        const val CREST_LIGHT = 0.45f
+        const val LIP_LIGHT = 0.06f
+        const val CREST_LIGHT = 0.8f
         const val FILAMENT_LIGHT = 0.5f
         const val BAND_GOLD = 0.12f
         const val BAND_LIFT = 1.6f
         const val FRONT_GLOW = 0.35f
         const val FRONT_WIDTH = 0.05f
         const val BRAID_WIDTH = 0.012f
-        const val EXPOSURE = 2.3f
-        const val POCKET = 0.45f
+        const val EXPOSURE = 2.8f
+        const val POCKET = 0.6f
+        const val COLLAR_GLOW = 1.4f
+        const val RIM_GOLD = 0.35f
+        const val RIM_GLOW = 0.6f
         const val COOL_LIFT = 0.6f
         const val EMBER_SHARE = 1f
         const val ROOT_WARM = 0.9f
-        const val LACE_LIFT = 0.55f
+        const val LACE_LIFT = 0.95f
         private val OUTSIDE = 0xFF000000.toInt()
 
         /** A smooth bump over [-1, 1]. */
@@ -530,9 +536,9 @@ internal object IrisFilaments {
         for (fil in 0 until COUNT) {
             val h = { k: Int -> s.hash(s.SEED + 77L, fil * 8 + k) }
             // Most filaments start inside the collar and run out through the lace; some live only outside.
-            val outer = h(0) < 0.2f
-            val start = if (outer) 0.5f + 0.3f * h(1) else 0.15f + 0.3f * h(1)
-            val length = if (outer) 0.05f + 0.1f * h(2) else 0.05f + 0.14f * h(2)
+            // Only inside the lace: long hairs in the outer field read as streaks.
+            val start = 0.15f + 0.25f * h(1)
+            val length = 0.04f + 0.1f * h(2)
             val b = (h(3) * s.BUNDLES).toInt().coerceAtMost(s.BUNDLES - 1)
             val base = s.bundleCentre[b] + (h(4) - 0.5f) * s.bundleWidth[b] * 2.4f
             val drift = (h(5) - 0.5f) * 0.006f

@@ -281,8 +281,11 @@ internal class Iris : Layered(
         const val HIT_TAU = 0.117f
         const val HIT_SETTLE = 0.35f
 
-        /** Full scales for F(x, k) = sat(x / k)^0.8. */
-        const val BASS_FULL = 0.56f
+        /**
+         * Full scales for F(x, k) = sat(x / k)^0.8. The bass knee sits at 0.9, not 0.56: at 0.56 an
+         * ordinary bass of 0.5 already held the pupil near its widest, so the bass could not move it.
+         */
+        const val BASS_FULL = 0.9f
         const val BAND_FULL = 0.45f
         const val BAND_SECONDS = 0.12f
 

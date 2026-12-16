@@ -29,7 +29,6 @@ anchorless Honeycomb: one fixed plate of graphite cells fills the frame, and the
 anchorless Fracture: one still pane of dark glass fills the frame, and its crack opens and closes in place; no shard travels.
 
 known anchors #1030 Night Drive: declares no anchors; its source is held for #971 and #972.
-known mood-lively #1028 Pipe: x1.71 busier under the drum loop than under the pad, against x2.
 
 # --- floors ---
 floor density alive 0.99 Alchemy

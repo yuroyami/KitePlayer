@@ -187,26 +187,26 @@ run. Its blocking draw/readback duration includes synchronisation and is not iso
 cost or app cadence. Neither that script nor an APK build establishes ten-minute presentation
 performance.
 
-## Contour, a living map
+## Contour, a coastline of paper
 
-`Contour` is a map seen straight down, drawn as contour lines by one shader, with a Canvas
-stand-in where runtime shaders cannot run. The stand-in draws the land's lines only.
+`Contour` is a coastline seen straight down, built from layers of cut paper. One shader draws it,
+and a Canvas stand-in draws the same sheets where runtime shaders cannot run.
 
-- The land: 32 islands stand on the bands, bass first. A loud band raises its island, and each
-  island's coastline is the live waveform wrapped round it, a fraction of a level high.
-- The north of the map is the last eight seconds of the spectrum by map time. Map time runs at the
-  music's pace and stops in a pause or a silence, so new land rises at the top edge and drifts south.
-- The sea keeps a memory field of 90 rows (160 by 90 on a 16 by 9 screen) with a half life of three
-  seconds. A kick drops ink round the loudest bass island; every point outside the drop moves outward,
-  as paint does on a marbling tray. Up to five point vortices comb the ink. The shader draws the ink
-  as contour lines of its own, only where the ground lies under the water.
-- A faint wash of the ground's colour keeps the map lit, at most 22 percent of the line colours.
-- The forms are Archipelago, Ridge, Crater and Delta. A morph of the evolution pacer glides the
-  islands to the next form over one to four cycles and turns the currents the other way; a birth
-  raises a new group of four islands where the loudest bands sit. A section raises a new archipelago.
-- A snare cracks an island for under a second. A breakdown brings high tide, stills the sea and
-  grows lace foam in it with a Gray-Scott reaction in the field's third channel. A drop brings low
-  tide for a cycle, over which the currents run on in gold.
+- The coast: a fixed curve crosses the view from the upper left to the lower right. A navy channel
+  runs along it, and one red line marks the upper shore. The coast moves only on a low hit, which
+  pushes the red shore toward the water by at most 3.5 percent of the short side for about a sixth
+  of a second.
+- The land: each bank rises in sheets away from the water. A sheet edge carries a fine lip, cream
+  on every second sheet of the upper bank and on every sheet of the lower bank, and a short shadow
+  away from the light.
+- The bands: 24 groups of bands stand as hills, 12 on each bank. A held group closes new contours
+  round its summit. Two neighbours held together for a while join over one saddle, and a breakdown
+  separates them again.
+- The forms are Bay, Cove and Strait. A morph of the evolution pacer glides the inlet of the lower
+  shore to the next form; a birth grows a low fold on one bank.
+- Reduced motion holds the coast still, and a beat widens the ink and the shadow instead.
+- The drawing has an Artist look of its own: navy water, cobalt terraces, cream lips and a
+  vermilion shore whose red share stays at or under the print limit.
 
 ## Alchemy, a memory field
 

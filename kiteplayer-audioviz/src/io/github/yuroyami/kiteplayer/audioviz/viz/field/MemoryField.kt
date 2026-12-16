@@ -36,7 +36,7 @@ internal class MemoryField(val rows: Int = 108, private val withExtra: Boolean =
     private var spareAge = FloatArray(columns * rows)
 
     /**
-     * A third channel carried with the ink and faded with it, or null. Contour keeps its lace here.
+     * A third channel carried with the ink and faded with it, or null, such as the lace of [LaceReaction].
      * It goes to the shader in the blue channel.
      */
     var extra: FloatArray? = if (withExtra) FloatArray(columns * rows) else null

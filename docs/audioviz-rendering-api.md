@@ -517,34 +517,35 @@ the buds of a breakdown. It is a garden now.
 - Under Artist, Twin Bloom shows its own look: the colours of Prism, and each bloom walks Prism's
   whole hue circle. Another palette colours the garden as before.
 
-## Thin Ice, two ring sources in dark ice
+## Thin Ice, a lake as big as the song
 
-`Thin Ice` draws dark blue ice in raking light. Two silver pins sit in the ice, one at the upper
-left and one at the lower right, and each pin is a source of rings. A milky fault runs between them,
-from the lower left to the upper right.
+`Thin Ice` keeps one ring per hit, with the waveform and the spectrum frozen at the hit and the
+rings spaced evenly on the beat. It also keeps the white crossings, the cracks, the creep before a
+drop and the break on a drop.
 
-- A low hit sends a ring out from source A and a body hit sends one from source B. A ring is a soft
-  dark trough, a hairline and a few faint echoes behind it. It loses its light as it spreads and
-  is gone after about two seconds. Hits within 45 ms make one ring.
-- Each source keeps at most three rings. A fourth hit lets the weakest ring go with a short fade.
-  Every hit also goes into the shared impulse list.
-- The bands at a hit shade its ring round its circle. The live bands texture the small standing
-  waves at the pins and the buried ice.
-- Where a ring of A crosses a ring of B is the brightest point of the picture. A crossing leaves a
-  fine trail of frost that fades over two heard seconds. The rings of one source never cross.
-- The fault is the perpendicular bisector of the two sources, in shares of the screen, so it keeps
-  its diagonal on a phone. A crossing near the fault exposes it, and the fault forgets that over
-  about six seconds.
-- A drop sends one reveal along the whole fault in 0.38 seconds, holds it, then erases it from both
-  ends toward the middle. A breakdown heals the fault. A morph turns the grazing light. A birth
-  reveals a buried branch where crossings gathered. The forms are Still, Fault and Thaw, published
-  through `Visualization.forms`.
-- The bass lights the ice round source A from below and the mids light source B. The treble lights
-  the frost and the newest crossings.
-- The sources stay where they are. The camera does not move, and a pause or a silence holds the
-  rings still. Reduced motion dims the reveal and holds back the hits.
-- Under Artist and Prism, Thin Ice shows its own look: blue-black ice, ice blue rings, pale frost
-  and a near white crossing. Another palette gives its own dark ice and ring colour.
+- The lake is a map of the mix. Across the screen is the stereo balance. The long side runs from
+  bass to treble, from the left of a landscape screen and from the bottom of a portrait one.
+- Kicks ring at the bass end, snares in the middle and hats at the treble end. Every hit also goes
+  into the shared impulse list.
+- The two wells slew to the two loudest quarters of the bands. A well that no hit rang for a beat
+  rings by itself, as strong as its quarter is loud, so a held tone still draws the map. A birth
+  hands the loudest quarter to the other well.
+- A newborn ring bends with the waveform by up to 12 percent of the short side and settles as it
+  spreads.
+- Hats lay snow into a drift, a memory field with an eight second half life that creeps slowly.
+  Snow that falls on a young ring front settles along it. On a device without runtime shaders the
+  drift is not drawn.
+- The forms are Lake, Frost, Shatter and Underwater, published through `Visualization.forms`. A
+  breakdown brings Frost, and lace grows inside the rings. A drop breaks the ice (Shatter), and
+  the lake goes under water when the pieces have sunk. Under water the rings are caustic light and
+  hats send up bubbles, until the next section or eight cycles freeze a new lake. Each morph turns
+  the glide and swaps the wells.
+- The camera glides over the lake on the slow cycle and dives over a cycle after a drop. It never
+  cuts, and a pause holds it. Light follows the level.
+- A hat makes the white crossings glint, at most once every 0.4 heard seconds, so a fast hat line
+  stays inside the flash policy.
+- Under Prism the rings are cyan and orchid on near-black water. Under Artist, Thin Ice shows its
+  own look, which holds the same colours. Any other palette gives its own pair.
 
 ## Fracture, a shattered corridor
 

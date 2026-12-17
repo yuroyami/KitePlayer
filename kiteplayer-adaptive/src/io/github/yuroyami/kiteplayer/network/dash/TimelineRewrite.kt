@@ -5,7 +5,8 @@ package io.github.yuroyami.kiteplayer.network.dash
  * counts from its cluster's `Timestamp`, so moving each cluster's timestamp moves every block in
  * it. The new timestamp is written in eight bytes and the cluster's size as unknown, so the
  * element keeps its place however many digits the time gains. Elements that are not clusters pass
- * through as they are.
+ * through as they are, and so do the bytes from a header this reader cannot read to the end of
+ * its cluster, or of the segment.
  */
 internal object WebmRewrite {
 
@@ -15,8 +16,14 @@ internal object WebmRewrite {
         val out = ArrayList<ByteArray>()
         var at = 0
         while (at < segment.size) {
-            val id = vint(segment, at, keepMarker = true) ?: break
-            val size = vint(segment, at + id.length, keepMarker = false) ?: break
+            // A header this reader cannot read keeps the rest of the segment as it is, for the
+            // demuxer to judge, instead of dropping it (#1047).
+            val id = vint(segment, at, keepMarker = true)
+            val size = id?.let { vint(segment, at + it.length, keepMarker = false) }
+            if (id == null || size == null) {
+                out += segment.copyOfRange(at, segment.size)
+                break
+            }
             val dataStart = at + id.length + size.length
             if (id.value != CLUSTER) {
                 val end = if (size.value == UNKNOWN) segment.size else minOf(segment.size.toLong(), dataStart + size.value).toInt()
@@ -30,12 +37,17 @@ internal object WebmRewrite {
             val kept = ArrayList<ByteArray>()
             var timestamp: Long? = null
             while (child < end) {
-                val childId = vint(segment, child, keepMarker = true) ?: break
-                if (size.value == UNKNOWN && childId.value in LEVEL_ONE) {
+                val childId = vint(segment, child, keepMarker = true)
+                if (childId != null && size.value == UNKNOWN && childId.value in LEVEL_ONE) {
                     end = child
                     break
                 }
-                val childSize = vint(segment, child + childId.length, keepMarker = false) ?: break
+                val childSize = childId?.let { vint(segment, child + it.length, keepMarker = false) }
+                if (childId == null || childSize == null) {
+                    kept += segment.copyOfRange(child, end)
+                    child = end
+                    break
+                }
                 val childData = child + childId.length + childSize.length
                 val childEnd = if (childSize.value == UNKNOWN) end else minOf(end.toLong(), childData + childSize.value).toInt()
                 if (childId.value == TIMESTAMP && timestamp == null) {

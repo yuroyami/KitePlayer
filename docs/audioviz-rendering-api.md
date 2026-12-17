@@ -140,16 +140,19 @@ stands at 61.5 percent of the height in landscape and at half the height in port
   Louder music drives faster, a drop faster still, and rain slows the car. Every dash, lamp, pole
   and rail post has a fixed world place, so they stream past while the sun and the horizon stay
   still. A pause or a silence stops the car.
-- The wet road stays dark. Its light runs in thin vertical streaks toward the viewer, never in
-  broad washes. The sun's reflection keeps a steady core and is no wider in landscape than in a
-  4:3 view. The slow bass spreads it sideways into more streaks.
-- A low hit leaves a warm, broken streak on a wheel track a few units ahead: a thin bright core
-  with soft edges. The streak keeps its world place and slides under the car. The hit also leaves
-  a puddle that lights streaks along the wheel tracks and beside the reflection.
+- The wet road stays dark asphalt with a faint sheen. Light falls on it in three places only: the
+  sun's column, one thin line under each lamp, and the white dashes with the rail's cyan glow.
+- The sun's column runs straight down from the horizon. It is made of short ripple dashes,
+  brighter near the sun and wider and more broken near the viewer. It is no wider in landscape
+  than in a 4:3 view. The slow bass widens it.
+- A low hit leaves a warm, broken flare in the sun's column a few units ahead. The flare keeps its
+  world place and slides under the car. The hit also flares the column and the lamp lines for a
+  moment.
 - A body hit lights a run of the rail's inlay and the rail's side of the road.
-- The treble breaks the reflection up and makes fixed grains of the asphalt and the far sea glint.
-- A band that stands above the rest of the spectrum lights streaks of the horizon's glow in its own
-  wet lane, low bands on the left. A louder lane shows more streaks. A full mix leaves the road dark.
+- The treble breaks the column up and makes fixed grains in it and on the far sea glint.
+- Over a few seconds, low bands widen and brighten the column, raise the hills and warm the lower
+  sky. High bands add sparkle inside the column, lift the far sea and lighten the sky. No band
+  lights the empty lanes.
 - A section brings a headland past the sun over about seven seconds. A birth seeds a new one.
 - A drop lowers the land and opens the view for about eight seconds.
 - A breakdown brings rain within a fraction of a second. The road mirrors the sky, the sun and
@@ -175,8 +178,8 @@ Reduced motion scales the travel. Travel is a Double and the shader gets its rem
 
 The thirteen parameters are Scene, Spectrum floor, Musical mountains, Brightness, Tape finish,
 Journey pace, Flight speed, Sun size, Sky ribbons, Rain, Hit accents, Neon intensity and Vividness.
-Spectrum floor scales the stains, Musical mountains the hills, Tape finish a faint static scan
-line, Sky ribbons the haze, Rain the wetness, Hit accents the streaks and runs, and Neon intensity
+Spectrum floor scales how much the bands change the wetness of each lane, Musical mountains the hills, Tape finish a faint static scan
+line, Sky ribbons the haze, Rain the wetness, Hit accents the flares and runs, and Neon intensity
 the rail. The Mutate now button (`AudioVizState.mutate()`) changes its one gene, Route variation,
 which sets the phase of the route's two arcs. Browser instances copy both
 the chosen parameters and this layout configuration, retaining independent histories and actors.

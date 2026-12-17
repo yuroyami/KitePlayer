@@ -85,7 +85,7 @@ internal class NeonLoFiHistory {
                     val v = bands[s * BANDS + b]
                     when { b < 16 -> low += v / 16f; b < 42 -> mid += v / 26f; else -> high += v / 22f }
                 }
-                height = 0.50f * low + 0.35f * mid + 0.15f * high
+                height = 0.65f * low + 0.25f * mid + 0.10f * high
             }
             raw[i] = height
         }

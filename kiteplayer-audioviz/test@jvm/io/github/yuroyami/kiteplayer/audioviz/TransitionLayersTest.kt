@@ -82,6 +82,40 @@ class TransitionLayersTest {
         assertTrue(half[0, 0].red < 0.02f, "the iris keeps the old picture in the corners until later")
     }
 
+    /**
+     * The zoom drawn as two layers, one per side, mixes as the zoom drawn in one pass. The directed
+     * surface draws it that way so each side's front joins its own layer (#1048).
+     */
+    @Test
+    fun zoomSidesMatchTheMixedZoom() {
+        val blend = TransitionBlend()
+        val first = render {
+            drawRect(Color(0.8f, 0.1f, 0.2f))
+            drawCircle(Color.White, 8f, Offset(12f, 16f))
+        }
+        val second = render {
+            drawRect(Color(0.1f, 0.4f, 0.9f))
+            drawCircle(Color.Green, 10f, Offset(44f, 30f))
+        }
+        for (progress in listOf(0f, 0.25f, 0.5f, 0.75f, 0.9f, 1f)) {
+            val expected = render {
+                drawRect(checkNotNull(blend.prepare(first, second, VizTransition.ZoomThrough, progress, size.width, size.height)))
+            }.toPixelMap()
+            val actual = render {
+                val leaving = checkNotNull(blend.zoomed(first, progress, false, size.width, size.height))
+                val arriving = checkNotNull(blend.zoomed(second, progress, true, size.width, size.height))
+                drawTransitionLayers(blend, VizTransition.Crossfade, progress, { drawRect(leaving) }, { drawRect(arriving) })
+            }.toPixelMap()
+            var worst = 0f
+            for (y in 0 until actual.height) for (x in 0 until actual.width) {
+                val a = actual[x, y]
+                val b = expected[x, y]
+                worst = maxOf(worst, abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue))
+            }
+            assertTrue(worst < 0.025f, "the zoom at $progress changed a channel by $worst")
+        }
+    }
+
     private fun render(draw: DrawScope.() -> Unit): ImageBitmap = ImageBitmap(64, 48).also {
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(it), Size(64f, 48f), draw)
     }

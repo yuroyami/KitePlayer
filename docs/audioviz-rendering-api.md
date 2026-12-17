@@ -744,11 +744,15 @@ renders every drawing at full and at half the allowed light, and the half render
 
 **Changes of drawing.** A change composes two scenes, and the capture test renders one at a time.
 Each drawing of a change keeps its own finishing pass on its own share of the screen, so the glow of
-one never lies over the other. `TransitionPairsTest` runs pairs of drawings through real directed
-changes and counts general and saturated red flashes. The gate runs 24 pairs, and setting
-`AUDIOVIZ_ALL_PAIRS` runs all 240. `StrobeCut` alternates the two scenes about four times inside
-one change, so it is out of every default profile; it stays in `VizTransition` for a caller that
-asks for it by name and owns that decision.
+one never lies over the other. A drawing that paints the whole screen is also mixed as the picture it
+shows alone: its front goes into the same layer as its echo layer. A front faded on its own lay over
+its own half-faded picture and lit it, which made changes into Alchemy 1 flash four times a second.
+Other drawings sit on the ground, and their fronts still fade over the mixed picture.
+`TransitionPairsTest` runs pairs of drawings through real directed changes and counts general and
+saturated red flashes. The gate runs 24 pairs, and setting `AUDIOVIZ_ALL_PAIRS` runs all 240.
+`StrobeCut` alternates the two scenes about four times inside one change, so it is out of every
+default profile; it stays in `VizTransition` for a caller that asks for it by name and owns that
+decision.
 
 ## Reduced motion, and turning the picture off
 

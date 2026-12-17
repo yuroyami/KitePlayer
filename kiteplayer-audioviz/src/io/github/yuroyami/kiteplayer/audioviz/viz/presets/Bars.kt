@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import io.github.yuroyami.kiteplayer.audioviz.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.BandProjector
 import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
@@ -11,6 +12,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.FormReadout
 import io.github.yuroyami.kiteplayer.audioviz.viz.HasArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.Kit
 import io.github.yuroyami.kiteplayer.audioviz.viz.Layered
+import io.github.yuroyami.kiteplayer.audioviz.viz.Oklch
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDrive
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
@@ -23,15 +25,19 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
- * The spectrum as a print: flat, matte ink columns on paper, each with a small ivory mark that
+ * The spectrum as a print: flat, matte ink columns on paper, each with a small pale mark that
  * holds its peak.
  *
  * The analyser bands go through the fixed height map of [BarBank] and are grouped onto 32 columns
@@ -41,10 +47,18 @@ import kotlin.math.roundToInt
  * move: the composition stays fixed and the music moves only the ink.
  *
  * The two forms are Tight and Open. A morph moves the gutter between 0.30 and 0.39 of the column
- * pitch over several cycles, and a birth brings a group of marks into focus. The paper stays
- * steady and follows only the light the flash guard allows. Under the Artist palette the paper is
- * a red that stays clear of the saturated red the flash policy forbids. A manual palette prints its
- * middle colour as the paper, a contrasting neutral as the ink and its cap colour as the marks.
+ * pitch over several cycles, and a birth brings a group of marks into focus.
+ *
+ * Under the Artist palette each section of a song is printed as its own plate: a paper tint, three
+ * inks and a mark colour. The first plate is a red that stays clear of the saturated red the flash
+ * policy forbids. A turn of the music moves to the next plate over several seconds. The bass, the
+ * mids and the highs take the three inks by column position. The slow loudness moves the ink's
+ * chroma and the paper's chroma and lightness together, so a quiet passage reads faded. A low hit
+ * warms the ink of the bass columns for a quarter of a second. No colour on a plate, in a blend or
+ * in a fade holds saturated red.
+ *
+ * A manual palette prints its middle colour as the paper, a contrasting neutral as the ink and its
+ * cap colour as the marks. The paper follows the light the flash guard allows in every palette.
  */
 internal class Bars : Layered(
     name = "Bars",
@@ -106,6 +120,15 @@ internal class Bars : Layered(
     private var focusStart = -1
     private var focus = 0f
 
+    /** The plate the colours move towards, and the colours as shown: five Oklab triples, eased. */
+    private var plate = 0
+    private val shown = FloatArray(PLATE_FLOATS)
+    private var shownSet = false
+
+    /** The slow loudness the colours follow, 0 faded to 1 rich, and the warmth a low hit left. */
+    private var richness = Float.NaN
+    private var warmth = 0f
+
     // The colours worked out for the last palette and light, so a steady run converts nothing.
     private var coloursFor: VizPalette? = null
     private var coloursLight = Float.NaN
@@ -136,6 +159,28 @@ internal class Bars : Layered(
 
     /** The paper colour of the last frame drawn, after the light. */
     internal val paper: Color get() = paperColour
+
+    /** The plate the colours are moving towards. */
+    internal val plateIndex: Int get() = plate
+
+    /** How rich the colours are now, 0 faded to 1 full. */
+    internal val richnessNow: Float get() = if (richness.isNaN()) 0f else richness
+
+    /** The ink of column [index] under the Artist look, as the next draw prints it. */
+    internal fun inkOf(index: Int): Color = livingInk(index, body.size.coerceAtLeast(1))
+
+    /** The peak mark colour under the Artist look before the light, as the next draw prints it. */
+    internal val markInk: Color get() = labColour(shown, MARK)
+
+    /** Moves the colours towards the next plate, as a turn of the music does. */
+    internal fun nextPlate() {
+        plate = (plate + 1) % PLATES.size
+    }
+
+    /** Warms the bass ink as a low hit of [strength] does. */
+    internal fun lowHit(strength: Float) {
+        warmth = max(warmth, strength.coerceIn(0f, 1f))
+    }
 
     /** Starts a morph to [form], as the music's own morph does. */
     internal fun morphTo(form: Int) {
@@ -192,6 +237,7 @@ internal class Bars : Layered(
         // The light eases towards what the guard allows, so the paper never flickers with it.
         val allowed = state.lightScale.coerceIn(0f, 1f)
         light = if (light.isNaN()) allowed else light + (allowed - light) * (1f - exp(-dt / LIGHT_SECONDS))
+        advanceColours(frame, dt)
 
         if (count > 0 && viewWidth > 0f && viewHeight > 0f) {
             for ((slot, share) in ANCHOR_SHARES.withIndex()) {
@@ -200,6 +246,60 @@ internal class Bars : Layered(
                 kit.place(slot, x, topOf(body[index], viewHeight) / viewHeight)
             }
         }
+    }
+
+    /** Eases the shown plate, the richness and the warmth. A pause holds all three. */
+    private fun advanceColours(frame: SpectrumFrame, dt: Float) {
+        if (gestures.turn) nextPlate()
+        if (gestures.kicks > 0) lowHit(gestures.kickAccent)
+        val target = PLATES[plate]
+        if (!shownSet) {
+            target.copyInto(shown)
+            shownSet = true
+        } else if (dt > 0f) {
+            val k = 1f - exp(-dt / PLATE_SECONDS)
+            for (index in shown.indices) shown[index] += (target[index] - shown[index]) * k
+        }
+        val heard = ((frame.loudLong - LOUD_FROM) / (LOUD_TO - LOUD_FROM)).coerceIn(0f, 1f) * frame.audible
+        richness = when {
+            richness.isNaN() -> heard
+            dt <= 0f -> richness
+            else -> richness + (heard - richness) * (1f - exp(-dt / (if (heard > richness) RICH_RISE_SECONDS else RICH_FALL_SECONDS)))
+        }
+        if (dt > 0f) warmth *= exp(-dt / WARM_SECONDS)
+    }
+
+    /** The ink of column [index] of [count]: its family by position, warmed on the bass, faded by the loudness. */
+    private fun livingInk(index: Int, count: Int): Color {
+        val p = (index + 0.5f) / count
+        val toMid = smooth(FAMILY_EDGES[0], FAMILY_EDGES[1], p)
+        val toHigh = smooth(FAMILY_EDGES[2], FAMILY_EDGES[3], p)
+        val fade = INK_FADE + (1f - INK_FADE) * richnessNow
+        val warm = warmth * WARM_SHARE * (1f - smooth(FAMILY_EDGES[0], FAMILY_EDGES[1], p))
+        var lightness = 0f
+        var a = 0f
+        var b = 0f
+        for (channel in 0 until 3) {
+            val bass = shown[BASS + channel]
+            val mid = shown[MID + channel]
+            val high = shown[HIGH + channel]
+            var value = bass + (mid - bass) * toMid
+            value += (high - value) * toHigh
+            value += (WARM_INK[channel] - value) * warm
+            when (channel) {
+                0 -> lightness = value
+                1 -> a = value
+                else -> b = value
+            }
+        }
+        return labColour(lightness, a * fade, b * fade)
+    }
+
+    /** The paper of the shown plate, faded by the loudness: lighter and less chroma when quiet. */
+    private fun livingPaper(): Color {
+        val quiet = 1f - richnessNow
+        val fade = PAPER_FADE + (1f - PAPER_FADE) * richnessNow
+        return labColour(shown[PAPER_AT] + quiet * PAPER_LIFT, shown[PAPER_AT + 1] * fade, shown[PAPER_AT + 2] * fade)
     }
 
     private fun resize(count: Int) {
@@ -249,6 +349,10 @@ internal class Bars : Layered(
         viewWidth = wide
         viewHeight = tall
         prepareColours(state.palette)
+        val living = state.palette === LOOK.palette && inverted.value < 0.5f
+        if (living) paperColour = lit(livingPaper(), if (light.isNaN()) 1f else light)
+        else if (state.palette === LOOK.palette) inkColour = lit(livingPaper(), if (light.isNaN()) 1f else light)
+        if (state.palette === LOOK.palette) markColour = lit(labColour(shown, MARK), if (light.isNaN()) 1f else light)
         drawRect(paperColour)
         val count = body.size
         if (count == 0 || wide <= 0f || tall <= 0f) return
@@ -271,7 +375,7 @@ internal class Bars : Layered(
             r = min(r, wide)
             previousRight = r
             val top = topOf(body[index], tall)
-            if (bottom - top > 0.001f) drawRect(inkColour, Offset(l, top), Size(r - l, bottom - top))
+            if (bottom - top > 0.001f) drawRect(if (living) livingInk(index, count) else inkColour, Offset(l, top), Size(r - l, bottom - top))
             if (!showMarks) continue
             // At low quality only the marks of small columns go.
             if (state.poolShare < 1f && r - l < SMALL_COLUMN) continue
@@ -327,6 +431,10 @@ internal class Bars : Layered(
         focusStart = -1
         focus = 0f
         coloursFor = null
+        plate = 0
+        shownSet = false
+        richness = Float.NaN
+        warmth = 0f
     }
 
     internal companion object {
@@ -344,6 +452,57 @@ internal class Bars : Layered(
         val IVORY = Color(0xFFFFF2D2)
         private val LOOK = ArtistLook(background = PAPER, low = INK, mid = PAPER, high = IVORY, cap = IVORY,
             materials = mapOf("paper" to PAPER, "ink" to INK, "mark" to IVORY))
+
+        /** Where the shown colours sit in [shown]: paper, then the bass, mid and high inks, then the mark. */
+        private const val PAPER_AT = 0
+        private const val BASS = 3
+        private const val MID = 6
+        private const val HIGH = 9
+        private const val MARK = 12
+        private const val PLATE_FLOATS = 15
+
+        /**
+         * The plates in the order the turns of a song print them; warm and cool papers alternate.
+         * No ink slot moves between ochre and aubergine, whose blend would pass through a dark red.
+         */
+        internal val PLATES: List<FloatArray> = run {
+            val paper = PAPER.toOklab().toOklch()
+            val navy = Oklch(0.20f, 0.09f, 265f)
+            val teal = Oklch(0.20f, 0.045f, 195f)
+            val aubergine = Oklch(0.20f, 0.065f, 330f)
+            val umber = Oklch(0.20f, 0.045f, 85f)
+            val forest = Oklch(0.20f, 0.06f, 150f)
+            listOf(
+                plateOf(paper, navy, teal, aubergine, Oklch(0.95f, 0.045f, 95f)),
+                plateOf(Oklch(0.68f, 0.075f, 200f), umber, aubergine, navy, Oklch(0.93f, 0.05f, 60f)),
+                plateOf(Oklch(0.77f, 0.12f, 80f), navy, forest, aubergine, Oklch(0.96f, 0.03f, 250f)),
+                plateOf(Oklch(0.60f, 0.11f, 258f), umber, forest, aubergine, Oklch(0.95f, 0.06f, 95f)),
+                plateOf(Oklch(0.70f, 0.10f, 355f), forest, navy, teal, Oklch(0.96f, 0.03f, 95f)),
+            )
+        }
+
+        /** The ink a low hit pulls the bass towards: a dark ochre at the inks' own lightness. */
+        private val WARM_INK: FloatArray = Oklch(0.20f, 0.055f, 88f).let { floatArrayOf(it.lightness, it.chroma * cos(it.hue * RADIANS), it.chroma * sin(it.hue * RADIANS)) }
+
+        /** Column positions where the bass ink gives way to the mid ink, and the mid ink to the high. */
+        private val FAMILY_EDGES = floatArrayOf(0.22f, 0.40f, 0.60f, 0.78f)
+
+        /** Seconds the colours take to move most of the way to a new plate. */
+        const val PLATE_SECONDS = 2.2f
+        private const val RICH_RISE_SECONDS = 1.2f
+        private const val RICH_FALL_SECONDS = 2.4f
+        const val WARM_SECONDS = 0.25f
+        private const val WARM_SHARE = 0.8f
+
+        /** The slow loudness that reads fully faded and fully rich. */
+        private const val LOUD_FROM = 0.10f
+        private const val LOUD_TO = 0.55f
+
+        /** How much lighter and how much less chroma a quiet paper takes, and the ink's least chroma. */
+        private const val PAPER_LIFT = 0.09f
+        private const val PAPER_FADE = 0.5f
+        private const val INK_FADE = 0.3f
+        private const val RADIANS = 0.017453292f
 
         const val FALL_SECONDS = 0.18f
         const val HOLD_SECONDS = 0.115f
@@ -410,6 +569,30 @@ internal class Bars : Layered(
             val k = amount.coerceIn(0f, 1f)
             return Color(encoded(linear(colour.red) * k), encoded(linear(colour.green) * k), encoded(linear(colour.blue) * k), colour.alpha)
         }
+
+        private fun plateOf(vararg colours: Oklch): FloatArray {
+            val out = FloatArray(PLATE_FLOATS)
+            for ((at, colour) in colours.withIndex()) {
+                out[at * 3] = colour.lightness
+                out[at * 3 + 1] = colour.chroma * cos(colour.hue * RADIANS)
+                out[at * 3 + 2] = colour.chroma * sin(colour.hue * RADIANS)
+            }
+            return out
+        }
+
+        private fun smooth(from: Float, to: Float, x: Float): Float {
+            val t = ((x - from) / (to - from)).coerceIn(0f, 1f)
+            return t * t * (3f - 2f * t)
+        }
+
+        /** An Oklab colour as a screen colour, with nothing allocated. */
+        fun labColour(lightness: Float, a: Float, b: Float): Color {
+            val chroma = sqrt(a * a + b * b)
+            val hue = if (chroma > 0f) atan2(b, a) / RADIANS else 0f
+            return colourOf(lightness.coerceIn(0f, 1f), chroma, hue)
+        }
+
+        private fun labColour(from: FloatArray, at: Int): Color = labColour(from[at], from[at + 1], from[at + 2])
 
         private fun mixed(a: Color, b: Color, t: Float): Color =
             Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t)

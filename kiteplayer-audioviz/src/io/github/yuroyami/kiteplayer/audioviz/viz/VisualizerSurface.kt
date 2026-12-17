@@ -698,6 +698,8 @@ public fun DirectedVisualizerSurface(
         return
     }
     val allowance = remember { FloatArray(1) { 1f } }
+    // Its own blend, so the share's uniforms never meet the ones the canvas sets for the drawings.
+    val shares = remember { TransitionBlend() }
     PostProcessedBox(
         spec = { if (post) director.current.post.masked(switches).calmed(reducedMotion) else PostSpec.Off },
         frame = { clock.tick?.frame ?: frame() },
@@ -706,6 +708,15 @@ public fun DirectedVisualizerSurface(
         calm = reducedMotion,
         lightScale = { allowance[0] },
         quality = renderQuality,
+        // Each drawing of a change keeps its own finishing pass, on its own share of the screen (#1048).
+        change = { size ->
+            director.incoming?.let { next ->
+                PostChange(
+                    next.post.masked(switches).calmed(reducedMotion),
+                    shares.share(transitionFor(director.transition, director.current, next), director.progress, size.width, size.height),
+                )
+            }
+        },
     ) {
         DirectedCanvas(director, frame, palette, clock, framesPerSecond, Modifier.fillMaxSize(), future, stats, renderQuality, motion, flashes, allowance)
     }

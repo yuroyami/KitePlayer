@@ -76,6 +76,25 @@ class TransitionPairsTest {
         assertTrue(problems.isEmpty(), "changes of drawing that fail:\n" + problems.joinToString("\n"))
     }
 
+    /**
+     * Pipe's glow stays on Pipe's side of a change. When the finishing pass of the drawing on screen
+     * covered both sides, Pipe's glow lay over Silk's red print and switched off as the change ended,
+     * one saturated red flash (#1048).
+     */
+    @Test
+    fun eachDrawingKeepsItsOwnFinishingPassThroughAChange() {
+        val names = VizCatalog.create().map { it.name }
+        val pipe = names.indexOf("Pipe")
+        val silk = names.indexOf("Silk")
+        for ((a, b) in listOf(pipe to silk, silk to pipe)) {
+            val reading = runPair(a, b, VizTransition.Iris)
+            val label = "${names[a]} > ${names[b]}"
+            println("  $label ${reading.way}: ${reading.flashes} flashes, ${reading.red} red")
+            assertTrue(reading.problems.isEmpty(), "$label: ${reading.problems}")
+            assertEquals(0, reading.red, "$label: saturated red flashes a second during the change")
+        }
+    }
+
     private class Reading(val way: String, val flashes: Int, val red: Int, val changeFrames: Int, val problems: List<String>)
 
     /** Runs one change from drawing [a] to drawing [b] of a fresh catalogue, asking for [way]. */
@@ -213,13 +232,10 @@ class TransitionPairsTest {
         )
 
         /**
-         * Pairs whose change flashes saturated red, with the most allowed. The finishing pass of
-         * the drawing on screen covers both sides of a change (#1048), so Pipe's glow lies over
-         * the arriving red print until the change ends.
+         * Pairs whose change flashes saturated red, with the most allowed. None today: each drawing
+         * of a change keeps its own finishing pass on its own side (#1048).
          */
-        val KNOWN_RED: Map<String, Int> = mapOf(
-            "Pipe > Silk" to 1, // iris
-        )
+        val KNOWN_RED: Map<String, Int> = emptyMap()
 
         /**
          * The ways asked for, one per pair. A drawing that cannot arrive a way arrives its own way:

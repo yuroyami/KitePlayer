@@ -13,14 +13,27 @@ this repository. KiteFFmpeg in turn links against FFmpeg's libav* libraries
 (https://ffmpeg.org), licensed under the LGPL-2.1-or-later. FFmpeg is NOT covered by this NOTICE or by
 KitePlayer's Apache-2.0 license, and neither is KiteFFmpeg's own NOTICE.
 
-The published KiteFFmpeg artifacts that KitePlayer depends on bundle FFmpeg
-(LGPL-2.1-or-later, https://ffmpeg.org) and dav1d (BSD-2-Clause,
-https://code.videolan.org/videolan/dav1d), its software AV1 decoder, statically
-linked into the native libraries. The androidNativeArm64 klib also bundles the
-NDK's compiler-rt outline atomics helpers (Apache-2.0 WITH LLVM-exception), and
-zlib (zlib licence) is linked from the platform SDK or the system, not bundled.
-KiteFFmpeg publishes no GPL flavour, and nothing else is linked. KiteFFmpeg's
-NOTICE is the authority for this list, with the versions and the FFmpeg source
+The published KiteFFmpeg artifacts that KitePlayer depends on bundle, statically
+linked into their native libraries:
+  - FFmpeg (LGPL-2.1-or-later, https://ffmpeg.org), the six libav* libraries.
+  - dav1d (BSD-2-Clause, https://code.videolan.org/videolan/dav1d), the software
+    AV1 decoder.
+  - libopus (BSD-3-Clause, https://opus-codec.org), the Opus encoder, in every
+    artifact except the web jars.
+  - LAME (LGPL-2.0-or-later, https://lame.sourceforge.io), the libmp3lame MP3
+    encoder, in every artifact except the web jars.
+  - libvpx (BSD-3-Clause, https://www.webmproject.org), the VP9 encoder, in the
+    macOS, Linux and Windows artifacts only.
+  - zlib (zlib licence, https://zlib.net), statically on Windows only. The other
+    platforms link it from the platform SDK or the system.
+  - GNU libiconv (LGPL-2.0-or-later, https://www.gnu.org/software/libiconv/), on
+    Windows only: the Windows JNI library and every mingwX64 app.
+  - compiler-rt outline atomics helpers (Apache-2.0 WITH LLVM-exception), in the
+    androidNativeArm64 klib.
+  - Parts of mingw-w64's dxva.h (LGPL-2.1-or-later) and nv-codec-headers (MIT),
+    compiled into the FFmpeg of the desktop artifacts.
+KiteFFmpeg publishes no GPL flavour. KiteFFmpeg's NOTICE is the authority for
+this list, with the versions of each component and the FFmpeg source
 offer. The per-component
 licenses, and the distribution obligations they carry, are documented at:
 https://yuroyami.github.io/KiteFFmpeg/licensing/

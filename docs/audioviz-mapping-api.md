@@ -54,10 +54,10 @@ and a hard hit still spawns more than a soft one.
 
 Anything discrete on a visual cycle edge, such as a ring every quarter cycle, needs
 `Gestures.pulseUsable`. The cycles follow a supported pulse when there is one and run free
-otherwise, and a discrete response on a free cycle is a beat train the music does not have. Night
-Drive reads `pulseUsable` for this. It holds such a
-response only while the pulse is supported. Under music with no pulse to follow, its continuous
-motion carries it.
+otherwise, and a discrete response on a free cycle is a beat train the music does not have. Two
+drawings read `pulseUsable` for this: Pipe and Night Drive. They hold such a
+response only while the pulse is supported. Under music with no pulse to follow, their continuous
+motion carries them.
 
 ## Fixed levels, no hidden rescaling
 

@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.audioviz
 
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toArgb
@@ -223,7 +224,9 @@ class BarsTest {
         RenderHarness.forEachFrame(bars, 160, 90, 240, VizPalette.Artist, song) { bitmap, step ->
             if (step < 120 || step % 10 != 0) return@forEachFrame
             val pixels = IntArray(160 * 90).also { bitmap.readPixels(it) }
-            ink += pixels.count { luma(it and 0xFFFFFF) < 0.1f } / pixels.size.toFloat()
+            // Ink is any pixel that stands clearly apart from the frame's own paper, whatever its colour.
+            val paper = bars.paper.toOklab()
+            ink += pixels.count { Color(it).toOklab().distanceTo(paper) > INK_APART } / pixels.size.toFloat()
             full += (0 until bars.columns).count { bars.bodyOf(it) > 0.95f } / bars.columns.toFloat()
             count++
         }
@@ -269,11 +272,13 @@ class BarsTest {
 
     /**
      * One song with a quiet opening, a loud middle and a quiet end prints three colour states.
-     * With BARS_STILLS set to a folder, it also writes the three stills and a sheet there.
+     * With BARS_STILLS set to a folder, it also writes the three stills and a sheet there, named
+     * after BARS_STILLS_LABEL.
      */
     @Test
     fun theStartALoudSectionAndAQuietSectionPrintThreeColourStates() {
         val stills = System.getenv("BARS_STILLS")?.let { java.io.File(it).apply { mkdirs() } }
+        val label = System.getenv("BARS_STILLS_LABEL") ?: "stills"
         val moments = listOf("start" to 180, "loud" to 1140, "quiet" to 2040)
         val sizes = if (stills == null) listOf(160 to 90) else listOf(416 to 234, 216 to 384)
         val sheet = ArrayList<Pair<String, BufferedImage>>()
@@ -291,7 +296,7 @@ class BarsTest {
                 plates += bars.plateIndex
                 if (stills != null) {
                     val image = bitmap.toBufferedImage()
-                    javax.imageio.ImageIO.write(image, "png", java.io.File(stills, "round2-${moment.first}-${width}x$height.png"))
+                    javax.imageio.ImageIO.write(image, "png", java.io.File(stills, "$label-${moment.first}-${width}x$height.png"))
                     sheet += "${moment.first} ${width}x$height" to image
                 }
             }
@@ -302,7 +307,7 @@ class BarsTest {
             assertTrue(start.distanceTo(quiet) > 0.05f, "the quiet section's paper differs from the start's")
             assertTrue(rich[1] > rich[2] + 0.3f && rich[1] > rich[0] + 0.3f, "the loud section reads richest, had $rich")
         }
-        if (stills != null) writeSheet(sheet, java.io.File(stills, "round2-sheet.png"))
+        if (stills != null) writeSheet(sheet, java.io.File(stills, "$label-sheet.png"))
     }
 
     /** A quiet pad, a loud drum loop, then the pad again; the player skips its first 3 s. */
@@ -360,7 +365,7 @@ class BarsTest {
     }
 
     @Test
-    fun aLowHitWarmsOnlyTheBassColumnsForAMoment() {
+    fun aLowHitPressesOnlyTheBassColumnsDeeperForAMoment() {
         val bars = Bars()
         val loud = FloatArray(BANDS) { 0.6f }
         var before = emptyList<Oklab>()
@@ -377,9 +382,8 @@ class BarsTest {
         val bass = before[1].distanceTo(hit[1])
         val high = before.last().distanceTo(hit.last())
         println("bars: a low hit moves the bass ink by $bass and the high ink by $high")
-        assertTrue(bass > 0.03f, "the bass ink warms, moved $bass")
+        assertTrue(before[1].lightness - hit[1].lightness > 0.04f, "the bass ink prints deeper, moved $bass")
         assertTrue(high < 0.002f, "the high ink stays, moved $high")
-        assertTrue(abs(hit[1].lightness - before[1].lightness) < 0.02f, "the warmth keeps the ink's lightness")
         assertTrue(before[1].distanceTo(after[1]) < 0.01f, "a second later the bass ink is back")
     }
 
@@ -394,37 +398,88 @@ class BarsTest {
         println("bars: bass $bass, mid $mid, high $high, mark ${bars.markInk.toOklab()}")
         assertTrue(bass.distanceTo(mid) > 0.03f && mid.distanceTo(high) > 0.03f && bass.distanceTo(high) > 0.03f, "three ink families")
         val mark = bars.markInk.toOklab()
-        assertTrue(inks.all { mark.lightness > it.lightness + 0.5f }, "the marks stand apart from every ink")
+        assertTrue(inks.all { mark.lightness > it.lightness + 0.25f && mark.distanceTo(it) > 0.3f }, "the marks stand apart from every ink")
         assertTrue(mark.chroma > 0.02f, "the marks carry a tint, had ${mark.chroma}")
     }
 
-    @Test
-    fun noPlateBlendFadeOrWarmthHoldsSaturatedRed() {
-        // Every plate, every blend between two plates, faded or rich, warmed or not, and mixed with dark ink.
+    /** Every plate and every blend between two plates, at every column, height, loudness and press. */
+    private fun everyPrint(blends: Boolean = true, check: (paper: Color, ink: Color, where: String) -> Unit) {
         val plates = Bars.PLATES
-        var worst = 0f
-        for (from in plates) for (to in plates) for (blend in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
-            val mixed = FloatArray(from.size) { from[it] + (to[it] - from[it]) * blend }
+        for ((i, from) in plates.withIndex()) for ((j, to) in plates.withIndex()) for (blend in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
+            if (i > j || (i == j && blend > 0f) || (!blends && i != j)) continue
+            val plate = FloatArray(from.size) { from[it] + (to[it] - from[it]) * blend }
             for (rich in listOf(0f, 0.5f, 1f)) {
-                val fade = 0.5f + 0.5f * rich
-                val paper = Bars.labColour(mixed[0] + (1f - rich) * 0.09f, mixed[1] * fade, mixed[2] * fade)
-                for (colour in listOf(paper, Bars.labColour(mixed[3], mixed[4], mixed[5]), Bars.labColour(mixed[6], mixed[7], mixed[8]),
-                    Bars.labColour(mixed[9], mixed[10], mixed[11]), Bars.labColour(mixed[12], mixed[13], mixed[14]))) {
-                    worst = maxOf(worst, Bars.redShare(colour), Bars.redShare(Bars.lit(colour, 0.4f)))
+                val paper = Bars.printPaper(plate, rich)
+                for (step in 0..20) for (level in listOf(0f, 0.5f, 1f)) for (press in listOf(0f, 1f)) {
+                    val ink = Bars.printInk(plate, step / 20f, level, rich, press)
+                    check(paper, ink, "plates $i to $j at $blend, rich $rich, column ${step / 20f}, level $level, press $press")
                 }
-                worst = maxOf(worst, Bars.redShare(Bars.printSafe(paper)))
-                assertEquals(paper, Bars.printSafe(paper), "paper $paper needs no red cut")
             }
         }
-        // The warmed bass ink at full warmth on every plate.
-        val bars = Bars()
-        RenderHarness.forEachFrameOf(bars, 160, 90, 900, VizPalette.Artist, source = { step -> frameOf(step, FloatArray(BANDS) { 0.5f }) }) { _, step ->
-            if (step % 150 == 0) bars.nextPlate()
-            bars.lowHit(1f)
-            worst = maxOf(worst, Bars.redShare(bars.inkOf(0)), Bars.redShare(bars.inkOf(1)))
+    }
+
+    @Test
+    fun noPlateBlendFadeOrPressHoldsSaturatedRed() {
+        var worst = 0f
+        everyPrint { paper, ink, where ->
+            for (colour in listOf(paper, ink, Bars.lit(paper, 0.4f))) {
+                val share = Bars.redShare(colour)
+                assertTrue(share <= Bars.RED_SHARE_LIMIT, "$where holds $share red")
+                worst = maxOf(worst, share)
+            }
+            assertEquals(paper, Bars.printSafe(paper), "$where: the paper needs no red cut")
+        }
+        for (plate in Bars.PLATES) {
+            val mark = Bars.labColour(plate[12], plate[13], plate[14])
+            assertTrue(Bars.redShare(mark) <= Bars.RED_SHARE_LIMIT, "a mark holds red")
         }
         println("bars: the most red share in any plate colour $worst")
-        assertTrue(worst <= Bars.RED_SHARE_LIMIT, "a plate colour holds $worst red")
+    }
+
+    /** Replaces the black-ink reading: every ink, at every height and loudness, stands clearly apart from its paper. */
+    @Test
+    fun everyInkIsAColourThatStandsApartFromItsPaper() {
+        var nearest = Float.MAX_VALUE
+        var flattest = Float.MAX_VALUE
+        var darkest = Float.MAX_VALUE
+        var dullest = Float.MAX_VALUE
+        everyPrint(blends = false) { paper, ink, where ->
+            val p = paper.toOklab()
+            val k = ink.toOklab()
+            nearest = minOf(nearest, k.distanceTo(p))
+            flattest = minOf(flattest, p.lightness - k.lightness)
+            darkest = minOf(darkest, k.lightness)
+            dullest = minOf(dullest, k.chroma)
+            assertTrue(k.distanceTo(p) >= 0.18f, "$where: ink ${k.distanceTo(p)} from its paper")
+            assertTrue(p.lightness - k.lightness >= 0.1f, "$where: ink only ${p.lightness - k.lightness} darker than its paper")
+            assertTrue(k.lightness >= 0.30f, "$where: ink lightness ${k.lightness} reads as black")
+            assertTrue(k.chroma >= 0.03f, "$where: ink chroma ${k.chroma} reads as grey")
+        }
+        println("bars: ink against paper at least $nearest apart and $flattest darker; ink lightness from $darkest, chroma from $dullest")
+        // Halfway between two plates the ink may lose its hue for a moment, but never its contrast.
+        everyPrint { paper, ink, where ->
+            assertTrue(ink.toOklab().distanceTo(paper.toOklab()) >= 0.12f, "$where: ink too near its paper")
+            assertTrue(paper.toOklab().lightness - ink.toOklab().lightness >= 0.08f, "$where: ink too light for its paper")
+        }
+    }
+
+    @Test
+    fun aTallerColumnPrintsDeeperAndRicher() {
+        for (plate in Bars.PLATES) for (step in 0..10) {
+            val short = Bars.printInk(plate, step / 10f, 0.1f, 1f, 0f).toOklab()
+            val tall = Bars.printInk(plate, step / 10f, 0.9f, 1f, 0f).toOklab()
+            assertTrue(short.lightness - tall.lightness > 0.06f, "a tall column prints deeper, $short against $tall")
+            assertTrue(tall.chroma > short.chroma * 1.1f, "a tall column prints richer, $short against $tall")
+        }
+        // In a render, the columns' colours move within a section, not only at a turn.
+        val bars = Bars()
+        val inks = ArrayList<Oklab>()
+        RenderHarness.forEachFrame(bars, 160, 90, 240, VizPalette.Artist, RenderHarness.Song.Lively) { _, step ->
+            if (step >= 120 && step % 6 == 0) inks += bars.inkOf(2).toOklab()
+        }
+        val spread = inks.maxOf { it.lightness } - inks.minOf { it.lightness }
+        println("bars: the bass ink's lightness moves by $spread over two seconds of drums")
+        assertTrue(spread > 0.03f, "the bass ink follows its column, moved $spread")
     }
 
     @Test
@@ -489,5 +544,8 @@ class BarsTest {
 
     private companion object {
         const val BANDS = 48
+
+        /** How far from the paper, in Oklab, a pixel has to be to count as ink. */
+        const val INK_APART = 0.12f
     }
 }

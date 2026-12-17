@@ -121,7 +121,10 @@ half4 main(float2 position) {
     if (uKind > 2.5 && uKind < 3.5) {
         float2 middle = uv - 0.5;
         float2 leaving = middle / max(1.0 - t * 0.85, 0.05) + 0.5;
-        float2 arriving = middle / (0.15 + t * 0.85) + 0.5;
+        // The new one settles by 80 % of the way, easing out, so it moves while it is faint and
+        // holds still once it shows: fine lines still gliding at full strength flashed (#1048).
+        float settle = 1.0 - min(t / 0.8, 1.0);
+        float2 arriving = middle / (0.15 + 0.85 * (1.0 - settle * settle)) + 0.5;
         half4 a = readFrom(leaving * uResolution) * (1.0 - t);
         half4 b = readTo(arriving * uResolution) * t;
         return a + b;

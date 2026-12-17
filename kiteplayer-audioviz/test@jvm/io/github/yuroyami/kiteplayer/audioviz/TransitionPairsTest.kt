@@ -95,6 +95,21 @@ class TransitionPairsTest {
         }
     }
 
+    /**
+     * The zoom's arriving drawing settles before the change ends. While it still glided at full
+     * strength, Contour's fine lines swept across the cells and flashed four times a second (#1048).
+     * Not in the gate's sample, so it runs here.
+     */
+    @Test
+    fun zoomIntoContourStaysInsideThePolicy() {
+        val names = VizCatalog.create().map { it.name }
+        val reading = runPair(names.indexOf("Bars"), names.indexOf("Contour"), VizTransition.ZoomThrough)
+        println("  Bars > Contour ${reading.way}: ${reading.flashes} flashes, ${reading.red} red")
+        assertTrue(reading.problems.isEmpty(), "${reading.problems}")
+        assertEquals("ZoomThrough", reading.way)
+        assertTrue(reading.flashes <= FlashCaptureTest.MOST, "${reading.flashes} flashes a second during the change")
+    }
+
     private class Reading(val way: String, val flashes: Int, val red: Int, val changeFrames: Int, val problems: List<String>)
 
     /** Runs one change from drawing [a] to drawing [b] of a fresh catalogue, asking for [way]. */
@@ -218,15 +233,11 @@ class TransitionPairsTest {
 
         /**
          * Pairs whose change flashes more than the policy and more than either drawing alone, with
-         * the most allowed until #971 is decided. Each is one over, in the middle of the change: a
-         * bright drawing swept across the cells by the zoom or the iris. Remove a pair
-         * when it reads inside the policy.
+         * the most allowed until #971 is decided. Both change into Alchemy 1 and go one over near the
+         * end, where Alchemy 1 fills most of the screen. A plain crossfade reads the same, so the
+         * way of changing is not the cause. Remove a pair when it reads inside the policy.
          */
         val KNOWN: Map<String, Int> = mapOf(
-            "Bars > Contour" to 4, // zoom
-            "Alchemy 1 > Odyssey" to 4, // zoom
-            "Alchemy 2 > Contour" to 4, // zoom
-            "Night Drive > Contour" to 4, // zoom
             "Fracture > Alchemy 1" to 4, // zoom
             "Iris > Alchemy 1" to 4, // iris
         )

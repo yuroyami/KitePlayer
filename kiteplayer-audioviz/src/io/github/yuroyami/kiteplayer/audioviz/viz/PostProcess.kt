@@ -8,6 +8,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -225,6 +227,12 @@ internal fun PostSpec.masked(switches: PostSwitches): PostSpec =
 internal expect val blurAvailable: Boolean
 
 /**
+ * What a change of drawing asks of the finishing pass: the arriving drawing's own pass, and its
+ * share of each pixel as the alpha of [share].
+ */
+internal class PostChange(val spec: PostSpec, val share: Brush)
+
+/**
  * Draws [content] and then finishes it according to [spec].
  *
  * The drawing is recorded once. The normal finishing pass rasterizes that recording once and shares
@@ -235,6 +243,10 @@ internal expect val blurAvailable: Boolean
  * successive levels use smaller images with filtering between reductions to preserve tiny sparks.
  * A kick makes the glow flare, except under reduced motion. Older Android devices and the brief tearing effect use
  * separate layers.
+ *
+ * During a change of drawing [change] names the arriving drawing's pass. Each pass then finishes
+ * the same recording, and the arriving one is laid over the outgoing one through its share, so a
+ * drawing's glow never lies over the other drawing and never switches off at once when the change ends.
  */
 @Composable
 internal fun PostProcessedBox(
@@ -254,13 +266,13 @@ internal fun PostProcessedBox(
      * while it has given the glow up (#682).
      */
     quality: RenderQuality? = null,
+    /** The arriving drawing's pass and share for a canvas of the given size, or null outside a change. */
+    change: (Size) -> PostChange? = { null },
     content: @Composable () -> Unit,
 ) {
     val scene = rememberGraphicsLayer()
-    val bright = rememberGraphicsLayer()
-    val levels = List(BLOOM_LEVELS) { rememberGraphicsLayer() }
-    val fringe = List(3) { rememberGraphicsLayer() }
-    val blueSplit = rememberGraphicsLayer()
+    val steady = rememberPassLayers()
+    val arriving = rememberPassLayers()
     val grain = remember { lazy { ShaderBrush(ImageShader(grainTile(), TileMode.Repeated, TileMode.Repeated)) } }
     val lines = remember { lazy { ShaderBrush(ImageShader(scanlineTile(), TileMode.Repeated, TileMode.Repeated)) } }
     val random = remember { Rng(4_096L) }
@@ -285,34 +297,38 @@ internal fun PostProcessedBox(
     // last moved at, so a pause or a redraw of one step moves it not at all (#972).
     val kickGlow = remember { Slew(KICK_GLOW_PER_SECOND) }
     val glowAt = remember { LongArray(1) { Long.MIN_VALUE } }
-    val effect = remember { lazy { ScenePostEffect() } }
-    DisposableEffect(effect) { onDispose { if (effect.isInitialized()) effect.value.close() } }
+    DisposableEffect(steady, arriving) {
+        onDispose {
+            if (steady.effect.isInitialized()) steady.effect.value.close()
+            if (arriving.effect.isInitialized()) arriving.effect.value.close()
+        }
+    }
 
     Box(
         modifier.drawWithContent {
             val post = spec()
+            // An arriving drawing with the same pass needs nothing of its own.
+            val incoming = change(size)?.takeIf { it.spec != post }
             // The scene inside redraws on its own ticks; the shared analysis alone must not.
             val current = Snapshot.withoutReadObservation { frame() }
-            if (post.isOff) {
+            if (post.isOff && incoming == null) {
                 drawContent()
                 return@drawWithContent
             }
             // The moment a drop lands the picture sticks for two frames, the way a signal catches,
             // and then it tears.
-            if (!(post.glitch && hold.holding(current.dropPulse))) {
+            val glitch = post.glitch || incoming?.spec?.glitch == true
+            if (!(glitch && hold.holding(current.dropPulse))) {
                 scene.record { this@drawWithContent.drawContent() }
                 hold.recorded = true
             }
             val began = quality?.now() ?: 0L
             val started = if (stats != null) TimeSource.Monotonic.markNow() else null
-            val glowWanted = post.bloom > 0f && blurAvailable
-            // The glow is the first thing the governor gives up: soft light, and the dearest pass.
-            val bloom = if (quality?.glows == false) 0f else post.bloom
+            val glowWanted = (post.bloom > 0f || (incoming?.spec?.bloom ?: 0f) > 0f) && blurAvailable
 
             // Read after the scene was recorded, which is when the drawings set it for this frame.
             val light = lightScale().coerceIn(0f, 1f)
             val flare = if (calm) 0f else current.kick * light
-            val split = post.aberration * (0.25f + 0.75f * current.trebleRel + flare)
             // The glow spreads the brightest light over much of the picture, so a kick that flares it
             // at once swings a red sky by more than the red step on every beat (#972). The flare
             // still lifts the glow, but no faster than KICK_GLOW_PER_SECOND of media time.
@@ -322,102 +338,137 @@ internal fun PostProcessedBox(
             if (glowAt[0] == Long.MIN_VALUE || now < glowAt[0] || !current.hasTimestamp) kickGlow.reset(flare)
             else kickGlow.advance(flare, glowStep)
             glowAt[0] = now
-            val strength = (bloom * (0.6f + 0.6f * current.energy + 0.5f * kickGlow.value)).coerceIn(0f, 1f)
-            val tearing = post.glitch && current.dropPulse > 0.02f
-            val combined = if (!tearing && (bloom > 0f || split > MIN_SPLIT)) {
-                effect.value.prepare(post, size.width, size.height, strength, if (split > MIN_SPLIT) split else 0f)
-            } else null
-            scene.renderEffect = combined
-            if (combined != null) {
-                drawLayer(scene)
-            } else {
-                if (split > MIN_SPLIT) drawFringed(scene, fringe, split) else drawLayer(scene)
-            }
 
-            // The tear. Only in the second after a drop, and fading with it: the blue part of the
-            // picture pulled aside, and a few strips slid sideways the way a signal breaks. There is
-            // no red copy: a red-only layer added at a drop is saturated red flashing, which the
-            // policy allows none of (#957). The added light scales by the guard's allowance.
-            if (post.glitch && current.dropPulse > 0.02f) {
-                val amount = current.dropPulse.coerceIn(0f, 1f)
-                val shift = size.width * 0.012f * amount
-                blueSplit.colorFilter = BLUE_ONLY
-                blueSplit.blendMode = BlendMode.Plus
-                blueSplit.alpha = 0.55f * amount * light
-                blueSplit.record { translate(-shift, 0f) { drawLayer(scene) } }
-                drawLayer(blueSplit)
-                // New strips while the music plays, at most every TEAR_STEP_MICROS of it: a new place
-                // on every display frame flickered at the display's own rate (#957).
-                val now = current.ptsMicros
-                val due = !current.hasTimestamp || tornAt[0] == Long.MIN_VALUE ||
-                    now - tornAt[0] >= TEAR_STEP_MICROS || now < tornAt[0]
-                if (current.audible > 0f && due) {
-                    tornAt[0] = now
+            fun DrawScope.finish(pass: PostSpec, layers: PassLayers, onScene: Boolean) {
+                if (pass.isOff) {
+                    drawLayer(scene)
+                    return
+                }
+                // The glow is the first thing the governor gives up: soft light, and the dearest pass.
+                val bloom = if (quality?.glows == false) 0f else pass.bloom
+                val split = pass.aberration * (0.25f + 0.75f * current.trebleRel + flare)
+                val strength = (bloom * (0.6f + 0.6f * current.energy + 0.5f * kickGlow.value)).coerceIn(0f, 1f)
+                val tearing = pass.glitch && current.dropPulse > 0.02f
+                val combined = if (!tearing && (bloom > 0f || split > MIN_SPLIT)) {
+                    layers.effect.value.prepare(pass, size.width, size.height, strength, if (split > MIN_SPLIT) split else 0f)
+                } else null
+                // Outside a change the effect sits on the scene itself. During one each pass draws the
+                // scene through a layer of its own, so neither effect reaches the other's.
+                if (onScene) scene.renderEffect = combined
+                if (combined != null) {
+                    if (onScene) {
+                        drawLayer(scene)
+                    } else {
+                        layers.side.renderEffect = combined
+                        layers.side.record { drawLayer(scene) }
+                        drawLayer(layers.side)
+                    }
+                } else {
+                    if (split > MIN_SPLIT) drawFringed(scene, layers.fringe, split) else drawLayer(scene)
+                }
+
+                // The tear. Only in the second after a drop, and fading with it: the blue part of the
+                // picture pulled aside, and a few strips slid sideways the way a signal breaks. There is
+                // no red copy: a red-only layer added at a drop is saturated red flashing, which the
+                // policy allows none of (#957). The added light scales by the guard's allowance.
+                if (tearing) {
+                    val amount = current.dropPulse.coerceIn(0f, 1f)
+                    val shift = size.width * 0.012f * amount
+                    val blueSplit = layers.blueSplit
+                    blueSplit.colorFilter = BLUE_ONLY
+                    blueSplit.blendMode = BlendMode.Plus
+                    blueSplit.alpha = 0.55f * amount * light
+                    blueSplit.record { translate(-shift, 0f) { drawLayer(scene) } }
+                    drawLayer(blueSplit)
+                    // New strips while the music plays, at most every TEAR_STEP_MICROS of it: a new place
+                    // on every display frame flickered at the display's own rate (#957).
+                    val due = !current.hasTimestamp || tornAt[0] == Long.MIN_VALUE ||
+                        now - tornAt[0] >= TEAR_STEP_MICROS || now < tornAt[0]
+                    if (current.audible > 0f && due) {
+                        tornAt[0] = now
+                        for (strip in 0 until TORN_STRIPS) {
+                            tears[strip * 3] = random.next()
+                            tears[strip * 3 + 1] = random.next()
+                            tears[strip * 3 + 2] = random.signed()
+                        }
+                    }
                     for (strip in 0 until TORN_STRIPS) {
-                        tears[strip * 3] = random.next()
-                        tears[strip * 3 + 1] = random.next()
-                        tears[strip * 3 + 2] = random.signed()
+                        val top = tears[strip * 3] * size.height
+                        val tall = size.height * (0.015f + 0.05f * tears[strip * 3 + 1])
+                        val slide = tears[strip * 3 + 2] * size.width * 0.06f * amount
+                        clipRect(0f, top, size.width, top + tall) {
+                            translate(slide, 0f) { drawLayer(scene) }
+                        }
                     }
                 }
-                for (strip in 0 until TORN_STRIPS) {
-                    val top = tears[strip * 3] * size.height
-                    val tall = size.height * (0.015f + 0.05f * tears[strip * 3 + 1])
-                    val slide = tears[strip * 3 + 2] * size.width * 0.06f * amount
-                    clipRect(0f, top, size.width, top + tall) {
-                        translate(slide, 0f) { drawLayer(scene) }
+
+                if (combined == null && bloom > 0f && blurAvailable) {
+                    val bright = layers.bright
+                    bright.colorFilter = filters.getOrPut(pass.threshold) { thresholdFilter(pass.threshold) }
+                    bright.record { drawLayer(scene) }
+                    // Four widths, each twice the last and half as strong. One blur reads as a soft edge;
+                    // a pyramid reads as light, because that is roughly how a lens scatters it.
+                    var radius = (size.minDimension * pass.bloomRadius).coerceAtLeast(1f)
+                    var weight = FIRST_WEIGHT
+                    for (level in layers.levels) {
+                        level.renderEffect = BlurEffect(null, radius, radius, TileMode.Decal)
+                        level.blendMode = BlendMode.Plus
+                        level.alpha = (strength * weight).coerceIn(0f, 1f)
+                        level.record { drawLayer(bright) }
+                        drawLayer(level)
+                        radius *= 2f
+                        weight *= 0.5f
                     }
                 }
-            }
 
-            if (combined == null && bloom > 0f && blurAvailable) {
-                bright.colorFilter = filters.getOrPut(post.threshold) { thresholdFilter(post.threshold) }
-                bright.record { drawLayer(scene) }
-                // Four widths, each twice the last and half as strong. One blur reads as a soft edge;
-                // a pyramid reads as light, because that is roughly how a lens scatters it.
-                var radius = (size.minDimension * post.bloomRadius).coerceAtLeast(1f)
-                var weight = FIRST_WEIGHT
-                for (level in levels) {
-                    level.renderEffect = BlurEffect(null, radius, radius, TileMode.Decal)
-                    level.blendMode = BlendMode.Plus
-                    level.alpha = (strength * weight).coerceIn(0f, 1f)
-                    level.record { drawLayer(bright) }
-                    drawLayer(level)
-                    radius *= 2f
-                    weight *= 0.5f
-                }
-            }
-
-            if (post.vignette > 0f) {
-                drawRect(
-                    Brush.radialGradient(
-                        0.5f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = post.vignette.coerceIn(0f, 1f)),
-                        center = center,
-                        radius = size.maxDimension * 0.72f,
-                    ),
-                )
-            }
-
-            if (post.scanlines > 0f) {
-                drawRect(lines.value, alpha = post.scanlines.coerceIn(0f, 1f), blendMode = BlendMode.Multiply)
-            }
-
-            if (post.grain > 0f) {
-                // Moved to a new place every frame, so the grain crawls the way film does instead of
-                // sitting still like a dirty screen.
-                if (current.audible > 0f) {
-                    grainOffset[0] = -random.next() * GRAIN_SIZE
-                    grainOffset[1] = -random.next() * GRAIN_SIZE
-                }
-                val shiftX = grainOffset[0]
-                val shiftY = grainOffset[1]
-                translate(shiftX, shiftY) {
+                if (pass.vignette > 0f) {
                     drawRect(
-                        brush = grain.value,
-                        size = Size(size.width + GRAIN_SIZE, size.height + GRAIN_SIZE),
-                        alpha = (post.grain * 6f).coerceIn(0f, 1f),
-                        blendMode = BlendMode.Overlay,
+                        Brush.radialGradient(
+                            0.5f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = pass.vignette.coerceIn(0f, 1f)),
+                            center = center,
+                            radius = size.maxDimension * 0.72f,
+                        ),
                     )
+                }
+
+                if (pass.scanlines > 0f) {
+                    drawRect(lines.value, alpha = pass.scanlines.coerceIn(0f, 1f), blendMode = BlendMode.Multiply)
+                }
+
+                if (pass.grain > 0f) {
+                    // Moved to a new place every frame, so the grain crawls the way film does instead of
+                    // sitting still like a dirty screen.
+                    if (current.audible > 0f) {
+                        grainOffset[0] = -random.next() * GRAIN_SIZE
+                        grainOffset[1] = -random.next() * GRAIN_SIZE
+                    }
+                    val shiftX = grainOffset[0]
+                    val shiftY = grainOffset[1]
+                    translate(shiftX, shiftY) {
+                        drawRect(
+                            brush = grain.value,
+                            size = Size(size.width + GRAIN_SIZE, size.height + GRAIN_SIZE),
+                            alpha = (pass.grain * 6f).coerceIn(0f, 1f),
+                            blendMode = BlendMode.Overlay,
+                        )
+                    }
+                }
+            }
+
+            if (incoming == null) {
+                finish(post, steady, onScene = true)
+            } else {
+                scene.renderEffect = null
+                finish(post, steady, onScene = false)
+                // The arriving pass in a layer of its own, kept only where the arriving drawing shows.
+                val canvas = drawContext.canvas
+                canvas.saveLayer(Rect(Offset.Zero, size), Paint())
+                try {
+                    finish(incoming.spec, arriving, onScene = false)
+                    drawRect(incoming.share, blendMode = BlendMode.DstIn)
+                } finally {
+                    canvas.restore()
                 }
             }
             if (started != null) stats?.addPost(started.elapsedNow().inWholeMicroseconds / 1000f)
@@ -427,6 +478,27 @@ internal fun PostProcessedBox(
     ) {
         content()
     }
+}
+
+/** The layers and the effect of one finishing pass, so the two passes of a change share none. */
+private class PassLayers(
+    /** The scene drawn through this pass's effect, during a change only. */
+    val side: GraphicsLayer,
+    val bright: GraphicsLayer,
+    val levels: List<GraphicsLayer>,
+    val fringe: List<GraphicsLayer>,
+    val blueSplit: GraphicsLayer,
+    val effect: Lazy<ScenePostEffect>,
+)
+
+@Composable
+private fun rememberPassLayers(): PassLayers {
+    val side = rememberGraphicsLayer()
+    val bright = rememberGraphicsLayer()
+    val levels = List(BLOOM_LEVELS) { rememberGraphicsLayer() }
+    val fringe = List(3) { rememberGraphicsLayer() }
+    val blueSplit = rememberGraphicsLayer()
+    return remember { PassLayers(side, bright, levels, fringe, blueSplit, lazy { ScenePostEffect() }) }
 }
 
 /**

@@ -47,6 +47,14 @@ internal class TransitionBlend {
         return maskProgram.brush()
     }
 
+    /**
+     * The arriving drawing's share of each pixel, as the alpha of a brush. The ways that zoom or hand
+     * off mix the two drawings evenly, so their share is the progress itself.
+     */
+    fun share(transition: VizTransition, progress: Float, width: Float, height: Float): Brush =
+        (if (canDrawLayers(transition)) mask(transition, progress, width, height, incoming = true) else null)
+            ?: SolidColor(Color.White.copy(alpha = progress.coerceIn(0f, 1f)))
+
     fun prepare(
         from: ImageBitmap,
         to: ImageBitmap,

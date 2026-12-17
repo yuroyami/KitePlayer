@@ -213,7 +213,7 @@ internal class NeonLoFiFallback {
         val f = world.flight
         val d = sqrt(dTop * dBottom)
         val t = (((topY + bottomY) * 0.5f - horizon) / (h - horizon)).coerceIn(0f, 1f)
-        val half = (0.0075f + (0.055f - 0.0075f) * t.pow(0.8f)) * aspect * (1f - 0.3f * world.air) * (1f + NeonLoFiSky.BASS_WIDTH * world.bass) * h
+        val half = (0.0075f + (0.055f - 0.0075f) * t.pow(0.8f)) * min(aspect, NeonLoFiSky.REFLECT_ASPECT) * (1f - 0.3f * world.air) * (1f + NeonLoFiSky.BASS_WIDTH * world.bass) * h
         val x = f.groundLocal(view.sun[0], d, w, h)
         val road = abs(x) < 3.25f
         val sea = NeonLoFiHistory.smooth(3.9f, 6f, x) * world.regions.weights[NeonLoFiRegions.COAST].coerceAtLeast(SEA_FLOOR)
@@ -225,7 +225,8 @@ internal class NeonLoFiFallback {
         val contrast = ((0.15f + 0.65f * NeonLoFiHistory.smooth(6f, 30f, d)) * (1f + 0.5f * world.air)).coerceIn(0f, 0.95f)
         val broken = 1f - contrast + contrast * NeonLoFiHistory.smooth(0.3f, 0.72f, rough)
         val fog = NeonLoFiHistory.smooth(45f, 300f, d)
-        val strength = fresnel * broken * view.sunVisible * wet * (1f + 0.5f * world.puddle) * 0.5f * (1f - fog) * paint.exposure
+        val strength = fresnel * broken * view.sunVisible * wet * (1f + 0.5f * world.puddle) *
+            (1f + NeonLoFiSky.BASS_LIGHT * world.bass) * 0.5f * (1f - fog) * paint.exposure
         if (strength <= 0.002f) return
         for ((share, power) in REFLECTION_BANDS) {
             for (c in 0..2) rgb[c] = paint.roles[NeonLoFiPaint.WARM * 3 + c] * strength * power
@@ -234,6 +235,15 @@ internal class NeonLoFiFallback {
             light.vertex(view.sun[0] + half * share, bottomY, color); light.vertex(view.sun[0] - half * share, bottomY, color)
             light.quad(v, v + 1, v + 2, v + 3)
         }
+        // The side streaks the bass spreads and a puddle lights, at their mean light.
+        val spread = (0.0075f + (0.055f - 0.0075f) * t.pow(0.8f)) * aspect * (0.3f + NeonLoFiSky.SPREAD_BASS * world.bass) *
+            (1f - 0.3f * world.air) * h
+        val spreadPower = SPREAD_MEAN * (NeonLoFiSky.SPREAD_LIGHT + NeonLoFiSky.PUDDLE_SPREAD * world.puddle)
+        for (c in 0..2) rgb[c] = paint.roles[NeonLoFiPaint.WARM * 3 + c] * strength * spreadPower
+        val spreadColor = NeonLoFiPaint.display(rgb).toArgb()
+        val v = light.vertex(view.sun[0] - spread, topY, spreadColor); light.vertex(view.sun[0] + spread, topY, spreadColor)
+        light.vertex(view.sun[0] + spread, bottomY, spreadColor); light.vertex(view.sun[0] - spread, bottomY, spreadColor)
+        light.quad(v, v + 1, v + 2, v + 3)
     }
 
     /** The lamps' shorter streaks down the wet road, as tapered quads. */
@@ -244,8 +254,8 @@ internal class NeonLoFiFallback {
             val x = view.lamps[i * 4] * h; val y = view.lamps[i * 4 + 1] * h; val d = view.lamps[i * 4 + 2]
             val foot = view.horizon + h * NeonLoFiFlight.FOCAL * NeonLoFiFlight.EYE / d
             val reach = (foot - y) * (1f + world.wet) * 0.9f
-            val half = 0.32f * world.flight.horizontalFocal(w, h) / d
-            for (c in 0..2) rgb[c] = paint.roles[NeonLoFiPaint.LAMP * 3 + c] * 0.4f * 0.5f * world.wet * lightOf * paint.exposure
+            val half = 0.18f * world.flight.horizontalFocal(w, h) / d
+            for (c in 0..2) rgb[c] = paint.roles[NeonLoFiPaint.LAMP * 3 + c] * 0.4f * 0.67f * world.wet * lightOf * paint.exposure
             val color = NeonLoFiPaint.display(rgb).toArgb()
             val clear = NeonLoFiPaint.display(FloatArray(3)).toArgb()
             val v = light.vertex(x - half, foot, color); light.vertex(x + half, foot, color)
@@ -261,6 +271,8 @@ internal class NeonLoFiFallback {
             2.15f, 2.79f, 3.25f, 3.6f, 3.9f, 6f, 12f)
         /** The reflection as two bands: a bright core and a softer shoulder, each a share of the half width and a power. */
         val REFLECTION_BANDS = listOf(0.55f to 0.75f, 1.2f to 0.3f)
+        /** The share of the side streaks' light the canvas path draws as one soft band. */
+        const val SPREAD_MEAN = 0.2f
         /** The least sea a region shows on the right, so the reflection always has water far out. */
         const val SEA_FLOOR = 0.35f
         /** Stain [i] of eight across the road, from the eased bands. */

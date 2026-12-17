@@ -52,7 +52,10 @@ internal class NeonLoFiFloor {
         streaks(world, paint, width, height)
     }
 
-    /** Low hits: a broken warm streak on one wheel track, fixed where it landed. */
+    /**
+     * Low hits: a warm reflection on one wheel track, fixed where it landed. Each piece is a thin
+     * bright core with soft edges, brightest in its middle, so it reads as light on wet asphalt.
+     */
     private fun streaks(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float) {
         val f = world.flight
         streakCount = 0
@@ -62,17 +65,53 @@ internal class NeonLoFiFloor {
             val light = a.strength * world.controls[10] * min(1f, a.age / RISE_SECONDS) *
                 (1f - NeonLoFiHistory.smooth(1.5f, 2.5f, a.age)) * (0.6f + 0.4f * a.wetness)
             if (light <= 0.005f) continue
-            val color = paint.color(NeonLoFiPaint.WARM, STREAK_LIGHT * light).toArgb()
-            for (piece in 0 until 3) {
-                val start = a.z - a.length * 0.5 + piece * a.length / 3.0
+            val lit = paint.color(NeonLoFiPaint.WARM, STREAK_LIGHT * light).toArgb()
+            val dim = paint.color(NeonLoFiPaint.WARM, STREAK_LIGHT * light, EDGE_ALPHA).toArgb()
+            val clear = lit and 0x00FFFFFF
+            for (piece in 0 until PIECES) {
+                val start = a.z - a.length * 0.5 + piece * a.length / PIECES
                 val d0 = max(NeonLoFiFlight.NEAR, (start - f.travel).toFloat())
-                val d1 = (start + a.length / 3.0 * 0.7 - f.travel).toFloat()
+                val d1 = (start + a.length / PIECES * 0.8 - f.travel).toFloat()
                 if (d1 <= d0) continue
-                NeonLoFiDecor.band(mesh, f, a.lateral - STREAK_WIDTH * 0.5f, a.lateral + STREAK_WIDTH * 0.5f,
-                    d0, d1, width, height, color)
+                val dm = (d0 + d1) * 0.5f
+                val x = a.lateral
+                // Ends fade to a dim glow, the middle carries the full light.
+                strip(f, x - CORE_HALF, x + CORE_HALF, d0, dm, d1, width, height, dim, lit, dim)
+                if (!portable) {
+                    strip(f, x - HALO_HALF, x - CORE_HALF, d0, dm, d1, width, height, clear, dim, clear, rightLit = true)
+                    strip(f, x + CORE_HALF, x + HALO_HALF, d0, dm, d1, width, height, clear, dim, clear, rightLit = false)
+                }
             }
             streakCount++
         }
+    }
+
+    private val corner = FloatArray(2)
+    private val colours = IntArray(3)
+    private val distances = FloatArray(3)
+
+    /**
+     * Two quads from [d0] through [dm] to [d1] between road-local [x0] and [x1], coloured [near], [middle]
+     * and [far] along the road. With [rightLit] set only the right side takes the colours and the left
+     * stays clear, and the other way round when it is false; when it is null both sides take them.
+     */
+    private fun strip(f: NeonLoFiFlight, x0: Float, x1: Float, d0: Float, dm: Float, d1: Float, width: Float,
+        height: Float, near: Int, middle: Int, far: Int, rightLit: Boolean? = null) {
+        if (mesh.vertexCount + 6 > mesh.maxVertices) return
+        colours[0] = near; colours[1] = middle; colours[2] = far
+        distances[0] = d0; distances[1] = dm; distances[2] = d1
+        var first = 0
+        for (i in 0..2) {
+            val left = if (rightLit == true) colours[i] and 0x00FFFFFF else colours[i]
+            val right = if (rightLit == false) colours[i] and 0x00FFFFFF else colours[i]
+            f.projectLocal(x0, 0f, distances[i], width, height, corner)
+            val v = mesh.vertex(corner[0], corner[1], left)
+            f.projectLocal(x1, 0f, distances[i], width, height, corner)
+            mesh.vertex(corner[0], corner[1], right)
+            if (i == 0) first = v
+        }
+        mesh.quad(first, first + 1, first + 3, first + 2)
+        mesh.quad(first + 2, first + 3, first + 5, first + 4)
     }
 
     companion object {
@@ -84,8 +123,14 @@ internal class NeonLoFiFloor {
         /** The marks' light: low, so a mark passing under a cell changes it by less than a flash step. */
         const val EDGE_LIGHT = 0.35f
         const val DASH_LIGHT = 0.5f
-        const val STREAK_LIGHT = 0.4f
-        const val STREAK_WIDTH = 0.35f
+        const val STREAK_LIGHT = 0.85f
+        /** A low-hit streak's bright core and its soft edge, as half widths in world units. */
+        const val CORE_HALF = 0.06f
+        const val HALO_HALF = 0.28f
+        /** How opaque a streak's ends and soft edges are. */
+        const val EDGE_ALPHA = 0.45f
+        /** The pieces a low-hit streak breaks into along the road. */
+        const val PIECES = 4
         const val RISE_SECONDS = 0.2f
     }
 }

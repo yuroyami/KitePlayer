@@ -140,13 +140,16 @@ stands at 61.5 percent of the height in landscape and at half the height in port
   Louder music drives faster, a drop faster still, and rain slows the car. Every dash, lamp, pole
   and rail post has a fixed world place, so they stream past while the sun and the horizon stay
   still. A pause or a silence stops the car.
-- A low hit leaves a warm, broken streak on a wheel track a few units ahead. The streak keeps its
-  world place and slides under the car. It also leaves a puddle that warms the near road and
-  lifts the reflection.
+- The wet road stays dark. Its light runs in thin vertical streaks toward the viewer, never in
+  broad washes. The sun's reflection keeps a steady core and is no wider in landscape than in a
+  4:3 view. The slow bass spreads it sideways into more streaks.
+- A low hit leaves a warm, broken streak on a wheel track a few units ahead: a thin bright core
+  with soft edges. The streak keeps its world place and slides under the car. The hit also leaves
+  a puddle that lights streaks along the wheel tracks and beside the reflection.
 - A body hit lights a run of the rail's inlay and the rail's side of the road.
 - The treble breaks the reflection up and makes fixed grains of the asphalt and the far sea glint.
-- A band that stands above the rest of the spectrum stains its own wet lane of the road with the
-  horizon's glow, low bands on the left. A full mix leaves the road dark.
+- A band that stands above the rest of the spectrum lights streaks of the horizon's glow in its own
+  wet lane, low bands on the left. A louder lane shows more streaks. A full mix leaves the road dark.
 - A section brings a headland past the sun over about seven seconds. A birth seeds a new one.
 - A drop lowers the land and opens the view for about eight seconds.
 - A breakdown brings rain within a fraction of a second. The road mirrors the sky, the sun and

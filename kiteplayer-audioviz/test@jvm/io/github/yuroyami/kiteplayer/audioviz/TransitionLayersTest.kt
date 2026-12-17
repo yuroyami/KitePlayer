@@ -56,6 +56,32 @@ class TransitionLayersTest {
         }
     }
 
+    /**
+     * Each way starts on the outgoing picture and ends on the incoming one, and the iris opens from
+     * the middle. The iris mask once had its edges swapped: it started on the new picture, ended
+     * on the old one, and cut to the new one when the change finished (#1048).
+     */
+    @Test
+    fun everyWayStartsOnTheOldPictureAndEndsOnTheNew() {
+        val blend = TransitionBlend()
+        val old = render { drawRect(Color.Black) }
+        val new = render { drawRect(Color.White) }
+        fun shown(transition: VizTransition, progress: Float) = render {
+            drawRect(checkNotNull(blend.prepare(old, new, transition, progress, size.width, size.height)))
+        }.toPixelMap()
+        for (transition in listOf(VizTransition.Crossfade, VizTransition.NoiseWipe, VizTransition.Iris)) {
+            val start = shown(transition, 0f)
+            val end = shown(transition, 1f)
+            for (y in 0 until start.height) for (x in 0 until start.width) {
+                assertTrue(start[x, y].red < 0.02f, "$transition at the start shows ${start[x, y].red} of the new picture at $x, $y")
+                assertTrue(end[x, y].red > 0.98f, "$transition at the end shows ${end[x, y].red} of the new picture at $x, $y")
+            }
+        }
+        val half = shown(VizTransition.Iris, 0.5f)
+        assertTrue(half[32, 24].red > 0.98f, "the iris shows the new picture in the middle first")
+        assertTrue(half[0, 0].red < 0.02f, "the iris keeps the old picture in the corners until later")
+    }
+
     private fun render(draw: DrawScope.() -> Unit): ImageBitmap = ImageBitmap(64, 48).also {
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(it), Size(64f, 48f), draw)
     }

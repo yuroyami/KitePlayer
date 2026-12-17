@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Evolution
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gestures
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.GlitchFields
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.GlitchScene
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
@@ -100,23 +101,57 @@ class GlitchSceneTest {
     }
 
     @Test
-    fun theTraceKeepsTheExtremesInTimeOrderAndItsPolarity() {
+    fun theTraceKeepsTheShapeInTimeOrderAndItsPolarity() {
         val run = Run()
-        val scope = FloatArray(1024)
-        scope[100] = 0.08f
-        scope[900] = -0.06f
-        run.next(scope = scope)
-        val points = run.scene.points
-        var high = 0
-        var low = 0
-        for (point in 0 until points) {
-            if (run.scene.trace[point] > run.scene.trace[high]) high = point
-            if (run.scene.trace[point] < run.scene.trace[low]) low = point
-        }
-        assertTrue(high < low, "time runs left to right")
-        // The slow part is taken out, so a lone peak keeps all but a small share of its height.
-        assertEquals(0.08f * GlitchScene.TRACE_RANGE, run.scene.trace[high], 0.1f, "decimation lost the peak")
-        assertEquals(-0.06f * GlitchScene.TRACE_RANGE, run.scene.trace[low], 0.1f, "decimation lost the trough")
+        // One cycle of a tone: the crest comes first, the trough second.
+        val scope = FloatArray(256) { 0.06f * sin(2f * PI.toFloat() * it / 256f) }
+        repeat(60) { run.next(scope = scope) }
+        val trace = run.scene.trace.copyOf(run.scene.points)
+        val high = trace.indices.maxBy { trace[it] }
+        val low = trace.indices.minBy { trace[it] }
+        assertTrue(high < low, "time runs left to right: crest at $high, trough at $low")
+        assertTrue(trace[high] > 0.25f && trace[low] < -0.25f, "the shape is too small: ${trace[high]} and ${trace[low]}")
+        assertTrue(trace.all { it in -1f..1f }, "the trace left its range")
+    }
+
+    @Test
+    fun theTraceDropsTheHissAndEasesFromOneWindowToTheNext() {
+        // The old trace followed every sample, so hiss jittered it and each window replaced the last.
+        val hiss = Run()
+        val noise = Rng(3L)
+        repeat(60) { hiss.next(scope = FloatArray(256) { 0.08f * (noise.next() * 2f - 1f) }) }
+        val jitter = hiss.scene.trace.take(hiss.scene.points).maxOf { abs(it) }
+        assertTrue(jitter < 0.15f, "hiss still shakes the trace: $jitter")
+
+        val run = Run()
+        val tone = FloatArray(256) { 0.06f * sin(2f * PI.toFloat() * it / 256f) }
+        val flipped = FloatArray(256) { -tone[it] }
+        repeat(60) { run.next(scope = tone) }
+        val settled = run.scene.trace.copyOf(run.scene.points)
+        val crest = settled.indices.maxBy { settled[it] }
+        run.next(scope = flipped)
+        val moved = (settled[crest] - run.scene.trace[crest]) / (2f * settled[crest])
+        assertTrue(moved in 0.05f..0.35f, "one frame moved the shape by $moved of the way")
+        repeat(30) { run.next(scope = flipped) }
+        assertEquals(-settled[crest], run.scene.trace[crest], 0.05f * settled[crest], "the shape did not settle within half a second")
+        // A pause holds the shape.
+        val before = run.scene.trace[crest]
+        repeat(10) { run.next(scope = tone, held = true) }
+        assertEquals(before, run.scene.trace[crest], "a pause moved the trace")
+    }
+
+    @Test
+    fun aLowHitIsTheClearestMoveOfTheTrace() {
+        val tone = FloatArray(256) { 0.03f * sin(2f * PI.toFloat() * it / 256f) }
+        val calm = Run()
+        val kicked = Run()
+        repeat(60) { calm.next(scope = tone); kicked.next(scope = tone) }
+        calm.next(scope = tone)
+        kicked.next(scope = tone, hits = listOf(AudioEventKind.LowTransient to 1f))
+        repeat(3) { calm.next(scope = tone); kicked.next(scope = tone) }
+        val still = calm.scene.trace.take(calm.scene.points).maxOf { abs(it) }
+        val swollen = kicked.scene.trace.take(kicked.scene.points).maxOf { abs(it) }
+        assertTrue(swollen > still * 1.25f, "a low hit did not swell the trace: $still against $swollen")
     }
 
     @Test

@@ -97,13 +97,13 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
         }
 
     /**
-     * The colours the drawings use. [VizPalette.Prism] by default.
+     * The colours the drawings use. [VizPalette.Artist] by default.
      *
      * [VizPalette.Artist] shows each drawing in its own colours, and a drawing without colours of
      * its own in Prism. Any other palette, Prism included, is an explicit choice that every drawing
      * follows.
      */
-    public var palette: VizPalette by mutableStateOf(VizPalette.Prism)
+    public var palette: VizPalette by mutableStateOf(VizPalette.Artist)
 
     /** Parts of the finishing pass to leave out, for every drawing. */
     public var switches: PostSwitches by mutableStateOf(PostSwitches.All)

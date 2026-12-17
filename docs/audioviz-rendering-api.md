@@ -74,6 +74,10 @@ Ice, Glitch, Odyssey and Night Drive. The last 5 are ports of browser visualiser
 its original and credited below. Each port's class documentation carries the full credit and a list
 of every way it differs from the original.
 
+`AudioVizState` starts on `VizPalette.Artist`, which shows each drawing in the colours of its own
+Artist look. Every drawing in the catalogue has one. Pick any other palette to make every drawing
+follow that palette instead.
+
 | Drawing | Original | Author | Where | Licence as found |
 | --- | --- | --- | --- | --- |
 | Silk | Silk (codevember, day 21) | Matt DesLauriers | [page](http://mattdesl.github.io/codevember/21.html), [code](https://github.com/mattdesl/codevember) | MIT |

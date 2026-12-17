@@ -205,7 +205,9 @@ internal class NeonLoFiView {
     val lamps = FloatArray(LAMPS * 4)
     private val point = FloatArray(2)
 
-    fun prepare(width: Float, height: Float, world: NeonLoFiWorld) {
+    fun prepare(drawnWidth: Float, drawnHeight: Float, world: NeonLoFiWorld) {
+        // A surface of zero size still gets a whole view, so no share below turns into NaN.
+        val width = max(drawnWidth, 1f); val height = max(drawnHeight, 1f)
         this.width = width; this.height = height
         val f = world.flight
         horizon = height * NeonLoFiFlight.horizonFor(width, height)

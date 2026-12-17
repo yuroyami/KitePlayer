@@ -24,7 +24,7 @@
 
 anchorless Alchemy 1: one memory field fills the screen, painted by a drawer that stays where it is; the sparks and arcs that cross it last a moment each.
 anchorless Alchemy 2: one ink eddy fills the screen round an opening that stays where it is; its layers are one memory field carried outward, and the gold filament lasts a moment.
-anchorless Lines: the stack of lines stands still in the frame; the road bends and the camera glides, but nothing travels across it.
+anchorless Lines: one fixed stack of ivory ridges fills the frame, and each hit moves back through the stack as a ridge; no ridge is an actor of its own.
 anchorless Silk: one dyed scarf fills the frame, and each hit travels across it as a crest of the cloth; nothing on it is an actor of its own.
 anchorless Honeycomb: one fixed plate of graphite cells fills the frame, and the light moves along its channel of cells in place; no cell travels.
 anchorless Fracture: a flight down a corridor that fills the frame; the strips and the dust stream past, and none is an actor of its own.

@@ -17,6 +17,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -293,8 +294,9 @@ internal class Worker(val name: String) {
  * does when it has no renderer at all, so a detached player keeps its pacing and its sound and loses
  * only the picture.
  *
- * [delegate] is written by the session actor while the video scheduler is quiesced. That is the fence
- * detach promises: when the call returns, no submission for the old renderer is outstanding.
+ * [delegate] is written through [swap], by the session actor while the video scheduler is quiesced
+ * and no overlay call is in flight. That is the fence detach promises: when the call returns, no
+ * submission and no overlay for the old renderer is outstanding.
  */
 internal class AttachableRenderer : VideoRenderer {
 
@@ -410,9 +412,44 @@ internal class AttachableRenderer : VideoRenderer {
     }
 
     override suspend fun setOverlay(overlay: SubtitleOverlay?) {
-        val target = delegate ?: return
-        target.setOverlay(overlay)
+        overlayFence.withLock {
+            shownOverlay = overlay
+            val target = delegate ?: return
+            target.setOverlay(overlay)
+        }
         onOverlay?.invoke()
+    }
+
+    /*
+     * The raster lane hands overlays over outside the scheduler's quiesce, so [swap] takes this
+     * fence too (#1042): when a swap returns, no overlay call for the old renderer is in flight.
+     */
+    private val overlayFence = kotlinx.coroutines.sync.Mutex()
+    private var shownOverlay: SubtitleOverlay? = null
+
+    /**
+     * Makes [renderer] the delegate once no overlay call is in flight, and hands it the overlay on
+     * screen, so text shown before the swap stays on the new renderer. False, with nothing changed,
+     * when an overlay call did not end within [deadline]. Called by the session actor only.
+     */
+    suspend fun swap(renderer: VideoRenderer?, deadline: kotlin.time.Duration): Boolean {
+        if (kotlinx.coroutines.withTimeoutOrNull(deadline) { overlayFence.lock() } == null) return false
+        try {
+            delegate = renderer
+            val shown = shownOverlay
+            if (renderer != null && shown != null) {
+                try {
+                    renderer.setOverlay(shown)
+                } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // The next overlay tries again. A renderer that refuses this one costs the text.
+                }
+            }
+        } finally {
+            overlayFence.unlock()
+        }
+        return true
     }
 
     /** Told after a renderer took an overlay, from whichever lane published it (#463). */

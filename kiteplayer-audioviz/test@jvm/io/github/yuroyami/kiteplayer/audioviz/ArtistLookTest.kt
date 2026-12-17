@@ -180,7 +180,13 @@ class ArtistLookTest {
         try {
             scene.render(0L).close()
             val all = nodes(scene)
-            val swatches = all.filter { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton }
+            // The panel opens on a random drawing, and a drawing's choice controls are radio buttons
+            // too, so count only the buttons named after a palette.
+            val names = (VizPalette.entries + VizPalette.Artist).map { it.name }.toSet()
+            val swatches = all.filter {
+                it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton &&
+                    it.config.getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull() in names
+            }
             val artist = swatches.firstOrNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Artist's palette") == true }
             assertTrue(artist != null, "the default panel offers the Artist's palette")
             assertEquals(true, artist.config.getOrNull(SemanticsProperties.Selected))

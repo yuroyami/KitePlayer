@@ -48,6 +48,22 @@ class TimelineRewriteTest {
     }
 
     @Test
+    fun anUnreadableHeaderKeepsTheBytesAfterIt() {
+        val broken = cluster(3007).also { it[0] = 0 }
+        val moved = WebmRewrite.shiftClusters(cluster(2007) + broken + cluster(4007), shiftTicks = 10)
+        assertEquals(listOf(2017L), clusters(moved.copyOf(22 + block.size)).map { it.first })
+        assertContentEquals(broken + cluster(4007), moved.copyOfRange(22 + block.size, moved.size), "the bytes after the damaged header stay")
+    }
+
+    @Test
+    fun anUnreadableChildHeaderKeepsTheRestOfItsCluster() {
+        val damaged = cluster(2007).also { it[4 + WebmBytes.size(4L + block.size).size + 4] = 0 }
+        val moved = WebmRewrite.shiftClusters(damaged + cluster(4007), shiftTicks = 10)
+        assertEquals(listOf(2017L), clusters(moved.copyOf(22 + block.size)).map { it.first })
+        assertEquals(listOf(4017L), clusters(moved.copyOfRange(22 + block.size, moved.size)).map { it.first })
+    }
+
+    @Test
     fun noShiftLeavesTheBytesAlone() {
         val bytes = cluster(1)
         assertSame(bytes, WebmRewrite.shiftClusters(bytes, 0))

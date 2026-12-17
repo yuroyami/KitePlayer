@@ -80,8 +80,9 @@ float transitionMask(float2 uv) {
         return smoothstep(edge - 0.18, edge + 0.18, t * 1.4 - 0.2);
     }
     if (uKind < 2.5) {
+        // The edge grows from the middle: none of the new picture at 0, all of it past the corners at 1.
         float reach = length(uv - 0.5) * 1.42;
-        return smoothstep(reach + 0.12, reach - 0.12, t * 1.3);
+        return smoothstep(reach - 0.12, reach + 0.12, t * 1.3 - 0.12);
     }
     float flicker = step(0.5, fract(t * 6.0));
     return t > 0.8 ? 1.0 : (t < 0.2 ? 0.0 : flicker);

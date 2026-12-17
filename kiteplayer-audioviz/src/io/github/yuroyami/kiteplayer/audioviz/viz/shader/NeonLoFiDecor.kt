@@ -5,289 +5,212 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.*
 import kotlin.math.*
 
 /**
- * Small fixed pools: the skyline and the city, the stars, the rain, and the streetlamps.
- * The city is tied to distance; rain and star accents to held-safe local time.
+ * Everything that stands beside the road, in world places that only the travel moves: the far city,
+ * the poles and sagging wires on the hill side, the rail, the barrier and the lamp posts, and the
+ * lamps' light. Every point goes through [NeonLoFiFlight.projectLocal].
  */
 internal class NeonLoFiDecor {
-    val city = TriangleMesh(6000, 9000)
-    val sky = TriangleMesh(1200, 1800)
-    /** Everything in front of the terraces: the lamp posts and the rain. */
-    val rain = TriangleMesh(1024, 1536)
-    /** Light added on top: the lamps' heads and the warm pools they throw on the road. */
-    val glow = TriangleMesh(1024, 1536)
+    /** The city on the far horizon, shown in the City region. */
+    val far = TriangleMesh(1024, 1536)
+    /** The poles and their wires on the hill side. */
+    val wires = TriangleMesh(2048, 3072)
+    /** The rail, the barrier and the lamp posts. */
+    val near = TriangleMesh(4096, 6144)
+    /** The lamps' heads, added on top. */
+    val glow = TriangleMesh(512, 768)
     private val p = FloatArray(8)
-    private val heights = FloatArray(12)
-    private val postX = FloatArray(2 * MOST_LAMPS)
-    private val postY = FloatArray(2 * MOST_LAMPS)
-    private val posts = IntArray(2)
-    /** How tall the tower of [note] stood in the last build, in pixels. */
-    fun towerHeight(note: Int): Float = heights[note]
-    /** How many towers of a birth's cluster the last build drew. */
-    var clusterTowers = 0; private set
-    /** How many power line spans the last build drew, and the largest waveform swing along them, 0 to 1. */
-    var lineCount = 0; private set
-    var lineAmplitude = 0f; private set
+    private val q = FloatArray(4)
+    /** How many lamp heads and wire spans the last build drew. */
+    var lampCount = 0; private set
+    var spanCount = 0; private set
+
     fun build(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float, portable: Boolean) {
-        city.clear(); sky.clear(); rain.clear(); glow.clear()
-        val f = world.flight; val seed = f.layout
-        val cityWeight = world.regions.weights[2].coerceIn(0f, 1f)
-        val near = floor((f.travel + 65) / 22).toInt()
-        val horizon = height * f.horizon
-        val core = max(0.75f, width / 1100f)
-        // The skyline has three depths and separate facade groups, never one bobbing silhouette.
-        for (depth in (if (portable) 3 else 9) downTo 0) for (side in intArrayOf(-1, 1)) {
-            val id = near + depth
-            val z = id * 22f
-            val noise = hash(id.toFloat(), side.toFloat())
-            val aspectFit = height * NeonLoFiFlight.FOCAL / f.horizontalFocal(width, height)
-            val x = f.road(z) + side * (10f + noise * 18f) * aspectFit
-            val distance = z - f.travel.toFloat()
-            val distanceWeight = NeonLoFiHistory.smooth(86f, 120f, distance) * (1f - NeonLoFiHistory.smooth(190f, 250f, distance))
-            val buildingHeight = (7f + floor(noise * 4f) * 3f) * cityWeight * distanceWeight
-            if (buildingHeight < 0.02f) continue
-            val half = (1.4f + noise * 2f) * aspectFit
-            f.project(x - half, 0f, z, width, height, p, 0)
-            f.project(x + half, 0f, z, width, height, p, 2)
-            f.project(x + half, buildingHeight, z, width, height, p, 4)
-            f.project(x - half, buildingHeight, z, width, height, p, 6)
-            quad(city, paint.packed(NeonLoFiPaint.INK, 1f), p)
-            val band = (id + if (side > 0) 7 else 0).mod(16)
-            val roof = paint.color(if (side > 0) NeonLoFiPaint.NEAR else NeonLoFiPaint.FAR, 0.4f + world.lanes[band] * 0.8f).toArgb()
-            line(city, p[4], p[5], p[6], p[7], core, roof)
-            val rows = if (portable) 4 else 8
-            for (row in 0 until rows) for (col in 0..2) {
-                val lane = (band + row + col * 3) % 16
-                val strength = world.lanes[lane]
-                val windowHeight = 0.24f + strength * 0.64f
-                val xx = x - half * 0.7f + col * half * 0.7f
-                val yy = (row + 0.8f) * buildingHeight / (rows + 1)
-                f.project(xx, yy, z, width, height, p, 0)
-                f.project(xx + half * 0.30f, yy + windowHeight, z, width, height, p, 2)
-                val color = paint.packed(NeonLoFiPaint.WINDOW, (0.035f + strength * 1.2f + world.impulses[lane] * 0.4f) * cityWeight)
-                rect(city, p[0], p[3], p[2], p[1], color)
-            }
-        }
-        towers(world, paint, width, height, horizon, core, portable)
-        stars(world, paint, width, height, horizon, portable)
-        shootingStar(world, paint, width, height, core)
-        lamps(world, paint, width, height, core, portable)
-        powerLines(world, paint, height, core, portable)
-        val rainCount = if (portable) 20 else 48
-        val density = (world.rain * world.controls[9]).coerceIn(0f, 1f)
-        for (i in 0 until rainCount) {
-            val admission = (density * rainCount - i).coerceIn(0f, 1f)
-            if (admission <= 0f) continue
-            val z = hash(i.toFloat(), 4f)
-            // The time terms taken whole in a Double, then their fraction: fract repeats every 1,
-            // and a Float product of a long clock loses the step (#960).
-            val drift = ((world.time * 0.007 * (1f + z)) % 1.0).toFloat()
-            val fall = ((world.time * (0.12f + z * 0.22f)) % 1.0).toFloat()
-            val x = fract(hash(i + 0.7f, 7f) + seed * 0.13f + drift) * width
-            val y = fract(hash(i + 2f, 11f) + fall) * height
-            val length = height * (0.005f + z * 0.017f)
-            rain.streak(x, y, x - length * 0.13f, y + length, max(0.6f, width / 1400f),
-                paint.mix(NeonLoFiPaint.NEAR, NeonLoFiPaint.WHITE, 0.6f, 0.22f + world.air * 0.15f, admission * 0.7f).toArgb())
-        }
-    }
-
-    /**
-     * Twelve glass towers on the horizon, one per note name from C on the left to B on the right, six
-     * either side of the sun. A tower stands as tall as its lane of the bands is loud, and its windows
-     * light pale gold while its note sounds. A morph can swap the two sides, eased over a cycle, and a
-     * birth raises a cluster of four towers at the middle.
-     */
-    private fun towers(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float, horizon: Float,
-        core: Float, portable: Boolean) {
-        val rows = if (portable) 4 else 7
-        val towerWidth = min(width * 0.034f, height * 0.035f)
-        val swap = world.towerMix * world.towerMix * (3f - 2f * world.towerMix)
-        for (note in 0..11) {
-            val left = note < 6
-            val placed = width * (if (left) 0.07f + note * 0.052f else 0.67f + (note - 6) * 0.052f)
-            val from = if (world.towerSwap) width - placed else placed
-            val x = from + (width - 2f * from) * swap
-            val tall = height * (0.05f + 0.12f * world.slowLanes[2 + note])
-            heights[note] = tall
-            tower(world, paint, width, horizon, x, tall, towerWidth, world.notes[note], rows, core, portable)
-        }
-        // A birth's cluster: four towers rise at the middle over a cycle and stay until the next birth.
-        clusterTowers = 0
-        val age = world.clusterAge
-        if (age >= 0f) {
-            val rise = age * age * (3f - 2f * age)
-            for (k in 0..3) {
-                val tall = height * (0.05f + 0.12f * world.slowLanes[2 + k * 3]) * rise
-                if (tall < 1f) continue
-                tower(world, paint, width, horizon, width * (0.44f + k * 0.03f), tall, towerWidth * 0.8f,
-                    world.notes[(k * 3) % 12], rows / 2, core, portable)
-                clusterTowers++
-            }
-        }
-    }
-
-    /**
-     * One glass tower at [x] on the horizon, in screen space and turned with the road's bank: a dark side
-     * face, a glass front over the sky, a lit roof line, and a grid of windows at [lit].
-     */
-    private fun tower(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, horizon: Float, x: Float, tall: Float,
-        towerWidth: Float, lit: Float, rows: Int, core: Float, portable: Boolean) {
-        val bank = world.flight.bank
-        val c = cos(bank); val s = sin(bank)
-        fun corner(dx: Float, dy: Float, at: Int) {
-            val ox = x - width * 0.5f + dx; val oy = dy
-            p[at] = width * 0.5f + ox * c - oy * s
-            p[at + 1] = horizon + ox * s + oy * c
-        }
-        val half = towerWidth * 0.5f
-        if (!portable) {
-            // The box: a darker face to the right of the glass.
-            corner(half, 0f, 0); corner(half + towerWidth * 0.3f, 0f, 2)
-            corner(half + towerWidth * 0.3f, -tall + towerWidth * 0.12f, 4); corner(half, -tall, 6)
-            quad(city, paint.packed(NeonLoFiPaint.INK, 0.7f), p)
-        }
-        corner(-half, 0f, 0); corner(half, 0f, 2); corner(half, -tall, 4); corner(-half, -tall, 6)
-        quad(city, paint.color(NeonLoFiPaint.FAR, 1f, GLASS).toArgb(), p)
-        line(city, p[4], p[5], p[6], p[7], core, paint.color(NeonLoFiPaint.FAR, 0.35f).toArgb())
-        val window = paint.packed(NeonLoFiPaint.WINDOW, 0.06f + 1.3f * lit)
-        for (row in 0 until rows) for (col in 0 until 2) {
-            val wx = -towerWidth * 0.3f + col * towerWidth * 0.36f
-            val wy = -tall * (row + 1f) / (rows + 1.5f)
-            corner(wx, wy, 0); corner(wx + towerWidth * 0.22f, wy, 2)
-            corner(wx + towerWidth * 0.22f, wy - tall * 0.45f / (rows + 1.5f), 4); corner(wx, wy - tall * 0.45f / (rows + 1.5f), 6)
-            quad(city, window, p)
-        }
-    }
-
-    /**
-     * Power lines between the tops of the lamp posts on each side, sagging between posts and swung by the
-     * waveform along their length.
-     */
-    private fun powerLines(world: NeonLoFiWorld, paint: NeonLoFiPaint, height: Float, core: Float, portable: Boolean) {
-        lineCount = 0
-        var most = 0f
-        val color = paint.color(NeonLoFiPaint.FAR, 0.5f).toArgb()
-        val wave = world.wave
-        val segments = if (portable) PORTABLE_LINE_SEGMENTS else LINE_SEGMENTS
-        for (side in 0..1) {
-            for (span in 0 until posts[side] - 1) {
-                val ax = postX[side * MOST_LAMPS + span]; val ay = postY[side * MOST_LAMPS + span]
-                val bx = postX[side * MOST_LAMPS + span + 1]; val by = postY[side * MOST_LAMPS + span + 1]
-                var px = ax; var py = ay
-                for (i in 1..segments) {
-                    val t = i / segments.toFloat()
-                    val at = ((span + t) / MOST_LAMPS * (wave.size - 1)).roundToInt().coerceIn(0, wave.size - 1)
-                    val swing = (wave[at] - 0.5f) * 2f
-                    most = max(most, abs(swing))
-                    val sag = LINE_SAG * height * 4f * t * (1f - t)
-                    val x = ax + (bx - ax) * t
-                    val y = ay + (by - ay) * t + sag + swing * LINE_WAVE * height * 4f * t * (1f - t)
-                    line(rain, px, py, x, y, core, color)
-                    px = x; py = y
-                }
-                lineCount++
-            }
-        }
-        lineAmplitude = if (lineCount > 0) most else 0f
-    }
-
-    /** Stars in the upper sky, which a hat makes twinkle. */
-    private fun stars(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float, horizon: Float, portable: Boolean) {
+        far.clear(); wires.clear(); near.clear(); glow.clear()
         val f = world.flight
-        for (i in 0 until if (portable) 16 else 64) {
-            val x = fract(hash(i.toFloat(), 21f) + f.layout * 0.18f) * width
-            val y = (0.045f + hash(i + 8f, 3f) * 0.3f) * height * (f.horizon / NeonLoFiFlight.HORIZON)
-            val sunR = min(0.115f * world.controls[7] * (1f + 0.04f * world.slowLevel), width / height * 0.37f) * height
-            if (hypot(x - width * 0.5f, y - (horizon - 0.175f * height)) < sunR * 1.15f) continue
-            val lane = 8 + i % 8
-            val signal = 0.8f * world.lanes[lane] + 0.2f * world.air
-            val twinkle = world.hat * world.controls[10] * (if (hash(i + 3f, 9f) > 0.5f) 3f else 1f)
-            val r = max(0.45f, min(width, height) / 950f) * (0.8f + signal * 0.8f + twinkle)
-            val dx = x - width * 0.5f; val dy = y - horizon
-            val sx = width * 0.5f + dx * cos(f.bank) - dy * sin(f.bank)
-            val sy = horizon + dx * sin(f.bank) + dy * cos(f.bank)
-            sky.spark(sx, sy, r * (1.3f + twinkle * 2f), r * 0.45f,
-                paint.mix(NeonLoFiPaint.WHITE, NeonLoFiPaint.WINDOW, 0.4f, 0.12f + signal * 0.35f + twinkle * 0.6f).toArgb())
+        val core = max(0.6f, min(width, height) / 700f)
+        city(world, paint, width, height, portable)
+        poles(world, paint, width, height, core, portable)
+        rail(world, paint, width, height, portable)
+        lamps(world, paint, width, height, core)
+    }
+
+    /** Fade with distance, so nothing pops in at the far end. */
+    private fun distanceFade(d: Float, far: Float): Float = 1f - NeonLoFiHistory.smooth(far * 0.6f, far, d)
+
+    private fun city(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float, portable: Boolean) {
+        val weight = world.regions.weights[NeonLoFiRegions.CITY].coerceIn(0f, 1f)
+        if (weight < 0.02f) return
+        val f = world.flight
+        val first = floor((f.travel + 170.0) / CITY_SPACING).toLong()
+        for (k in first until first + (if (portable) 6 else 12)) {
+            val d = (k * CITY_SPACING - f.travel).toFloat()
+            if (d < 170f || d > 290f) continue
+            val seed = hash((k % 4096).toFloat(), 3f)
+            val x = 24f + seed * 60f
+            val tall = (5f + 16f * hash((k % 4096).toFloat(), 7f)) * weight
+            val half = 3f + 4f * seed
+            val alpha = weight * NeonLoFiHistory.smooth(170f, 190f, d) * (1f - NeonLoFiHistory.smooth(260f, 290f, d))
+            f.projectLocal(x - half, 0f, d, width, height, p, 0)
+            f.projectLocal(x + half, 0f, d, width, height, p, 2)
+            f.projectLocal(x + half, tall, d, width, height, p, 4)
+            f.projectLocal(x - half, tall, d, width, height, p, 6)
+            quad(far, paint.mix(NeonLoFiPaint.FAR_LAND, NeonLoFiPaint.SKY_LOW, 0.3f, 0.9f, alpha).toArgb(), p)
+            // A few warm windows, fixed by the building's seed.
+            val window = paint.color(NeonLoFiPaint.LAMP, 0.10f, alpha).toArgb()
+            for (w in 0 until 4) {
+                if (hash(k.toFloat() % 4096f, w + 11f) < 0.45f) continue
+                val wx = x - half * 0.6f + w * half * 0.4f
+                val wy = tall * (0.3f + 0.5f * hash(w.toFloat(), k.toFloat() % 4096f))
+                f.projectLocal(wx, wy, d, width, height, q, 0)
+                f.projectLocal(wx + half * 0.15f, wy + 0.8f, d, width, height, q, 2)
+                rect(far, q[0], q[3], q[2], q[1], window)
+            }
         }
     }
 
-    /** A snare's shooting star, across the upper sky in under a second. */
-    private fun shootingStar(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float, core: Float) {
-        val age = world.starAge
-        if (age < 0f) return
-        val t = age / NeonLoFiWorld.STAR_SECONDS
-        val seed = world.starSeed
-        val fromX = width * (0.12f + 0.45f * seed); val fromY = height * (0.05f + 0.12f * seed)
-        val headX = fromX + width * 0.45f * t; val headY = fromY + height * 0.14f * t
-        val tail = 0.4f
-        val tailX = fromX + width * 0.45f * max(0f, t - tail); val tailY = fromY + height * 0.14f * max(0f, t - tail)
-        val light = sin(PI.toFloat() * t)
-        sky.streak(tailX, tailY, headX, headY, core * 3.2f, paint.color(NeonLoFiPaint.WHITE, 1.2f * light).toArgb())
-        sky.glow(headX, headY, max(4f, height * 0.018f), paint.color(NeonLoFiPaint.WHITE, 1.3f * light).toArgb(), 8)
+    /** Tall poles with crossbars on the hill side, and three wires that sag between them. */
+    private fun poles(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float, core: Float, portable: Boolean) {
+        val f = world.flight
+        spanCount = 0
+        val first = floor(f.travel / POLE_SPACING).toLong()
+        val segments = if (portable) 6 else 14
+        val wireWidth = max(0.7f, core * 0.9f)
+        for (k in first until first + 9) {
+            val d0 = (k * POLE_SPACING - f.travel).toFloat()
+            val d1 = d0 + POLE_SPACING.toFloat()
+            if (d1 < NeonLoFiFlight.NEAR || d0 > POLE_FAR) continue
+            val fade = distanceFade(max(d0, 1f), POLE_FAR)
+            val ink = paint.color(NeonLoFiPaint.LAND, 1f, fade).toArgb()
+            if (d0 >= NeonLoFiFlight.NEAR) {
+                // The pole and its crossbar.
+                f.projectLocal(POLE_X - 0.13f, 0f, d0, width, height, p, 0)
+                f.projectLocal(POLE_X + 0.13f, 0f, d0, width, height, p, 2)
+                f.projectLocal(POLE_X + 0.10f, POLE_HEIGHT, d0, width, height, p, 4)
+                f.projectLocal(POLE_X - 0.10f, POLE_HEIGHT, d0, width, height, p, 6)
+                quad(wires, ink, p)
+                f.projectLocal(POLE_X - ARM, CROSSBAR, d0, width, height, q, 0)
+                f.projectLocal(POLE_X + ARM, CROSSBAR, d0, width, height, q, 2)
+                line(wires, q[0], q[1], q[2], q[3], max(wireWidth * 1.5f, 0.12f * height * NeonLoFiFlight.FOCAL / d0), ink)
+            }
+            // Three wires: one from each end of the crossbar and one from the top.
+            for (w in 0 until 3) {
+                val x = POLE_X + (w - 1) * ARM
+                val y = if (w == 1) POLE_HEIGHT - 0.2f else CROSSBAR
+                var px = 0f; var py = 0f
+                var drawn = false
+                for (s in 0..segments) {
+                    val t = s / segments.toFloat()
+                    val d = d0 + (d1 - d0) * t
+                    if (d < NeonLoFiFlight.NEAR) continue
+                    f.projectLocal(x, y - SAG * 4f * t * (1f - t), d, width, height, q, 0)
+                    if (drawn) line(wires, px, py, q[0], q[1], wireWidth, ink)
+                    px = q[0]; py = q[1]; drawn = true
+                }
+            }
+            spanCount++
+        }
     }
 
-    /**
-     * Streetlamps in pairs, one pair a bar: an amber head on a black post, and a warm pool of light
-     * on the road below. On a wet road the pools stretch toward the viewer, as reflections do.
-     */
-    private fun lamps(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float, core: Float, portable: Boolean) {
+    /** The cyan-inlaid rail on the sea side and the matte barrier on the hill side. */
+    private fun rail(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float, portable: Boolean) {
         val f = world.flight
-        val spacing = NeonLoFiFlight.DASH * NeonLoFiFlight.LAMP_EVERY
-        val first = ceil((f.travel.toFloat() + 3f) / spacing).toInt()
-        val count = if (portable) 3 else 5
-        val post = paint.packed(NeonLoFiPaint.INK, 1.6f)
-        val wet = world.rain.coerceIn(0f, 1f)
-        val focal = height * NeonLoFiFlight.FOCAL
-        posts.fill(0)
-        for (k in first + count - 1 downTo first) {
-            val z = k * spacing
-            val distance = z - f.travel.toFloat()
-            if (distance < 1.5f) continue
-            val fade = 1f - NeonLoFiHistory.smooth(110f, 150f, distance)
-            if (fade <= 0f) continue
-            for (side in intArrayOf(-1, 1)) {
-                val baseX = f.road(z) + side * 3.55f
-                f.project(baseX, 0f, z, width, height, p, 0)
-                f.project(baseX, LAMP_HEIGHT, z, width, height, p, 2)
-                f.project(baseX - side * 0.9f, LAMP_HEIGHT - 0.1f, z, width, height, p, 4)
-                val thick = max(core, 0.09f * focal / distance)
-                // The post's top, far to near, where the power lines hang.
-                val s = if (side > 0) 1 else 0
-                if (posts[s] < MOST_LAMPS) {
-                    postX[s * MOST_LAMPS + posts[s]] = p[2]; postY[s * MOST_LAMPS + posts[s]] = p[3]; posts[s]++
-                }
-                line(rain, p[0], p[1], p[2], p[3], thick, post)
-                line(rain, p[2], p[3], p[4], p[5], thick * 0.8f, post)
-                // A lamp's head stays a lamp as it passes close, not a flare across the screen.
-                val head = (0.28f * focal / distance).coerceIn(1.2f, max(1.2f, height * 0.012f))
-                glow.glow(p[4], p[5], head * 2.4f, paint.color(NeonLoFiPaint.LAMP, 0.9f * fade).toArgb(), 12)
-                // The pool: a flattened disc of warm light on the road under the head.
-                val poolX = baseX - side * 1.6f
-                f.project(poolX, 0f, z, width, height, p, 0)
-                val middle = glow.vertex(p[0], p[1], paint.color(NeonLoFiPaint.LAMP, 0.32f * fade, 1f).toArgb())
-                val rim = glow.vertexCount
-                for (a in 0 until POOL_SIDES) {
-                    val angle = 2f * PI.toFloat() * a / POOL_SIDES
-                    val reach = 2.3f * (1f + 1.8f * wet * max(0f, -sin(angle)))
-                    f.project(poolX + cos(angle) * 1.9f, 0f, max(z + sin(angle) * reach, f.travel.toFloat() + 1.2f), width, height, p, 2)
-                    glow.vertex(p[2], p[3], 0)
-                }
-                for (a in 0 until POOL_SIDES) glow.triangle(middle, rim + a, rim + (a + 1) % POOL_SIDES)
+        val segments = if (portable) 16 else 40
+        val metal = paint.color(NeonLoFiPaint.METAL, 0.9f).toArgb()
+        val barrier = paint.color(NeonLoFiPaint.LAND, 1.4f).toArgb()
+        val barrierCap = paint.color(NeonLoFiPaint.METAL, 0.45f).toArgb()
+        val railLight = world.railLight * world.controls[11]
+        // Geometric steps give equal screen steps from the near plane to the far end.
+        var prevD = NeonLoFiFlight.NEAR
+        for (s in 1..segments) {
+            val d = NeonLoFiFlight.NEAR * (RAIL_FAR / NeonLoFiFlight.NEAR).pow(s / segments.toFloat())
+            val fade = distanceFade(d, RAIL_FAR)
+            // The barrier: a low matte wall.
+            wall(near, f, -BARRIER_X, 0f, 0.42f, prevD, d, width, height, barrier, fade)
+            wall(near, f, -BARRIER_X, 0.42f, 0.5f, prevD, d, width, height, barrierCap, fade)
+            // The rail's metal band, then its thin cyan inlay.
+            wall(near, f, NeonLoFiWorld.RAIL_X, 0.55f, 0.76f, prevD, d, width, height, metal, fade)
+            val z = f.travel + (prevD + d) * 0.5
+            var run = 0f
+            for (a in world.accents) if (a.region == 1 && a.age < 3f) {
+                val inside = abs(z - a.z) < a.length * 0.5
+                if (inside) run = max(run, a.strength * exp(-a.age / 1.2f) * min(1f, a.age / 0.12f))
             }
+            val power = (INLAY + 0.12f * railLight + RUN_LIGHT * run * world.controls[10]) * world.controls[11]
+            wall(near, f, NeonLoFiWorld.RAIL_X - 0.02f, 0.64f, 0.69f, prevD, d, width, height,
+                paint.color(NeonLoFiPaint.RAIL, power, fade).toArgb(), fade)
+            prevD = d
+        }
+        // The rail's posts, dark, every few units.
+        val first = ceil((f.travel + NeonLoFiFlight.NEAR) / RAIL_POSTS).toLong()
+        val post = paint.color(NeonLoFiPaint.LAND, 1.2f).toArgb()
+        for (k in first until first + (if (portable) 10 else 24)) {
+            val d = (k * RAIL_POSTS - f.travel).toFloat()
+            if (d > 60f) break
+            f.projectLocal(NeonLoFiWorld.RAIL_X, 0f, d, width, height, p, 0)
+            f.projectLocal(NeonLoFiWorld.RAIL_X + 0.12f, 0f, d, width, height, p, 2)
+            f.projectLocal(NeonLoFiWorld.RAIL_X + 0.12f, 0.6f, d, width, height, p, 4)
+            f.projectLocal(NeonLoFiWorld.RAIL_X, 0.6f, d, width, height, p, 6)
+            quad(near, post, p)
+        }
+    }
+
+    /** Lamp posts on the sea side, each with an arm over the road and an amber head. */
+    private fun lamps(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float, core: Float) {
+        val f = world.flight
+        lampCount = 0
+        val first = floor(f.travel / LAMP_SPACING).toLong()
+        val pole = paint.color(NeonLoFiPaint.METAL, 0.5f).toArgb()
+        for (k in first until first + 8) {
+            if (!lampStands(k)) continue
+            val d = (k * LAMP_SPACING - f.travel).toFloat()
+            if (d < NeonLoFiFlight.NEAR || d > LAMP_FAR) continue
+            val tall = lampHeight(k)
+            val fade = distanceFade(d, LAMP_FAR)
+            f.projectLocal(LAMP_POST_X - 0.1f, 0f, d, width, height, p, 0)
+            f.projectLocal(LAMP_POST_X + 0.1f, 0f, d, width, height, p, 2)
+            f.projectLocal(LAMP_POST_X + 0.08f, tall, d, width, height, p, 4)
+            f.projectLocal(LAMP_POST_X - 0.08f, tall, d, width, height, p, 6)
+            quad(near, pole, p)
+            f.projectLocal(LAMP_POST_X, tall, d, width, height, q, 0)
+            f.projectLocal(LAMP_HEAD_X, tall - 0.1f, d, width, height, q, 2)
+            val scale = height * NeonLoFiFlight.FOCAL / d
+            line(near, q[0], q[1], q[2], q[3], max(core, 0.12f * scale), pole)
+            // The head: small and dim near the car, so a passing lamp never flashes a cell.
+            val head = 0.18f * scale
+            val light = fade * NeonLoFiHistory.smooth(3f, 10f, d)
+            glow.glow(q[2], q[3] + head * 0.4f, max(core * 1.2f, head), paint.color(NeonLoFiPaint.LAMP, 0.55f * light).toArgb(), 8)
+            glow.glow(q[2], q[3] + head * 0.4f, max(core * 3f, head * 3.5f), paint.color(NeonLoFiPaint.LAMP, 0.06f * light, 0.5f).toArgb(), 10)
+            lampCount++
         }
     }
 
     companion object {
-        const val LAMP_HEIGHT = 4.2f
-        /** The most lamp posts a side keeps for its power lines. */
-        const val MOST_LAMPS = 6
-        /** Segments per power line span, its sag and how far the waveform swings it, as shares of the height. */
-        const val LINE_SEGMENTS = 8
-        const val PORTABLE_LINE_SEGMENTS = 4
-        const val LINE_SAG = 0.03f
-        const val LINE_WAVE = 0.02f
-        /** How much of the sky shows through a glass tower. */
-        const val GLASS = 0.35f
-        const val POOL_SIDES = 12
+        /** Lamps: one every [LAMP_SPACING] units, two lane dashes, on posts at [LAMP_POST_X] with heads toward the road. */
+        const val LAMP_SPACING = NeonLoFiFlight.DASH * NeonLoFiFlight.LAMP_EVERY.toDouble()
+        const val LAMP_POST_X = 7.0f
+        const val LAMP_HEAD_X = 5.2f
+        const val LAMP_FAR = 160f
+        /** Poles on the hill side: spacing, x, height, the crossbar's height and half width, and the wires' sag. */
+        const val POLE_SPACING = 20.0
+        const val POLE_X = -6.5f
+        const val POLE_HEIGHT = 9f
+        const val CROSSBAR = 8.4f
+        const val ARM = 0.8f
+        const val SAG = 0.9f
+        const val POLE_FAR = 220f
+        /** The rail's far end, its post spacing, the barrier's x, and the inlay's light at rest and in a body hit's run. */
+        const val RAIL_FAR = 140f
+        const val RAIL_POSTS = 2.5
+        const val BARRIER_X = 3.8f
+        const val INLAY = 0.30f
+        const val RUN_LIGHT = 0.16f
+        const val CITY_SPACING = 9.0
+
+        /** Whether lamp [k] stands: most do, a few are missing, fixed by the world place. */
+        fun lampStands(k: Long): Boolean = hash((k % 4096).toFloat(), 21f) > 0.18f
+        /** Lamp [k]'s height: two groups of posts. */
+        fun lampHeight(k: Long): Float = if (hash((k % 4096).toFloat(), 5f) > 0.5f) 6.4f else 5.6f
+
         fun hash(x: Float, y: Float): Float = fract(sin(x * 127.1f + y * 311.7f) * 43758.5453f)
         fun fract(x: Float): Float = x - floor(x)
         fun rect(mesh: TriangleMesh, left: Float, top: Float, right: Float, bottom: Float, color: Int) {
@@ -305,6 +228,28 @@ internal class NeonLoFiDecor {
             val v = mesh.vertex(ax + nx, ay + ny, color); mesh.vertex(bx + nx, by + ny, color)
             mesh.vertex(bx - nx, by - ny, color); mesh.vertex(ax - nx, ay - ny, color)
             mesh.quad(v, v + 1, v + 2, v + 3)
+        }
+        private val wallPoint = FloatArray(8)
+        /** A vertical band at road-local [x] from height [y0] to [y1], between distances [d0] and [d1]. */
+        fun wall(mesh: TriangleMesh, f: NeonLoFiFlight, x: Float, y0: Float, y1: Float, d0: Float, d1: Float,
+            width: Float, height: Float, color: Int, fade: Float = 1f) {
+            if (fade <= 0.01f) return
+            val p = wallPoint
+            f.projectLocal(x, y0, d0, width, height, p, 0)
+            f.projectLocal(x, y0, d1, width, height, p, 2)
+            f.projectLocal(x, y1, d1, width, height, p, 4)
+            f.projectLocal(x, y1, d0, width, height, p, 6)
+            quad(mesh, color, p)
+        }
+        /** A flat band on the road from road-local [x0] to [x1], between distances [d0] and [d1]. */
+        fun band(mesh: TriangleMesh, f: NeonLoFiFlight, x0: Float, x1: Float, d0: Float, d1: Float,
+            width: Float, height: Float, color: Int) {
+            val p = wallPoint
+            f.projectLocal(x0, 0f, d0, width, height, p, 0)
+            f.projectLocal(x1, 0f, d0, width, height, p, 2)
+            f.projectLocal(x1, 0f, d1, width, height, p, 4)
+            f.projectLocal(x0, 0f, d1, width, height, p, 6)
+            quad(mesh, color, p)
         }
     }
 }

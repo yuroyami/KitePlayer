@@ -6,7 +6,7 @@ import java.io.File
 import kotlin.math.*
 import kotlin.test.*
 
-/** Matched RMS through the real analyzer with one fixed reference; camera and post contribute nothing. */
+/** Matched RMS through the real analyzer with one fixed reference; the lanes that stain the road read the music, not the travel. */
 class NeonLoFiMusicTest {
     private fun pcm(kind: Int): FloatArray {
         var random = 11L
@@ -26,7 +26,7 @@ class NeonLoFiMusicTest {
         for (i in out.indices) out[i] = (out[i] * 0.16 / rms).toFloat()
         return out
     }
-    @Test fun cleanNotesAndIrregularAttacksOrganizeTheFloorDifferentlyFromHeldSound() {
+    @Test fun cleanNotesAndIrregularAttacksArticulateTheRoadLanesBeyondHeldSound() {
         val report = File("build/neonlofi-qualification/matched-music.csv").apply { parentFile.mkdirs() }
         report.writeText("fixture,mean_energy,local_height_variation,accepted_events,mean_height\n")
         val movement = DoubleArray(4)
@@ -40,7 +40,7 @@ class NeonLoFiMusicTest {
                 val sound = player.next(1f / 60)
                 world.advance(VizRenderState(sound, frame / 60f, 1f / 60, VizPalette.Mono).also { it.motionScale = 0f }, controls, 0.37f)
                 if (frame > 60) for (lane in 0..15) {
-                    val h = world.floorHeight(lane, 20f)
+                    val h = world.lanes[lane]
                     movement[kind] += abs(h - before[lane]); before[lane] = h; height += h
                 }
                 energy += sound.energy
@@ -49,6 +49,6 @@ class NeonLoFiMusicTest {
             assertEquals(0.0, world.flight.travel)
         }
         assertTrue(movement[1] > movement[0] * 2.5, "Rapid notes must be visibly more articulated than a held tone")
-        assertTrue(movement[3] > movement[2] * 1.3, "Irregular attacks must organize the floor beyond noisy sustain")
+        assertTrue(movement[3] > movement[2] * 1.3, "Irregular attacks must articulate the lanes beyond noisy sustain")
     }
 }

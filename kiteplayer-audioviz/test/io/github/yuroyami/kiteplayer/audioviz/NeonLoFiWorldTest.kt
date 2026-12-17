@@ -19,122 +19,72 @@ class NeonLoFiWorldTest {
     private fun bandsFrame(t: Float, bands: FloatArray, held: Boolean = false) = SpectrumFrame(
         (t * 1e6).toLong(), bands, bands, FloatArray(0), 0.5f, 0f, 0f, 0f, 0f, 0f, energy = 0.5f, held = held)
 
-    @Test fun theSunHasThirtyTwoGapsFromTheBands() {
-        assertEquals(32, NeonLoFiWorld.GAPS)
-        val low = NeonLoFiWorld()
-        val bass = FloatArray(48) { if (it < 3) 0.9f else 0.02f }
-        for (i in 1..60) low.advance(state(bandsFrame(i / 60f, bass), i / 60f), low.controls, 0.37f)
-        assertTrue(low.gaps[0] > 0.5f, "the bottom gap is ${low.gaps[0]}")
-        assertTrue(low.gaps[31] < 0.1f, "the top gap is ${low.gaps[31]}")
-        val high = NeonLoFiWorld()
-        val treble = FloatArray(48) { if (it >= 40) 0.9f else 0.02f }
-        for (i in 1..60) high.advance(state(bandsFrame(i / 60f, treble), i / 60f), high.controls, 0.37f)
-        assertTrue(high.gaps[31] > 0.5f, "the top gap is ${high.gaps[31]}")
-        assertTrue(high.gaps[0] < 0.1f, "the bottom gap is ${high.gaps[0]}")
-    }
-
-    @Test fun theTerracesAreTheSpectrumBackInTime() {
-        val w = NeonLoFiWorld()
-        val settings = w.controls.copyOf().apply { this[6] = 0f }
-        val first = FloatArray(48) { if (it in 9..11) 0.9f else 0.02f }
-        val second = FloatArray(48) { if (it in 36..38) 0.9f else 0.02f }
-        var t = 0f
-        repeat(30) { t += 1f / 60f; w.advance(state(bandsFrame(t, first), t), settings, 0.37f) }
-        repeat(180) { t += 1f / 60f; w.advance(state(bandsFrame(t, second), t), settings, 0.37f) }
-        val travel = w.flight.travel.toFloat()
-        assertEquals(0f, travel)
-        val nearHigh = w.floorHeight(12, travel + 1f); val nearLow = w.floorHeight(3, travel + 1f)
-        val backHigh = w.floorHeight(12, travel + 40f); val backLow = w.floorHeight(3, travel + 40f)
-        assertTrue(nearHigh > nearLow, "now the high lane stands taller: $nearHigh against $nearLow")
-        assertTrue(backLow > backHigh, "3.3 s back the low lane stands taller: $backLow against $backHigh")
-        // A paused player stamps no row.
-        val terrace = w.terrace.copyOf()
-        repeat(120) { t += 1f / 60f; w.advance(state(bandsFrame(t, first, held = true), t), settings, 0.37f) }
-        assertContentEquals(terrace, w.terrace)
-    }
-
-    @Test fun theTerracesAreContinuousBetweenRows() {
-        val w = NeonLoFiWorld()
-        val settings = w.controls.copyOf().apply { this[6] = 0f }
-        for (i in 1..300) {
-            val t = i / 60f
-            // A new loud lane every half second, so neighbouring rows differ.
-            val loud = (i / 30) % 16
-            val bands = FloatArray(48) { if (it / 3 == loud) 0.9f else 0.05f }
-            w.advance(state(bandsFrame(t, bands), t), settings, 0.37f)
-        }
-        var checked = 0
-        for (lane in 0..15) {
-            var fine = 0f; var row = 0f
-            var z = 2f
-            while (z < 44f) {
-                fine = max(fine, abs(w.floorHeight(lane, z + 0.1f) - w.floorHeight(lane, z)))
-                row = max(row, abs(w.floorHeight(lane, z + 3f) - w.floorHeight(lane, z)))
-                z += 0.1f
-            }
-            // Only the lanes that were loud inside the last four seconds change between rows.
-            if (row < 0.05f) continue
-            checked++
-            assertTrue(fine < row * 0.25f, "lane $lane jumps $fine in a tenth of a unit against $row a row")
-        }
-        assertTrue(checked >= 6, "only $checked lanes changed between rows")
-    }
-
-    /** A world fed a steady rising spectrum, so every lane stands at its own height. */
-    private fun rising(seconds: Float, cycle: Float = 2f, w: NeonLoFiWorld = NeonLoFiWorld(), start: Float = 0f,
-        before: (Int) -> Unit = {}): NeonLoFiWorld {
-        val bands = FloatArray(48) { 0.05f + 0.9f * it / 47f }
+    /** A world fed [bands] for [seconds], with the car stopped. */
+    private fun fed(bands: FloatArray, seconds: Float, w: NeonLoFiWorld = NeonLoFiWorld(), start: Float = 0f): NeonLoFiWorld {
         val settings = w.controls.copyOf().apply { this[6] = 0f }
         for (i in 1..(seconds * 60).toInt()) {
-            before(i)
             val t = start + i / 60f
-            w.advance(state(bandsFrame(t, bands), t), settings, 0.37f, cycle = cycle)
+            w.advance(state(bandsFrame(t, bands), t), settings, 0.37f)
         }
         return w
     }
 
-    @Test fun theFormIsTheRegionAndAMorphRelaysTheLanes() {
-        val w = rising(2f)
-        assertTrue(NeonLoFiWorld.FORMS[w.form] in listOf("Highway", "Mountain pass", "City", "Coast"))
-        assertEquals((0 until 4).maxBy { w.regions.weights[it] }, w.form)
-        val z = w.flight.travel.toFloat() + 10f
-        val top = w.floorHeight(15, z)
-        val bottom = w.floorHeight(0, z)
-        assertTrue(top > bottom + 0.2f, "the lanes differ: $top against $bottom")
-        w.morph()
-        var most = 0f
-        rising(2.1f, w = w, start = 2f) { most = max(most, w.laneMix) }
-        assertTrue(most > 0.9f, "the relay eased only to $most")
-        assertTrue(w.laneMirror)
-        assertEquals(0f, w.laneMix)
-        assertEquals(top, w.floorHeight(0, z), 0.02f, "lane 0 now stands where lane 15 stood")
-        assertFalse(w.towerSwap)
-        w.morph()
-        rising(2.1f, w = w, start = 4.1f)
-        assertTrue(w.towerSwap, "the second morph swaps the towers")
-        assertTrue(w.laneMirror, "the second morph leaves the lanes")
+    @Test fun theHillsRiseWithTheHeardSongAndAPauseLeavesThem() {
+        val quiet = fed(FloatArray(48) { 0.05f }, 6f)
+        val loud = fed(FloatArray(48) { 0.9f }, 6f)
+        // The left third holds the hills; the newest history stands in the middle of the table.
+        val column = NeonLoFiWorld.RIDGE_COLUMNS / 5
+        assertTrue(loud.profile[column] > quiet.profile[column] * 1.3f,
+            "loud hills ${loud.profile[column]} against quiet ${quiet.profile[column]}")
+        // The sea side stays level.
+        assertTrue(loud.profile[NeonLoFiWorld.RIDGE_COLUMNS - 1] < 0.02f)
+        val before = loud.profile.copyOf()
+        repeat(120) { loud.advance(state(bandsFrame(6f, FloatArray(48) { 0.1f }, held = true), 6f + it / 60f), loud.controls, 0.37f) }
+        assertContentEquals(before, loud.profile)
     }
 
-    @Test fun aBirthRaisesATowerClusterAhead() {
-        val w = rising(2f)
-        assertTrue(w.clusterAge < 0f)
+    @Test fun theBandsStainTheirOwnLanesOfTheRoad() {
+        val left = fed(FloatArray(48) { if (it < 6) 0.9f else 0.02f }, 2f)
+        val right = fed(FloatArray(48) { if (it >= 42) 0.9f else 0.02f }, 2f)
+        assertTrue(NeonLoFiFallback.stainOf(left, 0) > NeonLoFiFallback.stainOf(left, 7) + 0.3f)
+        assertTrue(NeonLoFiFallback.stainOf(right, 7) > NeonLoFiFallback.stainOf(right, 0) + 0.3f)
+    }
+
+    @Test fun theFormIsTheRegionAndAutoStartsOnTheCoast() {
+        val w = fed(FloatArray(48) { 0.5f }, 2f)
+        assertEquals("Coast", NeonLoFiWorld.FORMS[w.form])
+        assertEquals((0 until 4).maxBy { w.regions.weights[it] }, w.form)
+    }
+
+    @Test fun aMorphTurnsTheBendAndABirthBringsANewHeadlandPast() {
+        val w = fed(FloatArray(48) { 0.5f }, 1f)
+        val bend = w.flight.curvature(50f)
+        w.flight.morph(0)
+        fed(FloatArray(48) { 0.5f }, 8f, w, 1f)
+        assertTrue(w.flight.curvature(50f) > bend + 0.0004f, "the bend tightened from $bend to ${w.flight.curvature(50f)}")
+        assertTrue(w.headlandAge < 0f)
+        val rest = w.headlandTip
+        val seed = w.headlandSeed
         w.birth()
-        assertEquals(0f, w.clusterAge)
-        rising(2.05f, w = w, start = 2f)
-        assertEquals(1f, w.clusterAge)
-        val paint = NeonLoFiPaint().also { it.prepare(state(bandsFrame(4.1f, FloatArray(48) { 0.5f }), 4.1f), w) }
-        val decor = NeonLoFiDecor().also { it.build(w, paint, 960f, 540f, false) }
-        assertEquals(4, decor.clusterTowers)
+        assertEquals(0f, w.headlandAge)
+        assertTrue(w.headlandSeed != seed, "a birth seeds a new headland")
+        var most = rest
+        fed(FloatArray(48) { 0.5f }, NeonLoFiWorld.HEADLAND_SECONDS * 0.5f, w, 9f)
+        most = max(most, w.headlandTip)
+        assertTrue(most > rest + 0.3f, "halfway the tip stands at $most, from $rest")
+        fed(FloatArray(48) { 0.5f }, NeonLoFiWorld.HEADLAND_SECONDS * 0.6f, w, 9f + NeonLoFiWorld.HEADLAND_SECONDS * 0.5f)
+        assertTrue(w.headlandAge < 0f)
+        assertEquals(rest, w.headlandTip, 0.001f)
     }
 
     @Test fun heldFreezesEveryActorWhileSilenceRecordsZerosAndSettles() {
         val w = NeonLoFiWorld(); run(w, 5f)
         val before = w.lanes.copyOf(); val profile = w.profile.copyOf(); val travel = w.flight.travel
-        val time = w.time; val newest = w.history.newestMicros; val phase = w.flight.phase
+        val time = w.time; val newest = w.history.newestMicros; val phase = w.flight.arcSin.copyOf()
         repeat(240) { w.advance(state(neonFrame(5_000_000, held = true), 6f + it / 60f), w.controls, 0.9f) }
         assertContentEquals(before, w.lanes); assertContentEquals(profile, w.profile)
         assertEquals(travel, w.flight.travel); assertEquals(time, w.time); assertEquals(newest, w.history.newestMicros)
-        assertEquals(phase, w.flight.phase)
+        assertContentEquals(phase, w.flight.arcSin)
         run(w, 4f, value = 0f, start = 10f)
         assertTrue(w.lanes.all { it < 0.0001f }); assertEquals(0f, w.flight.velocity)
         assertContentEquals(profile, w.profile)
@@ -162,7 +112,7 @@ class NeonLoFiWorldTest {
             assertTrue(w.lanes.sum() > 1f); assertTrue(w.history.count > 10)
         }
         val still = NeonLoFiWorld(); run(still, 5f, motion = 0f)
-        assertEquals(0.0, still.flight.travel); assertEquals(0.0, still.time); assertEquals(0f, still.flight.bank)
+        assertEquals(0.0, still.flight.travel); assertEquals(0.0, still.time)
         val reduced = NeonLoFiWorld(); run(reduced, 5f, motion = 0.3f)
         val full = NeonLoFiWorld(); run(full, 5f)
         assertEquals(full.flight.travel * 0.3, reduced.flight.travel, 0.001)
@@ -181,35 +131,61 @@ class NeonLoFiWorldTest {
         val sample = state(frame, 1.066667f, 1f / 15f)
         w.advance(sample, w.controls, 0.37f)
         assertEquals(4L, w.eventCount); assertEquals(2L, w.compoundCount)
-        assertTrue(w.impulses[0] > 0.9f * 0.32f * exp(-0.057f * 5f), "Weak attack after strong still contributes")
-        assertTrue(w.impulses[0] < 0.4f, "One attack's generic detection must not double its regional impulse")
-        val impulses = w.impulses.copyOf()
+        val live = w.accents.filter { it.age < 2.5f }
+        assertEquals(2, live.size, "two attacks, two marks")
+        assertEquals(0.9f * exp(-0.0567f * 5f), live.maxOf { it.strength }, 0.01f,
+            "one attack's generic detection must not double its mark")
+        val strengths = w.accents.map { it.strength }
         repeat(5) { w.advance(sample, w.controls, 0.37f) }
-        assertContentEquals(impulses, w.impulses); assertEquals(4L, w.eventCount)
+        assertEquals(strengths, w.accents.map { it.strength }); assertEquals(4L, w.eventCount)
         w.advance(state(frame, 1.08f), w.controls, 0.37f)
         assertEquals(4L, w.eventCount)
     }
-    @Test fun fullSpectrumFloorRespondsWithNoTravelNoEventsAndNoPrivateGain() {
+    @Test fun theLanesFollowTheFullSpectrumWithNoTravelAndNoEvents() {
         val low = NeonLoFiWorld(); val high = NeonLoFiWorld()
         run(low, 2f, value = 0.2f, motion = 0f); run(high, 2f, value = 0.8f, motion = 0f)
-        for (lane in 0..15) assertTrue(high.floorHeight(lane, 20f) > low.floorHeight(lane, 20f) * 1.8f)
+        for (lane in 0..15) assertTrue(high.slowLanes[lane] > low.slowLanes[lane] * 1.8f)
         assertEquals(0L, low.eventCount); assertEquals(0L, high.eventCount)
+        assertEquals(0.0, high.flight.travel)
     }
-    @Test fun independentBassAndBodyMeasurementsApplyLocalFloorLoad() {
-        fun sample(bass: Float, mid: Float): NeonLoFiWorld {
-            val w = NeonLoFiWorld(); val bands = FloatArray(64) { 0.2f }
-            for (i in 0..120) {
-                val frame = SpectrumFrame(i * 16_667L, bands, bands, FloatArray(0), 0.5f, bass, mid, 0f, 0f, 0f)
-                w.advance(state(frame, i / 60f), w.controls, 0.37f)
-            }
-            return w
-        }
-        val base = sample(0f, 0f); val low = sample(0.8f, 0f); val body = sample(0f, 0.8f)
-        assertTrue(low.floorHeight(1, 20f) > base.floorHeight(1, 20f) + 0.1f)
-        assertEquals(base.floorHeight(8, 20f), low.floorHeight(8, 20f), 0.00001f)
-        assertTrue(body.floorHeight(8, 20f) > base.floorHeight(8, 20f) + 0.1f)
-        assertEquals(base.floorHeight(1, 20f), body.floorHeight(1, 20f), 0.00001f)
+
+    private fun hit(w: NeonLoFiWorld, sequence: Long, micros: Long, kind: AudioEventKind, strength: Float = 0.9f) {
+        val item = DeliveredAudioEvent(AudioEvent(Generation.Initial, 0, sequence,
+            AudioDetection(kind, micros, micros, strength, 0.95f, 0.8f)), 0)
+        val bands = FloatArray(64) { 0.5f }
+        val frame = SpectrumFrame(micros, bands, bands, FloatArray(0), 0.5f, 0.5f, 0.5f, 0.5f, 0f, 0f,
+            events = AudioEventDelivery(Generation.Initial, 0, micros, arrayOf(item)))
+        w.advance(state(frame, micros / 1e6f), w.controls, 0.37f)
     }
+
+    @Test fun aLowHitLeavesAStreakAheadOnAWheelTrackThatStaysWhereItLanded() {
+        val w = NeonLoFiWorld(); run(w, 2f)
+        val travel = w.flight.travel
+        hit(w, 0, 2_016_667, AudioEventKind.LowTransient)
+        val streak = w.accents.single { it.age < 2.5f }
+        assertEquals(0, streak.region)
+        assertEquals(travel + NeonLoFiWorld.STREAK_AHEAD, streak.z, 0.5)
+        assertEquals(NeonLoFiWorld.WHEEL_TRACK, abs(streak.lateral - NeonLoFiFlight.CAMERA_X), 0.001f)
+        assertTrue(w.puddle > 0.3f, "the wet patch lifts the reflection: ${w.puddle}")
+        val z = streak.z
+        run(w, 0.5f, start = 2.02f)
+        assertTrue(w.flight.travel > travel + 1.0, "the car drove on")
+        assertEquals(z, streak.z, "the streak keeps its world place")
+        hit(w, 1, 2_533_333, AudioEventKind.LowTransient)
+        val second = w.accents.filter { it.age < 2.5f && it !== streak }.single()
+        assertTrue(abs(second.lateral - streak.lateral) > 1f, "the next streak takes the other wheel track")
+    }
+
+    @Test fun aBodyHitLightsARunOfTheRailAhead() {
+        val w = NeonLoFiWorld(); run(w, 2f)
+        hit(w, 0, 2_016_667, AudioEventKind.BodyTransient)
+        val run = w.accents.single { it.age < 2.5f }
+        assertEquals(1, run.region)
+        assertEquals(NeonLoFiWorld.RAIL_X, run.lateral)
+        assertTrue(w.railLight > 0.5f)
+        assertEquals(0f, w.puddle)
+    }
+
     @Test fun automaticRegionsNeedEvidenceAndSixtySecondDwell() {
         val region = NeonLoFiRegions()
         repeat(240 * 60) { region.advance(1f / 60, 1f, -1, 2f, 0.37f, 0.5f, 0.5f, 0.5f, false) }
@@ -237,7 +213,7 @@ class NeonLoFiWorldTest {
         fun replay(): List<Float> {
             for (i in 0..900) w.advance(state(neonFrame(i * 16_667L), i / 60f), w.controls, 0.84f)
             return w.lanes.toList() + w.profile.toList() + w.regions.weights.toList() +
-                listOf(w.flight.travel.toFloat(), w.flight.bank, w.flight.layout, w.time.toFloat())
+                listOf(w.flight.travel.toFloat(), w.flight.steer, w.flight.layout, w.time.toFloat(), w.headlandTip)
         }
         val first = replay(); w.reset(); assertEquals(first, replay())
     }

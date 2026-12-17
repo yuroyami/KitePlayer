@@ -29,9 +29,9 @@ class NeonLoFiLightTest {
                     VisualizerSurface(viz, { current }, palette = palette, modifier = Modifier.fillMaxSize(), post = true)
                 })
                 val light = FloatArray(240 * 424); val red = FloatArray(light.size); val pixels = IntArray(light.size)
-                val general = FlashCaptureTest.AreaFlashes(); // The general counter on the red trace, until Night Drive's red is fixed (#972): with the red
-                // rule's own step, FlashCaptureTest.redFlashes(), the red fixture gives 4 a second.
-                val reds = FlashCaptureTest.AreaFlashes()
+                val general = FlashCaptureTest.AreaFlashes()
+                // The red rule's own step on the red trace, as the survey counts it (#784, #972).
+                val reds = FlashCaptureTest.redFlashes()
                 var flashes = 0; var redFlashes = 0; var luma = 0.0
                 try {
                     repeat(180) { frame ->
@@ -52,13 +52,16 @@ class NeonLoFiLightTest {
                 // A black or frozen picture has no flashes either, so it has to show light and movement first.
                 assertTrue(luma / 180 > 0.02, "Finished light $palette maxima=$maxima drew almost nothing: mean ${luma / 180}")
                 assertTrue(general.widest > 0.02f, "Finished light $palette maxima=$maxima never moved: widest ${general.widest}")
-                // The policy allows no saturated red flashing at all (#784), but Night Drive still flashes
-                // red once a second under Sunset, and this suite is in the gate: lower this to 0
-                // with the drawing's fix (#972).
-                assertTrue(flashes <= 3 && redFlashes <= 3, "Finished light $palette maxima=$maxima: luma=$flashes red=$redFlashes")
+                // The policy allows no saturated red flashing at all (#784): no finished colour is saturated red (#972).
+                assertTrue(flashes <= 3, "Finished light $palette maxima=$maxima: luma=$flashes")
+                assertEquals(0, redFlashes, "Finished light $palette maxima=$maxima: red=$redFlashes")
             }
         }
     }
+    /** The ground's exposure for a display light, before the Brightness control and the guard. */
+    private fun exposureOf(light: Float) =
+        (light / NeonLoFiPaint.LIGHT_REFERENCE).pow(NeonLoFiPaint.GROUND_GAMMA).coerceAtMost(1.6f)
+
     @Test fun oneReferenceExposureIsMonotonicAndNeutralPalettesStayNeutral() {
         val paint = NeonLoFiPaint(); val world = NeonLoFiWorld()
         val neutral = VizPalette.fromColors("Neutral fixture", listOf(Color.DarkGray, Color.Gray, Color.LightGray))
@@ -69,13 +72,13 @@ class NeonLoFiLightTest {
             val frame = neonFrame(i * 250_000L, i / 20f)
             val state = VizRenderState(frame, i / 4f, 0.25f, neutral)
             world.advance(state, world.controls, 0.37f); paint.prepare(state, world)
-            val c = paint.color(1, 0.8f)
+            val c = paint.color(NeonLoFiPaint.ASPHALT, 0.8f)
             // The silence floor fades as the music becomes audible, so light rises with the level from
             // there, once the eased light has come down from the floor to the level (#972).
             val floor = NeonLoFiPaint.IDLE_LIGHT * (1f - frame.audible.coerceIn(0f, 1f))
             val wanted = max(floor, lightFor(frame.energy))
             if (frame.audible >= 1f && easedBefore <= wanted) { assertTrue(c.red >= previous, "light fell at step $i"); checked++ }
-            if (i == 0) assertEquals(world.controls[3] * NeonLoFiPaint.IDLE_LIGHT.pow(NeonLoFiPaint.DISPLAY_GAMMA), paint.exposure, 0.000001f)
+            if (i == 0) assertEquals(world.controls[3] * exposureOf(NeonLoFiPaint.IDLE_LIGHT), paint.exposure, 0.000001f)
             assertEquals(c.red, c.green, 0.015f); assertEquals(c.green, c.blue, 0.015f)
             previous = c.red
             // The exposure eases toward the level (#972): it moves toward it and never past it.
@@ -87,7 +90,7 @@ class NeonLoFiLightTest {
             val guarded = VizRenderState(frame, i / 4f, 0f, neutral).also { it.lightScale = 0.5f }
             paint.prepare(guarded, world)
             assertEquals(eased, paint.light, 0f)
-            assertEquals(world.controls[3] * eased.pow(NeonLoFiPaint.DISPLAY_GAMMA) * 0.5f, paint.exposure, 0.000001f)
+            assertEquals(world.controls[3] * exposureOf(eased) * 0.5f, paint.exposure, 0.000001f)
         }
         assertTrue(checked >= 10, "only $checked audible steps")
     }

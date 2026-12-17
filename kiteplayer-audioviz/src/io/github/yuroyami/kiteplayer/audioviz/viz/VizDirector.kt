@@ -115,6 +115,12 @@ public class VizDirector(
      */
     public var calmChanges: Boolean = false
 
+    /**
+     * Told, on each drawn frame of a directed surface, which drawing each slot shows and the
+     * palette that slot draws it in. Tests read it to check that each side wears its own look.
+     */
+    internal var onSlotLooks: ((showing: Visualization, shown: VizPalette, arriving: Visualization?, arrivingShown: VizPalette?) -> Unit)? = null
+
     /** Seconds until the next change, or -1 when it is not known. */
     public var nextChangeSeconds: Float = -1f
         private set

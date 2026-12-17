@@ -768,6 +768,7 @@ private fun DirectedCanvas(
             renderStateOf(current, tick, deltaSeconds,
                 stage.looks.arriving.advance(palette, it, current, deltaSeconds), future, motionScale, light, quality)
         }
+        director.onSlotLooks?.invoke(showing, state.palette, next, incoming?.palette)
         // Both drawings of a change read the analysis, so the analyser fills what either reads (#949).
         demand?.outputs = analyserOutputsOf(showing) or (next?.let(::analyserOutputsOf) ?: 0)
         var offers = offersOf(showing, current.mood) or (next?.let { offersOf(it, current.mood) } ?: 0)

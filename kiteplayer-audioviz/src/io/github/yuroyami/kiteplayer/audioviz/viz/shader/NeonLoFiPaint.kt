@@ -123,7 +123,7 @@ internal class NeonLoFiPaint {
         val APRICOT = Color(0xFFFF964D)
         val CROWN = Color(0xFFFFD27A)
         val CYAN = Color(0xFF66D4E0)
-        val ASPHALT_VIOLET = Color(0xFF1A1427)
+        val ASPHALT_VIOLET = Color(0xFF100C1C)
         val LAND_INK = Color(0xFF0D0812)
         val FAR_HILL = Color(0xFF2A1530)
         val SEA_VIOLET = Color(0xFF231C37)

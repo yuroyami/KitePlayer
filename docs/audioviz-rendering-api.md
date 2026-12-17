@@ -125,13 +125,17 @@ stands at 61.5 percent of the height in landscape and at half the height in port
 - One analytic shader draws the sky, the sun, the land, the sea and the wet road, with no height
   march. Five mesh batches add the road marks, the far city, the poles and wires, the rail with
   the barrier and the lamp posts, and the lamps' heads.
-- The sun stands still. Its size, place, stripes and light never follow a beat.
+- The sun stands still. Seven dark bands cross its lower half, wider toward the horizon. Its
+  size, place, bands and light never follow a beat.
 - The hills on the left are the heard song: the newest quarter second stands in the middle of
   the ridge table, older seconds toward the edges, from a 64-band, 360-row history at 4 Hz of
-  media time. Silence and a pause leave the land as it is.
-- With a supported pulse the road passes one lane dash a beat and one lamp every two dashes.
-  Without one, the mood sets the pace. Every dash, lamp, pole and rail post has a fixed world
-  place, so the car drives past it.
+  media time. The whole land also rises and falls a little with the spectrum heard now. Silence
+  and a pause leave the land as it is.
+- The music sets the pace. With a supported pulse the road passes about one white lane dash a
+  beat at a middle level, and one lamp every two dashes. Without one, the mood sets the pace.
+  Louder music drives faster, a drop faster still, and rain slows the car. Every dash, lamp, pole
+  and rail post has a fixed world place, so they stream past while the sun and the horizon stay
+  still. A pause or a silence stops the car.
 - A low hit leaves a warm, broken streak on a wheel track a few units ahead. The streak keeps its
   world place and slides under the car. It also leaves a puddle that warms the near road and
   lifts the reflection.

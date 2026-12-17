@@ -46,7 +46,7 @@ internal class NeonLoFiFloor {
             dashStarts[dashCount++] = start
             val near = NeonLoFiHistory.smooth(2f, 14f, d0)
             val fade = 1f - NeonLoFiHistory.smooth(DASH_FAR * 0.5f, DASH_FAR, d0)
-            val color = paint.color(NeonLoFiPaint.PAINT, DASH_LIGHT * (0.6f + 0.4f * near), fade).toArgb()
+            val color = paint.color(NeonLoFiPaint.PAINT, DASH_LIGHT * (0.3f + 0.7f * near), fade).toArgb()
             NeonLoFiDecor.band(mesh, f, -0.08f, 0.08f, d0, d1, width, height, color)
         }
         streaks(world, paint, width, height)
@@ -82,8 +82,8 @@ internal class NeonLoFiFloor {
         const val EDGE_X = 3.05f
         const val EDGE_FAR = 160f
         /** The marks' light: low, so a mark passing under a cell changes it by less than a flash step. */
-        const val EDGE_LIGHT = 0.16f
-        const val DASH_LIGHT = 0.20f
+        const val EDGE_LIGHT = 0.35f
+        const val DASH_LIGHT = 0.5f
         const val STREAK_LIGHT = 0.4f
         const val STREAK_WIDTH = 0.35f
         const val RISE_SECONDS = 0.2f

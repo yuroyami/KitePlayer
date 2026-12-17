@@ -64,18 +64,21 @@ internal class NeonLoFiFallback {
             ((1f + o) / 6f) to NeonLoFiPaint.display(rgb)
         }
         drawCircle(Brush.radialGradient(*glowColours, center = centre, radius = r * 6f), r * 6f, centre, blendMode = BlendMode.Plus)
-        // The disc and its seven still gaps, fine at the crown and wider toward the horizon.
+        // The disc and its seven still bands across the lower half, darker sky showing through each.
         disc.rewind(); disc.addOval(Rect(centre - Offset(r, r), Size(r * 2, r * 2)))
         val top = NeonLoFiPaint.display(FloatArray(3) { paint.roles[NeonLoFiPaint.SUN_TOP * 3 + it] * 1.7f * e })
         val bottom = NeonLoFiPaint.display(FloatArray(3) { paint.roles[NeonLoFiPaint.SUN_LOW * 3 + it] * 1.7f * e })
         val brush = Brush.verticalGradient(0f to top, 0.075f to top, 0.95f to bottom, 1f to bottom,
             startY = centre.y - r, endY = centre.y + r)
+        airAt(world, paint, view, view.sun[0], w, h)
+        val shade = NeonLoFiPaint.display(FloatArray(3) { air[it] * NeonLoFiSky.GAP_SHADE })
         clipPath(disc) {
+            drawRect(shade, Offset(centre.x - r, centre.y - r), Size(r * 2, r * 2))
             var from = centre.y - r
-            for (k in 0 until 7) {
-                val fk = k / 6f
-                val middle = centre.y + (0.04f + 0.86f * fk.pow(0.8f)) * r
-                val half = (0.010f + 0.045f * fk) * r
+            for (k in 0 until NeonLoFiSky.STRIPES) {
+                val fk = k / (NeonLoFiSky.STRIPES - 1f)
+                val middle = centre.y + (NeonLoFiSky.STRIPE_FROM + NeonLoFiSky.STRIPE_SPAN * fk) * r
+                val half = (NeonLoFiSky.GAP_MIN + NeonLoFiSky.GAP_GROW * fk) * r
                 if (middle - half > from) drawRect(brush, Offset(centre.x - r, from), Size(r * 2, middle - half - from))
                 from = max(from, middle + half)
             }
@@ -135,7 +138,7 @@ internal class NeonLoFiFallback {
         for (c in 0..2) into[c] = into[c] * paint.exposure * (1f - fog) + air[c] * 0.7f * fog
         // The bands' wet lanes mirror the horizon glow, as in the shader without its streaks.
         val stainLight = stain(world, x) * road * NeonLoFiSky.STAIN * 0.8f * (1f - NeonLoFiHistory.smooth(30f, 90f, d))
-        for (c in 0..2) into[c] += (roles[NeonLoFiPaint.SKY_LOW * 3 + c] * 0.3f + roles[NeonLoFiPaint.SUN_LOW * 3 + c] * 0.7f) *
+        for (c in 0..2) into[c] += (roles[NeonLoFiPaint.SKY_LOW * 3 + c] * 0.7f + roles[NeonLoFiPaint.SUN_LOW * 3 + c] * 0.3f) *
             stainLight * paint.exposure * (1f - fog)
         // The puddle, the rail's light and the rain, as in the shader.
         val close = 1f - NeonLoFiHistory.smooth(15f, 70f, d)

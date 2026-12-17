@@ -43,6 +43,21 @@ class NeonLoFiWorldTest {
         assertContentEquals(before, loud.profile)
     }
 
+    @Test fun louderMusicDrivesTheCarFaster() {
+        fun travelled(energy: Float): Double {
+            val w = NeonLoFiWorld(); val bands = FloatArray(48) { 0.4f }
+            for (i in 1..600) {
+                val t = i / 60f
+                val frame = SpectrumFrame((t * 1e6).toLong(), bands, bands, FloatArray(0), 0.5f, 0f, 0f, 0f, 0f, 0f, energy = energy)
+                w.advance(state(frame, t), w.controls, 0.37f)
+            }
+            return w.flight.travel
+        }
+        val calm = travelled(0.1f); val loud = travelled(0.9f)
+        assertTrue(calm > 0.0, "a calm song still drives")
+        assertTrue(loud > calm * 1.4, "loud travelled $loud against calm $calm")
+    }
+
     @Test fun theBandsStainTheirOwnLanesOfTheRoad() {
         val left = fed(FloatArray(48) { if (it < 6) 0.9f else 0.02f }, 2f)
         val right = fed(FloatArray(48) { if (it >= 42) 0.9f else 0.02f }, 2f)

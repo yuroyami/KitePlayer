@@ -114,7 +114,7 @@ internal object CaptureCues {
         ),
         // #1066: the mids rise over the 2 s before H, two low hits and a drop.
         Cue(
-            name = "Alchemy",
+            name = "Alchemy 2",
             lobes = { s -> val mid = mix(0.19f, 0.55f, (s + 2f) / 2f); listOf(DEFAULT_LOBES[0], DEFAULT_LOBES[1].copy(a = 0.19f * mid / 0.33f), DEFAULT_LOBES[2]) },
             readings = { s -> Readings(mid = mix(0.19f, 0.55f, (s + 2f) / 2f)) },
             hits = listOf(drop(-1.0f), low(-0.9f), low(-0.22f)),

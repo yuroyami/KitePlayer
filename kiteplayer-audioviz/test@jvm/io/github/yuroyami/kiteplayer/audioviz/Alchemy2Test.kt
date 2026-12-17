@@ -4,7 +4,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.MemoryField
 import io.github.yuroyami.kiteplayer.audioviz.viz.paletteFor
-import io.github.yuroyami.kiteplayer.audioviz.viz.shader.Alchemy
+import io.github.yuroyami.kiteplayer.audioviz.viz.shader.Alchemy2
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.FoldFlow
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.InkRim
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.LeafTracer
@@ -16,18 +16,18 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Alchemy is an emerald ink eddy round a tilted black opening. The memory field keeps a layer of
+ * Alchemy 2 is an emerald ink eddy round a tilted black opening. The memory field keeps a layer of
  * every new sound and carries it outward, and a drop lays one gold filament that the same flow
  * carries off.
  */
-class AlchemyTest {
+class Alchemy2Test {
 
     init { useSkiaGraphics() }
 
     @Test
     fun theFieldHoldsTheWaveformAMomentLater() {
-        val playing = Alchemy()
-        val silent = Alchemy()
+        val playing = Alchemy2()
+        val silent = Alchemy2()
         var inkAfterSilence = 1f
         var inkWhilePlaying = 0f
         RenderHarness.forEachFrame(playing, 96, 54, 600, VizPalette.Prism, RenderHarness.Song.Lively) { _, step ->
@@ -43,8 +43,8 @@ class AlchemyTest {
 
     @Test
     fun aKickPushesTheFieldOutward() {
-        val plain = Alchemy()
-        val kicked = Alchemy()
+        val plain = Alchemy2()
+        val kicked = Alchemy2()
         var plainInk = 0f
         var kickedInk = 0f
         // Both runs write the same lip; the kick shows in how far out the older ink has been carried.
@@ -89,7 +89,7 @@ class AlchemyTest {
 
     @Test
     fun nothingMovesWhileThePlayerIsPaused() {
-        val alchemy = Alchemy()
+        val alchemy = Alchemy2()
         val player = RenderHarness.player(RenderHarness.Song.Lively, 8f)
         var last: io.github.yuroyami.kiteplayer.audioviz.SpectrumFrame? = null
         var first: IntArray? = null
@@ -117,7 +117,7 @@ class AlchemyTest {
 
     @Test
     fun aDropLaysOneGoldFilamentThatRidesTheInkAndLeaves() {
-        val alchemy = Alchemy()
+        val alchemy = Alchemy2()
         var goldBefore = -1
         var mostGold = 0
         var seenActive = false
@@ -167,7 +167,7 @@ class AlchemyTest {
 
     @Test
     fun theOpeningStaysBlackAtHighDriveAndSitsRightOfTheMiddle() {
-        val alchemy = Alchemy()
+        val alchemy = Alchemy2()
         val width = 160
         val height = 90
         var brightest = 0f
@@ -197,7 +197,7 @@ class AlchemyTest {
 
     @Test
     fun thePictureHasNoMirrorSymmetryAndRunsOffEveryEdge() {
-        val alchemy = Alchemy()
+        val alchemy = Alchemy2()
         val width = 160
         val height = 90
         var pixels = IntArray(0)
@@ -227,7 +227,7 @@ class AlchemyTest {
     fun noColourOfAnyPaletteHoldsSaturatedRed() {
         for (palette in VizPalette.entries + VizPalette.Artist) {
             var worst = 0f
-            RenderHarness.forEachFrameOf(Alchemy(), 96, 54, InjectedFrames.STRUCTURE_STEP + 60, palette,
+            RenderHarness.forEachFrameOf(Alchemy2(), 96, 54, InjectedFrames.STRUCTURE_STEP + 60, palette,
                 source = { step -> InjectedFrames.frame(VizDriver.Drop, step) }) { bitmap, step ->
                 if (step % 20 != 0) return@forEachFrameOf
                 for (pixel in IntArray(96 * 54).also { bitmap.readPixels(it) }) {
@@ -242,9 +242,9 @@ class AlchemyTest {
 
     @Test
     fun theArtistLookIsJadeAndMintOnNearBlack() {
-        val alchemy = Alchemy()
+        val alchemy = Alchemy2()
         val look = paletteFor(VizPalette.Artist, alchemy)
-        assertTrue(look !== VizPalette.Prism, "Alchemy has a look of its own")
+        assertTrue(look !== VizPalette.Prism, "Alchemy 2 has a look of its own")
         var green = 0
         var lit = 0
         RenderHarness.forEachFrame(alchemy, 96, 54, 240, VizPalette.Artist, RenderHarness.Song.Lively) { bitmap, step ->
@@ -264,7 +264,7 @@ class AlchemyTest {
 
     @Test
     fun reducedMotionHoldsTheDriftAndKeepsNewLayers() {
-        val alchemy = Alchemy()
+        val alchemy = Alchemy2()
         RenderHarness.forEachFrame(alchemy, 96, 54, 240, VizPalette.Artist, RenderHarness.Song.Lively,
             beforeDraw = { it.motionScale = 0f }) { _, _ -> }
         println("alchemy: phase ${alchemy.phase} and ${alchemy.crests} crests with reduced motion")
@@ -274,7 +274,7 @@ class AlchemyTest {
 
     @Test
     fun morphsTurnTheEddyAndBirthsAddAnEddy() {
-        val alchemy = Alchemy()
+        val alchemy = Alchemy2()
         val seen = LinkedHashSet<String>()
         RenderHarness.forEachFrame(alchemy, 96, 54, 7_200, VizPalette.Prism, RenderHarness.Song.Lively) { _, _ ->
             seen += alchemy.forms.form

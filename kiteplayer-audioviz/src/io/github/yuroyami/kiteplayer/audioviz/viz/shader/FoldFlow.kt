@@ -6,7 +6,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Where Alchemy's ink goes: outward from the opening of an [InkRim], round it with a shear, and
+ * Where Alchemy 2's ink goes: outward from the opening of an [InkRim], round it with a shear, and
  * through a few small counter-eddies near the lip.
  *
  * The outward and turning speeds are set once a step by [prepare], in centred units a second. The

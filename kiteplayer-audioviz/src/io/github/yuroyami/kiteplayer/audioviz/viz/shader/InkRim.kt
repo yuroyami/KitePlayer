@@ -8,7 +8,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * The lip of Alchemy's eddy: a tilted ellipse round the black opening, pushed in and out along its
+ * The lip of Alchemy 2's eddy: a tilted ellipse round the black opening, pushed in and out along its
  * normal by slow harmonics, the waveform and the bands.
  *
  * Positions are a memory field's centred units: 0,0 is the middle, one unit is half the view's

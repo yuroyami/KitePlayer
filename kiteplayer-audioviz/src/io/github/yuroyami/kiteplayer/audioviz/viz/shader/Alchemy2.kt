@@ -49,9 +49,9 @@ import kotlin.math.sqrt
  * Positions are the field's centred units, with y pointing down the screen. The memory field world
  * of #391 is kept: the field, its shader helpers and the outward push.
  */
-internal class Alchemy : ShaderPreset(
-    source = AlchemyShader.SOURCE,
-    name = "Alchemy",
+internal class Alchemy2 : ShaderPreset(
+    source = Alchemy2Shader.SOURCE,
+    name = "Alchemy 2",
     bucket = VizEnergy.High,
     seed = 7.932f,
     // A locked camera: all motion is the ink's.
@@ -300,7 +300,7 @@ internal class Alchemy : ShaderPreset(
         with(tracer) { drawFilament(light, GOLD, GOLD_GLOW) }
     }
 
-    /** Where shaders cannot run: dim layered offsets of the same lip, and the filament. Alchemy is not listed there. */
+    /** Where shaders cannot run: dim layered offsets of the same lip, and the filament. Alchemy 2 is not listed there. */
     override fun DrawScope.drawFallback(state: VizRenderState) {
         drawRect(state.palette.background)
         val light = lift * state.lightScale

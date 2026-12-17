@@ -1,7 +1,7 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.shader
 
 /**
- * Alchemy's picture: the memory field's history of crests as a jade fill, translucent sheets laid
+ * Alchemy 2's picture: the memory field's history of crests as a jade fill, translucent sheets laid
  * over it along a sweep that parts round the opening, each palest behind a crisp fold edge, and the
  * black opening cleared at a ragged lip. The field helpers come from
  * [io.github.yuroyami.kiteplayer.audioviz.viz.field.FieldShader], prepended by [ShaderPreset].
@@ -10,7 +10,7 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.shader
  * red, the eased bands in green and the eased push in blue, one texel for each of its 256 samples
  * with a wrap texel at each end.
  */
-internal object AlchemyShader {
+internal object Alchemy2Shader {
 
     const val SOURCE: String = """
 uniform shader uRim;

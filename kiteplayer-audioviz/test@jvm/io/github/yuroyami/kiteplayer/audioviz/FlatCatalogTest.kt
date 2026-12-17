@@ -11,7 +11,7 @@ class FlatCatalogTest {
     init { useSkiaGraphics() }
 
     @Test fun onlyTheRetainedPresetsAreSelectable() {
-        assertEquals(listOf("Bars", "Ocean Mist", "Twin Bloom", "Contour", "Alchemy",
+        assertEquals(listOf("Bars", "Ocean Mist", "Twin Bloom", "Contour", "Alchemy 1", "Alchemy 2",
             "Pipe", "Thin Ice", "Glitch", "Odyssey", "Night Drive",
             "Silk", "Lines", "Honeycomb", "Fracture", "Iris"), VizCatalog.create().map { it.name })
     }
@@ -37,9 +37,18 @@ class FlatCatalogTest {
         }
     }
 
-    @Test fun theFormerNameOfNebulaFieldResolvesToAlchemy() {
-        assertEquals("Alchemy", VizCatalog.canonicalName("Nebula Field"))
-        assertTrue(VizCatalog.matchesSearch("Alchemy", "nebula"))
+    @Test fun theFormerNameOfNebulaFieldResolvesToAlchemy1() {
+        assertEquals("Alchemy 1", VizCatalog.canonicalName("Nebula Field"))
+        assertTrue(VizCatalog.matchesSearch("Alchemy 1", "nebula"))
+    }
+
+    @Test fun theFormerNameAlchemyResolvesToAlchemy1AndAlchemy2FollowsIt() {
+        assertEquals("Alchemy 1", VizCatalog.canonicalName("Alchemy"))
+        assertEquals("Alchemy 1", VizCatalog.canonicalName(" alchemy "))
+        assertEquals("Alchemy 2", VizCatalog.canonicalName("Alchemy 2"))
+        val names = VizCatalog.create().map { it.name }
+        assertEquals(names.indexOf("Alchemy 1") + 1, names.indexOf("Alchemy 2"), "Alchemy 2 comes right after Alchemy 1")
+        assertTrue(VizCatalog.matchesSearch("Alchemy 1", "alch") && VizCatalog.matchesSearch("Alchemy 2", "alch"))
     }
 
     @Test fun formerNamesOfTheMergedDrawingsResolveToIris() {

@@ -67,12 +67,12 @@ sphere and plane tests. Each pixel's line of sight meets the planet, the ring pl
 `AudioVizBrowser` shows that same order as a searchable adaptive preview grid. There are no
 preset categories, category headers or grouped-catalogue entry points.
 
-The catalogue has 15 drawings on desktop, iOS and Android 13 and newer. On older Android it has 12,
-because Alchemy, Pipe and Odyssey need runtime shaders and have no stand-in. The first 10 are the
-library's own: Bars, Ocean Mist, Twin Bloom, Contour, Alchemy, Pipe, Thin Ice, Glitch, Odyssey and
-Night Drive. The last 5 are ports of browser visualisers, each faithful to its original and credited
-below. Each port's class documentation carries the full credit and a list of every way it differs
-from the original.
+The catalogue has 16 drawings on desktop, iOS and Android 13 and newer. On older Android it has 12,
+because Alchemy 1, Alchemy 2, Pipe and Odyssey need runtime shaders and have no stand-in. The first
+11 are the library's own: Bars, Ocean Mist, Twin Bloom, Contour, Alchemy 1, Alchemy 2, Pipe, Thin
+Ice, Glitch, Odyssey and Night Drive. The last 5 are ports of browser visualisers, each faithful to
+its original and credited below. Each port's class documentation carries the full credit and a list
+of every way it differs from the original.
 
 | Drawing | Original | Author | Where | Licence as found |
 | --- | --- | --- | --- | --- |
@@ -224,9 +224,48 @@ and a Canvas stand-in draws the same sheets where runtime shaders cannot run.
 - The drawing has an Artist look of its own: navy water, cobalt terraces, cream lips and a
   vermilion shore whose red share stays at or under the print limit.
 
-## Alchemy, an ink eddy
+## Alchemy 1, a memory field
 
-`Alchemy` is a view down into the throat of an emerald ink eddy. A tilted black opening sits a
+`Alchemy 1` keeps a memory field: a grid of 108 rows and as many columns as the screen's shape asks
+for, each cell holding ink and the ink's age. Every frame a drawer writes the signal into it, a flow
+carries it, and it fades with a half life of 1.4 seconds. The shader reads the grid with a cubic
+B-spline and draws it as banded ink lit from the upper left, with an iso-line at every band, so the
+small grid is crisp at the screen's own resolution. The live drawer is stroked on top at native
+resolution.
+
+- Drawers: Ring, Radar, Dots, Polygon, Twin, Edge and Fan. Ring and Polygon draw the waveform and
+  the bands, Dots and Edge draw the bands, and the rest draw the waveform.
+- Flows: Swirl, Kaleido, Tunnel, Burst, Blocks, Shimmer, Julia and Drift. Their speeds follow the
+  music's pace, so a ballad swirls slowly and nothing moves in a silence or a pause.
+- The form is the pair of drawer and flow, published through `forms`. A morph of the evolution
+  pacer (`Evolution`, which paces form changes by how much is happening in the music) changes the
+  flow's parameters and may change the drawer. A birth changes the flow with a cross fade over one
+  cycle and picks a new drawer. A drop brings Burst. A breakdown brings Dots plus Drift, the Gas
+  form, which also draws thin gas filaments over the ink.
+- A kick pushes the whole field outward for a moment and sends a ring from the core. A snare flips
+  the spin and strikes a lightning arc, at most two a second. A hat throws sparks and specks of ink
+  past the ring, which the flow carries away. A drop turns the ink gold from the core out over one
+  beat, and the gold cools back from the rim over two cycles.
+- The ink takes the cool end of the palette's ramp. Its colour is walked by the ink's age and by
+  `Genes.walk`, and leans towards the song's key when the key is known. Gold is the one fixed
+  accent.
+- Under Artist, Alchemy 1 shows its own look: the stops of Prism turned 20 degrees, which is the
+  turn Prism takes towards a sure key. The ink is blue-violet, teal green and green-gold on near
+  black. No pixel passes 0.65 red in linear light in any palette, so Alchemy 1 never shows a
+  saturated red flash.
+- The saved name Alchemy and the former name Nebula Field both resolve to Alchemy 1, through
+  `VizDirector.startWith` and the browser's search. Alchemy 2, the ink eddy below, comes right
+  after it in the catalogue.
+
+`Alchemy1Test` covers the forms on a drum loop, the ink in music and in silence, the push of a kick,
+the gold of a drop, the arc limit, red in every palette and the Artist look. `WorldsCatalogueTest`
+checks that a low and a high tone draw different pictures, that the loud picture covers at least a
+fifth of the frame, that a calm pad is at least 40 percent dimmer than a drum loop, and that two
+palettes draw different pictures.
+
+## Alchemy 2, an ink eddy
+
+`Alchemy 2` is a view down into the throat of an emerald ink eddy. A tilted black opening sits a
 little right of the middle, and translucent layers of ink fold round it and run off every edge.
 
 - The lip of the opening is an ellipse with its long axis rising to the right by 22 degrees, 0.74
@@ -236,7 +275,7 @@ little right of the middle, and translucent layers of ink fold round it and run 
   The drawn lip is ragged and crisp, most broken below and to the right, with a dark crease where
   the sheets fold over it. The lip never closes the opening. The sheets nearest the lip follow
   its push, eased in heard time like the bands, so their crisp edges never shake with a beat.
-- Alchemy keeps a memory field: a grid of 108 rows and as many columns as the screen's shape asks
+- Alchemy 2 keeps a memory field: a grid of 108 rows and as many columns as the screen's shape asks
   for, each cell holding ink and the ink's age. Each step one flow carries the old ink out of the
   opening and round it, with a shear and two or three small counter-eddies near the lip. Then the
   newest lip is written: a soft wash every step, and a dense crest about every 0.3 heard seconds
@@ -272,11 +311,11 @@ little right of the middle, and translucent layers of ink fold round it and run 
   Transparency (how much light the ink lets through).
 - A pause or a silence holds the picture still. Reduced motion holds the turn and the skirt, slows
   the outward flow, calms the lip and keeps writing new layers, without a crest on each hit.
-- Under Artist, Alchemy shows its own look: near black, jade, mint and a gold filament. Another
-  palette changes the ink. No pixel passes 0.65 red in linear light, so Alchemy never shows a
+- Under Artist, Alchemy 2 shows its own look: near black, jade, mint and a gold filament. Another
+  palette changes the ink. No pixel passes 0.65 red in linear light, so Alchemy 2 never shows a
   saturated red flash.
 
-`AlchemyTest` covers the ink in music and in silence, the push of a kick, the travel of one stripe
+`Alchemy2Test` covers the ink in music and in silence, the push of a kick, the travel of one stripe
 at 0, 0.5, 1 and 2 seconds, a pause, the gold filament, the clear opening at high drive, the
 symmetry and the edges, red in every palette, the Artist look, reduced motion, the forms and the
 closed lip. `WorldsCatalogueTest` checks that a low and a high tone draw different pictures, that

@@ -11,7 +11,7 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * Alchemy's gold filament: one ordered run of [COUNT] particles laid on a part of the newest fold,
+ * Alchemy 2's gold filament: one ordered run of [COUNT] particles laid on a part of the newest fold,
  * carried by the same flow as the ink and drawn as a thin honey line over it.
  *
  * Positions are centred units, as the field's. Each step moves every particle with a midpoint

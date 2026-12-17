@@ -193,7 +193,7 @@ class DirectedLookTest {
     @Test
     fun builtInPairsResolvePerSide() {
         val catalogue = VizCatalog.create()
-        val pairs = listOf("Bars" to "Silk", "Silk" to "Bars", "Alchemy" to "Night Drive", "Honeycomb" to "Bars")
+        val pairs = listOf("Bars" to "Silk", "Silk" to "Bars", "Alchemy 2" to "Night Drive", "Honeycomb" to "Bars")
             .plus(listOf("Ocean Mist" to "Bars", "Bars" to "Ocean Mist"))
             .plus(listOf("Fracture" to "Silk"))
             .plus(listOf("Lines" to "Silk"))
@@ -204,8 +204,9 @@ class DirectedLookTest {
             .plus(listOf("Contour" to "Silk", "Bars" to "Contour"))
             .plus(listOf("Pipe" to "Iris", "Iris" to "Pipe"))
             .plus(listOf("Odyssey" to "Silk", "Bars" to "Odyssey"))
-            .plus(listOf("Alchemy" to "Silk", "Bars" to "Alchemy"))
+            .plus(listOf("Alchemy 2" to "Silk", "Bars" to "Alchemy 2"))
             .plus(listOf("Night Drive" to "Silk", "Bars" to "Night Drive"))
+            .plus(listOf("Alchemy 1" to "Alchemy 2", "Bars" to "Alchemy 1"))
         for ((from, to) in pairs) {
             val a = catalogue.first { it.name == from }
             val b = catalogue.first { it.name == to }

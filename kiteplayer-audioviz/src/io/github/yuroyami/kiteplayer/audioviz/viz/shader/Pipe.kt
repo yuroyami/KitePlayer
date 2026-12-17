@@ -130,10 +130,6 @@ internal class Pipe : ShaderPreset(
     private val flare = Spring(stiffness = 140f, damping = 0.55f)
     /** The kick's light on the nearest rings: at once on the hit, gone in a fraction of a second. */
     private var kickLight = 0f
-    /** The kick's push on the flight, apart from its light, so a kick held back from the light still pushes. */
-    private var kickPush = 0f
-    /** Heard seconds since the last kick flare or snare ring. One of them shows at most once in [ACCENT_GAP]. */
-    private var accentRest = ACCENT_GAP
     private var snareAge = -1f
     private var breakdown = false
     private var calm = 0f
@@ -232,18 +228,11 @@ internal class Pipe : ShaderPreset(
         // A kick flares the nearest rings at once and squeezes the tube, which springs back.
         flare.kick(gestures.kick * 5f)
         flare.advance(dt)
-        // The flare and the snare ring share one budget, so the nearest rings never strobe with the beat.
-        accentRest += step
-        kickLight *= exp(-dt / 0.15f)
-        if (gestures.kick > 0f && accentRest >= ACCENT_GAP) {
-            kickLight = maxOf(kickLight, gestures.kick)
-            accentRest = 0f
-        }
-        kickPush = maxOf(kickPush * exp(-dt / 0.15f), gestures.kick)
+        kickLight = maxOf(kickLight * exp(-dt / 0.15f), gestures.kick)
 
         // The same kick pushes the flight on for a moment.
         val pace = (if (lightSpeed) 1f + 2f * motion else 1f) * (1f - 0.5f * calm) *
-            (1f + KICK_PACE * kickPush * motion)
+            (1f + KICK_PACE * kickLight * motion)
 
         // The newest ring follows the current spectrum until the next ring is born. On the first
         // frame every ring takes it, so the tube is whole from the start rather than filling up.
@@ -261,10 +250,7 @@ internal class Pipe : ShaderPreset(
         lastCycle = gestures.cycles
 
         // A snare sends a bright ring rushing in from the far point in one beat.
-        if (gestures.snare > 0f && accentRest >= ACCENT_GAP) {
-            snareAge = 0f
-            accentRest = 0f
-        }
+        if (gestures.snare > 0f) snareAge = 0f
         if (snareAge >= 0f) {
             snareAge += step
             if (snareAge > gestures.beatSeconds) snareAge = -1f
@@ -472,8 +458,6 @@ internal class Pipe : ShaderPreset(
         lastCycle = -1
         flare.reset()
         kickLight = 0f
-        kickPush = 0f
-        accentRest = ACCENT_GAP
         rest.fill(CELL_GAP)
         rail.fill(0f)
         snareAge = -1f
@@ -539,8 +523,6 @@ internal class Pipe : ShaderPreset(
         private const val RAIL_RELEASE = 0.35f
         /** The held swing against the instant one the rails showed before they were held. */
         private const val RAIL_HOLD_SCALE = 0.6f
-        /** Heard seconds between two kick flares or snare rings. */
-        private const val ACCENT_GAP = 0.75f
         /** A kick pushes the flight on by this share for a moment. */
         private const val KICK_PACE = 0.6f
         /** The light a silent tube keeps, as a share of full: the ember. Above it the light follows the level. */
@@ -613,6 +595,8 @@ const float RAIL = 0.09;
 // How many of the nearest rings take the live spectrum.
 const float LIVE_RINGS = 4.0;
 const float LIGHT_MAX = 1.25;
+// The most a travelling gap may darken the finished picture, in linear light.
+const float SEAM = 0.06;
 
 // How far a ray from the lane runs across the tube before it meets the wall, for the tube's three
 // shapes mixed by their weights: round, square and six-sided with a flat floor.
@@ -641,6 +625,43 @@ float4 ring(float cell, float index) {
     return uRings.eval(float2(cell + 0.5, index + 0.5));
 }
 
+// The wall's light for a cell whose nearest gap is edge pixels away.
+float3 wall(float edge, float beatDim, float gap, float tiny, float lit, float gateRim, float cell, float fromMouth) {
+    float fill = smoothstep(gap - 0.6, gap + 0.6, edge);
+    float rim = fill * (1.0 - smoothstep(gap + 1.2, gap + 2.6, edge));
+    fill = mix(0.55 * (1.0 - 0.7 * beatDim), fill, tiny);
+    rim = mix(0.3, rim, tiny);
+    // A breakdown leaves only the lit edges; a silence keeps the edges at a third.
+    float body = mix(fill, rim, uFlow.z);
+    // Each cell's hue comes from the palette: the cool end at the floor, the warm end at the ceiling,
+    // walked by the genes and shifted by the section's accent. A lit cell shows it bright and an unlit
+    // one glows dim, so the wall reads as clean cells and shows even where nothing plays.
+    float where = 0.2 + 0.6 * cell / (CELLS - 1.0) + uWalk + uTone.x;
+    float3 base = paletteCycled(where);
+    float3 colour = base * (0.35 + 0.65 * lit) * smoothstep(0.08, 0.45, lit) * body;
+    colour += base * EMBER * body;
+    // New peaks burn white only past the nearest rings. The nearest rings cover much of the screen,
+    // and a broadband hit turning them white on every beat would be a strobe.
+    colour = mix(colour, float3(1.0), smoothstep(1.0, 1.2, lit) * smoothstep(2.0, 4.5, fromMouth) * body);
+    colour += palette(0.6) * rim * 0.3 * uFlow.w;
+    // A gate ring: every edge of the ring lit pale, below the glow's threshold.
+    colour = max(colour, mix(palette(0.9), float3(1.0), 0.35) * rim * gateRim);
+    return colour;
+}
+
+// The gaps between rings travel with the rings, so each one crosses every pixel on its way. Where
+// a gap would darken the finished picture by more than SEAM in linear light, it is drawn only that
+// deep, so it stays below the step of a flash (#971). On dark cells the gaps stay black.
+float3 seamed(float3 open, float3 gapped) {
+    float3 w = float3(0.2126, 0.7152, 0.0722);
+    float3 openLinear = pow(clamp(open * uGlow, 0.0, 1.0), float3(2.2));
+    float3 gappedLinear = pow(clamp(gapped * uGlow, 0.0, 1.0), float3(2.2));
+    float drop = dot(openLinear - gappedLinear, w);
+    if (drop <= SEAM) return gapped;
+    float3 mixed = mix(openLinear, gappedLinear, SEAM / drop);
+    return pow(mixed, float3(1.0 / 2.2)) / max(uGlow, 1e-4);
+}
+
 // The tube seen from the camera: the wall's cells and gaps at the screen point q, for a tube whose far
 // point is at bend. A farOnly of one keeps only the newest rings, which fade out toward the viewer.
 float3 tube(float2 q, float2 bend, float farOnly) {
@@ -664,18 +685,12 @@ float3 tube(float2 q, float2 bend, float farOnly) {
     float around = abs(atan(hit.x, hit.y)) / 3.14159265;
     float cell = min(floor(around * CELLS), CELLS - 1.0);
     // Along the tube: which ring, counted from the newest ring at the far point, and where in it.
-    // The cells stay where they are and the rings' light streams through them toward the viewer, so
-    // no gap sweeps across the picture at the ring rate (#971). Each cell shows the light at its
-    // middle, blended between the two rings that straddle it.
-    float tileAlong = (FAR_DEPTH - depth) / SPACING;
-    float tile = floor(tileAlong);
-    float v = tileAlong - tile;
-    float along = tile + 0.5 - uFlow.x;
+    float along = (FAR_DEPTH - depth) / SPACING - uFlow.x;
     float index = floor(along);
-    float between = along - index;
-    float fromMouth = RINGS - 0.5 - along;
+    float v = along - index;
+    float fromMouth = RINGS - 1.0 - index;
 
-    float4 texel = mix(ring(cell, index), ring(cell, index + 1.0), between);
+    float4 texel = ring(cell, index);
     float lit = texel.r * LIGHT_MAX;
     // Light speed: each cell smears into a streak of its own colour, trailing toward the far point,
     // behind the ring's motion.
@@ -705,33 +720,16 @@ float3 tube(float2 q, float2 bend, float farOnly) {
     float lengthwise = len * len / max(reach, 1e-3) * SPACING / pixel;
     float gap = max(0.8, uResolution.y / 1080.0);
     // A ring that starts a beat has thicker gaps, so the rings visibly run away on any sound.
-    float edge = min(min(a, 1.0 - a) * across,
-        mix(min(v, 1.0 - v) * lengthwise - 2.5 * gap * texel.b, 99.0, uFlow.y));
-    float fill = smoothstep(gap - 0.6, gap + 0.6, edge);
-    float rim = fill * (1.0 - smoothstep(gap + 1.2, gap + 2.6, edge));
+    float aroundEdge = min(a, 1.0 - a) * across;
+    float alongEdge = mix(min(v, 1.0 - v) * lengthwise - 2.5 * gap * texel.b, 99.0, uFlow.y);
     // Far away the cells are smaller than their gaps; there they blend into an even glow, darker on
     // the rings that start a beat.
     float tiny = smoothstep(2.5, 6.0, min(across, lengthwise));
-    fill = mix(0.55 * (1.0 - 0.7 * texel.b * (1.0 - uFlow.y)), fill, tiny);
-    rim = mix(0.3, rim, tiny);
-
-    // A breakdown leaves only the lit edges; a silence keeps the edges at a third.
-    float body = mix(fill, rim, uFlow.z);
-    // Each cell's hue comes from the palette: the cool end at the floor, the warm end at the ceiling,
-    // walked by the genes and shifted by the section's accent. A lit cell shows it bright and an unlit
-    // one glows dim, so the wall reads as clean cells and shows even where nothing plays.
-    float where = 0.2 + 0.6 * cell / (CELLS - 1.0) + uWalk + uTone.x;
-    float3 base = paletteCycled(where);
-    float3 colour = base * (0.35 + 0.65 * lit) * smoothstep(0.08, 0.45, lit) * body;
-    colour += base * EMBER * body;
-    // New peaks burn white only past the nearest rings. The nearest rings cover much of the screen,
-    // and a broadband hit turning them white on every beat would be a strobe.
-    colour = mix(colour, float3(1.0), smoothstep(1.0, 1.2, lit) * smoothstep(2.0, 4.5, fromMouth) * body);
-    colour += palette(0.6) * rim * 0.3 * uFlow.w;
-    // A gate ring: every edge of the ring lit pale, below the glow's threshold.
-    colour = max(colour, mix(palette(0.9), float3(1.0), 0.35) * rim * texel.g);
-    // The tube fades into the distance.
-    colour *= exp(-max(fromMouth, 0.0) * 0.045);
+    float3 colour = wall(min(aroundEdge, alongEdge), texel.b * (1.0 - uFlow.y), gap, tiny, lit, texel.g, cell, fromMouth);
+    // The same wall without the gaps between rings, which travel with the rings.
+    float3 open = wall(aroundEdge, 0.0, gap, tiny, lit, 0.0, cell, fromMouth);
+    float fade = exp(-max(fromMouth, 0.0) * 0.045);
+    colour = seamed(open * fade, colour * fade);
     // The live waveform as two rails along the floor, bright at the mouth and fading into the tube.
     // The second branch of a fork has none.
     float side = atan(hit.x, hit.y) / 3.14159265;
@@ -739,7 +737,7 @@ float3 tube(float2 q, float2 bend, float farOnly) {
     float railLine = 1.0 - smoothstep(0.0, 0.02 + 0.03 * swing, abs(abs(side) - RAIL));
     float rail = railLine * (0.3 + 1.2 * swing) * exp(-max(fromMouth, 0.0) * 0.08) * (1.0 - 0.5 * uFlow.z) * (1.0 - farOnly);
     colour += palette(0.95) * rail;
-    if (along >= RINGS - 0.5 || along < 0.0) colour = float3(0.0);
+    if (index >= RINGS || index < 0.0) colour = float3(0.0);
     colour *= mix(1.0, 1.0 - smoothstep(FORK_RINGS - 3.0, FORK_RINGS, index), farOnly);
     return colour;
 }

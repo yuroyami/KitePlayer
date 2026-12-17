@@ -24,7 +24,8 @@ import kotlin.math.abs
 /**
  * The music's own signal as a clean broadcast that breaks for a moment on a hit.
  *
- * A white trace of the newest waveform runs across a band of dirty black in the middle. Above and
+ * A white trace of the newest waveform runs across a band of dirty black in the middle. The trace is
+ * smoothed into a few points and eases from one shape to the next, so the eye can follow it. Above and
  * below it, two scan fields of tightly spaced horizontal tracks hold the spectrum's recent past:
  * across is frequency, and the distance out from the centre is age, about 1.8 heard seconds at the
  * outer edge. The field above leans toward the high bands and the field below toward the low ones.
@@ -33,9 +34,9 @@ import kotlin.math.abs
  *
  * A body hit tears a run of narrow groups of tracks through both fields sideways past a slanted
  * cut, with a thin red edge in the gap, and the tracks snap back within 0.09 s. A drop rolls the
- * outer rows through one full height. A low hit thickens the trace and swells the newest tracks. The trace and the centre band never move with a
- * fault. A morph changes the mark lengths and the carrier, and a birth sends a family of thin lines
- * of the signal out through the fields.
+ * outer rows through one full height. A low hit thickens and swells the trace and swells the newest
+ * tracks. The trace and the centre band never move with a fault. A morph changes the mark lengths
+ * and the carrier, and a birth sends a family of thin lines of the signal out through the fields.
  *
  * The forms are Broadcast, Fine (short marks, a dense carrier) and Long (long marks, a sparse
  * carrier). The controls are Persistence (the history span), Tracking (how far the thresholds
@@ -121,7 +122,6 @@ internal class Glitch : Layered(
         viewWidth = size.width
         viewHeight = size.height
         geometry.layout(size.width, size.height, persistence.value)
-        scene.fitTrace(size.width)
         geometry.prepare(state.palette, state.lightScale.coerceIn(0f, 1f))
         // A tile at lower quality drops the faint carrier first.
         geometry.build(scene, tracking.value, faultDepth.value, state.motionScale.coerceIn(0f, 1f), carrierOn = state.poolShare >= 1f)

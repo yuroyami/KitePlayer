@@ -9,12 +9,14 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
  * The clean signal of [Glitch] as numbers: the two scan field histories, the trace, and the faults
  * that break the fields for a moment.
  *
- * The fields are written by [GlitchFields] on heard time. The trace is the newest mono scope window.
+ * The fields are written by [GlitchFields] on heard time. The trace is the newest mono scope window,
+ * smoothed into a few points and eased from frame to frame so that its shape can be followed.
  * A body hit tears a run of narrow groups of tracks sideways past a slanted cut, and the groups
  * snap back within 0.09 s. A drop rolls the outer rows through one full height. Neither fault touches the
  * centre band or the trace.
@@ -26,13 +28,13 @@ internal class GlitchScene {
     /** The two scan field histories. */
     val fields = GlitchFields()
 
-    /** The trace across the width, already scaled by the shared gain and clamped to [-1, 1]. */
-    val trace = FloatArray(MOST_POINTS)
-    private val raw = FloatArray(MOST_POINTS)
+    /** The trace across the width, already scaled by the shared gain and held inside [-1, 1]. */
+    val trace = FloatArray(POINTS)
+    private val raw = FloatArray(POINTS)
+    private val target = FloatArray(POINTS)
 
-    /** How many points of [trace] hold the newest window. */
-    var points: Int = LEAST_POINTS
-        private set
+    /** How many points of [trace] hold the shown shape. */
+    val points: Int get() = POINTS
 
     /** The low-hit envelope that thickens the trace, 0 to 1. */
     var lowHit: Float = 0f
@@ -154,10 +156,9 @@ internal class GlitchScene {
         val heard = if (frame.held) 0f else state.stepSeconds.within(0f, MOST_STEP)
         val motion = state.motionScale.within(0f, 1f)
         fields.advance(frame.bands, dt, heard)
-        readTrace(frame.scope, frame.waveformGain)
-
         lowHit *= exp(-dt / LOW_HIT_TAU)
         if (gestures.kicks > 0) lowHit = max(lowHit, gestures.kick.within(0f, 1f))
+        readTrace(frame.scope, frame.waveformGain, dt)
 
         tearAge = min(tearAge + dt, NO_TEAR)
         lockout = max(0f, lockout - dt)
@@ -215,7 +216,6 @@ internal class GlitchScene {
     fun reset() {
         fields.clear()
         trace.fill(0f)
-        points = LEAST_POINTS
         lowHit = 0f
         tearAge = NO_TEAR
         tearStrength = 0f
@@ -233,54 +233,49 @@ internal class GlitchScene {
         lastPts = Long.MIN_VALUE
     }
 
-    /** Sets how many trace points the view resolves, from its width. */
-    fun fitTrace(width: Float) {
-        points = width.toInt().coerceIn(LEAST_POINTS, MOST_POINTS)
-    }
-
     /**
-     * The newest scope window, oldest sample on the left, with the shared gain applied once. A window
-     * longer than the trace is decimated in time order, and each point keeps its bucket's extreme.
+     * Eases the trace toward the newest scope window, oldest sample on the left. The window is
+     * smoothed into [POINTS] points, its slow part is taken out, and each point moves toward its new
+     * height with the time constant [TRACE_TAU], so a shape changes over several frames. A low hit
+     * swells the shape and lands faster, so the kick is the clearest move.
      */
-    private fun readTrace(scope: FloatArray, waveformGain: Float) {
+    private fun readTrace(scope: FloatArray, waveformGain: Float, dt: Float) {
         val gain = waveformGain.within(0f, MOST_GAIN)
-        val count = points
         val size = scope.size
         if (size == 0) {
-            trace.fill(0f, 0, count)
-            return
-        }
-        if (size >= count) {
-            for (point in 0 until count) {
-                val from = (point.toLong() * size / count).toInt()
-                val to = (((point + 1).toLong() * size / count).toInt()).coerceAtLeast(from + 1).coerceAtMost(size)
-                var extreme = 0f
-                for (index in from until to) {
-                    val value = scope[index]
-                    if (abs(value) > abs(extreme)) extreme = value
-                }
-                raw[point] = extreme * gain
-            }
+            target.fill(0f)
         } else {
-            for (point in 0 until count) {
-                val at = point * (size - 1f) / (count - 1)
-                val low = at.toInt().coerceIn(0, size - 1)
-                val high = min(low + 1, size - 1)
-                val value = scope[low] + (scope[high] - scope[low]) * (at - low)
-                raw[point] = value * gain
+            // A Gaussian a thirtieth of the window wide keeps the body of the sound and drops the hiss.
+            val sigma = max(1f, size * SMOOTH_SHARE)
+            val reach = (sigma * 2.5f).toInt()
+            for (point in 0 until POINTS) {
+                val at = point * (size - 1f) / (POINTS - 1)
+                val centre = at.toInt()
+                var sum = 0f
+                var weights = 0f
+                for (index in centre - reach..centre + reach + 1) {
+                    val d = (index - at) / sigma
+                    val w = exp(-0.5f * d * d)
+                    sum += scope[index.coerceIn(0, size - 1)] * w
+                    weights += w
+                }
+                raw[point] = sum / weights * gain
+            }
+            // The slow part of the window (offset and tilt) is taken out, so the axis never moves.
+            val slow = POINTS / SLOW_SHARE
+            val swell = 1f + LOW_HIT_SWELL * lowHit
+            for (point in 0 until POINTS) {
+                var sum = 0f
+                for (k in point - slow..point + slow) sum += raw[k.coerceIn(0, POINTS - 1)]
+                // Both ends ease onto the axis, so the trace always enters and leaves at the centre.
+                val edge = smooth(0f, EDGE_POINTS, min(point, POINTS - 1 - point).toFloat())
+                target[point] = soft((raw[point] - sum / (2 * slow + 1)) * TRACE_RANGE * swell) * edge
             }
         }
-        // The slow part of the window (bass and offset) is taken out, so the trace shows the detail
-        // of the signal as a zigzag around a zero axis that never moves.
-        val reach = max(1, count / SLOW_SHARE)
-        for (point in 0 until count) {
-            var sum = 0f
-            // The window repeats its end samples, so both ends keep the same axis as the middle.
-            for (k in point - reach..point + reach) sum += raw[k.coerceIn(0, count - 1)]
-            // Both ends ease onto the axis over the same reach, so the slow part cannot curl them.
-            val edge = smooth(0f, reach.toFloat(), min(point, count - 1 - point).toFloat())
-            trace[point] = ((raw[point] - sum / (2 * reach + 1)) * TRACE_RANGE * edge).within(-1f, 1f)
-        }
+        // A pause gives dt = 0, so the shape holds.
+        val tau = TRACE_TAU * (1f - LOW_HIT_QUICKEN * lowHit)
+        val follow = 1f - exp(-dt / tau)
+        for (point in 0 until POINTS) trace[point] += (target[point] - trace[point]) * follow
     }
 
     /** Clears past rows, the tear and the roll on a new song, a new analysis or a jump back in time. */
@@ -290,6 +285,7 @@ internal class GlitchScene {
         val changed = lastGeneration != null && (frame.generation != lastGeneration || frame.analysisRevision != lastRevision)
         if (jumpedBack || changed) {
             fields.clear()
+            trace.fill(0f)
             lowHit = 0f
             tearAge = NO_TEAR
             lockout = 0f
@@ -317,8 +313,21 @@ internal class GlitchScene {
         /** How far under the foreground threshold the carrier shows, per form. */
         val CARRIER_REACH = floatArrayOf(0.14f, 0.2f, 0.08f)
 
-        const val LEAST_POINTS = 256
-        const val MOST_POINTS = 768
+        /** The trace's points across the width, at any view size. Few, so the line reads as a shape. */
+        const val POINTS = 48
+
+        /** The trace eases toward each new window with this time constant, in seconds. *Judgement.* */
+        const val TRACE_TAU = 0.1f
+
+        /** A full low hit shortens [TRACE_TAU] by this share and swells the shape by [LOW_HIT_SWELL]. */
+        const val LOW_HIT_QUICKEN = 0.5f
+        const val LOW_HIT_SWELL = 0.8f
+
+        /** The smoothing's spread, as a share of the scope window. */
+        const val SMOOTH_SHARE = 1f / 30f
+
+        /** How many points at each end ease onto the axis. */
+        const val EDGE_POINTS = 4f
 
         /** The low-hit envelope's time constant, in seconds. */
         const val LOW_HIT_TAU = 0.052f
@@ -366,8 +375,8 @@ internal class GlitchScene {
         /** The trace's fixed display range: a tenth of full scale after the shared gain reaches the band's reach. *Judgement.* */
         const val TRACE_RANGE = 10f
 
-        /** The slow part of the trace is the mean over this fraction of the window, either side. */
-        const val SLOW_SHARE = 24
+        /** The slow part of the trace is the mean over this fraction of the points, either side. */
+        const val SLOW_SHARE = 3
         const val MOST_STEP = 0.25f
         const val BACKWARD_MICROS = 250_000L
 
@@ -375,6 +384,9 @@ internal class GlitchScene {
             val t = ((x - from) / (to - from)).coerceIn(0f, 1f)
             return t * t * (3f - 2f * t)
         }
+
+        /** A soft limit that keeps small values as they are and holds large ones inside [-1, 1]. */
+        fun soft(x: Float): Float = x / sqrt(1f + x * x)
 
         private fun Float.within(low: Float, high: Float): Float = if (isFinite()) coerceIn(low, high) else low
     }

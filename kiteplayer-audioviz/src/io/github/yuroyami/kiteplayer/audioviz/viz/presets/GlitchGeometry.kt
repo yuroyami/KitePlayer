@@ -368,18 +368,24 @@ internal class GlitchGeometry {
         drawMesh(picture)
         drawRect(ground, Offset(0f, centreTop), Size(width, centreBottom - centreTop))
         val count = scene.points
-        // A light filter over neighbouring points keeps the zigzag but drops single-pixel spikes.
+        // A curve through the midpoints of the few trace points, so the line reads as one smooth shape.
         path.reset()
         bins.fill(0f)
         var lastX = 0f
         var lastY = 0f
+        val step = width / (count - 1f)
         for (point in 0 until count) {
-            val before = scene.trace[max(0, point - 1)]
-            val after = scene.trace[min(count - 1, point + 1)]
-            val x = point * width / (count - 1f)
-            val y = traceY(0.25f * before + 0.5f * scene.trace[point] + 0.25f * after)
-            if (point == 0) path.moveTo(x, y) else {
-                path.lineTo(x, y)
+            val x = point * step
+            val y = traceY(scene.trace[point])
+            when (point) {
+                0 -> path.moveTo(x, y)
+                count - 1 -> path.lineTo(x, y)
+                else -> {
+                    val nextY = traceY(scene.trace[point + 1])
+                    path.quadraticTo(x, y, x + step * 0.5f, (y + nextY) * 0.5f)
+                }
+            }
+            if (point > 0) {
                 val bin = ((x + lastX) * 0.5f / width * LIGHT_BINS).toInt().coerceIn(0, LIGHT_BINS - 1)
                 bins[bin] += sqrt((x - lastX) * (x - lastX) + (y - lastY) * (y - lastY))
             }

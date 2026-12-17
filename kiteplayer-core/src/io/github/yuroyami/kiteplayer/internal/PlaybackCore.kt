@@ -11247,7 +11247,9 @@ internal class PlaybackCore(
         selection: Tracks,
         pending: PendingBuild?,
     ): OpenSession {
-        if (pending == null) teardownSession() else releaseSession(main)
+        // A preload runs on the actor's one thread, so its release takes the deadline too: a
+        // backend close that never returns costs that session, not the player (#1037).
+        if (pending == null) teardownSession() else releaseWithinDeadline(main)
         return buildSession(
             item = runItem(timeline, run, item, main.openedKey),
             videoChoice = runChoice(timeline, run, TrackKind.Video, selection),

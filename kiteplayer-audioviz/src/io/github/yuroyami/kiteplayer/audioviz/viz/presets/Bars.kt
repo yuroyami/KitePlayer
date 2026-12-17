@@ -50,12 +50,13 @@ import kotlin.math.sqrt
  * pitch over several cycles, and a birth brings a group of marks into focus.
  *
  * Under the Artist palette each section of a song is printed as its own plate: a paper tint, three
- * inks and a mark colour. The first plate is a red that stays clear of the saturated red the flash
- * policy forbids. A turn of the music moves to the next plate over several seconds. The bass, the
- * mids and the highs take the three inks by column position. The slow loudness moves the ink's
- * chroma and the paper's chroma and lightness together, so a quiet passage reads faded. A low hit
- * warms the ink of the bass columns for a quarter of a second. No colour on a plate, in a blend or
- * in a fade holds saturated red.
+ * coloured inks and a mark colour. Warm papers take cool inks and cool papers take warm ones. The
+ * first plate is a red that stays clear of the saturated red the flash policy forbids. A turn of
+ * the music moves to the next plate over several seconds. The bass, the mids and the highs take
+ * the three inks by column position, and a taller column prints deeper and richer than a short
+ * one. The slow loudness moves the ink's chroma and the paper's chroma and lightness together, so
+ * a quiet passage reads faded. A low hit presses the ink of the bass columns deeper for a quarter
+ * of a second. No colour on a plate, in a blend or in a fade holds saturated red.
  *
  * A manual palette prints its middle colour as the paper, a contrasting neutral as the ink and its
  * cap colour as the marks. The paper follows the light the flash guard allows in every palette.
@@ -125,9 +126,9 @@ internal class Bars : Layered(
     private val shown = FloatArray(PLATE_FLOATS)
     private var shownSet = false
 
-    /** The slow loudness the colours follow, 0 faded to 1 rich, and the warmth a low hit left. */
+    /** The slow loudness the colours follow, 0 faded to 1 rich, and the press a low hit left. */
     private var richness = Float.NaN
-    private var warmth = 0f
+    private var press = 0f
 
     // The colours worked out for the last palette and light, so a steady run converts nothing.
     private var coloursFor: VizPalette? = null
@@ -177,9 +178,9 @@ internal class Bars : Layered(
         plate = (plate + 1) % PLATES.size
     }
 
-    /** Warms the bass ink as a low hit of [strength] does. */
+    /** Presses the bass ink deeper, as a low hit of [strength] does. */
     internal fun lowHit(strength: Float) {
-        warmth = max(warmth, strength.coerceIn(0f, 1f))
+        press = max(press, strength.coerceIn(0f, 1f))
     }
 
     /** Starts a morph to [form], as the music's own morph does. */
@@ -248,7 +249,7 @@ internal class Bars : Layered(
         }
     }
 
-    /** Eases the shown plate, the richness and the warmth. A pause holds all three. */
+    /** Eases the shown plate, the richness and the press. A pause holds all three. */
     private fun advanceColours(frame: SpectrumFrame, dt: Float) {
         if (gestures.turn) nextPlate()
         if (gestures.kicks > 0) lowHit(gestures.kickAccent)
@@ -266,41 +267,15 @@ internal class Bars : Layered(
             dt <= 0f -> richness
             else -> richness + (heard - richness) * (1f - exp(-dt / (if (heard > richness) RICH_RISE_SECONDS else RICH_FALL_SECONDS)))
         }
-        if (dt > 0f) warmth *= exp(-dt / WARM_SECONDS)
+        if (dt > 0f) press *= exp(-dt / PRESS_SECONDS)
     }
 
-    /** The ink of column [index] of [count]: its family by position, warmed on the bass, faded by the loudness. */
-    private fun livingInk(index: Int, count: Int): Color {
-        val p = (index + 0.5f) / count
-        val toMid = smooth(FAMILY_EDGES[0], FAMILY_EDGES[1], p)
-        val toHigh = smooth(FAMILY_EDGES[2], FAMILY_EDGES[3], p)
-        val fade = INK_FADE + (1f - INK_FADE) * richnessNow
-        val warm = warmth * WARM_SHARE * (1f - smooth(FAMILY_EDGES[0], FAMILY_EDGES[1], p))
-        var lightness = 0f
-        var a = 0f
-        var b = 0f
-        for (channel in 0 until 3) {
-            val bass = shown[BASS + channel]
-            val mid = shown[MID + channel]
-            val high = shown[HIGH + channel]
-            var value = bass + (mid - bass) * toMid
-            value += (high - value) * toHigh
-            value += (WARM_INK[channel] - value) * warm
-            when (channel) {
-                0 -> lightness = value
-                1 -> a = value
-                else -> b = value
-            }
-        }
-        return labColour(lightness, a * fade, b * fade)
-    }
+    /** The ink of column [index] of [count], at the column's own height. */
+    private fun livingInk(index: Int, count: Int): Color =
+        printInk(shown, (index + 0.5f) / count, if (index < body.size) body[index] else 0f, richnessNow, press)
 
-    /** The paper of the shown plate, faded by the loudness: lighter and less chroma when quiet. */
-    private fun livingPaper(): Color {
-        val quiet = 1f - richnessNow
-        val fade = PAPER_FADE + (1f - PAPER_FADE) * richnessNow
-        return labColour(shown[PAPER_AT] + quiet * PAPER_LIFT, shown[PAPER_AT + 1] * fade, shown[PAPER_AT + 2] * fade)
-    }
+    /** The paper of the shown plate, faded by the loudness. */
+    private fun livingPaper(): Color = printPaper(shown, richnessNow)
 
     private fun resize(count: Int) {
         val old = body.size
@@ -434,7 +409,7 @@ internal class Bars : Layered(
         plate = 0
         shownSet = false
         richness = Float.NaN
-        warmth = 0f
+        press = 0f
     }
 
     internal companion object {
@@ -463,36 +438,42 @@ internal class Bars : Layered(
 
         /**
          * The plates in the order the turns of a song print them; warm and cool papers alternate.
-         * No ink slot moves between ochre and aubergine, whose blend would pass through a dark red.
+         * No two neighbouring inks are amber and plum, whose blend would pass through a red.
          */
         internal val PLATES: List<FloatArray> = run {
             val paper = PAPER.toOklab().toOklch()
-            val navy = Oklch(0.20f, 0.09f, 265f)
-            val teal = Oklch(0.20f, 0.045f, 195f)
-            val aubergine = Oklch(0.20f, 0.065f, 330f)
-            val umber = Oklch(0.20f, 0.045f, 85f)
-            val forest = Oklch(0.20f, 0.06f, 150f)
+            val cobalt = Oklch(0.44f, 0.13f, 262f)
+            val violet = Oklch(0.46f, 0.13f, 300f)
+            val teal = Oklch(0.47f, 0.075f, 192f)
+            val green = Oklch(0.50f, 0.11f, 152f)
+            val amber = Oklch(0.58f, 0.10f, 82f)
+            val gold = Oklch(0.60f, 0.11f, 100f)
+            val plum = Oklch(0.46f, 0.11f, 322f)
             listOf(
-                plateOf(paper, navy, teal, aubergine, Oklch(0.95f, 0.045f, 95f)),
-                plateOf(Oklch(0.68f, 0.075f, 200f), umber, aubergine, navy, Oklch(0.93f, 0.05f, 60f)),
-                plateOf(Oklch(0.77f, 0.12f, 80f), navy, forest, aubergine, Oklch(0.96f, 0.03f, 250f)),
-                plateOf(Oklch(0.60f, 0.11f, 258f), umber, forest, aubergine, Oklch(0.95f, 0.06f, 95f)),
-                plateOf(Oklch(0.70f, 0.10f, 355f), forest, navy, teal, Oklch(0.96f, 0.03f, 95f)),
+                // Warm papers take cool inks and cool papers take warm ones.
+                plateOf(paper, cobalt, teal, violet, Oklch(0.95f, 0.06f, 95f)),
+                plateOf(Oklch(0.80f, 0.07f, 200f), amber, gold, plum, Oklch(0.96f, 0.05f, 60f)),
+                plateOf(Oklch(0.84f, 0.11f, 88f), cobalt, green, violet, Oklch(0.96f, 0.03f, 250f)),
+                plateOf(Oklch(0.82f, 0.08f, 255f), plum, gold, amber, Oklch(0.96f, 0.06f, 95f)),
+                plateOf(Oklch(0.82f, 0.08f, 355f), green, Oklch(0.45f, 0.12f, 255f), Oklch(0.54f, 0.08f, 195f), Oklch(0.96f, 0.03f, 95f)),
             )
         }
 
-        /** The ink a low hit pulls the bass towards: a dark ochre at the inks' own lightness. */
-        private val WARM_INK: FloatArray = Oklch(0.20f, 0.055f, 88f).let { floatArrayOf(it.lightness, it.chroma * cos(it.hue * RADIANS), it.chroma * sin(it.hue * RADIANS)) }
-
-        /** Column positions where the bass ink gives way to the mid ink, and the mid ink to the high. */
-        private val FAMILY_EDGES = floatArrayOf(0.22f, 0.40f, 0.60f, 0.78f)
+        /**
+         * Column positions where the bass ink gives way to the mid ink, and the mid ink to the high.
+         * The families change at a column edge: a blend between two far hues would print grey.
+         */
+        private const val MID_FROM = 0.34f
+        private const val HIGH_FROM = 0.67f
 
         /** Seconds the colours take to move most of the way to a new plate. */
         const val PLATE_SECONDS = 2.2f
         private const val RICH_RISE_SECONDS = 1.2f
         private const val RICH_FALL_SECONDS = 2.4f
-        const val WARM_SECONDS = 0.25f
-        private const val WARM_SHARE = 0.8f
+        const val PRESS_SECONDS = 0.25f
+
+        /** How much deeper a low hit at full strength presses the bass ink. */
+        private const val PRESS_DEPTH = 0.06f
 
         /** The slow loudness that reads fully faded and fully rich. */
         private const val LOUD_FROM = 0.10f
@@ -501,7 +482,11 @@ internal class Bars : Layered(
         /** How much lighter and how much less chroma a quiet paper takes, and the ink's least chroma. */
         private const val PAPER_LIFT = 0.09f
         private const val PAPER_FADE = 0.5f
-        private const val INK_FADE = 0.3f
+        private const val INK_FADE = 0.55f
+
+        /** How much deeper a full column prints than a half one, in lightness, and its extra chroma. */
+        private const val LEVEL_DEPTH = 0.10f
+        private const val LEVEL_CHROMA = 0.4f
         private const val RADIANS = 0.017453292f
 
         const val FALL_SECONDS = 0.18f
@@ -570,6 +555,26 @@ internal class Bars : Layered(
             return Color(encoded(linear(colour.red) * k), encoded(linear(colour.green) * k), encoded(linear(colour.blue) * k), colour.alpha)
         }
 
+        /**
+         * The ink of [plate] at [position] across the spectrum, for a column at [level] of its
+         * travel: its family by position, deeper and richer as the column stands taller, pressed
+         * deeper on the bass by [press], and faded by [richness].
+         */
+        fun printInk(plate: FloatArray, position: Float, level: Float, richness: Float, press: Float): Color {
+            val at = if (position >= HIGH_FROM) HIGH else if (position >= MID_FROM) MID else BASS
+            val height = level.coerceIn(0f, 1f)
+            val pressed = if (at == BASS) press.coerceIn(0f, 1f) * PRESS_DEPTH else 0f
+            val chroma = (INK_FADE + (1f - INK_FADE) * richness.coerceIn(0f, 1f)) * (1f - LEVEL_CHROMA / 2f + LEVEL_CHROMA * height)
+            return labColour(plate[at] + (0.5f - height) * LEVEL_DEPTH - pressed, plate[at + 1] * chroma, plate[at + 2] * chroma)
+        }
+
+        /** The paper of [plate] at [richness]: lighter and with less chroma when quiet. */
+        fun printPaper(plate: FloatArray, richness: Float): Color {
+            val rich = richness.coerceIn(0f, 1f)
+            val fade = PAPER_FADE + (1f - PAPER_FADE) * rich
+            return labColour(plate[PAPER_AT] + (1f - rich) * PAPER_LIFT, plate[PAPER_AT + 1] * fade, plate[PAPER_AT + 2] * fade)
+        }
+
         private fun plateOf(vararg colours: Oklch): FloatArray {
             val out = FloatArray(PLATE_FLOATS)
             for ((at, colour) in colours.withIndex()) {
@@ -578,11 +583,6 @@ internal class Bars : Layered(
                 out[at * 3 + 2] = colour.chroma * sin(colour.hue * RADIANS)
             }
             return out
-        }
-
-        private fun smooth(from: Float, to: Float, x: Float): Float {
-            val t = ((x - from) / (to - from)).coerceIn(0f, 1f)
-            return t * t * (3f - 2f * t)
         }
 
         /** An Oklab colour as a screen colour, with nothing allocated. */

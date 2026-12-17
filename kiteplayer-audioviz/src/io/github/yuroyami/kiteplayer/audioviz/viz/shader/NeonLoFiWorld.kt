@@ -38,6 +38,8 @@ internal class NeonLoFiWorld {
     private var openHold = 0f
     /** A breakdown's rain, which lasts until the next section or drop, however loud the music is. */
     var rain = 0f; private set
+    /** The spectrum's mean as last heard at full audibility, which the land breathes with. */
+    private var landNow = NOW_PIVOT
     /**
      * The headland pass: how far it has come, 0 to 1, or below 0 when none runs. At 0.5 the near
      * silhouette stands over the lower sun; at 1 it has slid back out and the sea lies open.
@@ -157,11 +159,14 @@ internal class NeonLoFiWorld {
         body = NeonLoFiFlight.approach(body, if (available) f.mid else 0f, dt, 0.15f)
         quiet = if (audible <= 0f) quiet + dt else 0f
         // The land follows the heard song only at full audibility, so a fade into silence leaves it still.
-        if (available && audible >= 1f) history.project()
+        if (available && audible >= 1f) { history.project(); landNow = slowLanes.average().toFloat() }
         flight.layout = if (layoutInitialized) NeonLoFiFlight.approach(flight.layout, layout, dt, 0.7f) else layout
         layoutInitialized = true
         flight.motion = state.motionScale.coerceIn(0f, 1f)
-        flight.advance(dt, audible, if (available) f.mood else 0f, controls[6], beatSeconds)
+        // The music sets the pace: louder drives faster, a drop faster still, rain slows the car.
+        val drive = (DRIVE_FLOOR + DRIVE_RANGE * (if (available) f.energy.coerceIn(0f, 1f) else 0f)) *
+            (1f + DROP_SPEED * open) * (1f - RAIN_SLOW * rain)
+        flight.advance(dt, audible, if (available) f.mood else 0f, controls[6] * drive, beatSeconds)
         rememberTravel(f.ptsMicros)
         if (available && audible > 0f) regions.advance(dt, audible, controls[0].toInt() - 1,
             controls[5], layout, f.energy, f.density, f.centroid, structural)
@@ -198,7 +203,9 @@ internal class NeonLoFiWorld {
     private fun shapeLand() {
         val influence = controls[2]
         val mountain = regions.weights[NeonLoFiRegions.MOUNTAIN]
-        val lower = 1f - OPEN_LOWER * open
+        // The land breathes with the spectrum heard now, over the shape the history gives it.
+        val now = 1f + influence * NOW_LIFT * (landNow - NOW_PIVOT)
+        val lower = (1f - OPEN_LOWER * open) * now
         val tip = headlandTip
         val tall = HEADLAND_HEIGHT * (0.8f + 0.4f * headlandSeed)
         for (i in 0 until RIDGE_COLUMNS) {
@@ -293,6 +300,10 @@ internal class NeonLoFiWorld {
         const val HEADLAND_HEIGHT = 0.17f
         /** How much the heard song raises and lowers the headland at full Musical mountains. */
         const val HEADLAND_MUSIC = 0.8f
+        /** How much the spectrum heard now raises the land at full Musical mountains. */
+        const val NOW_LIFT = 1.6f
+        /** The spectrum mean at which the land stands at its own height; a quiet song sits near it. */
+        const val NOW_PIVOT = 0.15f
         const val HEADLAND_REST = 0.30f
         const val HEADLAND_PEAK = 0.74f
         const val HEADLAND_SLOPE = 0.16f
@@ -304,6 +315,12 @@ internal class NeonLoFiWorld {
         const val BREAKDOWN_RAIN_SECONDS = 0.12f
         /** How slowly the bass that widens the reflection follows the music. */
         const val BASS_SECONDS = 0.6f
+        /** The pace at silence and what full energy adds, as shares of the beat's pace. */
+        const val DRIVE_FLOOR = 0.7f
+        const val DRIVE_RANGE = 0.9f
+        /** How much faster an open drop drives, and how much rain slows the car. */
+        const val DROP_SPEED = 0.5f
+        const val RAIN_SLOW = 0.4f
         const val OPEN_SECONDS = 8f
         /** The road's wetness at rest and how much a breakdown's rain adds. */
         const val BASE_WET = 0.6f
@@ -329,7 +346,7 @@ internal class NeonLoFiWorld {
         seen.fill(null); seenAt = 0; flight.reset(); regions.reset(); quiet = 0f; time = 0.0
         eventCount = 0; compoundCount = 0; acceptedStrength = 0f; rain = 0f; rainWanted = false
         slowLevel = 0f; bass = 0f; air = 0f; body = 0f; texture = 0f; wanted.fill(0f)
-        puddle = 0f; railLight = 0f; open = 0f; openTarget = 0f; openHold = 0f
+        puddle = 0f; railLight = 0f; open = 0f; openTarget = 0f; openHold = 0f; landNow = NOW_PIVOT
         lastEvents = null; layoutInitialized = false; breakdownRain = false; wet = BASE_WET
         headlandAge = -1f; headlandTip = HEADLAND_REST; morphCount = 0
         travelTimes.fill(Long.MIN_VALUE); travelHead = 0

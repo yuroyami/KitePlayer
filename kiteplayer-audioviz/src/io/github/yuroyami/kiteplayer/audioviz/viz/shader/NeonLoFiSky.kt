@@ -15,9 +15,18 @@ internal object NeonLoFiSky {
     const val Z_PERIOD = 128.0
 
     /** How brightly a loud band's wet lane mirrors the horizon glow. */
-    const val STAIN = 1.4f
+    const val STAIN = 1.2f
+    /** The sun's bands: how many, where the first sits and how far they reach down, in radii from the centre. */
+    const val STRIPES = 7
+    const val STRIPE_FROM = -0.05f
+    const val STRIPE_SPAN = 0.72f
+    /** A band's half width at the first band, and how much it grows by the last. */
+    const val GAP_MIN = 0.028f
+    const val GAP_GROW = 0.025f
+    /** How much of the sky's light shows through a band. */
+    const val GAP_SHADE = 0.3f
     /** How brightly a low hit's puddle, a body hit's rail and the rain light the road. */
-    const val PUDDLE_WASH = 0.05f
+    const val PUDDLE_WASH = 0.04f
     const val RAIL_WASH = 0.05f
     const val RAIN_MIRROR = 0.35f
     /** How brightly a grain of the wet asphalt glints at full treble. */
@@ -29,6 +38,12 @@ internal object NeonLoFiSky {
 
     val SOURCE = """
 const float STAIN = $STAIN;
+const int STRIPES = $STRIPES;
+const float STRIPE_FROM = $STRIPE_FROM;
+const float STRIPE_SPAN = $STRIPE_SPAN;
+const float GAP_MIN = $GAP_MIN;
+const float GAP_GROW = $GAP_GROW;
+const float GAP_SHADE = $GAP_SHADE;
 const float PUDDLE_WASH = $PUDDLE_WASH;
 const float RAIL_WASH = $RAIL_WASH;
 const float RAIN_MIRROR = $RAIN_MIRROR;
@@ -126,15 +141,15 @@ float3 nSky(float2 p, float aspect) {
     float yy = (p.y - nSun.y) / r;
     float pixel = aa / r;
     float cut = 1.0;
-    // Seven gaps, fine at the crown and wider toward the horizon.
-    for (int k = 0; k < 7; k++) {
-        float fk = float(k) / 6.0;
-        float centre = 0.04 + 0.86 * pow(fk, 0.8);
-        float gapHalf = 0.010 + 0.045 * fk;
+    // Seven bold bands across the lower half, thin near the middle and wider toward the horizon.
+    for (int k = 0; k < STRIPES; k++) {
+        float fk = float(k) / float(STRIPES - 1);
+        float centre = STRIPE_FROM + STRIPE_SPAN * fk;
+        float gapHalf = GAP_MIN + GAP_GROW * fk;
         cut *= smoothstep(gapHalf - pixel, gapHalf + pixel, abs(yy - centre));
     }
     float3 sun = mix(nSunTop, nSunLow, smoothstep(-0.85, 0.9, yy)) * 1.7;
-    col = mix(col, sun, disc * cut);
+    col = mix(col, mix(col * GAP_SHADE, sun, cut), disc);
     // The land: the far ridge, then the near ridge and the headland, from the host's table.
     float u = clamp(p.x / aspect, 0.0, 1.0) * 255.0 + 0.5;
     float above = hz - p.y;
@@ -200,7 +215,7 @@ float3 nGround(float2 p, float aspect) {
     float stain = nStain(x);
     float wet = nLight.z * (0.75 + 0.35 * stain) * road + sea * 0.9 + (1.0 - road) * (1.0 - sea) * 0.15;
     // The bands' wet lanes mirror the glow over the horizon, streaked along the road.
-    col += mix(nSkyLow, nSunLow, 0.7) * stain * STAIN * road * (0.6 + 0.4 * mottle) * (1.0 - smoothstep(30.0, 90.0, d));
+    col += mix(nSkyLow, nSunLow, 0.3) * stain * STAIN * road * (0.6 + 0.4 * mottle) * (1.0 - smoothstep(30.0, 90.0, d));
     // A low hit's puddle warms the near road, a body hit lights the rail's side, and rain mirrors the sky.
     float close = 1.0 - smoothstep(15.0, 70.0, d);
     col += nWarm * nScene.z * PUDDLE_WASH * road * close;

@@ -33,6 +33,7 @@ class NeonLoFiLightTest {
                 // The red rule's own step on the red trace, as the survey counts it (#784, #972).
                 val reds = FlashCaptureTest.redFlashes()
                 var flashes = 0; var redFlashes = 0; var luma = 0.0
+                val previous = FloatArray(light.size); var moved = 0f
                 try {
                     repeat(180) { frame ->
                         current = player.next(1f / 60)
@@ -44,6 +45,12 @@ class NeonLoFiLightTest {
                             red[i] = FlashCaptureTest.redness(pixels[i])
                             luma += light[i] / light.size
                         }
+                        if (frame > 0) {
+                            var change = 0f
+                            for (i in light.indices) change += abs(light[i] - previous[i])
+                            moved = max(moved, change / light.size)
+                        }
+                        light.copyInto(previous)
                         general.add(light, 1f / 60); reds.add(red, 1f / 60)
                         flashes = max(flashes, general.recent); redFlashes = max(redFlashes, reds.recent)
                     }
@@ -51,7 +58,8 @@ class NeonLoFiLightTest {
                 report.appendText("${palette.name},$maxima,$flashes,$redFlashes,${luma / 180},${general.widest}\n")
                 // A black or frozen picture has no flashes either, so it has to show light and movement first.
                 assertTrue(luma / 180 > 0.02, "Finished light $palette maxima=$maxima drew almost nothing: mean ${luma / 180}")
-                assertTrue(general.widest > 0.02f, "Finished light $palette maxima=$maxima never moved: widest ${general.widest}")
+                // Movement is the mean change between frames: a calm road may light only small areas at a time.
+                assertTrue(moved > 0.002f, "Finished light $palette maxima=$maxima never moved: change $moved")
                 // The policy allows no saturated red flashing at all (#784): no finished colour is saturated red (#972).
                 assertTrue(flashes <= 3, "Finished light $palette maxima=$maxima: luma=$flashes")
                 assertEquals(0, redFlashes, "Finished light $palette maxima=$maxima: red=$redFlashes")

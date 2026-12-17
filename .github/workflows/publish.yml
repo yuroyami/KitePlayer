@@ -92,10 +92,17 @@ jobs:
       - uses: actions/checkout@v7
       # A stale version must never publish under the version someone asked for. The version is an
       # input so that the two are compared, and a mismatch is a failure instead of a surprise.
+      # The input reaches the script through env, so its text is never part of the script (#1046).
       - name: Assert version match
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
+          if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::the version input is not a plain version number" >&2
+            exit 1
+          fi
           template_version="$(sed -n 's/^    version:[[:space:]]*//p' library.module-template.yaml | tr -d '[:space:]')"
-          expected="${{ github.event.inputs.version }}"
+          expected="${VERSION}"
           if [ "${template_version}" != "${expected}" ]; then
             echo "::error::version mismatch: library.module-template.yaml has version ${template_version} but the run asked for ${expected}" >&2
             exit 1

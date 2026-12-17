@@ -1109,6 +1109,33 @@ class AudioRingDifferentialTest {
     }
 
     @Test
+    fun nonFiniteSamplesPlayAsTheSameSilenceInBoth() {
+        for (channels in listOf(1, 2, 6)) {
+            runScenario(
+                Scenario(
+                    "NaN and infinite samples (#1038)",
+                    capacityFrames = 16_384,
+                    steps = listOf(
+                        FeedSine(frames = 2_000, level = 0.5f),
+                        FeedConstant(frames = 3, value = Float.POSITIVE_INFINITY),
+                        FeedSine(frames = 1_000, level = 1.4f),
+                        FeedConstant(frames = 2, value = Float.NaN),
+                        FeedConstant(frames = 1, value = Float.NEGATIVE_INFINITY),
+                        FeedSine(frames = 2_000, level = 0.5f),
+                        Pull(frames = 3_000),
+                        SetGain(2f),
+                        FeedConstant(frames = 4, value = Float.NaN),
+                        FeedSine(frames = 2_000, level = 0.9f),
+                        Pull(frames = 4_010),
+                    ),
+                ),
+                sampleRate = 48_000,
+                channels = channels,
+            )
+        }
+    }
+
+    @Test
     fun `both implementations derive the same limiter laws from a rate`() {
         for (rate in rates + listOf(0, 1, 7, 8_000, 11_025, 384_000, 768_000)) {
             assertEquals(

@@ -37,6 +37,7 @@
 
 #include "kite_rt_ring_internal.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -441,6 +442,25 @@ int32_t kprt_ring_commit_write(kprt_ring *ring, int32_t frames, int32_t has_pts,
      * see samples no segment dates. */
     if (has_pts != 0 && !record_timestamp(ring, pts_us, start))
         return KPRT_COMMIT_NEEDS_SEGMENT;
+
+    /* A NaN or infinite sample plays as silence (#1038). Past this point every limiter and clip
+     * step works on finite values, so its gain stays finite and above 0. The Kotlin ring does the
+     * same in `write`. This runs on the producer side, never in the device callback. */
+    {
+        int32_t channels = ring->channels;
+        int32_t capacity = ring->capacity_frames;
+        int32_t head = (int32_t)(start % capacity);
+        int32_t f;
+        int32_t c;
+        for (f = 0; f < frames; f++) {
+            float *x = ring->data + (size_t)head * (size_t)channels;
+            for (c = 0; c < channels; c++) {
+                if (!isfinite(x[c]))
+                    x[c] = 0.0f;
+            }
+            head = head + 1 == capacity ? 0 : head + 1;
+        }
+    }
 
     /* The release on `written` publishes both the samples the caller wrote into the window and
      * the segment that dates them, so a render that sees this value is guaranteed to see both. */

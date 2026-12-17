@@ -370,11 +370,11 @@ tube with the bass along the floor and the treble across the ceiling.
   the level.
 - **Look.** Pipe has its own Artist look with the stops of Prism, the colours it showed under
   Artist before it had a look. The sparks still walk Prism's whole hue circle.
-- **Flash limits.** The cells stay in place and the rings' light streams through them, so no gap
-  sweeps across the picture at the ring rate. A cell jumps up at most once in half a second and
-  rises slowly in between. The kick flare and the snare ring share one budget of one in 0.75 s.
-  Each stretch of the rails takes a louder swing at once and lets it go slowly. The finished
-  colour keeps red under 0.7 of its light, so no palette draws a saturated red.
+- **Flash limits.** The gaps between rings travel with the rings, so each gap darkens the finished
+  picture by at most 0.06 in linear light. On dark cells the gaps stay black. A cell jumps up at
+  most once in half a second and rises slowly in between. Each stretch of the rails takes a louder
+  swing at once and lets it go slowly. The finished colour keeps red under 0.7 of its light, so no
+  palette draws a saturated red.
 
 ## Lines, a stack of ridges
 

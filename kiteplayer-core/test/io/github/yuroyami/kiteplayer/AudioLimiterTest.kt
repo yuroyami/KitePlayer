@@ -83,6 +83,27 @@ class AudioLimiterTest {
     private fun FloatArray.slice(fromFrame: Int, toFrame: Int): FloatArray = copyOfRange(fromFrame * 2, toFrame * 2)
 
     @Test
+    fun aNaNOrInfiniteSamplePlaysAsSilenceAndLeavesTheSoundAroundItAlone() {
+        for (boost in listOf(1f, 2f)) {
+            val input = burst(0.5)
+            input[5_000 * 2] = Float.POSITIVE_INFINITY
+            input[6_000 * 2 + 1] = Float.NEGATIVE_INFINITY
+            input[7_000 * 2] = Float.NaN
+            input[7_000 * 2 + 1] = Float.NaN
+            val ring = KotlinAudioRing(format, CAPACITY)
+            ring.setGain(boost)
+            val output = playAll(ring, input)
+            output.forEachIndexed { index, sample -> assertTrue(sample.isFinite(), "sample $index is $sample at gain $boost") }
+            assertEquals(0f, output[5_000 * 2])
+            assertEquals(0f, output[6_000 * 2 + 1])
+            assertEquals(0f, output[7_000 * 2])
+            assertEquals(0f, output[7_000 * 2 + 1])
+            assertTrue(abs(output[4_990 * 2 + 1]) > 0f, "the frames before the infinite one faded")
+            if (boost == 1f) assertEquals(0L, ring.limitedFrames)
+        }
+    }
+
+    @Test
     fun theLookaheadAndTheReleaseFollowTheirLaws() {
         assertEquals(240, lookahead)
         assertEquals(4_800, release)

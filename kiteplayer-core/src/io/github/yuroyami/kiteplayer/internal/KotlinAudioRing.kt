@@ -311,6 +311,10 @@ internal class KotlinAudioRing(
                 startIndex = srcIndex,
                 endIndex = srcIndex + runFrames * channels,
             )
+            // A NaN or infinite sample plays as silence, as in the C ring's commit (#1038).
+            for (i in destIndex until destIndex + runFrames * channels) {
+                if (!data[i].isFinite()) data[i] = 0f
+            }
             srcIndex += runFrames * channels
             frameIndex = (frameIndex + runFrames) % capacityFrames
             remaining -= runFrames

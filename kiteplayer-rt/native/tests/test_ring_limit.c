@@ -304,5 +304,34 @@ int main(void)
         kprt_ring_destroy(ring);
     }
 
+    kt_case("a NaN or infinite sample plays as silence and leaves the sound around it alone (#1038)");
+    {
+        static const float boosts[2] = {1.0f, 2.0f};
+        int32_t b;
+        for (b = 0; b < 2; b++) {
+            kprt_ring *ring = kprt_ring_create(RATE, CHANNELS, CAPACITY);
+            int32_t i;
+            KT_NOT_NULL(ring);
+            kprt_ring_set_gain(ring, boosts[b]);
+            make_burst(0.5f);
+            input[(size_t)5000 * CHANNELS] = INFINITY;
+            input[(size_t)6000 * CHANNELS + 1] = -INFINITY;
+            input[(size_t)7000 * CHANNELS] = NAN;
+            input[(size_t)7000 * CHANNELS + 1] = NAN;
+            play_all(ring, TOTAL);
+            for (i = 0; i < TOTAL * CHANNELS; i++)
+                KT_CHECKF(isfinite(output[i]), "sample %d is %g", (int)i, (double)output[i]);
+            KT_CHECK(output[(size_t)5000 * CHANNELS] == 0.0f);
+            KT_CHECK(output[(size_t)6000 * CHANNELS + 1] == 0.0f);
+            KT_CHECK(output[(size_t)7000 * CHANNELS] == 0.0f);
+            KT_CHECK(output[(size_t)7000 * CHANNELS + 1] == 0.0f);
+            /* The frames before the infinite one keep their level: the limiter did not fade them. */
+            KT_CHECK(fabsf(output[(size_t)4990 * CHANNELS + 1]) > 0.0f);
+            if (b == 0)
+                KT_EQ_I64(kprt_ring_limited_frames(ring), 0);
+            kprt_ring_destroy(ring);
+        }
+    }
+
     return kt_suite_end();
 }

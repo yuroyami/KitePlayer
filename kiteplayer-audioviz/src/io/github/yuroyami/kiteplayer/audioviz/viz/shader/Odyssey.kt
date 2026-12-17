@@ -716,7 +716,7 @@ internal class Odyssey : ShaderPreset(
         const val SHADOW = 2
         const val START_FORM = SUNRISE
         val FORM_NAMES = arrayOf("Sunrise", "Eclipse", "Shadow")
-        val SUN_ANGLES = floatArrayOf(65f * PI.toFloat() / 180f, 32f * PI.toFloat() / 180f, 12f * PI.toFloat() / 180f)
+        val SUN_ANGLES = floatArrayOf(95f * PI.toFloat() / 180f, 45f * PI.toFloat() / 180f, 12f * PI.toFloat() / 180f)
         const val SUN_SECONDS = 8f
         /** The share a drop adds to the sunlight at its height, and the seconds it takes to get there. */
         const val DROP_LIFT = 0.25f
@@ -734,7 +734,7 @@ internal class Odyssey : ShaderPreset(
         const val FACE_TRIES = 10
         val FACE_SIDES = floatArrayOf(0f, 0.35f, -0.35f, 0.7f, -0.7f)
 
-        const val RING_DEPTH = 0.16f
+        const val RING_DEPTH = 0.28f
         /** How much of the ring's density the bands set; the rest is the fixed material. */
         const val BAND_DENSITY = 0.9f
         /** How fast the ringlets follow the bands: slow enough that a beat does not pump the ring's light. */

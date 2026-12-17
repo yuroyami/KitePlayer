@@ -27,10 +27,14 @@ class AudioTrackSinkSessionIdTest {
 
     private class SessionDriver(
         private val id: Int,
-        override val bufferSizeInFrames: Int = 2048,
+        private val size: Int = 2048,
     ) : AudioTrackDriver {
         var releaseCount = 0
             private set
+        var sizeReads = 0
+            private set
+
+        override val bufferSizeInFrames: Int get() { sizeReads++; return size }
 
         override val sessionId: Int get() = id
         override fun onWriterThreadStart() = Unit
@@ -79,6 +83,20 @@ class AudioTrackSinkSessionIdTest {
         assertEquals(7, sink.platformSessionId)
         sink.close()
         assertNull(sink.platformSessionId, "a closed sink still named its old session")
+    }
+
+    @Test
+    fun `the buffer size is read from the sink and never from the track`() = runBlocking {
+        // A recovery on the writer thread releases the track under the lifecycle lock. The engine
+        // reads the size without that lock, so it must not reach the track at all.
+        val driver = SessionDriver(3, size = 1_536)
+        val sink = AudioTrackSink({ _, _ -> driver }, FixedClock())
+        sink.open(format) { _, _, _ -> 0 }
+        val reads = driver.sizeReads
+        repeat(3) { assertEquals(1_536, sink.deviceBufferFrames) }
+        assertEquals(reads, driver.sizeReads, "the engine's read reached the track")
+        sink.close()
+        assertEquals(0, sink.deviceBufferFrames, "a closed sink still reports a buffer")
     }
 
     @Test

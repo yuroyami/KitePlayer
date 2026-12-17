@@ -155,7 +155,7 @@ class NeonLoFiRenderTest {
     }
 
     @Test fun theWideRoadIsDarkAsphaltWithItsLightInNarrowStreaks() {
-        // The lowest fifth of a landscape view under the drum loop: mostly dark, lit only by bright streaks.
+        // The lowest fifth of a landscape view under the drum loop: mostly dark, lit only by the reflections.
         for (steps in listOf(150, 300)) {
             val image = RenderHarness.render(NeonLoFi(), 416, 234, steps, VizPalette.Artist, RenderHarness.Song.Lively)
             val lumas = ArrayList<Float>()
@@ -172,7 +172,30 @@ class NeonLoFiRenderTest {
         }
     }
 
+    @Test fun theOpenLanesLeftOfTheSunsColumnStayDark() {
+        // A strip of the left lanes, between the edge line and the centre dashes, holds no bars of light.
+        for (steps in listOf(150, 300)) {
+            val image = RenderHarness.render(NeonLoFi(), 416, 234, steps, VizPalette.Artist, RenderHarness.Song.Lively)
+            val lumas = ArrayList<Float>()
+            for (y in (image.height * 0.75f).toInt() until image.height)
+                for (x in (image.width * 0.12f).toInt() until (image.width * 0.36f).toInt()) {
+                    val p = image.getRGB(x, y)
+                    lumas += (0.2126f * (p shr 16 and 255) + 0.7152f * (p shr 8 and 255) + 0.0722f * (p and 255)) / 255f
+                }
+            lumas.sort()
+            val median = lumas[lumas.size / 2]
+            val bright = lumas[lumas.size * 9 / 10]
+            println("neon open lanes after $steps steps: median $median, 90th percentile $bright")
+            assertTrue(median < LANE_MEDIAN, "the open lanes are lit: median $median")
+            assertTrue(bright < LANE_BRIGHT, "the open lanes carry bars of light: 90th percentile $bright")
+        }
+    }
+
     private companion object {
+        /** The target's open-lane strip reads a median of 0.073 and a 90th percentile of 0.105. */
+        const val LANE_MEDIAN = 0.12f
+        /** Streaks across the lanes, as in an earlier version, lift the 90th percentile to 0.27 to 0.34. */
+        const val LANE_BRIGHT = 0.15f
         /** The target still's lower road has a median luma of 0.10; the old warm wash read 0.15 to 0.16. */
         const val DARK_ROAD = 0.13f
         /** The target's bright streaks stand at 3.8 times the median; the old wash reached 2.4. */

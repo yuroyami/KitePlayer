@@ -18,7 +18,8 @@ internal class NeonLoFiFloor {
     /** How many hit streaks the last build drew. */
     var streakCount = 0; private set
 
-    fun build(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float) {
+    /** Builds the marks; [sunX] is the sun's screen x, where the low-hit flares lie in its column. */
+    fun build(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float, sunX: Float = width * 0.5f) {
         mesh.clear()
         val f = world.flight
         val segments = if (portable) 12 else 28
@@ -46,17 +47,17 @@ internal class NeonLoFiFloor {
             dashStarts[dashCount++] = start
             val near = NeonLoFiHistory.smooth(2f, 14f, d0)
             val fade = 1f - NeonLoFiHistory.smooth(DASH_FAR * 0.5f, DASH_FAR, d0)
-            val color = paint.color(NeonLoFiPaint.PAINT, DASH_LIGHT * (0.3f + 0.7f * near), fade).toArgb()
+            val color = paint.color(NeonLoFiPaint.PAINT, DASH_LIGHT * (0.6f + 0.4f * near), fade).toArgb()
             NeonLoFiDecor.band(mesh, f, -0.08f, 0.08f, d0, d1, width, height, color)
         }
-        streaks(world, paint, width, height)
+        streaks(world, paint, width, height, sunX)
     }
 
     /**
-     * Low hits: a warm reflection on one wheel track, fixed where it landed. Each piece is a thin
-     * bright core with soft edges, brightest in its middle, so it reads as light on wet asphalt.
+     * Low hits: a warm flare in the sun's column, fixed along the road where it landed. Each piece is
+     * a thin bright core with soft edges, brightest in its middle, so it reads as light on wet asphalt.
      */
-    private fun streaks(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float) {
+    private fun streaks(world: NeonLoFiWorld, paint: NeonLoFiPaint, width: Float, height: Float, sunX: Float) {
         val f = world.flight
         streakCount = 0
         for (a in world.accents) {
@@ -74,7 +75,7 @@ internal class NeonLoFiFloor {
                 val d1 = (start + a.length / PIECES * 0.8 - f.travel).toFloat()
                 if (d1 <= d0) continue
                 val dm = (d0 + d1) * 0.5f
-                val x = a.lateral
+                val x = f.groundLocal(sunX, dm, width, height)
                 // Ends fade to a dim glow, the middle carries the full light.
                 strip(f, x - CORE_HALF, x + CORE_HALF, d0, dm, d1, width, height, dim, lit, dim)
                 if (!portable) {
@@ -123,7 +124,7 @@ internal class NeonLoFiFloor {
         /** The marks' light: low, so a mark passing under a cell changes it by less than a flash step. */
         const val EDGE_LIGHT = 0.35f
         const val DASH_LIGHT = 0.5f
-        const val STREAK_LIGHT = 0.85f
+        const val STREAK_LIGHT = 1f
         /** A low-hit streak's bright core and its soft edge, as half widths in world units. */
         const val CORE_HALF = 0.06f
         const val HALO_HALF = 0.28f

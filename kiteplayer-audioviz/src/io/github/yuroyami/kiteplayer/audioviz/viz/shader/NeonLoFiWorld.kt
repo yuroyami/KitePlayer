@@ -13,6 +13,14 @@ internal class NeonLoFiWorld {
     /** The bands in 16 lanes, live and eased, for the wet stains across the road. */
     val lanes = FloatArray(16)
     val slowLanes = FloatArray(16)
+    /** The eased low lanes and high lanes, the sources of [skyLows] and [skyHighs]. */
+    val lows: Float get() = (slowLanes[0] + slowLanes[1] + slowLanes[2] + slowLanes[3]) * 0.25f
+    val highs: Float get() { var s = 0f; for (i in 7 until 16) s += slowLanes[i]; return s / 9f }
+    /** [lows] and [highs] over several seconds, which shape the column and tint the sky without following a beat. */
+    var skyLows = 0f; private set
+    var skyHighs = 0f; private set
+    /** The puddle's light on the column and the lamp lines, which rises over [FLARE_RISE_SECONDS] so a hit never flashes. */
+    var flare = 0f; private set
     /**
      * The land across the screen, in shares of the view's height above the horizon: [RIDGE_COLUMNS]
      * columns of the near ridge, then as many of the far ridge. Both paths read this one table.
@@ -126,6 +134,7 @@ internal class NeonLoFiWorld {
         for (a in accents) a.age += dt
         // Every hit light rises at once and fades slower than a flash's half, so it never flashes.
         puddle *= exp(-dt / PUDDLE_SECONDS)
+        flare = if (puddle > flare) NeonLoFiFlight.approach(flare, puddle, dt, FLARE_RISE_SECONDS) else puddle
         railLight *= exp(-dt / RAIL_SECONDS)
         var structural = false
         val delivery = f.events
@@ -155,11 +164,13 @@ internal class NeonLoFiWorld {
         texture = NeonLoFiFlight.approach(texture, if (available) f.flatness else texture, dt, 0.35f)
         slowLevel = NeonLoFiFlight.approach(slowLevel, if (available) f.loudLong else 0f, dt, 1f)
         bass = NeonLoFiFlight.approach(bass, if (available) f.bass else 0f, dt, BASS_SECONDS)
+        skyLows = NeonLoFiFlight.approach(skyLows, lows, dt, SKY_SECONDS)
+        skyHighs = NeonLoFiFlight.approach(skyHighs, highs, dt, SKY_SECONDS)
         air = NeonLoFiFlight.approach(air, if (available) f.treble else 0f, dt, TREBLE_SECONDS)
         body = NeonLoFiFlight.approach(body, if (available) f.mid else 0f, dt, 0.15f)
         quiet = if (audible <= 0f) quiet + dt else 0f
         // The land follows the heard song only at full audibility, so a fade into silence leaves it still.
-        if (available && audible >= 1f) { history.project(); landNow = slowLanes.average().toFloat() }
+        if (available && audible >= 1f) { history.project(); landNow = 0.6f * lows + 0.4f * slowLanes.average().toFloat() }
         flight.layout = if (layoutInitialized) NeonLoFiFlight.approach(flight.layout, layout, dt, 0.7f) else layout
         layoutInitialized = true
         flight.motion = state.motionScale.coerceIn(0f, 1f)
@@ -315,6 +326,9 @@ internal class NeonLoFiWorld {
         const val BREAKDOWN_RAIN_SECONDS = 0.12f
         /** How slowly the bass that widens the reflection follows the music. */
         const val BASS_SECONDS = 0.6f
+        /** How slowly the sky's tint follows the low and high lanes. */
+        const val SKY_SECONDS = 2f
+        const val FLARE_RISE_SECONDS = 0.04f
         /** The pace at silence and what full energy adds, as shares of the beat's pace. */
         const val DRIVE_FLOOR = 0.7f
         const val DRIVE_RANGE = 0.9f
@@ -346,7 +360,7 @@ internal class NeonLoFiWorld {
         seen.fill(null); seenAt = 0; flight.reset(); regions.reset(); quiet = 0f; time = 0.0
         eventCount = 0; compoundCount = 0; acceptedStrength = 0f; rain = 0f; rainWanted = false
         slowLevel = 0f; bass = 0f; air = 0f; body = 0f; texture = 0f; wanted.fill(0f)
-        puddle = 0f; railLight = 0f; open = 0f; openTarget = 0f; openHold = 0f; landNow = NOW_PIVOT
+        puddle = 0f; flare = 0f; skyLows = 0f; skyHighs = 0f; railLight = 0f; open = 0f; openTarget = 0f; openHold = 0f; landNow = NOW_PIVOT
         lastEvents = null; layoutInitialized = false; breakdownRain = false; wet = BASE_WET
         headlandAge = -1f; headlandTip = HEADLAND_REST; morphCount = 0
         travelTimes.fill(Long.MIN_VALUE); travelHead = 0

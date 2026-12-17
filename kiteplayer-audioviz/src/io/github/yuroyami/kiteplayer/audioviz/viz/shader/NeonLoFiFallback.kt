@@ -47,7 +47,7 @@ internal class NeonLoFiFallback {
                 val low = paint.roles[NeonLoFiPaint.SKY_LOW * 3 + c]
                 val base = low + (paint.roles[NeonLoFiPaint.SKY_TOP * 3 + c] - low) * t
                 val hazeColour = low * 0.7f + paint.roles[NeonLoFiPaint.SUN_LOW * 3 + c] * 0.3f
-                rgb[c] = (base + hazeColour * hz) * e
+                rgb[c] = (base + hazeColour * hz + tint(world, paint, c, up * horizon / h)) * e
             }
             colors.add(NeonLoFiPaint.display(rgb)); stops.add(1f - up)
         }
@@ -101,6 +101,12 @@ internal class NeonLoFiFallback {
         }
     }
 
+    /** The slow lanes' tint of the sky in channel [c], [above] (a share of the height) over the horizon, as the shader. */
+    private fun tint(world: NeonLoFiWorld, paint: NeonLoFiPaint, c: Int, above: Float): Float =
+        (paint.roles[NeonLoFiPaint.SUN_LOW * 3 + c] * NeonLoFiSky.SKY_LOW_TINT * world.skyLows +
+            paint.roles[NeonLoFiPaint.SUN_TOP * 3 + c] * NeonLoFiSky.SKY_HIGH_TINT * world.skyHighs) *
+            exp(-above / NeonLoFiSky.SKY_TINT_REACH)
+
     /** The air over the horizon at screen column [px], in linear light, into [air]. */
     private fun airAt(world: NeonLoFiWorld, paint: NeonLoFiPaint, view: NeonLoFiView, px: Float, w: Float, h: Float) {
         val r = view.sun[2]
@@ -111,7 +117,7 @@ internal class NeonLoFiFallback {
         for (c in 0..2) {
             val low = paint.roles[NeonLoFiPaint.SKY_LOW * 3 + c]
             val sun = paint.roles[NeonLoFiPaint.SUN_LOW * 3 + c]
-            air[c] = (low + sun * 0.12f * glow + (low * 0.7f + sun * 0.3f) * haze * 0.12f) * paint.skyExposure
+            air[c] = (low + tint(world, paint, c, 0f) + sun * 0.12f * glow + (low * 0.7f + sun * 0.3f) * haze * 0.12f) * paint.skyExposure
         }
     }
 
@@ -136,16 +142,11 @@ internal class NeonLoFiFallback {
         }
         val fog = NeonLoFiHistory.smooth(45f, 300f, d) * (0.45f + 0.55f * max(road, sea))
         for (c in 0..2) into[c] = into[c] * paint.exposure * (1f - fog) + air[c] * 0.7f * fog
-        // The bands' wet lanes mirror the horizon glow, as in the shader without its streaks.
-        val stainLight = stain(world, x) * road * NeonLoFiSky.STAIN * 0.8f * (1f - NeonLoFiHistory.smooth(30f, 90f, d))
-        for (c in 0..2) into[c] += (roles[NeonLoFiPaint.SKY_LOW * 3 + c] * 0.7f + roles[NeonLoFiPaint.SUN_LOW * 3 + c] * 0.3f) *
-            stainLight * paint.exposure * (1f - fog)
-        // The puddle, the rail's light and the rain, as in the shader.
+        // The rail's light and the rain, as in the shader.
         val close = 1f - NeonLoFiHistory.smooth(15f, 70f, d)
         val railSide = NeonLoFiHistory.smooth(-1f, 3.2f, x) * max(road, sea)
         val far = 1f - NeonLoFiHistory.smooth(40f, 160f, d)
-        for (c in 0..2) into[c] += (roles[NeonLoFiPaint.WARM * 3 + c] * world.puddle * NeonLoFiSky.PUDDLE_WASH * road * close +
-            roles[NeonLoFiPaint.RAIL * 3 + c] * world.controls[11] * world.railLight * NeonLoFiSky.RAIL_WASH * railSide * close +
+        for (c in 0..2) into[c] += (roles[NeonLoFiPaint.RAIL * 3 + c] * world.controls[11] * world.railLight * NeonLoFiSky.RAIL_WASH * railSide * close +
             (roles[NeonLoFiPaint.SKY_TOP * 3 + c] + roles[NeonLoFiPaint.SKY_LOW * 3 + c]) * 0.5f * world.rain * world.controls[9] *
                 NeonLoFiSky.RAIN_MIRROR * road * far) * paint.exposure * (1f - fog)
         // The wetness lifts the sheen a little, as the shader's reflections do on average.
@@ -213,7 +214,8 @@ internal class NeonLoFiFallback {
         val f = world.flight
         val d = sqrt(dTop * dBottom)
         val t = (((topY + bottomY) * 0.5f - horizon) / (h - horizon)).coerceIn(0f, 1f)
-        val half = (0.0075f + (0.055f - 0.0075f) * t.pow(0.8f)) * min(aspect, NeonLoFiSky.REFLECT_ASPECT) * (1f - 0.3f * world.air) * (1f + NeonLoFiSky.BASS_WIDTH * world.bass) * h
+        val half = (0.0075f + (0.055f - 0.0075f) * t.pow(0.8f)) * min(aspect, NeonLoFiSky.REFLECT_ASPECT) * (1f - 0.3f * world.air) * (1f + NeonLoFiSky.BASS_WIDTH * world.bass + NeonLoFiSky.LOW_WIDTH * world.skyLows) *
+            (1f + 0.3f * (flare(world) - 1f)) * h
         val x = f.groundLocal(view.sun[0], d, w, h)
         val road = abs(x) < 3.25f
         val sea = NeonLoFiHistory.smooth(3.9f, 6f, x) * world.regions.weights[NeonLoFiRegions.COAST].coerceAtLeast(SEA_FLOOR)
@@ -225,8 +227,8 @@ internal class NeonLoFiFallback {
         val contrast = ((0.15f + 0.65f * NeonLoFiHistory.smooth(6f, 30f, d)) * (1f + 0.5f * world.air)).coerceIn(0f, 0.95f)
         val broken = 1f - contrast + contrast * NeonLoFiHistory.smooth(0.3f, 0.72f, rough)
         val fog = NeonLoFiHistory.smooth(45f, 300f, d)
-        val strength = fresnel * broken * view.sunVisible * wet * (1f + 0.5f * world.puddle) *
-            (1f + NeonLoFiSky.BASS_LIGHT * world.bass) * 0.5f * (1f - fog) * paint.exposure
+        val strength = fresnel * broken * view.sunVisible * wet * flare(world) *
+            (1f + NeonLoFiSky.BASS_LIGHT * world.bass + NeonLoFiSky.LOW_LIGHT * world.skyLows) * NeonLoFiSky.COLUMN_LIGHT * (1f - fog) * paint.exposure
         if (strength <= 0.002f) return
         for ((share, power) in REFLECTION_BANDS) {
             for (c in 0..2) rgb[c] = paint.roles[NeonLoFiPaint.WARM * 3 + c] * strength * power
@@ -235,15 +237,6 @@ internal class NeonLoFiFallback {
             light.vertex(view.sun[0] + half * share, bottomY, color); light.vertex(view.sun[0] - half * share, bottomY, color)
             light.quad(v, v + 1, v + 2, v + 3)
         }
-        // The side streaks the bass spreads and a puddle lights, at their mean light.
-        val spread = (0.0075f + (0.055f - 0.0075f) * t.pow(0.8f)) * aspect * (0.3f + NeonLoFiSky.SPREAD_BASS * world.bass) *
-            (1f - 0.3f * world.air) * h
-        val spreadPower = SPREAD_MEAN * (NeonLoFiSky.SPREAD_LIGHT + NeonLoFiSky.PUDDLE_SPREAD * world.puddle)
-        for (c in 0..2) rgb[c] = paint.roles[NeonLoFiPaint.WARM * 3 + c] * strength * spreadPower
-        val spreadColor = NeonLoFiPaint.display(rgb).toArgb()
-        val v = light.vertex(view.sun[0] - spread, topY, spreadColor); light.vertex(view.sun[0] + spread, topY, spreadColor)
-        light.vertex(view.sun[0] + spread, bottomY, spreadColor); light.vertex(view.sun[0] - spread, bottomY, spreadColor)
-        light.quad(v, v + 1, v + 2, v + 3)
     }
 
     /** The lamps' shorter streaks down the wet road, as tapered quads. */
@@ -253,9 +246,9 @@ internal class NeonLoFiFallback {
             if (lightOf <= 0f) continue
             val x = view.lamps[i * 4] * h; val y = view.lamps[i * 4 + 1] * h; val d = view.lamps[i * 4 + 2]
             val foot = view.horizon + h * NeonLoFiFlight.FOCAL * NeonLoFiFlight.EYE / d
-            val reach = (foot - y) * (1f + world.wet) * 0.9f
-            val half = 0.18f * world.flight.horizontalFocal(w, h) / d
-            for (c in 0..2) rgb[c] = paint.roles[NeonLoFiPaint.LAMP * 3 + c] * 0.4f * 0.67f * world.wet * lightOf * paint.exposure
+            val reach = (foot - y) * (0.6f + 0.4f * world.wet) * 0.9f
+            val half = 0.12f * world.flight.horizontalFocal(w, h) / d
+            for (c in 0..2) rgb[c] = paint.roles[NeonLoFiPaint.LAMP * 3 + c] * NeonLoFiSky.LAMP_LINE * 0.5f * flare(world) * world.wet * lightOf * paint.exposure
             val color = NeonLoFiPaint.display(rgb).toArgb()
             val clear = NeonLoFiPaint.display(FloatArray(3)).toArgb()
             val v = light.vertex(x - half, foot, color); light.vertex(x + half, foot, color)
@@ -271,8 +264,9 @@ internal class NeonLoFiFallback {
             2.15f, 2.79f, 3.25f, 3.6f, 3.9f, 6f, 12f)
         /** The reflection as two bands: a bright core and a softer shoulder, each a share of the half width and a power. */
         val REFLECTION_BANDS = listOf(0.55f to 0.75f, 1.2f to 0.3f)
-        /** The share of the side streaks' light the canvas path draws as one soft band. */
-        const val SPREAD_MEAN = 0.2f
+        /** How much a low hit's puddle flares the column and the lamp lines, as in the shader. */
+        fun flare(world: NeonLoFiWorld): Float =
+            1f + NeonLoFiSky.PUDDLE_FLARE * min(world.flare, NeonLoFiSky.PUDDLE_CAP)
         /** The least sea a region shows on the right, so the reflection always has water far out. */
         const val SEA_FLOOR = 0.35f
         /** Stain [i] of eight across the road, from the eased bands. */

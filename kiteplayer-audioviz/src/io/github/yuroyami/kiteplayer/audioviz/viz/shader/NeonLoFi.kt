@@ -12,16 +12,17 @@ import kotlin.math.*
  *
  * The road bends gently right toward the sun. Dark hills and poles with sagging wires stand on the
  * left, the sea lies on the right behind a rail with one cyan inlay, and amber lamps hang over the
- * road. The wet asphalt carries a long, broken reflection of the sun. Every part has a world place
- * and goes through one projection ([NeonLoFiFlight]), so the car drives past it and the sun and the
- * horizon never move.
+ * road. The dark wet asphalt carries a narrow, rippled column of the sun's light. Every part has a
+ * world place and goes through one projection ([NeonLoFiFlight]), so the car drives past it and the
+ * sun and the horizon never move.
  *
- * The music: the road passes one lane dash a beat. A low hit leaves a warm streak on a wheel track
- * that slides under the car, and a wet patch that lifts the reflection. A body hit lights a run of
- * the rail and its sheen. The treble breaks the reflection up and sets glints on the far sea. The
- * bands raise the hills, from the heard song's history, and stain the road's wet lanes. A section
- * brings a headland past the sun, a drop lowers the land and opens the view, and a breakdown wets
- * the road. The level sets the light.
+ * The music: the road passes one lane dash a beat. A low hit leaves a warm flare in the column
+ * that slides under the car, and flares the column and the lamp lines for a moment. A body hit
+ * lights a run of the rail and its sheen. The treble breaks the column up and sets glints on the
+ * far sea. The bands raise the hills, from the heard song's history, and set how wet each lane of
+ * the road is. Over a few seconds low bands widen the column and warm the sky, and high bands add
+ * sparkle to the column and lighten the sky. A section brings a headland past the sun, a drop
+ * lowers the land and opens the view, and a breakdown wets the road. The level sets the light.
  *
  * The forms are the regions: Highway, Mountain pass, City and Coast, the one with the most weight.
  * A morph turns the bend a little, and a birth seeds a new headland.
@@ -59,7 +60,7 @@ internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEne
     // No bloom, grain or scan lines from the surface: they would lift moving detail into flashes.
     override val post: PostSpec get() = PostSpec.Off
     override val mapping: VizMapping by mappingOf(
-        // The bands raise the hills from the heard history and stain the road's wet lanes.
+        // The bands raise the hills from the heard history and set the wetness of the road's lanes.
         VizDrive(VizDriver.Bands, VizProperty.Shape),
         VizDrive(VizDriver.Level, VizProperty.Brightness),
         // The treble breaks the sun's reflection up and sets glints on the far sea.
@@ -138,12 +139,13 @@ internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEne
                 NeonLoFiFlight.AMPLITUDE[1], NeonLoFiFlight.OMEGA[1].toFloat()),
             "nRoute" to floatArrayOf(NeonLoFiFlight.BEND + f.steer, NeonLoFiFlight.CAMERA_X,
                 (f.travel % NeonLoFiSky.Z_PERIOD).toFloat(), world.air.coerceIn(0f, 1f)),
-            "nScene" to floatArrayOf(sea, world.rain * world.controls[9], world.puddle, world.controls[4]),
+            "nScene" to floatArrayOf(sea, world.rain * world.controls[9], world.flare, world.controls[4]),
             "nStainA" to stains.copyOfRange(0, 4), "nStainB" to stains.copyOfRange(4, 8),
             "nLampA" to lamp(0), "nLampB" to lamp(1), "nLampC" to lamp(2), "nLampD" to lamp(3),
             "nRail" to floatArrayOf(rail[0] * world.controls[11], rail[1] * world.controls[11], rail[2] * world.controls[11],
                 world.railLight),
             "nBass" to floatArrayOf(world.bass),
+            "nVoice" to floatArrayOf(world.skyLows, world.skyHighs),
         )
     }
     override fun extraUniforms(program: ShaderProgram, state: VizRenderState) {
@@ -171,7 +173,7 @@ internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEne
     override fun DrawScope.drawTop(state: VizRenderState) {
         prepare(state, size.width, size.height)
         floor.portable = forcePortable || neonLoFiLimitedMesh
-        floor.build(world, paint, size.width, size.height)
+        floor.build(world, paint, size.width, size.height, view.sun[0])
         decor.build(world, paint, size.width, size.height, floor.portable)
         drawMesh(floor.mesh); drawMesh(decor.far); drawMesh(decor.wires); drawMesh(decor.near)
         drawMesh(decor.glow, BlendMode.Plus)

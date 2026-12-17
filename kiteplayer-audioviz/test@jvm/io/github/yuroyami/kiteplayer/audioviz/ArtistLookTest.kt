@@ -12,7 +12,9 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.HasArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.LookResolver
 import io.github.yuroyami.kiteplayer.audioviz.viz.Visualization
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizCatalog
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
+import io.github.yuroyami.kiteplayer.audioviz.viz.artistLookOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.paletteFor
 import io.github.yuroyami.kiteplayer.audioviz.viz.resolvedFor
@@ -93,8 +95,8 @@ class ArtistLookTest {
 
     @Test
     fun aSavedPrismSelectionStaysPrism() {
+        // The default is Artist now (see the test above); an explicit Prism choice still wins.
         val state = AudioVizState(clock = { VizClockReading(0L) })
-        assertSame(VizPalette.Prism, state.palette, "the default stays Prism until every drawing has a look")
         state.palette = VizPalette.Prism
         assertSame(VizPalette.Prism, state.palette)
     }
@@ -170,6 +172,13 @@ class ArtistLookTest {
         assertEquals(state.lightScale, resolved.lightScale)
         val prism = VizRenderState(frame, 1f, 1f / 60f, VizPalette.Prism)
         assertSame(prism, prism.resolvedFor(looked), "an explicit palette needs no copy")
+    }
+
+    @Test
+    fun aNewStateStartsOnTheArtistPaletteAndEveryDrawingHasALook() {
+        assertTrue(AudioVizState(clock = { VizClockReading(0L) }).palette === VizPalette.Artist, "a new state starts on Artist")
+        val lookless = VizCatalog.create().filter { artistLookOf(it) == null }.map { it.name }
+        assertTrue(lookless.isEmpty(), "every drawing has its own Artist look, missing: $lookless")
     }
 
     @Test

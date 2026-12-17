@@ -9,12 +9,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
+import io.github.yuroyami.kiteplayer.audioviz.viz.paletteFor
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.HiveField
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.HiveInk
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.HiveLayout
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.HiveMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.HivePaint
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Honeycomb
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.test.Test
@@ -485,5 +488,117 @@ class HoneycombTest {
 
     private companion object {
         const val BANDS = 48
+    }
+
+    /** [x] wrapped into -0.5 to 0.5, for a difference of two places on the colour cycle. */
+    private fun cycle(x: Float): Float = x - floor(x + 0.5f)
+
+    @Test
+    fun aLowHitTurnsTheHuesOneStepAsItsWavePassesFromTheLowEnd() {
+        val honeycomb = Honeycomb()
+        val hitStep = 30
+        var near = -1
+        var far = -1
+        val before = FloatArray(2)
+        val passing = FloatArray(2)
+        val after = FloatArray(2)
+        run(honeycomb, 150, source = { frameOf(it, flat(0f), kick = if (it == hitStep) 0.9f else 0f) }) { step ->
+            val field = checkNotNull(honeycomb.field)
+            if (near < 0) {
+                near = (0 until honeycomb.cellCount).first { field.fromOrigin[it] == 1f }
+                far = (0 until honeycomb.cellCount).maxBy { field.fromOrigin[it] }
+            }
+            fun keep(into: FloatArray) {
+                into[0] = honeycomb.phaseOf(near)
+                into[1] = honeycomb.phaseOf(far)
+            }
+            if (step == hitStep - 1) keep(before)
+            if (step == hitStep + 12) keep(passing)
+            if (step == 149) keep(after)
+        }
+        // The flow moves every cell alike, so the difference between two cells is the hit's alone.
+        val step = Honeycomb.KICK_STEP * 0.9f
+        val ahead = cycle(passing[0] - before[0]) - cycle(passing[1] - before[1])
+        val behind = cycle(after[0] - before[0]) - cycle(after[1] - before[1])
+        println("honeycomb: a hit turns the near cell ${ahead / step} of a step ahead of the far one, then ${behind / step}")
+        assertTrue(ahead > 0.8f * step, "the wave turns the hues near the low end first, ahead by $ahead of $step")
+        assertEquals(0f, behind, 0.01f, "once the wave has passed every cell has turned the same step")
+    }
+
+    @Test
+    fun aSectionADropAndABreakdownEachSpreadANewSchemeAsAFront() {
+        for ((driver, scheme) in listOf(VizDriver.Section to "Toxic", VizDriver.Drop to "Rave", VizDriver.Breakdown to "Cool")) {
+            val honeycomb = Honeycomb()
+            var spread = 0f
+            var least = 1f
+            run(honeycomb, InjectedFrames.STRUCTURE_STEP + 120, source = { InjectedFrames.frame(driver, it) }) { step ->
+                val n = honeycomb.cellCount
+                if (step == InjectedFrames.STRUCTURE_STEP + 10) {
+                    var low = 1f
+                    var high = 0f
+                    for (cell in 0 until n) {
+                        low = minOf(low, honeycomb.turnOf(cell))
+                        high = maxOf(high, honeycomb.turnOf(cell))
+                    }
+                    spread = high - low
+                }
+                if (step == InjectedFrames.STRUCTURE_STEP + 119) for (cell in 0 until n) least = minOf(least, honeycomb.turnOf(cell))
+            }
+            assertEquals(scheme, honeycomb.scheme, "after a $driver")
+            assertTrue(spread > 0.8f, "a $driver's scheme reaches some cells before others, spread $spread")
+            assertTrue(least > 0.999f, "two seconds after a $driver every cell has turned, the least was $least")
+        }
+    }
+
+    @Test
+    fun noColourOnTheCycleOrUnderAFrontLeansToSaturatedRed() {
+        val ink = HiveInk()
+        var worst = 0f
+        var where = ""
+        val artist = paletteFor(VizPalette.Artist, Honeycomb())
+        for (palette in VizPalette.entries + artist) for (from in 0 until HiveInk.SCHEMES) for (to in 0 until HiveInk.SCHEMES) {
+            ink.reset()
+            ink.resize(1)
+            ink.prepare(palette)
+            ink.change(from)
+            ink.settle()
+            ink.change(to)
+            for (p in 0 until 96) for (m in 0..10) {
+                ink.phase[0] = p / 96f
+                ink.turn[0] = m / 10f
+                ink.read(0, 0f)
+                val share = HiveInk.redShare(ink.r, ink.g, ink.b)
+                if (share > worst) {
+                    worst = share
+                    where = "${palette.name} ${HiveInk.NAMES[from]} to ${HiveInk.NAMES[to]} at ${p / 96f}, turn ${m / 10f}"
+                }
+            }
+        }
+        println("honeycomb: the reddest glass has a red share of $worst ($where)")
+        assertTrue(worst <= HiveInk.RED_LIMIT, "glass at a red share of $worst: $where")
+    }
+
+    @Test
+    fun theBreakdownSchemeIsDarkerThanTheDropScheme() {
+        val artist = paletteFor(VizPalette.Artist, Honeycomb())
+        fun light(scheme: Int): Float {
+            val ink = HiveInk()
+            ink.resize(1)
+            ink.prepare(artist)
+            ink.change(scheme)
+            ink.settle()
+            var sum = 0f
+            for (p in 0 until 96) {
+                ink.phase[0] = p / 96f
+                ink.turn[0] = 1f
+                ink.read(0, 0f)
+                sum += 0.2126f * ink.r + 0.7152f * ink.g + 0.0722f * ink.b
+            }
+            return sum / 96f
+        }
+        val cool = light(HiveInk.COOL)
+        val rave = light(HiveInk.RAVE)
+        println("honeycomb: mean glass light $cool in the breakdown scheme, $rave in the drop scheme")
+        assertTrue(cool < 0.75f * rave, "a breakdown cools the glass, $cool against $rave")
     }
 }

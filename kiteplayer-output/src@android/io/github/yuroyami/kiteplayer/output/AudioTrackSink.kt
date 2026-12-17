@@ -79,6 +79,9 @@ public class AudioTrackSink internal constructor(
     private val headLock = Any()
 
     private var driver: AudioTrackDriver? = null
+    /* The buffer size of [driver], kept beside it, so the engine reads a number and never calls
+     * into a track that a recovery on the writer thread may be releasing (#1043). */
+    @Volatile private var driverBufferFrames = 0
     /* What the next open declares, set by the engine before it opens. A recovery reopens with it too. */
     @Volatile private var content: AudioContent = AudioContent.Movie
     private var accepted: AudioFormat? = null
@@ -151,7 +154,7 @@ public class AudioTrackSink internal constructor(
     @Volatile private var seenUnderruns = 0
 
     override val deviceBufferFrames: Int
-        get() = driver?.bufferSizeInFrames ?: 0
+        get() = driverBufferFrames
 
     /* Null before open and after close, because a session id outlives its track as a number that
      * still looks usable: an AudioEffect attached to a released session is silently inert, and a
@@ -246,6 +249,7 @@ public class AudioTrackSink internal constructor(
             }
             opened.setVolume(deviceGain)
             driver = opened
+            driverBufferFrames = opened.bufferSizeInFrames
             seenUnderruns = 0
             accepted = format
             this.render = render
@@ -415,6 +419,7 @@ public class AudioTrackSink internal constructor(
         synchronized(lifecycle) {
             if (!writerFailed) return
             val format = accepted ?: return
+            driverBufferFrames = 0
             dead?.release()
             // Null before the open, as the desktop sink does it: a reopen that throws left `driver`
             // on the track released just above, so the next pause, stop or close called it and
@@ -429,6 +434,7 @@ public class AudioTrackSink internal constructor(
                 throw failure
             }
             driver = fresh
+            driverBufferFrames = fresh.bufferSizeInFrames
             seenUnderruns = 0
             submittedFrames = 0L
             resetTimestampState()
@@ -558,6 +564,7 @@ public class AudioTrackSink internal constructor(
             /* Release only after the join: no release can race a write, and no lifecycle call
              * enters AudioTrack after release (step 7). The fake driver records a violation of
              * either as a hard failure, and the host suite's negative control proves it can. */
+            driverBufferFrames = 0
             d.release()
             driver = null
             releaseMixer()

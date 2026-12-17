@@ -34,6 +34,9 @@ uniform shader uProfile;  // 1024 samples across the ring: fine, medium and broa
 const float COLUMNS = 96.0;
 const float BELTS = 24.0;
 const float PROFILE = 1024.0;
+// The near side of the ring over the disc: extra depth and light, so it reads against the clouds.
+const float OVER_DISC = 1.8;
+const float DISC_LIFT = 1.4;
 
 float sphereAt(float3 o, float3 d, float4 s) {
     float3 oc = o - s.xyz;
@@ -209,6 +212,8 @@ half4 main(float2 position) {
                 // A wave is a density wave: its crest packs the ice and glows, its trough thins it.
                 density = density * (1.0 + 0.6 * waves) + 0.35 * max(waves, 0.0);
                 float tau = max(density, 0.0) * uRing.z;
+                // Over the disc the near side reads as a solid band, lit from behind by the planet's day side.
+                if (tP > 0.0) tau *= OVER_DISC;
                 float through = exp(-tau / max(0.09, abs(dn)));
                 // The planet's shadow, with a soft edge, and light scattered forward through the ice.
                 float3 toS = S - H;
@@ -218,7 +223,7 @@ half4 main(float2 position) {
                 // The ice shifts between cream and pale lilac across the ring.
                 float tint = 0.5 + 0.5 * sin(q * 19.0 + 1.3) * sin(q * 7.0);
                 float3 hue = mix(float3(1.04, 1.0, 0.92), float3(0.97, 0.96, 1.06), tint);
-                float3 ice = uIce * hue * (0.4 + 1.1 * forward * forward) * uRing.x * shade;
+                float3 ice = uIce * hue * (0.75 + 0.75 * forward * forward) * uRing.x * shade;
                 // The highs pick a few fixed glints on the ring's edges, where light already scatters.
                 float edge = max(1.0 - smoothstep(0.0, 0.04, q), smoothstep(0.94, 1.0, q)) + gapAt(q + 0.012) + gapAt(q - 0.012);
                 float along2 = atan(dot(H - S, uNorth), dot(H - S, uEast));
@@ -227,6 +232,7 @@ half4 main(float2 position) {
                 ice *= 1.0 + 1.6 * max(waves, 0.0);
                 // Ringlets louder than the rest of the spectrum shine, quieter ones dim.
                 ice *= 0.4 + 1.6 * ringlet.g;
+                if (tP > 0.0) ice *= DISC_LIFT;
                 ambient *= through;
                 lit = lit * through + ice * (1.0 - through);
             }

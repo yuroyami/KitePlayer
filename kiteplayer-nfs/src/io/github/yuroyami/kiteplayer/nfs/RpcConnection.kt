@@ -86,30 +86,36 @@ internal class RpcConnection private constructor(
         }
     }
 
-    /** Reads one whole record, joining its fragments. */
+    /**
+     * Reads one whole record, joining its fragments. The buffer doubles when it is full, so each
+     * byte is copied a bounded number of times however small the fragments are (#1041).
+     */
     private suspend fun readRecord(started: TimeSource.Monotonic.ValueTimeMark): ByteArray {
         var record = ByteArray(0)
+        var length = 0
         val head = ByteArray(4)
         while (true) {
-            readFully(head, started)
+            readFully(head, 0, 4, started)
             val mark = XdrReader(head).u32()
             val size = mark and 0x7FFFFFFF
-            if (size > MAX_RECORD || record.size + size > MAX_RECORD) throw NfsProtocolException("the server sent a record of ${record.size + size} bytes")
-            val fragment = ByteArray(size)
-            readFully(fragment, started)
-            record = if (record.isEmpty()) fragment else record + fragment
-            if (mark and 0x80000000.toInt() != 0) return record
+            if (size > MAX_RECORD - length) throw NfsProtocolException("the server sent a record of ${length.toLong() + size} bytes")
+            if (length + size > record.size) {
+                record = record.copyOf(maxOf(length + size, minOf(MAX_RECORD, record.size * 2)))
+            }
+            readFully(record, length, size, started)
+            length += size
+            if (mark and 0x80000000.toInt() != 0) return if (length == record.size) record else record.copyOf(length)
         }
     }
 
-    private suspend fun readFully(into: ByteArray, started: TimeSource.Monotonic.ValueTimeMark) {
+    private suspend fun readFully(into: ByteArray, offset: Int, count: Int, started: TimeSource.Monotonic.ValueTimeMark) {
         var filled = 0
-        while (filled < into.size) {
+        while (filled < count) {
             currentCoroutineContext().ensureActive()
             if (started.elapsedNow() > responseTimeout) throw NfsTimeoutException(responseTimeout)
-            val count = connection.read(into, filled, into.size - filled, POLL)
-            if (count < 0) throw NfsProtocolException("the server closed the connection")
-            filled += count
+            val read = connection.read(into, offset + filled, count - filled, POLL)
+            if (read < 0) throw NfsProtocolException("the server closed the connection")
+            filled += read
         }
     }
 

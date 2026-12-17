@@ -727,10 +727,13 @@ the limit is visible before it crosses it.
 `VizRenderState.lightScale`, and each drawing scales its own light by it. `FlashGuardReachTest`
 renders every drawing at full and at half the allowed light, and the half render must be dimmer.
 
-**Also not covered.** A change of drawing composes two scenes, and the capture test renders one at
-a time. `StrobeCut` alternates the two scenes about four times inside one change, so it is out of
-every default profile; it stays in `VizTransition` for a caller that asks for it by name and owns
-that decision.
+**Changes of drawing.** A change composes two scenes, and the capture test renders one at a time.
+Each drawing of a change keeps its own finishing pass on its own share of the screen, so the glow of
+one never lies over the other. `TransitionPairsTest` runs pairs of drawings through real directed
+changes and counts general and saturated red flashes. The gate runs 24 pairs, and setting
+`AUDIOVIZ_ALL_PAIRS` runs all 240. `StrobeCut` alternates the two scenes about four times inside
+one change, so it is out of every default profile; it stays in `VizTransition` for a caller that
+asks for it by name and owns that decision.
 
 ## Reduced motion, and turning the picture off
 

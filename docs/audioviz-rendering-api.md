@@ -461,10 +461,16 @@ holds its peak.
 - The forms are Tight and Open. A morph moves the gutter between 0.30 and 0.39 of the column pitch
   over several cycles. A birth brings a group of marks into focus. The form is published through
   `Visualization.forms`.
-- Under the Artist palette the paper is red (#D45E59), the ink is near black and the marks are
-  ivory. That red is the one nearest to vermilion that the saturated red rule allows. Another
-  palette prints its middle colour as the paper, a contrasting neutral as the ink and its cap
-  colour as the marks. The "Dark paper" control swaps paper and ink.
+- Under the Artist palette each section of a song is printed as its own plate: a paper tint, three
+  coloured inks and a mark colour. Five plates alternate warm and cool papers, and a warm paper
+  takes cool inks. The first plate's paper is a red (#D45E59) that stays clear of the saturated red
+  rule. A turn of the music moves to the next plate with a 2.2 s ease.
+- The bass, mid and high columns take the three inks by position, and a taller column prints
+  deeper. The slow loudness sets the chroma of the ink and of the paper, so a quiet passage reads
+  faded. A low hit presses the bass ink deeper for about a quarter of a second. No plate colour,
+  blend or fade holds more than 0.76 of its light in red.
+- Another palette prints its middle colour as the paper, a contrasting neutral as the ink and its
+  cap colour as the marks. The "Dark paper" control swaps paper and ink.
 
 ## Ocean Mist, a sea that remembers
 
@@ -618,12 +624,15 @@ one slit is now a cracked plane of many shards.
 `Glitch` draws a clean signal, so that a fault on a hit stands out.
 
 - A white trace of the newest waveform runs across a band of dirty black in the middle third. The
-  trace reads 256 to 768 points of the mono scope, by the view's width, with the shared gain
-  applied once and a fixed display range of 10. The slow part of the window is taken out, so the
-  trace is a zigzag of the signal's detail around a zero axis that never moves. A low hit thickens
-  it by up to 0.8 of its width.
+  trace smooths the mono scope with a Gaussian into 48 points, with the shared gain applied once
+  and a fixed display range of 10. The slow part of the window is taken out, so the trace is a
+  smooth wave around a zero axis that never moves. Each point eases toward its new height with a
+  0.1 s time constant, so hiss stays small and one shape flows into the next. The line is drawn
+  as a curve through the points.
+- A low hit swells the shape, lands faster and thickens the line by up to 0.8 of its width, so the
+  kick is the clearest move. A pause holds the shape, and a seek or a new song clears it.
 - The trace's light is capped so that its densest strip gives one flash cell at most 0.08 of linear
-  light. A dense zigzag is dimmer than a calm line, and the band never flashes.
+  light, and the band never flashes.
 - Above and below the band, two scan fields of horizontal tracks hold the recent spectrum. Across
   is frequency. The distance out from the centre is age: about 1.8 heard seconds in a wide view
   and 1.25 in a tall one. The field above leans toward the high bands and the field below toward
@@ -709,7 +718,7 @@ then taken back out. Calibrate the counter before trusting it about a drawing.
 **What it cannot see, measured.** A drawing draws its own bright marks, and the guard reads only
 the shared light, so a picture that flashes through what it draws passes the guard. Each drawing
 has to keep its own marks inside the policy. The capture test last ran on 2026-09-29, on the 24
-drawings the catalogue had then, before it was cut to the 15 above, and none of them crosses the
+drawings the catalogue had then, before it was cut to the catalogue above, and none of them crosses the
 policy in the captured output. A run on the current catalogue is still owed. Bars, Fracture, Iris and
 Odyssey reach three on the drum loop, the limit itself, and the other twenty stay below it. With
 reduced motion on, every drawing stays inside the policy. Pipe and Honeycomb still flash once in

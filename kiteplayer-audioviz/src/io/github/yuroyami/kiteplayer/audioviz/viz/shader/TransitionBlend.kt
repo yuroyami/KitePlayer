@@ -67,6 +67,8 @@ internal class TransitionBlend {
         program.uniform("uResolution", width, height)
         program.uniform("uProgress", progress.coerceIn(0f, 1f))
         program.uniform("uKind", transition.ordinal.toFloat())
+        program.uniform("uLeaving", zoomScale(progress, incoming = false))
+        program.uniform("uArriving", zoomScale(progress, incoming = true))
         // The two pictures may be smaller than the canvas, because a blooming drawing renders into
         // a reduced buffer. The shader is told how to stretch each one back up.
         program.uniform("uFromScale", from.width / width, from.height / height)
@@ -76,7 +78,47 @@ internal class TransitionBlend {
         return program.brush()
     }
 
-    private companion object {
+    /**
+     * One side of the zoom on its own: [picture] scaled about the middle by [zoomScale], at full
+     * strength. Each side has its own program, so the two brushes of one frame never share uniforms.
+     */
+    fun zoomed(picture: ImageBitmap, progress: Float, incoming: Boolean, width: Float, height: Float): Brush? {
+        val side = if (incoming) arrivingZoom else leavingZoom
+        if (!side.available) return null
+        side.uniform("uResolution", width, height)
+        side.uniform("uScale", zoomScale(progress, incoming))
+        side.uniform("uPictureScale", picture.width / width, picture.height / height)
+        side.child("uPicture", picture)
+        return side.brush()
+    }
+
+    private val leavingZoom by lazy { ShaderProgram(ShaderLibrary.HEADER + ZOOM_SOURCE) }
+    private val arrivingZoom by lazy { ShaderProgram(ShaderLibrary.HEADER + ZOOM_SOURCE) }
+
+    internal companion object {
+        /**
+         * How large the zoom draws one side at [progress], about the middle of the screen. The old
+         * one rushes past and the new one arrives from a long way off. The new one settles by 80 %
+         * of the way, easing out, so it moves while it is faint and holds still once it shows: fine
+         * lines still gliding at full strength flashed (#1048).
+         */
+        fun zoomScale(progress: Float, incoming: Boolean): Float {
+            val t = progress.coerceIn(0f, 1f)
+            if (!incoming) return maxOf(1f - t * 0.85f, 0.05f)
+            val settle = 1f - minOf(t / 0.8f, 1f)
+            return 0.15f + 0.85f * (1f - settle * settle)
+        }
+
+        const val ZOOM_SOURCE = """
+uniform shader uPicture;
+uniform float2 uPictureScale;
+uniform float uScale;
+half4 main(float2 position) {
+    float2 at = (position / uResolution - 0.5) / uScale + 0.5;
+    return uPicture.eval(at * uResolution * uPictureScale);
+}
+"""
+
         const val MASK = """
 uniform float uProgress;
 uniform float uKind;
@@ -110,6 +152,8 @@ uniform shader uFrom;
 uniform shader uTo;
 uniform float2 uFromScale;
 uniform float2 uToScale;
+uniform float uLeaving;
+uniform float uArriving;
 half4 readFrom(float2 position) { return uFrom.eval(position * uFromScale); }
 half4 readTo(float2 position) { return uTo.eval(position * uToScale); }
 
@@ -117,14 +161,11 @@ half4 main(float2 position) {
     float2 uv = position / uResolution;
     float t = uProgress;
 
-    // The old one rushes past and the new one arrives from a long way off.
+    // The zoom, each side at the scale zoomScale gives it.
     if (uKind > 2.5 && uKind < 3.5) {
         float2 middle = uv - 0.5;
-        float2 leaving = middle / max(1.0 - t * 0.85, 0.05) + 0.5;
-        // The new one settles by 80 % of the way, easing out, so it moves while it is faint and
-        // holds still once it shows: fine lines still gliding at full strength flashed (#1048).
-        float settle = 1.0 - min(t / 0.8, 1.0);
-        float2 arriving = middle / (0.15 + 0.85 * (1.0 - settle * settle)) + 0.5;
+        float2 leaving = middle / uLeaving + 0.5;
+        float2 arriving = middle / uArriving + 0.5;
         half4 a = readFrom(leaving * uResolution) * (1.0 - t);
         half4 b = readTo(arriving * uResolution) * t;
         return a + b;

@@ -110,6 +110,24 @@ class TransitionPairsTest {
         assertTrue(reading.flashes <= FlashCaptureTest.MOST, "${reading.flashes} flashes a second during the change")
     }
 
+    /**
+     * A drawing that paints the whole screen arrives mixed as the picture it shows alone. When its
+     * front faded apart from its echo, Alchemy 1's front lay over its own half-faded ink and lit it,
+     * and these two changes into Alchemy 1 flashed four times a second near their end (#1048).
+     */
+    @Test
+    fun changesIntoAlchemy1StayInsideThePolicy() {
+        val names = VizCatalog.create().map { it.name }
+        val alchemy = names.indexOf("Alchemy 1")
+        for ((from, way) in listOf("Fracture" to VizTransition.ZoomThrough, "Iris" to VizTransition.Iris)) {
+            val reading = runPair(names.indexOf(from), alchemy, way)
+            println("  $from > Alchemy 1 ${reading.way}: ${reading.flashes} flashes, ${reading.red} red")
+            assertTrue(reading.problems.isEmpty(), "$from > Alchemy 1: ${reading.problems}")
+            assertEquals(0, reading.red, "$from > Alchemy 1: saturated red flashes a second during the change")
+            assertTrue(reading.flashes <= FlashCaptureTest.MOST, "$from > Alchemy 1: ${reading.flashes} flashes a second during the change")
+        }
+    }
+
     private class Reading(val way: String, val flashes: Int, val red: Int, val changeFrames: Int, val problems: List<String>)
 
     /** Runs one change from drawing [a] to drawing [b] of a fresh catalogue, asking for [way]. */
@@ -233,14 +251,10 @@ class TransitionPairsTest {
 
         /**
          * Pairs whose change flashes more than the policy and more than either drawing alone, with
-         * the most allowed until #971 is decided. Both change into Alchemy 1 and go one over near the
-         * end, where Alchemy 1 fills most of the screen. A plain crossfade reads the same, so the
-         * way of changing is not the cause. Remove a pair when it reads inside the policy.
+         * the most allowed until #971 is decided. None today. Remove a pair when it reads inside the
+         * policy.
          */
-        val KNOWN: Map<String, Int> = mapOf(
-            "Fracture > Alchemy 1" to 4, // zoom
-            "Iris > Alchemy 1" to 4, // iris
-        )
+        val KNOWN: Map<String, Int> = emptyMap()
 
         /**
          * Pairs whose change flashes saturated red, with the most allowed. None today: each drawing

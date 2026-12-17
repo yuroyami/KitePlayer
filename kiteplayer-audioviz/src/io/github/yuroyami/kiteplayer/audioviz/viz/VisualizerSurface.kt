@@ -833,11 +833,26 @@ private fun DirectedCanvas(
                     state.echoSeconds = deltaSeconds
                 }
             }
+            // A drawing that paints the whole screen is mixed as the picture it shows alone, its front
+            // in the same layer as its echo. Faded apart, the front lay over its own half-faded picture
+            // and lit it: changes into Alchemy 1 flashed four times a second (#1048).
+            val fromInLayer = showing.paintsWholeScreen
+            val toInLayer = next.paintsWholeScreen
+            var fromFrontDone = false
+            var toFrontDone = false
             if (blend.canDrawLayers(transition)) {
+                fromFrontDone = fromInLayer
+                toFrontDone = toInLayer
                 drawTransitionLayers(
                     blend, transition, progress,
-                    from = outgoing,
-                    to = { drawTransitionEcho(stage.arriving, next, arriving, echoScaleOf(next, quality), stats, fresh) },
+                    from = {
+                        outgoing()
+                        if (fromInLayer) with(showing) { drawFront(state) }
+                    },
+                    to = {
+                        drawTransitionEcho(stage.arriving, next, arriving, echoScaleOf(next, quality), stats, fresh)
+                        if (toInLayer) with(next) { drawFront(arriving) }
+                    },
                 )
             } else {
                 state.echoSeconds = outgoingSeconds
@@ -845,16 +860,35 @@ private fun DirectedCanvas(
                 state.echoSeconds = deltaSeconds
                 val to = stage.arriving.frameFor(fresh, this, next, arriving, echoScaleOf(next, quality), stats)
                 if (from == null || to == null) return@Canvas
-                val brush = blend.prepare(from, to, transition, progress, size.width, size.height)
-                if (brush != null) {
+                val split = transition == VizTransition.ZoomThrough && (fromInLayer || toInLayer)
+                val leaving = if (split) blend.zoomed(from, progress, false, size.width, size.height) else null
+                val coming = if (leaving != null) blend.zoomed(to, progress, true, size.width, size.height) else null
+                val brush = if (coming == null) blend.prepare(from, to, transition, progress, size.width, size.height) else null
+                if (leaving != null && coming != null) {
+                    // The zoom as one layer per side, so a front can join its own side. The fronts keep
+                    // their size: scaled with the zoom, Glitch's front swept the cells and flashed.
+                    fromFrontDone = fromInLayer
+                    toFrontDone = toInLayer
+                    drawTransitionLayers(
+                        blend, VizTransition.Crossfade, progress,
+                        from = {
+                            drawRect(leaving)
+                            if (fromInLayer) with(showing) { drawFront(state) }
+                        },
+                        to = {
+                            drawRect(coming)
+                            if (toInLayer) with(next) { drawFront(arriving) }
+                        },
+                    )
+                } else if (brush != null) {
                     drawRect(brush)
                 } else {
                     stretch(from, 1f - progress)
                     stretch(to, progress)
                 }
             }
-            withAlpha(1f - progress) { with(showing) { drawFront(state) } }
-            withAlpha(progress) { with(next) { drawFront(arriving) } }
+            if (!fromFrontDone) withAlpha(1f - progress) { with(showing) { drawFront(state) } }
+            if (!toFrontDone) withAlpha(progress) { with(next) { drawFront(arriving) } }
             showing.detail?.let { drawDetail(it, state, 1f - progress) }
             next.detail?.let { drawDetail(it, arriving, progress) }
         } finally {

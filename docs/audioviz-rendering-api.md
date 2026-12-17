@@ -109,89 +109,85 @@ uses its own `Scene` control, whose default is `Auto`. Manual choices still tran
 Pipe is one shader, a dark ceramic tunnel where each hit travels toward the viewer as a hoop of
 light. Its forms change with the music; see "Pipe, a ceramic tunnel" below.
 
-Night Drive replaces Neon Lo-Fi and Terrain March. It is a drive at dusk: an indigo sky over a rose horizon, a gold
-to coral sun, black hills and twelve glass towers, and terraces with black faces and cyan to
-magenta neon edges. One analytic shader draws the native-resolution sky, the sun, the prepared ridge
-profiles, the road and the optional coast. Five bounded mesh batches supply the stars and the
-shooting star, the towers and the world-anchored city, the opaque spectrum terraces and the road's
-edges, the lamp posts with their power lines and the rain, and the lamps' added light. There is no
-terrain height march, rolling terrain tile, depth/refinement chain or underwater volume.
+Night Drive replaces Neon Lo-Fi and Terrain March. It is a drive along a coast road after sunset,
+toward a still striped sun on a level horizon. The road bends gently right toward the sun. Dark
+hills and poles with sagging wires stand on the left. The sea lies on the right, behind a rail
+with one cyan inlay, and amber lamps stand beside the road. The wet asphalt carries a long,
+broken reflection of the sun.
 
-- The sun is a radial spectrum of 32 stripes over the whole disc, bass at the bottom. A gap is as
-  wide as its band is loud, and silence leaves thin, even gaps. The bass swells the sun by up to
-  six percent of its radius, a kick pulses it, and the brightness of the sound warms or cools it.
-- The ground is a field of terraces. Across is band and back is time: the rows hold the last four
-  heard seconds of the spectrum, one row each quarter second, blended between rows so the field
-  is continuous. The data flows toward the viewer at the same pace whatever the flight speed.
-- The road's two edges are the live waveform.
-- Each tower belongs to one note name, C to B from left to right. It is a lit glass volume whose
-  height is the energy of its band and whose windows light while that note sounds.
-- The lamp posts carry power lines that swing with the waveform. There are no palms.
-- With a supported pulse the road passes one lane dash a beat, and so one lamp pair a bar. Without
-  one, the mood sets the pace.
-- A kick flashes the nearest terrace edges. A snare sends a shooting star, one a bar at most, and a
-  hat makes the stars twinkle.
-- A breakdown brings rain, and the sun dims and sinks a little. The wet road reflects the terraces
-  as streaks, and mirrors the sun and the lamps, until the next section or drop. On the coast, the
-  stripes of light on the sea are the waveform.
-- A drop lifts the view off the road for one cycle: the horizon drops, the terraces spread out below
-  like a lit map, and the sun stands whole. It lands on the first beat after that cycle. Under
-  reduced motion the camera rises about 15 percent as far, and the sun closes as usual.
+One projection places every part. The camera sits low over the road and looks along the road's
+tangent at the car; it never banks, bobs or lifts. A point at road-local x, height y and distance d
+lands at `px = W/2 + Fx (delta(d) + x - CAMERA_X) / d` and `py = H horizon + Fy (EYE - y) / d`,
+where `delta(d)` is how far the road has turned away from that tangent. The shader inverts the
+same equation for each ground pixel, and every mesh and the canvas path use it too. The horizon
+stands at 61.5 percent of the height in landscape and at half the height in portrait.
+
+- One analytic shader draws the sky, the sun, the land, the sea and the wet road, with no height
+  march. Five mesh batches add the road marks, the far city, the poles and wires, the rail with
+  the barrier and the lamp posts, and the lamps' heads.
+- The sun stands still. Its size, place, stripes and light never follow a beat.
+- The hills on the left are the heard song: the newest quarter second stands in the middle of
+  the ridge table, older seconds toward the edges, from a 64-band, 360-row history at 4 Hz of
+  media time. Silence and a pause leave the land as it is.
+- With a supported pulse the road passes one lane dash a beat and one lamp every two dashes.
+  Without one, the mood sets the pace. Every dash, lamp, pole and rail post has a fixed world
+  place, so the car drives past it.
+- A low hit leaves a warm, broken streak on a wheel track a few units ahead. The streak keeps its
+  world place and slides under the car. It also leaves a puddle that warms the near road and
+  lifts the reflection.
+- A body hit lights a run of the rail's inlay and the rail's side of the road.
+- The treble breaks the reflection up and makes fixed grains of the asphalt and the far sea glint.
+- A band that stands above the rest of the spectrum stains its own wet lane of the road with the
+  horizon's glow, low bands on the left. A full mix leaves the road dark.
+- A section brings a headland past the sun over about seven seconds. A birth seeds a new one.
+- A drop lowers the land and opens the view for about eight seconds.
+- A breakdown brings rain within a fraction of a second. The road mirrors the sky, the sun and
+  the lamps until the next section or drop.
 - The forms are the four regions, Highway, Mountain pass, City and Coast, published through
-  `Visualization.forms`. Inside a region a morph mirrors the lane order or swaps the towers' sides,
-  each eased over a cycle, and a birth raises a cluster of four towers ahead.
-- The slow colour walk turns the sky from dusk toward night and back over the song.
-- Light follows the level. In a silence the scene keeps 40 percent of its light. The display
-  transfer rolls bright light off on its brightest channel, so a bright colour keeps its hue.
-
-Each shoulder has sixteen lanes over twelve depth rows and a protected 7.2-unit road corridor.
-The complete input spectrum is area-aggregated into the display lanes with the shared analysis
-gain. High frequencies are closest to the road and bass is outside, preventing tall bass cells
-from concealing quieter lanes. Delivered transient records add bounded regional crests and
-travelling edge marks. Opaque tops, front faces and road-facing sides are submitted far to near,
-outer to inner, and a side face hidden behind its neighbour is left out. A bounded anamorphic
-horizontal projection keeps the shoulders visible in a tall viewport; the sun retains its
-circular angular presentation and explicit screen bounds.
-
-The mountains remember heard music using a 64-band, 360-row ring sampled at 4 Hz of media time.
-Rows carry timestamps and validity. Late attachment creates no invented past; gaps remain unknown,
-presented silence records zero, and seek/revision changes start a fresh epoch. Two host-prepared
-256-sample profiles represent the most recent 30 and 90 seconds. They place newer sound beside
-the protected horizon opening and older sound toward the outside. Silence holds the last visible
-ridge while measured zero rows continue recording. Camera speed never changes that history span.
+  `Visualization.forms`. Auto starts on the coast. A morph turns the bend a little.
+- Light follows the level, the sky a little more gently than the ground. Both ease over 0.4
+  seconds, so the dip between two drum hits never flashes. In a silence the scene keeps 40 percent of its light.
+- Night Drive has its own Artist look: an aubergine sky, a berry horizon, an apricot sun with a
+  pale crown, violet asphalt, near-black land, one cyan rail and amber lamps. Another palette keeps
+  these values and takes its hues with the chroma held low, so a neutral palette stays grey.
+- No finished colour holds more than 74 percent of its light in red, in the shader and on the
+  canvas path, so nothing on screen is saturated red. Moving marks stay dim near the car, and the
+  drawing asks for no surface post (bloom, grain or scan lines).
 
 Auto regions need a supported structural record or sustained contrast in several features, with
 at least 60 audible seconds between transition starts. There is no timed exploration carousel.
 A critically damped controller converges over approximately 8-16 seconds and preserves motion
-when retargeted. Manual regions bypass the dwell only. Forward motion ranges from 6 to 24 artistic
-units/second before controls, with bounded acceleration; Flight speed zero stops world progression.
-Local bands, window groups, ribbons and attack cues continue working. Pause freezes the world,
-history and finishing grain. Silence settles the foreground/travel within about three seconds.
-Reduced motion scales travel, bank, weather phase and travelling accents without removing
-local spectrum response.
+when retargeted. Manual regions bypass the dwell only. Flight speed zero stops the car. Pause
+freezes the world and the history. Silence rolls the car to a stop within about three seconds.
+Reduced motion scales the travel. Travel is a Double and the shader gets its remainder of one
+128-unit road period, so the road stays exact after hours of driving.
 
 The thirteen parameters are Scene, Spectrum floor, Musical mountains, Brightness, Tape finish,
 Journey pace, Flight speed, Sun size, Sky ribbons, Rain, Hit accents, Neon intensity and Vividness.
-The Mutate now button (`AudioVizState.mutate()`) changes its one gene, Route variation, which is a
-coherent route and layout choice. Browser instances copy both
+Spectrum floor scales the stains, Musical mountains the hills, Tape finish a faint static scan
+line, Sky ribbons the haze, Rain the wetness, Hit accents the streaks and runs, and Neon intensity
+the rail. The Mutate now button (`AudioVizState.mutate()`) changes its one gene, Route variation,
+which sets the phase of the route's two arcs. Browser instances copy both
 the chosen parameters and this layout configuration, retaining independent histories and actors.
 Searching for Neon Lo-Fi or Terrain March finds the single Night Drive entry; `VizDirector.startWith`
 resolves both former names too. No external app's persisted settings format is assumed.
 
-The CPU and shader share explicit palette roles and one linear-light exposure/tone transfer.
-Default post is restrained bloom (0.25, radius 0.018, threshold 0.65), vignette 0.18, grain 0.006,
-scanlines 0.05, no aberration and no glitch. Native cores remain visible with post off. Android
-26-32/software backgrounds use a simpler Canvas sky, sun, history ridge, grid, road and coast;
-the same musical world and foreground mesh remain active. API 26-28 uses eight fully aggregated
-lanes per shoulder, five depth rows and smaller decoration pools, bounded below 1,500 triangles.
-The portable path omits expensive post. Runtime views retain the existing sample 60 FPS cap and
-browser cap of at most 15 FPS (or a lower configured cap).
+Night Drive publishes two anchors: the head of the nearest lamp at least four units ahead, and
+the tip of the headland on the horizon.
 
-`NeonLoFiHistoryTest`, `NeonLoFiWorldTest`, `NeonLoFiMusicTest`, `NeonLoFiCatalogTest`,
-`NeonLoFiRenderTest`, `NeonLoFiQualificationTest` and `NeonLoFiLightTest` cover the replacement's
-clock/history, event accounting, scene policy, real route variation and preview transfer, fixed-camera
-musical response, native phone-sized output, portable output, framing, bounded geometry,
-finished light and host CPU cost. The light fixture uses decoded linear sRGB and a separate
+The canvas path draws the same sky and sun with gradients, the same ridge table, and the ground
+as one mesh of tonal strips between rows, cut at the material edges and shaded by the shader's
+ground without its fine noise. It adds the sun's reflection and the lamps' streaks as tapered
+quads. The CPU never shades the full screen. Its background stays under 1,500 triangles and its
+foreground meshes stay under 1,500 on API 26-28 (6,000 natively). Runtime views retain the
+existing sample 60 FPS cap and browser cap of at most 15 FPS (or a lower configured cap).
+
+`NeonLoFiHistoryTest`, `NeonLoFiWorldTest`, `NeonLoFiLongRunClockTest`, `NeonLoFiMusicTest`,
+`NeonLoFiCatalogTest`, `NeonLoFiRenderTest`, `NeonLoFiOcclusionTest`, `NeonLoFiQualificationTest` and
+`NeonLoFiLightTest` cover the replacement's clock/history, event accounting, scene policy, route
+variation and preview transfer, the projection against an independent reference, the land that
+hides the sun on both paths, a still sun and horizon through hits, world-fixed marks, native
+phone-sized output, portable output, framing, bounded geometry, finished light and host CPU cost. The light fixture uses decoded linear sRGB and a separate
 saturated-red swing trace; it is a bounded fixture, not general photosensitivity certification.
 
 `NeonLoFiCaptureTest` accepts `NEON_PCM_DIRECTORY` containing named 48 kHz mono f32le files and

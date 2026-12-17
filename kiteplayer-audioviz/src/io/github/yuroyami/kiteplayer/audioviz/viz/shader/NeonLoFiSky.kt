@@ -1,149 +1,247 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.shader
 
-/** One native-resolution analytic pass. No height marching, bake, readback or depth refinement. */
+/**
+ * Night Drive's background in one analytic pass: the sky, the striped sun, the land, the sea and
+ * the wet road. No height marching, bake, readback or depth refinement.
+ *
+ * Every length is a share of the view's height, so a fixture renders the same at any size of the
+ * same aspect. The ground inverts the projection of [NeonLoFiFlight] exactly: a row gives the
+ * distance, a column the road-local x, and `nDelta` is the same route as `NeonLoFiFlight.delta`.
+ * World noise along the road repeats every [NeonLoFiSky.Z_PERIOD] units, and the host hands the
+ * travel's remainder of that period, so the pattern never jumps however long the drive.
+ */
 internal object NeonLoFiSky {
+    /** The period of every pattern along the road, in world units. */
+    const val Z_PERIOD = 128.0
+
+    /** How brightly a loud band's wet lane mirrors the horizon glow. */
+    const val STAIN = 1.4f
+    /** How brightly a low hit's puddle, a body hit's rail and the rain light the road. */
+    const val PUDDLE_WASH = 0.05f
+    const val RAIL_WASH = 0.05f
+    const val RAIN_MIRROR = 0.35f
+    /** How brightly a grain of the wet asphalt glints at full treble. */
+    const val GLINT = 0.3f
+    /** How brightly a glint on the far sea shines. */
+    const val SEA_GLINT = 0.25f
+    /** How much wider the sun's reflection grows at full bass. */
+    const val BASS_WIDTH = 0.8f
+
     val SOURCE = """
-uniform float3 nLow;
-uniform float3 nMid;
-uniform float3 nHigh;
-uniform float3 nCap;
-uniform float3 nInk;
-uniform float3 nNear;
-uniform float3 nFar;
-uniform float4 nCamera; // bank cos/sin, height, distance
-uniform float4 nLife; // local audible phase, layout, air, slow level
-uniform float4 nStyle; // neon, ribbons, mountain amount, coast weight
-uniform float3 nSun;
-uniform float nLens;
-uniform float nTexture;
-uniform float4 nRegions;
-uniform float nSunDim; // a breakdown dims the sun
-uniform float4 nPulse; // kick, wet road, lift-off, horizon
+const float STAIN = $STAIN;
+const float PUDDLE_WASH = $PUDDLE_WASH;
+const float RAIL_WASH = $RAIL_WASH;
+const float RAIN_MIRROR = $RAIN_MIRROR;
+const float GLINT = $GLINT;
+const float SEA_GLINT = $SEA_GLINT;
+const float BASS_WIDTH = $BASS_WIDTH;
+const float Z_PERIOD = $Z_PERIOD;
+uniform float3 nSkyTop;
+uniform float3 nSkyLow;
+uniform float3 nSunTop;
+uniform float3 nSunLow;
+uniform float3 nAsphalt;
+uniform float3 nLand;
+uniform float3 nFarLand;
+uniform float3 nSea;
+uniform float3 nLamp;
+uniform float3 nWarm;
+uniform float4 nLight; // ground exposure, sky exposure, wetness, visible share of the sun
+uniform float4 nView;  // horizon, Fx / H, Fy / H, eye height
+uniform float4 nSun;   // centre x and y, radius, haze
+uniform float4 nArcs;  // each arc's sine and cosine at the car
+uniform float4 nArcK;  // each arc's amplitude and angular frequency
+uniform float4 nRoute; // bend, camera x, travel modulo the period, treble
+uniform float4 nScene; // sea, rain, puddle, tape finish
+uniform float4 nStainA; // wetness of the road's eight stains, left to right
+uniform float4 nStainB;
+uniform float4 nLampA; // head x and y, distance, light
+uniform float4 nLampB;
+uniform float4 nLampC;
+uniform float4 nLampD;
+uniform float4 nRail;  // the rail's colour and its light
+uniform float nBass;   // the slow bass, which widens the reflection
 uniform shader nRidges;
-// Light is scaled on its brightest channel above the knee, so a bright colour keeps its hue.
-float3 nDisplay(float3 linear) {
-    float3 t = max(float3(0), linear * uExposure);
+
+// The shoulder, a red limit and the sRGB transfer, as NeonLoFiPaint.display.
+float3 nDisplay(float3 light) {
+    float3 t = max(float3(0.0), light);
     float peak = max(t.r, max(t.g, t.b));
     float rolled = 0.75 + 0.25 * (1.0 - exp(-(peak - 0.75) / 0.25));
     t *= peak > 0.75 ? rolled / peak : 1.0;
+    float sum = t.r + t.g + t.b;
+    if (sum > 0.0 && t.r > 0.74 * sum) {
+        float lift = (t.r / 0.74 - sum) * 0.5;
+        t.g += lift; t.b += lift;
+    }
     t = min(t, float3(1.0));
-    return mix(12.92 * t, 1.055 * pow(max(t,float3(0.00001)),float3(1.0/2.4)) - 0.055, step(float3(0.0031308),t));
+    return mix(12.92 * t, 1.055 * pow(max(t, float3(0.00001)), float3(1.0 / 2.4)) - 0.055, step(float3(0.0031308), t));
 }
-float nRoad(float z) {
-    return 2.2 * sin(z * 0.009 + nLife.y * 4.0) + 0.7 * sin(z * 0.023 + nLife.y * 9.0);
+
+// How far the road d ahead has turned away from the car's tangent, as NeonLoFiFlight.delta.
+float nDelta(float d) {
+    float s = nRoute.x * d * d * 0.5;
+    s += nArcK.x * (nArcs.x * (cos(nArcK.y * d) - 1.0) + nArcs.y * (sin(nArcK.y * d) - nArcK.y * d));
+    s += nArcK.z * (nArcs.z * (cos(nArcK.w * d) - 1.0) + nArcs.w * (sin(nArcK.w * d) - nArcK.w * d));
+    return s;
 }
-float nSlope(float z) {
-    return 0.0198 * cos(z * 0.009 + nLife.y * 4.0) + 0.0161 * cos(z * 0.023 + nLife.y * 9.0);
+
+// The square of [v]; pow with a negative base is undefined in SkSL.
+float nSq(float v) { return v * v; }
+
+// Value noise whose cells repeat every period rows, so world patterns survive the travel's wrap.
+float nNoise(float2 q, float period) {
+    float2 cell = floor(q);
+    float2 into = fract(q);
+    into = into * into * (3.0 - 2.0 * into);
+    float y0 = mod(cell.y, period);
+    float y1 = mod(cell.y + 1.0, period);
+    float a = hash21(float2(cell.x, y0));
+    float b = hash21(float2(cell.x + 1.0, y0));
+    float c = hash21(float2(cell.x, y1));
+    float d = hash21(float2(cell.x + 1.0, y1));
+    return mix(mix(a, b, into.x), mix(c, d, into.x), into.y);
 }
-float4 nOneHot(float k) {
-    return float4(1.0) - step(float4(0.5), abs(float4(0.0, 1.0, 2.0, 3.0) - k));
+
+// The air: the sky's gradient, the static glow round the sun and the haze along the horizon.
+float3 nAir(float2 p) {
+    float hz = nView.x;
+    float up = clamp((hz - p.y) / hz, 0.0, 1.0);
+    float3 sky = mix(nSkyLow, nSkyTop, smoothstep(0.0, 0.75, pow(up, 0.5)));
+    float r = nSun.z;
+    float beyond = max(length(p - nSun.xy) - r, 0.0);
+    float glow = exp(-beyond / (r * 0.8)) * 0.5 + exp(-beyond / (r * 3.2)) * 0.2;
+    float haze = exp(-max(hz - p.y, 0.0) / 0.045) * (0.45 + 0.5 * nSun.w);
+    return sky + nSunLow * 0.12 * glow + mix(nSkyLow, nSunLow, 0.3) * haze * 0.12;
 }
-float3 nSky(float2 p) {
-    // The only gradient in the scene: a rose glow at the horizon under an indigo sky.
-    float up = clamp(-p.y / 0.5, 0.0, 1.0);
-    float3 col = mix(nMid, nLow, smoothstep(0.0, 0.75, up));
-    // The sun, gold at the top and coral at the bottom, pulsing with the kick and the bass.
-    float r = nSun.z * (1.0 + 0.03 * nPulse.x + 0.06 * uBass);
-    float d = length(p - nSun.xy);
-    float edge = (1.1 + 5.0 * nPulse.y) / uResolution.y;
-    float disc = 1.0 - smoothstep(r - edge, r + edge, d);
-    float y = (p.y - nSun.y) / r;
-    // Thirty two gaps over the whole disc, bass at the bottom, each as wide as its band is loud. The
-    // levels are the fourth row of the ridges picture. A silence leaves thin, even gaps; a lift-off
-    // closes them and the sun stands whole.
-    float pixel = 1.0 / (uResolution.y * r);
+
+float3 nSky(float2 p, float aspect) {
+    float hz = nView.x;
+    float aa = 1.0 / uResolution.y;
+    float3 col = nAir(p);
+    // The sun stands still: its size, stripes and light never follow a beat.
+    float r = nSun.z;
+    float dist = length(p - nSun.xy);
+    float disc = 1.0 - smoothstep(r - aa, r + aa, dist);
+    float yy = (p.y - nSun.y) / r;
+    float pixel = aa / r;
     float cut = 1.0;
-    for (int i = 0; i < 32; i++) {
-        float k = float(i);
-        float level = nRidges.eval(float2(k + 0.5, 3.5)).r;
-        float centre = 0.97 - k * (1.94 / 31.0);
-        float gap = (0.006 + 0.04 * level) * (1.0 - nPulse.z);
-        cut *= smoothstep(gap - pixel, gap + pixel, abs(y - centre));
+    // Seven gaps, fine at the crown and wider toward the horizon.
+    for (int k = 0; k < 7; k++) {
+        float fk = float(k) / 6.0;
+        float centre = 0.04 + 0.86 * pow(fk, 0.8);
+        float gapHalf = 0.010 + 0.045 * fk;
+        cut *= smoothstep(gapHalf - pixel, gapHalf + pixel, abs(yy - centre));
     }
-    disc *= cut;
-    float3 sun = mix(nHigh, nCap, clamp(y * 0.5 + 0.5, 0.0, 1.0)) * (1.5 + 0.35 * nPulse.x) * nSunDim;
-    // Warmer while the sound is low, cooler while it is bright.
-    sun *= mix(float3(1.06, 0.92, 0.82), float3(0.9, 0.97, 1.12), uCentroid);
-    // A thin halo, which a wet night hazes out.
-    float halo = exp(-max(d - r, 0.0) / (0.015 + 0.05 * nPulse.y)) * (0.18 + 0.3 * nPulse.y);
-    col = mix(col, sun, disc) + mix(nHigh, nCap, 0.5) * halo * (1.0 - disc);
-    // Four long quiet ribbons, bent by separate measured upper bands.
-    if (p.y < -0.20) for (int i=0; i<4; i++) {
-        float fi = float(i);
-        float measured = band(0.52 + fi * 0.13);
-        float ribbonY = -0.30 - fi*0.043 + sin(p.x*(1.5+fi*0.35+nTexture*0.25)+fi*1.8) * (0.02 + measured*0.035 + nLife.z*0.015);
-        float line = exp(-abs(p.y-ribbonY) / (0.0015 + 1.0 / uResolution.y));
-        col += mix(nFar, nHigh, fi/3.0) * line * nStyle.y * (0.03+measured*0.1);
-    }
-    return col;
+    float3 sun = mix(nSunTop, nSunLow, smoothstep(-0.85, 0.9, yy)) * 1.7;
+    col = mix(col, sun, disc * cut);
+    // The land: the far ridge, then the near ridge and the headland, from the host's table.
+    float u = clamp(p.x / aspect, 0.0, 1.0) * 255.0 + 0.5;
+    float above = hz - p.y;
+    float farRidge = nRidges.eval(float2(u, 1.5)).r * 0.5;
+    float nearRidge = nRidges.eval(float2(u, 0.5)).r * 0.5;
+    float3 farLand = mix(nFarLand, nAir(float2(p.x, hz)) * 0.55, exp(-above / 0.035) * 0.6);
+    col = mix(col, farLand, 1.0 - smoothstep(farRidge - aa, farRidge + aa, above));
+    col = mix(col, nLand, 1.0 - smoothstep(nearRidge - aa, nearRidge + aa, above));
+    return col * nLight.y;
 }
+
+float nStain(float x) {
+    float at = clamp((x + 3.25) / 6.5, 0.0, 1.0) * 8.0 - 0.5;
+    float s = 0.0;
+    s += nStainA.x * max(0.0, 1.0 - abs(at - 0.0));
+    s += nStainA.y * max(0.0, 1.0 - abs(at - 1.0));
+    s += nStainA.z * max(0.0, 1.0 - abs(at - 2.0));
+    s += nStainA.w * max(0.0, 1.0 - abs(at - 3.0));
+    s += nStainB.x * max(0.0, 1.0 - abs(at - 4.0));
+    s += nStainB.y * max(0.0, 1.0 - abs(at - 5.0));
+    s += nStainB.z * max(0.0, 1.0 - abs(at - 6.0));
+    s += nStainB.w * max(0.0, 1.0 - abs(at - 7.0));
+    return s;
+}
+
+// A lamp's streak on the wet road: a band down from its foot toward the viewer, on the asphalt only.
+float nLampStreak(float4 lamp, float2 p, float x, float d, float zw) {
+    if (lamp.w <= 0.0) return 0.0;
+    float hz = nView.x;
+    float foot = hz + nView.z * nView.w / lamp.z;
+    float mirror = 2.0 * foot - lamp.y;
+    float reach = (mirror - foot) * (1.0 + nLight.z);
+    float w = 0.32 * nView.y / lamp.z;
+    float across = exp(-nSq((p.x - lamp.x) / w));
+    float down = smoothstep(foot, foot + (mirror - foot) * 0.25, p.y) * (1.0 - smoothstep(foot + reach * 0.5, foot + reach, p.y));
+    float ripple = mix(1.0, smoothstep(0.25, 0.75, nNoise(float2(x * 0.7, zw * 5.0), 640.0)), smoothstep(5.0, 25.0, d) * 0.8);
+    return across * down * ripple * lamp.w * (1.0 - smoothstep(5.2, 5.8, x));
+}
+
+float3 nGround(float2 p, float aspect) {
+    float hz = nView.x;
+    float below = max(p.y - hz, 0.00001);
+    float d = nView.z * nView.w / below;
+    float x = (p.x - 0.5 * aspect) * d / nView.y - nDelta(d) + nRoute.y;
+    float zw = nRoute.z + d;
+    float foot = d / (uResolution.y * nView.y);
+    float treble = nRoute.w;
+    // The materials: wet violet asphalt, a recessed shoulder, the hills on the left, the sea on the right.
+    float road = 1.0 - smoothstep(3.25 - foot, 3.25 + foot, abs(x));
+    float sea = smoothstep(3.9, 6.0, x) * nScene.x;
+    float detail = 1.0 - smoothstep(20.0, 60.0, d);
+    float mottle = nNoise(float2(x * 0.6, zw * 0.5), 64.0);
+    float3 asphalt = nAsphalt * (0.88 + 0.2 * mottle * detail);
+    // Tyre strips: the wheels have polished two darker, glossier bands in each lane.
+    float tyres = exp(-nSq((abs(abs(x) - 1.62) - 0.85) / 0.32)) * detail;
+    asphalt *= 1.0 - 0.18 * tyres;
+    float3 shoulder = nAsphalt * 0.7;
+    float3 land = nLand * 1.25;
+    float3 water = mix(nSea, nAir(float2(p.x, hz)) * 0.35, smoothstep(8.0, 160.0, d));
+    float3 off = x < 0.0 ? mix(shoulder, land, smoothstep(3.5, 3.9, -x)) : mix(mix(shoulder, land, smoothstep(3.5, 3.9, x)), water, sea);
+    float3 col = mix(off, asphalt, road);
+    // Wet surfaces: the road with its stains, and the sea.
+    float stain = nStain(x);
+    float wet = nLight.z * (0.75 + 0.35 * stain) * road + sea * 0.9 + (1.0 - road) * (1.0 - sea) * 0.15;
+    // The bands' wet lanes mirror the glow over the horizon, streaked along the road.
+    col += mix(nSkyLow, nSunLow, 0.7) * stain * STAIN * road * (0.6 + 0.4 * mottle) * (1.0 - smoothstep(30.0, 90.0, d));
+    // A low hit's puddle warms the near road, a body hit lights the rail's side, and rain mirrors the sky.
+    float close = 1.0 - smoothstep(15.0, 70.0, d);
+    col += nWarm * nScene.z * PUDDLE_WASH * road * close;
+    col += nRail.rgb * nRail.w * RAIL_WASH * smoothstep(-1.0, 3.2, x) * max(road, sea) * close;
+    col += mix(nSkyTop, nSkyLow, 0.5) * nScene.y * RAIN_MIRROR * road * (1.0 - smoothstep(40.0, 160.0, d));
+    // Fixed grains of the wet asphalt glint while the treble is high, away from the car.
+    float grain = step(0.8, hash21(float2(floor(x * 2.5), mod(floor(zw), Z_PERIOD))));
+    col += nSunTop * grain * treble * GLINT * road * smoothstep(5.0, 9.0, d) * (1.0 - smoothstep(30.0, 60.0, d));
+    // The sun's reflection: a narrow band under it, widening toward the viewer, broken by ripples
+    // stretched sideways. Near the car the ripples soften, so a pixel never blinks as they pass.
+    float t = clamp(below / (1.0 - hz), 0.0, 1.0);
+    float width = mix(0.0075, 0.055, pow(t, 0.8)) * aspect * (1.0 - 0.3 * treble) * (1.0 + BASS_WIDTH * nBass);
+    float column = exp(-nSq((p.x - nSun.x) / width));
+    float fresnel = mix(0.55, 1.0, smoothstep(3.0, 40.0, d));
+    float rough = nNoise(float2(x * 0.9, zw * 4.0), 512.0);
+    float contrast = clamp(mix(0.15, 0.8, smoothstep(6.0, 30.0, d)) * (1.0 + 0.5 * treble), 0.0, 0.95);
+    float broken = mix(1.0, smoothstep(0.3, 0.72, rough), contrast);
+    float sheen = column * fresnel * broken * nLight.w * wet * (1.0 + 0.5 * nScene.z);
+    col += nWarm * sheen * 0.5;
+    // The rail's cyan sheen on the wet road beside it, brighter for a moment after a body hit.
+    col += nRail.rgb * exp(-nSq((x - 3.15) / 0.3)) * wet * (0.05 + 0.3 * nRail.w) * (1.0 - smoothstep(10.0, 60.0, d));
+    // The lamps' shorter streaks, under the lamps the host found on the road.
+    float lamps = nLampStreak(nLampA, p, x, d, zw) + nLampStreak(nLampB, p, x, d, zw) +
+        nLampStreak(nLampC, p, x, d, zw) + nLampStreak(nLampD, p, x, d, zw);
+    col += nLamp * lamps * wet * 0.3;
+    // Distant glints on the sea, more of them and finer while the treble is high.
+    float2 cell = float2(floor(x * 0.5), floor(zw * 1.5));
+    float spark = step(0.975 - 0.07 * treble, hash21(float2(cell.x, mod(cell.y, 192.0))));
+    col += nSunTop * spark * sea * smoothstep(20.0, 60.0, d) * (1.0 - smoothstep(150.0, 260.0, d)) * SEA_GLINT;
+    // Far away the ground fades into the air over the horizon; the land keeps more of its dark.
+    float fog = smoothstep(45.0, 300.0, d) * mix(0.45, 1.0, max(road, sea));
+    return mix(col * nLight.x, nAir(float2(p.x, hz)) * nLight.y * 0.7, fog);
+}
+
 half4 main(float2 position) {
-    float2 q = (position - float2(uResolution.x*0.5,uResolution.y*nPulse.w)) / uResolution.y;
-    float2 p = float2(q.x*nCamera.x+q.y*nCamera.y,-q.x*nCamera.y+q.y*nCamera.x);
-    float aa = 1.0/uResolution.y;
-    float3 col = p.y < aa*2.0 ? nSky(p) : float3(0.0);
-    // Black hills with neon crests. Each pixel reads two host-prepared contour samples, never the
-    // 360-row history; in the pass they are the heard song's spectrogram.
-    float aspect = uResolution.x/uResolution.y;
-    float openingWidth = clamp(nSun.z/aspect*2.0,0.10,0.65);
-    float across = clamp((abs(p.x)/(aspect*0.5)-openingWidth)/(1.0-openingWidth),0.0,1.0);
-    float az = 0.5 + sign(p.x)*across*0.5;
-    if (p.y < aa*2.0) for (int i=1; i>=0; i--) {
-        float h = nRidges.eval(float2(az*255.0+0.5,float(i)+0.5)).r;
-        float opening = smoothstep(0.03,0.28,abs(az-0.5)*2.0);
-        float ridge = -(sqrt(h) * (i==0 ? 0.30 : 0.20) * nStyle.z + opening*0.008) * (1.0+nRegions.y*0.45);
-        float fill = smoothstep(ridge-aa,ridge+aa,p.y);
-        float line = (1.0-smoothstep(aa*0.45,aa*1.65,abs(p.y-ridge))) * (0.2 + 0.5*h) * nStyle.x;
-        col = mix(col,nInk,fill);
-        col += nFar * line * (i==0 ? 1.0 : 0.6);
-    }
-    if (p.y > 0.0) {
-        float z = min(1500.0,nCamera.z*0.714074/max(p.y,0.0001));
-        float worldZ = nCamera.w + z;
-        float worldX = p.x*z/nLens + nRoad(nCamera.w) + nSlope(nCamera.w)*z;
-        float localX = worldX - nRoad(worldZ);
-        float footprint = max(z/uResolution.y/nLens, 0.003);
-        float footprintZ = max(z*z/(nCamera.z*0.714074*uResolution.y),0.01);
-        float gx = abs(fract(worldX/4.0+0.5)-0.5)*4.0;
-        float gz = abs(fract(worldZ/4.0+0.5)-0.5)*4.0;
-        float gridX = (1.0-smoothstep(0.015,0.015+footprint,gx))*(1.0-smoothstep(1.0,2.2,footprint));
-        float gridZ = (1.0-smoothstep(0.022,0.022+footprintZ,gz))*(1.0-smoothstep(1.0,2.2,footprintZ));
-        float road = 1.0-smoothstep(3.25-footprint,3.25+footprint,abs(localX));
-        float edge = 1.0-smoothstep(0.028,0.028+footprint,abs(abs(localX)-3.25));
-        // One white dash a lane length, which the road passes once a beat.
-        float center = (1.0-smoothstep(0.025,0.025+footprint,abs(localX))) * step(0.55,fract(worldZ/7.0));
-        float fade = 1.0-smoothstep(45.0,120.0,z);
-        gridX *= min(1.0,0.12/footprint);
-        gridZ *= min(1.0,0.12/footprintZ);
-        float3 ground = nInk;
-        ground += nFar * max(gridX,gridZ) * 0.14 * (1.0-road) * fade * nStyle.x;
-        ground = mix(ground,nInk*0.5,road);
-        // Neon road edges that pulse with the kick, and white dashes.
-        ground += nNear*edge*fade*nStyle.x*(0.9+0.9*nPulse.x);
-        ground += float3(0.85)*center*fade;
-        // A wet road carries the sun's reflection down toward the viewer, broken by ripples.
-        if (nPulse.y > 0.001) {
-            float glint = exp(-abs(p.x-nSun.x)/(0.015+0.25*p.y)) * (0.55+0.45*sin(worldZ*1.7+nLife.x*0.5));
-            ground += mix(nHigh,nCap,0.45) * glint * nPulse.y * road * 0.8 * fade;
-        }
-        float water = smoothstep(3.6,7.6,localX)*nStyle.w;
-        if (water > 0.001) {
-            float2 mirror = float2(p.x,-p.y*0.62);
-            mirror.x += sin(worldZ*0.65+worldX*2.0+nLife.x*0.4)*0.002*(0.2+nLife.z);
-            float3 sea = nSky(mirror)*0.4;
-            // The sun's light lies on the sea in stripes, each as long as the waveform reaches:
-            // the heard sound, laid on the water out from the shore.
-            float row = floor(worldZ/2.5);
-            float reach = abs(nRidges.eval(float2(fract(row*0.0371)*255.0+0.5,2.5)).r - 0.5) * 2.0;
-            float offshore = localX - 3.6;
-            float stripe = (1.0-smoothstep(reach*30.0-footprint,reach*30.0+footprint,offshore)) *
-                smoothstep(0.1,0.1+footprintZ/2.5,fract(worldZ/2.5)) * (1.0-smoothstep(0.55,0.55+footprintZ/2.5,fract(worldZ/2.5)));
-            sea += mix(nHigh,nCap,0.5) * stripe * 0.9 * fade;
-            ground = mix(ground,sea,water*0.9);
-        }
-        col = mix(col,ground,smoothstep(0.0,aa*2.0,p.y));
-    }
-    return half4(nDisplay(col),1.0);
+    float2 p = position / uResolution.y;
+    float aspect = uResolution.x / uResolution.y;
+    float3 col = p.y < nView.x ? nSky(p, aspect) : nGround(p, aspect);
+    // The tape finish: a faint, static scan line, the same in every frame.
+    col *= 1.0 - 0.06 * nScene.w * step(0.5, fract(position.y * 0.5));
+    return half4(nDisplay(col), 1.0);
 }
 """.trimIndent()
 }

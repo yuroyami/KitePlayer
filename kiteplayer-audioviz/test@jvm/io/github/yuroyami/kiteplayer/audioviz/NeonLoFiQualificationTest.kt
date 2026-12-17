@@ -18,7 +18,7 @@ class NeonLoFiQualificationTest {
     init { useSkiaGraphics() }
     private val directory = File("build/neonlofi-qualification").apply { mkdirs() }
 
-    @Test fun realPhoneSizeSurfaceKeepsStripedCoresAndFreezesItsFinishingPass() {
+    @Test fun realPhoneSizeSurfaceShowsLightAndFreezesWhileHeld() {
         for (portable in listOf(false, true)) for (post in listOf(false, true)) {
             val viz = NeonLoFi().apply { params[0].value = 1f; params[6].value = 0f; forcePortable = portable }
             val settings = viz.params.map { it.value }.toFloatArray()
@@ -47,27 +47,27 @@ class NeonLoFiQualificationTest {
         }
     }
 
-    @Test fun cameraFramingAndLaneVisibilityAtCombinedExtremes() {
+    @Test fun theSunTheHorizonAndTheRoadFrameEveryAspect() {
+        // The road's furniture stands outside the swept corridor, on its own side.
+        assertTrue(NeonLoFiWorld.RAIL_X > NeonLoFiFlight.CORRIDOR)
+        assertTrue(NeonLoFiDecor.BARRIER_X > NeonLoFiFlight.CORRIDOR)
+        assertTrue(NeonLoFiDecor.LAMP_POST_X > NeonLoFiFlight.CORRIDOR)
+        assertTrue(-NeonLoFiDecor.POLE_X > NeonLoFiFlight.CORRIDOR)
         val w = NeonLoFiWorld()
         for (aspect in listOf(0.32f, 0.45f, 0.5625f, 1f, 1.7778f, 2.4f)) for (seed in listOf(0f, 0.37f, 1f)) {
             val settings = w.controls.copyOf().apply { this[1] = 2f; this[7] = 1.5f; this[6] = 2f }
             for (i in 1..600) w.advance(neonState(i + (seed * 10_000).toInt(), motion = 1f), settings, seed)
-            val view = NeonLoFiView().also { it.prepare(1000f * aspect, 1000f, w) }
-            val f = w.flight; val c = cos(f.bank); val s = sin(f.bank)
-            val x = aspect * 0.5f + view.sun[0] * c - view.sun[1] * s
-            val y = NeonLoFiFlight.HORIZON + view.sun[0] * s + view.sun[1] * c
-            val r = view.sun[2]
-            assertTrue(x - r >= 0.02f * aspect && x + r <= aspect * 0.98f)
-            assertTrue(y - r >= 0.02f && y + r < 0.5f)
+            val width = 1000f * aspect
+            val view = NeonLoFiView().also { it.prepare(width, 1000f, w) }
+            assertEquals(1000f * NeonLoFiFlight.horizonFor(width, 1000f), view.horizon)
+            val (x, y, r) = view.sun.toList()
+            assertTrue(x - r >= 0.02f * width && x + r <= width * 0.98f, "the sun leaves the frame at aspect $aspect")
+            assertTrue(y - r >= 0.02f * 1000f && y < view.horizon, "the sun's top or centre is off at aspect $aspect")
+            // The far road bends toward the sun's side and stays on screen.
             val point = FloatArray(2)
-            val z = f.travel.toFloat() + 18f
-            for (lane in 0..15) for (side in listOf(-1, 1)) {
-                val local = NeonLoFiFlight.CORRIDOR + (lane + 0.5f) * f.laneWidth(aspect)
-                assertTrue(local > 3.5f, "Every raised lane stays outside the swept corridor")
-                f.project(f.road(z) + local * side, w.floorHeight(lane, z), z, 1000f * aspect, 1000f, point)
-                assertTrue(point[0] in 0f..1000f * aspect, "Frequency lane $lane offscreen at aspect $aspect")
-                assertTrue(point[1] in 0f..1000f)
-            }
+            w.flight.projectLocal(0f, 0f, 150f, width, 1000f, point)
+            assertTrue(point[0] in width * 0.4f..width, "the far road at ${point[0]} of $width, aspect $aspect")
+            assertTrue(point[1] > view.horizon && point[1] < view.horizon + 20f)
         }
     }
 
@@ -88,7 +88,7 @@ class NeonLoFiQualificationTest {
                 viz.floor.build(viz.world, viz.paint, 1080f, 2400f)
                 viz.decor.build(viz.world, viz.paint, 1080f, 2400f, portable)
                 // Skia trims and copies every submission. Include that cost and retained arrays here.
-                val meshes = listOf(viz.floor.mesh, viz.decor.sky, viz.decor.city, viz.decor.rain)
+                val meshes = listOf(viz.floor.mesh, viz.decor.far, viz.decor.wires, viz.decor.near, viz.decor.glow)
                 meshes.forEach { it.positionsExact(); it.colorsExact(); it.indicesExact() }
                 if (i >= 60) times += (System.nanoTime() - start) / 1e6
                 triangles = max(triangles, meshes.sumOf { it.indexCount / 3 })

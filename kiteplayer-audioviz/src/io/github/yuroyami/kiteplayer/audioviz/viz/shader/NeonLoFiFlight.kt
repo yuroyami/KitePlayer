@@ -2,64 +2,146 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.shader
 
 import kotlin.math.*
 
-/** A bounded road, expressed in world distance. Shader, floor and dressing use this one route. */
+/**
+ * The car on the coastal road: how far it has driven, how fast, and the one projection that every
+ * part of Night Drive draws with.
+ *
+ * The camera never banks, bobs or lifts. It sits [EYE] above the road at [CAMERA_X] right of the
+ * centre line, and looks straight along the road's tangent where the car is. A point [d] ahead at
+ * road-local x lands at
+ * `px = W / 2 + Fx (delta(d) + x - CAMERA_X) / d` and `py = H horizon + Fy (EYE - y) / d`,
+ * where `delta(d) = road(t + d) - road(t) - slope(t) d` is how far the road has turned away from
+ * the tangent [d] ahead. The shader, the canvas path and every mesh use this one equation.
+ *
+ * The route is a steady right-hand [BEND] plus two broad arcs. The bend keeps the far road on the
+ * sun's side of the frame; the arcs make it sharper and gentler as the car drives on. [delta] is
+ * exact and uses only the phase of each arc at the car, taken from the Double [travel] before any
+ * Float sine, so 30 minutes of driving draw the same road as the first second.
+ */
 internal class NeonLoFiFlight {
+    /** World distance driven, in a Double so a long session keeps its precision. */
     var travel = 0.0; private set
     var velocity = 0f; private set
-    var bank = 0f; private set
-    var bob = 0f; private set
+    /** The route variation, 0 to 1. It sets the phase of each arc. */
     var layout = 0.37f
+    /** The surface's motion allowance, 0 to 1. Reduced motion scales the speed with it. */
     var motion = 1f
-    var phase = 0f; private set
-    /** How far the view has lifted off the road, 0 to 1: the drop's lift-off, set once a frame. */
-    var lift = 0f
-    val height: Float get() = 1.6f + bob + LIFT_HEIGHT * lift
-    /** The horizon's height as a share of the screen. It drops away as the view lifts off. */
-    val horizon: Float get() = HORIZON + LIFT_HORIZON * lift
+    /** Extra curvature a morph steers in, eased, in 1 / world units. */
+    var steer = 0f
+    private var steerTarget = 0f
+    /** Each arc's phase at the car, as a sine and a cosine. */
+    val arcSin = FloatArray(ARCS)
+    val arcCos = FloatArray(ARCS)
+
+    init { updateRoute() }
 
     /**
-     * With a beat to follow, the road passes one lane dash a beat, and so one lamp pair a bar.
-     * Without one, the mood sets the pace.
+     * With a usable pulse, the road passes one lane dash a beat, and so one lamp every [LAMP_EVERY]
+     * beats. Without one, the mood sets the pace. Flight speed 0 and zero motion stop at once.
      */
-    fun advance(dt: Float, audible: Float, mood: Float, speed: Float, pulse: Float, beatSeconds: Float = 0f) {
+    fun advance(dt: Float, audible: Float, mood: Float, speed: Float, beatSeconds: Float = 0f) {
         val cruise = if (beatSeconds > 0.15f) DASH / beatSeconds else 6f + 18f * mood
         val target = if (audible > 0f) cruise * speed * motion else 0f
-        // Flight speed and zero motion are explicit stops, not long braking distances.
         velocity = if (speed == 0f || motion == 0f) 0f else approach(velocity, target.coerceIn(0f, 48f), dt, 0.7f)
-        travel += velocity * dt
-        if (motion == 0f) return
-        phase += dt * audible * motion
-        val targetBank = (-slope(travel.toFloat() + 15f) * 0.55f).coerceIn(-0.075f, 0.075f) * motion
-        bank = approach(bank, targetBank * audible, dt, 1.2f)
-        // The camera holds still on the beat: the music moves the scene, not the view.
-        bob = 0f
+        // In a silence the car rolls to a stop, then stands exactly still.
+        if (audible <= 0f && velocity < 0.05f) velocity = 0f
+        travel += (velocity * dt).toDouble()
+        steer = approach(steer, steerTarget, dt * audible, STEER_SECONDS)
+        updateRoute()
     }
-    fun road(z: Float): Float = 2.2f * sin(z * 0.009f + layout * 4f) + 0.7f * sin(z * 0.023f + layout * 9f)
-    fun slope(z: Float): Float = 0.0198f * cos(z * 0.009f + layout * 4f) + 0.0161f * cos(z * 0.023f + layout * 9f)
-    fun reset() { travel = 0.0; velocity = 0f; bank = 0f; bob = 0f; phase = 0f; lift = 0f }
 
-    /** Road-local point, with a restrained bank around a fixed, readable horizon. */
-    fun project(x: Float, y: Float, z: Float, width: Float, heightPx: Float, into: FloatArray, offset: Int = 0) {
-        val distance = max(z - travel.toFloat(), 0.8f)
-        val focal = heightPx * FOCAL
-        val dx = (x - road(travel.toFloat()) - slope(travel.toFloat()) * distance) * horizontalFocal(width, heightPx) / distance
-        val dy = (height - y) * focal / distance
-        val c = cos(bank); val s = sin(bank)
-        into[offset] = width * 0.5f + dx * c - dy * s
-        into[offset + 1] = heightPx * horizon + dx * s + dy * c
+    /** A morph turns the bend a little tighter or looser, in turn. */
+    fun morph(count: Int) { steerTarget = if (count % 2 == 0) STEER else -STEER * 0.5f }
+
+    fun reset() {
+        travel = 0.0; velocity = 0f; steer = 0f; steerTarget = 0f
+        updateRoute()
     }
-    fun laneWidth(aspect: Float): Float = ((aspect * 18f / (2f * min(FOCAL, aspect * 0.19f)) - CORRIDOR - 1f) / 16f).coerceIn(0.5f, 1.55f)
-    fun horizontalFocal(width: Float, height: Float): Float = min(height * FOCAL, width * 0.19f)
+
+    /** Refreshes the arcs' phases at the car. The remainder is taken in Double before any Float sine. */
+    fun updateRoute() {
+        for (i in 0 until ARCS) {
+            val phase = ((travel * OMEGA[i] + layout * PHASE[i]) % (2.0 * PI))
+            arcSin[i] = sin(phase).toFloat(); arcCos[i] = cos(phase).toFloat()
+        }
+    }
+
+    /** How far the road centre [d] ahead lies right of the car's tangent line, in world units. */
+    fun delta(d: Float): Float {
+        var sum = (BEND + steer) * d * d * 0.5f
+        for (i in 0 until ARCS) {
+            val w = OMEGA[i].toFloat()
+            sum += AMPLITUDE[i] * (arcSin[i] * (cos(w * d) - 1f) + arcCos[i] * (sin(w * d) - w * d))
+        }
+        return sum
+    }
+
+    /** The road's curvature [d] ahead, in 1 / world units. */
+    fun curvature(d: Float): Float {
+        var sum = BEND + steer
+        for (i in 0 until ARCS) {
+            val w = OMEGA[i].toFloat()
+            sum -= AMPLITUDE[i] * w * w * (arcSin[i] * cos(w * d) + arcCos[i] * sin(w * d))
+        }
+        return sum
+    }
+
+    /**
+     * Projects the road-local point ([x], [y]) [d] ahead of the car into pixels of a [width] by
+     * [heightPx] view. A point nearer than [NEAR] is held at [NEAR]; clip before projecting.
+     */
+    fun projectLocal(x: Float, y: Float, d: Float, width: Float, heightPx: Float, into: FloatArray, offset: Int = 0) {
+        val at = max(d, NEAR)
+        into[offset] = width * 0.5f + horizontalFocal(width, heightPx) * (delta(at) + x - CAMERA_X) / at
+        into[offset + 1] = heightPx * horizonFor(width, heightPx) + heightPx * FOCAL * (EYE - y) / at
+    }
+
+    /** The distance of the ground under screen row [py], or infinity at and above the horizon. */
+    fun groundDistance(py: Float, width: Float, heightPx: Float): Float {
+        val below = py - heightPx * horizonFor(width, heightPx)
+        return if (below <= 0f) Float.POSITIVE_INFINITY else heightPx * FOCAL * EYE / below
+    }
+
+    /** The road-local x of the ground under screen column [px] at distance [d]. */
+    fun groundLocal(px: Float, d: Float, width: Float, heightPx: Float): Float =
+        (px - width * 0.5f) * d / horizontalFocal(width, heightPx) - delta(d) + CAMERA_X
+
+    /** Square pixels while the view is wide enough; a narrow view keeps both sides of the road in frame. */
+    fun horizontalFocal(width: Float, height: Float): Float = min(height * FOCAL, width * 0.45f)
+
     companion object {
         const val FOCAL = 0.714074f // 70 degree vertical field of view.
-        const val HORIZON = 0.48f
-        /** One lane dash in world distance; a lamp pair stands every [LAMP_EVERY] of them. */
+        /** The eye's height over the road, in world units: low, as from a sports car, so the road fills the foreground. */
+        const val EYE = 0.9f
+        /** The near plane: nothing is drawn closer than this. */
+        const val NEAR = 0.8f
+        /** How far right of the centre line the car drives, so the dashes start a little left of centre. */
+        const val CAMERA_X = 0.3f
+        /** The horizon's height as a share of the view, in landscape and in portrait. */
+        const val HORIZON_WIDE = 0.615f
+        const val HORIZON_TALL = 0.50f
+        /** One lane dash in world distance; a lamp stands every [LAMP_EVERY] of them. */
         const val DASH = 7f
-        const val LAMP_EVERY = 4
-        /** How high the view rises on a lift-off, and how far down the screen the horizon drops. */
-        const val LIFT_HEIGHT = 26f
-        const val LIFT_HORIZON = 0.14f
+        const val LAMP_EVERY = 2
         const val CORRIDOR = 3.6f // 7.2-wide swept clearance, in road-local coordinates.
+        /** The steady right-hand bend, in 1 / world units. */
+        const val BEND = 0.001f
+        /** How far a morph turns the bend, and how slowly, in heard seconds. */
+        const val STEER = 0.0006f
+        const val STEER_SECONDS = 2.5f
+        const val ARCS = 2
+        /** The two arcs: amplitude in world units, angular frequency per world unit, and phase per layout. */
+        val AMPLITUDE = floatArrayOf(2.5f, 0.6f)
+        val OMEGA = doubleArrayOf(2.0 * PI / 300.0, 2.0 * PI / 120.0)
+        val PHASE = doubleArrayOf(4.0, 9.0)
+
+        /** The horizon's height as a share of a [width] by [height] view: eased from portrait to landscape. */
+        fun horizonFor(width: Float, height: Float): Float {
+            val aspect = if (height > 0f) width / height else 1f
+            val t = ((aspect - 0.5625f) / (1.7778f - 0.5625f)).coerceIn(0f, 1f)
+            return HORIZON_TALL + (HORIZON_WIDE - HORIZON_TALL) * t * t * (3f - 2f * t)
+        }
+
         fun approach(value: Float, target: Float, dt: Float, seconds: Float): Float =
             value + (target - value) * (1f - exp(-dt / seconds))
     }
@@ -67,9 +149,9 @@ internal class NeonLoFiFlight {
 
 /** Evidence admits a region change; elapsed time alone never does. Retargeting preserves velocity. */
 internal class NeonLoFiRegions {
-    val weights = floatArrayOf(1f, 0f, 0f, 0f)
+    val weights = floatArrayOf(0f, 0f, 0f, 1f)
     private val velocity = FloatArray(4)
-    var target = 0; private set
+    var target = COAST; private set
     var starts = 0; private set
     /** Heard seconds, in a Double so a 144 Hz step still adds after days of play (#960). */
     var clock = 0.0; private set
@@ -83,7 +165,8 @@ internal class NeonLoFiRegions {
     fun advance(dt: Float, audible: Float, manual: Int, pace: Float, seed: Float,
         level: Float, density: Float, centroid: Float, structure: Boolean) {
         if (!initialized) {
-            target = if (manual >= 0) manual else ((seed * 71f + density * 2f).toInt() % 4).coerceAtLeast(0)
+            // Auto starts on the coast, where the target still stands.
+            target = if (manual >= 0) manual else COAST
             weights.fill(0f); weights[target] = 1f
             baseline[0] = level; baseline[1] = density; baseline[2] = centroid
             initialized = true; previousManual = manual
@@ -117,7 +200,10 @@ internal class NeonLoFiRegions {
         }
     }
     fun reset() {
-        weights.fill(0f); weights[0] = 1f; velocity.fill(0f); target = 0; starts = 0; clock = 0.0
+        weights.fill(0f); weights[COAST] = 1f; velocity.fill(0f); target = COAST; starts = 0; clock = 0.0
         lastStart = -60.0; recent = -1; previousManual = -1; initialized = false; contrastTime = 0f; decisions = 0
+    }
+    companion object {
+        const val HIGHWAY = 0; const val MOUNTAIN = 1; const val CITY = 2; const val COAST = 3
     }
 }

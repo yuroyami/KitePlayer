@@ -1,39 +1,34 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.shader
 
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import io.github.yuroyami.kiteplayer.audioviz.viz.*
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import kotlin.math.*
 
 /**
- * A night drive at dusk toward a sun on the horizon, shown as Night Drive. Its former names, Neon Lo-Fi
- * and Terrain March, resolve to it.
+ * A drive along a coast road after sunset, toward a still striped sun on a level horizon, shown as
+ * Night Drive. Its former names, Neon Lo-Fi and Terrain March, resolve to it.
  *
- * The sky runs from indigo overhead to a rose glow, and the gold to coral sun is cut by 32 stripes
- * over the whole disc, the bands with bass at the bottom. The bass swells it, and its light is warmer
- * while the sound is low. Twelve glass towers stand on the horizon, one per note name: each stands
- * as tall as its lane of the bands is loud, and its windows light while its note sounds. Power lines
- * hang between the lamp posts and swing with the waveform. Terraces beside the road have black faces and neon edges, cyan
- * near and magenta far, and a face lights while its band is loud. The terraces are the spectrum back
- * in time: the nearest is now, and each row further out is a quarter second earlier, four seconds in
- * all. The road's edges carry the waveform, and on a wet road the terraces nearest it streak their
- * light down onto it. The road passes one white dash a beat and one pair of amber lamps a bar. A kick
- * pulses the sun and the road's edges, a snare sends a shooting star, and hats make the stars
- * twinkle. A section drives on to the next region: highway, mountain pass, city or coast. A breakdown
- * slows the car into rain on a wet road that mirrors the sun, and the sun dims and sinks a little. A
- * drop lifts the view off the road for a bar before it lands again.
+ * The road bends gently right toward the sun. Dark hills and poles with sagging wires stand on the
+ * left, the sea lies on the right behind a rail with one cyan inlay, and amber lamps hang over the
+ * road. The wet asphalt carries a long, broken reflection of the sun. Every part has a world place
+ * and goes through one projection ([NeonLoFiFlight]), so the car drives past it and the sun and the
+ * horizon never move.
  *
- * The forms are the regions: Highway, Mountain pass, City and Coast, the one with the most weight. Inside
- * a region a morph relays the lanes to their mirror or swaps the towers' sides, each eased over a cycle,
- * and a birth raises a cluster of four towers ahead. The slow colour walk turns the sky from dusk toward
- * night and back over the song.
+ * The music: the road passes one lane dash a beat. A low hit leaves a warm streak on a wheel track
+ * that slides under the car, and a wet patch that lifts the reflection. A body hit lights a run of
+ * the rail and its sheen. The treble breaks the reflection up and sets glints on the far sea. The
+ * bands raise the hills, from the heard song's history, and stain the road's wet lanes. A section
+ * brings a headland past the sun, a drop lowers the land and opens the view, and a breakdown wets
+ * the road. The level sets the light.
  *
- * How bright the sound is warms or cools the sun a little. The mapping does not declare it, because a
- * tint on a small sun is too slight to measure across the frame. The shooting star a snare sends is a thin
- * line, so it is not declared either.
+ * The forms are the regions: Highway, Mountain pass, City and Coast, the one with the most weight.
+ * A morph turns the bend a little, and a birth seeds a new headland.
  */
 internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEnergy.Mid, 31f, Kit(31_007L, camera = Camera2D(wander = 0f, punch = 0f, roll = 0f,
-        shake = 0f, cuts = false, minZoom = 1f, maxZoom = 1f))) {
+        shake = 0f, cuts = false, minZoom = 1f, maxZoom = 1f))), HasArtistLook {
+    override val artistLook: ArtistLook get() = NeonLoFiPaint.LOOK
     override val hasFallback: Boolean get() = true
     override val frontParallax: Float get() = 0f
     override val fallbackParallax: Float get() = 0f
@@ -57,45 +52,28 @@ internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEne
     internal val decor = NeonLoFiDecor()
     internal val paint = NeonLoFiPaint()
     internal val view = NeonLoFiView()
-    private val fallback = NeonLoFiFallback()
-    private val ridges by lazy { PixelImage(256, 4) }
+    internal val fallback = NeonLoFiFallback()
+    private val ridges by lazy { PixelImage(NeonLoFiWorld.RIDGE_COLUMNS, 2) }
+    private val anchor = FloatArray(2)
     internal var forcePortable = false
-    /** The drop's lift-off: where it is heading, how far it has come, and the cycle it lands on. */
-    private var liftTarget = 0f
-    private var landAt = -1
-    override val post: PostSpec get() {
-        if (forcePortable || !runtimeShadersSupported) return PostSpec.Off
-        val finish = world.controls[4]
-        return PostSpec(bloom = 0.5f * finish, bloomRadius = 0.018f, threshold = 0.65f,
-            vignette = 0.18f, grain = 0.012f * finish * world.flight.motion, glitch = false, aberration = 0f, scanlines = 0.10f * finish)
-    }
+    // No bloom, grain or scan lines from the surface: they would lift moving detail into flashes.
+    override val post: PostSpec get() = PostSpec.Off
     override val mapping: VizMapping by mappingOf(
-        // The spectrum raises and lights the terraces and cuts the sun's gaps; the heard song's
-        // history is the mountains in the pass.
+        // The bands raise the hills from the heard history and stain the road's wet lanes.
         VizDrive(VizDriver.Bands, VizProperty.Shape),
         VizDrive(VizDriver.Level, VizProperty.Brightness),
-        // The road's edges and the power lines swing with the waveform.
-        VizDrive(VizDriver.Waveform, VizProperty.Shape),
-        VizDrive(VizDriver.Treble, VizProperty.Brightness), VizDrive(VizDriver.Treble, VizProperty.Texture),
-        // The notes light the towers' windows, and the key turns the sky and the sun a little.
-        VizDrive(VizDriver.Key, VizProperty.Colour),
+        // The treble breaks the sun's reflection up and sets glints on the far sea.
+        VizDrive(VizDriver.Treble, VizProperty.Texture),
         VizDrive(VizDriver.LowHit, VizProperty.Spawn, VizCurve.Scaled, VizResponse.lifetime(2.5f)),
-        VizDrive(VizDriver.LowHit, VizProperty.Shape, VizCurve.Scaled, VizResponse.envelope(0.4f)),
-        VizDrive(VizDriver.HighHit, VizProperty.Spawn, VizCurve.Scaled, VizResponse.lifetime(2.5f)),
-        VizDrive(VizDriver.HighHit, VizProperty.Brightness, VizCurve.Scaled, VizResponse.envelope(0.4f)),
+        VizDrive(VizDriver.BodyHit, VizProperty.Brightness, VizCurve.Scaled, VizResponse.envelope(0.6f)),
         VizDrive(VizDriver.Mood, VizProperty.Speed, response = VizResponse.Rate),
-        VizDrive(VizDriver.Drop, VizProperty.Camera, VizCurve.Discrete, VizResponse.envelope(2f)),
-        VizDrive(VizDriver.Drop, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(1f)),
-        VizDrive(VizDriver.Drop, VizProperty.Size, VizCurve.Scaled, VizResponse.envelope(1f)),
-        // A breakdown brings rain, and a wet road that mirrors the sun and the lamps.
+        // A section brings a headland past the sun over several seconds, and may change the region.
+        VizDrive(VizDriver.Section, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(7f, delaySeconds = 0.5f)),
+        // A drop lowers the land and opens the view for a while.
+        VizDrive(VizDriver.Drop, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(8f, delaySeconds = 0.1f)),
+        // A breakdown wets the road, so the sun and the lamps mirror in it.
         VizDrive(VizDriver.Breakdown, VizProperty.Colour, VizCurve.Discrete, VizResponse.envelope(3f)),
-        VizDrive(VizDriver.Breakdown, VizProperty.Spawn, VizCurve.Discrete, VizResponse.envelope(8f)),
-        // The next region blends in over many seconds, so its first change shows a little after the boundary.
-        VizDrive(VizDriver.Section, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(12f, delaySeconds = 0.5f)),
-        // A section is also a morph: the lanes relay or the towers swap sides over a cycle.
-        VizDrive(VizDriver.Section, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(1f)),
         silence = VizSilence.Still, silenceSettleSeconds = 3f,
-        reads = setOf(VizNeed.MonoScope),
     )
 
     /** Preview is an independent simulation with the same selected recipe, not shared actors/history. */
@@ -106,47 +84,66 @@ internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEne
     }
     override fun advance(state: VizRenderState) {
         for (i in params.indices) values[i] = params[i].value
-        // On a drop the view lifts off the road for one cycle and lands on the first beat after it.
-        // Under reduced motion the lift-off plays as light only: the sun stands whole where it is.
-        if (gestures.surge) {
-            liftTarget = 1f
-            landAt = gestures.cycles + if (gestures.cyclePhase > 0.5f) 2 else 1
-        }
-        if (landAt >= 0 && gestures.cycles >= landAt) { liftTarget = 0f; landAt = -1 }
-        liftShown = NeonLoFiFlight.approach(liftShown, liftTarget, state.stepSeconds, if (liftTarget > 0f) 0.35f else 0.2f)
-        world.flight.lift = liftShown * state.motionScale.coerceIn(0f, 1f)
-        world.advance(state, values, configurationLayout, if (gestures.pulseUsable) gestures.beatSeconds else 0f,
-            evolution, gestures.cycleSeconds)
+        world.advance(state, values, configurationLayout, if (gestures.pulseUsable) gestures.beatSeconds else 0f, evolution)
+        placeAnchors()
     }
     override val forms: FormReadout
         get() = FormReadout(NeonLoFiWorld.FORMS[world.form], evolution.morphs, evolution.births)
-    /** How far the lift-off has come, before reduced motion scales the camera's part of it. */
-    internal var liftShown = 0f
-        private set
+
+    /**
+     * Anchor 0 is the head of the nearest lamp at least [ANCHOR_NEAR] ahead, a lit post fixed by its
+     * world place. Anchor 1 is the headland's tip on the horizon.
+     */
+    private fun placeAnchors() {
+        val w = view.width; val h = view.height
+        if (w <= 1f || h <= 1f) return
+        val f = world.flight
+        val first = ceil((f.travel + ANCHOR_NEAR) / NeonLoFiDecor.LAMP_SPACING).toLong()
+        for (k in first until first + 8) {
+            if (!NeonLoFiDecor.lampStands(k)) continue
+            val d = (k * NeonLoFiDecor.LAMP_SPACING - f.travel).toFloat()
+            f.projectLocal(NeonLoFiDecor.LAMP_HEAD_X, NeonLoFiDecor.lampHeight(k), d, w, h, anchor)
+            kit.place(0, anchor[0] / w, anchor[1] / h, parallax = 0f)
+            break
+        }
+        val column = (world.headlandTip.coerceIn(0f, 1f) * (NeonLoFiWorld.RIDGE_COLUMNS - 1)).roundToInt()
+        kit.place(1, world.headlandTip, NeonLoFiFlight.horizonFor(w, h) - world.profile[column] * 0.5f, parallax = 0f)
+    }
+
     private fun prepare(state: VizRenderState, width: Float, height: Float) {
-        paint.prepare(state, world, genes.walk); view.prepare(width, height, world)
+        paint.prepare(state, world); view.prepare(width, height, world)
     }
 
     /** Every value the shader reads, by name, so the device fixture writes exactly what the screen gets. */
     internal fun shaderUniforms(): LinkedHashMap<String, FloatArray> {
         val f = world.flight
+        val h = view.height
         fun role(index: Int) = paint.roles.copyOfRange(index * 3, index * 3 + 3)
+        fun lamp(i: Int) = view.lamps.copyOfRange(i * 4, i * 4 + 4)
+        val stains = FloatArray(8) { NeonLoFiFallback.stainOf(world, it) }
+        val sea = max(world.regions.weights[NeonLoFiRegions.COAST], NeonLoFiFallback.SEA_FLOOR)
+        val rail = role(NeonLoFiPaint.RAIL)
         return linkedMapOf(
-            "uExposure" to floatArrayOf(paint.exposure),
-            "nLow" to role(NeonLoFiPaint.LOW), "nMid" to role(NeonLoFiPaint.MID), "nHigh" to role(NeonLoFiPaint.HIGH),
-            "nCap" to role(NeonLoFiPaint.CAP), "nInk" to role(NeonLoFiPaint.INK),
-            "nNear" to role(NeonLoFiPaint.NEAR), "nFar" to role(NeonLoFiPaint.FAR),
-            "nCamera" to floatArrayOf(cos(f.bank), sin(f.bank), f.height, f.travel.toFloat()),
-            "nLife" to floatArrayOf(world.shaderTime, f.layout, world.air, world.slowLevel),
-            "nStyle" to floatArrayOf(world.controls[11], world.controls[8], world.controls[2], world.regions.weights[3]),
-            "nRegions" to world.regions.weights.copyOf(),
-            "nSun" to view.sun.copyOf(),
-            "nLens" to floatArrayOf(f.horizontalFocal(view.width, view.height) / view.height),
-            "nTexture" to floatArrayOf(world.texture),
-            "nSunDim" to floatArrayOf(1f - SUN_DIM * world.retreat),
-            // The sun stands whole through a lift-off even when reduced motion keeps the camera down.
-            "nPulse" to floatArrayOf(world.kick * world.controls[10] * 0.85f, world.rain.coerceIn(0f, 1f),
-                liftShown, f.horizon),
+            "nSkyTop" to role(NeonLoFiPaint.SKY_TOP), "nSkyLow" to role(NeonLoFiPaint.SKY_LOW),
+            "nSunTop" to role(NeonLoFiPaint.SUN_TOP), "nSunLow" to role(NeonLoFiPaint.SUN_LOW),
+            "nAsphalt" to role(NeonLoFiPaint.ASPHALT), "nLand" to role(NeonLoFiPaint.LAND),
+            "nFarLand" to role(NeonLoFiPaint.FAR_LAND), "nSea" to role(NeonLoFiPaint.SEA),
+            "nLamp" to role(NeonLoFiPaint.LAMP), "nWarm" to role(NeonLoFiPaint.WARM),
+            "nLight" to floatArrayOf(paint.exposure, paint.skyExposure, world.wet, view.sunVisible),
+            "nView" to floatArrayOf(view.horizon / h, f.horizontalFocal(view.width, h) / h, NeonLoFiFlight.FOCAL, NeonLoFiFlight.EYE),
+            "nSun" to floatArrayOf(view.sun[0] / h, view.sun[1] / h, view.sun[2] / h,
+                view.sunVisible * (0.4f + world.controls[8])),
+            "nArcs" to floatArrayOf(f.arcSin[0], f.arcCos[0], f.arcSin[1], f.arcCos[1]),
+            "nArcK" to floatArrayOf(NeonLoFiFlight.AMPLITUDE[0], NeonLoFiFlight.OMEGA[0].toFloat(),
+                NeonLoFiFlight.AMPLITUDE[1], NeonLoFiFlight.OMEGA[1].toFloat()),
+            "nRoute" to floatArrayOf(NeonLoFiFlight.BEND + f.steer, NeonLoFiFlight.CAMERA_X,
+                (f.travel % NeonLoFiSky.Z_PERIOD).toFloat(), world.air.coerceIn(0f, 1f)),
+            "nScene" to floatArrayOf(sea, world.rain * world.controls[9], world.puddle, world.controls[4]),
+            "nStainA" to stains.copyOfRange(0, 4), "nStainB" to stains.copyOfRange(4, 8),
+            "nLampA" to lamp(0), "nLampB" to lamp(1), "nLampC" to lamp(2), "nLampD" to lamp(3),
+            "nRail" to floatArrayOf(rail[0] * world.controls[11], rail[1] * world.controls[11], rail[2] * world.controls[11],
+                world.railLight),
+            "nBass" to floatArrayOf(world.bass),
         )
     }
     override fun extraUniforms(program: ShaderProgram, state: VizRenderState) {
@@ -158,48 +155,34 @@ internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEne
             4 -> program.uniform(name, value[0], value[1], value[2], value[3])
             else -> program.uniforms(name, value)
         }
-        // The ridges change with the history and the waveform with every frame, so both go up each frame.
-        run {
-            for (i in world.profile.indices) {
-                val byte = (world.profile[i].coerceIn(0f, 1f) * 255f).roundToInt()
-                ridges.pixels[i] = -0x1000000 or (byte shl 16) or (byte shl 8) or byte
-            }
-            // The third row is the waveform, for the stripes of light on the coast's sea.
-            for (i in world.wave.indices) {
-                val byte = (world.wave[i].coerceIn(0f, 1f) * 255f).roundToInt()
-                ridges.pixels[world.profile.size + i] = -0x1000000 or (byte shl 16) or (byte shl 8) or byte
-            }
-            // The fourth row starts with the sun's gaps.
-            for (i in world.gaps.indices) {
-                val byte = (world.gaps[i].coerceIn(0f, 1f) * 255f).roundToInt()
-                ridges.pixels[GAP_ROW * 256 + i] = -0x1000000 or (byte shl 16) or (byte shl 8) or byte
-            }
-            ridges.upload()
+        // The land changes with the history, so the ridge table goes up each frame: near row, then far.
+        for (i in world.profile.indices) {
+            val byte = (world.profile[i].coerceIn(0f, 0.5f) * 2f * 255f).roundToInt()
+            ridges.pixels[i] = -0x1000000 or (byte shl 16) or (byte shl 8) or byte
         }
+        ridges.upload()
         program.child("nRidges", ridges.image)
     }
     override fun shaderSize(width: Float, height: Float) { view.prepare(width, height, world) }
     override fun DrawScope.drawFallback(state: VizRenderState) {
         prepare(state, size.width, size.height)
-        with(fallback) { draw(world, paint, view, liftShown) }
+        with(fallback) { draw(world, paint, view) }
     }
     override fun DrawScope.drawTop(state: VizRenderState) {
         prepare(state, size.width, size.height)
         floor.portable = forcePortable || neonLoFiLimitedMesh
         floor.build(world, paint, size.width, size.height)
         decor.build(world, paint, size.width, size.height, floor.portable)
-        drawMesh(decor.sky); drawMesh(decor.city); drawMesh(floor.mesh); drawMesh(decor.rain)
-        drawMesh(decor.glow, androidx.compose.ui.graphics.BlendMode.Plus)
+        drawMesh(floor.mesh); drawMesh(decor.far); drawMesh(decor.wires); drawMesh(decor.near)
+        drawMesh(decor.glow, BlendMode.Plus)
     }
     override fun onReset() {
         world.reset(); paint.reset()
-        liftTarget = 0f; landAt = -1; liftShown = 0f
     }
 
     internal companion object {
-        /** How much a breakdown's retreat dims the sun, and the row of the ridges picture its gaps fill. */
-        const val SUN_DIM = 0.4f
-        const val GAP_ROW = 3
+        /** The nearest a lamp may stand and still be anchor 0, in world units. */
+        const val ANCHOR_NEAR = 4.0
     }
 }
 

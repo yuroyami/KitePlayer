@@ -9,8 +9,10 @@ internal class NeonLoFiHistory {
     val bands = FloatArray(ROWS * BANDS)
     val timestamps = LongArray(ROWS) { Long.MIN_VALUE }
     val valid = BooleanArray(ROWS)
-    val profile = FloatArray(PROFILE * 2)
-    val profileTimes = LongArray(PROFILE * 2) { Long.MIN_VALUE }
+    /** The heard song laid across the screen, 0 to 1 a column: see [project]. */
+    val profile = FloatArray(PROFILE)
+    val profileTimes = LongArray(PROFILE) { Long.MIN_VALUE }
+    private val raw = FloatArray(PROFILE)
     var count = 0; private set
     var newestMicros = Long.MIN_VALUE; private set
     var epoch = 0L; private set
@@ -63,31 +65,40 @@ internal class NeonLoFiHistory {
         return if (timestamps[s] == time && valid[s]) bands[s * BANDS + band.coerceIn(0, BANDS - 1)] else Float.NaN
     }
 
-    /** Explicit age-to-azimuth: recent in the opening, older toward either outer horizon. */
+    /**
+     * Lays the heard song across the screen as land: the newest quarter second at the middle, older
+     * slots toward either edge, [LEFT_SECONDS] back at the left edge and [RIGHT_SECONDS] at the right.
+     * Each column is the slot's weighted loudness, then smoothed across x so it reads as hills.
+     */
     fun project() {
         if (newestMicros == Long.MIN_VALUE) return
-        for (ridge in 0..1) for (i in 0 until PROFILE) {
-            val across = abs(i / (PROFILE - 1f) * 2f - 1f)
-            val age = across.pow(0.85f) * if (ridge == 0) 30f else 89.75f
+        for (i in 0 until PROFILE) {
+            val x = i / (PROFILE - 1f)
+            val age = if (x < 0.5f) (0.5f - x) * 2f * LEFT_SECONDS else (x - 0.5f) * 2f * RIGHT_SECONDS
             val time = newestMicros - (age * 4).roundToLong() * STEP
-            val s = slot(time); val p = ridge * PROFILE + i
-            profileTimes[p] = if (timestamps[s] == time && valid[s]) time else Long.MIN_VALUE
+            val s = slot(time)
+            profileTimes[i] = if (timestamps[s] == time && valid[s]) time else Long.MIN_VALUE
             var height = 0f
-            if (profileTimes[p] != Long.MIN_VALUE) {
-                var low = 0f; var mid = 0f; var high = 0f; var detail = 0f
+            if (profileTimes[i] != Long.MIN_VALUE) {
+                var low = 0f; var mid = 0f; var high = 0f
                 for (b in 0 until BANDS) {
                     val v = bands[s * BANDS + b]
                     when { b < 16 -> low += v / 16f; b < 42 -> mid += v / 26f; else -> high += v / 22f }
-                    if (b > 42) detail += abs(v - bands[s * BANDS + b - 1]) / 21f
                 }
-                height = 0.50f * low + 0.35f * mid + 0.15f * high + 0.08f * detail
+                height = 0.50f * low + 0.35f * mid + 0.15f * high
             }
-            profile[p] = height * smooth(0.035f, 0.27f, across)
+            raw[i] = height
+        }
+        // A box of nine columns turns the slots into rolling land rather than steps.
+        for (i in 0 until PROFILE) {
+            var sum = 0f
+            for (k in -4..4) sum += raw[(i + k).coerceIn(0, PROFILE - 1)]
+            profile[i] = (sum / 9f).coerceIn(0f, 1f)
         }
     }
 
     fun clear() {
-        timestamps.fill(Long.MIN_VALUE); valid.fill(false); bands.fill(0f); profile.fill(0f)
+        timestamps.fill(Long.MIN_VALUE); valid.fill(false); bands.fill(0f); profile.fill(0f); raw.fill(0f)
         profileTimes.fill(Long.MIN_VALUE); count = 0; newestMicros = Long.MIN_VALUE
         previousTime = Long.MIN_VALUE; previousReady = false; epoch++; revision++
     }
@@ -98,6 +109,9 @@ internal class NeonLoFiHistory {
         const val ROWS = 360
         const val PROFILE = 256
         const val STEP = 250_000L
+        /** How far back the left and right edges of the land reach, in heard seconds. */
+        const val LEFT_SECONDS = 8f
+        const val RIGHT_SECONDS = 16f
         /** Area averaging, covering every band even when the display has fewer lanes. */
         fun resample(source: FloatArray, target: FloatArray) {
             if (source.isEmpty()) { target.fill(0f); return }

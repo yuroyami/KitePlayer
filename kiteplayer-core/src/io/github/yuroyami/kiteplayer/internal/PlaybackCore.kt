@@ -3359,7 +3359,7 @@ internal class PlaybackCore(
                     // Warned as well as thrown: the facade's fire-and-forget form
                     // discards the reply, and a refused attach with no trace is a permanently
                     // black surface nothing explains.
-                    val reason = "the video scheduler did not quiesce within $QUIESCE_DEADLINE"
+                    val reason = "the video scheduler did not quiesce, or a subtitle overlay call did not end, within $QUIESCE_DEADLINE"
                     warn(PlaybackWarning.CommandRefused("attachRenderer", reason))
                     command.reply.completeExceptionally(
                         IllegalStateException("renderer attach aborted: $reason"),
@@ -3373,7 +3373,7 @@ internal class PlaybackCore(
                 } else if (setRenderer(null)) {
                     command.reply.complete(Unit)
                 } else {
-                    val reason = "the video scheduler did not quiesce within $QUIESCE_DEADLINE"
+                    val reason = "the video scheduler did not quiesce, or a subtitle overlay call did not end, within $QUIESCE_DEADLINE"
                     warn(PlaybackWarning.CommandRefused("detachRenderer", reason))
                     command.reply.completeExceptionally(
                         IllegalStateException("renderer detach aborted: $reason"),
@@ -3702,8 +3702,9 @@ internal class PlaybackCore(
     /**
      * Attaches or detaches, with the fence detach promises. Returns whether the swap happened.
      *
-     * The scheduler is parked before the delegate changes and released afterwards, so when this returns
-     * true there is no submission to the old renderer outstanding anywhere. When the scheduler cannot
+     * The scheduler is parked before the delegate changes and released afterwards, and the swap waits
+     * for an overlay call of the raster lane (#1042), so when this returns true there is no
+     * submission or overlay to the old renderer outstanding anywhere. When the scheduler cannot
      * be parked within the deadline the swap is REFUSED: replacing the delegate under a scheduler that
      * may still be submitting to it is the use-after-free the fence exists to prevent, so the old
      * renderer stays attached and the caller gets an explicit failure.
@@ -3734,10 +3735,11 @@ internal class PlaybackCore(
                 scheduler.release(requestedEpoch)
                 return false
             }
-            session.renderer.delegate = renderer
+            val swapped = session.renderer.swap(renderer, QUIESCE_DEADLINE)
             scheduler.release(requestedEpoch)
-        } else {
-            session.renderer.delegate = renderer
+            if (!swapped) return false
+        } else if (!session.renderer.swap(renderer, QUIESCE_DEADLINE)) {
+            return false
         }
         // The display this renderer draws into, handed to the schedule while it is attached.
         session.video?.vsyncIntervalNanos = renderer?.vsyncIntervalNanos()

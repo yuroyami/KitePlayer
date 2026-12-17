@@ -421,13 +421,20 @@ lower left to the upper right and lights with the music.
 
 - The channel is a path of connected cells. The low end of the channel reads the low bands and
   the high end reads the high bands, so a bass line and a cymbal light opposite ends.
-- A lit cell rises. Its walls and the gap around its cap turn to glass, amber at the foot and gold
-  at the top. Every cap stays dark brushed graphite. A dark wall catches the light of a lit cell in
-  front of it.
+- A lit cell rises. Its walls and the gap around its cap turn to glass. Every cap stays dark
+  brushed graphite. A dark wall catches the light of a lit cell in front of it.
 - A low hit sends a wave of light along the channel. The wave reaches the next cell about 70 ms
   later. Between hits a slow swell of light drifts up the channel.
-- The metal is the same in every palette. The palette colours the glass. Treble puts a pale glint
-  on the bevels of lifted cells.
+- The glass shows a scheme of three acid hues. Bands of the hues lie along the channel and flow
+  toward its high end as fast as the music is loud. Each low hit turns the hues one step further
+  as its wave passes, so the colour moves out from the low end.
+- A section change brings a new scheme, a drop one of two hot schemes and a breakdown a cool, darker
+  one. The new scheme spreads from the loudest cell as a front, about 75 ms a cell.
+- Each face of a prism shows its own place in the scheme, and the foot of a wall shows the next
+  hue, so the walls shimmer.
+- Under the Artist palette the hues are lime, cyan, ultraviolet, magenta and hot yellow. Under any
+  other palette they come from the palette's own range. No glass colour is a saturated red.
+- The metal is the same in every palette. Treble puts a pale glint on the bevels of lifted cells.
 - The forms are Vein (one channel), Branches (the channel with side branches) and Links (short
   chains of cells along the channel). A section change moves the light to the next form over
   about 1.4 s, a drop brings Branches and a breakdown brings Links. A birth grows a short offshoot

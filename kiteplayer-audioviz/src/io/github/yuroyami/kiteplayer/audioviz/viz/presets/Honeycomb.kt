@@ -29,7 +29,6 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 
 /**
  * Honeycomb: a close view of a machined graphite hive, where a channel of glass cells rises and
@@ -56,12 +55,22 @@ import kotlin.math.pow
  * the middle, to the upper right, and each cell reads the band zone at its place along the
  * channel, over 12 zones. The level adds a faint pilot light to the whole channel, and a slow
  * swell of light drifts up the channel between hits. A lit cell rises up to 0.7 of a radius. Its
- * walls and the joint around its cap turn to glass, amber at the foot and gold at the top, warmer
- * toward the channel's high end. Dark walls catch the light of a lit cell in front. Every cap stays
- * dark brushed graphite. A low hit sends a wave along the cells from the channel's low end, one
- * hop every 70 ms. Treble puts a pale glint on the bevels of lifted cells. Reduced motion keeps a
- * fifth of the lift and moves the rest into the glass. A rim colour that would be saturated red
- * leans toward the palette's cap. [HiveMesh] draws it all as batches of triangles.
+ * walls and the joint around its cap turn to glass. Dark walls catch the light of a lit cell in
+ * front. Every cap stays dark brushed graphite. A low hit sends a wave along the cells from the
+ * channel's low end, one hop every 70 ms. Treble puts a pale glint on the bevels of lifted cells.
+ * Reduced motion keeps a fifth of the lift and moves the rest into the glass. [HiveMesh] draws it
+ * all as batches of triangles.
+ *
+ * The colour (#1073). [HiveInk] holds a scheme of three acid hues in a cycle, and each cell reads
+ * it at its own phase. The phase runs along the channel, so bands of hue lie across the hive, and
+ * the bands flow toward the high end as fast as the music is loud. Each low hit turns every cell
+ * one step further round the cycle as its wave passes, so the hues move outward from where the
+ * bass hits. A section changes the scheme, a drop to the hottest one and a breakdown to a cool one,
+ * and the new scheme spreads from the loudest cell as a front. Drops take turns between two hot
+ * schemes. Each face of a prism reads its own
+ * place on the cycle by the way it turns, so the walls shimmer. Under the Artist palette the hues
+ * are lime, cyan, ultraviolet, magenta and hot yellow; under any other palette they come from that
+ * palette's own span. No colour on the cycle is a saturated red.
  *
  * The forms are Vein (the whole channel), Branches (the channel with a branch and the offshoots of
  * births) and Links (short pieces of the channel). A drop goes to Branches, a breakdown to Links,
@@ -91,6 +100,13 @@ internal class Honeycomb : Layered(
         VizDrive(VizDriver.Section, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(FORM_SECONDS)),
         VizDrive(VizDriver.Drop, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(FORM_SECONDS)),
         VizDrive(VizDriver.Breakdown, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(FORM_SECONDS)),
+        // The same three change the scheme of hues, as a front from the loudest cell.
+        VizDrive(VizDriver.Section, VizProperty.Colour, VizCurve.Discrete, VizResponse.envelope(FRONT_HOP * 8f)),
+        VizDrive(VizDriver.Drop, VizProperty.Colour, VizCurve.Discrete, VizResponse.envelope(FRONT_HOP * 8f)),
+        VizDrive(VizDriver.Breakdown, VizProperty.Colour, VizCurve.Discrete, VizResponse.envelope(FRONT_HOP * 8f)),
+        // A low hit turns the hues one step as its wave passes; the level sets how fast the bands flow.
+        VizDrive(VizDriver.LowHit, VizProperty.Colour, VizCurve.Scaled, VizResponse.lifetime(WAVE_LIFE)),
+        VizDrive(VizDriver.Level, VizProperty.Colour),
         silence = VizSilence.Still,
         reads = setOf(VizNeed.SpectrumBins),
     )
@@ -140,11 +156,23 @@ internal class Honeycomb : Layered(
     private var roughness = FloatArray(0)
     private var heightPx = FloatArray(0)
     private var sparkle = FloatArray(0)
-    private var register = FloatArray(0)
+    private val ink = HiveInk()
+
+    // The front of a change of scheme: each cell's hops from where it started, and its age in seconds.
+    private var frontDistance = FloatArray(0)
+    private var frontQueue = IntArray(0)
+    private var frontAge = 0f
+    private var frontReach = 0f
+    private var plainAt = 0
+
+    // The phase the bands flow by, and the steps of the hits whose waves have run out, both in cycles.
+    private var flow = 0f
+    private var settled = 0f
 
     // Up to four waves, each with its age in seconds and its strength.
     private val waveAge = FloatArray(WAVES)
     private val waveStrength = FloatArray(WAVES)
+    private val waveStep = FloatArray(WAVES)
     private var waveCount = 0
 
     // The form weights: where the last change started, the form it goes to and how far it has come.
@@ -175,6 +203,15 @@ internal class Honeycomb : Layered(
     /** Cell [cell]'s height above the plate in pixels, as last drawn. */
     internal fun heightOf(cell: Int): Float = heightPx[cell]
 
+    /** The scheme of hues the hive is turning to, by name. */
+    internal val scheme: String get() = HiveInk.NAMES[ink.toScheme]
+
+    /** Cell [cell]'s place on the colour cycle after the last step, in cycles. */
+    internal fun phaseOf(cell: Int): Float = ink.phase[cell]
+
+    /** How far the front of the last change of scheme has passed cell [cell], 0 to 1. */
+    internal fun turnOf(cell: Int): Float = ink.turn[cell]
+
     /** The walls the last frame showed, and how many of them were lit glass. */
     internal val wallsShown: Int get() = mesh.walls
     internal val litWallsShown: Int get() = mesh.litWalls
@@ -201,9 +238,39 @@ internal class Honeycomb : Layered(
         } else {
             slot = 0
             for (i in 1 until WAVES) if (waveAge[i] > waveAge[slot]) slot = i
+            // The wave it replaces has passed the view, so its turn of the hues stays.
+            settled = (settled + waveStep[slot]) % 1f
         }
         waveAge[slot] = 0f
         waveStrength[slot] = WAVE_GAIN * k.coerceIn(0f, 1f)
+        waveStep[slot] = KICK_STEP * k.coerceIn(0f, 1f)
+    }
+
+    /** Starts a change of scheme to [scheme], spreading from the loudest cell. */
+    internal fun recolour(scheme: Int) {
+        ink.change(scheme)
+        frontAge = 0f
+        val layout = layout ?: return
+        var origin = 0
+        for (cell in 1 until layout.count) if (open[cell] > open[origin]) origin = cell
+        // A breadth-first walk from the origin over the preallocated queue.
+        frontDistance.fill(HiveField.FAR)
+        frontDistance[origin] = 0f
+        frontQueue[0] = origin
+        var head = 0
+        var tail = 1
+        var reach = 0f
+        while (head < tail) {
+            val cell = frontQueue[head++]
+            for (k in 0 until 6) {
+                val next = layout.neighbour[cell * 6 + k]
+                if (next < 0 || frontDistance[next] < HiveField.FAR) continue
+                frontDistance[next] = frontDistance[cell] + 1f
+                reach = max(reach, frontDistance[next])
+                frontQueue[tail++] = next
+            }
+        }
+        frontReach = reach
     }
 
     override fun advance(state: VizRenderState) {
@@ -229,9 +296,19 @@ internal class Honeycomb : Layered(
 
         // Structure first: a drop, a breakdown, then any other section or morph.
         when {
-            evolution.bloom -> changeTo(HiveField.BRANCHES)
-            evolution.collapse -> changeTo(HiveField.LINKS)
-            evolution.morph -> changeTo((formTo + 1) % HiveField.FORM_COUNT)
+            evolution.bloom -> {
+                changeTo(HiveField.BRANCHES)
+                // Drops take turns between the two hottest schemes.
+                recolour(if (ink.toScheme == HiveInk.RAVE) HiveInk.FRENZY else HiveInk.RAVE)
+            }
+            evolution.collapse -> {
+                changeTo(HiveField.LINKS)
+                recolour(HiveInk.COOL)
+            }
+            evolution.morph -> {
+                changeTo((formTo + 1) % HiveField.FORM_COUNT)
+                recolour(HiveInk.PLAIN[nextPlain()])
+            }
         }
         if (evolution.birth) offshoots++
         formSeconds = min(FORM_SECONDS, formSeconds + dt)
@@ -250,7 +327,10 @@ internal class Honeycomb : Layered(
             if (waveAge[i] < WAVE_LIFE) {
                 waveAge[kept] = waveAge[i]
                 waveStrength[kept] = waveStrength[i]
+                waveStep[kept] = waveStep[i]
                 kept++
+            } else {
+                settled = (settled + waveStep[i]) % 1f
             }
         }
         waveCount = kept
@@ -277,6 +357,11 @@ internal class Honeycomb : Layered(
         val pilot = PILOT * frame.energy.coerceIn(0f, 1f)
         // Between hits a slow swell of light drifts up the channel, slower under reduced motion.
         drift = (drift + dt * DRIFT_RATE * (CALM_DRIFT + (1f - CALM_DRIFT) * motion)) % 1f
+        // The hue bands flow up the channel as fast as the music is loud.
+        flow = (flow + dt * FLOW_RATE * frame.energy.coerceIn(0f, 1f) * (CALM_DRIFT + (1f - CALM_DRIFT) * motion)) % 1f
+        frontAge = min(frontAge + dt, FRONT_AGE_LIMIT)
+        val front = frontAge / FRONT_HOP
+        if (front > frontReach + FRONT_WIDTH + 1f) ink.settle()
         for (cell in 0 until layout.count) {
             var target = 0f
             var channel = 0f
@@ -311,7 +396,14 @@ internal class Honeycomb : Layered(
             raise[cell] = shown
             glow[cell] = (full + (full - shown) * CALM_GLASS).coerceIn(0f, 1f)
             recent[cell] = max(recent[cell] * fade, ((shown - before) * RECENT_GAIN).coerceIn(0f, 1f))
-            register[cell] = along
+            // The cell's place on the hue cycle: its place along the channel, the flow, and every hit's turn that has reached it.
+            var kicked = settled
+            for (i in 0 until waveCount) {
+                val reach = waveAge[i] / hop
+                kicked += waveStep[i] * smooth(-0.5f, 0.5f, (reach - field.fromOrigin[cell]) / width)
+            }
+            ink.phase[cell] = along * SPREAD - flow + kicked + SCATTER * roughness[cell]
+            ink.turn[cell] = smooth(0f, 1f, (front - frontDistance[cell]) / FRONT_WIDTH)
             sparkle[cell] = max(recent[cell], STEADY_SPARKLE * shown)
             heightPx[cell] = layout.radius * (IDLE * relief[cell] + HiveMesh.RELIEF * depth.value * raise[cell])
         }
@@ -350,7 +442,7 @@ internal class Honeycomb : Layered(
             heightPx[cell] = layout.radius * (IDLE * relief[cell] + HiveMesh.RELIEF * depth.value * raise[cell])
         }
         with(mesh) {
-            draw(layout, heightPx, glow, sparkle, roughness, paint, bevel.value, detailed = state.poolShare >= 1f, register = register)
+            draw(layout, heightPx, glow, sparkle, roughness, paint, bevel.value, detailed = state.poolShare >= 1f, ink = ink)
         }
     }
 
@@ -359,39 +451,16 @@ internal class Honeycomb : Layered(
         // Metal reads the level; the glass reads the page's volume, under the guard's allowance.
         paint.metal = AMBIENT + (1f - AMBIENT) * bright
         paint.glass = (if (light.isNaN()) 0f else 1f) * lastAllowance * (GLASS_FLOOR + (1f - GLASS_FLOOR) * volumeShare)
-        val foot = palette.mid
-        val rim = palette.high
-        // The foot leans a little to the rim, so the darkest glass is amber rather than a deep red.
-        paint.footR = (foot.red + (rim.red - foot.red) * FOOT_LEAN) * FOOT_SHARE
-        paint.footG = (foot.green + (rim.green - foot.green) * FOOT_LEAN) * FOOT_SHARE
-        paint.footB = (foot.blue + (rim.blue - foot.blue) * FOOT_LEAN) * FOOT_SHARE
-        // A saturated red rim would pulse as a red flash, so it leans toward the palette's cap until it is not.
-        val cap = palette.cap
-        var lean = 0f
-        while (lean < 1f && redShare(
-                rim.red + (cap.red - rim.red) * lean,
-                rim.green + (cap.green - rim.green) * lean,
-                rim.blue + (cap.blue - rim.blue) * lean,
-            ) > RED_SAFE
-        ) lean += 0.1f
-        lean = min(lean, 1f)
-        paint.rimR = rim.red + (cap.red - rim.red) * lean
-        paint.rimG = rim.green + (cap.green - rim.green) * lean
-        paint.rimB = rim.blue + (cap.blue - rim.blue) * lean
-        val footLean = if (redShare(paint.footR, paint.footG, paint.footB) > RED_SAFE) lean else 0f
-        paint.footR += (cap.red * FOOT_SHARE - paint.footR) * footLean
-        paint.footG += (cap.green * FOOT_SHARE - paint.footG) * footLean
-        paint.footB += (cap.blue * FOOT_SHARE - paint.footB) * footLean
-        mesh.rim(paint)
+        ink.prepare(palette)
     }
 
     private var lastAllowance = 1f
 
-    /** Red's share of R + G + B in linear light, the measure of the red flash rule. */
-    private fun redShare(r: Float, g: Float, b: Float): Float {
-        val lr = r.coerceAtLeast(0f).pow(GAMMA)
-        val sum = lr + g.coerceAtLeast(0f).pow(GAMMA) + b.coerceAtLeast(0f).pow(GAMMA)
-        return if (sum > 0f) lr / sum else 0f
+    /** The next plain scheme after the one shown. */
+    private fun nextPlain(): Int {
+        plainAt = (plainAt + 1) % HiveInk.PLAIN.size
+        if (HiveInk.PLAIN[plainAt] == ink.toScheme) plainAt = (plainAt + 1) % HiveInk.PLAIN.size
+        return plainAt
     }
 
     override fun DrawScope.drawTop(state: VizRenderState) {}
@@ -426,7 +495,10 @@ internal class Honeycomb : Layered(
         roughness = FloatArray(n) { hash(next.q[it], next.s[it], 2) }
         heightPx = FloatArray(n)
         sparkle = FloatArray(n)
-        register = FloatArray(n)
+        ink.resize(n)
+        frontDistance = FloatArray(n) { HiveField.FAR }
+        frontQueue = IntArray(n)
+        frontReach = 0f
         layout = next
         field = nextField
     }
@@ -449,7 +521,14 @@ internal class Honeycomb : Layered(
         roughness = FloatArray(0)
         heightPx = FloatArray(0)
         sparkle = FloatArray(0)
-        register = FloatArray(0)
+        ink.reset()
+        frontDistance = FloatArray(0)
+        frontQueue = IntArray(0)
+        frontAge = 0f
+        frontReach = 0f
+        plainAt = 0
+        flow = 0f
+        settled = 0f
         waveCount = 0
         flare = 0f
         drift = 0f
@@ -470,13 +549,14 @@ internal class Honeycomb : Layered(
         /** The forms by name, in the order a plain section walks them. */
         val FORMS = listOf("Vein", "Branches", "Links")
 
-        /** The hive's own colours: graphite, burnt amber and gold. */
+        /** The hive's own colours: graphite, and the acid hues of its glass. */
         val GRAPHITE_DARK = Color(0xFF101114)
         val GRAPHITE = Color(0xFF353638)
-        val AMBER = Color(0xFFBD621A)
-        val GOLD = Color(0xFFFFC45E)
-        private val LOOK = ArtistLook(background = GRAPHITE_DARK, low = GRAPHITE, mid = AMBER, high = GOLD, cap = GOLD,
-            materials = mapOf("plate" to GRAPHITE_DARK, "metal" to GRAPHITE, "glass foot" to AMBER, "glass rim" to GOLD))
+        private val LOOK = ArtistLook(background = GRAPHITE_DARK, low = GRAPHITE, mid = HiveInk.ULTRAVIOLET, high = HiveInk.LIME, cap = HiveInk.CYAN,
+            materials = mapOf(
+                "plate" to GRAPHITE_DARK, "metal" to GRAPHITE, "glass lime" to HiveInk.LIME, "glass cyan" to HiveInk.CYAN,
+                "glass ultraviolet" to HiveInk.ULTRAVIOLET, "glass magenta" to HiveInk.MAGENTA, "glass hot yellow" to HiveInk.HOT_YELLOW,
+            ))
 
         /** Band zones along the channel. */
         const val ZONES = 12
@@ -540,13 +620,20 @@ internal class Honeycomb : Layered(
         /** The glass's light at no volume, as a share. */
         const val GLASS_FLOOR = 0.6f
 
-        /** The glass foot's share of the palette's middle colour. */
-        const val FOOT_SHARE = 0.6f
-        const val FOOT_LEAN = 0.3f
+        /** The hue cycles along the whole channel, and the share of a cycle a cell's grain moves its own hue. */
+        const val SPREAD = 1.4f
+        const val SCATTER = 0.06f
 
-        /** The highest red share a glass colour keeps, under the red rule's 0.8. */
-        const val RED_SAFE = 0.72f
-        const val GAMMA = 2.2f
+        /** The bands flow this many cycles a second at full level. */
+        const val FLOW_RATE = 0.22f
+
+        /** A full low hit turns the hues this far round the cycle as its wave passes. */
+        const val KICK_STEP = 0.14f
+
+        /** A change of scheme's front moves one hop in this many seconds, and turns a cell over this many hops. */
+        const val FRONT_HOP = 0.075f
+        const val FRONT_WIDTH = 2.5f
+        const val FRONT_AGE_LIMIT = 60f
 
         /** The page's two fast timers, `setInterval(..., 20)`. */
         const val TICK_SECONDS = 0.02

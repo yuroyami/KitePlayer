@@ -153,4 +153,29 @@ class NeonLoFiRenderTest {
         println("neon road: wet $wet, dry $dry")
         assertTrue(wet > dry + 0.005f, "the wet road is not brighter: $wet against $dry")
     }
+
+    @Test fun theWideRoadIsDarkAsphaltWithItsLightInNarrowStreaks() {
+        // The lowest fifth of a landscape view under the drum loop: mostly dark, lit only by bright streaks.
+        for (steps in listOf(150, 300)) {
+            val image = RenderHarness.render(NeonLoFi(), 416, 234, steps, VizPalette.Artist, RenderHarness.Song.Lively)
+            val lumas = ArrayList<Float>()
+            for (y in (image.height * 0.8f).toInt() until image.height) for (x in 0 until image.width) {
+                val p = image.getRGB(x, y)
+                lumas += (0.2126f * (p shr 16 and 255) + 0.7152f * (p shr 8 and 255) + 0.0722f * (p and 255)) / 255f
+            }
+            lumas.sort()
+            val median = lumas[lumas.size / 2]
+            val bright = lumas[lumas.size * 95 / 100]
+            println("neon wide road after $steps steps: median $median, 95th percentile $bright")
+            assertTrue(median < DARK_ROAD, "the wide road reads as a lit wash: median $median")
+            assertTrue(bright > STREAK_CONTRAST * median, "the road's light is not in streaks: $bright against $median")
+        }
+    }
+
+    private companion object {
+        /** The target still's lower road has a median luma of 0.10; the old warm wash read 0.15 to 0.16. */
+        const val DARK_ROAD = 0.13f
+        /** The target's bright streaks stand at 3.8 times the median; the old wash reached 2.4. */
+        const val STREAK_CONTRAST = 3f
+    }
 }

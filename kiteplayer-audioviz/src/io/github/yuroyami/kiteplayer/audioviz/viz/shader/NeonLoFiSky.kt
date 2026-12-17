@@ -30,11 +30,24 @@ internal object NeonLoFiSky {
     const val RAIL_WASH = 0.05f
     const val RAIN_MIRROR = 0.35f
     /** How brightly a grain of the wet asphalt glints at full treble. */
-    const val GLINT = 0.3f
+    const val GLINT = 0.35f
     /** How brightly a glint on the far sea shines. */
     const val SEA_GLINT = 0.25f
     /** How much wider the sun's reflection grows at full bass. */
     const val BASS_WIDTH = 0.8f
+    /** How much brighter and longer the reflection's streaks grow at full bass. */
+    const val BASS_LIGHT = 0.3f
+    /** The widest aspect the reflection's width follows, so a landscape view keeps it narrow. */
+    const val REFLECT_ASPECT = 0.75f
+    /** How far the bass spreads the reflection's side streaks, and how bright they are. */
+    const val SPREAD_BASS = 2f
+    const val SPREAD_LIGHT = 1f
+    /** How much a low hit's puddle lights the side streaks. */
+    const val PUDDLE_SPREAD = 1.6f
+    /** The most puddle the wheel tracks' streaks show, whatever the Hit accents control asks. */
+    const val PUDDLE_CAP = 0.7f
+    /** The pitch of the wet road's vertical streaks, as a share of the view's height. */
+    const val STREAK_PITCH = 0.011f
 
     val SOURCE = """
 const float STAIN = $STAIN;
@@ -50,6 +63,13 @@ const float RAIN_MIRROR = $RAIN_MIRROR;
 const float GLINT = $GLINT;
 const float SEA_GLINT = $SEA_GLINT;
 const float BASS_WIDTH = $BASS_WIDTH;
+const float BASS_LIGHT = $BASS_LIGHT;
+const float REFLECT_ASPECT = $REFLECT_ASPECT;
+const float STREAK_PITCH = $STREAK_PITCH;
+const float SPREAD_BASS = $SPREAD_BASS;
+const float SPREAD_LIGHT = $SPREAD_LIGHT;
+const float PUDDLE_SPREAD = $PUDDLE_SPREAD;
+const float PUDDLE_CAP = $PUDDLE_CAP;
 const float Z_PERIOD = $Z_PERIOD;
 uniform float3 nSkyTop;
 uniform float3 nSkyLow;
@@ -161,6 +181,14 @@ float3 nSky(float2 p, float aspect) {
     return col * nLight.y;
 }
 
+// Thin vertical streaks of the wet road: columns fixed on screen, broken along the road as it streams
+// past, so reflected light stretches toward the viewer instead of spreading as a wash.
+// [from] sets how sparse they are: a higher value leaves fewer, thinner streaks.
+float nStreaks(float px, float zw, float pitch, float from) {
+    float n = nNoise(float2(px / pitch, zw * 0.5), 64.0);
+    return smoothstep(from, from + 0.3, n);
+}
+
 float nStain(float x) {
     float at = clamp((x + 3.25) / 6.5, 0.0, 1.0) * 8.0 - 0.5;
     float s = 0.0;
@@ -182,7 +210,7 @@ float nLampStreak(float4 lamp, float2 p, float x, float d, float zw) {
     float foot = hz + nView.z * nView.w / lamp.z;
     float mirror = 2.0 * foot - lamp.y;
     float reach = (mirror - foot) * (1.0 + nLight.z);
-    float w = 0.32 * nView.y / lamp.z;
+    float w = 0.18 * nView.y / lamp.z;
     float across = exp(-nSq((p.x - lamp.x) / w));
     float down = smoothstep(foot, foot + (mirror - foot) * 0.25, p.y) * (1.0 - smoothstep(foot + reach * 0.5, foot + reach, p.y));
     float ripple = mix(1.0, smoothstep(0.25, 0.75, nNoise(float2(x * 0.7, zw * 5.0), 640.0)), smoothstep(5.0, 25.0, d) * 0.8);
@@ -214,21 +242,36 @@ float3 nGround(float2 p, float aspect) {
     // Wet surfaces: the road with its stains, and the sea.
     float stain = nStain(x);
     float wet = nLight.z * (0.75 + 0.35 * stain) * road + sea * 0.9 + (1.0 - road) * (1.0 - sea) * 0.15;
-    // The bands' wet lanes mirror the glow over the horizon, streaked along the road.
-    col += mix(nSkyLow, nSunLow, 0.3) * stain * STAIN * road * (0.6 + 0.4 * mottle) * (1.0 - smoothstep(30.0, 90.0, d));
-    // A low hit's puddle warms the near road, a body hit lights the rail's side, and rain mirrors the sky.
+    // The road's reflections gather in thin vertical streaks rather than broad washes.
+    float lines = nStreaks(p.x, zw, STREAK_PITCH, 0.5);
+    // The bands' wet lanes mirror the glow over the horizon in thin streaks, more of them on a louder lane.
+    float sparse = nStreaks(p.x + 0.21, zw, STREAK_PITCH, 0.62 - 0.45 * min(stain, 1.0));
+    col += mix(nSkyLow, nSunLow, 0.3) * stain * STAIN * road * mix(0.08, 2.0, sparse) * (1.0 - smoothstep(40.0, 120.0, d));
+    // A low hit's puddle lights streaks along the wheel tracks, a body hit lights the rail's side,
+    // and rain mirrors the sky.
     float close = 1.0 - smoothstep(15.0, 70.0, d);
-    col += nWarm * nScene.z * PUDDLE_WASH * road * close;
+    float tracks = exp(-nSq((abs(x - nRoute.y) - 0.85) / 0.6));
+    float glints = nStreaks(p.x + 0.53, zw, STREAK_PITCH, 0.58);
+    // The track streaks are bright, so a strong Hit accents control may not push them further.
+    col += nWarm * min(nScene.z, PUDDLE_CAP) * PUDDLE_WASH * road * close * tracks * glints * 12.0;
     col += nRail.rgb * nRail.w * RAIL_WASH * smoothstep(-1.0, 3.2, x) * max(road, sea) * close;
-    col += mix(nSkyTop, nSkyLow, 0.5) * nScene.y * RAIN_MIRROR * road * (1.0 - smoothstep(40.0, 160.0, d));
+    col += mix(nSkyTop, nSkyLow, 0.5) * nScene.y * RAIN_MIRROR * road * mix(0.3, 1.8, lines) * (1.0 - smoothstep(40.0, 160.0, d));
     // Fixed grains of the wet asphalt glint while the treble is high, away from the car.
     float grain = step(0.8, hash21(float2(floor(x * 2.5), mod(floor(zw), Z_PERIOD))));
     col += nSunTop * grain * treble * GLINT * road * smoothstep(5.0, 9.0, d) * (1.0 - smoothstep(30.0, 60.0, d));
     // The sun's reflection: a narrow band under it, widening toward the viewer, broken by ripples
     // stretched sideways. Near the car the ripples soften, so a pixel never blinks as they pass.
     float t = clamp(below / (1.0 - hz), 0.0, 1.0);
-    float width = mix(0.0075, 0.055, pow(t, 0.8)) * aspect * (1.0 - 0.3 * treble) * (1.0 + BASS_WIDTH * nBass);
+    float width = mix(0.0075, 0.055, pow(t, 0.8)) * min(aspect, REFLECT_ASPECT) * (1.0 - 0.3 * treble) * (1.0 + BASS_WIDTH * nBass);
     float column = exp(-nSq((p.x - nSun.x) / width));
+    // Inside the column the light runs in streaks toward the viewer, with a steady core under the sun.
+    float core = exp(-nSq((p.x - nSun.x) / (width * 0.3)));
+    float shimmer = nStreaks(p.x - nSun.x + 0.37, zw, STREAK_PITCH * 0.7, 0.42);
+    column *= max(core, mix(0.2, 1.3, shimmer)) * (1.0 + BASS_LIGHT * nBass);
+    // The bass spreads the light sideways in thin streaks across the lanes, wider on a wide view,
+    // and a low hit's puddle lights those streaks up.
+    float spreadWidth = mix(0.0075, 0.055, pow(t, 0.8)) * aspect * (0.3 + SPREAD_BASS * nBass) * (1.0 - 0.3 * treble);
+    column += exp(-nSq((p.x - nSun.x) / spreadWidth)) * shimmer * (SPREAD_LIGHT + PUDDLE_SPREAD * nScene.z);
     float fresnel = mix(0.55, 1.0, smoothstep(3.0, 40.0, d));
     float rough = nNoise(float2(x * 0.9, zw * 4.0), 512.0);
     float contrast = clamp(mix(0.15, 0.8, smoothstep(6.0, 30.0, d)) * (1.0 + 0.5 * treble), 0.0, 0.95);
@@ -240,7 +283,7 @@ float3 nGround(float2 p, float aspect) {
     // The lamps' shorter streaks, under the lamps the host found on the road.
     float lamps = nLampStreak(nLampA, p, x, d, zw) + nLampStreak(nLampB, p, x, d, zw) +
         nLampStreak(nLampC, p, x, d, zw) + nLampStreak(nLampD, p, x, d, zw);
-    col += nLamp * lamps * wet * 0.3;
+    col += nLamp * lamps * wet * 0.4 * mix(0.5, 1.3, lines);
     // Distant glints on the sea, more of them and finer while the treble is high.
     float2 cell = float2(floor(x * 0.5), floor(zw * 1.5));
     float spark = step(0.975 - 0.07 * treble, hash21(float2(cell.x, mod(cell.y, 192.0))));

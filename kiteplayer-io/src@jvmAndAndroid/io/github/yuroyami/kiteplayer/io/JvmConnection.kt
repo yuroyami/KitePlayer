@@ -121,6 +121,13 @@ internal class JvmConnection(
     private val cancelled = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
 
+    /** Whether [peer] is fixed. A listener's peer follows each sender until [confirmPeer]. */
+    @Volatile private var confirmed = fixedPeer
+
+    override fun confirmPeer() {
+        if (peer != null) confirmed = true
+    }
+
     override fun read(into: ByteArray, offset: Int, length: Int, timeout: Duration): Int {
         requireReadSlice(into, offset, length)
         if (length == 0) return 0
@@ -155,16 +162,18 @@ internal class JvmConnection(
         else -> error("unknown channel")
     }
 
-    /** The next datagram from the peer, or 0 when none waits. The first sender becomes the peer of a listener. */
+    /** The next datagram from the peer, or 0 when none waits. An unconfirmed listener takes any sender as its peer. */
     private fun receiveFromPeer(channel: DatagramChannel, buffer: ByteBuffer): Int {
         val start = buffer.position()
         while (true) {
             buffer.position(start)
             val from = channel.receive(buffer) ?: return 0
             val got = buffer.position() - start
-            val known = peer
-            if (known != null && from != known) continue
-            if (known == null && !fixedPeer) peer = from
+            if (confirmed) {
+                if (from != peer) continue
+            } else {
+                peer = from
+            }
             if (got > 0) return got
         }
     }

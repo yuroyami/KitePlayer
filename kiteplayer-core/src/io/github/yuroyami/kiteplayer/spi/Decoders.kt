@@ -107,6 +107,14 @@ public interface VideoDecoder : AutoCloseable {
      * every frame exactly as before. A skipped frame gives no output.
      */
     public fun skipNonReferenceFrames(skip: Boolean) {}
+
+    /**
+     * Whether this decoder composes a Dolby Vision frame whose base layer is not a picture of its
+     * own before handing it over (#459). The engine passes false when the renderer composes such
+     * frames in its shader; the decoder then fills [VideoFrame.dolbyVision] instead. The default
+     * ignores it, so a decoder that cannot leave a frame uncomposed composes every frame as before.
+     */
+    public fun composeDolbyVision(compose: Boolean) {}
 }
 
 /** Creates audio decoders. The engine tries the factories in order and uses the first one that answers. */

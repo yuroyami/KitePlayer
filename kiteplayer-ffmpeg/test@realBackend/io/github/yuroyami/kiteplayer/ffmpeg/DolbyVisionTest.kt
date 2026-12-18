@@ -10,15 +10,18 @@ import io.github.yuroyami.kiteplayer.from
 import io.github.yuroyami.kiteplayer.ofBytes
 import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
 import io.github.yuroyami.kiteplayer.spi.ColorTransfer
+import io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.toneMapPeakNits
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -33,7 +36,11 @@ import kotlin.test.assertTrue
 class DolbyVisionTest {
 
     /** Every frame the backend decodes from the clip under [deinterlace], each one closed after [check] reads it. */
-    private fun decodeEach(deinterlace: DeinterlacePolicy, check: (index: Int, frame: KiteFFmpegVideoFrame) -> Unit): Int = runBlocking {
+    private fun decodeEach(
+        deinterlace: DeinterlacePolicy,
+        shaderComposes: Boolean = false,
+        check: (index: Int, frame: KiteFFmpegVideoFrame) -> Unit,
+    ): Int = runBlocking {
         val item = MediaItem.from(MediaIo.ofBytes(PROFILE_5), label = "profile5.mp4")
         val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
         var count = 0
@@ -42,6 +49,7 @@ class DolbyVisionTest {
             assertEquals(DolbyVisionInfo(profile = 5, level = 1, baseLayerCompatibility = 0), stream.dolbyVision)
             source.selectStreams(setOf(stream.index))
             val decoder = assertNotNull(KiteFFmpegVideoDecoderFactory(source).create(stream, HwdecPolicy.Off, deinterlace))
+            if (shaderComposes) decoder.composeDolbyVision(false)
             try {
                 fun take(frame: VideoFrame?) {
                     frame ?: return
@@ -89,12 +97,90 @@ class DolbyVisionTest {
 
     @Test
     fun aProfileFiveStreamSaysWhatItIsAndReachesTheRendererComposed() {
-        assertEquals(2, decodeEach(DeinterlacePolicy.Off, ::assertComposed))
+        assertEquals(2, decodeEach(DeinterlacePolicy.Off, check = ::assertComposed))
     }
 
     @Test
     fun aFilterSeesTheComposedPicture() {
-        assertEquals(2, decodeEach(DeinterlacePolicy.Always, ::assertComposed))
+        assertEquals(2, decodeEach(DeinterlacePolicy.Always, check = ::assertComposed))
+    }
+
+    /** One frame's three planes as 10-bit codes, row by row. */
+    private class Planes(val width: Int, val height: Int, val y: IntArray, val u: IntArray, val v: IntArray) {
+        fun luma(x: Int, row: Int) = y[row * width + x]
+        fun cb(x: Int, row: Int) = u[(row / 2) * (width / 2) + x / 2]
+        fun cr(x: Int, row: Int) = v[(row / 2) * (width / 2) + x / 2]
+    }
+
+    private fun planesOf(frame: KiteFFmpegVideoFrame): Planes {
+        val width = frame.size.width
+        val height = frame.size.height
+        fun read(index: Int, w: Int, h: Int): IntArray {
+            val stride = frame.planeStride(index)
+            val bytes = ByteArray(stride * frame.planeHeight(index))
+            frame.copyPlane(index, bytes)
+            return IntArray(w * h) { i ->
+                val at = (i / w) * stride + (i % w) * 2
+                (bytes[at].toInt() and 0xff) or ((bytes[at + 1].toInt() and 0xff) shl 8)
+            }
+        }
+        return Planes(width, height, read(0, width, height), read(1, width / 2, height / 2), read(2, width / 2, height / 2))
+    }
+
+    @Test
+    fun aRendererThatComposesTakesTheBaseLayerWithItsReshaping() {
+        val reshapings = mutableListOf<DolbyVisionReshaping>()
+        val count = decodeEach(DeinterlacePolicy.Off, shaderComposes = true) { index, frame ->
+            assertEquals(PlayerPixelFormat.Yuv420p10le, frame.pixelFormat, "frame $index")
+            assertEquals(ColorTransfer.Pq, frame.colorSpace.transfer, "frame $index describes the composed picture")
+            assertNotNull(frame.sceneMaxNits, "frame $index keeps its scene's peak")
+            reshapings += assertNotNull(frame.dolbyVision, "frame $index is left for the renderer")
+        }
+        assertEquals(2, count)
+        // Compared by content, so a renderer repacks its uniforms only when the RPU changes.
+        val copy = reshapings[0].let { DolbyVisionReshaping(it.curves, it.offset.copyOf(), it.nonlinear.copyOf(), it.linear.copyOf()) }
+        assertEquals(reshapings[0], copy)
+        assertEquals(reshapings[0].hashCode(), copy.hashCode())
+    }
+
+    @Test
+    fun aFilterStillSeesTheComposedPictureWhenTheRendererComposes() {
+        assertEquals(2, decodeEach(DeinterlacePolicy.Always, shaderComposes = true) { index, frame ->
+            assertComposed(index, frame)
+            assertNull(frame.dolbyVision, "frame $index")
+        })
+    }
+
+    /**
+     * The renderer's composition, done here by [DolbyVisionReshaping.compose], against KiteFFmpeg's
+     * CPU composer on the same frames. Luma is compared at each pixel and chroma on average,
+     * because the CPU composer reshapes chroma at the chroma sites from averaged luma.
+     */
+    @Test
+    fun theShaderCompositionMatchesTheCpuComposer() {
+        val base = mutableListOf<Pair<Planes, DolbyVisionReshaping>>()
+        decodeEach(DeinterlacePolicy.Off, shaderComposes = true) { _, frame -> base += planesOf(frame) to frame.dolbyVision!! }
+        val composed = mutableListOf<Planes>()
+        decodeEach(DeinterlacePolicy.Off) { _, frame -> composed += planesOf(frame) }
+        assertEquals(base.size, composed.size)
+        for ((index, pair) in base.withIndex()) {
+            val (planes, reshaping) = pair
+            val cpu = composed[index]
+            var worstLuma = 0
+            var cbError = 0.0
+            var crError = 0.0
+            for (row in 0 until planes.height) for (x in 0 until planes.width) {
+                val rgb = reshaping.compose(planes.luma(x, row) / 1023f, planes.cb(x, row) / 1023f, planes.cr(x, row) / 1023f)
+                val y = 0.2627 * rgb[0] + 0.6780 * rgb[1] + 0.0593 * rgb[2]
+                val lumaCode = (64 + 876 * y).roundToInt()
+                worstLuma = maxOf(worstLuma, abs(lumaCode - cpu.luma(x, row)))
+                cbError += (512 + 896 * (rgb[2] - y) / 1.8814) - cpu.cb(x, row)
+                crError += (512 + 896 * (rgb[0] - y) / 1.4746) - cpu.cr(x, row)
+            }
+            val pixels = planes.width * planes.height
+            assertTrue(worstLuma <= LUMA_TOLERANCE, "frame $index: luma differs by $worstLuma codes of 1023")
+            assertTrue(abs(cbError / pixels) <= CHROMA_TOLERANCE && abs(crError / pixels) <= CHROMA_TOLERANCE, "frame $index: chroma")
+        }
     }
 
     @Test
@@ -108,6 +194,9 @@ class DolbyVisionTest {
     }
 
     private companion object {
+        // Measured: luma within 8 codes of 1023 and chroma within 0.2 on average, from where each reads chroma.
+        const val LUMA_TOLERANCE = 12
+        const val CHROMA_TOLERANCE = 1.0
         val SCENE_PEAKS = floatArrayOf(100.1f, 1000.6f)
         val TONE_MAP_PEAKS = floatArrayOf(100.1f, 943f)
 

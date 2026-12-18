@@ -208,6 +208,13 @@ public interface VideoRenderer : AutoCloseable {
     public val drawsAnaglyph: Boolean get() = false
 
     /**
+     * True when this renderer composes a Dolby Vision frame from [VideoFrame.dolbyVision] in its
+     * shader (#459). The decoder then hands such frames over uncomposed, which saves the CPU
+     * composition of every frame. False, the default, gets frames that are already HDR10.
+     */
+    public val composesDolbyVision: Boolean get() = false
+
+    /**
      * The stereo layout to draw as an anaglyph, or null to draw the picture as it comes (#697).
      * Told on attach, at every open, at every change of the video track and of the mode, like
      * [setProjection]. The engine passes a layout only to a renderer whose [drawsAnaglyph] is true,

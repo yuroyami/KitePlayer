@@ -3857,6 +3857,26 @@ internal class PlaybackCore(
             queueSelection(TrackKind.Video, TrackId(stream.index), CompletableDeferred())
             return
         }
+        // A renderer that composes Dolby Vision gets uncomposed frames, and one that does not gets
+        // HDR10, so a swap between the two builds the video path again (#459).
+        if (stream.dolbyVision?.baseLayerPlaysAlone == false &&
+            active.videoDecoderOrigin == VideoDecoderOrigin.Backend &&
+            (previous?.composesDolbyVision == true) != attached.composesDolbyVision
+        ) {
+            if (TrackKind.Video in pendingSelections) return
+            if (!active.source.seekable) {
+                warn(
+                    PlaybackWarning.CommandRefused(
+                        "attachRenderer",
+                        "the new renderer composes Dolby Vision differently from the one before and this " +
+                            "source cannot seek, so the picture keeps the old composition until the media is reopened",
+                    ),
+                )
+                return
+            }
+            queueSelection(TrackKind.Video, TrackId(stream.index), CompletableDeferred())
+            return
+        }
         // A renderer that draws an anaglyph takes the whole picture, and one that does not takes one
         // eye, so a swap between the two cuts the picture again (#697).
         if (!stream.isCoverArt &&
@@ -5043,9 +5063,25 @@ internal class PlaybackCore(
                 failures += "${factory.name}: ignored Off and reported $reported"
                 continue
             }
+            shareDolbyVisionComposition(decoder, stream)
             return SelectedVideoDecoder(decoder, VideoDecoderOrigin.Backend, rendererAsked, factory.name)
         }
         return null
+    }
+
+    /**
+     * Leaves the composition of a Dolby Vision profile 5 frame to the renderer when it composes in
+     * its shader (#459), which saves the CPU composition of every frame. A decoder that throws here
+     * keeps composing, which is always correct.
+     */
+    private fun shareDolbyVisionComposition(decoder: VideoDecoder, stream: PlayerStreamInfo) {
+        if (stream.dolbyVision?.baseLayerPlaysAlone != false) return
+        if (pendingRenderer?.composesDolbyVision != true) return
+        try {
+            decoder.composeDolbyVision(false)
+        } catch (failure: Throwable) {
+            if (failure is CancellationException) throw failure
+        }
     }
 
     /**

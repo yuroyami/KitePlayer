@@ -225,6 +225,7 @@ internal class MetalFrameComposer(
             is MetalPicture.SoftwarePlanes -> softwareInputs(picture)
             is MetalPicture.CorePixelBuffer -> hardwareInputs(picture, frame)
         }
+        inputs.dolbyVision = dolbyVisionUniforms(frame, picture)
 
         // Until the completed handler owns it, this function owns the wrapped textures' release:
         // a throw anywhere between wrapping and commit (an encoder refusal, a bad overlay bitmap)
@@ -322,6 +323,7 @@ internal class MetalFrameComposer(
             is MetalPicture.SoftwarePlanes -> softwareInputs(picture)
             is MetalPicture.CorePixelBuffer -> hardwareInputs(picture, frame)
         }
+        inputs.dolbyVision = dolbyVisionUniforms(frame, picture)
         var releaseHandedOff = false
         try {
             encodeMeasurePass(commands, inputs, toneUniforms, measureTarget)
@@ -473,6 +475,10 @@ internal class MetalFrameComposer(
         val colors = inputs.uniforms
         colors.usePinned { pinned ->
             encoder.setFragmentBytes(pinned.addressOf(0), (colors.size * 4).toULong(), atIndex = 0u)
+        }
+        val dolbyVision = inputs.dolbyVision
+        dolbyVision.usePinned { pinned ->
+            encoder.setFragmentBytes(pinned.addressOf(0), (dolbyVision.size * 4).toULong(), atIndex = 5u)
         }
         // Always bound, disabled or not: an unbound constant buffer is undefined
         // behaviour on some GPUs, and the disabled flag costs the shader one compare.
@@ -686,7 +692,27 @@ internal class MetalFrameComposer(
         val uniforms: FloatArray,
         val release: () -> Unit = {},
         val softwareSet: SoftwarePlaneSet? = null,
-    )
+    ) {
+        /** The shader's buffer 5: an uncomposed Dolby Vision frame's reshaping, or the disabled block (#459). */
+        var dolbyVision: FloatArray = DISABLED_DOLBY_VISION
+    }
+
+    /** The last reshaping packed, so a run of frames under one RPU packs it once (#459). */
+    private var packedReshaping: io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping? = null
+    private var packedFormat: io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat? = null
+    private var packedDolbyVision: FloatArray = DISABLED_DOLBY_VISION
+
+    /** Read from the planes, because a retained frame redrawn under a pause reports no format of its own. */
+    private fun dolbyVisionUniforms(frame: VideoFrame, picture: MetalPicture): FloatArray {
+        val reshaping = frame.dolbyVision ?: return DISABLED_DOLBY_VISION
+        val format = (picture as? MetalPicture.SoftwarePlanes)?.format ?: return DISABLED_DOLBY_VISION
+        if (reshaping != packedReshaping || format != packedFormat) {
+            packedDolbyVision = packDolbyVision(reshaping, format) ?: DISABLED_DOLBY_VISION
+            packedReshaping = reshaping
+            packedFormat = format
+        }
+        return packedDolbyVision
+    }
 
     private fun softwareInputs(picture: MetalPicture.SoftwarePlanes): PictureInputs {
         val recipe = requireNotNull(planeRecipeFor(picture.format)) {

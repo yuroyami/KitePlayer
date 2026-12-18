@@ -628,8 +628,8 @@ case in detail.
   subtitles from Blu-ray, DVD and DVB and the captions inside the picture do not decode there.
   [KiteFFmpeg's platform page](https://github.com/yuroyami/KiteFFmpeg/blob/main/docs/platforms.md)
   has the full web list.
-- KitePlayer converts Dolby Vision profile 5 and 10.0 to HDR10 on the CPU. That keeps up at 1080p,
-  but not at 4K.
+- The Metal renderer converts Dolby Vision profile 5 and 10.0 to HDR10 on the GPU. Every other
+  renderer gets the picture converted on the CPU, which keeps up at 1080p but not at 4K.
 - Nobody has played sound with the desktop JVM build on a real Linux or Windows computer yet.
 - You can only look around in a 360 degree video where `KiteVideo` draws it. The
   native views that `KitePlayerVideo` uses by default on Android, iOS and the desktop JVM show the

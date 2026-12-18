@@ -1145,6 +1145,7 @@ abstract interface io.github.yuroyami.kiteplayer.spi/VideoDecoder : kotlin/AutoC
     abstract suspend fun flush(io.github.yuroyami.kiteplayer/Generation) // io.github.yuroyami.kiteplayer.spi/VideoDecoder.flush|flush(io.github.yuroyami.kiteplayer.Generation){}[0]
     abstract suspend fun receive(): io.github.yuroyami.kiteplayer.spi/VideoFrame? // io.github.yuroyami.kiteplayer.spi/VideoDecoder.receive|receive(){}[0]
     abstract suspend fun send(io.github.yuroyami.kiteplayer.spi/PlayerPacket?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoDecoder.send|send(io.github.yuroyami.kiteplayer.spi.PlayerPacket?){}[0]
+    open fun composeDolbyVision(kotlin/Boolean) // io.github.yuroyami.kiteplayer.spi/VideoDecoder.composeDolbyVision|composeDolbyVision(kotlin.Boolean){}[0]
     open fun skipNonReferenceFrames(kotlin/Boolean) // io.github.yuroyami.kiteplayer.spi/VideoDecoder.skipNonReferenceFrames|skipNonReferenceFrames(kotlin.Boolean){}[0]
 }
 
@@ -1175,6 +1176,8 @@ abstract interface io.github.yuroyami.kiteplayer.spi/VideoFrame : kotlin/AutoClo
         open fun <get-closedCaptions>(): kotlin/ByteArray? // io.github.yuroyami.kiteplayer.spi/VideoFrame.closedCaptions.<get-closedCaptions>|<get-closedCaptions>(){}[0]
     open val crop // io.github.yuroyami.kiteplayer.spi/VideoFrame.crop|{}crop[0]
         open fun <get-crop>(): io.github.yuroyami.kiteplayer/PictureCrop? // io.github.yuroyami.kiteplayer.spi/VideoFrame.crop.<get-crop>|<get-crop>(){}[0]
+    open val dolbyVision // io.github.yuroyami.kiteplayer.spi/VideoFrame.dolbyVision|{}dolbyVision[0]
+        open fun <get-dolbyVision>(): io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping? // io.github.yuroyami.kiteplayer.spi/VideoFrame.dolbyVision.<get-dolbyVision>|<get-dolbyVision>(){}[0]
     open val hdr // io.github.yuroyami.kiteplayer.spi/VideoFrame.hdr|{}hdr[0]
         open fun <get-hdr>(): io.github.yuroyami.kiteplayer.spi/HdrStaticMetadata? // io.github.yuroyami.kiteplayer.spi/VideoFrame.hdr.<get-hdr>|<get-hdr>(){}[0]
     open val mirrored // io.github.yuroyami.kiteplayer.spi/VideoFrame.mirrored|{}mirrored[0]
@@ -1194,6 +1197,8 @@ abstract interface io.github.yuroyami.kiteplayer.spi/VideoRenderer : kotlin/Auto
         open fun <get-appliesRenderQuality>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.appliesRenderQuality.<get-appliesRenderQuality>|<get-appliesRenderQuality>(){}[0]
     open val blendsFrames // io.github.yuroyami.kiteplayer.spi/VideoRenderer.blendsFrames|{}blendsFrames[0]
         open fun <get-blendsFrames>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.blendsFrames.<get-blendsFrames>|<get-blendsFrames>(){}[0]
+    open val composesDolbyVision // io.github.yuroyami.kiteplayer.spi/VideoRenderer.composesDolbyVision|{}composesDolbyVision[0]
+        open fun <get-composesDolbyVision>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.composesDolbyVision.<get-composesDolbyVision>|<get-composesDolbyVision>(){}[0]
     open val drawsAnaglyph // io.github.yuroyami.kiteplayer.spi/VideoRenderer.drawsAnaglyph|{}drawsAnaglyph[0]
         open fun <get-drawsAnaglyph>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.drawsAnaglyph.<get-drawsAnaglyph>|<get-drawsAnaglyph>(){}[0]
     open val flashGuardChoosesDecoder // io.github.yuroyami.kiteplayer.spi/VideoRenderer.flashGuardChoosesDecoder|{}flashGuardChoosesDecoder[0]
@@ -2149,6 +2154,86 @@ final class io.github.yuroyami.kiteplayer.spi/DisplayPrimaries { // io.github.yu
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/DisplayPrimaries.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/DisplayPrimaries.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/DisplayPrimaries.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping { // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping|null[0]
+    constructor <init>(kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Curve>, kotlin/FloatArray, kotlin/FloatArray, kotlin/FloatArray) // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.<init>|<init>(kotlin.collections.List<io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping.Curve>;kotlin.FloatArray;kotlin.FloatArray;kotlin.FloatArray){}[0]
+
+    final val curves // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.curves|{}curves[0]
+        final fun <get-curves>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Curve> // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.curves.<get-curves>|<get-curves>(){}[0]
+    final val linear // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.linear|{}linear[0]
+        final fun <get-linear>(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.linear.<get-linear>|<get-linear>(){}[0]
+    final val nonlinear // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.nonlinear|{}nonlinear[0]
+        final fun <get-nonlinear>(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.nonlinear.<get-nonlinear>|<get-nonlinear>(){}[0]
+    final val offset // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.offset|{}offset[0]
+        final fun <get-offset>(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.offset.<get-offset>|<get-offset>(){}[0]
+
+    final fun compose(kotlin/Float, kotlin/Float, kotlin/Float): kotlin/FloatArray // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.compose|compose(kotlin.Float;kotlin.Float;kotlin.Float){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.hashCode|hashCode(){}[0]
+    final fun packed(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.packed|packed(){}[0]
+    final fun reshape(kotlin/Int, kotlin/FloatArray): kotlin/Float // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.reshape|reshape(kotlin.Int;kotlin.FloatArray){}[0]
+
+    final class Curve { // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Curve|null[0]
+        constructor <init>(kotlin/FloatArray, kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece>) // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Curve.<init>|<init>(kotlin.FloatArray;kotlin.collections.List<io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping.Piece>){}[0]
+
+        final val pieces // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Curve.pieces|{}pieces[0]
+            final fun <get-pieces>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece> // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Curve.pieces.<get-pieces>|<get-pieces>(){}[0]
+        final val pivots // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Curve.pivots|{}pivots[0]
+            final fun <get-pivots>(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Curve.pivots.<get-pivots>|<get-pivots>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Curve.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Curve.hashCode|hashCode(){}[0]
+    }
+
+    sealed class Piece { // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece|null[0]
+        final class Mmr : io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece { // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Mmr|null[0]
+            constructor <init>(kotlin/Int, kotlin/Float, kotlin/FloatArray) // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Mmr.<init>|<init>(kotlin.Int;kotlin.Float;kotlin.FloatArray){}[0]
+
+            final val coefficients // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Mmr.coefficients|{}coefficients[0]
+                final fun <get-coefficients>(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Mmr.coefficients.<get-coefficients>|<get-coefficients>(){}[0]
+            final val constant // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Mmr.constant|{}constant[0]
+                final fun <get-constant>(): kotlin/Float // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Mmr.constant.<get-constant>|<get-constant>(){}[0]
+            final val order // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Mmr.order|{}order[0]
+                final fun <get-order>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Mmr.order.<get-order>|<get-order>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Mmr.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Mmr.hashCode|hashCode(){}[0]
+        }
+
+        final class Polynomial : io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece { // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Polynomial|null[0]
+            constructor <init>(kotlin/Float, kotlin/Float, kotlin/Float) // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Polynomial.<init>|<init>(kotlin.Float;kotlin.Float;kotlin.Float){}[0]
+
+            final val c0 // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Polynomial.c0|{}c0[0]
+                final fun <get-c0>(): kotlin/Float // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Polynomial.c0.<get-c0>|<get-c0>(){}[0]
+            final val c1 // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Polynomial.c1|{}c1[0]
+                final fun <get-c1>(): kotlin/Float // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Polynomial.c1.<get-c1>|<get-c1>(){}[0]
+            final val c2 // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Polynomial.c2|{}c2[0]
+                final fun <get-c2>(): kotlin/Float // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Polynomial.c2.<get-c2>|<get-c2>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Polynomial.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Piece.Polynomial.hashCode|hashCode(){}[0]
+        }
+    }
+
+    final object Companion { // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion|null[0]
+        final const val COMPONENT_VEC4S // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.COMPONENT_VEC4S|{}COMPONENT_VEC4S[0]
+            final fun <get-COMPONENT_VEC4S>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.COMPONENT_VEC4S.<get-COMPONENT_VEC4S>|<get-COMPONENT_VEC4S>(){}[0]
+        final const val HEADER_VEC4S // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.HEADER_VEC4S|{}HEADER_VEC4S[0]
+            final fun <get-HEADER_VEC4S>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.HEADER_VEC4S.<get-HEADER_VEC4S>|<get-HEADER_VEC4S>(){}[0]
+        final const val MAX_PIECES // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.MAX_PIECES|{}MAX_PIECES[0]
+            final fun <get-MAX_PIECES>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.MAX_PIECES.<get-MAX_PIECES>|<get-MAX_PIECES>(){}[0]
+        final const val PACKED_VEC4S // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.PACKED_VEC4S|{}PACKED_VEC4S[0]
+            final fun <get-PACKED_VEC4S>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.PACKED_VEC4S.<get-PACKED_VEC4S>|<get-PACKED_VEC4S>(){}[0]
+        final const val PIECE_VEC4S // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.PIECE_VEC4S|{}PIECE_VEC4S[0]
+            final fun <get-PIECE_VEC4S>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.PIECE_VEC4S.<get-PIECE_VEC4S>|<get-PIECE_VEC4S>(){}[0]
+
+        final val HPE_LMS_TO_RGB // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.HPE_LMS_TO_RGB|{}HPE_LMS_TO_RGB[0]
+            final fun <get-HPE_LMS_TO_RGB>(): kotlin/DoubleArray // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.HPE_LMS_TO_RGB.<get-HPE_LMS_TO_RGB>|<get-HPE_LMS_TO_RGB>(){}[0]
+
+        final fun pqDecode(kotlin/Float): kotlin/Float // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.pqDecode|pqDecode(kotlin.Float){}[0]
+        final fun pqEncode(kotlin/Float): kotlin/Float // io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping.Companion.pqEncode|pqEncode(kotlin.Float){}[0]
+    }
 }
 
 final class io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat { // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat|null[0]

@@ -603,6 +603,7 @@ public class MetalVideoRenderer internal constructor(
             if (picture is MetalPicture.CorePixelBuffer) platform.CoreVideo.CVPixelBufferRetain(picture.buffer.reinterpret())
             val meta = RetainedFrameMeta(
                 frame.size, frame.rotationDegrees, frame.colorSpace, frame.hdr, frame.mirrored, frame.sceneMaxNits, frame.crop,
+                frame.dolbyVision,
             )
             val before = upcoming
             if (before != null && before.targetNanos <= AppleHostClock.nanos()) {
@@ -831,6 +832,7 @@ public class MetalVideoRenderer internal constructor(
         override val mirrored: Boolean,
         override val sceneMaxNits: Float?,
         override val crop: io.github.yuroyami.kiteplayer.PictureCrop?,
+        override val dolbyVision: io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping?,
     ) : VideoFrame {
         override val pts: io.github.yuroyami.kiteplayer.Pts = io.github.yuroyami.kiteplayer.Pts.Zero
         override val duration: io.github.yuroyami.kiteplayer.Pts? = null
@@ -851,6 +853,7 @@ public class MetalVideoRenderer internal constructor(
         retainedPicture = picture
         retainedMeta = RetainedFrameMeta(
             frame.size, frame.rotationDegrees, frame.colorSpace, frame.hdr, frame.mirrored, frame.sceneMaxNits, frame.crop,
+            frame.dolbyVision,
         )
     }
 
@@ -966,6 +969,9 @@ public class MetalVideoRenderer internal constructor(
     }
 
     /** The display's refresh, read again on each call, so a mode change reaches the schedule (#738). */
+    /** The shader composes Dolby Vision profile 5 from the base layer (#459). */
+    override val composesDolbyVision: Boolean get() = true
+
     override fun vsyncIntervalNanos(): Long? {
         val refresh = refreshSource()
         pacedRefresh.value = refresh ?: 0L

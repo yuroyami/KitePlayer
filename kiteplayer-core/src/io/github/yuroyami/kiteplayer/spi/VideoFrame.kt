@@ -44,6 +44,14 @@ public interface VideoFrame : AutoCloseable {
     public val hdr: HdrStaticMetadata? get() = null
 
     /**
+     * Non-null when this is a Dolby Vision frame that is not composed yet (#459): its planes hold
+     * the base layer's I, P and T, and the renderer composes them with this in its shader. The
+     * decoder leaves a frame uncomposed only for a renderer whose [VideoRenderer.composesDolbyVision]
+     * is true. [colorSpace] then describes the composed picture: BT.2020 with the PQ curve.
+     */
+    public val dolbyVision: DolbyVisionReshaping? get() = null
+
+    /**
      * The brightest level of this frame's scene in nits, from dynamic HDR metadata that travels
      * with the frame, such as Dolby Vision's level 1, or null when the frame carries none.
      *

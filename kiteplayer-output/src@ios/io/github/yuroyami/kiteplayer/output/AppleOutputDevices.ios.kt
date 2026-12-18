@@ -35,6 +35,12 @@ internal actual fun platformAppleOutputDevices(): AppleOutputDevices = object : 
     override fun outputChannelCount(): Int? =
         AVAudioSession.sharedInstance().maximumOutputNumberOfChannels.toInt().takeIf { it > 0 }
 
+    /** Spatial audio as the user set it for an output of the current route (iOS 15 and later). */
+    override fun spatialAudio(device: UInt): Boolean =
+        AVAudioSession.sharedInstance().currentRoute.outputs.any {
+            (it as? AVAudioSessionPortDescription)?.spatialAudioEnabled == true
+        }
+
     /** The session's output latency for the current route, which is the only route there is. */
     override fun outputLatencyNanos(device: UInt): Long? =
         latencySecondsToNanos(AVAudioSession.sharedInstance().outputLatency)

@@ -81,6 +81,13 @@ internal interface AppleOutputDevices {
     fun watchRoute(device: UInt, onChange: () -> Unit): AutoCloseable? = null
 
     /**
+     * True when the route that [device] plays through places sound around the listener, as AirPods
+     * with spatial audio turned on do (#1012). [watchRoute] calls back when this may change. macOS
+     * answers false.
+     */
+    fun spatialAudio(device: UInt): Boolean = false
+
+    /**
      * Calls [onReset] when the system resets its media services, after which every audio object
      * of the app is invalid and has to be built again (#837). It runs on a notification thread.
      *

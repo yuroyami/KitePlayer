@@ -394,3 +394,134 @@ private fun upscaleGlCheck(operation: String) {
     val error = GLES20.glGetError()
     check(error == GLES20.GL_NO_ERROR) { "GLES could not $operation: 0x${error.toString(16)}" }
 }
+
+/**
+ * The picture at its own size, debanded, for a frame that also asks for the kernel (#845).
+ *
+ * The caller draws the debanded picture into [framebuffer], top row first, and then draws
+ * [texture] onto the output with the kernel. The texture holds half floats where the context can
+ * draw and filter them, so the smoothing survives the trip; otherwise it holds 8 bits.
+ */
+internal class DebandFirstGl private constructor(private val formats: UpscaleFormats?) : AutoCloseable {
+    var width: Int = 0
+        private set
+    var height: Int = 0
+        private set
+    var framebuffer: Int = 0
+        private set
+    var texture: Int = 0
+        private set
+
+    fun resize(width: Int, height: Int) {
+        require(width > 0 && height > 0) { "a deband pass needs a picture, not ${width}x$height" }
+        if (width == this.width && height == this.height && texture != 0) return
+        releaseTextures()
+        texture = formats?.pictureTexture(width, height) ?: byteTexture(width, height)
+        framebuffer = IntArray(1).also { GLES20.glGenFramebuffers(1, it, 0) }[0]
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer)
+        GLES20.glFramebufferTexture2D(
+            GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, texture, 0,
+        )
+        val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            releaseTextures()
+            error("the deband texture cannot be drawn into: status 0x${status.toString(16)}")
+        }
+        upscaleGlCheck("allocate the ${width}x$height deband texture")
+        this.width = width
+        this.height = height
+    }
+
+    fun releaseTextures() {
+        if (framebuffer != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
+        if (texture != 0) GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
+        framebuffer = 0
+        texture = 0
+        width = 0
+        height = 0
+    }
+
+    override fun close() = releaseTextures()
+
+    private fun byteTexture(width: Int, height: Int): Int {
+        val texture = IntArray(1).also { GLES20.glGenTextures(1, it, 0) }[0]
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexImage2D(
+            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null,
+        )
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        return texture
+    }
+
+    companion object {
+        /** Half floats where this context can draw them, else 8 bits. */
+        fun create(): DebandFirstGl = DebandFirstGl(runCatching { UpscaleFormats.probe() }.getOrNull())
+    }
+}
+
+/**
+ * A frame that asks for debanding and the kernel, as the renderer draws it and as the device test
+ * drives it. [sourceBlit] debands the picture at its own size into [pass], and [outputBlit] then
+ * draws that onto [outputFramebuffer] with the kernel, linear light, the colour controls and the
+ * dither. Both costs add.
+ */
+internal fun drawDebandedThenScaled(
+    pass: DebandFirstGl,
+    sourceBlit: BlitProgram,
+    sourceTarget: Int,
+    sourceTexture: Int,
+    sourceMatrix: FloatArray,
+    outputBlit: BlitProgram,
+    outputFramebuffer: Int,
+    outputWidth: Int,
+    outputHeight: Int,
+    adjust: FloatArray?,
+    ditherStep: Float,
+    debandThreshold: Float,
+    debandRange: Float,
+    debandGrain: Float,
+    debandSeed: Float,
+    linearLight: Boolean,
+) {
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, pass.framebuffer)
+    GLES20.glViewport(0, 0, pass.width, pass.height)
+    sourceBlit.draw(
+        sourceTarget,
+        sourceTexture,
+        sourceMatrix,
+        GlState.TEX_COORDS_TOP_FIRST,
+        pass.width,
+        pass.height,
+        adjust = null,
+        ditherStep = 0f,
+        debandThreshold = debandThreshold,
+        debandRange = debandRange,
+        debandGrain = debandGrain,
+        debandSeed = debandSeed,
+        bicubic = false,
+        linearLight = false,
+    )
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, outputFramebuffer)
+    GLES20.glViewport(0, 0, outputWidth, outputHeight)
+    outputBlit.draw(
+        GLES20.GL_TEXTURE_2D,
+        pass.texture,
+        GlState.TOP_FIRST_TEXTURE_MATRIX,
+        GlState.TEX_COORDS,
+        pass.width,
+        pass.height,
+        adjust,
+        ditherStep,
+        debandThreshold = 0f,
+        debandRange = debandRange,
+        debandGrain = 0f,
+        debandSeed = debandSeed,
+        bicubic = true,
+        linearLight = linearLight,
+    )
+}

@@ -857,6 +857,49 @@ class MetalFrameComposerTest {
     }
 
     @Test
+    fun debandingAndTheKernelBothRunWhenBothAreAsked() {
+        // #845: a band on the left, a hard edge on the right, stretched four times. With both on,
+        // the band must differ from the kernel alone (the deband ran) and the edge must be steeper
+        // than the deband with bilinear (the kernel ran). A pass that does nothing fails one of them.
+        val device = MTLCreateSystemDefaultDevice() ?: error("this host has no Metal device")
+        val composer = MetalFrameComposer(device)
+        val size = 32
+        val big = size * 4
+        val picture = {
+            lumaNv12(size, size) { x, _ ->
+                when {
+                    x < size / 2 -> if (x < size / 4) 120 else 121
+                    else -> if (x < 3 * size / 4) 80 else 200
+                }
+            }
+        }
+        val frame = TestFrame(size, size, bt(ColorMatrix.Bt709))
+        fun row(quality: RenderQuality) = render(
+            composer, frame, picture(), targetWidth = big, targetHeight = big,
+            qualityUniforms = packQualityUniforms(quality, sourceWidth = size, sourceHeight = size),
+        ).let { bytes -> (0 until big).map { bgraAt(bytes, big, it, big / 2)[1] } }
+
+        val both = row(RenderQuality(deband = true, debandGrain = 0f, debandRange = 3f, scaler = VideoScaler.CatmullRom))
+        val kernelOnly = row(RenderQuality(scaler = VideoScaler.CatmullRom, linearLight = true))
+        val debandOnly = row(RenderQuality(deband = true, debandGrain = 0f, debandRange = 3f, linearLight = true))
+
+        val band = 8 until big / 2 - 8
+        assertTrue(
+            band.map { both[it] } != band.map { kernelOnly[it] },
+            "the band came out as the kernel alone draws it, so the deband did not run: ${band.map { both[it] }}",
+        )
+        val edge = big / 2 + 8 until big - 8
+        fun steepest(r: List<Int>) = r.zipWithNext().maxOf { (a, b) -> abs(b - a) }
+        val bothEdge = edge.map { both[it] }
+        val debandEdge = edge.map { debandOnly[it] }
+        assertTrue(
+            steepest(bothEdge) > steepest(debandEdge),
+            "the edge was no steeper than the deband with bilinear, so the kernel did not run: " +
+                "${steepest(bothEdge)} against ${steepest(debandEdge)}",
+        )
+    }
+
+    @Test
     fun `debanding off leaves the write untouched`() {
         // The ladder's first law again, for the second rung: asking for nothing must change nothing,
         // including the chroma coordinate, which this rung also shifts.

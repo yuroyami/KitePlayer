@@ -933,6 +933,8 @@ internal class GlState private constructor(
 
     /** The blit body over an ordinary texture, which is what the doubled picture is. */
     private var plainBlit: BlitProgram? = null
+    private var debandFirst: DebandFirstGl? = null
+    private var debandFirstRefused = false
 
     /** Tiers this context could not run, each logged once and never tried again. */
     private val refusedUpscalers = mutableSetOf<io.github.yuroyami.kiteplayer.AnimationUpscaler>()
@@ -1076,7 +1078,12 @@ internal class GlState private constructor(
                 -1
             }
             val framebuffer = if (smooth) smoothFramebuffers[nextIndex] else 0
-            if (upscaler == null || !drawUpscaledOrRefuse(upscaler, outputSize, seed, adjusted, framebuffer)) {
+            val drawnAhead = if (upscaler != null) {
+                drawUpscaledOrRefuse(upscaler, outputSize, seed, adjusted, framebuffer)
+            } else {
+                drawDebandedThenScaledOrNot(sourceSize, outputSize, seed, adjusted, framebuffer)
+            }
+            if (!drawnAhead) {
                 if (smooth) GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer)
                 GLES20.glViewport(0, 0, outputSize.width, outputSize.height)
                 blit.draw(
@@ -1221,6 +1228,57 @@ internal class GlState private constructor(
             refuseUpscaler(animationUpscaler.get(), failure)
             false
         }
+
+    /**
+     * Debanding with the kernel takes two passes (#845): the deband at the source's size into a
+     * texture, then the kernel from it. Returns false when the frame asks for only one of them, or
+     * when this context cannot hold the texture, and the blit then draws alone, debanding first.
+     */
+    private fun drawDebandedThenScaledOrNot(
+        sourceSize: VideoSize,
+        outputSize: VideoSize,
+        seed: Float,
+        adjusted: FloatArray?,
+        outputFramebuffer: Int,
+    ): Boolean {
+        if (debandThreshold.get() <= 0f || !bicubic.get() || debandFirstRefused) {
+            debandFirst?.releaseTextures()
+            return false
+        }
+        return try {
+            val pass = debandFirst ?: DebandFirstGl.create().also { debandFirst = it }
+            pass.resize(sourceSize.width, sourceSize.height)
+            if (plainBlit == null) plainBlit = BlitProgram(linkProgram(VERTEX_SHADER, PLAIN_FRAGMENT_SHADER))
+            drawDebandedThenScaled(
+                pass,
+                blit,
+                GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
+                texture,
+                transform,
+                checkNotNull(plainBlit),
+                outputFramebuffer,
+                outputSize.width,
+                outputSize.height,
+                adjusted,
+                ditherStep.get(),
+                debandThreshold.get(),
+                debandRange.get(),
+                debandGrain.get(),
+                seed,
+                linearLight.get(),
+            )
+            glCheck("draw the debanded picture with the kernel")
+            true
+        } catch (failure: Exception) {
+            debandFirstRefused = true
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            debandFirst?.close()
+            debandFirst = null
+            for (attempt in 0 until 16) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break
+            KiteLog.log(UPSCALE_LOG_TAG, "debanding with the kernel is one pass on this GPU: ${failure.message}")
+            false
+        }
+    }
 
     private fun refuseUpscaler(tier: io.github.yuroyami.kiteplayer.AnimationUpscaler, failure: Exception) {
         refusedUpscalers += tier
@@ -1498,6 +1556,10 @@ internal class GlState private constructor(
         failure = cleanupFailure(failure, decoderSurface::release)
         failure = cleanupFailure(failure, surfaceTexture::release)
         failure = cleanupFailure(failure) { releaseUpscaler() }
+        failure = cleanupFailure(failure) {
+            debandFirst?.close()
+            debandFirst = null
+        }
         failure = cleanupFailure(failure) { flashMeter.close() }
         failure = cleanupFailure(failure) {
             GLES20.glDeleteProgram(blit.program)
@@ -1717,9 +1779,9 @@ internal class GlState private constructor(
             }
 
             void main() {
-                /* Debanding and the kernel are exclusive, and deband wins, which is exactly what
-                 * the Metal body does. Keeping the two renderers identical is worth more than
-                 * either of them being individually richer; the combination stays open. Linear
+                /* One draw runs debanding or the kernel. A frame that asks for both takes two
+                 * draws, the deband into a texture at the source's size and then the kernel, as
+                 * on Metal (#845); deband wins here only where that texture is refused. Linear
                  * light is not exclusive with either: it changes how the centre sample is
                  * weighted, and the ring replaces it only where the neighbourhood is flat, where
                  * light and code values average alike. */

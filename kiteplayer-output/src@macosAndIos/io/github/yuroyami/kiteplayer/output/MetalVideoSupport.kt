@@ -490,10 +490,10 @@ fragment float4 kp_picture(
         float2 chromaCoord = texcoord + float2(c.chromaOffsetX, c.chromaOffsetY);
         bool deband = (q.flags & 2) != 0;
         bool bicubic = (q.flags & 4) != 0 && q.lumaTexelX > 0.0;
-        /* The luma sample, by whichever rule is in force. Debanding wins when both are asked for:
-         * it owns the tap pattern, and a band it has already flattened does not need a sharper
-         * kernel to resolve it. Chroma keeps the sampler's bilinear either way, which is what mpv
-         * does too: chroma is half resolution and a kernel on it buys far less than it costs. */
+        /* The luma sample, by whichever rule is in force. Debanding and the kernel both asked for
+         * take the two linear-light passes, so here they meet only in the 360 degree view, which
+         * has no picture-sized pass, and debanding wins there. Chroma keeps the sampler's bilinear
+         * either way, as mpv does: chroma is half resolution and a kernel on it buys little. */
         if (deband) {
             rawY = kp_deband_plane(planeA, s, texcoord, float2(q.lumaTexelX, q.lumaTexelY),
                                    q.debandRange, q.debandThreshold, in.position.xy, q.frameSeed);
@@ -576,15 +576,14 @@ fragment float4 kp_picture(
 /* The second pass of linear-light scaling: the picture as light, at its own size, scaled onto the
  * target by the sampler's bilinear or by the Catmull-Rom kernel, then encoded and dithered. The
  * kernel's ringing can dip below black, which the encode floors at zero. Debanding ran in the
- * first pass, and it still wins over the kernel, as it does in kp_picture and in the Android blit,
- * so the two renderers treat every combination alike. */
+ * first pass, so the kernel runs here whatever the deband bit, as the Android blit does (#845). */
 fragment float4 kp_light_scale(
     VertexOut in [[stage_in]],
     texture2d<float> light [[texture(0)]],
     constant QualityUniforms &q [[buffer(3)]]
 ) {
     constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
-    float3 scaled = ((q.flags & 4) != 0 && (q.flags & 2) == 0)
+    float3 scaled = (q.flags & 4) != 0
         ? kp_bicubic(light, s, in.texcoord, float2(light.get_width(), light.get_height())).rgb
         : light.sample(s, in.texcoord).rgb;
     /* An extended-range target takes the light itself. */
@@ -684,8 +683,9 @@ internal fun packQualityUniforms(
         flags = flags or 4
     }
     // Linear light takes its intermediate's size from the picture's own textures, so it needs no
-    // source size here.
-    if (quality.linearLight) flags = flags or 8
+    // source size here. Debanding with the kernel takes the same two passes: the first debands at
+    // the source size, the second runs the kernel (#845).
+    if (quality.linearLight || (flags and 6) == 6) flags = flags or 8
     val levels = (1 shl targetBits) - 1
     // The thresholds are mpv's units, 1/16384 of full scale, converted here rather than in the
     // shader so the constant is not written twice in two languages.

@@ -127,7 +127,8 @@ public class AudioPlayback(
      * The compressed stream this path sends to a receiver in place of samples, or null for PCM
      * (#180). Set before [open], which then opens the sink with
      * [io.github.yuroyami.kiteplayer.spi.PassthroughAudioSink.openPassthrough] and an
-     * [EncodedRing], and the feeder hands units to [submitEncoded] in place of [submitDecoded].
+     * [io.github.yuroyami.kiteplayer.internal.EncodedRing], and the feeder hands units to
+     * [submitEncoded] in place of [submitDecoded].
      */
     internal var passthrough: io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat? = null
 
@@ -399,7 +400,8 @@ public class AudioPlayback(
     }
 
     /**
-     * Opens a passthrough sink for [encoded] behind an [EncodedRing] (#180). The ring holds twice
+     * Opens a passthrough sink for [encoded] behind an
+     * [io.github.yuroyami.kiteplayer.internal.EncodedRing] (#180). The ring holds twice
      * [bufferDuration], because one encoded unit can carry up to 43 ms of sound, so a PCM-sized
      * queue would hold only a few of them.
      */

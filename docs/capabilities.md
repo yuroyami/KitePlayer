@@ -45,7 +45,7 @@ unless it says it does.
 | `KiteVideoRenderer` | `kiteplayer-compose-video` | `threaded` | yes | no | yes | on Android, when the display reports its refresh rate |
 | `WebKiteVideoRenderer` | `kiteplayer-compose-video` | `wasmJs` | yes | no | yes | no |
 | `AndroidGpuImageVideoRenderer` | `kiteplayer-output` | `android` | yes | no | no | when the display reports its refresh rate |
-| `AndroidSurfaceVideoRenderer` | `kiteplayer-output` | `android` | only without a MediaCodec target | when the screen and the stream allow | no | no |
+| `AndroidSurfaceVideoRenderer` | `kiteplayer-output` | `android` | only without a MediaCodec target | when the screen and the stream allow | yes | no |
 | `UIKitVideoRenderer` | `kiteplayer-output` | `ios` | yes | no | no | no |
 | `AwtCanvasVideoRenderer` | `kiteplayer-output` | `jvm` | no | no | yes | no |
 | `MetalVideoRenderer` | `kiteplayer-output` | `macosAndIos` | yes | when the screen and the stream allow | yes | when the display reports its refresh rate |

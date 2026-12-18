@@ -1141,7 +1141,7 @@ internal class OceanMist : Layered(
         /** How deep [id] sits in the grid of line births: 0 for odd, one more for each factor of two. */
         fun levelOf(id: Long): Float {
             if (id == 0L) return 16f
-            return java.lang.Long.numberOfTrailingZeros(id).coerceAtMost(16).toFloat()
+            return id.countTrailingZeroBits().coerceAtMost(16).toFloat()
         }
 
         fun log2(value: Float): Float = ln(value) / LN2

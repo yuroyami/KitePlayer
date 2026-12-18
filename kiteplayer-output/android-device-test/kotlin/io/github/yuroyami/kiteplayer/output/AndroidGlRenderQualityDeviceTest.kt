@@ -208,6 +208,46 @@ class AndroidGlRenderQualityDeviceTest {
             return IntArray(outputWidth * outputHeight) { Integer.reverseBytes(read.int) }
         }
 
+        /**
+         * Draws [source] through the renderer's two-pass route for debanding with the kernel
+         * (#845): the deband into a texture at the source's size, then the kernel from it.
+         */
+        fun renderDebandedThenScaled(
+            source: IntArray,
+            sourceWidth: Int,
+            sourceHeight: Int,
+            outputWidth: Int,
+            outputHeight: Int,
+            debandThreshold: Float,
+            debandRange: Float,
+        ): IntArray {
+            resize(outputWidth, outputHeight)
+            val pixels = ByteBuffer.allocateDirect(source.size * 4).order(ByteOrder.nativeOrder())
+            source.forEach { pixels.putInt(Integer.reverseBytes(it)) }
+            pixels.position(0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
+            GLES20.glTexImage2D(
+                GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, sourceWidth, sourceHeight, 0,
+                GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels,
+            )
+            val blit = BlitProgram(program)
+            DebandFirstGl.create().use { pass ->
+                pass.resize(sourceWidth, sourceHeight)
+                drawDebandedThenScaled(
+                    pass, blit, GLES20.GL_TEXTURE_2D, texture, IDENTITY_4X4, blit, 0,
+                    outputWidth, outputHeight, adjust = null, ditherStep = 0f,
+                    debandThreshold = debandThreshold, debandRange = debandRange, debandGrain = 0f,
+                    debandSeed = 7f, linearLight = false,
+                )
+                val error = GLES20.glGetError()
+                check(error == GLES20.GL_NO_ERROR) { "GL error 0x${error.toString(16)} after the two passes" }
+            }
+            val read = ByteBuffer.allocateDirect(outputWidth * outputHeight * 4).order(ByteOrder.nativeOrder())
+            GLES20.glReadPixels(0, 0, outputWidth, outputHeight, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, read)
+            read.position(0)
+            return IntArray(outputWidth * outputHeight) { Integer.reverseBytes(read.int) }
+        }
+
         override fun close() {
             EGL14.eglMakeCurrent(
                 display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT,
@@ -455,6 +495,45 @@ class AndroidGlRenderQualityDeviceTest {
             cubic.min() < low && cubic.max() > high,
             "an interpolating cubic rings on both sides of a step; got " +
                 "${cubic.min()}..${cubic.max()} against $low..$high",
+        )
+    }
+
+    /**
+     * Debanding with the kernel runs both (#845). A band on the left and a hard edge on the right,
+     * stretched four times: the band must differ from the kernel alone, and the edge must be
+     * steeper than debanding alone, which scales bilinearly.
+     */
+    @Test
+    fun debandingAndTheKernelBothRunWhenBothAreAsked() = harness { gl ->
+        val width = 32
+        val height = 8
+        val source = IntArray(width * height) {
+            val x = it % width
+            grey(
+                when {
+                    x < width / 2 -> if (x < width / 4) 120 else 121
+                    else -> if (x < 3 * width / 4) 80 else 200
+                },
+            )
+        }
+        val big = width * 4
+        val tall = height * 4
+        val threshold = 48f / 16384f
+        fun row(pixels: IntArray) = (0 until big).map { red(pixels[(tall / 2) * big + it]) }
+        val both = row(gl.renderDebandedThenScaled(source, width, height, big, tall, threshold, 3f))
+        val kernelOnly = row(gl.render(source, width, height, big, tall, bicubic = true))
+        val debandOnly = row(gl.render(source, width, height, big, tall, debandThreshold = threshold, debandRange = 3f))
+
+        val band = 8 until big / 2 - 8
+        assertTrue(
+            band.map { both[it] } != band.map { kernelOnly[it] },
+            "the band came out as the kernel alone draws it, so the deband did not run: ${band.map { both[it] }}",
+        )
+        val edge = big / 2 + 8 until big - 8
+        fun steepness(r: List<Int>) = r.zipWithNext().maxOf { abs(it.second - it.first) }
+        assertTrue(
+            steepness(edge.map { both[it] }) > steepness(edge.map { debandOnly[it] }),
+            "the edge was no steeper than debanding alone, so the kernel did not run",
         )
     }
 

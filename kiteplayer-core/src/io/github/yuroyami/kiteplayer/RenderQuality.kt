@@ -52,9 +52,10 @@ public class RenderQuality(
     /**
      * Which kernel resamples the picture when it is not drawn at its own size.
      *
-     * The GPU renderers, Metal and the Android GL tier, run one or the other of [deband] and a
-     * kernel other than bilinear, and debanding wins: with both asked for, the picture is
-     * debanded and scaled bilinearly, on both alike (#845).
+     * With [deband] also on, the GPU renderers (Metal and the Android GL tier) draw in two passes:
+     * the deband at the picture's own size, then the kernel. On Metal the second pass scales in
+     * light, as [linearLight] does. The costs add. On a low-end phone chip a 1080p draw paid
+     * 7.72 ms for debanding and 22.01 ms for the kernel, plus the pass between them (#845).
      */
     public val scaler: VideoScaler = VideoScaler.Bilinear,
     /**

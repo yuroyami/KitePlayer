@@ -56,6 +56,8 @@ final class io.github.yuroyami.kiteplayer.output/CoreAudioSink : io.github.yuroy
         final fun <get-events>(): kotlinx.coroutines.flow/Flow<io.github.yuroyami.kiteplayer.spi/AudioSinkEvent> // io.github.yuroyami.kiteplayer.output/CoreAudioSink.events.<get-events>|<get-events>(){}[0]
     final val latencyQuality // io.github.yuroyami.kiteplayer.output/CoreAudioSink.latencyQuality|{}latencyQuality[0]
         final fun <get-latencyQuality>(): io.github.yuroyami.kiteplayer/LatencyQuality // io.github.yuroyami.kiteplayer.output/CoreAudioSink.latencyQuality.<get-latencyQuality>|<get-latencyQuality>(){}[0]
+    final val outputState // io.github.yuroyami.kiteplayer.output/CoreAudioSink.outputState|{}outputState[0]
+        final fun <get-outputState>(): io.github.yuroyami.kiteplayer/AudioOutputState? // io.github.yuroyami.kiteplayer.output/CoreAudioSink.outputState.<get-outputState>|<get-outputState>(){}[0]
 
     final fun close() // io.github.yuroyami.kiteplayer.output/CoreAudioSink.close|close(){}[0]
     final fun latencyNanos(): kotlin/Long // io.github.yuroyami.kiteplayer.output/CoreAudioSink.latencyNanos|latencyNanos(){}[0]

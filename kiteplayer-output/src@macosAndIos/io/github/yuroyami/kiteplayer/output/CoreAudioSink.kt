@@ -8,6 +8,8 @@ package io.github.yuroyami.kiteplayer.output
 import cnames.structs.kprt_ring
 import cnames.structs.kprt_sink
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioOutputMode
+import io.github.yuroyami.kiteplayer.AudioOutputState
 import io.github.yuroyami.kiteplayer.LatencyQuality
 import io.github.yuroyami.kiteplayer.MonotonicClock
 import io.github.yuroyami.kiteplayer.PlaybackError
@@ -303,6 +305,22 @@ public class CoreAudioSink private constructor(
     private var requestedChannels = 0
     private var reportedChannels = 0
 
+    /** True while the route places sound around the listener, as AirPods with spatial audio do (#1012). Under [lock]. */
+    private var spatialRoute = false
+
+    /**
+     * Spatial audio while the open output has more than two channels and the route spatialises
+     * them (#1012). The player then leaves the surround channels to the system and does not fold
+     * them itself. Null for plain PCM.
+     */
+    override val outputState: AudioOutputState?
+        get() = synchronized(lock) {
+            negotiated?.let { spatialOutputState(it.channels, it.sampleRate, spatialRoute) }
+        }
+
+    /** A change of spatial audio, until a collector takes it (#1012). Kept like [pendingFormat], which a fitting route clears. */
+    private val pendingSpatial = atomic<String?>(null)
+
     // The subscription is in place before the kept failure and the kept notice are read, so each
     // reaches a collector at least once. Every event that passes also looks for a kept notice, so
     // a tick the buffer dropped under load costs nothing.
@@ -311,7 +329,10 @@ public class CoreAudioSink private constructor(
         emit(RouteTick)
     }.transform { event ->
         pendingNoisy.getAndSet(null)?.let { emit(AudioSinkEvent.BecameNoisy(it)) }
-        pendingFormat.getAndSet(null)?.let { emit(AudioSinkEvent.FormatChangeRequested(it)) }
+        // One reopen answers both notices.
+        val format = pendingFormat.getAndSet(null)
+        val spatial = pendingSpatial.getAndSet(null)
+        (format ?: spatial)?.let { emit(AudioSinkEvent.FormatChangeRequested(it)) }
         if (event is AudioSinkEvent) emit(event)
     }
 
@@ -364,8 +385,15 @@ public class CoreAudioSink private constructor(
             val before = route
             val now = readRoute(deviceId)
             route = now
+            val spatialBefore = spatialRoute
+            spatialRoute = readSpatial(deviceId)
+            // A change of spatial audio changes who folds the surround channels, so the output is built again.
+            if (spatialRoute != spatialBefore && (negotiated?.channels ?: 0) > 2) {
+                pendingSpatial.value = "spatial audio is now ${if (spatialRoute) "on" else "off"} on this route"
+            }
             becameNoisy(before.kind, now.kind) to sessionLease
         }
+        if (pendingSpatial.value != null) eventFlow.tryEmit(RouteTick)
         if (noisy) {
             pendingNoisy.update { held -> if (held == null || noticedAt > held) noticedAt else held }
             eventFlow.tryEmit(RouteTick)
@@ -410,6 +438,12 @@ public class CoreAudioSink private constructor(
         lease?.servicesReset()
         pendingFormat.value = "the system reset its media services, so the output is built again"
         eventFlow.tryEmit(RouteTick)
+    }
+
+    private fun readSpatial(deviceId: UInt): Boolean = try {
+        outputDevices.spatialAudio(deviceId)
+    } catch (_: Throwable) {
+        false
     }
 
     private fun readRoute(deviceId: UInt): OutputRoute = try {
@@ -571,6 +605,7 @@ public class CoreAudioSink private constructor(
             val resetWatch = outputDevices.watchServicesReset { servicesReset() }
             applyOutputLatency(created.sink, deviceId)
             val openedOn = readRoute(deviceId)
+            val openedSpatial = readSpatial(deviceId)
 
             // Published inside the lock, so a diagnostic read from another thread sees either nothing
             // or the complete device/ring/session transaction. Opening itself belongs to the session
@@ -583,6 +618,7 @@ public class CoreAudioSink private constructor(
                 reportedChannels = 0
                 sessionLease = acquiredLease
                 route = openedOn
+                spatialRoute = openedSpatial
                 deviceWatch = if (latencyWatch == null && resetWatch == null) watch else AutoCloseable {
                     try {
                         watch?.close()
@@ -697,6 +733,8 @@ public class CoreAudioSink private constructor(
             pendingFormat.value = null
             requestedChannels = 0
             reportedChannels = 0
+            spatialRoute = false
+            pendingSpatial.value = null
             OwnedLifecycle(currentSink, currentLease, currentWatch)
         }
         // The notice goes first, so that no notice reaches a sink whose device is going. A notice
@@ -870,3 +908,15 @@ public class CoreAudioSinkFactory private constructor(
 
 /** Tells a collector of the sink's events to look for a kept route notice. Never leaves the sink. */
 private object RouteTick
+
+/**
+ * What an open output of [channels] at [sampleRate] reports while [spatialRoute] says whether the
+ * route places sound around the listener (#1012). Only surround is handed to the system to place.
+ * A stereo output, or a route without spatial audio, plays plain PCM and reports null.
+ */
+internal fun spatialOutputState(channels: Int, sampleRate: Int, spatialRoute: Boolean): AudioOutputState? =
+    if (spatialRoute && channels > 2) {
+        AudioOutputState(AudioOutputMode.Pcm, channels, sampleRate, spatialized = true)
+    } else {
+        null
+    }

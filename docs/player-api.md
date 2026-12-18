@@ -78,6 +78,25 @@ While a video plays on screen, the display stays awake. Every view, `KitePlayerV
 end, or with sound only. Pass `keepDisplayAwake = false` to turn that off. The desktop JVM has no
 way to hold its display, so there it does nothing.
 
+## A second screen on iPhone and iPad
+
+`KitePlayerExternalDisplay.attach(player, scene)` in `kiteplayer-view` shows the video full screen
+on a connected display, such as a TV on a cable or an AirPlay receiver. The phone keeps its
+controls. iOS gives an external display scene only to the app's own scene delegate, so the app
+does this step itself:
+
+1. Declare a scene configuration for the external display role
+   (`UIWindowSceneSessionRoleExternalDisplayNonInteractive`).
+2. In that scene's delegate, call `attach` when the scene connects, and keep the handle.
+3. Close the handle when the scene disconnects.
+
+While the handle is open, each `KitePlayerUIView` of that player shows black, so the app can lay
+its controls over it. The picture on the external screen follows that screen's size, scale and HDR
+headroom. Playback does not pause when the picture moves. `KiteRoutePicker` is the system's route
+picker as a view, so a user can pick an AirPlay receiver from the app; a Compose app hosts it in a
+`UIKitView`. The library does not move the picture by itself, and it does not hand the stream's
+address to an Apple TV. A wired display and HDR on a TV are not proven on hardware yet.
+
 ## Screen readers
 
 The Android, iOS and desktop views, and both paths of `KitePlayerVideo`, tell a screen reader that

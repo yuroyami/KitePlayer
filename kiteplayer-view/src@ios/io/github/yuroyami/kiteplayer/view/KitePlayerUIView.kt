@@ -143,6 +143,7 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
             if (field === value) return
             field = value
             binding.setPlayer(value)
+            followExternalDisplay()
             rebuildControls()
             updateAccessibilityState()
             watchPlayer()
@@ -402,14 +403,40 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
         controlsOverlay?.setFrame(bounds)
     }
 
+    /** True for the view [KitePlayerExternalDisplay] puts on an external screen, which never yields. */
+    internal var external: Boolean = false
+
+    private var externalWatch: AutoCloseable? = null
+
+    /**
+     * While this view's player shows on an external display, this phone view drops its renderer and
+     * shows black, and it takes the picture back when the display lets go (#698).
+     */
+    private fun followExternalDisplay() {
+        if (external) return
+        if (window != null && player != null) {
+            if (externalWatch == null) externalWatch = ExternalDisplays.listen { followExternalDisplay() }
+        } else {
+            externalWatch?.close()
+            externalWatch = null
+        }
+        val away = ExternalDisplays.isAway(player)
+        if (window != null && !away) binding.surfaceReady() else binding.surfaceGone()
+        // Both layers keep their last picture on the glass, so the phone shows black while away.
+        if (away) {
+            videoLayer.hidden = true
+            metalLayer.hidden = true
+        }
+    }
+
     override fun didMoveToWindow() {
         super.didMoveToWindow()
         // A window is this platform's "surface ready"; leaving it is the teardown boundary,
         // because Kotlin/Native exposes no overridable deinit to do it any later.
-        if (window != null) {
-            binding.surfaceReady()
+        if (external) {
+            if (window != null) binding.surfaceReady() else binding.surfaceGone()
         } else {
-            binding.surfaceGone()
+            followExternalDisplay()
         }
         displayAwake.onScreen = window != null
         watchPlayer()

@@ -102,6 +102,44 @@ class KitePlayerUIViewTest {
     }
 
     @Test
+    fun thePhoneViewGivesThePictureToAnExternalDisplayAndTakesItBack() {
+        // #698: the scene itself cannot be made in a test, so the handle is entered directly.
+        var built = 0
+        val view = KitePlayerUIView()
+        view.rendererFactory = ApplePlayerViewRendererFactory { _, _, _ -> built++; FakeRenderer() }
+        UIWindow(frame = CGRectMake(0.0, 0.0, 320.0, 240.0)).addSubview(view)
+        val shown = player()
+        view.player = shown
+        assertEquals(1, built)
+        assertFalse(view.metalLayerHidden())
+
+        ExternalDisplays.handles[shown] = AutoCloseable {}
+        ExternalDisplays.notifyChanged()
+        assertTrue(view.metalLayerHidden(), "the phone shows black while the TV has the picture")
+        assertTrue(view.videoLayerHidden())
+
+        ExternalDisplays.handles.remove(shown)
+        ExternalDisplays.notifyChanged()
+        assertEquals(2, built, "the phone builds a renderer again when the TV lets go")
+        assertFalse(view.metalLayerHidden())
+        view.player = null
+    }
+
+    @Test
+    fun aViewOfAnotherPlayerKeepsItsPictureWhileOneIsAway() {
+        val view = attachedView(preferMetal = true, renderer = FakeRenderer())
+        val other = player()
+        ExternalDisplays.handles[other] = AutoCloseable {}
+        try {
+            ExternalDisplays.notifyChanged()
+            assertFalse(view.metalLayerHidden())
+        } finally {
+            ExternalDisplays.handles.remove(other)
+        }
+        view.player = null
+    }
+
+    @Test
     fun `a fresh view claims no picture and shows neither layer`() {
         val view = KitePlayerUIView()
         assertFalse(view.hasPicture)

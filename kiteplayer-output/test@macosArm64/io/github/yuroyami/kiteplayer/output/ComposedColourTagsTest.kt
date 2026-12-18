@@ -31,6 +31,13 @@ import platform.CoreVideo.kCVImageBufferColorPrimaries_ITU_R_709_2
 import platform.CoreVideo.kCVImageBufferGammaLevelKey
 import platform.CoreVideo.kCVImageBufferTransferFunctionKey
 import platform.CoreVideo.kCVImageBufferTransferFunction_ITU_R_709_2
+import platform.CoreVideo.kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ
+import platform.CoreVideo.CVPixelBufferGetPixelFormatType
+import platform.CoreVideo.kCVPixelFormatType_ARGB2101010LEPacked
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.test.assertTrue
 import platform.CoreVideo.kCVImageBufferTransferFunction_UseGamma
 import platform.CoreVideo.kCVImageBufferTransferFunction_sRGB
 import platform.CoreVideo.kCVImageBufferYCbCrMatrixKey
@@ -42,8 +49,8 @@ import kotlin.test.assertNull
 
 /**
  * A picture the sample buffer renderer composes, for subtitles, a turn or the flash guard, says
- * what the composer wrote in it (#489): its own primaries and curve for standard range, the tone
- * mapped output for HDR, and no tag of the encoding a pooled buffer held before. The HDR peaks of
+ * what the composer wrote in it (#489): its own primaries and curve for standard range, the
+ * source's own signal and tags for HDR (#733), and no tag of the encoding a pooled buffer held before. The HDR peaks of
  * the frame reach the composer, so it rolls off from the scene's peak as the plain Metal path does.
  *
  * These need a Metal device, which the iOS simulator does not give a test process.
@@ -100,10 +107,41 @@ class ComposedColourTagsTest {
     }
 
     @Test
-    fun aComposedHdrPictureIsTaggedAsTheToneMappedOutput() = composedSample(pq) { image, primaries, transfer ->
-        assertTags(image, kCVImageBufferColorPrimaries_ITU_R_709_2, kCVImageBufferTransferFunction_UseGamma, gamma = 2.2)
-        assertEquals(name(kCVImageBufferColorPrimaries_ITU_R_709_2), primaries, "not the BT.2020 of the source")
-        assertEquals(name(kCVImageBufferTransferFunction_UseGamma), transfer, "not the PQ of the source")
+    fun aComposedHdrPictureKeepsTheSourceSignalAndTags() = composedSample(pq) { image, primaries, transfer ->
+        // #733: no tone map, so the system shows a composed HDR picture as it shows the plain one.
+        assertEquals(kCVPixelFormatType_ARGB2101010LEPacked, CVPixelBufferGetPixelFormatType(image), "10-bit RGB")
+        assertTags(image, kCVImageBufferColorPrimaries_ITU_R_2020, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ, gamma = null)
+        assertEquals(name(kCVImageBufferColorPrimaries_ITU_R_2020), primaries, "the sample's description says it too")
+        assertEquals(name(kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ), transfer)
+        // White text lands on the PQ code of 203 nits, 0.5806 of full scale.
+        val text = rgb10At(image, 32, 32)
+        text.forEach { assertTrue(abs(it - 594) <= 3, "the text is not at 203 nits: ${text.toList()}") }
+    }
+
+    @Test
+    fun aDimmedHdrPictureIsDimmedInLight() {
+        val burner = assertNotNull(SubtitleBurner.createOrNull(), "no Metal device")
+        val source = assertNotNull(copyIntoPixelBuffer(redNv12(64, 64), fullRange = false, colorSpace = pq))
+        try {
+            val facts = PictureFacts(VideoSize(64, 64), pq)
+            val full = assertNotNull(burner.burn(source, facts, whiteSquare()))
+            val red = rgb10At(full, 4, 4)[0]
+            CVPixelBufferRelease(full)
+            val dimmed = assertNotNull(burner.burn(source, facts, whiteSquare(), dim = 0.25f))
+            val dimRed = rgb10At(dimmed, 4, 4)[0]
+            val textRed = rgb10At(dimmed, 32, 32)[0]
+            CVPixelBufferRelease(dimmed)
+            fun nits(code: Int): Double {
+                val p = (code / 1023.0).pow(1 / 78.84375)
+                return 10000 * (max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p)).pow(1 / 0.1593017578125)
+            }
+            val ratio = nits(dimRed) / nits(red)
+            assertTrue(abs(ratio - 0.25) < 0.02, "a quarter of the light, got $ratio from $red to $dimRed")
+            assertTrue(abs(textRed - 594) <= 3, "the text is not dimmed, got $textRed")
+        } finally {
+            CVPixelBufferRelease(source)
+            burner.close()
+        }
     }
 
     @Test
@@ -111,12 +149,12 @@ class ComposedColourTagsTest {
         val burner = assertNotNull(SubtitleBurner.createOrNull(), "no Metal device")
         val source = assertNotNull(copyIntoPixelBuffer(redNv12(64, 64), fullRange = false, colorSpace = limited709))
         try {
-            val toneMapped = assertNotNull(burner.burn(source, PictureFacts(VideoSize(64, 64), pq), whiteSquare()))
-            assertTags(toneMapped, kCVImageBufferColorPrimaries_ITU_R_709_2, kCVImageBufferTransferFunction_UseGamma, gamma = 2.2)
+            val sdr = assertNotNull(burner.burn(source, PictureFacts(VideoSize(64, 64), limited709), whiteSquare()))
+            assertTags(sdr, kCVImageBufferColorPrimaries_ITU_R_709_2, kCVImageBufferTransferFunction_ITU_R_709_2, gamma = null)
             // Given back, so the pool hands it out again for the next picture.
-            CVPixelBufferRelease(toneMapped)
+            CVPixelBufferRelease(sdr)
             val wide = assertNotNull(burner.burn(source, PictureFacts(VideoSize(64, 64), wideSdr), whiteSquare()))
-            println("the pool ${if (wide == toneMapped) "gave the same buffer again" else "gave another buffer"}")
+            println("the pool ${if (wide == sdr) "gave the same buffer again" else "gave another buffer"}")
             assertTags(wide, kCVImageBufferColorPrimaries_ITU_R_2020, kCVImageBufferTransferFunction_ITU_R_709_2, gamma = null)
             CVPixelBufferRelease(wide)
         } finally {

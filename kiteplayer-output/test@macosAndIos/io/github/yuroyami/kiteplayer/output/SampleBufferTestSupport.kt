@@ -97,6 +97,19 @@ internal fun bgraAt(buffer: CVPixelBufferRef, x: Int, y: Int): IntArray {
     }
 }
 
+/** Red, green and blue of one pixel of a 10-bit ARGB2101010LEPacked buffer, each in 0..1023. */
+internal fun rgb10At(buffer: CVPixelBufferRef, x: Int, y: Int): IntArray {
+    CVPixelBufferLockBaseAddress(buffer, 0uL)
+    try {
+        val base = assertNotNull(CVPixelBufferGetBaseAddress(buffer)).reinterpret<ByteVar>()
+        val at = y.toLong() * CVPixelBufferGetBytesPerRow(buffer).toLong() + x * 4
+        val word = (0 until 4).fold(0L) { acc, i -> acc or ((base[at + i].toLong() and 0xFF) shl (8 * i)) }
+        return intArrayOf(((word shr 20) and 0x3FF).toInt(), ((word shr 10) and 0x3FF).toInt(), (word and 0x3FF).toInt())
+    } finally {
+        CVPixelBufferUnlockBaseAddress(buffer, 0uL)
+    }
+}
+
 /**
  * Returns once the renderer's worker has shown everything it was given, or fails after ten
  * seconds. The worker shows each picture and each redraw after the call that asked for it (#847).

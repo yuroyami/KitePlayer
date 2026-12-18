@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
+import io.github.yuroyami.kiteplayer.spi.ColorTransfer
 import io.github.yuroyami.kiteplayer.spi.HdrStaticMetadata
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
@@ -50,10 +51,12 @@ import platform.CoreVideo.kCVPixelBufferMetalCompatibilityKey
 import platform.CoreVideo.kCVPixelBufferPixelFormatTypeKey
 import platform.CoreVideo.kCVPixelBufferWidthKey
 import platform.CoreVideo.kCVPixelFormatType_32BGRA
+import platform.CoreVideo.kCVPixelFormatType_ARGB2101010LEPacked
 import platform.CoreVideo.kCVReturnSuccess
 import platform.Metal.MTLCommandBufferProtocol
 import platform.Metal.MTLCreateSystemDefaultDevice
 import platform.Metal.MTLDeviceProtocol
+import platform.Metal.MTLPixelFormatBGR10A2Unorm
 import platform.Metal.MTLPixelFormatBGRA8Unorm
 import platform.Metal.MTLTextureProtocol
 import platform.Metal.MTLTextureUsageRenderTarget
@@ -64,7 +67,8 @@ import platform.Metal.MTLTextureUsageShaderRead
  * pixel buffers. It also draws a turned or mirrored picture the way it is meant to be seen, because
  * the layer shows a buffer as it is stored.
  *
- * The buffer is BGRA and IOSurface backed, so a display layer can show it. It comes from a pool
+ * The buffer is IOSurface backed, so a display layer can show it: BGRA for a standard range
+ * picture, and 10-bit RGB in the picture's own signal and tags for PQ or HLG (#733). It comes from a pool
  * sized to the picture, so text that stays up for a whole scene does not allocate a buffer per
  * frame. The picture fills the buffer mirrored and turned as its frame says, and stretched only to
  * its pixel aspect, so a quarter turn gives a buffer with its sides exchanged. The text lands where
@@ -80,12 +84,16 @@ internal class SubtitleBurner private constructor(
 
     private val composer = MetalFrameComposer(device)
 
+    /** The composer for a PQ or HLG picture, which writes 10-bit RGB in the picture's own signal (#733). */
+    private var hdrComposer: MetalFrameComposer? = null
+
     /** The flash guard's copy and detector, made when a picture is first measured (#562). */
     private var flashGuard: MetalFlashGuard? = null
     private val textureCache: CVMetalTextureCacheRef = createTargetCache(device)
     private var pool: CVPixelBufferPoolRef? = null
     private var poolWidth = 0
     private var poolHeight = 0
+    private var poolFormat = kCVPixelFormatType_32BGRA
 
     /**
      * A new buffer showing [pixels] as [facts] say, with [overlay] above it when there is one. The
@@ -106,14 +114,22 @@ internal class SubtitleBurner private constructor(
         val quarterTurned = normalizedQuarterTurn(facts.rotationDegrees).let { it == 90 || it == 270 }
         val width = if (quarterTurned) storedHeight else storedWidth
         val height = if (quarterTurned) storedWidth else storedHeight
-        val target = pooledBuffer(width, height) ?: return null
-        val drawn = runCatching { draw(target, facts, picture, overlay, width, height, dim) }.getOrDefault(false)
+        // An HDR picture keeps its signal, format family and tags, so the system shows a composed
+        // picture as it shows a plain one, and nothing switches range at a cue edge (#733).
+        val hdr = facts.colorSpace.transfer.let { it == ColorTransfer.Pq || it == ColorTransfer.Hlg }
+        val format = if (hdr) kCVPixelFormatType_ARGB2101010LEPacked else kCVPixelFormatType_32BGRA
+        val target = pooledBuffer(width, height, format) ?: return null
+        val drawn = runCatching { draw(target, facts, picture, overlay, width, height, dim, hdr) }.getOrDefault(false)
         if (!drawn) {
             CVPixelBufferRelease(target)
             return null
         }
         // The layer reads the colour from the buffer, so it says what the composer wrote (#489).
-        retagComposedBuffer(target, composedColorTags(facts.colorSpace, facts.size.width, facts.size.height))
+        if (hdr) {
+            retagHdrComposedBuffer(target, pixels, colorTagsOf(facts.colorSpace, facts.size.width, facts.size.height))
+        } else {
+            retagComposedBuffer(target, composedColorTags(facts.colorSpace, facts.size.width, facts.size.height))
+        }
         return target
     }
 
@@ -126,9 +142,9 @@ internal class SubtitleBurner private constructor(
     fun burnBackground(overlay: SubtitleOverlay): CVPixelBufferRef? {
         val width = overlay.viewportWidth.coerceAtLeast(1)
         val height = overlay.viewportHeight.coerceAtLeast(1)
-        val target = pooledBuffer(width, height) ?: return null
+        val target = pooledBuffer(width, height, kCVPixelFormatType_32BGRA) ?: return null
         val drawn = runCatching {
-            drawInto(target, width, height) { texture ->
+            drawInto(target, width, height, MTLPixelFormatBGRA8Unorm) { texture ->
                 composer.encodeBackground(texture, overlay, width, height)
             }
         }.getOrDefault(false)
@@ -168,6 +184,8 @@ internal class SubtitleBurner private constructor(
         flashGuard?.reset()
         flashGuard = null
         composer.close()
+        hdrComposer?.close()
+        hdrComposer = null
         CVMetalTextureCacheFlush(textureCache, 0uL)
         CFRelease(textureCache)
         pool?.let { CVPixelBufferPoolRelease(it) }
@@ -182,19 +200,29 @@ internal class SubtitleBurner private constructor(
         width: Int,
         height: Int,
         dim: Float,
-    ): Boolean = drawInto(target, width, height) { texture ->
-        composer.encode(
-            target = texture,
-            frame = facts,
-            picture = picture,
-            overlay = overlay,
-            viewportWidth = width,
-            viewportHeight = height,
-            // Stretch fills the buffer edge to edge, and the buffer already has the turned shape.
-            scaleMode = VideoScale.Stretch,
-            adjustUniforms = dimAdjustUniforms(DISABLED_ADJUST_UNIFORMS, dim, linearLight = false),
-            toneMapped = true,
-        )
+        hdr: Boolean,
+    ): Boolean {
+        val drawer = if (hdr) {
+            hdrComposer ?: MetalFrameComposer(device, MTLPixelFormatBGR10A2Unorm).also { hdrComposer = it }
+        } else {
+            composer
+        }
+        return drawInto(target, width, height, if (hdr) MTLPixelFormatBGR10A2Unorm else MTLPixelFormatBGRA8Unorm) { texture ->
+            drawer.encode(
+                target = texture,
+                frame = facts,
+                picture = picture,
+                overlay = overlay,
+                viewportWidth = width,
+                viewportHeight = height,
+                // Stretch fills the buffer edge to edge, and the buffer already has the turned shape.
+                scaleMode = VideoScale.Stretch,
+                // An HDR picture is dimmed in light by the shader, so its controls stay neutral.
+                adjustUniforms = if (hdr) DISABLED_ADJUST_UNIFORMS else dimAdjustUniforms(DISABLED_ADJUST_UNIFORMS, dim, linearLight = false),
+                toneMapped = !hdr,
+                hdrSignalDim = if (hdr) dim else null,
+            )
+        }
     }
 
     /**
@@ -205,6 +233,7 @@ internal class SubtitleBurner private constructor(
         target: CVPixelBufferRef,
         width: Int,
         height: Int,
+        pixelFormat: ULong,
         encode: (MTLTextureProtocol) -> MTLCommandBufferProtocol,
     ): Boolean = memScoped {
         val wrapped = alloc<CVMetalTextureRefVar>()
@@ -213,7 +242,7 @@ internal class SubtitleBurner private constructor(
             textureCache = textureCache,
             sourceImage = target,
             textureAttributes = null,
-            pixelFormat = MTLPixelFormatBGRA8Unorm,
+            pixelFormat = pixelFormat,
             width = width.toULong(),
             height = height.toULong(),
             planeIndex = 0uL,
@@ -233,12 +262,13 @@ internal class SubtitleBurner private constructor(
         }
     }
 
-    private fun pooledBuffer(width: Int, height: Int): CVPixelBufferRef? {
-        if (pool == null || poolWidth != width || poolHeight != height) {
+    private fun pooledBuffer(width: Int, height: Int, format: UInt): CVPixelBufferRef? {
+        if (pool == null || poolWidth != width || poolHeight != height || poolFormat != format) {
             pool?.let { CVPixelBufferPoolRelease(it) }
-            pool = createPool(width, height)
+            pool = createPool(width, height, format)
             poolWidth = width
             poolHeight = height
+            poolFormat = format
         }
         val from = pool ?: return null
         return memScoped {
@@ -335,9 +365,9 @@ private fun createTargetCache(device: MTLDeviceProtocol): CVMetalTextureCacheRef
     cache
 }
 
-/** BGRA, IOSurface backed and Metal compatible: what both the composer and the layer need. */
-private fun createPool(width: Int, height: Int): CVPixelBufferPoolRef? = memScoped {
-    val format = cfNumber(kCVPixelFormatType_32BGRA.toLong())
+/** [pixelFormat], IOSurface backed and Metal compatible: what both the composer and the layer need. */
+private fun createPool(width: Int, height: Int, pixelFormat: UInt): CVPixelBufferPoolRef? = memScoped {
+    val format = cfNumber(pixelFormat.toLong())
     val widthValue = cfNumber(width.toLong())
     val heightValue = cfNumber(height.toLong())
     val surfaceProperties = CFDictionaryCreateMutable(

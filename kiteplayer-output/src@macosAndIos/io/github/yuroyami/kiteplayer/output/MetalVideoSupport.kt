@@ -193,8 +193,9 @@ struct SphereUniforms {
 };
 
 struct ToneUniforms {
-    int   mode;         // 0 off (bit-exact SDR path), 1 PQ, 2 HLG, 3 standard range BT.2020 to BT.709
-    float srcPeak;      // source peak in nits; the EETF's source anchor
+    int   mode;         // 0 off (bit-exact SDR path), 1 PQ, 2 HLG, 3 standard range BT.2020 to BT.709,
+                        // 4 keep the PQ signal, 5 keep the HLG signal (#733)
+    float srcPeak;      // source peak in nits; the EETF's source anchor. Modes 4 and 5: the dim factor
     int   gamut2020;    // 1 converts BT.2020 primaries to BT.709 in linear light
     float dstPeak;      // the brightest the output shows, in nits: 203 for SDR, 203 times the headroom beyond
 };
@@ -394,6 +395,43 @@ static float kp_eetf_nits(float nits, float srcPeak, float dstPeak) {
     return kp_pq_decode1(e2 * srcPq) * 10000.0;
 }
 
+// HLG, both ways, per channel: signal to scene light in 0..1 and back.
+static inline float3 kp_hlg_to_scene(float3 e) {
+    e = max(e, 0.0);
+    float3 lo = e * e * (1.0 / 3.0);
+    float3 hi = (exp((e - 0.55991073) / 0.17883277) + 0.28466892) * (1.0 / 12.0);
+    return select(hi, lo, e <= float3(0.5));
+}
+
+static inline float3 kp_hlg_from_scene(float3 scene) {
+    scene = max(scene, 0.0);
+    float3 lo = sqrt(3.0 * scene);
+    float3 hi = 0.17883277 * log(max(12.0 * scene - 0.28466892, 1e-6)) + 0.55991073;
+    return select(hi, lo, scene <= float3(1.0 / 12.0));
+}
+
+static inline float3 kp_pq_encode(float3 y) {
+    return float3(kp_pq_encode1(y.x), kp_pq_encode1(y.y), kp_pq_encode1(y.z));
+}
+
+// BT.709 -> BT.2020 primaries in linear light.
+static inline float3 kp_bt709_to_2020(float3 light) {
+    const float3x3 to2020 = float3x3(
+        float3(0.6274, 0.0691, 0.0164),
+        float3(0.3293, 0.9195, 0.0880),
+        float3(0.0433, 0.0114, 0.8956));
+    return to2020 * light;
+}
+
+// The HDR signal kept as it is, dimmed in light by factor (#733): PQ scales display light, and HLG
+// scales scene light by the factor's 1/1.2 power, so its display light, under the 1.2 system gamma
+// of a 1000 nit display, scales by the factor.
+static inline float3 kp_dim_signal(float3 rgb, int mode, float factor) {
+    if (factor >= 1.0) return rgb;
+    if (mode == 4) return kp_pq_encode(kp_pq_decode(rgb) * factor);
+    return kp_hlg_from_scene(kp_hlg_to_scene(rgb) * pow(factor, 1.0 / 1.2));
+}
+
 // BT.2020 -> BT.709 primaries in linear light (columns of the standard matrix).
 static inline float3 kp_bt2020_to_709(float3 light) {
     const float3x3 to709 = float3x3(
@@ -528,7 +566,9 @@ fragment float4 kp_picture(
      * picture is decoded to it. Highlights above 1.0 and colours outside BT.709 survive every step
      * below, and only black is a floor. */
     bool extended = (q.flags & 16) != 0;
-    if (tone.mode == 3) {
+    if (tone.mode == 4 || tone.mode == 5) {
+        rgb = kp_dim_signal(rgb, tone.mode, tone.srcPeak);
+    } else if (tone.mode == 3) {
         /* Standard range BT.2020 on a layer the system does not colour match (#732): only the
          * primaries change. The same curve decodes and encodes, so a grey keeps its value. */
         float3 light = kp_bt2020_to_709(kp_to_light(rgb));
@@ -618,6 +658,28 @@ fragment float4 kp_overlay_linear(
         return float4(0.0);
     }
     return float4(kp_to_light(c.rgb / c.a) * c.a, c.a);
+}
+
+/* The overlay on a picture that keeps its HDR signal (#733). The bitmap's premultiplied sRGB goes
+ * to light, to BT.2020 primaries and to BT.2408's reference white: 203 nits for PQ (mode 4), the
+ * 75 % signal for HLG (mode 5), where 203 nits on a 1000 nit display is scene light 0.203 to the
+ * 1/1.2 power. The blend then runs on the signal, so only the text's edge pixels differ from a
+ * blend in light. */
+fragment float4 kp_overlay_hdr(
+    VertexOut in [[stage_in]],
+    texture2d<float> image [[texture(0)]],
+    constant int &mode [[buffer(0)]]
+) {
+    constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
+    float4 c = image.sample(s, in.texcoord);
+    if (c.a <= 0.0) {
+        return float4(0.0);
+    }
+    float3 light = max(kp_bt709_to_2020(kp_to_light(c.rgb / c.a)), 0.0);
+    float3 signal = mode == 4
+        ? kp_pq_encode(light * (203.0 / 10000.0))
+        : kp_hlg_from_scene(pow(light * 0.203, float3(1.0 / 1.2)));
+    return float4(signal * c.a, c.a);
 }
 
 /* Smooth motion (#696): two finished pictures of the target's size, the shown one and the next,
@@ -760,6 +822,19 @@ internal fun packToneUniforms(
         Float.fromBits(gamut),
         dstPeakNits,
     )
+}
+
+/**
+ * ToneUniforms that keep a PQ or HLG picture's signal as it is, dimmed in light by [dim] (#733).
+ * Null for a picture with no HDR transfer.
+ */
+internal fun packHdrSignalUniforms(colorSpace: ColorSpaceInfo, dim: Float = 1f): FloatArray? {
+    val mode = when (colorSpace.transfer) {
+        io.github.yuroyami.kiteplayer.spi.ColorTransfer.Pq -> 4
+        io.github.yuroyami.kiteplayer.spi.ColorTransfer.Hlg -> 5
+        else -> return null
+    }
+    return floatArrayOf(Float.fromBits(mode), dim.coerceIn(0f, 1f), 0f, SDR_WHITE_NITS)
 }
 
 /** Reference white in nits, BT.2408's graphics white: 1.0 on an extended-range target. */
@@ -920,6 +995,11 @@ internal class MetalPipelines private constructor(
     private val targetFormat: ULong,
 ) {
     private val upscales = mutableMapOf<Anime4kNetwork, MetalUpscalePipelines>()
+
+    /** The overlay on a picture that keeps its HDR signal (#733). Made at its first use. */
+    val overlayHdr: MTLRenderPipelineStateProtocol by lazy {
+        device.makePipeline(library, "kp_overlay_hdr", targetFormat, blended = true)
+    }
 
     /** Two finished pictures mixed in linear light, for smooth motion (#696). Made at its first use. */
     val mix: MTLRenderPipelineStateProtocol by lazy { device.makePipeline(library, "kp_mix", targetFormat, blended = false) }

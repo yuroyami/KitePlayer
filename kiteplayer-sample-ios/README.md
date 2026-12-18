@@ -22,6 +22,9 @@ from `kiteplayer-view` without Compose:
 - `--s1b-smoke` runs the smoke test described below.
 - `--scenario a.mkv b.mp4` plays clips from the app's Documents folder, in order.
 - `--uikit` opens the UIKit screen.
+- `--compare avplayer` or `--compare kiteplayer` measures one player against the other on
+  `Documents/clip.mp4` and exits. `scripts/comparison-iphone.py` drives it, and
+  [comparison-phones.md](../docs/comparison-phones.md) describes the method.
 
 `Info.plist` sets `CADisableMinimumFrameDurationOnPhone`, which Compose's view controller needs.
 

@@ -262,6 +262,6 @@ Every reading of the run above, in the order taken. Seek readings are listed by 
 ## Next
 
 - The phones: Media3 on the ROG Phone and AVPlayer on the iPhone XS, by the procedure in
-  [comparison-phones.md](comparison-phones.md). The Android app and its script exist and have not
-  run on a phone yet. The iPhone app is not built yet.
+  [comparison-phones.md](comparison-phones.md). Both apps and their scripts exist, and neither has
+  run on a phone yet.
 - The first macOS run of the workflow, and the first baseline recorded from a release.

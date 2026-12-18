@@ -70,9 +70,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The one Swift-facing entry point of the private iOS sample framework: the shared visualiser screen,
- * or the UIKit host for the smoke, a scenario or `--uikit`.
+ * the UIKit host for the smoke, a scenario or `--uikit`, or the player comparison for `--compare`.
  */
 public fun sampleViewController(): UIViewController {
+    if (comparisonRequested()) return ComparisonController()
     val arguments = NSProcessInfo.processInfo.arguments
     val uikit = arguments.any { it == SMOKE_ARGUMENT || it == SCENARIO_ARGUMENT || it == UIKIT_ARGUMENT }
     return if (uikit) SampleController() else visualizerViewController()

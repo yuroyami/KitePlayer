@@ -8,7 +8,7 @@ against the other player.
 | | Android | iPhone |
 |---|---|---|
 | Phone | ASUS ROG Phone 9 | iPhone XS |
-| Other player | Media3 ExoPlayer, in `verification/comparison-android` | AVPlayer, in a small iPhone app (not built yet) |
+| Other player | Media3 ExoPlayer, in `verification/comparison-android` | AVPlayer, in the iOS sample app behind `--compare` |
 | KitePlayer | the same app, with KitePlayer as its second player | the same app, with KitePlayer as its second player |
 | Decoding | the phone's hardware decoder for both, which is all Media3 and AVPlayer use for H.264 | the same |
 
@@ -33,24 +33,40 @@ needs numpy. Before `--staged`, run
 which compiles every platform and takes a long time.
 
 The app is `verification/comparison-android`, a Gradle build. Its activity takes the player and
-the round counts as intent extras and writes one JSON line per recorded round. The rest of this
-page is the method that the app and the script follow, and the procedure for the iPhone.
+the round counts as intent extras and writes one JSON line per recorded round.
+
+## Run it on the iPhone
+
+The iOS sample app (`kiteplayer-sample-ios`) holds both players behind its `--compare` launch
+argument. `scripts/comparison-iphone.py` runs it:
+
+1. Build the app for the phone with the Release configuration. Open
+   `kiteplayer-sample-ios/module.xcodeproj` in Xcode, set your team for signing, select the
+   phone and the Release build configuration, and run it once. The toolchain writes the project on
+   its first build of `kiteplayer-sample-ios`.
+2. Find the phone's id with `xcrun devicectl list devices`.
+3. Run `scripts/comparison-iphone.py --device <id> --kiteplayer-version <version>`.
+
+The script copies the clip into the app's Documents folder, runs AVPlayer and then KitePlayer,
+and pulls `Documents/comparison.jsonl` into `build/comparison/iphone`, beside `summary.md`. The app
+exits after its last round. The phone takes no screenshots that a script can fetch, so the iPhone
+report gives each seek's landing in media time, as each player's own clock reports it. It does
+not match pictures, as the Android report does.
+
+The rest of this page is the method that both apps follow.
 
 ## The clip
 
-The desktop script's clip: run `scripts/player-comparison.py` once, or its clip step, and copy
-`build/comparison/clip.mp4` to the phone's app storage (`adb push` to the app's files folder on
-Android, the Files app or Xcode's container download on the iPhone). It is 70 s of 1080p30 H.264
-with a keyframe every 2 s. The seek targets are the desktop's: 5, 9, 13, 17, 21, 27, 33, 41, 47
+The desktop script's clip, `build/comparison/clip.mp4`. Both phone scripts make it when it is
+missing and copy it to the app. It is 70 s of 1080p30 H.264 with a keyframe every 2 s. The seek targets are the desktop's: 5, 9, 13, 17, 21, 27, 33, 41, 47
 and 53 s, each one second past a keyframe.
 
 ## Before each session
 
 - A release build on both phones. A debug build changes the timings by multiples: on Android a
-  debug install runs from the APK with no ahead-of-time code (check
-  `adb shell dumpsys package <pkg> | grep -A3 'Dexopt state'`, and force it with
-  `adb shell cmd package compile -m speed -f <pkg>`); on the iPhone a debug framework slows the
-  software path about 30 times.
+  debug install runs from the APK with no ahead-of-time code, and on the iPhone a debug framework
+  slows the software path about 30 times. The Android script builds a release build and compiles
+  it ahead of time with `adb shell cmd package compile -m speed -f <pkg>`.
 - Charged above 80 %, on the charger, at room temperature, other apps closed, the screen at a
   fixed brightness and held awake. On Android check `adb shell dumpsys power | grep mWakefulness`
   and send `adb shell input keyevent 0` during a long run.
@@ -64,15 +80,14 @@ desktop.
 
 **Open to first picture.** From the call that opens the clip to the first picture on screen:
 - Media3: `prepare()` to `Player.Listener.onRenderedFirstFrame`.
-- AVPlayer: `replaceCurrentItem(with:)` to the first `AVPlayerItemVideoOutput.hasNewPixelBuffer`
-  on a display link, or the layer's `isReadyForDisplay` turning true.
-- KitePlayer: `open` to `PlayerEvent.FirstFrameRendered`, or the return of `open`, which returns
-  once the first picture is on screen.
+- AVPlayer: the creation of the player to the layer's `isReadyForDisplay` turning true. The layer
+  has no callback for that, so the app checks it every millisecond.
+- KitePlayer: the call of `open` to its return. `open` returns once the first picture is on screen.
 
 **Ten paused precise seeks.** Paused, a precise seek to each target, timed to the target picture
 on screen:
-- Media3: `setSeekParameters(SeekParameters.EXACT)`, `seekTo`, then `onRenderedFirstFrame` or the
-  next `onVideoFrameAboutToBeRendered` after the seek.
+- Media3: `setSeekParameters(SeekParameters.EXACT)`, `seekTo`, then the next
+  `onRenderedFirstFrame`, which Media3 calls again after each seek.
 - AVPlayer: `seek(to:toleranceBefore: .zero, toleranceAfter: .zero)` and its completion handler.
 - KitePlayer: `seek(to, SeekMode.Precise)`, which returns once the target picture is on screen.
 
@@ -80,19 +95,20 @@ on screen:
 and keep it:
 - Android: `adb exec-out screencap -p > <player>-seek-<target>.png` with the video full screen and
   no controls on it.
-- iPhone: `AVPlayerItemVideoOutput.copyPixelBuffer(forItemTime:)` at the item's current time, its
-  brightness plane written to a file. For KitePlayer, the frame its renderer was handed.
+- iPhone: not taken. Each player's own clock gives the landing in media time instead, which the
+  report gives as the landing minus the target.
 
-The desktop script's `match_frames` compares each picture with the clip's own pictures from
-three before the target to three after, by correlation for a screenshot and byte for byte for a
-brightness plane. A seek is exact when the best match is the target.
+The script crops the video out of each screenshot and compares it with the clip's own pictures
+from three before the target to three after, by correlation, as the desktop script's
+`match_frames` does. A seek is exact when the best match is the target.
 
 **Dropped pictures, from each player's own count.** Over 60 s of playback from the start:
-- Media3: `DecoderCounters.droppedBufferCount` and `skippedOutputBufferCount` from
-  `AnalyticsListener.onVideoDisabled` or `ExoPlayer.getVideoDecoderCounters()`.
+- Media3: `droppedBufferCount` and `skippedOutputBufferCount` of
+  `ExoPlayer.getVideoDecoderCounters()`.
 - AVPlayer: `numberOfDroppedVideoFrames` summed over `AVPlayerItem.accessLog().events`.
 - KitePlayer: `PlaybackStats.droppedFramesLate` and `droppedFramesDecode`.
-- Android also reads the compositor, which sees judder that no player counts:
+- On Android, also read the compositor by hand. It sees judder that no player counts, and the
+  script does not read it:
   `adb shell dumpsys SurfaceFlinger --latency '<layer>'` holds the last 127 frames. Find the layer
   with `--list`, whose names are wrapped in `RequestedLayerState{...}`, and read it again after the
   surface is recreated, because its id changes.
@@ -101,10 +117,9 @@ brightness plane. A seek is exact when the best match is the target.
 - Android: the app reads its own processor time from `/proc/self/stat` fields 14 and 15 at the
   start and the end, and its memory as the largest `Debug.getPss()` taken every 5 s. That is the
   TOTAL PSS that `adb shell dumpsys meminfo <pkg>` prints.
-- iPhone: Instruments with the Activity Monitor template (`xcrun xctrace record --template
-  'Activity Monitor' --attach <app>` for 60 s), reading the app's CPU time and its largest real
-  memory. Or the app reads `task_info` with `TASK_THREAD_TIMES_INFO` and `TASK_VM_INFO`
-  (`phys_footprint`) itself at the start and the end.
+- iPhone: the app reads its own processor time with `getrusage`, and its memory as the largest
+  `phys_footprint` of `task_info` with `TASK_VM_INFO`, taken every 5 s. That is the figure Xcode's
+  memory gauge shows.
 
 ## Writing it down
 

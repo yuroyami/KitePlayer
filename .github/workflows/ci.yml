@@ -195,6 +195,14 @@ jobs:
           ./scripts/run-native-tests.sh -m kiteplayer-output -p macosArm64 --exclude-set no-audio-hardware
           ./scripts/run-native-tests.sh -m kiteplayer-ffmpeg -p macosArm64 --exclude-set no-audio-hardware
 
+      # The Swift package against the macOS slice of its framework, built here (#393).
+      - name: The Swift package, built and tested
+        run: |
+          . scripts/test-env.sh
+          ./kotlin test -p macosArm64 -m kiteplayer-swift
+          python3 scripts/build-xcframework.py -p macosArm64
+          KITEPLAYER_LOCAL_XCFRAMEWORK=1 swift test
+
       # Dokka fails on an unresolved KDoc link, which would otherwise render as plain text.
       - name: API reference
         run: |
@@ -394,7 +402,7 @@ jobs:
           ./kotlin test -p iosSimulatorArm64 -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io \
             -m kiteplayer-rt -m kiteplayer-view -m kiteplayer-adaptive -m kiteplayer-network \
             -m kiteplayer-libass -m kiteplayer-audioviz -m kiteplayer -m kiteplayer-compose-video \
-            -m kiteplayer-carplay -m kiteplayer-srt -m kiteplayer-smb -m kiteplayer-nfs
+            -m kiteplayer-carplay -m kiteplayer-srt -m kiteplayer-smb -m kiteplayer-nfs -m kiteplayer-swift
           ./scripts/run-native-tests.sh -m kiteplayer-output -p iosSimulatorArm64 --exclude-set simulator-audio
 
       - name: Compile the iOS device targets

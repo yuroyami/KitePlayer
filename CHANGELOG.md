@@ -16,9 +16,18 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   with Atmos, DTS, DTS-HD and TrueHD), `PassthroughConfig` with `Everything` and `Off`,
   `AudioConfig.passthrough`, which says which formats pass when `outputMode` is `Passthrough`, and
   `PlayerStreamInfo.codecProfile`. For output backends: `PassthroughAudioSink`,
-  `EncodedAudioFormat`, `EncodedRenderCallback` and `EncodedSinkBuffer`. Nothing passes through yet;
-  a `Passthrough` request still plays PCM and warns. The web worker protocol carries the config and
-  is now 16.
+  `EncodedAudioFormat`, `EncodedRenderCallback` and `EncodedSinkBuffer`. The web worker protocol
+  carries the config and is now 16.
+- Passthrough on Android 10 and later (#180). With `outputMode = Passthrough`, a track whose format
+  the route takes, as an HDMI or S/PDIF receiver does, reaches the receiver unchanged, one whole
+  frame at a time, and `audioOutput.mode` reads `Passthrough` with the codec. A seek starts the
+  receiver on a whole frame. A speed change is refused while the receiver plays, and the volume,
+  equaliser and audio taps do not reach it. Not yet checked on a receiver.
+- A Swift package (#393). An Xcode project adds `https://github.com/yuroyami/KitePlayer` and gets
+  the player as the `KitePlayerKit` XCFramework for iOS, the iOS simulator and macOS, with a Swift
+  layer: `async throws` calls that cancel the Kotlin call, `AsyncStream`s for the flows, `TimeInterval`
+  for durations, Swift enums for the status, errors, warnings and events, and SwiftUI, UIKit and
+  AppKit views. `docs/swift.md` describes it.
 - Bit-perfect output to a USB audio device on Android 14 and later (#432).
   `AudioConfig.outputMode = AudioOutputMode.BitPerfect` makes the sink ask Android for the USB
   device's bit-perfect mixer at the file's own rate and channel count, in the deepest integer

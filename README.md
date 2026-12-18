@@ -95,6 +95,38 @@ API level 1. The Android Gradle plugin refuses the build when an app compiles ag
 build a smaller stack of your own, the
 [module contract](docs/module-contract.md) explains what each module brings in.
 
+### Swift, without Kotlin
+
+A Swift app on iOS or macOS adds the Swift package instead. In Xcode, choose **File > Add Package
+Dependencies** and enter `https://github.com/yuroyami/KitePlayer`. The package carries the player as a
+prebuilt framework, so the app needs no Gradle, no JDK and no linker flags.
+
+```swift
+import KitePlayer
+import SwiftUI
+
+struct PlayerScreen: View {
+    @StateObject private var player = KitePlayer()
+
+    var body: some View {
+        KitePlayerVideoView(player: player)
+            .task {
+                do {
+                    try await player.open(URL(string: "https://example.com/movie.mkv")!)
+                    try await player.seek(to: 5)
+                    try player.play()
+                } catch let KitePlayerFailure.playback(error, message) {
+                    print("cannot play: \(message), \(error)")
+                } catch {}
+            }
+    }
+}
+```
+
+`status`, `position`, `duration` and `error` are published properties. `states`, `progress`, `stats`,
+`subtitleCues` and `events` are async sequences. A Swift task that is cancelled cancels the Kotlin call
+it waits on. `player.kotlin` holds the full Kotlin API. [Swift](docs/swift.md) has the details.
+
 ### What else you need
 
 > [!IMPORTANT]

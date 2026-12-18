@@ -1,0 +1,20 @@
+# The Kotlin half of the Swift package (#393). scripts/build-xcframework.sh links it, with the
+# player it exports, into KitePlayerKit.xcframework. It holds the calls that Swift can cancel and the
+# flow watchers that Swift cannot write itself. Not published to Maven Central.
+product:
+  type: kmp/lib
+  platforms: [ iosArm64, iosSimulatorArm64, macosArm64 ]
+
+apply:
+  - //kiteplayer.module-template.yaml
+
+dependencies:
+  - //kiteplayer: exported
+
+test-dependencies:
+  - $libs.kotlinx.coroutines.test
+
+settings:
+  kotlin:
+    freeCompilerArgs: [ -Xexpect-actual-classes ]
+    optIns: [ kotlinx.cinterop.ExperimentalForeignApi ]

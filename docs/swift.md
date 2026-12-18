@@ -1,0 +1,71 @@
+# Swift
+
+The Swift package lets an iOS or macOS app use KitePlayer from Swift alone. It has two parts:
+
+- `KitePlayerKit`, a prebuilt XCFramework. It holds the whole Kotlin player for `iosArm64`,
+  `iosSimulatorArm64` and `macosArm64`, with FFmpeg, libass and the Apple audio and video output.
+- `KitePlayer`, a thin Swift layer over that framework. It holds no player logic of its own: every
+  call goes to the Kotlin player.
+
+## Add the package
+
+In Xcode, choose **File > Add Package Dependencies** and enter
+`https://github.com/yuroyami/KitePlayer`. The package needs iOS 15 or macOS 12.
+
+The framework is dynamic, so the app needs no linker flags. It carries a privacy manifest with the
+two entries that the [iOS setup](../README.md#ios-setup) lists, so the app does not have to declare
+them again.
+
+## What the Swift layer gives
+
+| Kotlin | Swift |
+| --- | --- |
+| `suspend fun open`, `seek`, `stop`, `selectTrack`, `closeAndAwait` | `async throws` calls. Cancelling the Swift task cancels the Kotlin call. |
+| `StateFlow` and `SharedFlow`: `state`, `progress`, `stats`, `subtitleCues`, `events` | `AsyncStream`s with the same names. The watch stops when the loop ends. |
+| `PlayerSnapshot` | The published properties `status`, `position`, `duration` and `error`, for SwiftUI. |
+| `kotlin.time.Duration` | `TimeInterval`, in seconds. |
+| `PlaybackStatus` | The Swift enum `PlayerStatus`. |
+| `PlaybackError`, `PlaybackWarning`, `PlayerEvent` | The Swift enums `PlayerError`, `PlayerWarning` and `PlayerEvent`. A `switch` over them is exhaustive. Each case carries the Kotlin value with its details. |
+| A failed call | `KitePlayerFailure.playback(PlayerError, message:)` or `KitePlayerFailure.refused(message)`. A cancelled call throws `CancellationError`. |
+
+The video views:
+
+- `KitePlayerVideoView(player:)` is the SwiftUI view on both platforms.
+- On iOS, `KitePlayerUIView` is the UIKit view. It is the library's own view, with the Metal and the
+  sample buffer renderers.
+- On macOS, `KitePlayerNSView` is the AppKit view. It draws into a sample buffer layer.
+
+Everything else is on `player.kotlin`, the Kotlin `KitePlayer`, as Kotlin's Objective-C export
+shapes it. A Kotlin call that can fail throws a Swift error there too.
+
+## Build the framework
+
+The Kotlin Toolchain has no framework product, so `scripts/build-xcframework.py` links the framework
+itself. For each platform it relinks the test binary of `kiteplayer-swift`, reads the klibs from the
+toolchain's log and links them with `-produce=framework`. It also writes
+`swift/Sources/KitePlayer/Generated.swift`, the Swift enums, from the framework's header.
+
+```bash
+python3 scripts/build-xcframework.py            # build/xcframework/KitePlayerKit.xcframework
+python3 scripts/build-xcframework.py --zip      # the release zip, and Package.swift's checksum
+```
+
+Each platform is a full Kotlin/Native link of the player, so the script runs them one at a time.
+
+To build and test the Swift layer against the local framework:
+
+```bash
+KITEPLAYER_LOCAL_XCFRAMEWORK=1 swift test
+```
+
+## Release
+
+`Package.swift` points at `KitePlayerKit-<version>.xcframework.zip` on the GitHub release of the same
+version, with its checksum. Before you publish the GitHub release:
+
+1. Run `python3 scripts/build-xcframework.py --zip`. It updates the version and the checksum in
+   `Package.swift`.
+2. Commit `Package.swift` and tag that commit.
+3. Attach the zip to the GitHub release.
+
+The zip is about 40 MB for each platform. It does not count toward the klib size check.

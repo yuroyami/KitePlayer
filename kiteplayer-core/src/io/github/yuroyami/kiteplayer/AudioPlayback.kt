@@ -123,6 +123,18 @@ public class AudioPlayback(
      */
     private var fullRingWait: Duration = FULL_RING_WAIT_MIN
 
+    /**
+     * The compressed stream this path sends to a receiver in place of samples, or null for PCM
+     * (#180). Set before [open], which then opens the sink with
+     * [io.github.yuroyami.kiteplayer.spi.PassthroughAudioSink.openPassthrough] and an
+     * [EncodedRing], and the feeder hands units to [submitEncoded] in place of [submitDecoded].
+     */
+    internal var passthrough: io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat? = null
+
+    /** The format a passthrough sink opened, or null for PCM. */
+    internal var passthroughOpened: io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat? = null
+        private set
+
     /** Opens the device and the ring behind it. A test replaces it to supply its own ring. */
     internal var openPath: suspend (AudioSink, AudioFormat, (AudioFormat) -> Int) -> OpenedAudioPath =
         ::openAudioPath
@@ -346,6 +358,7 @@ public class AudioPlayback(
         // The device and the ring, opened together, because the ring's format is the format the device
         // accepted and its capacity depends on that format and on the device's own period. Which kind
         // of ring comes back is the sink's choice; see `openAudioPath`.
+        passthrough?.let { encoded -> return openEncoded(encoded) }
         var capacityFrames = 0
         val opened = openPath(sink, request) { negotiated ->
             max(
@@ -383,6 +396,49 @@ public class AudioPlayback(
             )
         }
         return negotiated
+    }
+
+    /**
+     * Opens a passthrough sink for [encoded] behind an [EncodedRing] (#180). The ring holds twice
+     * [bufferDuration], because one encoded unit can carry up to 43 ms of sound, so a PCM-sized
+     * queue would hold only a few of them.
+     */
+    private suspend fun openEncoded(encoded: io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat): AudioFormat {
+        val passing = sink as? io.github.yuroyami.kiteplayer.spi.PassthroughAudioSink
+            ?: error("the ${sink::class.simpleName} output cannot pass a compressed stream through")
+        val decoded = AudioFormat(encoded.sampleRate, encoded.channels, io.github.yuroyami.kiteplayer.spi.SampleFormat.S16)
+        val encodedRing = io.github.yuroyami.kiteplayer.internal.EncodedRing(decoded, bufferDuration.inWholeMicroseconds * 2)
+        passthroughOpened = passing.openPassthrough(encoded, encodedRing)
+        fullRingWait = FULL_RING_WAIT_MIN
+        synchronized(lock) { ring = encodedRing }
+        format = decoded
+        synchronized(lock) {
+            timeline.clear()
+            join = Join.None
+        }
+        restartEpoch()
+        return decoded
+    }
+
+    /**
+     * Hands one encoded unit to the passthrough ring, waiting while the ring is full (#180). As for
+     * [submitDecoded], [abort] gives the unit up, and the caller then flushes.
+     *
+     * @return true when the ring took the unit.
+     */
+    internal suspend fun submitEncoded(
+        pts: Pts,
+        bytes: ByteArray,
+        frames: Int,
+        abort: () -> Boolean,
+        idle: suspend (Duration) -> Unit,
+    ): Boolean {
+        while (true) {
+            val encodedRing = synchronized(lock) { ring } as? io.github.yuroyami.kiteplayer.internal.EncodedRing ?: return false
+            if (encodedRing.offer(pts, bytes, frames)) return true
+            if (abort()) return false
+            idle(fullRingWait)
+        }
     }
 
     /** The feeder's bookkeeping for an empty ring. */

@@ -1,0 +1,310 @@
+package io.github.yuroyami.kiteplayer.output
+
+import android.media.AudioAttributes
+import android.media.AudioTimestamp
+import android.media.AudioTrack
+import android.os.Build
+import android.os.Process
+import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioEncoding
+import io.github.yuroyami.kiteplayer.MonotonicClock
+import io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat
+import io.github.yuroyami.kiteplayer.spi.EncodedRenderCallback
+import io.github.yuroyami.kiteplayer.spi.EncodedSinkBuffer
+import android.media.AudioFormat as PlatformAudioFormat
+
+/**
+ * One compressed `AudioTrack`, as passthrough to a receiver opens it (#180). A seam over the
+ * platform so the host suite drives [EncodedTrackOutput] with a fake.
+ */
+internal interface EncodedTrackDriver {
+    fun onWriterThreadStart()
+    fun play()
+
+    /** Pauses and unblocks a blocking write. */
+    fun pause()
+
+    /** Stops and unblocks a blocking write. */
+    fun stop()
+    fun flush()
+    fun release()
+    fun setVolume(gain: Float)
+
+    /** Blocking write of whole units. Returns the bytes written, or a negative platform error. */
+    fun write(bytes: ByteArray, offset: Int, length: Int): Int
+
+    /** The decoded frames the receiver has played, as `playbackHeadPosition` counts them. */
+    fun playbackHeadPosition(): Int
+
+    /** The platform's timestamp of a played frame, or null when it has none yet. */
+    fun timestamp(): DriverTimestamp?
+}
+
+internal fun interface EncodedTrackDriverFactory {
+    /** Opens a track for [format]. Throwing is the only refusal. */
+    fun open(format: EncodedAudioFormat, content: AudioContent): EncodedTrackDriver
+}
+
+/** The platform encoding of [encoding], or null where this Android has none. */
+internal fun platformEncodingOf(encoding: AudioEncoding): Int? = when (encoding) {
+    AudioEncoding.Ac3 -> PlatformAudioFormat.ENCODING_AC3
+    AudioEncoding.EAc3 -> PlatformAudioFormat.ENCODING_E_AC3
+    AudioEncoding.EAc3Joc -> if (Build.VERSION.SDK_INT >= 28) PlatformAudioFormat.ENCODING_E_AC3_JOC else null
+    AudioEncoding.Dts -> PlatformAudioFormat.ENCODING_DTS
+    AudioEncoding.DtsHd -> PlatformAudioFormat.ENCODING_DTS_HD
+    AudioEncoding.DolbyTrueHd -> PlatformAudioFormat.ENCODING_DOLBY_TRUEHD
+}
+
+/** The highest bit rate of [encoding] in bytes per second, which sizes a quarter second of track buffer. */
+internal fun peakBytesPerSecond(encoding: AudioEncoding): Int = when (encoding) {
+    AudioEncoding.Ac3 -> 80_000
+    AudioEncoding.EAc3, AudioEncoding.EAc3Joc -> 768_000
+    AudioEncoding.Dts -> 192_000
+    AudioEncoding.DtsHd, AudioEncoding.DolbyTrueHd -> 2_250_000
+}
+
+private fun encodedChannelMask(channels: Int): Int = when {
+    channels >= 8 -> PlatformAudioFormat.CHANNEL_OUT_7POINT1_SURROUND
+    channels >= 6 -> PlatformAudioFormat.CHANNEL_OUT_5POINT1
+    else -> PlatformAudioFormat.CHANNEL_OUT_STEREO
+}
+
+private fun platformFormatOf(format: EncodedAudioFormat): PlatformAudioFormat? {
+    val encoding = platformEncodingOf(format.encoding) ?: return null
+    return PlatformAudioFormat.Builder()
+        .setEncoding(encoding)
+        .setSampleRate(format.sampleRate)
+        .setChannelMask(encodedChannelMask(format.channels))
+        .build()
+}
+
+private fun mediaAttributes(content: AudioContent): AudioAttributes =
+    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(contentType(content)).build()
+
+/**
+ * Whether the current route takes [format] unchanged, as `AudioTrack.isDirectPlaybackSupported`
+ * answers. Android 9 and older have no such question, so they answer false and the engine decodes.
+ */
+internal fun platformSupportsPassthrough(format: EncodedAudioFormat): Boolean {
+    if (Build.VERSION.SDK_INT < 29) return false
+    val platform = platformFormatOf(format) ?: return false
+    return try {
+        AudioTrack.isDirectPlaybackSupported(platform, mediaAttributes(AudioContent.Movie))
+    } catch (_: Throwable) {
+        false
+    }
+}
+
+/** The platform [EncodedTrackDriver]. */
+internal class PlatformEncodedTrackDriver(format: EncodedAudioFormat, content: AudioContent) : EncodedTrackDriver {
+
+    private val track: AudioTrack
+    private val stamp = AudioTimestamp()
+    private val out = DriverTimestamp()
+    private var buffer: java.nio.ByteBuffer = java.nio.ByteBuffer.allocateDirect(0)
+
+    init {
+        val platform = requireNotNull(platformFormatOf(format)) { "this Android has no encoding for ${format.encoding}" }
+        track = AudioTrack.Builder()
+            .setAudioAttributes(mediaAttributes(content))
+            .setAudioFormat(platform)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setBufferSizeInBytes(peakBytesPerSecond(format.encoding) / 4)
+            .build()
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            track.release()
+            throw IllegalStateException("AudioTrack did not initialise ${format.encoding} at ${format.sampleRate} Hz")
+        }
+    }
+
+    override fun onWriterThreadStart() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+    }
+
+    override fun play() = track.play()
+    override fun pause() = track.pause()
+    override fun stop() = track.stop()
+    override fun flush() = track.flush()
+    override fun release() = track.release()
+    override fun setVolume(gain: Float) {
+        track.setVolume(gain)
+    }
+
+    override fun write(bytes: ByteArray, offset: Int, length: Int): Int {
+        if (buffer.capacity() < length) buffer = java.nio.ByteBuffer.allocateDirect(length)
+        buffer.clear()
+        buffer.put(bytes, offset, length)
+        buffer.flip()
+        return track.write(buffer, length, AudioTrack.WRITE_BLOCKING)
+    }
+
+    override fun playbackHeadPosition(): Int = track.playbackHeadPosition
+
+    override fun timestamp(): DriverTimestamp? =
+        if (track.getTimestamp(stamp)) {
+            out.framePosition = stamp.framePosition
+            out.nanoTime = stamp.nanoTime
+            out
+        } else {
+            null
+        }
+}
+
+/**
+ * The writer of one passthrough track (#180). Its thread asks the engine for one whole unit at a
+ * time and writes it with a blocking write, so the track's own buffer paces it. The start time it
+ * hands the engine is when the first frame of that unit plays: the newest platform timestamp moved
+ * on by the frames written since, or the clock plus what is queued while there is no timestamp.
+ */
+internal class EncodedTrackOutput(
+    private val driver: EncodedTrackDriver,
+    private val format: EncodedAudioFormat,
+    private val render: EncodedRenderCallback,
+    private val clock: MonotonicClock,
+) {
+    private val lock = Any()
+    private var writer: Thread? = null
+    @Volatile private var running = false
+    @Volatile private var failed = false
+    @Volatile var writtenFrames: Long = 0L
+        private set
+    private var headWrap = AudioTrackSink.WrapState()
+
+    /** A timestamp older than the last start dates the time before a pause, so it is not used. */
+    @Volatile private var timestampFloorNanos = Long.MIN_VALUE
+
+    /** TrueHD goes to the track 16 access units at a time, as receivers expect it; the rest one at a time. */
+    private val unitsPerWrite = if (format.encoding == AudioEncoding.DolbyTrueHd) 16 else 1
+
+    /** Room for 16 TrueHD access units or one unit of any other format. */
+    private val unit = UnitBuffer(256 * 1024)
+
+    val isFailed: Boolean get() = failed
+
+    fun start() {
+        synchronized(lock) {
+            if (running) return
+            timestampFloorNanos = clock.nanos()
+            driver.play()
+            running = true
+            writer = Thread({ loop() }, "kiteplayer-passthrough-writer").also { it.start() }
+        }
+    }
+
+    /** Pauses without discarding what the receiver holds. */
+    fun pause() {
+        synchronized(lock) {
+            running = false
+            driver.pause()
+        }
+        join()
+    }
+
+    /** Stops and discards everything written, for a seek or a stop. */
+    fun stop() {
+        pause()
+        synchronized(lock) {
+            driver.stop()
+            driver.flush()
+            writtenFrames = 0L
+            headWrap = AudioTrackSink.WrapState()
+        }
+    }
+
+    /** Plays out what is written, within [boundMillis], then stops. */
+    fun drain(boundMillis: Long) {
+        synchronized(lock) { running = false }
+        join()
+        var polls = boundMillis / 10
+        while (playedFrames() < writtenFrames && polls-- > 0) Thread.sleep(10)
+        synchronized(lock) {
+            driver.stop()
+            writtenFrames = 0L
+            headWrap = AudioTrackSink.WrapState()
+        }
+    }
+
+    fun setVolume(gain: Float) = driver.setVolume(gain)
+
+    fun close() {
+        synchronized(lock) {
+            running = false
+            driver.pause()
+            driver.stop()
+        }
+        join()
+        synchronized(lock) {
+            driver.flush()
+            driver.release()
+        }
+    }
+
+    /** What is written and not yet played, in nanoseconds. */
+    fun latencyNanos(): Long {
+        val queued = writtenFrames - playedFrames()
+        return if (queued <= 0) 0 else AudioTrackSink.framesToNanos(queued, format.sampleRate)
+    }
+
+    private fun join() {
+        val t = synchronized(lock) { writer }
+        if (t != null && t !== Thread.currentThread()) t.join()
+        synchronized(lock) { if (writer === t) writer = null }
+    }
+
+    private fun playedFrames(): Long = AudioTrackSink.extendTimestampFrames(
+        driver.playbackHeadPosition().toLong() and 0xFFFF_FFFFL,
+        headWrap,
+    )
+
+    /** When the next frame written plays, on [clock]. */
+    private fun nextStartNanos(): Long {
+        val now = clock.nanos()
+        val stamp = driver.timestamp()
+        if (stamp != null && stamp.nanoTime > 0 && stamp.nanoTime >= timestampFloorNanos) {
+            return stamp.nanoTime + AudioTrackSink.framesToNanos(writtenFrames - stamp.framePosition, format.sampleRate)
+        }
+        val queued = (writtenFrames - playedFrames()).coerceAtLeast(0)
+        return now + AudioTrackSink.framesToNanos(queued, format.sampleRate)
+    }
+
+    private fun loop() {
+        driver.onWriterThreadStart()
+        while (running) {
+            unit.reset()
+            val frames = render.onRender(unit, unitsPerWrite, nextStartNanos())
+            if (frames <= 0) {
+                // Nothing ready: the receiver keeps playing what it holds.
+                Thread.sleep(5)
+                continue
+            }
+            var at = 0
+            while (at < unit.used && running) {
+                val written = driver.write(unit.bytes, at, unit.used - at)
+                if (written < 0) {
+                    failed = true
+                    running = false
+                    return
+                }
+                at += written
+            }
+            writtenFrames += frames
+        }
+    }
+
+    private class UnitBuffer(capacity: Int) : EncodedSinkBuffer {
+        val bytes = ByteArray(capacity)
+        var used = 0
+
+        fun reset() {
+            used = 0
+        }
+
+        override val remainingBytes: Int get() = bytes.size - used
+
+        override fun write(source: ByteArray, offset: Int, length: Int) {
+            require(length <= remainingBytes) { "the unit is larger than the writer's buffer" }
+            source.copyInto(bytes, used, offset, offset + length)
+            used += length
+        }
+    }
+}

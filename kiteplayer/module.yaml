@@ -2,12 +2,14 @@
 # libass and, where the platform has one, the HTTP and HTTPS transport.
 product:
   type: kmp/lib
-  platforms: [ jvm, android, js, wasmJs, macosArm64, iosArm64, iosSimulatorArm64, iosX64, linuxX64, linuxArm64, mingwX64, androidNativeArm32, androidNativeArm64, androidNativeX64 ]
+  platforms: [ jvm, android, js, wasmJs, macosArm64, iosArm64, iosSimulatorArm64, iosX64, tvosArm64, tvosSimulatorArm64, linuxX64, linuxArm64, mingwX64, androidNativeArm32, androidNativeArm64, androidNativeX64 ]
 
 aliases:
   - jvmAndAndroid: [ jvm, android ]
   # Every platform with a network transport. Linux, Windows and Android native have none yet.
-  - network: [ android, iosArm64, iosSimulatorArm64, iosX64, macosArm64, jvm, js, wasmJs ]
+  - network: [ android, iosArm64, iosSimulatorArm64, iosX64, tvosArm64, tvosSimulatorArm64, macosArm64, jvm, js, wasmJs ]
+  # The Apple platforms with a player view and picture in picture, which the media session takes.
+  - macosAndIos: [ macosArm64, iosArm64, iosSimulatorArm64, iosX64 ]
 
 apply:
   - //kiteplayer.module-template.yaml
@@ -70,7 +72,7 @@ plugins:
   abi-check:
     enabled: true
     androidDumpDir: api/android
-    klibPlatforms: [ iosArm64, iosSimulatorArm64, js, linuxArm64, linuxX64, macosArm64, mingwX64, wasmJs ]
+    klibPlatforms: [ iosArm64, iosSimulatorArm64, js, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, wasmJs ]
   dokka:
     enabled: true
     moduleName: kiteplayer
@@ -117,6 +119,14 @@ settings@iosSimulatorArm64:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer, -Xshort-module-name=kiteplayer ]
 
 settings@iosX64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer, -Xshort-module-name=kiteplayer ]
+
+settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer, -Xshort-module-name=kiteplayer ]
+
+settings@tvosSimulatorArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer, -Xshort-module-name=kiteplayer ]
 
@@ -167,6 +177,14 @@ test-settings@iosSimulatorArm64:
     freeCompilerArgs: [ -module-name=kiteplayer_test, -Xshort-module-name=kiteplayer_test ]
 
 test-settings@iosX64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer_test, -Xshort-module-name=kiteplayer_test ]
+
+test-settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer_test, -Xshort-module-name=kiteplayer_test ]
+
+test-settings@tvosSimulatorArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=kiteplayer_test, -Xshort-module-name=kiteplayer_test ]
 

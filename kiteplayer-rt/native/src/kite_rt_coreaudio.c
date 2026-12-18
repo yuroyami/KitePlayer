@@ -40,9 +40,14 @@
 #include <TargetConditionals.h>
 #endif
 
-#if defined(__APPLE__) && \
-    ((defined(TARGET_OS_OSX) && TARGET_OS_OSX) || \
-     (defined(TARGET_OS_IOS) && TARGET_OS_IOS))
+/* iOS and tvOS reach the output through RemoteIO, where the audio session owns the route. */
+#if defined(__APPLE__) && ((defined(TARGET_OS_IOS) && TARGET_OS_IOS) || (defined(TARGET_OS_TV) && TARGET_OS_TV))
+#define KPRT_REMOTE_IO 1
+#else
+#define KPRT_REMOTE_IO 0
+#endif
+
+#if defined(__APPLE__) && ((defined(TARGET_OS_OSX) && TARGET_OS_OSX) || KPRT_REMOTE_IO)
 
 #include "kite_rt_sink_internal.h"
 
@@ -452,7 +457,7 @@ int32_t kprt_test_invoke_render_callback(kprt_sink *sink,
 
 /* ---- Lifecycle ---- */
 
-#if !(defined(TARGET_OS_IOS) && TARGET_OS_IOS)
+#if !KPRT_REMOTE_IO
 /* The HALOutput component, which a sink bound to one device needs: DefaultOutput follows the system
  * default by itself, and would leave the named device the moment the default changed. A separate
  * function, so the DefaultOutput description stays one constant in the object, where
@@ -483,7 +488,7 @@ static int32_t kprt_make_unit(uint32_t device_id, AudioComponentInstance *out_in
 
     memset(&description, 0, sizeof(description));
     description.componentType = kAudioUnitType_Output;
-#if defined(TARGET_OS_IOS) && TARGET_OS_IOS
+#if KPRT_REMOTE_IO
     /* The audio session owns the route on iOS, so there is no device to bind. */
     if (device_id != 0)
         return KPRT_SINK_BAD_ARGUMENT;
@@ -492,7 +497,7 @@ static int32_t kprt_make_unit(uint32_t device_id, AudioComponentInstance *out_in
     description.componentSubType = kAudioUnitSubType_DefaultOutput;
 #endif
     description.componentManufacturer = kAudioUnitManufacturer_Apple;
-#if defined(TARGET_OS_IOS) && TARGET_OS_IOS
+#if KPRT_REMOTE_IO
     component = AudioComponentFindNext(NULL, &description);
 #else
     component = device_id != 0 ? kprt_hal_output_component() : AudioComponentFindNext(NULL, &description);
@@ -506,7 +511,7 @@ static int32_t kprt_make_unit(uint32_t device_id, AudioComponentInstance *out_in
         return KPRT_SINK_INSTANCE_REFUSED;
     }
 
-#if !(defined(TARGET_OS_IOS) && TARGET_OS_IOS)
+#if !KPRT_REMOTE_IO
     /* Bound before any format is set, so the formats and the channel queries are the named
      * device's. */
     if (device_id != 0) {

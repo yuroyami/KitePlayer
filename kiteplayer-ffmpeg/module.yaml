@@ -10,6 +10,8 @@ product:
     - iosArm64
     - iosSimulatorArm64
     - iosX64
+    - tvosArm64
+    - tvosSimulatorArm64
     - linuxX64
     - linuxArm64
     - mingwX64
@@ -19,15 +21,15 @@ product:
 
 aliases:
   # Code that runs over the FFmpeg C API in-process: every platform but the web ones.
-  - jvmAndNative: [ jvm, android, macosArm64, iosArm64, iosSimulatorArm64, iosX64, linuxX64, linuxArm64, mingwX64,
+  - jvmAndNative: [ jvm, android, macosArm64, iosArm64, iosSimulatorArm64, iosX64, tvosArm64, tvosSimulatorArm64, linuxX64, linuxArm64, mingwX64,
       androidNativeArm32, androidNativeArm64, androidNativeX64 ]
   - jvmAndAndroid: [ jvm, android ]
-  - posix: [ macosArm64, iosArm64, iosSimulatorArm64, iosX64, linuxX64, linuxArm64, androidNativeArm32,
+  - posix: [ macosArm64, iosArm64, iosSimulatorArm64, iosX64, tvosArm64, tvosSimulatorArm64, linuxX64, linuxArm64, androidNativeArm32,
       androidNativeArm64, androidNativeX64 ]
   # Native platforms with no cipher of their own to reach (#866): every native one but Apple's.
   - nativeNotApple: [ linuxX64, linuxArm64, mingwX64, androidNativeArm32, androidNativeArm64, androidNativeX64 ]
   # The tests that drive the real FFmpeg backend: the JVM and every native platform.
-  - realBackend: [ jvm, macosArm64, iosArm64, iosSimulatorArm64, iosX64, linuxX64, linuxArm64, mingwX64,
+  - realBackend: [ jvm, macosArm64, iosArm64, iosSimulatorArm64, iosX64, tvosArm64, tvosSimulatorArm64, linuxX64, linuxArm64, mingwX64,
       androidNativeArm32, androidNativeArm64, androidNativeX64 ]
 
 apply:
@@ -66,7 +68,7 @@ plugins:
   abi-check:
     enabled: true
     androidDumpDir: api/android
-    klibPlatforms: [ iosArm64, iosSimulatorArm64, linuxArm64, linuxX64, macosArm64, mingwX64, wasmJs ]
+    klibPlatforms: [ iosArm64, iosSimulatorArm64, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, wasmJs ]
   dokka:
     enabled: true
     moduleName: kiteplayer-ffmpeg
@@ -125,6 +127,14 @@ settings@iosX64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-ffmpeg, -Xshort-module-name=kiteplayer-ffmpeg ]
 
+settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-ffmpeg, -Xshort-module-name=kiteplayer-ffmpeg ]
+
+settings@tvosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-ffmpeg, -Xshort-module-name=kiteplayer-ffmpeg ]
+
 settings@androidNativeArm32:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-ffmpeg, -Xshort-module-name=kiteplayer-ffmpeg ]
@@ -172,6 +182,14 @@ test-settings@js:
     freeCompilerArgs: [ -Xir-module-name=kiteplayer-ffmpeg_test ]
 
 test-settings@iosX64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer-ffmpeg_test, -Xshort-module-name=kiteplayer-ffmpeg_test ]
+
+test-settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer-ffmpeg_test, -Xshort-module-name=kiteplayer-ffmpeg_test ]
+
+test-settings@tvosSimulatorArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=kiteplayer-ffmpeg_test, -Xshort-module-name=kiteplayer-ffmpeg_test ]
 

@@ -125,6 +125,10 @@ internal class SrtReceiver(
 
     /** Handles one packet. Returns false when the peer ended the connection. */
     private fun handle(packet: ByteArray, length: Int, now: Duration): Boolean {
+        // Every packet after the handshake names this socket. A handshake is the exception: a
+        // caller that repeats its conclusion may still address socket 0 (#1039).
+        val handshake = Srt.isControl(packet) && Srt.controlType(packet) == Srt.HANDSHAKE
+        if (!handshake && Srt.destination(packet) != socketId) return true
         if (!Srt.isControl(packet)) {
             data(packet, length, now)
             return true
@@ -155,6 +159,12 @@ internal class SrtReceiver(
         val ahead = Srt.seqDiff(sequence, deliverFrom)
         if (ahead < 0 || ahead >= MAX_WINDOW || buffer.containsKey(sequence)) return
 
+        // With keys, a clear packet is not from the sender that has the passphrase. It is dropped
+        // before it takes a place in the sequence, so the real packet can still arrive (#1039).
+        if (keys != null && Srt.keyFlags(packet) == 0) {
+            undecryptable.bump()
+            return
+        }
         val payload = packet.copyOfRange(0, length)
         val readable = if (Srt.keyFlags(packet) == 0) true else keys?.decrypt(payload, length) ?: false
         if (!readable) undecryptable.bump()
@@ -393,19 +403,37 @@ internal class SrtReceiver(
                 val socketId = newSocketId()
                 val cookie = secureRandomBytes(4).word(0)
                 val packet = ByteArray(RECEIVE_BUFFER)
+                // A listener waits for its first caller as long as the reader wants. Once a caller
+                // starts a handshake, it has the connect timeout to finish it (#1036).
+                var handshakeStarted: TimeMark? = null
+                var lastHandshake = "none"
                 while (true) {
                     if (!active()) throw MediaIoException("The SRT listener stopped waiting")
+                    val begun = handshakeStarted
+                    if (begun != null && begun.elapsedNow() > address.connectTimeout) {
+                        throw MediaIoException(
+                            "An SRT caller started a handshake on port ${address.port} and did not finish it within " +
+                                "${address.connectTimeout}; the last handshake it sent was $lastHandshake",
+                        )
+                    }
                     val got = connection.read(packet, 0, packet.size, HANDSHAKE_RETRY)
                     if (got < 0) throw MediaIoException("The SRT listener socket closed")
                     if (got < Srt.HEADER || !Srt.isControl(packet) || Srt.controlType(packet) != Srt.HANDSHAKE) continue
                     val handshake = Handshake.decode(packet, got) ?: continue
+                    lastHandshake = "type ${handshake.type}, version ${handshake.version}"
                     when (handshake.type) {
                         Srt.HS_INDUCTION -> {
+                            if (handshakeStarted == null) handshakeStarted = TimeSource.Monotonic.markNow()
                             val reply = Handshake(5, 0, Srt.MAGIC, handshake.initialSequence, Srt.HS_INDUCTION, socketId, cookie).encode()
                             sendHandshake(connection, reply, started, handshake.socketId)
                         }
                         Srt.HS_CONCLUSION -> {
-                            if (handshake.cookie != cookie) continue
+                            if (handshake.cookie != cookie) {
+                                lastHandshake += ", with a cookie this listener did not give"
+                                continue
+                            }
+                            // The caller proved it got our cookie, so it is the peer from now on (#1040).
+                            connection.confirmPeer()
                             return conclude(connection, address, handshake, socketId, started)
                         }
                     }

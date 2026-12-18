@@ -13,6 +13,9 @@ import io.github.yuroyami.kiteplayer.spi.AudioSink
 import io.github.yuroyami.kiteplayer.spi.AudioSinkBuffer
 import io.github.yuroyami.kiteplayer.spi.AudioSinkEvent
 import io.github.yuroyami.kiteplayer.spi.AudioSinkFactory
+import io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat
+import io.github.yuroyami.kiteplayer.spi.EncodedRenderCallback
+import io.github.yuroyami.kiteplayer.spi.PassthroughAudioSink
 import io.github.yuroyami.kiteplayer.spi.SampleFormat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -54,7 +57,11 @@ public class AudioTrackSink internal constructor(
      * without a `Context`, which opens what the engine asks.
      */
     private val probe: AudioOutputProbe? = null,
-) : AudioSink {
+    /** Opens a compressed track for passthrough to a receiver (#180). */
+    private val encodedFactory: EncodedTrackDriverFactory = EncodedTrackDriverFactory(::PlatformEncodedTrackDriver),
+    /** Whether the current route takes a compressed format unchanged (#180). */
+    private val passthroughCheck: (EncodedAudioFormat) -> Boolean = ::platformSupportsPassthrough,
+) : PassthroughAudioSink {
 
     public constructor() : this(null)
 
@@ -183,6 +190,7 @@ public class AudioTrackSink internal constructor(
         synchronized(lifecycle) {
             deviceGain = gain
             driver?.setVolume(gain)
+            encoded?.setVolume(gain)
         }
         return true
     }
@@ -279,6 +287,31 @@ public class AudioTrackSink internal constructor(
     }
 
     /* What the last open asked for and chose, for the watch to compare against (#699). */
+    /** The passthrough writer while a compressed track is open, or null (#180). */
+    @Volatile private var encoded: EncodedTrackOutput? = null
+
+    override fun supportsPassthrough(format: EncodedAudioFormat): Boolean =
+        runCatching { passthroughCheck(format) }.getOrDefault(false)
+
+    override suspend fun openPassthrough(format: EncodedAudioFormat, render: EncodedRenderCallback): EncodedAudioFormat {
+        val track = synchronized(lifecycle) {
+            check(!closed) { "AudioTrackSink is closed" }
+            check(driver == null && encoded == null) { "AudioTrackSink is already open" }
+            encodedFactory.open(format, content)
+        }
+        synchronized(lifecycle) {
+            try {
+                track.setVolume(deviceGain)
+            } catch (failure: Throwable) {
+                track.release()
+                throw failure
+            }
+            encoded = EncodedTrackOutput(track, format, render, clock)
+            state = AudioOutputState(AudioOutputMode.Passthrough, format.channels, format.sampleRate, codec = format.codec)
+        }
+        return format
+    }
+
     @Volatile private var openedRequest: AudioFormat? = null
     @Volatile private var openedPlan: ChannelPlan? = null
     @Volatile private var state: AudioOutputState? = null
@@ -395,6 +428,7 @@ public class AudioTrackSink internal constructor(
     }
 
     override suspend fun start() {
+        encoded?.let { it.start(); return }
         recoverIfFailed()
         synchronized(lifecycle) {
             val d = driver ?: error("start before open")
@@ -444,6 +478,7 @@ public class AudioTrackSink internal constructor(
     }
 
     override suspend fun stop() {
+        encoded?.let { it.stop(); return }
         /* Signal, unblock the blocking write, join, THEN flush: flushing while the writer still
          * writes would interleave discarded and live frames (step 7's ordering). The join runs
          * outside [lifecycle] per the lock discipline above. */
@@ -469,6 +504,7 @@ public class AudioTrackSink internal constructor(
     }
 
     override suspend fun drain() {
+        encoded?.let { it.drain(ENCODED_DRAIN_BOUND_MILLIS); return }
         val d = synchronized(lifecycle) { driver ?: return }
         synchronized(lifecycle) {
             draining = true
@@ -515,6 +551,7 @@ public class AudioTrackSink internal constructor(
     }
 
     override suspend fun setPaused(paused: Boolean): Boolean {
+        encoded?.let { if (paused) it.pause() else it.start(); return true }
         if (paused) {
             /* Signal, pause the driver to unblock a blocking write, join WITHOUT flushing:
              * pause discards nothing (step 7). Join outside the lock, as always. */
@@ -538,6 +575,7 @@ public class AudioTrackSink internal constructor(
     }
 
     override fun latencyNanos(): Long {
+        encoded?.let { return it.latencyNanos() }
         val d = driver ?: return 0
         val format = accepted ?: return 0
         val played = newestPlayedPosition(d)
@@ -552,6 +590,11 @@ public class AudioTrackSink internal constructor(
             stopWatch?.invoke()
             stopWatch = null
             state = null
+            encoded?.let { output ->
+                encoded = null
+                output.close()
+                return
+            }
             val d = driver ?: return
             writerRun = false
             d.pause()
@@ -837,6 +880,9 @@ public class AudioTrackSink internal constructor(
 
         /** The output delay last measured on each route, kept for the life of the process (#821). */
         private val processRouteGaps: MutableMap<String, Long> = java.util.concurrent.ConcurrentHashMap()
+
+        /** How long a passthrough drain waits for the receiver to play what it holds. */
+        private const val ENCODED_DRAIN_BOUND_MILLIS = 1_000L
 
         /** How often a drain checks that the writer ended. */
         private const val WRITER_EXIT_POLL_MILLIS = 5L

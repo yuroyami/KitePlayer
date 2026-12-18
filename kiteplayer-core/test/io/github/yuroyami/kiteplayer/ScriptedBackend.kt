@@ -174,6 +174,10 @@ internal class MediaScript(
     val channels: Int = 2,
     /** Sample frames in one decoded audio buffer. 1024 is what AAC produces. */
     val audioBufferFrames: Int = 1024,
+    /** The codec the main audio track names, as FFmpeg would (#180). */
+    val audioCodec: String = "scripted-audio",
+    /** The bytes of the main audio track's packet at each start, or null for zeros (#180). */
+    val audioPacketBytes: ((ptsUs: Long) -> ByteArray?)? = null,
     /** How far apart the keyframes are. A seek can only land on one of these. */
     val keyframeIntervalUs: Long = 400_000,
     /**
@@ -1364,7 +1368,7 @@ internal class ScriptedSource(
                 PlayerStreamInfo(
                     index = track.index,
                     kind = TrackKind.Audio,
-                    codec = "scripted-audio",
+                    codec = if (track.index == script.audioIndex) script.audioCodec else "scripted-audio",
                     language = track.language,
                     title = track.title,
                     isDefault = track.isDefault,
@@ -1698,6 +1702,7 @@ internal class ScriptedSource(
                         isKeyframe = true,
                         sizeBytes = audio.packetSizeBytes,
                         ledger = ledger,
+                        packetBytes = if (audio.index == script.audioIndex) script.audioPacketBytes?.invoke(pts) else null,
                     ),
                 )
             }
@@ -2114,7 +2119,39 @@ internal class ScriptedSink(
      * [outputState] at the interface's default, as every real sink does today.
      */
     private val outputModes: Set<io.github.yuroyami.kiteplayer.AudioOutputMode>? = null,
-) : AudioSink {
+) : io.github.yuroyami.kiteplayer.spi.PassthroughAudioSink {
+
+    /** The compressed formats this device passes to a receiver (#180). None by default. */
+    var passthroughEncodings: Set<io.github.yuroyami.kiteplayer.AudioEncoding> = emptySet()
+
+    /** Every passthrough format asked about, in order. */
+    val passthroughAsked: MutableList<io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat> = mutableListOf()
+
+    private var encodedRender: io.github.yuroyami.kiteplayer.spi.EncodedRenderCallback? = null
+    private var passOpened: io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat? = null
+    private var encodedHeldUntilNanos = 0L
+
+    /** The bytes of every unit the receiver got, in order. */
+    val unitsPlayed: MutableList<ByteArray> = mutableListOf()
+
+    override fun supportsPassthrough(format: io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat): Boolean {
+        passthroughAsked += format
+        return format.encoding in passthroughEncodings
+    }
+
+    override suspend fun openPassthrough(
+        format: io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat,
+        render: io.github.yuroyami.kiteplayer.spi.EncodedRenderCallback,
+    ): io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat {
+        if (faults.sinkOpenFails) error("the scripted device refuses to open")
+        check(format.encoding in passthroughEncodings) { "the scripted device does not take ${format.encoding}" }
+        calls += "openPassthrough"
+        openCount++
+        encodedRender = render
+        passOpened = format
+        negotiated = AudioFormat(format.sampleRate, format.channels, io.github.yuroyami.kiteplayer.spi.SampleFormat.S16)
+        return format
+    }
 
     /* Mirrors the real sinks: a handle from open until close, and nothing outside that. Keyed on
      * the negotiated format rather than on `running`, because a paused device still has a session
@@ -2161,6 +2198,11 @@ internal class ScriptedSink(
 
     override val outputState: io.github.yuroyami.kiteplayer.AudioOutputState?
         get() {
+            passOpened?.takeIf { !closed }?.let {
+                return io.github.yuroyami.kiteplayer.AudioOutputState(
+                    io.github.yuroyami.kiteplayer.AudioOutputMode.Passthrough, it.channels, it.sampleRate, codec = it.codec,
+                )
+            }
             val modes = outputModes ?: return null
             val format = negotiated?.takeIf { !closed } ?: return null
             val asked = requestedModes.lastOrNull() ?: io.github.yuroyami.kiteplayer.AudioOutputMode.Pcm
@@ -2213,6 +2255,7 @@ internal class ScriptedSink(
         // arms it can also release it and leave nothing running.
         while (faults.stopHangs) delay(1_000)
         running = false
+        encodedHeldUntilNanos = 0L
     }
 
     override suspend fun drain() {
@@ -2251,10 +2294,12 @@ internal class ScriptedSink(
         closed = true
         running = false
         render = null
+        encodedRender = null
     }
 
     /** One device callback, as if the hardware had asked for a buffer now. */
     fun pump(nowNanos: Long) {
+        encodedRender?.let { pumpEncoded(it, nowNanos); return }
         val callback = render ?: return
         val destination = buffer ?: return
         if (!running) return
@@ -2272,6 +2317,21 @@ internal class ScriptedSink(
     }
 
     /** True makes the device keep every sample it plays of its first channel, in [recorded]. */
+    /** A receiver takes one unit once what it holds runs out within the next period, as a real one paces itself. */
+    private fun pumpEncoded(callback: io.github.yuroyami.kiteplayer.spi.EncodedRenderCallback, nowNanos: Long) {
+        if (!running) return
+        val rate = negotiated?.sampleRate ?: return
+        if (encodedHeldUntilNanos > nowNanos + bufferNanos()) return
+        val start = maxOf(nowNanos, encodedHeldUntilNanos)
+        val sink = ScriptedEncodedBuffer(64 * 1024)
+        callbacks++
+        val frames = callback.onRender(sink, 1, start)
+        if (frames <= 0) return
+        unitsPlayed += sink.written()
+        framesPlayed += frames
+        encodedHeldUntilNanos = start + frames.toLong() * 1_000_000_000L / rate
+    }
+
     var recordsSamples: Boolean = false
 
     /** Every sample of the first channel the device played while [recordsSamples] was true, in order. */
@@ -2485,4 +2545,20 @@ internal fun a53CaptionAccessUnit(text: String): ByteArray {
     val slice = byteArrayOf(0x65, 0x88.toByte(), 0x84.toByte(), 0x10)
     val start = byteArrayOf(0, 0, 0, 1)
     return start + sei + start + slice
+}
+
+/** A receiver's byte buffer, as a passthrough device's writer hands it over (#180). */
+private class ScriptedEncodedBuffer(capacity: Int) : io.github.yuroyami.kiteplayer.spi.EncodedSinkBuffer {
+    private val data = ByteArray(capacity)
+    private var used = 0
+
+    override val remainingBytes: Int get() = data.size - used
+
+    override fun write(source: ByteArray, offset: Int, length: Int) {
+        check(length <= remainingBytes) { "the unit does not fit" }
+        source.copyInto(data, used, offset, offset + length)
+        used += length
+    }
+
+    fun written(): ByteArray = data.copyOf(used)
 }

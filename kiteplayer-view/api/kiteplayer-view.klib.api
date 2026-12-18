@@ -312,6 +312,24 @@ final class io.github.yuroyami.kiteplayer.view/KitePlayerUIView : platform.UIKit
 }
 
 // Targets: [ios]
+final class io.github.yuroyami.kiteplayer.view/KiteRoutePicker : platform.UIKit/UIView { // io.github.yuroyami.kiteplayer.view/KiteRoutePicker|null[0]
+    constructor <init>() // io.github.yuroyami.kiteplayer.view/KiteRoutePicker.<init>|<init>(){}[0]
+
+    final var activeTint // io.github.yuroyami.kiteplayer.view/KiteRoutePicker.activeTint|{}activeTint[0]
+        final fun <get-activeTint>(): platform.UIKit/UIColor // io.github.yuroyami.kiteplayer.view/KiteRoutePicker.activeTint.<get-activeTint>|<get-activeTint>(){}[0]
+        final fun <set-activeTint>(platform.UIKit/UIColor) // io.github.yuroyami.kiteplayer.view/KiteRoutePicker.activeTint.<set-activeTint>|<set-activeTint>(value:platform.UIKit.UIColor){}[0]
+    final var tint // io.github.yuroyami.kiteplayer.view/KiteRoutePicker.tint|{}tint[0]
+        final fun <get-tint>(): platform.UIKit/UIColor // io.github.yuroyami.kiteplayer.view/KiteRoutePicker.tint.<get-tint>|<get-tint>(){}[0]
+        final fun <set-tint>(platform.UIKit/UIColor) // io.github.yuroyami.kiteplayer.view/KiteRoutePicker.tint.<set-tint>|<set-tint>(value:platform.UIKit.UIColor){}[0]
+}
+
+// Targets: [ios]
+final object io.github.yuroyami.kiteplayer.view/KitePlayerExternalDisplay { // io.github.yuroyami.kiteplayer.view/KitePlayerExternalDisplay|null[0]
+    final fun attach(io.github.yuroyami.kiteplayer/KitePlayer, platform.UIKit/UIWindowScene): kotlin/AutoCloseable // io.github.yuroyami.kiteplayer.view/KitePlayerExternalDisplay.attach|attach(io.github.yuroyami.kiteplayer.KitePlayer;platform.UIKit.UIWindowScene){}[0]
+    final fun isAttached(io.github.yuroyami.kiteplayer/KitePlayer): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/KitePlayerExternalDisplay.isAttached|isAttached(io.github.yuroyami.kiteplayer.KitePlayer){}[0]
+}
+
+// Targets: [ios]
 final object io.github.yuroyami.kiteplayer.view/PlayerViewDefaults { // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults|null[0]
     final var rendererFactory // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults.rendererFactory|{}rendererFactory[0]
         final fun <get-rendererFactory>(): io.github.yuroyami.kiteplayer.view/ApplePlayerViewRendererFactory? // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults.rendererFactory.<get-rendererFactory>|<get-rendererFactory>(){}[0]

@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assume
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,6 +39,11 @@ class StereoVideoTest {
 
     private fun fixture(name: String): File {
         val dir = formatMatrixMediaDir() ?: error("no testmedia directory")
+        // The script lists a clip it could not make on this host, such as an MP4 stereo box that an
+        // older ffmpeg cannot write, in MANIFEST.txt. Such a test skips with that reason.
+        val skipped = File(dir, "MANIFEST.txt").takeIf { it.isFile }?.readLines()
+            ?.firstOrNull { it.startsWith("skipped:") && it.substringAfter("skipped:").trim().startsWith("$name:") }
+        Assume.assumeTrue(skipped?.substringAfter("$name:")?.trim() ?: "", skipped == null)
         return File(dir, name).takeIf { it.isFile }
             ?: error("testmedia is missing $name; run scripts/testmedia.sh")
     }

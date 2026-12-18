@@ -45,3 +45,7 @@ __pycache__/
 
 # The visualiser corpus clips: scripts/audioviz-corpus.py fetch puts them beside their committed annotations.
 kiteplayer-audioviz/corpus/*.wav
+
+# The Swift package build (#393).
+/.build/
+/.swiftpm/

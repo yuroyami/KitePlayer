@@ -280,6 +280,10 @@ internal class PosixConnection(
 
     @Volatile
     private var peerKey: ByteArray? = peer?.key
+
+    /** Whether the peer is fixed. A listener's peer follows each sender until [confirmPeer]. */
+    @Volatile
+    private var confirmed = peer != null
     private val wakeRead: Int
     private val wakeWrite: Int
     private val cancelled = AtomicBoolean(false)
@@ -347,9 +351,9 @@ internal class PosixConnection(
                 val size = fromLength.value.convert<Int>().coerceAtMost(ADDRESS_ROOM)
                 val sender = from.readBytes(size)
                 val key = endpointKey(sender, size)
-                val known = peerKey
-                if (known != null && !known.contentEquals(key)) continue
-                if (known == null) {
+                if (confirmed) {
+                    if (peerKey?.contentEquals(key) != true) continue
+                } else {
                     peerKey = key
                     peerBytes = sender
                 }
@@ -398,6 +402,10 @@ internal class PosixConnection(
                 else -> throw MediaIoException("Socket write failed: ${lastError()}")
             }
         }
+    }
+
+    override fun confirmPeer() {
+        if (peerKey != null) confirmed = true
     }
 
     override fun cancel() {

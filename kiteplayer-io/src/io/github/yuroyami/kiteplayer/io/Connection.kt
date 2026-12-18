@@ -52,6 +52,13 @@ public interface Connection : AutoCloseable {
      */
     public fun cancel()
 
+    /**
+     * Keeps the sender of the last datagram read as the only peer of a [listenUdp] connection, as
+     * a protocol does once that sender finished its handshake. Later reads drop datagrams from any
+     * other address. It does nothing on other connections, whose peer is fixed at the open.
+     */
+    public fun confirmPeer() {}
+
     /** Closes the socket. A read in progress returns -1. A second call changes nothing. */
     override fun close()
 }
@@ -84,9 +91,11 @@ public expect fun openTcp(host: String, port: Int, timeout: Duration): Connectio
 public expect fun openUdp(host: String, port: Int, receiveBufferBytes: Int): Connection
 
 /**
- * Opens a UDP socket on [port] that waits for a sender, as an SRT listener does. The first sender
- * becomes the peer: later reads take only its datagrams, and writes go to it. Datagrams from any
- * other address are dropped.
+ * Opens a UDP socket on [port] that waits for a sender, as an SRT listener does. Reads take a
+ * datagram from any address, and writes go to the sender of the last datagram read, until the
+ * caller calls [Connection.confirmPeer]. From then on that sender is the only peer, and datagrams
+ * from any other address are dropped. A stray datagram before the real sender's therefore cannot
+ * take the listener over (#1040).
  *
  * [bindHost] picks the local address, or every address when it is null. [receiveBufferBytes] is as
  * in [openUdp].

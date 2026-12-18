@@ -7,8 +7,13 @@ public final class io/github/yuroyami/kiteplayer/io/AndroidMediaIoKt {
 public abstract interface class io/github/yuroyami/kiteplayer/io/Connection : java/lang/AutoCloseable {
 	public abstract fun cancel ()V
 	public abstract fun close ()V
+	public fun confirmPeer ()V
 	public abstract fun read-Wn2Vu4Y ([BIIJ)I
 	public abstract fun write ([BII)V
+}
+
+public final class io/github/yuroyami/kiteplayer/io/Connection$DefaultImpls {
+	public static fun confirmPeer (Lio/github/yuroyami/kiteplayer/io/Connection;)V
 }
 
 public final class io/github/yuroyami/kiteplayer/io/FileChannelMediaIoKt {

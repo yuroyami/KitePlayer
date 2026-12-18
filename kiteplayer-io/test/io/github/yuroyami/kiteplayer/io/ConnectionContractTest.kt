@@ -112,13 +112,14 @@ abstract class ConnectionContractTest {
     }
 
     @Test
-    fun udpListenerKeepsItsFirstSender() = blocking {
+    fun udpListenerKeepsTheSenderItConfirmed() = blocking {
         val port = freeUdpPort()
         listenUdp(port, BUFFER, LOOPBACK).use { listener ->
             openUdp(LOOPBACK, port, BUFFER).use { first ->
                 openUdp(LOOPBACK, port, BUFFER).use { second ->
                     first.write("one".encodeToByteArray(), 0, 3)
                     assertEquals("one", listener.readDatagram())
+                    listener.confirmPeer()
                     second.write("intruder".encodeToByteArray(), 0, 8)
                     first.write("two".encodeToByteArray(), 0, 3)
                     assertEquals("two", listener.readDatagram())
@@ -127,6 +128,29 @@ abstract class ConnectionContractTest {
                     listener.write("back".encodeToByteArray(), 0, 4)
                     assertEquals("back", first.readDatagram())
                     assertEquals(0, second.read(ByteArray(64), 0, 64, 200.milliseconds))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aStrayDatagramBeforeTheRealSenderDoesNotTakeTheListenerOver() = blocking {
+        // A port scan or a stray packet first, then the real sender, which the listener confirms (#1040).
+        val port = freeUdpPort()
+        listenUdp(port, BUFFER, LOOPBACK).use { listener ->
+            openUdp(LOOPBACK, port, BUFFER).use { stray ->
+                openUdp(LOOPBACK, port, BUFFER).use { real ->
+                    stray.write("scan".encodeToByteArray(), 0, 4)
+                    assertEquals("scan", listener.readDatagram())
+                    real.write("hello".encodeToByteArray(), 0, 5)
+                    assertEquals("hello", listener.readDatagram())
+                    listener.write("welcome".encodeToByteArray(), 0, 7)
+                    assertEquals("welcome", real.readDatagram(), "the answer went to the stray sender")
+                    listener.confirmPeer()
+                    stray.write("again".encodeToByteArray(), 0, 5)
+                    real.write("data".encodeToByteArray(), 0, 4)
+                    assertEquals("data", listener.readDatagram())
+                    assertEquals(0, listener.read(ByteArray(64), 0, 64, 300.milliseconds))
                 }
             }
         }

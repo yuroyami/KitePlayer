@@ -135,8 +135,6 @@ KitePlayerVideo(
             player.setSphericalView(view)
         }
     },
-    // The native view of Android draws a 360 degree video flat; see "Which renderers draw the view".
-    path = KiteRenderPath.ComposeCanvas,
 )
 ```
 
@@ -274,8 +272,11 @@ oracle each renderer's tests compare the drawn view against.
   the picture controls, the flash guard and the subtitles do. The seam of a whole sphere is read
   with the edge texel clamped, so a blend across it takes one side only. Checked on a Mac against
   `SphericalLens`, pixel by pixel, in `MetalSphereViewTest`.
-- **Not yet, in #586**: Android's platform view, where MediaCodec writes straight to the Surface
-  and no shader of the player's sees the picture.
+- **Android's native view** (#586), in the GL pass that also serves the flash guard. The decoder of
+  a 360 degree stream writes into that pass's texture, and the pass draws the view into the view's
+  Surface with the same lens law. An HDR stream needs the decoder to tone map it, so below Android
+  12, or where the decoder refuses, it stays on the direct path, plays flat, and the log says why. Checked by
+  host tests of the route only; not proven on a phone yet.
 - **The AWT canvas of the desktop's native view** (#587), which has no shader, on the processor: a
   map of where each pixel of the view reads the picture is built at each turn, exactly on a grid of
   every fourth pixel and blended in between except where the seam or a pole runs, and each picture
@@ -289,10 +290,9 @@ oracle each renderer's tests compare the drawn view against.
   2D canvas.
 
 `KitePlayerVideo` draws through `KiteVideo` when it runs `KiteRenderPath.ComposeCanvas`, which it
-always does on the web. Its default on Android is the native view, which draws a 360 degree video
-flat until the Android half of #586 is done, so an application that plays one there asks for
-`KiteRenderPath.ComposeCanvas`. The native view of iOS draws the view while it uses the Metal
-renderer, and the desktop JVM's native view draws it too.
+always does on the web. Its default on Android is the native view, which draws the view too. The
+native view of iOS draws the view while it uses the Metal renderer, and the desktop JVM's native
+view draws it too.
 
 ## Tests
 

@@ -85,7 +85,8 @@ internal fun chooseViewVideoRoute(
  * [glDecoder] answers null when the GL route refuses, and may throw for the same reason.
  */
 internal class ViewDecoderRoutes(
-    private val guardOn: () -> Boolean,
+    /** True when [PlayerStreamInfo]'s pictures need the GL pass: the flash guard, or a 360 degree view. */
+    private val wantsGl: (PlayerStreamInfo) -> Boolean,
     private val direct: suspend (PlayerStreamInfo, HwdecPolicy) -> VideoDecoder?,
     private val glDecoder: suspend (PlayerStreamInfo, HwdecPolicy) -> VideoDecoder?,
     private val unavailable: (String) -> Unit,
@@ -93,17 +94,17 @@ internal class ViewDecoderRoutes(
     override val name: String = "Android MediaCodec native view"
 
     override suspend fun create(stream: PlayerStreamInfo, hwdec: HwdecPolicy): VideoDecoder? {
-        if (!guardOn()) return direct(stream, hwdec)
+        if (!wantsGl(stream)) return direct(stream, hwdec)
         val gl = try {
             glDecoder(stream, hwdec)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            unavailable("the flash guard needs the picture drawn on the GPU, and that failed: ${failure.message}")
+            unavailable("the flash guard or the 360 degree view needs the picture drawn on the GPU, and that failed: ${failure.message}")
             return direct(stream, hwdec)
         }
         if (gl != null) return gl
-        unavailable("the flash guard needs the picture drawn on the GPU, and MediaCodec cannot decode this stream for it")
+        unavailable("the flash guard or the 360 degree view needs the picture drawn on the GPU, and MediaCodec cannot decode this stream for it")
         return direct(stream, hwdec)
     }
 }

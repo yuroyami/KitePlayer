@@ -81,6 +81,10 @@ internal class ViewGlWindow(
     private val orientation: (rotationDegrees: Int, mirrored: Boolean) -> Pair<Int, Boolean>,
     /** Called for each picture the window showed, false for one it could not. */
     private val onDrawn: (shown: Boolean) -> Unit,
+    /** The view into a 360 degree picture while one is projected, or null to draw flat (#586). */
+    private val sphere: () -> ViewSphereLook? = { null },
+    /** The part of the stored picture its container shows, which the view into the sphere reads. */
+    private val pictureCrop: io.github.yuroyami.kiteplayer.PictureCrop? = null,
 ) : AutoCloseable, MediaCodecSurfaceTarget.Switcher {
     private val thread = HandlerThread("kiteplayer-view-gl").apply { start() }
     private val handler = Handler(thread.looper)
@@ -166,6 +170,22 @@ internal class ViewGlWindow(
         handler.post { runCatching { drawBlack() }.onFailure(::logFailure) }
     }
 
+    /** The last picture drawn, which [redraw] draws again. This pass's thread only. */
+    private var lastDrawn: FrameConfiguration? = null
+
+    /**
+     * Draws the last picture again, as after a change of the view into a 360 degree picture, so a
+     * paused player turns too (#586). Returns at once.
+     */
+    fun redraw() {
+        if (closed.get()) return
+        handler.post {
+            val configuration = lastDrawn ?: return@post
+            val state = startup.get()?.getOrNull() ?: return@post
+            runCatching { windowLock.withLock { drawInto(state, configuration, System.nanoTime()) } }.onFailure(::logFailure)
+        }
+    }
+
     /** Main thread, under [viewTarget]'s fence. Never waits on this pass's thread. */
     override fun switchTo(snapshot: MediaCodecSurfaceTarget.Snapshot) {
         val next = snapshot.surface?.takeIf { snapshot.isDisplayable }
@@ -212,6 +232,7 @@ internal class ViewGlWindow(
             return
         }
         state.surfaceTexture.getTransformMatrix(state.transform)
+        lastDrawn = configuration
         val shown = try {
             windowLock.withLock { drawInto(state, configuration, timestamp) }
         } catch (failure: Exception) {
@@ -234,15 +255,20 @@ internal class ViewGlWindow(
             EGL14.eglQuerySurface(state.display, target, EGL14.EGL_HEIGHT, height, 0)
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             GLES20.glViewport(0, 0, width[0].coerceAtLeast(1), height[0].coerceAtLeast(1))
-            val (turn, mirror) = orientation(configuration.rotationDegrees, configuration.mirrored)
-            state.blit.draw(
-                GLES11Ext.GL_TEXTURE_EXTERNAL_OES, state.texture, state.transform,
-                state.texCoords(turn, mirror),
-                configuration.size.width, configuration.size.height,
-                adjust = dimGlAdjust(null, factor),
-                ditherStep = 0f, debandThreshold = 0f, debandRange = 0f, debandGrain = 0f, debandSeed = 0f,
-                bicubic = false, linearLight = false,
-            )
+            val look = sphere()
+            if (look != null) {
+                state.sphere.draw(state.texture, state.transform, look, configuration.size, pictureCrop, width[0], height[0], factor)
+            } else {
+                val (turn, mirror) = orientation(configuration.rotationDegrees, configuration.mirrored)
+                state.blit.draw(
+                    GLES11Ext.GL_TEXTURE_EXTERNAL_OES, state.texture, state.transform,
+                    state.texCoords(turn, mirror),
+                    configuration.size.width, configuration.size.height,
+                    adjust = dimGlAdjust(null, factor),
+                    ditherStep = 0f, debandThreshold = 0f, debandRange = 0f, debandGrain = 0f, debandSeed = 0f,
+                    bicubic = false, linearLight = false,
+                )
+            }
             glCheck("draw the picture into the view's window")
             // The compositor shows it at the refresh the engine aimed it at (#738).
             EGLExt.eglPresentationTimeANDROID(state.display, target, timestamp)
@@ -343,6 +369,9 @@ internal class ViewGlWindow(
         val transform = FloatArray(16)
         val guard = VideoFlashGuard()
         val meter = GlFlashMeter()
+        private val sphereProgram = lazy { SphereViewProgram.create() }
+        val sphere: SphereViewProgram by sphereProgram
+        val sphereMade: Boolean get() = sphereProgram.isInitialized()
         var guarding = false
         private val coords = HashMap<Int, ByteBuffer>()
 
@@ -354,6 +383,7 @@ internal class ViewGlWindow(
         fun release() {
             runCatching { meter.close() }
             runCatching { GLES20.glDeleteProgram(blit.program) }
+            runCatching { if (sphereMade) GLES20.glDeleteProgram(sphere.program) }
             runCatching { GLES20.glDeleteTextures(1, intArrayOf(texture), 0) }
             runCatching { decoderSurface.release() }
             runCatching { surfaceTexture.release() }

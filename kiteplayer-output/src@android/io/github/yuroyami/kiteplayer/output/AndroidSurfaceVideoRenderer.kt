@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.spi.SphericalLens
 import io.github.yuroyami.kitecanvas.pixels.AlphaKind
 import io.github.yuroyami.kitecanvas.pixels.PixelBuffer
 import io.github.yuroyami.kitecanvas.pixels.PixelLayout
@@ -407,7 +408,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             )
             listOf(
                 ViewDecoderRoutes(
-                    guardOn = { flashGuardOn.value },
+                    // The guard, or a 360 degree stream, sends MediaCodec's pictures through the GL pass.
+                    wantsGl = { stream -> flashGuardOn.value || stream.projection?.let { SphericalLens.draws(it.kind) } == true },
                     direct = direct::create,
                     glDecoder = { stream, hwdec -> createGlDecoder(target, stream, hwdec) },
                     unavailable = { reason -> KiteLog.log(GL_ROUTE_LOG_TAG, reason) },
@@ -420,6 +422,30 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      * the GL route and back (#562), so the engine builds the decoder again when the guard changes.
      */
     override val flashGuardChoosesDecoder: Boolean get() = codecTarget != null
+
+    /** The view into a 360 degree picture while one is projected, or null to draw flat (#586). */
+    private val sphereLook = atomic<ViewSphereLook?>(null)
+
+    /**
+     * A view's GL pass draws a view into an equirectangular picture or a tile of one (#586). The
+     * pictures of such a stream take the GL route; where MediaCodec or the Android version cannot
+     * give it, the route logs why and the picture plays flat.
+     */
+    @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+    override fun projects(kind: io.github.yuroyami.kiteplayer.ProjectionKind): Boolean =
+        codecTarget != null && SphericalLens.draws(kind)
+
+    /** Draws the view while [view] is projected, and draws the last picture again at a change of it. */
+    @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+    override fun setProjection(
+        projection: io.github.yuroyami.kiteplayer.VideoProjection?,
+        view: io.github.yuroyami.kiteplayer.SphericalView,
+    ) {
+        val drawn = projection
+            ?.takeIf { view.projected && SphericalLens.draws(it.kind) }
+            ?.let { ViewSphereLook(it, view) }
+        if (sphereLook.getAndSet(drawn) != drawn) activeWindow.value?.redraw()
+    }
 
     /** The GL route's pass while its decoder lives (#562), or null on the direct path. */
     private val activeWindow = atomic<ViewGlWindow?>(null)
@@ -443,6 +469,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             flashGuardOn = { flashGuardOn.value },
             orientation = { turn, mirrored -> videoTransform.value.orient(turn, mirrored).let { it.rotationDegrees to it.mirrored } },
             onDrawn = { shown -> if (!shown && !closed.value) superseded.incrementAndGet() },
+            sphere = { sphereLook.value },
+            pictureCrop = stream.cropFitting(size),
         )
         try {
             val factory = MediaCodecVideoDecoderFactory(
@@ -451,8 +479,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
                 outputAdmission = MediaCodecOutputAdmission { requirement ->
                     val route = chooseViewVideoRoute(
                         requirement,
-                        flashGuardOn = true,
-                        projection = null,
+                        flashGuardOn = flashGuardOn.value,
+                        projection = stream.projection?.kind,
                         toneMapDirect = hdrPolicy.value == HdrPolicy.ToneMap,
                     )
                     refusal = route.unavailable

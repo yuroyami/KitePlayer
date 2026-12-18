@@ -151,7 +151,7 @@ class ViewVideoRouteTest {
         val direct = NamedDecoder("direct")
         val reasons = mutableListOf<String>()
         val factory = ViewDecoderRoutes(
-            guardOn = { guard },
+            wantsGl = { stream -> guard || stream.projection != null },
             direct = { _, _ -> direct },
             glDecoder = { _, _ -> gl() },
             unavailable = { reasons += it },
@@ -173,6 +173,21 @@ class ViewVideoRouteTest {
         val routes = Routes(guard = true) { gl }
         assertSame(gl, routes.factory.create(stream, HwdecPolicy.Auto))
         assertTrue(routes.reasons.isEmpty())
+    }
+
+    @Test
+    fun aSphericalStreamDecodesThroughTheGlRouteWithTheGuardOff() = runBlocking {
+        // #586: the native view draws the view into a 360 degree picture in its GL pass.
+        val gl = NamedDecoder("gl")
+        val routes = Routes(guard = false) { gl }
+        val spherical = PlayerStreamInfo(
+            index = 0,
+            kind = io.github.yuroyami.kiteplayer.TrackKind.Video,
+            codec = "hevc",
+            projection = io.github.yuroyami.kiteplayer.VideoProjection(ProjectionKind.Equirectangular),
+        )
+        assertSame(gl, routes.factory.create(spherical, HwdecPolicy.Auto))
+        assertSame(routes.direct, routes.factory.create(stream, HwdecPolicy.Auto), "a flat stream stays direct")
     }
 
     @Test

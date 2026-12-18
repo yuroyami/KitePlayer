@@ -1500,7 +1500,12 @@ internal fun deinterlaceFilter(policy: DeinterlacePolicy, fieldOrder: FieldOrder
 private const val SAME_TIME_US: Long = 1_000
 
 /** A decoded picture, composed when its stream needs it, and the peak of its scene when its RPU says. */
-private class DecodedPicture(val picture: KiteFrame, val sceneMaxNits: Float?)
+private class DecodedPicture(
+    val picture: KiteFrame,
+    val sceneMaxNits: Float?,
+    /** Set when the picture is left uncomposed for a renderer that composes in its shader (#459). */
+    val dolbyVision: io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping? = null,
+)
 
 private class KiteFFmpegVideoDecoder(
     private val decoder: StreamDecoder,
@@ -1517,6 +1522,13 @@ private class KiteFFmpegVideoDecoder(
 
     private var generation: Generation = Generation.Initial
     private var skippingNonReference = false
+
+    /** False once the engine says the renderer composes Dolby Vision in its shader (#459). */
+    private var composeOnCpu = true
+
+    override fun composeDolbyVision(compose: Boolean) {
+        composeOnCpu = compose
+    }
 
     /** Read by the statistics on the actor while frames download on a renderer's thread. */
     private val status = kotlinx.atomicfu.atomic(opened)
@@ -1577,6 +1589,7 @@ private class KiteFFmpegVideoDecoder(
         // the container's crop, which FFmpeg's decoder never applies (#497).
         val wrapped = KiteFFmpegVideoFrame(
             frame, pts, duration, generation, stream.rotationDegrees, stream.mirrored, stream.hdr, decoded.sceneMaxNits,
+            dolbyVision = decoded.dolbyVision,
             crop = cropFitting(info.width, info.height, info.sampleAspectRatio),
             shownSize = stream.frameSize(storedSize(info.width, info.height, info.sampleAspectRatio)),
             onDownload = markDownloaded,
@@ -1715,7 +1728,23 @@ private class KiteFFmpegVideoDecoder(
             return DecodedPicture(frame, null)
         }
         val sceneMaxNits = metadata.sceneBrightness?.let { DolbyVisionMetadata.nitsOfPq(it.maxPq).toFloat() }
-        return DecodedPicture(if (composesDolbyVision) composeDolbyVision(frame) else frame, sceneMaxNits)
+        if (!composesDolbyVision) return DecodedPicture(frame, sceneMaxNits)
+        // The renderer composes a software frame in a layout it reads as it is: a filter or a
+        // format step would see IPT and drop the reshaping (#459).
+        val readAsItIs = !frame.info.isHardware && filterDescription == null &&
+            platformConvertedLayoutFor(frame.info.pixelFormat.name) == null
+        val shaderReshaping = if (!composeOnCpu && readAsItIs) {
+            try {
+                frame.dolbyVisionRpu()?.let(::reshapingOf)
+            } catch (failure: Throwable) {
+                frame.close()
+                throw failure
+            }
+        } else {
+            null
+        }
+        if (shaderReshaping != null) return DecodedPicture(frame, sceneMaxNits, shaderReshaping)
+        return DecodedPicture(composeDolbyVision(frame), sceneMaxNits)
     }
 
     /** The HDR10 composition of [frame], which this takes and closes. */
@@ -2123,6 +2152,8 @@ public class KiteFFmpegVideoFrame internal constructor(
     private val streamHdr: HdrStaticMetadata? = null,
     /** The peak of this frame's scene, from the Dolby Vision RPU the decoder read, in nits. */
     override val sceneMaxNits: Float? = null,
+    /** The reshaping of a Dolby Vision frame left uncomposed for the renderer's shader (#459). */
+    override val dolbyVision: io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping? = null,
     /** The container's crop, already checked to fit this frame, and the stereo eye's half (#697). */
     override val crop: PictureCrop? = null,
     /**
@@ -2148,7 +2179,17 @@ public class KiteFFmpegVideoFrame internal constructor(
 
     override val pixelFormat: PlayerPixelFormat = info.pixelFormat.toPlayerFormat()
 
-    override val colorSpace: ColorSpaceInfo = info.color.toPlayerColorSpace(info.pixelFormat)
+    /** An uncomposed Dolby Vision frame describes the picture its renderer composes: HDR10 (#459). */
+    override val colorSpace: ColorSpaceInfo = if (dolbyVision != null) {
+        ColorSpaceInfo(
+            matrix = io.github.yuroyami.kiteplayer.spi.ColorMatrix.Bt2020Ncl,
+            primaries = io.github.yuroyami.kiteplayer.spi.ColorPrimaries.Bt2020,
+            transfer = io.github.yuroyami.kiteplayer.spi.ColorTransfer.Pq,
+            fullRange = true,
+        )
+    } else {
+        info.color.toPlayerColorSpace(info.pixelFormat)
+    }
 
     override val hardwareSurface: HwSurfaceKind? =
         if (info.isHardware) hardwareKindFor(info.pixelFormat.name) else null
@@ -2328,4 +2369,59 @@ internal class KiteFFmpegAudioBuffer(
 public fun AudioBuffer.interleavedFloat(): FloatArray = when (this) {
     is KiteFFmpegAudioBuffer -> interleaved()
     else -> FloatArray(frameCount * format.channels).also { copyInterleaved(it) }
+}
+
+
+/**
+ * The reshaping a shader composes with, from one frame's [rpu] (#459). The same numbers as the
+ * CPU composer of KiteFFmpeg reads: pivots over the base layer's code range, coefficients over
+ * their fixed-point denominator, and the linear matrix as the Hunt-Pointer-Estevez LMS to RGB
+ * times the RPU's RGB to LMS. Null when the RPU describes something the shader cannot compose.
+ */
+internal fun reshapingOf(rpu: io.github.yuroyami.kiteffmpeg.DolbyVisionRpu): io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping? {
+    val depth = rpu.header.baseLayerBitDepth
+    if (depth !in 8..16 || rpu.header.coefficientLog2Denominator > 32) return null
+    if (rpu.mapping.curves.size != 3) return null
+    val pivotScale = 1.0 / ((1 shl depth) - 1)
+    val curves = rpu.mapping.curves.map { curve ->
+        if (curve.pivots.size !in 2..io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping.MAX_PIECES + 1) return null
+        if (curve.pieces.size != curve.pivots.size - 1) return null
+        io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping.Curve(
+            pivots = FloatArray(curve.pivots.size) { (curve.pivots[it] * pivotScale).toFloat() },
+            pieces = curve.pieces.map { piece ->
+                when (piece) {
+                    is io.github.yuroyami.kiteffmpeg.DolbyVisionPiece.Polynomial -> {
+                        val c = piece.coefficients.map { rpu.coefficientValue(it).toFloat() }
+                        io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping.Piece.Polynomial(
+                            c.getOrElse(0) { 0f }, c.getOrElse(1) { 0f }, c.getOrElse(2) { 0f },
+                        )
+                    }
+                    is io.github.yuroyami.kiteffmpeg.DolbyVisionPiece.Mmr -> {
+                        val order = piece.coefficients.size
+                        if (order !in 1..3 || piece.coefficients.any { it.size != 7 }) return null
+                        io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping.Piece.Mmr(
+                            order = order,
+                            constant = rpu.coefficientValue(piece.constant).toFloat(),
+                            coefficients = FloatArray(order * 7) { rpu.coefficientValue(piece.coefficients[it / 7][it % 7]).toFloat() },
+                        )
+                    }
+                }
+            },
+        )
+    }
+    val color = rpu.color
+    if (color.yccToRgbMatrix.size != 9 || color.rgbToLmsMatrix.size != 9 || color.yccToRgbOffset.size != 3) return null
+    if ((color.yccToRgbMatrix + color.rgbToLmsMatrix + color.yccToRgbOffset).any { it.den == 0 }) return null
+    fun io.github.yuroyami.kiteffmpeg.Rational.value(): Double = num.toDouble() / den
+    val hpe = io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping.HPE_LMS_TO_RGB
+    return io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping(
+        curves = curves,
+        offset = FloatArray(3) { color.yccToRgbOffset[it].value().toFloat() },
+        nonlinear = FloatArray(9) { color.yccToRgbMatrix[it].value().toFloat() },
+        linear = FloatArray(9) { i ->
+            val r = i / 3
+            val c = i % 3
+            (0 until 3).sumOf { k -> hpe[r * 3 + k] * color.rgbToLmsMatrix[k * 3 + c].value() }.toFloat()
+        },
+    )
 }

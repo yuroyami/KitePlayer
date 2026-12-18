@@ -98,6 +98,8 @@ final class io.github.yuroyami.kiteplayer.output/MetalVideoRenderer : io.github.
 
     final val blendsFrames // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.blendsFrames|{}blendsFrames[0]
         final fun <get-blendsFrames>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.blendsFrames.<get-blendsFrames>|<get-blendsFrames>(){}[0]
+    final val composesDolbyVision // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.composesDolbyVision|{}composesDolbyVision[0]
+        final fun <get-composesDolbyVision>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.composesDolbyVision.<get-composesDolbyVision>|<get-composesDolbyVision>(){}[0]
     final val events // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.events|{}events[0]
         final fun <get-events>(): kotlinx.coroutines.flow/Flow<io.github.yuroyami.kiteplayer.spi/RendererEvent> // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.events.<get-events>|<get-events>(){}[0]
     final val failedFrames // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.failedFrames|{}failedFrames[0]

@@ -143,6 +143,8 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame : io.githu
         final fun <get-colorSpace>(): io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.colorSpace.<get-colorSpace>|<get-colorSpace>(){}[0]
     final val crop // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.crop|{}crop[0]
         final fun <get-crop>(): io.github.yuroyami.kiteplayer/PictureCrop? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.crop.<get-crop>|<get-crop>(){}[0]
+    final val dolbyVision // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.dolbyVision|{}dolbyVision[0]
+        final fun <get-dolbyVision>(): io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.dolbyVision.<get-dolbyVision>|<get-dolbyVision>(){}[0]
     final val duration // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.duration|{}duration[0]
         final fun <get-duration>(): io.github.yuroyami.kiteplayer/Pts? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.duration.<get-duration>|<get-duration>(){}[0]
     final val generation // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.generation|{}generation[0]

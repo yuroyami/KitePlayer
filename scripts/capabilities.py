@@ -5,8 +5,8 @@ The README's platform tables were written by hand and drifted from the module fi
 two things that are facts of the code:
 
   - the platforms each published module's module.yaml declares, and
-  - the capability flags each video renderer overrides: appliesAdjustments, showsHdr, projects and
-    blendsFrames.
+  - the capability flags each video renderer overrides: appliesAdjustments, showsHdr, projects,
+    blendsFrames and composesDolbyVision.
 
     python3 scripts/capabilities.py           # exits 1, naming the drift, when docs/capabilities.md is stale
     python3 scripts/capabilities.py --write   # writes docs/capabilities.md again
@@ -43,6 +43,7 @@ FLAGS = [
     ("showsHdr", "HDR on an HDR screen", False),
     ("projects", "360 degree video", False),
     ("blendsFrames", "smooth motion", False),
+    ("composesDolbyVision", "Dolby Vision on the GPU", False),
 ]
 
 # What the table says for a flag whose override is computed rather than a constant.

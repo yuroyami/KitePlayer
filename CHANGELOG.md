@@ -23,6 +23,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   frame at a time, and `audioOutput.mode` reads `Passthrough` with the codec. A seek starts the
   receiver on a whole frame. A speed change is refused while the receiver plays, and the volume,
   equaliser and audio taps do not reach it. Not yet checked on a receiver.
+- The Metal renderer composes Dolby Vision profile 5 and 10.0 in its shader (#459), so the decoder
+  no longer composes each frame on the CPU for it. For renderers and decoders:
+  `VideoRenderer.composesDolbyVision`, `VideoDecoder.composeDolbyVision`, `VideoFrame.dolbyVision`
+  and `DolbyVisionReshaping`, which holds the reshaping and the matrices of one frame. A frame that a
+  filter must see, or that a renderer without the flag draws, is still composed on the CPU. A swap
+  between the two kinds of renderer builds the decoder again. Not yet timed at 4K.
 - tvOS playback (#774). `kiteplayer`, `kiteplayer-ffmpeg`, `kiteplayer-libass` and
   `kiteplayer-output` build for `tvosArm64` and `tvosSimulatorArm64`, and `KitePlayer()` makes a
   player there. The CoreAudio output uses RemoteIO, as on iOS. The Metal and sample buffer renderers,

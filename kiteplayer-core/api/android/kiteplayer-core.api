@@ -314,6 +314,7 @@ public final class io/github/yuroyami/kiteplayer/CapturedFrame : io/github/yuroy
 	public fun getClosedCaptions ()[B
 	public fun getColorSpace ()Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;
 	public fun getCrop ()Lio/github/yuroyami/kiteplayer/PictureCrop;
+	public fun getDolbyVision ()Lio/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping;
 	public fun getDuration-VcJ3hEI ()Lio/github/yuroyami/kiteplayer/Pts;
 	public fun getGeneration-exH1Oj8 ()J
 	public fun getHardwareSurface ()Lio/github/yuroyami/kiteplayer/spi/HwSurfaceKind;
@@ -4114,6 +4115,60 @@ public final class io/github/yuroyami/kiteplayer/spi/DisplayPrimaries {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping {
+	public static final field COMPONENT_VEC4S I
+	public static final field Companion Lio/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping$Companion;
+	public static final field HEADER_VEC4S I
+	public static final field MAX_PIECES I
+	public static final field PACKED_VEC4S I
+	public static final field PIECE_VEC4S I
+	public fun <init> (Ljava/util/List;[F[F[F)V
+	public final fun compose (FFF)[F
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCurves ()Ljava/util/List;
+	public final fun getLinear ()[F
+	public final fun getNonlinear ()[F
+	public final fun getOffset ()[F
+	public fun hashCode ()I
+	public final fun packed ()[F
+	public final fun reshape (I[F)F
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping$Companion {
+	public final fun getHPE_LMS_TO_RGB ()[D
+	public final fun pqDecode (F)F
+	public final fun pqEncode (F)F
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping$Curve {
+	public fun <init> ([FLjava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPieces ()Ljava/util/List;
+	public final fun getPivots ()[F
+	public fun hashCode ()I
+}
+
+public abstract class io/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping$Piece {
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping$Piece$Mmr : io/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping$Piece {
+	public fun <init> (IF[F)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCoefficients ()[F
+	public final fun getConstant ()F
+	public final fun getOrder ()I
+	public fun hashCode ()I
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping$Piece$Polynomial : io/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping$Piece {
+	public fun <init> (FFF)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getC0 ()F
+	public final fun getC1 ()F
+	public final fun getC2 ()F
+	public fun hashCode ()I
+}
+
 public final class io/github/yuroyami/kiteplayer/spi/EncodedAudioFormat {
 	public fun <init> (Lio/github/yuroyami/kiteplayer/AudioEncoding;IILjava/lang/String;)V
 	public final fun copy (Lio/github/yuroyami/kiteplayer/AudioEncoding;IILjava/lang/String;)Lio/github/yuroyami/kiteplayer/spi/EncodedAudioFormat;
@@ -4648,6 +4703,7 @@ public final class io/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame$Defau
 	public static synthetic fun copyPlane$default (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;I[BIILjava/lang/Object;)V
 	public static fun getClosedCaptions (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)[B
 	public static fun getCrop (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)Lio/github/yuroyami/kiteplayer/PictureCrop;
+	public static fun getDolbyVision (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)Lio/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping;
 	public static fun getHdr (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;
 	public static fun getMirrored (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)Z
 	public static fun getPlaneFormat (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)Lio/github/yuroyami/kiteplayer/spi/PlayerPixelFormat;
@@ -4867,6 +4923,7 @@ public final class io/github/yuroyami/kiteplayer/spi/TypesetFrame {
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoDecoder : java/lang/AutoCloseable {
+	public fun composeDolbyVision (Z)V
 	public abstract fun flush-zBfWXis (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getHardware ()Lio/github/yuroyami/kiteplayer/HwdecStatus;
 	public fun getOutput ()Lio/github/yuroyami/kiteplayer/spi/FrameShape;
@@ -4877,6 +4934,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoDecoder :
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/VideoDecoder$DefaultImpls {
+	public static fun composeDolbyVision (Lio/github/yuroyami/kiteplayer/spi/VideoDecoder;Z)V
 	public static fun getOutput (Lio/github/yuroyami/kiteplayer/spi/VideoDecoder;)Lio/github/yuroyami/kiteplayer/spi/FrameShape;
 	public static fun skipNonReferenceFrames (Lio/github/yuroyami/kiteplayer/spi/VideoDecoder;Z)V
 }
@@ -4914,6 +4972,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoFrame : j
 	public fun getClosedCaptions ()[B
 	public abstract fun getColorSpace ()Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;
 	public fun getCrop ()Lio/github/yuroyami/kiteplayer/PictureCrop;
+	public fun getDolbyVision ()Lio/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping;
 	public abstract fun getDuration-VcJ3hEI ()Lio/github/yuroyami/kiteplayer/Pts;
 	public abstract fun getGeneration-exH1Oj8 ()J
 	public abstract fun getHardwareSurface ()Lio/github/yuroyami/kiteplayer/spi/HwSurfaceKind;
@@ -4929,6 +4988,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoFrame : j
 public final class io/github/yuroyami/kiteplayer/spi/VideoFrame$DefaultImpls {
 	public static fun getClosedCaptions (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)[B
 	public static fun getCrop (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)Lio/github/yuroyami/kiteplayer/PictureCrop;
+	public static fun getDolbyVision (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)Lio/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping;
 	public static fun getHdr (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;
 	public static fun getMirrored (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)Z
 	public static fun getRotationDegrees (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)I
@@ -4948,6 +5008,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoRenderer 
 	public fun getAppliesAdjustments ()Z
 	public fun getAppliesRenderQuality ()Z
 	public fun getBlendsFrames ()Z
+	public fun getComposesDolbyVision ()Z
 	public fun getDrawsAnaglyph ()Z
 	public abstract fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public fun getFlashGuardChoosesDecoder ()Z
@@ -4982,6 +5043,7 @@ public final class io/github/yuroyami/kiteplayer/spi/VideoRenderer$DefaultImpls 
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
+	public static fun getComposesDolbyVision (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getDrawsAnaglyph (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getFlashGuardChoosesDecoder (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getLostFrames (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Ljava/lang/Long;

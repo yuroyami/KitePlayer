@@ -372,6 +372,50 @@ static inline float kp_pq_decode1(float e) {
     return pow(max(p - KP_PQ_C1, 0.0) / (KP_PQ_C2 - KP_PQ_C3 * p), 1.0 / KP_PQ_M1);
 }
 
+/* Dolby Vision profile 5 composition (#459), the same steps as DolbyVisionReshaping.compose and
+ * KiteFFmpeg's CPU composer. dv is DolbyVisionReshaping.packed; dv[0].w brings a sample to the
+ * base layer's 0..1, and a pivot count of 0 means the picture is not Dolby Vision. */
+static float kp_dv_reshape(constant float4 *dv, int comp, float3 s) {
+    int count = int(dv[0][comp]);
+    int base = 8 + comp * 67;
+    float x = s[comp];
+    int i = 0;
+    for (int k = 1; k < count - 1; k++) {
+        if (x >= dv[base + k / 4][k % 4]) i = k;
+    }
+    int at = base + 3 + i * 8;
+    float4 head = dv[at];
+    float r;
+    if (head.x < 0.5) {
+        float4 c = dv[at + 1];
+        r = (c.z * x + c.y) * x + c.x;
+    } else {
+        float t[7] = { s.x, s.y, s.z, s.x * s.y, s.x * s.z, s.y * s.z, s.x * s.y * s.z };
+        float p[7] = { t[0], t[1], t[2], t[3], t[4], t[5], t[6] };
+        r = head.z;
+        int order = int(head.y);
+        for (int o = 0; o < order; o++) {
+            for (int k = 0; k < 7; k++) {
+                int n = o * 7 + k;
+                r += dv[at + 2 + n / 4][n % 4] * p[k];
+            }
+            for (int k = 0; k < 7; k++) p[k] *= t[k];
+        }
+    }
+    int last = count - 1;
+    return clamp(r, dv[base].x, dv[base + last / 4][last % 4]);
+}
+
+static float3 kp_dv_compose(constant float4 *dv, float3 s) {
+    s = clamp(s, 0.0, 1.0);
+    float3 ipt = float3(kp_dv_reshape(dv, 0, s), kp_dv_reshape(dv, 1, s), kp_dv_reshape(dv, 2, s)) - dv[1].xyz;
+    float3 lms = float3(dot(dv[2].xyz, ipt), dot(dv[3].xyz, ipt), dot(dv[4].xyz, ipt));
+    lms = kp_pq_decode(clamp(lms, 0.0, 1.0));
+    float3 rgb = float3(dot(dv[5].xyz, lms), dot(dv[6].xyz, lms), dot(dv[7].xyz, lms));
+    rgb = clamp(rgb, 0.0, 1.0);
+    return float3(kp_pq_encode1(rgb.x), kp_pq_encode1(rgb.y), kp_pq_encode1(rgb.z));
+}
+
 // BT.2390 EETF: maps one luminance in nits from [0, srcPeak] into [0, dstPeak], working in
 // normalized PQ space. dstPeak is 203 nits (SDR reference white per BT.2408) for SDR output and
 // the display's headroom times that for extended range. This is the same operator mpv defaults to;
@@ -493,7 +537,8 @@ fragment float4 kp_picture(
     constant AdjustUniforms &adj [[buffer(1)]],
     constant ToneUniforms &tone [[buffer(2)]],
     constant QualityUniforms &q [[buffer(3)]],
-    constant SphereUniforms &sphere [[buffer(4)]]
+    constant SphereUniforms &sphere [[buffer(4)]],
+    constant float4 *dv [[buffer(5)]]
 ) {
     constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
     float2 texcoord = in.texcoord;
@@ -554,13 +599,18 @@ fragment float4 kp_picture(
         if (deband && q.debandGrain > 0.0) {
             rawY += (kp_hash(in.position.xy + 17.0, q.frameSeed) - 0.5) * q.debandGrain;
         }
-        float y = (rawY * c.sampleScale * 255.0 - c.lumaOffset) * c.lumaScale;
-        float cb = (rawCb * c.sampleScale * 255.0 - c.chromaZero) * c.chromaScale;
-        float cr = (rawCr * c.sampleScale * 255.0 - c.chromaZero) * c.chromaScale;
-        float r = c.rY * y + c.rCb * cb + c.rCr * cr;
-        float g = c.gY * y + c.gCb * cb + c.gCr * cr;
-        float b = c.bY * y + c.bCb * cb + c.bCr * cr;
-        rgb = clamp(float3(r, g, b) / 255.0, 0.0, 1.0);
+        if (dv[0].x > 0.5) {
+            // The planes hold I, P and T: composed here into the HDR10 signal the tone map reads.
+            rgb = kp_dv_compose(dv, float3(rawY, rawCb, rawCr) * dv[0].w);
+        } else {
+            float y = (rawY * c.sampleScale * 255.0 - c.lumaOffset) * c.lumaScale;
+            float cb = (rawCb * c.sampleScale * 255.0 - c.chromaZero) * c.chromaScale;
+            float cr = (rawCr * c.sampleScale * 255.0 - c.chromaZero) * c.chromaScale;
+            float r = c.rY * y + c.rCb * cb + c.rCr * cr;
+            float g = c.gY * y + c.gCb * cb + c.gCr * cr;
+            float b = c.bY * y + c.bCb * cb + c.bCr * cr;
+            rgb = clamp(float3(r, g, b) / 255.0, 0.0, 1.0);
+        }
     }
     /* Extended range: the target holds linear light, so the tone map stops at light and an SDR
      * picture is decoded to it. Highlights above 1.0 and colours outside BT.709 survive every step
@@ -1366,4 +1416,24 @@ internal fun overlayQuadUniforms(
     val centerX = (left + width / 2f) / viewportWidth * 2f - 1f
     val centerY = 1f - (top + height / 2f) / viewportHeight * 2f
     return floatArrayOf(ndcHalfW, ndcHalfH, 1f, 0f, 0f, 1f, centerX, centerY, 0f, 0f)
+}
+
+
+/** Bound at buffer 5 for a picture that is not an uncomposed Dolby Vision frame. */
+internal val DISABLED_DOLBY_VISION: FloatArray = FloatArray(4)
+
+/**
+ * [reshaping] packed for the shader's buffer 5 (#459), with the factor that brings a sample of
+ * [format] to the base layer's 0..1 in the first group's last slot.
+ */
+internal fun packDolbyVision(
+    reshaping: io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping,
+    format: PlayerPixelFormat,
+): FloatArray? {
+    val recipe = planeRecipeFor(format) ?: return null
+    if (recipe.mode == 2) return null
+    val bits = format.bitsPerComponent
+    // A sample times sampleScale times 255 is the code over 2^(bits-8); this gives the code over 2^bits - 1.
+    val levels = ((1 shl bits) - 1).toFloat() / (1 shl (bits - 8)).toFloat()
+    return reshaping.packed().also { it[3] = recipe.sampleScale * 255f / levels }
 }

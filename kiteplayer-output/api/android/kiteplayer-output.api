@@ -14,6 +14,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidGpuImageVideoRend
 	public fun getAppliesAdjustments ()Z
 	public fun getAppliesRenderQuality ()Z
 	public fun getBlendsFrames ()Z
+	public fun getComposesDolbyVision ()Z
 	public fun getDrawsAnaglyph ()Z
 	public fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getFailedFrames ()J
@@ -69,6 +70,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidSurfaceVideoRende
 	public fun getAppliesAdjustments ()Z
 	public fun getAppliesRenderQuality ()Z
 	public fun getBlendsFrames ()Z
+	public fun getComposesDolbyVision ()Z
 	public fun getDrawsAnaglyph ()Z
 	public fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getFailedFrames ()J

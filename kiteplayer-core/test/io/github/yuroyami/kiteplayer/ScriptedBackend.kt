@@ -195,6 +195,8 @@ internal class MediaScript(
     val videoColor: io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo? = null,
     /** How the video stream's pictures cover the sphere, for a 360 degree video, or null for a flat one (#460). */
     val videoProjection: io.github.yuroyami.kiteplayer.VideoProjection? = null,
+    /** The video stream's Dolby Vision configuration, or null for none (#459). */
+    val videoDolbyVision: io.github.yuroyami.kiteplayer.DolbyVisionInfo? = null,
     /** Whether the video stream is interlaced, as its container states it (#609). */
     val videoFieldOrder: io.github.yuroyami.kiteplayer.spi.FieldOrder = io.github.yuroyami.kiteplayer.spi.FieldOrder.Unknown,
     /** What the session answers for BackendSession.ownVideoDecodersReason (#609). */
@@ -607,6 +609,9 @@ internal class FaultPlan(
 
     /** What every scripted video decoder declares as its frames. Null declares nothing. */
     var videoDecoderOutput: io.github.yuroyami.kiteplayer.spi.FrameShape? = null
+
+    /** Each decoder made for a Dolby Vision stream, with the last composeDolbyVision the engine passed it, or null for none (#459). */
+    val dolbyVisionComposition: MutableList<Boolean?> = mutableListOf()
 
     /** True makes [ScriptedSource.selectStreams] throw, which is buildSession's reachable thrower
      * AFTER the audio path has gone live. */
@@ -1324,6 +1329,7 @@ internal class ScriptedSource(
                     rotationDegrees = script.videoRotationDegrees,
                     colorSpace = script.videoColor,
                     projection = script.videoProjection,
+                    dolbyVision = script.videoDolbyVision,
                     fieldOrder = script.videoFieldOrder,
                     // A key with no TrackInfo field of its own, so a test can prove the raw tags
                     // travel and not just the two the type happens to parse.
@@ -1777,7 +1783,9 @@ private class ScriptedVideoDecoderFactory(
         // Off is a promise, not a preference: the decoder built under it reports Software no
         // matter what status the test injected for the hardware attempt it is recovering from.
         val status = if (hwdec == HwdecPolicy.Off) ScriptedVideoDecoderStatus() else hardwareStatus
-        return ScriptedVideoDecoder(script, ledger, faults, trace, status)
+        if (stream.dolbyVision == null) return ScriptedVideoDecoder(script, ledger, faults, trace, status)
+        faults.dolbyVisionComposition += null
+        return ScriptedVideoDecoder(script, ledger, faults, trace, status, faults.dolbyVisionComposition.lastIndex)
     }
 }
 
@@ -1802,9 +1810,15 @@ internal class ScriptedVideoDecoder(
     private val faults: FaultPlan,
     private val trace: ScriptTrace = ScriptTrace(),
     private val hardwareStatus: ScriptedVideoDecoderStatus = ScriptedVideoDecoderStatus(),
+    /** This decoder's slot in [FaultPlan.dolbyVisionComposition], or -1 for none. */
+    private val compositionSlot: Int = -1,
 ) : VideoDecoder {
 
     override val hardware: HwdecStatus get() = hardwareStatus.value
+
+    override fun composeDolbyVision(compose: Boolean) {
+        if (compositionSlot >= 0) faults.dolbyVisionComposition[compositionSlot] = compose
+    }
 
     override val output: io.github.yuroyami.kiteplayer.spi.FrameShape? get() = faults.videoDecoderOutput
 

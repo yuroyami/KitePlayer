@@ -269,6 +269,7 @@ class WarningAuditTest {
         is PlaybackWarning.CommandRefused -> listOf(
             "PlaybackCore's SetSpeed and SetPreservePitch handlers, refusing a live change on an unseekable source",
             "PlaybackCore's AttachRenderer and DetachRenderer handlers, when the scheduler never quiesced",
+            "PlaybackCore.rendererSwapFollowUp, when the new renderer needs another video decoder and the source cannot seek",
             "PlaybackCore.handleLoop, skipping the repeat an unseekable source cannot make",
             "PlaybackCore.runSeek, when a worker did not park and the seek was aborted",
         )

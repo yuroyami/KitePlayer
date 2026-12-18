@@ -188,6 +188,12 @@ internal class MetalFrameComposer(
          * framing do not apply, and neither do linear-light scaling and the animation upscaler.
          */
         sphere: FloatArray? = null,
+        /**
+         * Set to keep a PQ or HLG picture's own signal (#733), for a target that is tagged with the
+         * picture's transfer and primaries: no tone map, the picture dimmed in light by this
+         * factor, and the overlay written at the HDR reference white. Ignored for any other picture.
+         */
+        hdrSignalDim: Float? = null,
     ): MTLCommandBufferProtocol {
         check(!closed) { "the Metal frame composer is closed" }
         retireCompletedCommands()
@@ -196,7 +202,10 @@ internal class MetalFrameComposer(
         val commands = checkNotNull(makeCommands(queue)) { "Metal refused a command buffer" }
         pictureColor = frame.colorSpace
         val dstPeak = SDR_WHITE_NITS * (extendedRangeHeadroom?.coerceAtLeast(1f) ?: 1f)
-        val toneUniforms = if (toneMapped) {
+        val hdrSignal = hdrSignalDim?.let { packHdrSignalUniforms(frame.colorSpace, it) }
+        val toneUniforms = if (hdrSignal != null) {
+            hdrSignal
+        } else if (toneMapped) {
             packToneUniforms(frame.colorSpace, dstPeak, frame.toneMapPeakNits, convertsStandardGamut)
         } else {
             DISABLED_TONE_UNIFORMS
@@ -272,7 +281,7 @@ internal class MetalFrameComposer(
                 }
                 encoder.drawPrimitives(MTLPrimitiveTypeTriangleStrip, vertexStart = 0u, vertexCount = 4u)
 
-                drawOverlay(encoder, overlay, viewportWidth, viewportHeight, extendedRangeHeadroom)
+                drawOverlay(encoder, overlay, viewportWidth, viewportHeight, extendedRangeHeadroom, hdrSignal?.get(0)?.toRawBits())
             } finally {
                 encoder.endEncoding()
             }
@@ -425,12 +434,21 @@ internal class MetalFrameComposer(
         viewportWidth: Int,
         viewportHeight: Int,
         extendedRangeHeadroom: Float?,
+        /** The tone mode of a picture that keeps its HDR signal, 4 for PQ and 5 for HLG, or null. */
+        hdrSignalMode: Int? = null,
     ) {
         if (overlay == null || overlay.images.isEmpty()) return
         refreshOverlayTextures(overlay, viewportWidth, viewportHeight)
-        encoder.setRenderPipelineState(
-            if (extendedRangeHeadroom == null) overlayPipeline else pipelines.overlayLinear,
-        )
+        when {
+            hdrSignalMode != null -> {
+                encoder.setRenderPipelineState(pipelines.overlayHdr)
+                intArrayOf(hdrSignalMode).usePinned { pinned ->
+                    encoder.setFragmentBytes(pinned.addressOf(0), 4uL, atIndex = 0u)
+                }
+            }
+            extendedRangeHeadroom == null -> encoder.setRenderPipelineState(overlayPipeline)
+            else -> encoder.setRenderPipelineState(pipelines.overlayLinear)
+        }
         overlayTextures.forEach { (quadUniforms, texture) ->
             quadUniforms.usePinned { pinned ->
                 encoder.setVertexBytes(pinned.addressOf(0), (quadUniforms.size * 4).toULong(), atIndex = 0u)

@@ -23,12 +23,15 @@ import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.CoreGraphics.CGColorSpaceCreateWithName
 import platform.CoreGraphics.CGColorSpaceRef
 import platform.CoreGraphics.kCGColorSpaceITUR_709
+import platform.CoreVideo.CVBufferCopyAttachment
 import platform.CoreVideo.CVBufferRemoveAttachment
 import platform.CoreVideo.CVBufferSetAttachment
 import platform.CoreVideo.CVImageBufferCreateColorSpaceFromAttachments
 import platform.CoreVideo.CVPixelBufferRef
 import platform.CoreVideo.kCVAttachmentMode_ShouldPropagate
 import platform.CoreVideo.kCVImageBufferColorPrimariesKey
+import platform.CoreVideo.kCVImageBufferContentLightLevelInfoKey
+import platform.CoreVideo.kCVImageBufferMasteringDisplayColorVolumeKey
 import platform.CoreVideo.kCVImageBufferColorPrimaries_DCI_P3
 import platform.CoreVideo.kCVImageBufferColorPrimaries_EBU_3213
 import platform.CoreVideo.kCVImageBufferColorPrimaries_ITU_R_2020
@@ -149,6 +152,30 @@ internal fun retagComposedBuffer(buffer: CVPixelBufferRef, tags: ColorTags) {
     CVBufferRemoveAttachment(buffer, kCVImageBufferGammaLevelKey)
     CVBufferRemoveAttachment(buffer, kCVImageBufferYCbCrMatrixKey)
     tagPixelBuffer(buffer, tags, withMatrix = false)
+}
+
+/**
+ * Writes onto [buffer], an RGB buffer that keeps an HDR picture's signal (#733), what [source]
+ * carries: its primaries and transfer, or [fallback]'s where it has none, and its mastering display
+ * and content light level. A tag the source does not carry is cleared, so a pooled buffer keeps
+ * nothing from its last use.
+ */
+internal fun retagHdrComposedBuffer(buffer: CVPixelBufferRef, source: CVPixelBufferRef, fallback: ColorTags) {
+    retagComposedBuffer(buffer, fallback)
+    for (key in listOf(
+        kCVImageBufferColorPrimariesKey,
+        kCVImageBufferTransferFunctionKey,
+        kCVImageBufferMasteringDisplayColorVolumeKey,
+        kCVImageBufferContentLightLevelInfoKey,
+    )) {
+        val value = CVBufferCopyAttachment(source, key, null)
+        if (value != null) {
+            CVBufferSetAttachment(buffer, key, value, kCVAttachmentMode_ShouldPropagate)
+            CFRelease(value)
+        } else if (key == kCVImageBufferMasteringDisplayColorVolumeKey || key == kCVImageBufferContentLightLevelInfoKey) {
+            CVBufferRemoveAttachment(buffer, key)
+        }
+    }
 }
 
 /** Writes [tags] onto [buffer], to travel with it to whatever shows it. */

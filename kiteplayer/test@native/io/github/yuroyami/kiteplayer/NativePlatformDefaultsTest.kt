@@ -24,7 +24,7 @@ class NativePlatformDefaultsTest {
     @Test
     fun appleBuildsTheWholeStackAndTheOthersSayWhatIsMissing() {
         when (Platform.osFamily) {
-            OsFamily.MACOSX, OsFamily.IOS -> {
+            OsFamily.MACOSX, OsFamily.IOS, OsFamily.TVOS -> {
                 assertTrue(KitePlayer.isAvailable, "refused: ${KitePlayer.availability}")
                 val backends = assertNotNull(KitePlayerPlatform.backendsOrNull(), "no default backends")
                 assertNotNull(backends.backend, "no media backend")
@@ -46,8 +46,9 @@ class NativePlatformDefaultsTest {
     @Test
     fun linuxAndWindowsClaimNoPictureInPicture() {
         when (Platform.osFamily) {
-            OsFamily.LINUX, OsFamily.WINDOWS -> assertFalse(KitePlayer.supportsPictureInPicture)
-            // Apple answers the system's own static; ApplePlatformDefaultsTest checks that answer.
+            // tvOS has no player view yet, so it offers no picture in picture (#774).
+            OsFamily.LINUX, OsFamily.WINDOWS, OsFamily.TVOS -> assertFalse(KitePlayer.supportsPictureInPicture)
+            // macOS and iOS answer the system's own static; ApplePlatformDefaultsTest checks that answer.
             OsFamily.MACOSX, OsFamily.IOS -> Unit
             else -> fail("no picture in picture answer is declared for ${Platform.osFamily}")
         }

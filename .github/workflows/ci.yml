@@ -427,9 +427,10 @@ jobs:
   # simctl, so these run through scripts/run-native-tests.sh.
   # ---------------------------------------------------------------------------------------------
   tvos-watchos-simulator:
-    name: tvOS and watchOS simulators arm64 (core, subtitles, io, rt)
+    name: tvOS and watchOS simulators arm64 (core, subtitles, io, rt, tvOS ffmpeg)
     runs-on: macos-26
-    timeout-minutes: 60
+    # The tvOS kiteplayer-ffmpeg suite compiles FFmpeg's klib and reads the clips (#774).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
@@ -446,6 +447,15 @@ jobs:
       - name: The simulator runtimes on this image
         run: xcrun simctl list runtimes
 
+      # kiteplayer-ffmpeg's tvOS source and decoder tests read the clips (#774).
+      - name: Install the ffmpeg CLI the clips are recorded against
+        run: |
+          brew update --quiet
+          brew install ffmpeg
+          echo "$(brew --prefix ffmpeg)/bin" >> "$GITHUB_PATH"
+      - name: Generate the test clips
+        run: ./scripts/testmedia.sh
+
       - name: tvosSimulatorArm64 and watchosSimulatorArm64 tests
         run: |
           set +e
@@ -461,6 +471,14 @@ jobs:
               [ "$code" -eq 0 ] || { echo "::error::$module $platform: exit $code"; status=1; }
             done
           done
+          # The source and decoder tests of kiteplayer-ffmpeg, without the whole-player tests that
+          # no simulator can run (#774). tvOS only: KiteFFmpeg has no watchOS build.
+          echo "::group::kiteplayer-ffmpeg tvosSimulatorArm64"
+          ./scripts/run-native-tests.sh -m kiteplayer-ffmpeg -p tvosSimulatorArm64 --exclude-set simulator-player 2>&1 |
+            tee "$RUNNER_TEMP/test-logs/kiteplayer-ffmpeg-tvosSimulatorArm64.log"
+          code=${PIPESTATUS[0]}
+          echo "::endgroup::"
+          [ "$code" -eq 0 ] || { echo "::error::kiteplayer-ffmpeg tvosSimulatorArm64: exit $code"; status=1; }
           exit $status
 
       - name: The test counts
@@ -470,8 +488,10 @@ jobs:
           import itertools, os, re
           print("### tvOS and watchOS simulator tests\n")
           print("| Module | Platform | Tests | Failed |\n|---|---|---:|---:|")
-          for platform, module in itertools.product(("tvosSimulatorArm64", "watchosSimulatorArm64"),
-                  ("kiteplayer-core", "kiteplayer-subtitles", "kiteplayer-io", "kiteplayer-rt")):
+          rows = list(itertools.product(("tvosSimulatorArm64", "watchosSimulatorArm64"),
+                  ("kiteplayer-core", "kiteplayer-subtitles", "kiteplayer-io", "kiteplayer-rt")))
+          rows.append(("tvosSimulatorArm64", "kiteplayer-ffmpeg"))
+          for platform, module in rows:
               path = os.path.join(os.environ["RUNNER_TEMP"], "test-logs", f"{module}-{platform}.log")
               text = open(path, errors="replace").read() if os.path.exists(path) else ""
               ran = re.search(r"^\[=+\] (\d+) tests? from .* ran", text, re.M)

@@ -344,24 +344,25 @@ audit_device_subtype() {
     [ "$FAILURES" = "$before" ]
 }
 
-# Pins the source selection separately from the object check. The outer guard must compile the real
-# device unit for exactly macOS and iOS, and the inner branch must select RemoteIO only for iOS.
+# Pins the source selection separately from the object check. KPRT_REMOTE_IO must mean exactly iOS
+# and tvOS, the outer guard must compile the real device unit for macOS or those two, and the inner
+# branch must select RemoteIO only under KPRT_REMOTE_IO.
 audit_source_platform_selection() {
     local label="$1" source="$2"
     local before="$FAILURES"
-    local outer_osx outer_ios branch remote otherwise default finish
+    local remote_io outer branch remote otherwise default finish
 
-    outer_osx="$(grep -nF "((defined(TARGET_OS_OSX) && TARGET_OS_OSX) || \\" "$source" |
+    remote_io="$(grep -nF '#if defined(__APPLE__) && ((defined(TARGET_OS_IOS) && TARGET_OS_IOS) || (defined(TARGET_OS_TV) && TARGET_OS_TV))' "$source" |
         head -1 | cut -d: -f1)"
-    outer_ios="$(grep -nF '(defined(TARGET_OS_IOS) && TARGET_OS_IOS))' "$source" |
+    outer="$(grep -nF '#if defined(__APPLE__) && ((defined(TARGET_OS_OSX) && TARGET_OS_OSX) || KPRT_REMOTE_IO)' "$source" |
         head -1 | cut -d: -f1)"
-    if [ -n "$outer_osx" ] && [ -n "$outer_ios" ] && [ "$outer_osx" -lt "$outer_ios" ]; then
-        ok "$label enables the common device unit for macOS and iOS"
+    if [ -n "$remote_io" ] && [ -n "$outer" ] && [ "$remote_io" -lt "$outer" ]; then
+        ok "$label enables the common device unit for macOS, iOS and tvOS"
     else
-        bad "$label does not keep the exact macOS-or-iOS implementation guard"
+        bad "$label does not keep the exact macOS, iOS or tvOS implementation guard"
     fi
 
-    branch="$(grep -nF '#if defined(TARGET_OS_IOS) && TARGET_OS_IOS' "$source" |
+    branch="$(grep -nF '#if KPRT_REMOTE_IO' "$source" |
         head -1 | cut -d: -f1)"
     remote="$(grep -nF 'description.componentSubType = kAudioUnitSubType_RemoteIO;' "$source" |
         head -1 | cut -d: -f1)"
@@ -373,9 +374,9 @@ audit_source_platform_selection() {
         [ -n "$default" ] && [ -n "$finish" ] &&
         [ "$branch" -lt "$remote" ] && [ "$remote" -lt "$otherwise" ] &&
         [ "$otherwise" -lt "$default" ] && [ "$default" -lt "$finish" ]; then
-        ok "$label selects RemoteIO in the iOS branch and DefaultOutput otherwise"
+        ok "$label selects RemoteIO for iOS and tvOS and DefaultOutput otherwise"
     else
-        bad "$label does not keep RemoteIO in the iOS branch and DefaultOutput in the macOS branch"
+        bad "$label does not keep RemoteIO for iOS and tvOS and DefaultOutput for macOS"
     fi
 
     [ "$FAILURES" = "$before" ]
@@ -526,6 +527,21 @@ else
         "$REMOTE_IO_FOURCC" "$DEFAULT_OUTPUT_FOURCC"
     audit_shipped_archive ios-simulator-arm64 "$IOS_SIM_ARCHIVE" \
         "$REMOTE_IO_FOURCC" "$DEFAULT_OUTPUT_FOURCC"
+fi
+
+# tvOS takes the RemoteIO arm too (#774). Its two archives are audited as a pair when they are built,
+# so a gate that built only macOS and iOS still runs.
+TVOS_DEVICE_ARCHIVE="$(shipped_archive tvos_arm64)"
+TVOS_SIM_ARCHIVE="$(shipped_archive tvos_simulator_arm64)"
+if [ -f "$TVOS_DEVICE_ARCHIVE" ] && [ -f "$TVOS_SIM_ARCHIVE" ]; then
+    audit_shipped_archive tvos-arm64 "$TVOS_DEVICE_ARCHIVE" \
+        "$REMOTE_IO_FOURCC" "$DEFAULT_OUTPUT_FOURCC"
+    audit_shipped_archive tvos-simulator-arm64 "$TVOS_SIM_ARCHIVE" \
+        "$REMOTE_IO_FOURCC" "$DEFAULT_OUTPUT_FOURCC"
+elif [ -f "$TVOS_DEVICE_ARCHIVE" ] || [ -f "$TVOS_SIM_ARCHIVE" ]; then
+    bad "only one of the two tvOS archives exists; build tvosArm64 and tvosSimulatorArm64 together"
+else
+    say "note: the tvOS archives are not built, so the tvOS RemoteIO arm was not audited"
 fi
 
 # ---- 5b. The ELF arm ----

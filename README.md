@@ -61,8 +61,10 @@ when VideoToolbox reports that it can, which a MacBook Air M2 does. iOS and the 
 Windows and macOS decode VP9 in software. The Direct3D 11 route on Windows, AV1 included, is on by
 default but has not yet run on a real Windows GPU, which #101 tracks. On Linux the desktop JVM tries
 NVDEC first and VA-API second, and plays in software with a warning when neither opens. Neither
-Linux route has run on a real GPU yet, which #695 tracks. The engine alone also builds for Linux and Windows native, tvOS, watchOS and
-Android Native, where your app supplies the missing parts ([Platforms](#platforms) lists them).
+Linux route has run on a real GPU yet, which #695 tracks. `KitePlayer()` also plays on tvOS, through
+the same Metal renderers and CoreAudio output as iOS, but nothing has played on an Apple TV yet. The
+engine alone also builds for Linux and Windows native, watchOS and Android Native, where your app
+supplies the missing parts ([Platforms](#platforms) lists them).
 
 > [!NOTE]
 > KitePlayer has not reached 1.0. It already runs inside a shipping app, but the API can still
@@ -572,8 +574,13 @@ capabilities, built from the code, are in [docs/capabilities.md](docs/capabiliti
   system. Implement `SongMapStore` over the browser's own storage to keep them.
 - `kiteplayer`, `kiteplayer-compose` and `kiteplayer-audioviz` also compile for `js`. There,
   `KitePlayer()` reports that the target is not available, and the Compose modules draw no video.
+- On tvOS, `kiteplayer`, `kiteplayer-ffmpeg`, `kiteplayer-libass` and `kiteplayer-output` build
+  with FFmpeg, libass, the Metal renderers, the Core Text subtitles and the CoreAudio output, so
+  `KitePlayer()` makes a player. tvOS has no player view or Compose module yet: draw with
+  `MetalVideoRenderer` or `SampleBufferVideoRenderer`. There is no picture in picture, and HDR shows
+  as standard range. Nothing has played on an Apple TV yet.
 - The engine modules (`kiteplayer-core`, `kiteplayer-io` and `kiteplayer-subtitles`) also build
-  for tvOS, watchOS and Android Native. So do `kiteplayer-output`, `kiteplayer-view`,
+  for watchOS and Android Native. So do `kiteplayer-output`, `kiteplayer-view`,
   `kiteplayer-adaptive` and `kiteplayer-network`. Where a platform has no audio output, video view or
   HTTP engine yet, these modules hold the common types only, so your app can supply its own.
 

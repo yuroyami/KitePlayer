@@ -25,7 +25,8 @@
 
 #if !(defined(__APPLE__) && \
       ((defined(TARGET_OS_OSX) && TARGET_OS_OSX) || \
-       (defined(TARGET_OS_IOS) && TARGET_OS_IOS)))
+       (defined(TARGET_OS_IOS) && TARGET_OS_IOS) || \
+       (defined(TARGET_OS_TV) && TARGET_OS_TV)))
 
 #include <stddef.h>
 

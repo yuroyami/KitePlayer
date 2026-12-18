@@ -26,9 +26,9 @@ product:
     - mingwX64
 
 aliases:
-  # kiteplayer-output calls the kitert functions in its code for these four platforms. The toolchain commonizes
+  # kiteplayer-output calls the kitert functions in its shared Apple code for these platforms. The toolchain commonizes
   # kitert only for the platform sets of this module's own fragments, so this fragment makes that set exist here.
-  - macosAndIos: [ macosArm64, iosArm64, iosSimulatorArm64, iosX64 ]
+  - appleNotWatch: [ macosArm64, iosArm64, iosSimulatorArm64, iosX64, tvosArm64, tvosSimulatorArm64 ]
 
 apply:
   - //kiteplayer.module-template.yaml

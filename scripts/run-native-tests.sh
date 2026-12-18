@@ -10,6 +10,7 @@
 #
 #   scripts/run-native-tests.sh -m kiteplayer-output -p macosArm64 --exclude-set no-audio-hardware
 #   scripts/run-native-tests.sh -m kiteplayer-output -p iosSimulatorArm64 --exclude-set simulator-audio
+#   scripts/run-native-tests.sh -m kiteplayer-ffmpeg -p tvosSimulatorArm64 --exclude-set simulator-player
 #   scripts/run-native-tests.sh -m kiteplayer-core -p macosArm64 --exclude '*SomeTest.a test name'
 #
 # Platforms: macosArm64, linuxX64 or linuxArm64 on a Linux host, and the iOS, tvOS and watchOS
@@ -68,6 +69,13 @@ exclude_set() {
                 "session activation precedes C creation and application-managed makes no call"; do
                 excludes+=("*CoreAudioSinkTest.$name")
             done
+            ;;
+        # A simulator fails every test that drives the whole player, because a simctl-spawned
+        # process cannot open the audio device, and VideoToolbox gives it no hardware frame. The
+        # source and decoder tests of kiteplayer-ffmpeg still run there (#774).
+        simulator-player)
+            excludes+=("*RealMediaSeekTest.*" "*RealMediaStepTest.*" "*RealTimeMediaSoakTest.*"
+                "*TrackSwitchReproTest.*" "*VideoToolboxDecodeTest.*")
             ;;
         *) echo "unknown exclusion set: $1" >&2; exit 2 ;;
     esac

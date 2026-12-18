@@ -44,6 +44,28 @@ tasks:
       workDir: ${taskOutputDir}/work
       defFile: ${taskOutputDir}/libass.def
 
+  mergeTvosArm64:
+    action: !io.github.yuroyami.kiteplayer.build.libass.mergeAssChain
+      konanTarget: tvos_arm64
+      kotlinVersion: ${module.settings.kotlin.version}
+      repoRoot: ${project.rootDir}
+      pinFile: ${module.rootDir}/ass-chain.sha256
+      defTemplate: ${module.rootDir}/native/libass.def
+      driverDir: ${module.rootDir}/native/src
+      workDir: ${taskOutputDir}/work
+      defFile: ${taskOutputDir}/libass.def
+
+  mergeTvosSimulatorArm64:
+    action: !io.github.yuroyami.kiteplayer.build.libass.mergeAssChain
+      konanTarget: tvos_simulator_arm64
+      kotlinVersion: ${module.settings.kotlin.version}
+      repoRoot: ${project.rootDir}
+      pinFile: ${module.rootDir}/ass-chain.sha256
+      defTemplate: ${module.rootDir}/native/libass.def
+      driverDir: ${module.rootDir}/native/src
+      workDir: ${taskOutputDir}/work
+      defFile: ${taskOutputDir}/libass.def
+
   mergeLinuxX64:
     action: !io.github.yuroyami.kiteplayer.build.libass.mergeAssChain
       konanTarget: linux_x64
@@ -129,6 +151,10 @@ generated:
       fragment: "@iosSimulatorArm64"
     - defFile: ${tasks.mergeIosX64.action.defFile}
       fragment: "@iosX64"
+    - defFile: ${tasks.mergeTvosArm64.action.defFile}
+      fragment: "@tvosArm64"
+    - defFile: ${tasks.mergeTvosSimulatorArm64.action.defFile}
+      fragment: "@tvosSimulatorArm64"
     - defFile: ${tasks.mergeLinuxX64.action.defFile}
       fragment: "@linuxX64"
     - defFile: ${tasks.mergeLinuxArm64.action.defFile}

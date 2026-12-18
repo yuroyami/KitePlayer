@@ -7,7 +7,7 @@
 # build-plugins/build-support for the three places a build finds it.
 product:
   type: kmp/lib
-  platforms: [ jvm, android, js, wasmJs, macosArm64, iosArm64, iosSimulatorArm64, iosX64, linuxX64, linuxArm64, mingwX64, androidNativeArm32, androidNativeArm64, androidNativeX64 ]
+  platforms: [ jvm, android, js, wasmJs, macosArm64, iosArm64, iosSimulatorArm64, iosX64, tvosArm64, tvosSimulatorArm64, linuxX64, linuxArm64, mingwX64, androidNativeArm32, androidNativeArm64, androidNativeX64 ]
 
 aliases:
   - jvmAndAndroid: [ jvm, android ]
@@ -69,7 +69,7 @@ plugins:
   abi-check:
     enabled: true
     androidDumpDir: api/android
-    klibPlatforms: [ iosArm64, iosSimulatorArm64, js, linuxArm64, linuxX64, macosArm64, mingwX64, wasmJs ]
+    klibPlatforms: [ iosArm64, iosSimulatorArm64, js, linuxArm64, linuxX64, macosArm64, mingwX64, tvosArm64, tvosSimulatorArm64, wasmJs ]
   dokka:
     enabled: true
     moduleName: kiteplayer-libass
@@ -98,6 +98,14 @@ settings@iosSimulatorArm64:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-libass, -Xshort-module-name=kiteplayer-libass ]
 
 settings@iosX64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-libass, -Xshort-module-name=kiteplayer-libass ]
+
+settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-libass, -Xshort-module-name=kiteplayer-libass ]
+
+settings@tvosSimulatorArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-libass, -Xshort-module-name=kiteplayer-libass ]
 
@@ -148,6 +156,14 @@ test-settings@iosSimulatorArm64:
     freeCompilerArgs: [ -module-name=kiteplayer-libass_test, -Xshort-module-name=kiteplayer-libass_test ]
 
 test-settings@iosX64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer-libass_test, -Xshort-module-name=kiteplayer-libass_test ]
+
+test-settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer-libass_test, -Xshort-module-name=kiteplayer-libass_test ]
+
+test-settings@tvosSimulatorArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=kiteplayer-libass_test, -Xshort-module-name=kiteplayer-libass_test ]
 

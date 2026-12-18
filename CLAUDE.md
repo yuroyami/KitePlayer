@@ -45,7 +45,7 @@ Each line is something that bit someone. Delete a line when it stops being true.
   pass them to `./kotlin task`. Two known causes: a POSIX call that one platform of the folder
   declares differently (`opendir` on Android against Linux), and kitert in a folder whose platform
   set has no fragment in `kiteplayer-rt`. The toolchain commonizes kitert only for the platform
-  sets of kiteplayer-rt's own folders, which is why kiteplayer-rt declares a `macosAndIos` alias.
+  sets of kiteplayer-rt's own folders, which is why kiteplayer-rt declares an `appleNotWatch` alias.
 - `./kotlin test` skips a module or platform that has no test classes and still exits zero, so
   "the target passes" can mean "there was never anything there to run". Check that the output
   reports a test count for that exact module and platform.

@@ -10,7 +10,7 @@ A tick is every target of the platform; otherwise the cell names the targets the
 
 | Module | Android | Desktop JVM | iOS | macOS | tvOS | watchOS | Linux | Windows | Android Native | Web (wasmJs) | JS |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `kiteplayer` | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | ✓ | androidNativeArm32, androidNativeArm64, androidNativeX64 | ✓ | ✓ |
+| `kiteplayer` | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ | androidNativeArm32, androidNativeArm64, androidNativeX64 | ✓ | ✓ |
 | `kiteplayer-adaptive` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `kiteplayer-audioviz` | ✓ | ✓ | iosArm64, iosSimulatorArm64 | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `kiteplayer-carplay` |  |  | iosArm64, iosSimulatorArm64 |  |  |  |  |  |  |  |  |
@@ -19,9 +19,9 @@ A tick is every target of the platform; otherwise the cell names the targets the
 | `kiteplayer-compose-ui` | ✓ | ✓ | iosArm64, iosSimulatorArm64 | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `kiteplayer-compose-video` | ✓ | ✓ | iosArm64, iosSimulatorArm64 | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `kiteplayer-core` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `kiteplayer-ffmpeg` | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | ✓ | androidNativeArm32, androidNativeArm64, androidNativeX64 | ✓ | ✓ |
+| `kiteplayer-ffmpeg` | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ | androidNativeArm32, androidNativeArm64, androidNativeX64 | ✓ | ✓ |
 | `kiteplayer-io` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `kiteplayer-libass` | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | ✓ | androidNativeArm32, androidNativeArm64, androidNativeX64 | ✓ | ✓ |
+| `kiteplayer-libass` | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ | androidNativeArm32, androidNativeArm64, androidNativeX64 | ✓ | ✓ |
 | `kiteplayer-network` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `kiteplayer-nfs` | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
 | `kiteplayer-output` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -46,9 +46,9 @@ unless it says it does.
 | `WebKiteVideoRenderer` | `kiteplayer-compose-video` | `wasmJs` | yes | no | yes | no |
 | `AndroidGpuImageVideoRenderer` | `kiteplayer-output` | `android` | yes | no | no | when the display reports its refresh rate |
 | `AndroidSurfaceVideoRenderer` | `kiteplayer-output` | `android` | only without a MediaCodec target | when the screen and the stream allow | yes | no |
-| `UIKitVideoRenderer` | `kiteplayer-output` | `ios` | yes | no | no | no |
+| `MetalVideoRenderer` | `kiteplayer-output` | `appleNotWatch` | yes | when the screen and the stream allow | yes | when the display reports its refresh rate |
+| `SampleBufferVideoRenderer` | `kiteplayer-output` | `appleNotWatch` | no | no | no | no |
 | `AwtCanvasVideoRenderer` | `kiteplayer-output` | `jvm` | no | no | yes | no |
-| `MetalVideoRenderer` | `kiteplayer-output` | `macosAndIos` | yes | when the screen and the stream allow | yes | when the display reports its refresh rate |
-| `SampleBufferVideoRenderer` | `kiteplayer-output` | `macosAndIos` | no | no | no | no |
 | `AppKitVideoRenderer` | `kiteplayer-output` | `macosArm64` | yes | no | no | no |
+| `UIKitVideoRenderer` | `kiteplayer-output` | `uikit` | yes | no | no | no |
 | `WebCanvasVideoRenderer` | `kiteplayer-output` | `wasmJs` | no | no | no | no |

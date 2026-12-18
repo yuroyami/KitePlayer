@@ -19,6 +19,7 @@ noStringConversion = ass_add_font kite_ass_add_font kite_ass_open_track kite_ass
 # optional: FreeType is built against the system zlib and carries undefined inflate* symbols.
 linkerOpts.osx = -lz -liconv -lc++ -framework CoreText -framework CoreFoundation -framework CoreGraphics
 linkerOpts.ios = -lz -liconv -lc++ -framework CoreText -framework CoreFoundation -framework CoreGraphics
+linkerOpts.tvos = -lz -liconv -lc++ -framework CoreText -framework CoreFoundation -framework CoreGraphics
 linkerOpts.linux_x64 = -lz -lstdc++ -lm
 linkerOpts.linux_arm64 = -lz -lstdc++ -lm
 # Android native links the NDK's static C++ runtime, which the Kotlin/Native Android toolchain

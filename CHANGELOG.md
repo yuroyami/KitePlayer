@@ -23,6 +23,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   frame at a time, and `audioOutput.mode` reads `Passthrough` with the codec. A seek starts the
   receiver on a whole frame. A speed change is refused while the receiver plays, and the volume,
   equaliser and audio taps do not reach it. Not yet checked on a receiver.
+- tvOS playback (#774). `kiteplayer`, `kiteplayer-ffmpeg`, `kiteplayer-libass` and
+  `kiteplayer-output` build for `tvosArm64` and `tvosSimulatorArm64`, and `KitePlayer()` makes a
+  player there. The CoreAudio output uses RemoteIO, as on iOS. The Metal and sample buffer renderers,
+  `UIKitVideoRenderer` and the Core Text subtitles draw the picture. tvOS has no player view yet, no
+  picture in picture, and shows HDR as standard range. Not yet checked on an Apple TV.
 - A Swift package (#393). An Xcode project adds `https://github.com/yuroyami/KitePlayer` and gets
   the player as the `KitePlayerKit` XCFramework for iOS, the iOS simulator and macOS, with a Swift
   layer: `async throws` calls that cancel the Kotlin call, `AsyncStream`s for the flows, `TimeInterval`

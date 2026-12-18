@@ -28,6 +28,8 @@ object AssChain {
         "ios_arm64" to "ios-arm64",
         "ios_simulator_arm64" to "ios-simulator-arm64",
         "ios_x64" to "ios-x64",
+        "tvos_arm64" to "tvos-arm64",
+        "tvos_simulator_arm64" to "tvos-simulator-arm64",
         "linux_x64" to "linux-x64",
         "linux_arm64" to "linux-arm64",
         "mingw_x64" to "mingw-x64",
@@ -162,6 +164,10 @@ object AssChain {
         }
     }
 
+    /** The `llvm-ar` format of the merged archive: Apple's linker reads only the darwin one. */
+    fun archiveFormat(konanTargetName: String): String =
+        if (listOf("macos", "ios", "tvos").any { konanTargetName.startsWith(it) }) "darwin" else "gnu"
+
     /**
      * Merges the four chain archives into one `libkiteass.a` for one Kotlin/Native target.
      * One archive, because a consumer's final link sees cinterop's static libraries in any order. Each
@@ -200,7 +206,7 @@ object AssChain {
             objects += androidShims(konanTargetName, shimDir, konanDataDir, llvmBin, outputDir.resolve("objects/android"))
         }
         val merged = outputDir.resolve(ARCHIVE_NAME)
-        val format = if (konanTargetName.startsWith("macos") || konanTargetName.startsWith("ios")) "darwin" else "gnu"
+        val format = archiveFormat(konanTargetName)
         runProcess(listOf(archiver.absolutePath, "crs", "--format=$format", merged.absolutePath) + objects.map { it.absolutePath })
         if (!merged.isFile) throw BuildFailure("llvm-ar reported success but produced no $merged.")
         outputDir.resolve("objects").deleteRecursively()

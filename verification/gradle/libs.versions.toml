@@ -1,7 +1,9 @@
-# The versions of the Gradle builds in this folder: the two consumer projects and the device tests.
+# The versions of the Gradle builds in this folder: the two consumer projects, the device tests and
+# the comparison app.
 # They match the Kotlin, Android SDK tooling and Compose versions that the KitePlayer libraries are
 # built with (kiteplayer.module-template.yaml and compose.module-template.yaml in the repository
-# root), and the test library versions of libs.versions.toml there.
+# root), and the test library versions of libs.versions.toml there. Media3 is the comparison app's
+# other player, and no KitePlayer module depends on it.
 [versions]
 kotlin = "2.5.0"
 agp = "9.5.3"
@@ -11,6 +13,7 @@ androidxTestRunner = "1.8.0-alpha04"
 androidxTestExtJunit = "1.4.0-alpha04"
 androidxActivityCompose = "1.14.0-alpha03"
 coroutines = "1.11.0"
+media3 = "1.12.0-rc01"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -20,6 +23,7 @@ androidx-test-runner = { module = "androidx.test:runner", version.ref = "android
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExtJunit" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivityCompose" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }

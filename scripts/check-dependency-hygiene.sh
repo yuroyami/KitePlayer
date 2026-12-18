@@ -77,12 +77,12 @@ else
 fi
 
 # ---- 3. Repositories belong to the named files ----
-# The library template and the one published module that does not apply it. The two verification
-# consumers are separate Gradle builds with their own settings.
+# The library template and the one published module that does not apply it. The Gradle builds under
+# verification/ are separate builds with their own settings.
 repos=$(yaml_files | xargs grep -ln '^repositories:' /dev/null | \
     grep -vE '^\./(library\.module-template\.yaml|kiteplayer-libass-android-natives/module\.yaml)$' || true)
 repos+=$(build_files | grep '\.gradle\.kts$' | xargs grep -ln '^[[:space:]]*repositories[[:space:]]*{' /dev/null | \
-    grep -vE '^\./verification/((network|central)-consumer|device-tests)/settings\.gradle\.kts$' || true)
+    grep -vE '^\./verification/((network|central)-consumer|device-tests|comparison-android)/settings\.gradle\.kts$' || true)
 if [ -n "$repos" ]; then
     fail "a file declares repositories that it does not own"
     printf '%s\n' "$repos" | while IFS= read -r f; do note "$f"; done

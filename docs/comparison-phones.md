@@ -1,23 +1,40 @@
 # KitePlayer against Media3 and AVPlayer, on the phones
 
 The desktop comparison (see [comparison.md](comparison.md)) runs on a runner. This half cannot: it
-needs the two phones, so it is a written procedure, run by hand once per release. It measures the
-same things on the same clip, so the reports sit side by side. Like the desktop half, it reports
-numbers and gates nothing against the other player.
-
-**Not built yet.** The decision in #692 names a Media3 app under `verification/` as the Android
-instrument, and an iPhone app for AVPlayer. Neither exists yet. This page says what each must do,
-so that whoever builds them builds the same measurement.
+needs the two phones, so it runs by hand once per release. It measures the same things on the same
+clip, so the reports sit side by side. Like the desktop half, it reports numbers and gates nothing
+against the other player.
 
 | | Android | iPhone |
 |---|---|---|
 | Phone | ASUS ROG Phone 9 | iPhone XS |
-| Other player | Media3 ExoPlayer, in a small app under `verification/` | AVPlayer, in a small iPhone app |
+| Other player | Media3 ExoPlayer, in `verification/comparison-android` | AVPlayer, in a small iPhone app (not built yet) |
 | KitePlayer | the same app, with KitePlayer as its second player | the same app, with KitePlayer as its second player |
 | Decoding | the phone's hardware decoder for both, which is all Media3 and AVPlayer use for H.264 | the same |
 
 One app holds both players on each phone, so the build type, the screen and the logging are the
 same for both. The players are never open at the same time.
+
+## Run it on Android
+
+`scripts/comparison-android.py` does the whole Android session. Plug in the phone, then run:
+
+```
+scripts/comparison-android.py                    # KitePlayer from Maven Central, at the newest tag
+scripts/comparison-android.py --version 0.5.0    # another published version
+scripts/comparison-android.py --staged           # this checkout, staged into build/verification-maven
+```
+
+It builds the app as a release build, installs it, compiles it ahead of time and copies the clip
+to the phone. Then it runs Media3 and KitePlayer in turn, takes a screenshot of each seek's
+picture, and writes `build/comparison/android/results.jsonl` and `summary.md`. The picture match
+needs numpy. Before `--staged`, run
+`scripts/stage-verification-maven.sh --with-dependencies kiteplayer kiteplayer-view-bindings`,
+which compiles every platform and takes a long time.
+
+The app is `verification/comparison-android`, a Gradle build. Its activity takes the player and
+the round counts as intent extras and writes one JSON line per recorded round. The rest of this
+page is the method that the app and the script follow, and the procedure for the iPhone.
 
 ## The clip
 
@@ -81,9 +98,9 @@ brightness plane. A seek is exact when the best match is the target.
   surface is recreated, because its id changes.
 
 **Processor time and peak memory over the same 60 s.**
-- Android: processor time from `/proc/<pid>/stat` fields 14 and 15, read at the start and the end
-  by `adb shell` (anyone may read it, release build or not); memory as the largest TOTAL PSS of
-  `adb shell dumpsys meminfo <pkg>` taken every 5 s.
+- Android: the app reads its own processor time from `/proc/self/stat` fields 14 and 15 at the
+  start and the end, and its memory as the largest `Debug.getPss()` taken every 5 s. That is the
+  TOTAL PSS that `adb shell dumpsys meminfo <pkg>` prints.
 - iPhone: Instruments with the Activity Monitor template (`xcrun xctrace record --template
   'Activity Monitor' --attach <app>` for 60 s), reading the app's CPU time and its largest real
   memory. Or the app reads `task_info` with `TASK_THREAD_TIMES_INFO` and `TASK_VM_INFO`

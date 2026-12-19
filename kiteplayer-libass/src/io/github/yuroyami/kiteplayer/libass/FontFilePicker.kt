@@ -9,15 +9,16 @@ internal class FontFileCandidate(val name: String, val sizeBytes: Long, val path
  * Orders a directory scan's font files so the useful ones fit a byte budget, and so the first one
  * is the platform's Latin sans face, which libass takes as its default family (#507).
  *
- * In this order: the regular faces of the Latin sans families, in the order Roboto, Noto Sans,
+ * In this order: the best regular face of the Latin sans families, in the order Roboto, Noto Sans,
  * DejaVu Sans, Liberation Sans, Arial, Open Sans, Droid Sans, FreeSans, then one East Asian face,
- * then the regular faces of the other scripts' Noto families, the scripts subtitles most often use
+ * then the other regular Latin sans faces, then the regular faces of the other scripts' Noto families, the scripts subtitles most often use
  * first, then the Latin sans families' other weights, then every other TrueType or OpenType file.
  * Symbol and emoji faces go last: `AndroidClock.ttf` sorts first alphabetically and carries not one
  * Latin letter, which is how a "fonts loaded, nothing rendered" report came to be written. Within
  * a rank, files go by name.
  *
- * A file that would pass the budget is skipped, not truncated, and the scan never reads a file it
+ * Two candidates with the same path are one file, so a scan should give each link's target as
+ * its path. A file that would pass the budget is skipped, not truncated, and the scan never reads a file it
  * will not hand to libass. Only one East Asian face is taken, because one covers Chinese, Japanese
  * and Korean and each is several megabytes. That face counts as at most 20 MB against the budget,
  * so a variable collection fits wherever the static one does (#1035). The order matters beyond the budget too: an Android
@@ -25,10 +26,17 @@ internal class FontFileCandidate(val name: String, val sizeBytes: Long, val path
  * made one of them the default family and could leave the East Asian face out of the budget.
  */
 internal fun pickFontFiles(candidates: List<FontFileCandidate>, budgetBytes: Long): List<FontFileCandidate> {
-    val ranked = candidates
+    val sorted = candidates
         .filter { it.name.substringAfterLast('.', "").lowercase() in FONT_FILE_EXTENSIONS }
         .map { it to rank(it.name) }
         .sortedWith(compareBy<Pair<FontFileCandidate, Int>>({ it.second }, { it.first.name.lowercase() }))
+        // A link names a file that is already a candidate, as Android's DroidSans.ttf names Roboto (#507).
+        .distinctBy { it.first.path }
+    // The default face comes first and the East Asian face right after it, so other Latin files
+    // cannot spend the budget it needs. They pushed it out on an Android 15 phone (#507).
+    val first = sorted.take(1).filter { it.second / TIER == LATIN }
+    val eastAsianFaces = sorted.filter { it.second / TIER == EAST_ASIAN }
+    val ranked = first + eastAsianFaces + (sorted - first.toSet() - eastAsianFaces.toSet())
     val chosen = ArrayList<FontFileCandidate>()
     var spent = 0L
     var eastAsian = false

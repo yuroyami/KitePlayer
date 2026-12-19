@@ -46,7 +46,7 @@ class NativePlatformDefaultsTest {
     @Test
     fun linuxAndWindowsClaimNoPictureInPicture() {
         when (Platform.osFamily) {
-            // tvOS has no player view yet, so it offers no picture in picture (#774).
+            // The tvOS player view offers no picture in picture (#774).
             OsFamily.LINUX, OsFamily.WINDOWS, OsFamily.TVOS -> assertFalse(KitePlayer.supportsPictureInPicture)
             // macOS and iOS answer the system's own static; ApplePlatformDefaultsTest checks that answer.
             OsFamily.MACOSX, OsFamily.IOS -> Unit

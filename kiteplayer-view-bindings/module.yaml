@@ -11,12 +11,18 @@ product:
     - iosArm64
     - iosSimulatorArm64
     - iosX64
+    - tvosArm64
+    - tvosSimulatorArm64
     - linuxX64
     - linuxArm64
     - mingwX64
     - androidNativeArm32
     - androidNativeArm64
     - androidNativeX64
+
+aliases:
+  # The UIKit player view's adapter, on iOS and tvOS.
+  - uikit: [ iosArm64, iosSimulatorArm64, iosX64, tvosArm64, tvosSimulatorArm64 ]
 
 apply:
   - //kiteplayer.module-template.yaml
@@ -71,6 +77,14 @@ settings@macosArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-view-bindings, -Xshort-module-name=kiteplayer-view-bindings ]
 
+settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-view-bindings, -Xshort-module-name=kiteplayer-view-bindings ]
+
+settings@tvosSimulatorArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-view-bindings, -Xshort-module-name=kiteplayer-view-bindings ]
+
 settings@iosX64:
   kotlin:
     freeCompilerArgs: [ -module-name=io.github.yuroyami:kiteplayer-view-bindings, -Xshort-module-name=kiteplayer-view-bindings ]
@@ -118,6 +132,14 @@ test-settings@wasmJs:
     freeCompilerArgs: [ -Xir-module-name=kiteplayer-view-bindings_test ]
 
 test-settings@macosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer-view-bindings_test, -Xshort-module-name=kiteplayer-view-bindings_test ]
+
+test-settings@tvosArm64:
+  kotlin:
+    freeCompilerArgs: [ -module-name=kiteplayer-view-bindings_test, -Xshort-module-name=kiteplayer-view-bindings_test ]
+
+test-settings@tvosSimulatorArm64:
   kotlin:
     freeCompilerArgs: [ -module-name=kiteplayer-view-bindings_test, -Xshort-module-name=kiteplayer-view-bindings_test ]
 

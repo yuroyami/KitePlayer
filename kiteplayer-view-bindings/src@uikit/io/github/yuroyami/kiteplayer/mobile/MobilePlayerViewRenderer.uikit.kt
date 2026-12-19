@@ -17,7 +17,7 @@ import io.github.yuroyami.kiteplayer.view.PlayerViewRenderer
 import platform.QuartzCore.CALayer
 import platform.QuartzCore.CAMetalLayer
 
-/** The default KiteFFmpeg/output adapter for an iOS [KitePlayerUIView]. */
+/** The default KiteFFmpeg/output adapter for a [KitePlayerUIView] on iOS and tvOS. */
 public object MobileApplePlayerViewRendererFactory : ApplePlayerViewRendererFactory {
     override fun create(
         videoLayer: CALayer,

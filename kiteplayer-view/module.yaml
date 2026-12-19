@@ -27,6 +27,8 @@ product:
 aliases:
   # The Apple code: AVKit picture in picture. tvOS and watchOS get the common types only.
   - macosAndIos: [ macosArm64, iosArm64, iosSimulatorArm64, iosX64 ]
+  # The UIKit player view, on iOS and tvOS. Each one draws its own controls.
+  - uikit: [ iosArm64, iosSimulatorArm64, iosX64, tvosArm64, tvosSimulatorArm64 ]
 
 apply:
   - //kiteplayer.module-template.yaml

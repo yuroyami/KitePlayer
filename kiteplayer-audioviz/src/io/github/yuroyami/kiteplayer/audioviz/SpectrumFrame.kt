@@ -175,18 +175,32 @@ public class SpectrumFrame internal constructor(
     public val structure: AudioDetections? = null,
     /** The key supported by pitched audio, separately timed, or null when unknown. */
     public val key: KeyEstimate? = null,
+    /**
+     * The [AnalyserOutputs] bits whose arrays here are the analyser's shared zeros, which every
+     * frame of that analyser holds and nothing writes (#949).
+     */
+    internal val unfilled: Int = 0,
 ) {
     /** Conservative primitive payload charge; shared legacy array aliases are charged once. */
     internal val retainedPayloadBytes: Long
         get() {
             val arrays = arrayOf(bands, peaks, scope, bandsRel, bandsSorted, scopeLeft, scopeRight, chroma)
+            // The shared zeros are one set of arrays for the analyser, so no frame is charged for them.
+            val shared = arrayOf(
+                if (unfilled and AnalyserOutputs.MONO_SCOPE != 0) scope else null,
+                if (unfilled and AnalyserOutputs.STEREO_TRACES != 0) scopeLeft else null,
+                if (unfilled and AnalyserOutputs.STEREO_TRACES != 0) scopeRight else null,
+            )
             var bytes = 512L // Scalars and fixed-size measurement/driver metadata.
             for (index in arrays.indices) {
-                var duplicate = false
+                var duplicate = shared.any { it === arrays[index] }
                 for (earlier in 0 until index) if (arrays[earlier] === arrays[index]) { duplicate = true; break }
                 if (!duplicate) bytes += arrays[index].size * 4L
             }
-            power?.let { bytes += (it.binCount + it.bandCount) * 4L + (it.bandCount + 1) * 8L }
+            power?.let {
+                val bins = if (unfilled and AnalyserOutputs.BINS != 0) 0 else it.binCount
+                bytes += (bins + it.bandCount) * 4L + (it.bandCount + 1) * 8L
+            }
             drivers?.let { bytes += it.bandCount * 12L }
             detections?.let { bytes += it.size * 64L }
             structure?.let { bytes += it.size * 64L }
@@ -314,6 +328,7 @@ public class SpectrumFrame internal constructor(
             rhythm = pulseEstimate,
             structure = structure,
             key = key,
+            unfilled = unfilled,
         )
     }
 
@@ -398,6 +413,8 @@ public class SpectrumFrame internal constructor(
         rhythm = rhythm,
         structure = structure,
         key = key,
+        // Another spectrum may hold filled bins, so only this one's zeros stay uncharged.
+        unfilled = if (power === this.power) unfilled else unfilled and AnalyserOutputs.BINS.inv(),
     )
 
     /** Keep every delivered record while providing the old strongest-hit projection for envelopes. */

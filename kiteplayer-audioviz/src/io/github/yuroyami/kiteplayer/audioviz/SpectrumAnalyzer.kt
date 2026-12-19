@@ -493,6 +493,7 @@ public class SpectrumAnalyzer(
             width = smoothWidth,
             scopeLeft = if (stereo) readChannel(ringLeft, stereoStart) else noStereo,
             scopeRight = if (stereo) readChannel(ringRight, stereoStart) else noStereo,
+            unfilled = AnalyserOutputs.ALL and wanted.inv(),
         )
         onAnalysis?.invoke(frame)
         latest = frame

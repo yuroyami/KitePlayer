@@ -132,3 +132,7 @@ public class KiteRoutePicker : UIView(frame = CGRectZero.readValue()) {
         addSubview(picker)
     }
 }
+
+internal actual fun showsOnExternalDisplay(player: KitePlayer?): Boolean = ExternalDisplays.isAway(player)
+
+internal actual fun listenForExternalDisplays(listener: () -> Unit): AutoCloseable = ExternalDisplays.listen(listener)

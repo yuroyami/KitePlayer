@@ -187,7 +187,7 @@ class KitePlayerUIViewTest {
         view.player = player()
         val model = assertNotNull(view.controls)
         assertTrue(model.state.value.visible)
-        val overlay = assertNotNull(view.controlsOverlay)
+        val overlay = assertNotNull(view.controlsOverlay?.view as? ControlsOverlayView)
         assertEquals(listOf<Any?>(overlay), view.subviews)
         view.layoutIfNeeded()
         assertEquals(320.0, overlay.frame.useContents { size.width })
@@ -221,7 +221,7 @@ class KitePlayerUIViewTest {
         view.onFullScreen = { asked++ }
         view.player = player()
         view.showsControls = true
-        val overlay = assertNotNull(view.controlsOverlay)
+        val overlay = assertNotNull(view.controlsOverlay?.view as? ControlsOverlayView)
         assertEquals("Lecture", overlay.playButton.accessibilityLabel)
         assertEquals("Plein écran", overlay.fullScreenButton.accessibilityLabel)
         assertFalse(overlay.fullScreenButton.hidden)

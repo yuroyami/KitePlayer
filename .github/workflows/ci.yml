@@ -483,6 +483,14 @@ jobs:
           code=${PIPESTATUS[0]}
           echo "::endgroup::"
           [ "$code" -eq 0 ] || { echo "::error::kiteplayer-ffmpeg tvosSimulatorArm64: exit $code"; status=1; }
+          # The tvOS player view and its controls, and the modules that build it (#774).
+          echo "::group::kiteplayer-view tvosSimulatorArm64"
+          ./scripts/run-native-tests.sh -m kiteplayer-view -p tvosSimulatorArm64 2>&1 |
+            tee "$RUNNER_TEMP/test-logs/kiteplayer-view-tvosSimulatorArm64.log"
+          code=${PIPESTATUS[0]}
+          echo "::endgroup::"
+          [ "$code" -eq 0 ] || { echo "::error::kiteplayer-view tvosSimulatorArm64: exit $code"; status=1; }
+          ./kotlin build -m kiteplayer-view-bindings -m kiteplayer -p tvosSimulatorArm64 || { echo "::error::the tvOS player view modules do not build"; status=1; }
           exit $status
 
       - name: The test counts
@@ -495,6 +503,7 @@ jobs:
           rows = list(itertools.product(("tvosSimulatorArm64", "watchosSimulatorArm64"),
                   ("kiteplayer-core", "kiteplayer-subtitles", "kiteplayer-io", "kiteplayer-rt")))
           rows.append(("tvosSimulatorArm64", "kiteplayer-ffmpeg"))
+          rows.append(("tvosSimulatorArm64", "kiteplayer-view"))
           for platform, module in rows:
               path = os.path.join(os.environ["RUNNER_TEMP"], "test-logs", f"{module}-{platform}.log")
               text = open(path, errors="replace").read() if os.path.exists(path) else ""

@@ -31,8 +31,8 @@ import platform.UIKit.UIScreen
 import platform.UIKit.UIView
 
 /**
- * The reusable iOS player view: a black [UIView] whose video layer's whole lifecycle is handled
- * here.
+ * The reusable player view of iOS and tvOS: a black [UIView] whose video layer's whole lifecycle
+ * is handled here.
  *
  * Assign [player] and the view does the rest: while it is in a window it keeps a renderer
  * attached over its own layer, and when it leaves the window it closes that renderer and
@@ -200,7 +200,7 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
      */
     public val controls: PlayerControlsModel? get() = controlsOverlay?.model
 
-    internal var controlsOverlay: ControlsOverlayView? = null
+    internal var controlsOverlay: PlayerControlsOverlay? = null
         private set
     private var controlsScope: CoroutineScope? = null
 
@@ -209,7 +209,7 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
         controlsOverlay?.let { old ->
             old.close()
             old.model.close()
-            old.removeFromSuperview()
+            old.view.removeFromSuperview()
         }
         controlsScope?.cancel()
         controlsOverlay = null
@@ -229,9 +229,9 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
         model.onFullScreen = onFullScreen
         model.onPictureInPicture = onPictureInPicture
         controlsScope = scope
-        controlsOverlay = ControlsOverlayView(model, scope).also { overlay ->
-            addSubview(overlay)
-            overlay.setFrame(bounds)
+        controlsOverlay = playerControlsOverlay(model, scope).also { overlay ->
+            addSubview(overlay.view)
+            overlay.view.setFrame(bounds)
         }
         // VoiceOver does not look inside an element, so the picture inside the controls stands for the video.
         setIsAccessibilityElement(false)
@@ -400,7 +400,7 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
         } finally {
             CATransaction.commit()
         }
-        controlsOverlay?.setFrame(bounds)
+        controlsOverlay?.view?.setFrame(bounds)
     }
 
     /** True for the view [KitePlayerExternalDisplay] puts on an external screen, which never yields. */
@@ -415,12 +415,12 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
     private fun followExternalDisplay() {
         if (external) return
         if (window != null && player != null) {
-            if (externalWatch == null) externalWatch = ExternalDisplays.listen { followExternalDisplay() }
+            if (externalWatch == null) externalWatch = listenForExternalDisplays { followExternalDisplay() }
         } else {
             externalWatch?.close()
             externalWatch = null
         }
-        val away = ExternalDisplays.isAway(player)
+        val away = showsOnExternalDisplay(player)
         if (window != null && !away) binding.surfaceReady() else binding.surfaceGone()
         // Both layers keep their last picture on the glass, so the phone shows black while away.
         if (away) {

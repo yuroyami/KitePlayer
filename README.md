@@ -583,9 +583,10 @@ capabilities, built from the code, are in [docs/capabilities.md](docs/capabiliti
   `KitePlayer()` reports that the target is not available, and the Compose modules draw no video.
 - On tvOS, `kiteplayer`, `kiteplayer-ffmpeg`, `kiteplayer-libass` and `kiteplayer-output` build
   with FFmpeg, libass, the Metal renderers, the Core Text subtitles and the CoreAudio output, so
-  `KitePlayer()` makes a player. tvOS has no player view or Compose module yet: draw with
-  `MetalVideoRenderer` or `SampleBufferVideoRenderer`. There is no picture in picture, and HDR shows
-  as standard range. Nothing has played on an Apple TV yet.
+  `KitePlayer()` makes a player. `KitePlayerUIView` shows the picture, and with `showsControls` it
+  draws controls that the focus engine and the remote drive: Play/Pause plays or pauses, and left
+  and right seek by 10 seconds while the bar is hidden. tvOS has no Compose module. There is no
+  picture in picture, and HDR shows as standard range. Nothing has played on an Apple TV yet.
 - The engine modules (`kiteplayer-core`, `kiteplayer-io` and `kiteplayer-subtitles`) also build
   for watchOS and Android Native. So do `kiteplayer-output`, `kiteplayer-view`,
   `kiteplayer-adaptive` and `kiteplayer-network`. Where a platform has no audio output, video view or

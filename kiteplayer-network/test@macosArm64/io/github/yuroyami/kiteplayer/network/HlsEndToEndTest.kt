@@ -205,5 +205,9 @@ class HlsEndToEndTest {
         assertTrue(afterSeek in 60..200, "$afterSeek video packets arrived after a seek to 8 s of 12")
         val ranged = requests.load().filter { it.startsWith("fmp4.m4s bytes=") && !it.endsWith("bytes=0-") }
         assertTrue(ranged.isNotEmpty(), "the seek read no fragment with a range: ${requests.load()}")
+        // The nested opener passes each fragment's range to the reader, so no open after the seek
+        // asks for the whole file first (#871).
+        val whole = requests.load().filter { it == "fmp4.m4s" || it == "fmp4.m4s bytes=0-" }
+        assertTrue(whole.isEmpty(), "the seek asked for the whole file: ${requests.load()}")
     }
 }

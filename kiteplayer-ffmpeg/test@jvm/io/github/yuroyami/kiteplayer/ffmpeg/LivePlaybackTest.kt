@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlaybackWarning
+import io.github.yuroyami.kiteplayer.PlaybackProfile
 import io.github.yuroyami.kiteplayer.PlayerConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -226,6 +227,55 @@ class LivePlaybackTest {
             assertTrue(shown.size > 60, "only ${shown.size} pictures were shown across the pauses")
             val gaps = shown.zipWithNext().filter { (a, b) -> b <= a || b - a > step * 1.5 }
             assertTrue(gaps.isEmpty(), "pictures were lost or repeated across the pauses: $gaps")
+        } finally {
+            player.closeAndAwait()
+            sender?.close()
+        }
+    }
+
+    /**
+     * [PlaybackProfile.LowLatency] holds 200 ms behind a live sender, so its picture trails a UDP
+     * sender by much less than the default player's (#809).
+     */
+    @Test
+    fun theLowLatencyProfileTrailsAUdpSenderByLessThanTheDefault() = live { clip ->
+        val default = lagBehindUdpSender(clip, "udp-lag-default") { it }
+        val low = lagBehindUdpSender(clip, "udp-lag-low", PlaybackProfile.LowLatency::applyTo)
+        println("LivePlaybackTest: the picture trails a UDP sender by ${default.toInt()} ms by default and ${low.toInt()} ms with LowLatency")
+        assertTrue(low < default - 400, "LowLatency trails by $low ms, the default by $default ms")
+        assertTrue(low < 1_000, "LowLatency trails a UDP sender by $low ms")
+    }
+
+    /**
+     * How far the shown picture trails the sender, in milliseconds: the time since the sender
+     * started less the time of the newest picture shown, as the median of ten readings. The sender
+     * writes the clip's own timestamps, which start at 0.
+     */
+    private suspend fun lagBehindUdpSender(clip: File, name: String, profile: (PlayerConfig) -> PlayerConfig): Double {
+        val port = freePort()
+        val renderer = FlashRecorder()
+        val player = KitePlayer.create(
+            profile(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput()), progressInterval = 50.milliseconds)),
+        )
+        var sender: AutoCloseable? = null
+        var startedNanos = 0L
+        try {
+            player.attachRendererAndAwait(renderer)
+            withTimeout(30.seconds) {
+                coroutineOpen(player, MediaItem("udp://127.0.0.1:$port"), retry = false) {
+                    delay(500)
+                    startedNanos = System.nanoTime()
+                    sender = sender(clip, name, listOf("-muxdelay", "0", "-muxpreload", "0", "-f", "mpegts", "udp://127.0.0.1:$port?pkt_size=1316"))
+                }
+            }
+            player.play()
+            withTimeout(15.seconds) { while (player.state.value.status != PlaybackStatus.Playing) delay(20) }
+            delay(4.seconds)
+            val readings = List(10) {
+                delay(200)
+                (System.nanoTime() - startedNanos) / 1e6 - renderer.shownPts.last() / 1e3
+            }
+            return readings.sorted()[readings.size / 2]
         } finally {
             player.closeAndAwait()
             sender?.close()

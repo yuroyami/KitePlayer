@@ -4,12 +4,14 @@ import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -95,9 +97,28 @@ class CaptionsInsideVideoPlaybackTest {
     }
 
     @Test
-    fun theCaptionTrackAppearsAndChoosingItShowsTheCaption() = runBlocking {
+    fun theCaptionTrackAppearsAndChoosingItShowsTheCaption() = showsTheCaption(KitePlayer())
+
+    /**
+     * A hardware decoder scans a copy of each packet for captions, which it takes through
+     * `copyInto` rather than a new array (#889). VideoToolbox is the hardware decoder of the desktop JVM on a Mac.
+     */
+    @Test
+    fun theCaptionShowsThroughVideoToolboxOnAMac() {
+        if (!System.getProperty("os.name").orEmpty().startsWith("Mac")) return
+        val player = KitePlayer { hardwareDecode = HwdecPolicy.Require }
+        showsTheCaption(player) {
+            // The stats refresh once a second, and the caption shows before the first refresh.
+            withTimeoutOrNull(5.seconds) {
+                while (player.stats.value.hardwareDecode == HwdecStatus.Software) delay(50)
+            }
+            val decode = player.stats.value.hardwareDecode
+            assertTrue(decode is HwdecStatus.HardwareZeroCopy || decode is HwdecStatus.HardwareWithDownload, "decoded with $decode")
+        }
+    }
+
+    private fun showsTheCaption(player: KitePlayer, check: suspend () -> Unit = {}) = runBlocking {
         val file = writeCaptioned(requireTestMedia(base, "no $MEDIA to play; run scripts/testmedia.sh").readBytes())
-        val player = KitePlayer()
         try {
             player.open(MediaItem(file.path, formatHint = "h264"))
             player.play()
@@ -119,6 +140,7 @@ class CaptionsInsideVideoPlaybackTest {
                 @Suppress("UNREACHABLE_CODE") error("unreachable")
             }
             assertEquals("HELLO", shown.spans.joinToString("") { it.text }.trim())
+            check()
         } finally {
             withTimeout(15.seconds) { player.closeAndAwait() }
         }

@@ -74,6 +74,14 @@ internal fun ByteArray.putU64(at: Int, value: Long) {
     for (i in 0 until 8) this[at + i] = (value ushr (8 * i)).toByte()
 }
 
+/** Compares [expected] with the bytes of [actual] from [at] in a time that does not depend on where they differ. */
+internal fun sameBytes(expected: ByteArray, actual: ByteArray, at: Int): Boolean {
+    if (at < 0 || at + expected.size > actual.size) return false
+    var difference = 0
+    for (i in expected.indices) difference = difference or (expected[i].toInt() xor actual[at + i].toInt())
+    return difference and 0xFF == 0
+}
+
 /** UTF-16LE, the encoding of every name in SMB and NTLM. */
 internal fun String.utf16le(): ByteArray {
     val out = ByteArray(length * 2)

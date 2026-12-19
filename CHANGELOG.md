@@ -219,7 +219,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   set, with `ConfigurationInvalid`.
 - The new optional module `kiteplayer-smb` plays a file from an SMB share at an `smb://` address
   on Android, iOS, macOS and the desktop JVM (#704). It signs in with NTLMv2 or as a guest, speaks
-  SMB 2.1 to 3.1.1, signs, and encrypts with AES-128-CCM, or AES-128-GCM on Android and the JVM. It
+  SMB 2.1 to 3.1.1, signs, and encrypts with AES-128-CCM, or AES-128-GCM on Android and the JVM. A
+  sign-in with a password requires signing, checks the signature of every reply and refuses a guest
+  session. On SMB 3.0 and 3.0.2 the reader asks the server to confirm the negotiation, and
+  `?minversion=` in the address sets the lowest SMB version it accepts. It
   needs no native library and registers itself. A failed open is `SourceUnavailable` with the
   reason in words and no password in it. Without the module, an `smb` address fails with
   `SchemeUnsupported` naming it, and with `NetworkConfig.proxy` set, with `ConfigurationInvalid`.

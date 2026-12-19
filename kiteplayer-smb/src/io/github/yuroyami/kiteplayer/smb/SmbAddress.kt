@@ -1,7 +1,7 @@
 package io.github.yuroyami.kiteplayer.smb
 
 /**
- * An `smb://` address: `smb://[[domain;]user[:password]@]host[:port]/share/path/to/file`.
+ * An `smb://` address: `smb://[[domain;]user[:password]@]host[:port]/share/path/to/file[?minversion=v]`.
  *
  * - The user name, the password, the share and the path are percent-encoded UTF-8, so a password
  *   with `@`, `:` or `/` in it is written `%40`, `%3A` or `%2F`.
@@ -10,6 +10,8 @@ package io.github.yuroyami.kiteplayer.smb
  * - The domain is the user's domain or workgroup. With none, the server's own is used.
  * - The port is 445 unless the address names another.
  * - The first segment of the path is the share, and the rest is the file inside it.
+ * - `minversion` is the lowest SMB version the reader offers: `2.1` (the default), `3.0`, `3.0.2` or
+ *   `3.1.1`. Any other query part is refused, so a mistyped one does not pass unnoticed.
  *
  * The password lives in this value only, and [toString] leaves it out, so neither a log line nor an
  * error ever shows it. The player cuts every address in its errors down to the file name too.
@@ -23,6 +25,8 @@ internal class SmbAddress(
     val share: String,
     /** The file inside the share, with backslashes between its parts, as SMB names it. */
     val path: String,
+    /** The lowest dialect the reader offers and accepts. */
+    val minimumDialect: Int = SmbDialects.SMB_2_1,
 ) {
     /** The address with no user name and no password, for messages. */
     val redacted: String get() = "smb://${hostForUri()}${if (port == DEFAULT_PORT) "" else ":$port"}/$share/${path.replace('\\', '/')}"
@@ -37,7 +41,15 @@ internal class SmbAddress(
         /** Reads [uri], or answers null when it is not an `smb://` address. Throws on a malformed one. */
         fun parse(uri: String): SmbAddress? {
             if (!uri.startsWith("smb://", ignoreCase = true)) return null
-            val rest = uri.substring("smb://".length).substringBefore('#').substringBefore('?')
+            val afterScheme = uri.substring("smb://".length).substringBefore('#')
+            val rest = afterScheme.substringBefore('?')
+            var minimumDialect = SmbDialects.SMB_2_1
+            for (pair in afterScheme.substringAfter('?', "").split('&').filter { it.isNotEmpty() }) {
+                val name = pair.substringBefore('=')
+                val value = pair.substringAfter('=', "")
+                require(name == "minversion") { "An smb address takes only minversion in its query, not $name" }
+                minimumDialect = requireNotNull(SmbDialects.named(value)) { "An smb address takes minversion 2.1, 3.0, 3.0.2 or 3.1.1, not $value" }
+            }
             val slash = rest.indexOf('/')
             require(slash > 0) { "An smb address names a host, a share and a file" }
             val authority = rest.substring(0, slash)
@@ -68,7 +80,7 @@ internal class SmbAddress(
             val segments = rest.substring(slash + 1).split('/').filter { it.isNotEmpty() }.map(::percentDecode)
             require(segments.size >= 2) { "An smb address names a share and a file in it" }
             require(segments.none { it == "." || it == ".." }) { "An smb address cannot step out of its share" }
-            return SmbAddress(host, port, domain, user, password, segments[0], segments.drop(1).joinToString("\\"))
+            return SmbAddress(host, port, domain, user, password, segments[0], segments.drop(1).joinToString("\\"), minimumDialect)
         }
 
         private fun splitHostPort(text: String): Pair<String, Int> {

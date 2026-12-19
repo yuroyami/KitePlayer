@@ -47,6 +47,24 @@ class SmbAddressTest {
     }
 
     @Test
+    fun theLowestVersionIs21UnlessTheQueryRaisesIt() {
+        assertEquals(SmbDialects.SMB_2_1, SmbAddress.parse("smb://nas/media/a.mp4")!!.minimumDialect)
+        assertEquals(SmbDialects.SMB_3_0, SmbAddress.parse("smb://nas/media/a.mp4?minversion=3.0")!!.minimumDialect)
+        assertEquals(SmbDialects.SMB_3_0_2, SmbAddress.parse("smb://nas/media/a.mp4?minversion=3.0.2")!!.minimumDialect)
+        val address = SmbAddress.parse("smb://anna:pw@nas/media/a.mp4?minversion=3.1.1")!!
+        assertEquals(SmbDialects.SMB_3_1_1, address.minimumDialect)
+        assertEquals("a.mp4", address.path)
+        assertEquals("smb://nas/media/a.mp4", address.redacted)
+    }
+
+    @Test
+    fun anUnknownOrMistypedQueryIsRefused() {
+        assertFailsWith<IllegalArgumentException> { SmbAddress.parse("smb://nas/media/a.mp4?minversion=3.2") }
+        assertFailsWith<IllegalArgumentException> { SmbAddress.parse("smb://nas/media/a.mp4?minversion=1") }
+        assertFailsWith<IllegalArgumentException> { SmbAddress.parse("smb://nas/media/a.mp4?minverison=3.0") }
+    }
+
+    @Test
     fun otherSchemesAreNotSmb() {
         assertNull(SmbAddress.parse("https://nas/media/a.mp4"))
         assertNull(SmbAddress.parse("/media/a.mp4"))

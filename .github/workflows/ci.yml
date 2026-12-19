@@ -195,13 +195,17 @@ jobs:
           ./scripts/run-native-tests.sh -m kiteplayer-output -p macosArm64 --exclude-set no-audio-hardware
           ./scripts/run-native-tests.sh -m kiteplayer-ffmpeg -p macosArm64 --exclude-set no-audio-hardware
 
-      # The Swift package against the macOS slice of its framework, built here (#393).
+      # The Swift package against the macOS slice of its framework, built here (#393). The iOS
+      # simulator slice is compiled too: Swift cannot import a Kotlin subclass of a UIKit class,
+      # and only a compile for iOS shows that. No simulator starts.
       - name: The Swift package, built and tested
         run: |
           . scripts/test-env.sh
           ./kotlin test -p macosArm64 -m kiteplayer-swift
-          python3 scripts/build-xcframework.py -p macosArm64
+          python3 scripts/build-xcframework.py -p macosArm64 -p iosSimulatorArm64
           KITEPLAYER_LOCAL_XCFRAMEWORK=1 swift test
+          KITEPLAYER_LOCAL_XCFRAMEWORK=1 xcodebuild -scheme KitePlayer \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/swift-ios build
 
       # Dokka fails on an unresolved KDoc link, which would otherwise render as plain text.
       - name: API reference

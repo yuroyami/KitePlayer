@@ -31,8 +31,9 @@ them again.
 The video views:
 
 - `KitePlayerVideoView(player:)` is the SwiftUI view on both platforms.
-- On iOS, `KitePlayerUIView` is the UIKit view. It is the library's own view, with the Metal and the
-  sample buffer renderers.
+- On iOS, `KitePlayerVideoUIView` is the UIKit view. It draws into a sample buffer layer. Swift
+  cannot import a Kotlin subclass of a UIKit class, so the Kotlin `KitePlayerUIView` is not
+  available from Swift.
 - On macOS, `KitePlayerNSView` is the AppKit view. It draws into a sample buffer layer.
 
 Everything else is on `player.kotlin`, the Kotlin `KitePlayer`, as Kotlin's Objective-C export

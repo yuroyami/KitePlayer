@@ -5,9 +5,33 @@ import KitePlayerKit
 #if os(iOS)
 import UIKit
 
-/// The UIKit view of a player's picture: the library's own `KitePlayerUIView`, which picks the
-/// Metal or the sample buffer renderer and keeps the picture through rotation and backgrounding.
-public typealias KitePlayerVideoUIView = KitePlayerUIView
+/// The UIKit view of a player's picture, drawn into a sample buffer layer. Swift cannot import
+/// a Kotlin subclass of `UIView`, so this view is written in Swift, as `KitePlayerNSView` is.
+public final class KitePlayerVideoUIView: UIView {
+    public override class var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }
+
+    private var displayLayer: AVSampleBufferDisplayLayer { layer as! AVSampleBufferDisplayLayer }
+    private var attached: KiteLayerVideo?
+
+    /// The player whose picture this view shows, or nil for none.
+    public var player: KitePlayerKit.KitePlayer? {
+        didSet {
+            guard player !== oldValue else { return }
+            attached?.close()
+            attached = player.map { KiteSwift.shared.attachLayer(player: $0, layer: displayLayer) }
+        }
+    }
+
+    public override init(frame: CGRect) {
+        super.init(frame: frame)
+        displayLayer.videoGravity = .resizeAspect
+        backgroundColor = .black
+    }
+
+    public required init?(coder: NSCoder) {
+        fatalError("KitePlayerVideoUIView is made in code")
+    }
+}
 
 /// The SwiftUI view of a player's picture.
 public struct KitePlayerVideoView: UIViewRepresentable {
@@ -15,17 +39,17 @@ public struct KitePlayerVideoView: UIViewRepresentable {
 
     public init(player: KitePlayer) { self.player = player }
 
-    public func makeUIView(context: Context) -> KitePlayerUIView {
-        let view = KitePlayerUIView()
+    public func makeUIView(context: Context) -> KitePlayerVideoUIView {
+        let view = KitePlayerVideoUIView(frame: .zero)
         view.player = player.kotlin
         return view
     }
 
-    public func updateUIView(_ view: KitePlayerUIView, context: Context) {
+    public func updateUIView(_ view: KitePlayerVideoUIView, context: Context) {
         if view.player !== player.kotlin { view.player = player.kotlin }
     }
 
-    public static func dismantleUIView(_ view: KitePlayerUIView, coordinator: ()) {
+    public static func dismantleUIView(_ view: KitePlayerVideoUIView, coordinator: ()) {
         view.player = nil
     }
 }

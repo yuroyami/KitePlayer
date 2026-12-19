@@ -70,7 +70,6 @@ import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.MediaType
 import io.github.yuroyami.kiteffmpeg.Packet
-import io.github.yuroyami.kiteffmpeg.PacketReader
 import io.github.yuroyami.kiteffmpeg.Program
 import io.github.yuroyami.kiteffmpeg.SeekDirection
 import io.github.yuroyami.kiteffmpeg.SphericalMapping
@@ -117,7 +116,7 @@ public class KiteFFmpegSourceFactory : MediaSourceFactory {
  * own and left out the variants, so the player listed no quality to choose or step to (#543).
  */
 internal fun OpenedItem.toSource(): KiteFFmpegSource =
-    KiteFFmpegSource(source, bridge, hls, variants, selectedVariant, realTimeScheme, listedTitle, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window)
+    KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, listedTitle, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window)
 
 /**
  * Applies [media]'s filter chains to this source. An audio chain on a build without filter graphs,
@@ -141,9 +140,10 @@ internal fun KiteFFmpegSource.attachItemFilters(media: MediaItem, readTimeout: k
 }
 
 public class KiteFFmpegSource internal constructor(
-    private val source: MediaSource,
-    /** The bridge that reads the item's own reader, when it has one. [interrupt] must reach it too. */
-    private val bridge: BlockingMediaIo? = null,
+    /** What this source reads: a blocking KiteFFmpeg source, or on the web the async runtime's (#568). */
+    private val source: SourceInput,
+    /** The lifetime of the item's own readers, when it has one. [interrupt] cancels it too. */
+    private val readers: kotlinx.coroutines.Job? = null,
     /** What happened to the addresses of an HLS stream read through the item's reader. */
     private val hls: HlsLedger? = null,
     override val variants: List<io.github.yuroyami.kiteplayer.StreamVariant> = emptyList(),
@@ -231,7 +231,7 @@ public class KiteFFmpegSource internal constructor(
         return codecs.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.all(::hlsCodecDecodable)
     }
 
-    private var reader: PacketReader? = null
+    private var reader: SourceReader? = null
 
     /** The item's address, which a stalled read names (#863). */
     internal var itemUri: String = ""
@@ -264,7 +264,7 @@ public class KiteFFmpegSource internal constructor(
         }
 
     /** Reads [onWarning] when it warns, because the engine replaces that listener after construction. */
-    private val recorder = SourceRecorder(source) { onWarning(it) }
+    private val recorder: SourceRecorder? = source.blocking?.let { blocking -> SourceRecorder(blocking) { onWarning(it) } }
 
     /** The streams the reader delivers, which are the streams a recording copies. */
     private var readStreams: List<StreamInfo> = emptyList()
@@ -273,7 +273,7 @@ public class KiteFFmpegSource internal constructor(
      * The single place the container's timeline becomes the engine's. Declared before [streams]
      * because that list is normalised through it.
      */
-    private val mapper = TimestampMapper(if (onStreamClock) 0L else source.startTimeMicros)
+    internal val mapper = TimestampMapper(if (onStreamClock) 0L else source.startTimeMicros)
 
     /** [events], placed from the first packet, in this open's time (#677). */
     private fun onThisClock(events: List<io.github.yuroyami.kiteplayer.TimedEvent>): List<io.github.yuroyami.kiteplayer.TimedEvent> {
@@ -519,7 +519,7 @@ public class KiteFFmpegSource internal constructor(
         val open = reader
         // A SCTE-35 stream is read too, never shown, for its splices (#702).
         val reading = (selected + scte35Streams).distinctBy { it.index }
-        if (open == null) reader = source.openPacketReader(reading) else open.reselect(reading)
+        if (open == null) reader = source.openReader(reading) else open.reselect(reading)
         readStreams = selected
         fanOut = indices.groupBy { byIndex.getValue(it).index }
             .filter { (stream, tracks) -> tracks != listOf(stream) }
@@ -535,7 +535,7 @@ public class KiteFFmpegSource internal constructor(
     private var fanOut: Map<Int, IntArray> = emptyMap()
 
     /** Copies of the packet last read, still owed to the further pages [fanOut] chose from its stream. */
-    private val copies = ArrayDeque<KiteFFmpegPacket>()
+    private val copies = ArrayDeque<PlayerPacket>()
 
     /** Closes every owed copy except those for a track [keep] answers true for. */
     private fun dropCopies(keep: (Int) -> Boolean = { false }) {
@@ -548,7 +548,7 @@ public class KiteFFmpegSource internal constructor(
         }
     }
 
-    override val recordingPath: String? get() = recorder.path
+    override val recordingPath: String? get() = recorder?.path
 
     /**
      * Records the streams this source reads, except cover art, which is one picture the file
@@ -561,11 +561,13 @@ public class KiteFFmpegSource internal constructor(
      */
     override fun startRecording(path: String) {
         check(readStreams.isNotEmpty()) { "streams must be selected before a recording starts" }
+        // The web reads through the async runtime, and the web has no muxer to record with either.
+        val recorder = recorder ?: throw UnsupportedOperationException("this platform cannot record a stream")
         recorder.start(path, source.streams.filterNot { it.disposition.attachedPicture }, known = source.streams.map { it.index }.toSet())
     }
 
     override fun stopRecording() {
-        recorder.stop()
+        recorder?.stop()
     }
 
     override fun interrupt(): Boolean {
@@ -574,9 +576,9 @@ public class KiteFFmpegSource internal constructor(
         // or does nothing, and never reaches a freed format context. The source's own interrupt
         // reads that context unguarded in the KiteFFmpeg this pins (#714).
         cancel?.interrupt() ?: source.interrupt()
-        // KiteFFmpeg reads that flag before it calls the bridge, never while the bridge waits
-        // inside the item's reader, so the bridge ends that wait itself.
-        bridge?.interrupt()
+        // KiteFFmpeg reads that flag before it calls the reader, never while a read waits inside
+        // the item's reader, so cancelling the readers' lifetime ends that wait.
+        readers?.cancel(kotlinx.coroutines.CancellationException("the media source was interrupted"))
         return true
     }
 
@@ -621,8 +623,8 @@ public class KiteFFmpegSource internal constructor(
      * that is immediate or states none. A `splice_null`, the heartbeat an encoder sends between
      * splices, is no event.
      */
-    private fun readSplice(packet: io.github.yuroyami.kiteffmpeg.Packet) {
-        val bytes = packet.copyBytes()
+    private suspend fun readSplice(packet: SourcePacket) {
+        val bytes = packet.payload()
         val section = Scte35Section.read(bytes) ?: return
         if (section.commandType == io.github.yuroyami.kiteplayer.Scte35Splice.SPLICE_NULL) return
         val arrival = packet.ptsMicros ?: packet.dtsMicros ?: return
@@ -671,7 +673,7 @@ public class KiteFFmpegSource internal constructor(
         }
         // Only a live source is ever paused at its sender, so only its streams can need the shift.
         if (realTime) resumeShift.read(packet.streamIndex, packet.dtsMicros ?: packet.ptsMicros)
-        recorder.copy(packet)
+        recorder?.copy((packet as BlockingPacket).native)
         absorbLayout(packet)
         // The whole new set, from this packet on (#423), with an Ogg's comments over its container's.
         packet.newContainerTags?.let { containerTags = it }
@@ -680,7 +682,7 @@ public class KiteFFmpegSource internal constructor(
         val newTags = if (packet.newContainerTags != null || comments != null) withListedTitle(containerTags + commentTags) else null
         if (newTags != null) tags.value = newTags
         val tracks = fanOut[packet.streamIndex]
-        if (tracks != null) for (track in 1 until tracks.size) copies.addLast(KiteFFmpegPacket(packet.copy(), mapper, index = tracks[track]))
+        if (tracks != null) for (track in 1 until tracks.size) copies.addLast(packet.duplicate().toPlayer(mapper, index = tracks[track]))
         val track = tracks?.first()
         // The date ranges and the stand-in's events the playlists placed since the last packet (#702).
         // The playlists' events count from the first packet, the splices are on this clock already (#677).
@@ -688,11 +690,10 @@ public class KiteFFmpegSource internal constructor(
         val events = if (splices.isEmpty()) placed.takeIf { it.isNotEmpty() } else (placed + splices).also { splices.clear() }
         val before = announced
         val after = layout
-        if (after === before) return KiteFFmpegPacket(packet, mapper, index = track, newContainerTags = newTags, newTimedEvents = events)
+        if (after === before) return packet.toPlayer(mapper, index = track, newContainerTags = newTags, newTimedEvents = events)
         announced = after
         // Only what the engine sees: a change to a stream it is never shown is no change to it.
-        return KiteFFmpegPacket(
-            packet,
+        return packet.toPlayer(
             mapper,
             index = track,
             newStreams = after.streams.takeIf { it != before.streams },
@@ -706,7 +707,7 @@ public class KiteFFmpegSource internal constructor(
     private var announced: Layout = layout
 
     /** Takes in the streams and programmes [packet] says changed, before anything reads its stream. */
-    private fun absorbLayout(packet: Packet) {
+    private fun absorbLayout(packet: SourcePacket) {
         if (packet.newStreams == null && packet.newPrograms == null) return
         layout = Layout.of(
             packet.newStreams ?: source.streams,
@@ -719,7 +720,7 @@ public class KiteFFmpegSource internal constructor(
     override suspend fun seekToKeyframe(target: Pts): Pts? {
         val reader = reader ?: error("selectStreams must be called before seeking")
         dropCopies()
-        recorder.endForSeek()
+        recorder?.endForSeek()
         // [target] needs no conversion. KiteFFmpeg's seek already speaks the content-relative
         // timeline, and every timestamp this class produces is now on that same timeline.
         seekBackward(target.micros) { micros, floor ->
@@ -742,7 +743,7 @@ public class KiteFFmpegSource internal constructor(
         val picture = readStreams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }
             ?: return seekToKeyframe(target)
         dropCopies()
-        recorder.endForSeek()
+        recorder?.endForSeek()
         val after = keyframeAfter(reader, picture.index, target.micros)
         val aim = when {
             after == null -> target.micros
@@ -762,7 +763,7 @@ public class KiteFFmpegSource internal constructor(
     }
 
     /** The time of the first keyframe of [stream] that shows at or after [micros], or null when none follows. */
-    private fun keyframeAfter(reader: PacketReader, stream: Int, micros: Long): Long? {
+    private suspend fun keyframeAfter(reader: SourceReader, stream: Int, micros: Long): Long? {
         try {
             reader.seek(micros, SeekDirection.Forward)
         } catch (failure: FFmpegException) {
@@ -783,7 +784,7 @@ public class KiteFFmpegSource internal constructor(
      * time, closing every packet it reads. Null at the end of the media, or past
      * [KEYFRAME_SEARCH_BYTES] of input, which bounds a stream whose keyframes are lost.
      */
-    private fun firstKeyframe(reader: PacketReader, stream: Int, notBefore: Long): Long? {
+    private suspend fun firstKeyframe(reader: SourceReader, stream: Int, notBefore: Long): Long? {
         var bytes = 0L
         while (bytes < KEYFRAME_SEARCH_BYTES) {
             val packet = reader.read() ?: return null
@@ -803,7 +804,7 @@ public class KiteFFmpegSource internal constructor(
 
     override fun close() {
         closeInOrder(
-            recorder::close,
+            { recorder?.close() },
             { dropCopies() },
             { reader?.close() },
             { reader = null },
@@ -851,6 +852,10 @@ public class KiteFFmpegSource internal constructor(
      */
     internal var preferPlatformAudioDecoder: Boolean = true
 
+    /** The blocking source the decoders here open against. The async input brings decoders of its own (#568). */
+    private val blockingSource: MediaSource
+        get() = source.blocking ?: error("the async input opens its own decoders")
+
     /** The pre-open keys the demuxer never consumed, straight from KiteFFmpeg's funnel. */
     internal val unusedOpenOptions: List<String> get() = source.unusedOpenOptions
 
@@ -860,7 +865,7 @@ public class KiteFFmpegSource internal constructor(
         decoder: DecoderId? = null,
         options: DecoderOptions? = null,
         hardwareAccel: HardwareAccel? = null,
-    ): StreamDecoder = source.openDecoder(
+    ): StreamDecoder = blockingSource.openDecoder(
         kiteStream(index),
         lowDelay = lowDelay,
         decoder = decoder,
@@ -923,26 +928,26 @@ public class KiteFFmpegSource internal constructor(
      * here for the timestamp mapper, like the video and audio decoders. An image with no canvas size
      * is placed on the first video stream's picture.
      */
-    internal fun newImageSubtitleDecoder(stream: PlayerStreamInfo): io.github.yuroyami.kiteplayer.spi.SubtitleDecoder =
+    internal suspend fun newImageSubtitleDecoder(stream: PlayerStreamInfo): io.github.yuroyami.kiteplayer.spi.SubtitleDecoder =
         KiteFFmpegImageSubtitleDecoder(
-            decoder = source.openSubtitleDecoder(kiteStream(stream.index)),
+            decoder = source.openSubtitleCodec(kiteStream(stream.index), realTime = false),
             mapper = mapper,
             fallbackCanvas = firstVideo?.videoSize,
         )
 
     /** A decoder for the caption stream [stream], such as a MOV `c608` track. */
-    internal fun newCaptionDecoder(stream: PlayerStreamInfo): io.github.yuroyami.kiteplayer.spi.SubtitleDecoder =
+    internal suspend fun newCaptionDecoder(stream: PlayerStreamInfo): io.github.yuroyami.kiteplayer.spi.SubtitleDecoder =
         // CEA-608 captions show as they are sent (#542); the other formats carry their own times.
         (stream.codec == "eia_608").let { realTime ->
-            KiteFFmpegCaptionDecoder(decoder = source.openSubtitleDecoder(kiteStream(stream.index), realTime), mapper = mapper, realTime = realTime)
+            KiteFFmpegCaptionDecoder(decoder = source.openSubtitleCodec(kiteStream(stream.index), realTime), mapper = mapper, realTime = realTime)
         }
 
     /** Video decoders for this source. The factory applies the caller's platform policy at open. */
     public fun videoDecoderFactories(): List<VideoDecoderFactory> =
-        listOf(KiteFFmpegVideoDecoderFactory(this))
+        source.videoDecoders(this) ?: listOf(KiteFFmpegVideoDecoderFactory(this))
 
     public fun audioDecoderFactories(): List<AudioDecoderFactory> =
-        listOf(KiteFFmpegAudioDecoderFactory(this))
+        source.audioDecoders(this) ?: listOf(KiteFFmpegAudioDecoderFactory(this))
 
     public val firstVideo: PlayerStreamInfo?
         get() = streams.firstOrNull { it.kind == TrackKind.Video && !it.isCoverArt }
@@ -1332,7 +1337,7 @@ internal class KiteFFmpegPacket(
     private val index: Int? = null,
     override val newContainerTags: Map<String, String>? = null,
     override val newTimedEvents: List<io.github.yuroyami.kiteplayer.TimedEvent>? = null,
-) : PlayerPacket {
+) : PlayerPacket, SideDataPacket {
     override val streamIndex: Int get() = index ?: native.streamIndex
     override val pts: Pts? get() = mapper.mapTimestamp(native.ptsMicros, native.streamIndex)
 
@@ -1352,6 +1357,7 @@ internal class KiteFFmpegPacket(
         native.copyInto(destination, destinationOffset, offset, length)
     override val bytePosition: Long? get() = native.bytePosition.takeIf { it >= 0 }
     internal fun copyForReplay(): KiteFFmpegPacket = KiteFFmpegPacket(native.copy(), mapper, index = index)
+    override fun sideData(type: io.github.yuroyami.kiteffmpeg.PacketSideDataType): ByteArray? = native.sideData(type)
     override fun close() = native.close()
 }
 
@@ -1946,7 +1952,7 @@ private const val MAX_MODELLED_CHANNELS: Int = 8
  * count and say that you did", which is a defined behaviour, while a mismatched mask names speakers
  * for samples that were never handed over.
  */
-private fun audioFormat(sampleRate: Int, sourceChannels: Int, mask: Long?): AudioFormat {
+internal fun audioFormat(sampleRate: Int, sourceChannels: Int, mask: Long?): AudioFormat {
     val channels = sourceChannels.coerceIn(1, MAX_MODELLED_CHANNELS)
     return AudioFormat(
         sampleRate = sampleRate,

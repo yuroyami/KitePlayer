@@ -15,16 +15,21 @@ import kotlin.js.JsAny
  */
 public class KiteFFmpegWebPainter : AutoCloseable {
 
-    private val converter = WebRgbaConverter()
+    /** Made at the first frame of the page's own codec module. The web worker's frames bring their RGBA with them (#568). */
+    private var converter: WebRgbaConverter? = null
 
     /**
      * Converts [frame] into [destination], a JavaScript array the size of the frame's RGBA. False
      * for a frame from another backend, which the renderer counts as a drop.
      */
-    public fun paint(frame: VideoFrame, destination: JsAny): Boolean {
-        val decoded = frame as? KiteFFmpegVideoFrame ?: return false
-        return converter.copyInto(decoded.frame, destination)
+    public fun paint(frame: VideoFrame, destination: JsAny): Boolean = when (frame) {
+        is AsyncWebVideoFrame -> frame.paintInto(destination)
+        is KiteFFmpegVideoFrame -> (converter ?: WebRgbaConverter().also { converter = it }).copyInto(frame.frame, destination)
+        else -> false
     }
 
-    override fun close(): Unit = converter.close()
+    override fun close() {
+        converter?.close()
+        converter = null
+    }
 }

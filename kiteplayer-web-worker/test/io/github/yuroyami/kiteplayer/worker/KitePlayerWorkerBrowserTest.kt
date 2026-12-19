@@ -4,6 +4,9 @@ package io.github.yuroyami.kiteplayer.worker
 
 import io.github.yuroyami.kiteplayer.AudioConfig
 import io.github.yuroyami.kiteplayer.DemuxPolicy
+import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.KiteWebModules
+import io.github.yuroyami.kiteffmpeg.KiteFFmpegWeb
 import io.github.yuroyami.kiteplayer.KitePlayerWorker
 import io.github.yuroyami.kiteplayer.LoopMode
 import io.github.yuroyami.kiteplayer.MediaItem
@@ -50,6 +53,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -656,8 +661,7 @@ class KitePlayerWorkerBrowserTest {
      * open, and it asks to be fetched again every two seconds. Segment 7 exists eight seconds
      * later, and the test server's clock shows that the worker asked for it then and not before.
      *
-     * The test watches the requests and not the picture: the worker waits for each new segment
-     * inside the read, so the open of a live stream answers late there (#568).
+     * The test watches the requests and not the picture.
      */
     @Test
     fun aLiveDashManifestIsReadOnPastTheSegmentsOfItsOpen() = runTest(timeout = 3.minutes) {
@@ -685,6 +689,133 @@ class KitePlayerWorkerBrowserTest {
                 assertTrue(seventh.atMillis >= 7_500, "segment 7 was asked for ${seventh.atMillis} ms after the open, before it existed")
                 assertTrue(all.requests.first { it.clip == "dash/separate-0-00001.m4s" }.atMillis < 4_000, "the first segment was read at the open")
                 assertNull(player.state.value.error)
+            }
+        }
+    }
+
+    /**
+     * The worker answers the page while its player waits for the next segment of a live stream
+     * (#568). The worker reads through the async codec module, so a read that waits suspends and
+     * leaves the worker's one thread free. Before, FFmpeg waited inside a blocking read: the open of
+     * this stream answered after 26 s, and no call reached the worker until the read-ahead was full.
+     */
+    @Test
+    fun aWorkerWaitingForALiveSegmentStillAnswersThePage() = runTest(timeout = 3.minutes) {
+        val setup = karmaWorkerConfig()?.split("\n")
+        if (setup == null) {
+            println("skipped: the worker player runs only in the browser half, where karma serves the worker")
+            return@runTest
+        }
+        val (workerUrl, codecUrl, media) = setup
+        val probe = probeOf(media)
+        withContext(Dispatchers.Default) {
+            val player = KitePlayerWorker.start(pageCanvas(320, 180), workerUrl, codecUrl)
+            try {
+                fetchText("$probe/reset").await<JsString>()
+                val clock = TimeSource.Monotonic.markNow()
+                withTimeout(15.seconds) { player.open(MediaItem("$probe/live.mpd")) }
+                val opened = clock.elapsedNow()
+                assertTrue(opened < 10.seconds, "the open of the live stream answered after $opened")
+                player.play()
+                // Segment 7 does not exist until 8 s after the reset, so until then the reader waits.
+                val longest = buildList {
+                    while (clock.elapsedNow() < 7.seconds) {
+                        val call = TimeSource.Monotonic.markNow()
+                        player.diagnosticsDump()
+                        add(call.elapsedNow())
+                        delay(250)
+                    }
+                }.max()
+                assertTrue(longest < 2.seconds, "a call waited $longest for the worker while it read the live stream")
+                assertNull(player.state.value.error)
+            } finally {
+                player.closeAndAwait()
+            }
+        }
+    }
+
+    /**
+     * The worker plays a network clip without a gap in its sound while each request is slow (#724).
+     * The test server sends `sync1080p30.mp4`, about 16 Mbit/s, at 40 Mbit/s. A reader of
+     * synchronous requests held the worker for each window, 210 ms for the first MiB, while the
+     * page's audio worklet holds about 85 ms (#895). The async reads leave the worker free.
+     */
+    @Test
+    fun aWorkerPlaysASlowLinkWithoutAGap() = runTest(timeout = 3.minutes) {
+        val setup = karmaWorkerConfig()?.split("\n")
+        if (setup == null) {
+            println("skipped: the worker player runs only in the browser half, where karma serves the worker")
+            return@runTest
+        }
+        val (workerUrl, codecUrl, media) = setup
+        val probe = probeOf(media)
+        withContext(Dispatchers.Default) {
+            // Progress every 50 ms, so a standstill shows within the 300 ms bound.
+            val options = WorkerOptions(workerUrl, codecUrl, config = PlayerConfig(progressInterval = 50.milliseconds))
+            val player = KitePlayerWorker.start(pageCanvas(320, 180), options)
+            try {
+                player.setViewport(320, 180, 1f)
+                player.open(MediaItem("$probe/slow/sync1080p30.mp4?bits=40000000"))
+                player.play()
+                withTimeout(30.seconds) { player.progress.first { it.position > 500.milliseconds } }
+                val start = player.stats.value
+                // The longest wall time over which the position stood still, sampled every 20 ms.
+                var longest = Duration.ZERO
+                var last = player.progress.value.position
+                var since = TimeSource.Monotonic.markNow()
+                val watched = TimeSource.Monotonic.markNow()
+                while (watched.elapsedNow() < 6.seconds) {
+                    delay(20)
+                    val now = player.progress.value.position
+                    if (now != last) {
+                        last = now
+                        since = TimeSource.Monotonic.markNow()
+                    } else {
+                        longest = maxOf(longest, since.elapsedNow())
+                    }
+                }
+                val end = player.stats.value
+                assertNull(player.state.value.error)
+                assertEquals(start.audioUnderruns, end.audioUnderruns, "the sound ran dry while the worker read")
+                assertTrue(longest < 300.milliseconds, "the position stood still for $longest")
+            } finally {
+                player.closeAndAwait()
+            }
+        }
+    }
+
+    /**
+     * A player on the page plays and seeks in an MP4 and an HLS stream at a network address once
+     * the page has loaded an async codec module (#906). Before, a page player refused every reader
+     * that suspends, so only the worker player could read the network.
+     */
+    @Test
+    fun aPagePlayerReadsTheNetworkThroughTheAsyncCodecModule() = runTest(timeout = 3.minutes) {
+        val setup = karmaWorkerConfig()?.split("\n")
+        if (setup == null) {
+            println("skipped: the page player's network test runs only in the browser half, where karma serves the clips")
+            return@runTest
+        }
+        val (_, codecUrl, media) = setup
+        withContext(Dispatchers.Default) {
+            KiteFFmpegWeb.load(codecUrl)
+            val folder = codecUrl.substringBeforeLast('/')
+            KiteWebModules.loadAsyncCodec("$folder/kite-jspi.mjs", "$folder/kite-asyncify.mjs")
+            assertTrue(KiteWebModules.isAsyncCodecLoaded)
+            for ((item, length) in listOf("$media/sync1080p30.mp4" to 10.seconds, "$media/hls/ts.m3u8" to 12.seconds)) {
+                val player = KitePlayer()
+                try {
+                    player.open(MediaItem(item))
+                    val opened = withTimeout(30.seconds) { player.state.first { it.duration != null } }
+                    assertEquals(length, opened.duration, "the duration of $item")
+                    player.play()
+                    withTimeout(30.seconds) { player.progress.first { it.position >= 1.seconds } }
+                    player.seek(6.seconds)
+                    withTimeout(30.seconds) { player.progress.first { it.position >= 7.seconds } }
+                    assertNull(player.state.value.error, "$item plays on after the seek")
+                } finally {
+                    player.closeAndAwait()
+                }
             }
         }
     }
@@ -735,8 +866,7 @@ class KitePlayerWorkerBrowserTest {
      * second fetch on. The second Period ends too, and no third one follows.
      *
      * The stream then stops growing, and the worker waits inside its read for a segment that never
-     * comes (#568). The close still returns, because the page ends a worker that does not answer, and the
-     * open that was waiting fails.
+     * comes. The read suspends there, so the open has answered and the close returns (#568).
      */
     @Test
     fun aPeriodThatARefreshAddsIsReadAndAWorkerInsideAReadStillCloses() = runTest(timeout = 3.minutes) {
@@ -767,7 +897,7 @@ class KitePlayerWorkerBrowserTest {
                 println("WORKER close of a worker inside a read: ${closing.elapsedNow().inWholeMilliseconds} ms")
             }
             val answer = withTimeout(10.seconds) { assertNotNull(opening).await() }
-            assertIs<PlaybackException>(answer.exceptionOrNull(), "the open that waited on the worker fails: $answer")
+            assertTrue(answer.isSuccess, "the open answered while the worker read on: $answer")
         }
     }
 

@@ -520,12 +520,15 @@ Each line is something that bit someone. Delete a line when it stops being true.
 - The worker browser tests read their test server from `scripts/web-tests/probe.mjs`, and
   `scripts/web-tests/browser.mjs` serves all of `testmedia` beside it. A new kind of request that
   a test makes to that server goes into `probe.mjs` (#546).
-- The player in a Web Worker has one thread, and FFmpeg waits for the next segment of a live
-  playlist inside the read. Until the read-ahead is full nothing else runs: the open of a live DASH
-  stream answers after 26 s, and a live stream that stops growing never answers again, so a test
-  of one watches the test server's requests, not the picture (#568). A whole-player test whose
-  stream ends the worker's reads this way hangs in its own close without the page's three second
-  limit.
+- The player in a Web Worker has one thread. It reads `http` and `https` through KiteFFmpeg's async
+  codec module, so a read that waits for the next live segment suspends and the worker answers on
+  (#568). With no async module loaded it falls back to synchronous requests, and then FFmpeg waits
+  inside the read: the open of a live DASH stream answered after 26 s that way. Every codec call of
+  the async module waits for the module's one lane, so a decode waits while a read is parked there.
+- A browser's fetch follows a redirect by itself, and Ktor's response keeps the address it asked
+  for. `KtorMediaIo` marks its requests, and a wrapper of the global fetch adds the address that
+  answered as `x-kite-landed`. Without it, a manifest behind a redirect resolved its segments
+  against the old address.
 - `runBlocking` does not exist on the web target because there is no thread to block, so a shared
   test written with it will not compile there. The fix is the test-coroutine builder, not moving the
   test into a narrower source set: narrowing silently removes it from every target that no longer
@@ -691,9 +694,9 @@ HLS playlists (#1006), with no HTTP client (#546). Its packages are still `netwo
 names did not move. `kiteplayer-network` gives it Ktor's requests and keeps the `Dash` object. The
 player in a Web Worker gives it synchronous requests, and names the module itself on wasmJs. What
 the two transports call is behind `KitePlayerInternalApi`: `DashDoor`, `DashTransport`, `HlsTtml`.
-Keep Ktor out of this module. The worker binary already links `kiteplayer-network` and Ktor,
-because the Kotlin Toolchain cannot leave out a dependency that `kiteplayer` brings, and that
-costs 119,963 bytes after gzip (`scripts/check-web-size.sh`).
+Keep Ktor out of this module. The worker binary links `kiteplayer-network` and Ktor, and reads
+`http` and `https` through them since #568 (`WorkerAsyncResolver`); a `blob` address still takes
+the synchronous reader.
 
 `kiteplayer-libass` rides `kiteplayer` the same way and is discovered the same way, through
 `SubtitleTypesetterProvider`. The engine typesets only the primary ASS/SSA track, on the raster

@@ -62,8 +62,18 @@ export function withTimeLimit(body, limitMs) {
   return Promise.race([Promise.resolve().then(body), limit]).finally(() => clearTimeout(timer));
 }
 
+/**
+ * The text a test's name must hold to run: the page config's `only`, else KITE_TEST_ONLY in Node,
+ * else null, which runs every test. Every other test counts as ignored.
+ */
+function onlyFilter() {
+  const configured = globalThis.__karma__?.config?.only
+    ?? (typeof process !== "undefined" ? process.env?.KITE_TEST_ONLY : undefined);
+  return configured ? String(configured) : null;
+}
+
 /** Runs every test under [root] and returns the counts. [log] receives one line for each failed test. */
-export async function runTests(root, log, limitMs = testTimeoutMs()) {
+export async function runTests(root, log, limitMs = testTimeoutMs(), only = onlyFilter()) {
   const counts = { passed: 0, failed: 0, ignored: 0 };
 
   async function run(node, path) {
@@ -71,7 +81,7 @@ export async function runTests(root, log, limitMs = testTimeoutMs()) {
       const name = path ? `${path}.${child.name}` : child.name;
       if (child.children) {
         await run(child, name);
-      } else if (child.skipped) {
+      } else if (child.skipped || (only !== null && !name.includes(only))) {
         counts.ignored++;
       } else {
         try {

@@ -17,7 +17,7 @@ interface WebAssetsSettings {
 /** One set of web files. Each switch adds files to the folder. */
 @Configurable
 interface WebAssetSet {
-    /** `kite.mjs` and `kite.wasm` from the KiteFFmpeg web zip of the catalog version, plus its licenses. */
+    /** `kite.mjs` and `kite.wasm` from the KiteFFmpeg web files of the catalog version, plus its licenses, and the async modules `kite-jspi` and `kite-asyncify` that the worker player reads through. */
     val codec: Boolean get() = false
 
     /** `kiteass.mjs` and `kiteass.wasm`, linked with emscripten from the wasm32 libass chain. */

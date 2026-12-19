@@ -21,6 +21,17 @@ package io.github.yuroyami.kiteplayer
  *           refuses a config in which one is set: [Backends.backend], [Backends.output],
  *           [NetworkConfig.ioResolver], [NetworkConfig.segmentStore], [NetworkRecovery.status] and
  *           [AudioConfig.resampler].
+ * @property jspiUrl the async codec module `kite-jspi.mjs`, for a browser with JavaScript Promise
+ *           Integration. By default it is beside [codecUrl]. A relative address is read against
+ *           the page's.
+ * @property asyncifyUrl the async codec module `kite-asyncify.mjs`, for every other browser. By
+ *           default it is beside [codecUrl]. A relative address is read against the page's.
+ *
+ * The worker reads each network item through one of the two async modules (#568), so a read that
+ * waits for the network leaves the worker free to decode, draw and answer the page. Set both to
+ * null to read with synchronous requests instead, as releases before 0.5.0 did. A live stream then
+ * blocks the worker while it waits for its next segment. When neither module loads, the worker
+ * also reads with synchronous requests.
  */
 public class WorkerOptions(
     public val workerUrl: String = "./kiteplayer-web-worker.mjs",
@@ -28,6 +39,8 @@ public class WorkerOptions(
     public val libassUrl: String? = "./kiteass.mjs",
     public val keepDisplayAwake: Boolean = true,
     public val config: PlayerConfig = PlayerConfig(),
+    public val jspiUrl: String? = besideCodec(codecUrl, "kite-jspi.mjs"),
+    public val asyncifyUrl: String? = besideCodec(codecUrl, "kite-asyncify.mjs"),
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -36,7 +49,9 @@ public class WorkerOptions(
             codecUrl == other.codecUrl &&
             libassUrl == other.libassUrl &&
             keepDisplayAwake == other.keepDisplayAwake &&
-            config == other.config
+            config == other.config &&
+            jspiUrl == other.jspiUrl &&
+            asyncifyUrl == other.asyncifyUrl
     }
 
     override fun hashCode(): Int {
@@ -45,12 +60,14 @@ public class WorkerOptions(
         result = 31 * result + (libassUrl?.hashCode() ?: 0)
         result = 31 * result + keepDisplayAwake.hashCode()
         result = 31 * result + config.hashCode()
+        result = 31 * result + (jspiUrl?.hashCode() ?: 0)
+        result = 31 * result + (asyncifyUrl?.hashCode() ?: 0)
         return result
     }
 
     override fun toString(): String =
         "WorkerOptions(workerUrl=$workerUrl, codecUrl=$codecUrl, libassUrl=$libassUrl, " +
-            "keepDisplayAwake=$keepDisplayAwake, config=$config)"
+            "keepDisplayAwake=$keepDisplayAwake, config=$config, jspiUrl=$jspiUrl, asyncifyUrl=$asyncifyUrl)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -59,11 +76,22 @@ public class WorkerOptions(
         libassUrl: String? = this.libassUrl,
         keepDisplayAwake: Boolean = this.keepDisplayAwake,
         config: PlayerConfig = this.config,
+        jspiUrl: String? = this.jspiUrl,
+        asyncifyUrl: String? = this.asyncifyUrl,
     ): WorkerOptions = WorkerOptions(
         workerUrl = workerUrl,
         codecUrl = codecUrl,
         libassUrl = libassUrl,
         keepDisplayAwake = keepDisplayAwake,
         config = config,
+        jspiUrl = jspiUrl,
+        asyncifyUrl = asyncifyUrl,
     )
+}
+
+/** The address of the file [name] in the folder of [codecUrl]. */
+private fun besideCodec(codecUrl: String, name: String): String {
+    val path = codecUrl.substringBefore('?').substringBefore('#')
+    val slash = path.lastIndexOf('/')
+    return if (slash < 0) "./$name" else path.substring(0, slash + 1) + name
 }

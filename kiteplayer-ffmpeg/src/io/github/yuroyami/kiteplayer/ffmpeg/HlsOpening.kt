@@ -38,8 +38,12 @@ internal class HlsOpen(
     val playlist: MediaIo,
     /** The address the playlist's relative addresses resolve against. */
     val url: String,
-    /** Null when the reader opens no related address, and FFmpeg's own protocols read them. */
-    val opener: MediaByteOpener?,
+    /**
+     * Opens each address the playlist names, at a byte offset and for a length when FFmpeg asks for a
+     * range, or null when the reader opens no related address and FFmpeg's own protocols read them.
+     * The blocking [opener] and the web worker's async opener both call it (#568).
+     */
+    val related: (suspend (url: String, offset: Long, length: Long?) -> MediaIo?)?,
     val ledger: HlsLedger,
     /** Every variant of a master playlist, in playlist order, or empty for a media playlist. */
     val variants: List<StreamVariant> = emptyList(),
@@ -65,6 +69,19 @@ internal class HlsOpen(
     /** Where a finished media playlist asks to start, in microseconds (#627), or null. */
     val suggestedStartUs: Long? get() = start.startUs
 
+    /** [related] for FFmpeg's blocking reads, each reader bridged on [lifetime], or null. */
+    fun opener(lifetime: Job): MediaByteOpener? {
+        val related = related ?: return null
+        return object : MediaByteOpener {
+            override fun open(url: String): MediaByteSource? =
+                blockingIn(lifetime) { related(url, 0L, null)?.let { BlockingMediaIo(it, lifetime) } }
+
+            // FFmpeg's byte range segment, so its first request asks for the range only (#871).
+            override fun open(url: String, offset: Long, length: Long?): MediaByteSource? =
+                blockingIn(lifetime) { related(url, offset, length)?.let { BlockingMediaIo(it, lifetime) } }
+        }
+    }
+
     /**
      * The pre-open options this open adds. A segment address often has no file extension, so
      * FFmpeg's extension check must not refuse it; the opener decides which addresses open. A live
@@ -73,7 +90,7 @@ internal class HlsOpen(
      * key the caller set stays as the caller set it.
      */
     fun options(item: MediaItem): Map<String, String> = buildMap {
-        if (opener != null && "extension_picky" !in item.openOptions) put("extension_picky", "0")
+        if (related != null && "extension_picky" !in item.openOptions) put("extension_picky", "0")
         val index = liveStartIndex
         if (index != null && "live_start_index" !in item.openOptions) {
             // The open starts where the engine asked, not where the playlist asks (#677).
@@ -196,15 +213,8 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
         else -> HlsStart(null, null, null)
     }
     val reads = lowLatency
-    val opener = if (nested) {
-        object : MediaByteOpener {
-            override fun open(url: String): MediaByteSource? =
-                openRelatedBridge(io, url, 0L, null, lifetime, ledger, failover, times, switch, reads, start, window)
-
-            // FFmpeg's byte range segment, so its first request asks for the range only (#871).
-            override fun open(url: String, offset: Long, length: Long?): MediaByteSource? =
-                openRelatedBridge(io, url, offset, length, lifetime, ledger, failover, times, switch, reads, start, window)
-        }
+    val related: (suspend (String, Long, Long?) -> MediaIo?)? = if (nested) {
+        { url, offset, length -> openRelatedIo(io, url, offset, length, ledger, failover, times, switch, reads, start, window) }
     } else {
         // No segment open will say where FFmpeg starts, which for a playlist that has ended is its first.
         times.anchorAtStart(base)
@@ -242,7 +252,7 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     // The pictures are read through the item's own reader, as its segments are (#433).
     val thumbnails = HlsThumbnails.choose(hlsImageStreams(text))?.let { HlsThumbnails(io, base, it) }
     return HlsOpen(
-        PlaylistMediaIo(playlist.encodeToByteArray(), owner = io), base, opener, ledger, variants, master?.chosen, thumbnails, times, switch,
+        PlaylistMediaIo(playlist.encodeToByteArray(), owner = io), base, related, ledger, variants, master?.chosen, thumbnails, times, switch,
         start = start,
         window = window,
         liveStartIndex = liveStartIndex,
@@ -298,17 +308,16 @@ internal class HlsStart(private val variantAddress: String?, private val master:
 }
 
 /**
- * Opens [address] through [io] for FFmpeg, on the demux thread. A reader that was redirected
+ * Opens [address] through [io] for FFmpeg. A reader that was redirected
  * hands FFmpeg its new address as the bridge's location, and FFmpeg resolves a playlist's
  * addresses against it after it has put in the playlist's variables, exactly as it does after a
  * redirect its own `http` follows. The playlist reaches FFmpeg as the server sent it.
  */
-private fun openRelatedBridge(
+private suspend fun openRelatedIo(
     io: MediaIo,
     address: String,
     offset: Long,
     length: Long?,
-    lifetime: Job,
     ledger: HlsLedger,
     failover: HlsFailover,
     times: HlsTimeOfDay,
@@ -316,52 +325,51 @@ private fun openRelatedBridge(
     reads: HlsLowLatencyReads?,
     start: HlsStart,
     window: HlsLiveWindow,
-): MediaByteSource? =
-    blockingIn(lifetime) {
-        // The kept variant's playlist and segments are at addresses the switch gave them (#464).
-        val owner = switch?.takeIf { it.owns(address) }
-        // The address a warning names is the stream's, never one the switch made up.
-        suspend fun named(): String = owner?.nameOf(address) ?: address
-        // A byte range opens at its offset, as KiteFFmpeg then seeks there, or whole from byte 0.
-        val ranged = offset != 0L || length != null
-        suspend fun openAt(target: String): MediaIo? =
-            if (ranged) io.openRelated(target, offset, length) else io.openRelated(target)
-        val related = try {
-            when {
-                owner != null -> owner.open(address)
-                // A rendition playlist FFmpeg reads as sent is cut to the run served (#621).
-                switch != null && switch.passesThrough(address) -> switch.passThrough(address) {
-                    when {
-                        reads != null -> reads.open(address)
-                        failover.isEmpty -> io.openRelated(address)
-                        else -> failover.open(address) { target -> io.openRelated(target) }
-                    }
+): MediaIo? {
+    // The kept variant's playlist and segments are at addresses the switch gave them (#464).
+    val owner = switch?.takeIf { it.owns(address) }
+    // The address a warning names is the stream's, never one the switch made up.
+    suspend fun named(): String = owner?.nameOf(address) ?: address
+    // A byte range opens at its offset, as KiteFFmpeg then seeks there, or whole from byte 0.
+    val ranged = offset != 0L || length != null
+    suspend fun openAt(target: String): MediaIo? =
+        if (ranged) io.openRelated(target, offset, length) else io.openRelated(target)
+    val related = try {
+        when {
+            owner != null -> owner.open(address)
+            // A rendition playlist FFmpeg reads as sent is cut to the run served (#621).
+            switch != null && switch.passesThrough(address) -> switch.passThrough(address) {
+                when {
+                    reads != null -> reads.open(address)
+                    failover.isEmpty -> io.openRelated(address)
+                    else -> failover.open(address) { target -> io.openRelated(target) }
                 }
-                failover.isEmpty -> openAt(address)
-                else -> failover.open(address) { target -> openAt(target) }
             }
-        } catch (failure: Throwable) {
-            if (failure is CancellationException) throw failure
-            ledger.failed(named(), failure.message ?: failure.toString())
-            throw failure
+            failover.isEmpty -> openAt(address)
+            else -> failover.open(address) { target -> openAt(target) }
         }
-        if (related == null) {
-            ledger.failed(named(), "the reader refused the address")
-            return@blockingIn null
-        }
-        times.opened(address)
-        window.opened(address)
-        // A playlist among the addresses, a variant's or a live reload, gives its dates (#444).
-        val shown = named()
-        val dated = PlaylistDates(LedgeredMediaIo(related, shown, ledger), address, related.location ?: address, times) { text ->
-            // A media playlist whose keys are protected by digital rights management fails its
-            // read, so FFmpeg decrypts nothing with the wrong key, and the open says why (#624).
-            hlsDrmRefusal(text, shown)?.let { throw ledger.refuse(it) }
-            start.read(address, text)
-            window.read(address, text, related.location ?: address)
-        }
-        BlockingMediaIo(dated, lifetime)
+    } catch (failure: Throwable) {
+        if (failure is CancellationException) throw failure
+        ledger.failed(named(), failure.message ?: failure.toString())
+        throw failure
     }
+    if (related == null) {
+        ledger.failed(named(), "the reader refused the address")
+        return null
+    }
+    times.opened(address)
+    window.opened(address)
+    // A playlist among the addresses, a variant's or a live reload, gives its dates (#444).
+    val shown = named()
+    val dated = PlaylistDates(LedgeredMediaIo(related, shown, ledger), address, related.location ?: address, times) { text ->
+        // A media playlist whose keys are protected by digital rights management fails its
+        // read, so FFmpeg decrypts nothing with the wrong key, and the open says why (#624).
+        hlsDrmRefusal(text, shown)?.let { throw ledger.refuse(it) }
+        start.read(address, text)
+        window.read(address, text, related.location ?: address)
+    }
+    return dated
+}
 
 /** Reads [io] to its end, refusing a playlist larger than [MAX_PLAYLIST_BYTES]. */
 internal suspend fun readPlaylist(io: MediaIo, label: String): ByteArray {

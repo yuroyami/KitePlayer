@@ -195,22 +195,29 @@ Central. KitePlayer's web zips are assets of the KitePlayer release on GitHub:
 
 1. Download `kiteffmpeg-web-<version>.jar` (`io.github.yuroyami:kiteffmpeg-web`) from Maven Central
    and unpack it next to `index.html`. A jar is a zip file. Use the KiteFFmpeg version that
-   KitePlayer depends on (0.6.0 for KitePlayer 0.4.0).
-2. Unpack `kiteplayer-libass-wasm-js-<version>-web.zip` next to it. Without this module, KitePlayer
+   KitePlayer depends on (0.8.0 for KitePlayer 0.5.0).
+2. Download `kiteffmpeg-web-async-<version>.jar` (`io.github.yuroyami:kiteffmpeg-web-async`) of the
+   same version and unpack `kite-jspi.*` and `kite-asyncify.*` next to it. These two async codec
+   modules let a player read network media without blocking.
+3. Unpack `kiteplayer-libass-wasm-js-<version>-web.zip` next to it. Without this module, KitePlayer
    draws ASS subtitles with its built-in styling.
-3. Call `KiteFFmpegWeb.load()` before you create a player. Under a bundler, instantiate the module
+4. Call `KiteFFmpegWeb.load()` before you create a player. Under a bundler, instantiate the module
    from a plain `<script type="module">` and pass it to `KiteFFmpegWeb.attach()` instead.
+5. Call `KiteWebModules.loadAsyncCodec()` after it, so that a player on the page can play network
+   media. The browser loads `kite-jspi` when it has JavaScript Promise Integration, and
+   `kite-asyncify` otherwise.
 
-Serve `.mjs` as `text/javascript` and `.wasm` as `application/wasm`. Both modules are
+Serve `.mjs` as `text/javascript` and `.wasm` as `application/wasm`. All these modules are
 single-threaded, so the page needs no cross-origin isolation headers. A browser starts audio only
 after the user interacts with the page, and the position stays at zero until then.
 
-A player on the page's main thread cannot play network media, because it cannot block while it
-waits for a read. It can still play bytes that the page has already fetched. For network media,
-`KitePlayerWorker.start(canvas)` runs the player in a web worker. The worker plays `http`, `https`
-and `blob` addresses, including HLS and DASH, and draws on your canvas while the main thread stays
-free. It needs a third module from `kiteplayer-wasm-js-<version>-web.zip`, which also goes next to
-`index.html`. The worker has the same calls and flows as `KitePlayer`, except for a few that its
+A player on the page's main thread plays network media once `KiteWebModules.loadAsyncCodec()` has
+loaded an async codec module. Without one, it plays only bytes that the page has already fetched.
+To keep the decoding off the main thread, `KitePlayerWorker.start(canvas)` runs the player in a web
+worker. The worker plays `http`, `https` and `blob` addresses, including HLS and DASH, and draws on
+your canvas while the main thread stays free. It reads through the async codec modules by itself,
+from beside `kite.mjs`. It needs one more module, from `kiteplayer-wasm-js-<version>-web.zip`,
+which also goes next to `index.html`. The worker has the same calls and flows as `KitePlayer`, except for a few that its
 KDoc lists, such as recording. It takes an address, not an item with its own reader.
 `KitePlayerWorker.start(canvas, WorkerOptions(config = ...))` builds the worker's player on your
 `PlayerConfig`: the preferred languages, the buffering, the volume ceiling, ReplayGain, network

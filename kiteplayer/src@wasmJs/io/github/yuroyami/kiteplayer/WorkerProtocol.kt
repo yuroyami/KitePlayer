@@ -36,9 +36,10 @@ import kotlin.time.Duration.Companion.microseconds
 /** What the page sends the worker. */
 internal sealed interface PageMessage {
     /**
-     * The first message. The canvas and the audio port travel beside it, as transferables. Both
-     * addresses are whole, made so on the page; a null [libassUrl] leaves libass to load on the
-     * first ASS track, from beside the worker binary. [config] is what the worker builds its player
+     * The first message. The canvas and the audio port travel beside it, as transferables. Every
+     * address is whole, made so on the page; a null [libassUrl] leaves libass to load on the
+     * first ASS track, from beside the worker binary. [jspiUrl] and [asyncifyUrl] are the async
+     * codec modules, and with both null the worker reads with synchronous requests (#568). [config] is what the worker builds its player
      * on, the fields that hold code left at their defaults (#902).
      */
     data class Init(
@@ -48,6 +49,8 @@ internal sealed interface PageMessage {
         val latencySeconds: Double?,
         val libassUrl: String? = null,
         val config: PlayerConfig = PlayerConfig(),
+        val jspiUrl: String? = null,
+        val asyncifyUrl: String? = null,
     ) : PageMessage
 
     /** Runs [command] and gets exactly one [WorkerMessage.Reply] with the same [id]. */
@@ -232,7 +235,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 16
+internal const val WORKER_PROTOCOL: Int = 17
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -320,6 +323,8 @@ internal fun PageMessage.encode(): JsAny = record {
             put("latency", message.latencySeconds)
             put("libassUrl", message.libassUrl)
             put("config", encodeConfig(message.config))
+            put("jspiUrl", message.jspiUrl)
+            put("asyncifyUrl", message.asyncifyUrl)
         }
         is PageMessage.Call -> {
             kind("call")
@@ -1608,6 +1613,8 @@ internal fun decodePageMessage(data: JsAny?): PageMessage? = runCatching {
             latencySeconds = o.num("latency"),
             libassUrl = o.str("libassUrl"),
             config = o.child("config")?.let(::decodeConfig) ?: PlayerConfig(),
+            jspiUrl = o.str("jspiUrl"),
+            asyncifyUrl = o.str("asyncifyUrl"),
         )
         "call" -> PageMessage.Call(
             o.int("id") ?: missing("id"),

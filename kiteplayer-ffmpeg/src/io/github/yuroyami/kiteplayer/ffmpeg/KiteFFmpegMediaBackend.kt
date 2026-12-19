@@ -45,9 +45,12 @@ public class KiteFFmpegMediaBackend(
     private val lowDelayDecode: Boolean = false,
 ) : MediaBackend {
 
+    /** How an item's own reader is opened: blocking when null, through the async runtime in the web worker (#568). */
+    internal var readerOpener: ReaderOpener? = null
+
     /** The option pairs exactly as configured, printed by the diagnostics dump. */
     override fun describeForDiagnostics(): String =
-        "KiteFFmpegMediaBackend(decoderOptions=$decoderOptions, lowDelayDecode=$lowDelayDecode)"
+        "KiteFFmpegMediaBackend(decoderOptions=$decoderOptions, lowDelayDecode=$lowDelayDecode, asyncReads=${readerOpener != null})"
 
     /**
      * External subtitle files, ASS, TTML and LRC lyrics included: the pure parsers this module ships,
@@ -106,7 +109,7 @@ public class KiteFFmpegMediaBackend(
         // say the bytes could not be reached. See FFmpegRuntimeCheck.kt. Media FFmpeg cannot read
         // becomes NotMedia there too, with FFmpeg's reason.
         val source = typingOpenFailures(media) {
-            stallingOpen(media, readTimeout) { openItem(media, readTimeout = readTimeout).toSource() }
+            stallingOpen(media, readTimeout) { openItem(media, readTimeout = readTimeout, readerOpener = readerOpener).toSource() }
         }
         source.onWarning = onWarning
         source.attachItemFilters(media, readTimeout)

@@ -66,7 +66,7 @@ internal class KiteFFmpegCaptionDecoderFactory(
  * buffered decoder's last one comes out of the drain at the end of the stream (#480).
  */
 internal class KiteFFmpegCaptionDecoder(
-    private val decoder: io.github.yuroyami.kiteffmpeg.SubtitleDecoder,
+    private val decoder: SubtitleCodec,
     private val mapper: TimestampMapper,
     private val realTime: Boolean = false,
 ) : SubtitleDecoder {
@@ -83,16 +83,16 @@ internal class KiteFFmpegCaptionDecoder(
         // A damaged packet costs its own caption and nothing more. The null packet at the end of
         // the stream drains the caption still on screen, which no packet completes (#480).
         val subtitle = try {
-            if (packet == null) decoder.drain() else decoder.decode((packet as KiteFFmpegPacket).native)
+            if (packet == null) decoder.drain() else decoder.decode(packet)
         } catch (damaged: io.github.yuroyami.kiteffmpeg.FFmpegException) {
             null
         } ?: return true
-        val start = mapper.mapTimestamp(subtitle.startMicros, decoder.stream.index)?.micros ?: packet?.pts?.micros ?: return true
+        val start = mapper.mapTimestamp(subtitle.startMicros, decoder.streamIndex)?.micros ?: packet?.pts?.micros ?: return true
         if (realTime) {
             pending.addLast(track.captionScreen(subtitle.texts, start))
             return true
         }
-        val end = mapper.mapTimestamp(subtitle.endMicros, decoder.stream.index)?.micros?.takeIf { it > start } ?: SubtitleCue.OPEN_END
+        val end = mapper.mapTimestamp(subtitle.endMicros, decoder.streamIndex)?.micros?.takeIf { it > start } ?: SubtitleCue.OPEN_END
         subtitle.texts.forEach { event -> track.parseEvent(event, start, end)?.let(pending::addLast) }
         return true
     }

@@ -39,7 +39,7 @@ internal class KiteFFmpegImageSubtitleDecoderFactory(
  * that is how a Blu-ray stream takes a line off the screen.
  */
 internal class KiteFFmpegImageSubtitleDecoder(
-    private val decoder: io.github.yuroyami.kiteffmpeg.SubtitleDecoder,
+    private val decoder: SubtitleCodec,
     private val mapper: TimestampMapper,
     private val fallbackCanvas: VideoSize?,
 ) : SubtitleDecoder {
@@ -52,12 +52,12 @@ internal class KiteFFmpegImageSubtitleDecoder(
         // A damaged packet costs its own subtitle and nothing more: the next display set decodes.
         // The null packet at the end of the stream drains what the decoder still holds (#480).
         val subtitle = try {
-            if (packet == null) decoder.drain() else decoder.decode((packet as KiteFFmpegPacket).native)
+            if (packet == null) decoder.drain() else decoder.decode(packet)
         } catch (damaged: io.github.yuroyami.kiteffmpeg.FFmpegException) {
             null
         } ?: return true
-        val start = mapper.mapTimestamp(subtitle.startMicros, decoder.stream.index)?.micros ?: packet?.pts?.micros ?: return true
-        val end = mapper.mapTimestamp(subtitle.endMicros, decoder.stream.index)?.micros?.takeIf { it > start } ?: SubtitleCue.OPEN_END
+        val start = mapper.mapTimestamp(subtitle.startMicros, decoder.streamIndex)?.micros ?: packet?.pts?.micros ?: return true
+        val end = mapper.mapTimestamp(subtitle.endMicros, decoder.streamIndex)?.micros?.takeIf { it > start } ?: SubtitleCue.OPEN_END
         val images = subtitle.images.filter { it.width > 0 && it.height > 0 }
         // A stream that states no canvas means the video's own picture; with no video either, the
         // images' own extent is the only frame of reference left.

@@ -24,6 +24,20 @@ private fun codecArchives(version: String): List<String> = listOf(
     "io/github/yuroyami/kiteffmpeg-wasm-js/$version/kiteffmpeg-wasm-js-$version-web.zip",
 )
 
+/** Where KiteFFmpeg publishes its async codec modules, which the player in a web worker reads through (#568). */
+private fun asyncCodecArchives(version: String): List<String> = listOf(
+    "io/github/yuroyami/kiteffmpeg-web-async/$version/kiteffmpeg-web-async-$version.jar",
+)
+
+/** True for a cached archive of the codec module, not of the async modules. */
+private fun isCodecArchive(name: String): Boolean =
+    (name.startsWith("kiteffmpeg-web-") && !name.startsWith("kiteffmpeg-web-async-")) || name.startsWith("kiteffmpeg-wasm-js-")
+
+private fun isAsyncCodecArchive(name: String): Boolean = name.startsWith("kiteffmpeg-web-async-")
+
+/** The files of the async jar that a page serves. Its licenses are the codec module's, which are copied already. */
+private fun isAsyncModule(name: String): Boolean = name.startsWith("kite-jspi.") || name.startsWith("kite-asyncify.")
+
 /**
  * Writes the files of [settings] into `<moduleDir>/<directory>`, which the toolchain copies beside the
  * page (`resources/`) or the tests (`testResources@wasmJs/`). [marker] is an empty source folder: it
@@ -72,19 +86,28 @@ private fun kiteffmpegVersion(root: File): String {
 /**
  * The KiteFFmpeg web files from Maven Local when they are there, else from Maven Central, checked against
  * their SHA-1. The jar of a newer release comes first. The web zip of 0.5.1 and earlier is the fallback.
+ * The async codec modules, `kite-jspi` and `kite-asyncify`, come from their own jar.
  */
 private fun unpackCodec(root: File, cache: File, target: File) {
     val version = kiteffmpegVersion(root)
-    val paths = codecArchives(version)
+    unpack(findArchive(version, codecArchives(version), cache, ::isCodecArchive), target) { true }
+    unpack(findArchive(version, asyncCodecArchives(version), cache, ::isAsyncCodecArchive), target, ::isAsyncModule)
+}
+
+private fun findArchive(version: String, paths: List<String>, cache: File, family: (String) -> Boolean): File {
     val mavenLocal = File(System.getProperty("user.home"), ".m2/repository")
-    val archive = paths.firstNotNullOfOrNull { path -> mavenLocal.resolve(path).takeIf { it.isFile } }
+    return paths.firstNotNullOfOrNull { path -> mavenLocal.resolve(path).takeIf { it.isFile } }
         ?: paths.firstNotNullOfOrNull { path -> cache.resolve(path.substringAfterLast('/')).takeIf { it.isFile } }
-        ?: fetchCodec(version, paths, cache)
+        ?: fetchCodec(version, paths, cache, family)
+}
+
+/** Writes the entries of [archive] that [keep] names into [target]. */
+private fun unpack(archive: File, target: File, keep: (String) -> Boolean) {
     ZipInputStream(archive.inputStream().buffered()).use { stream ->
         while (true) {
             val entry = stream.nextEntry ?: break
             // A jar also carries its manifest, which is not a web file.
-            if (entry.name.startsWith("META-INF/")) continue
+            if (entry.name.startsWith("META-INF/") || !keep(entry.name)) continue
             val file = target.resolve(entry.name).normalize()
             if (!file.startsWith(target)) throw BuildFailure("$archive carries an entry outside its root: ${entry.name}")
             if (entry.isDirectory) file.mkdirs() else writeIfDifferent(file, stream.readBytes())
@@ -92,8 +115,11 @@ private fun unpackCodec(root: File, cache: File, target: File) {
     }
 }
 
-/** Downloads the first of [paths] that Maven Central has, checks its SHA-1 and keeps only that archive in [cache]. */
-private fun fetchCodec(version: String, paths: List<String>, cache: File): File {
+/**
+ * Downloads the first of [paths] that Maven Central has, checks its SHA-1 and keeps only that archive
+ * of its [family] in [cache].
+ */
+private fun fetchCodec(version: String, paths: List<String>, cache: File, family: (String) -> Boolean): File {
     for (path in paths) {
         val url = "$CENTRAL/$path"
         log("fetching $url")
@@ -107,7 +133,7 @@ private fun fetchCodec(version: String, paths: List<String>, cache: File): File 
         val actual = MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
         if (actual != expected) throw BuildFailure("$url has SHA-1 $actual, Maven Central says $expected.")
         cache.listFiles().orEmpty()
-            .filter { it.isFile && (it.name.startsWith("kiteffmpeg-web-") || it.name.startsWith("kiteffmpeg-wasm-js-")) }
+            .filter { it.isFile && family(it.name) }
             .forEach { it.delete() }
         return cache.resolve(path.substringAfterLast('/')).also { it.writeBytes(bytes) }
     }

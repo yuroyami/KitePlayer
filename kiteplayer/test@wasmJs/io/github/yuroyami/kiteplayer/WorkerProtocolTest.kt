@@ -560,6 +560,14 @@ class WorkerProtocolTest {
         val messages = listOf(
             PageMessage.Init("https://example.com/kite.mjs", 48_000, 2, 0.02, "https://example.com/kiteass.mjs"),
             PageMessage.Init("./kite.mjs", 0, 0, null),
+            PageMessage.Init(
+                "./kite.mjs",
+                0,
+                0,
+                null,
+                jspiUrl = "https://example.com/kite-jspi.mjs",
+                asyncifyUrl = "https://example.com/kite-asyncify.mjs",
+            ),
             PageMessage.Close(5),
             PageMessage.Cancel(7),
         )

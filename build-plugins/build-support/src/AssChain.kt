@@ -74,9 +74,10 @@ object AssChain {
      * The chain of [dirName], local or downloaded into [cacheDir]. Returns null when no chain exists
      * locally and [pins] has no line for it.
      *
-     * A local chain is compared, archive by archive, with the pinned asset, which carries the
-     * archives as the chain build wrote them (#931). A difference fails a [releaseBuild] and is a
-     * loud warning otherwise, since a developer rebuilding the chain is the reason a local one exists.
+     * A local chain is compared with the pinned asset by recipe: the same archives, the same headers
+     * and the same libass patches (#931). The archive bytes are not compared, because two builds of
+     * one recipe differ there (#974). A difference fails a [releaseBuild] and is a loud warning
+     * otherwise, since a developer rebuilding the chain is the reason a local one exists.
      */
     fun find(dirName: String, repoRoot: File, pins: Map<String, String>, cacheDir: File, log: (String) -> Unit): Chain? {
         val local = localRoots(repoRoot).map { it.resolve("$dirName/ass-chain") }
@@ -108,26 +109,50 @@ object AssChain {
             log("WARNING: the local ${local.dirName} chain at ${local.root} cannot be checked against its pin: ${e.message}")
             return
         }
-        val differs = differingArchives(local, pinned)
+        val differs = differingRecipe(local, pinned)
         if (differs.isEmpty()) return
         val message = "The local ${local.dirName} chain at ${local.root} is not the pinned one in " +
-            "kiteplayer-libass/ass-chain.sha256: ${differs.joinToString()} differ. Package and release the chain " +
-            "with KiteFFmpeg's scripts/package-ass-chain.sh and move the pin, or unset KITEPLAYER_LIBASS_ROOT."
+            "kiteplayer-libass/ass-chain.sha256: ${differs.take(5).joinToString()}" +
+            (if (differs.size > 5) " and ${differs.size - 5} more" else "") + " differ. " +
+            "Rebuild the chain in KiteFFmpeg with its pinned recipe, or package and release a new one with " +
+            "KiteFFmpeg's scripts/package-ass-chain.sh and move the pin, or unset KITEPLAYER_LIBASS_ROOT."
         if (releaseBuild) throw BuildFailure(message)
         log("WARNING: $message This build links the local chain.")
     }
 
-    /** The names of the `.a` archives in `lib` whose bytes differ between [a] and [b], or that only one has. */
-    fun differingArchives(a: Chain, b: Chain): List<String> {
+    /**
+     * What differs in recipe between [a] and [b]: an archive or a header only one has, a header
+     * whose bytes differ, or the list of libass patches. Headers carry each library's version and
+     * build options, and two builds of one recipe write them the same (#974).
+     */
+    fun differingRecipe(a: Chain, b: Chain): List<String> {
         fun archives(chain: Chain) = chain.libDir.listFiles().orEmpty()
-            .filter { it.isFile && it.name.endsWith(".a") }.associateBy { it.name }
-        val left = archives(a)
-        val right = archives(b)
-        return (left.keys + right.keys).sorted().filter { name ->
-            val x = left[name]
-            val y = right[name]
+            .filter { it.isFile && it.name.endsWith(".a") }.map { it.name }.toSet()
+        fun headers(chain: Chain) = chain.includeDir.walkTopDown().filter { it.isFile }
+            .associateBy { it.relativeTo(chain.includeDir).invariantSeparatorsPath }
+        val names = archives(a)
+        val otherNames = archives(b)
+        val left = headers(a)
+        val right = headers(b)
+        val archiveDiffers = (names + otherNames).filter { it !in names || it !in otherNames }.sorted()
+        val headerDiffers = (left.keys + right.keys).sorted().filter { path ->
+            val x = left[path]
+            val y = right[path]
             x == null || y == null || x.length() != y.length() || sha256(x) != sha256(y)
-        }
+        }.map { "include/$it" }
+        val patches = if (patchList(a) == patchList(b)) emptyList() else listOf("the libass patches")
+        return archiveDiffers + headerDiffers + patches
+    }
+
+    /**
+     * The libass patches a chain was built with, as `<file>  sha256=<digest>` lines, or null when
+     * the chain records none. A built chain names them in `lib/kiteffmpeg/libass-patches.txt`, and
+     * a packaged asset in `CHAIN.txt`.
+     */
+    fun patchList(chain: Chain): List<String>? {
+        val record = listOf(chain.libDir.resolve("kiteffmpeg/libass-patches.txt"), chain.root.resolve("CHAIN.txt"))
+            .firstOrNull { it.isFile } ?: return null
+        return record.readLines().map { it.trim() }.filter { ".patch " in it && "sha256=" in it }.sorted()
     }
 
     /** Downloads one chain asset, checks its pin and unpacks it into [outputDir]. */

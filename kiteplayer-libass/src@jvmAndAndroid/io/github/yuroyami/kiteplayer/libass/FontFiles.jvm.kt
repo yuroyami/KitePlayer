@@ -17,7 +17,8 @@ import java.lang.ref.SoftReference
 internal actual fun readFontFiles(directories: List<String>, budgetBytes: Long): List<Pair<String, ByteArray>> {
     val candidates = directories.map(::File).filter { it.isDirectory }.flatMap { directory ->
         directory.walkTopDown().maxDepth(3).filter { it.isFile }
-            .map { FontFileCandidate(it.name, it.length(), it.absolutePath) }
+            // The link's target as the path, so a link and its target count once.
+            .map { FontFileCandidate(it.name, it.length(), runCatching { it.canonicalPath }.getOrElse { _ -> it.absolutePath }) }
             .toList()
     }
     val chosen = pickFontFiles(candidates, budgetBytes)

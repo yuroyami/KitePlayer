@@ -47,14 +47,14 @@ class FontFilePickerTest {
     fun robotoComesFirstOnAndroidAheadOfEveryNotoFileThatSortsBeforeIt() {
         val picked = pick(android)
         assertEquals("Roboto-Regular.ttf", picked.first())
-        assertEquals("RobotoStatic-Regular.ttf", picked[1], "the static cut of the same family comes next")
+        assertEquals("RobotoStatic-Regular.ttf", picked[2], "the static cut of the same family comes after the East Asian face")
         assertTrue(picked.indexOf("AndroidClock.ttf") > picked.indexOf("NotoSansThai-Regular.ttf"), "picked: $picked")
     }
 
     @Test
-    fun oneEastAsianFaceComesRightAfterTheLatinSansAndFitsTheBudget() {
+    fun oneEastAsianFaceComesRightAfterTheDefaultFaceAndFitsTheBudget() {
         val picked = pick(android)
-        assertEquals("NotoSansCJK-Regular.ttc", picked[2], "picked: $picked")
+        assertEquals("NotoSansCJK-Regular.ttc", picked[1], "picked: $picked")
         assertTrue("NotoSerifCJK-Regular.ttc" !in picked, "two East Asian faces were taken: $picked")
     }
 
@@ -68,12 +68,34 @@ class FontFilePickerTest {
         )
     }
 
+    /**
+     * The files of an ASUS ROG Phone 9 on Android 15, with their real sizes. DroidSans.ttf links to
+     * Roboto-Regular.ttf, and two hundred small script files sort after the Latin ones (#507).
+     */
+    @Test
+    fun theCjkFaceOfAnAndroid15PhoneIsTakenThoughLinksAndLatinFilesComeFirst() {
+        fun bytes(name: String, size: Long, path: String = "/system/fonts/$name") = FontFileCandidate(name, size, path)
+        val phone = listOf(
+            bytes("Roboto-Regular.ttf", 2_371_712),
+            bytes("DroidSans.ttf", 2_371_712, "/system/fonts/Roboto-Regular.ttf"),
+            bytes("DroidSans-Bold.ttf", 2_371_712, "/system/fonts/Roboto-Regular.ttf"),
+            bytes("RobotoStatic-Regular.ttf", 305_656),
+            bytes("RobotoFlex-Regular.ttf", 1_775_480),
+            bytes("NotoSansCJK-Regular.ttc", 32_355_424),
+            bytes("NotoSerifCJK-Regular.ttc", 26_273_008),
+        ) + List(200) { bytes("NotoSansScript$it-Regular.ttf", 100_000) }
+        val picked = pick(phone)
+        assertEquals(listOf("Roboto-Regular.ttf", "NotoSansCJK-Regular.ttc"), picked.take(2))
+        assertTrue("DroidSans.ttf" !in picked && "DroidSans-Bold.ttf" !in picked, "a link to Roboto was read again: $picked")
+        assertTrue("NotoSerifCJK-Regular.ttc" !in picked, "two East Asian faces were taken: $picked")
+    }
+
     @Test
     fun theVariableCjkCollectionOfSomeAndroid15BuildsFitsTheDefaultBudget() {
         // The variable collection is installed under the static one's name, at 32,355,424 bytes (#1035).
         val android15 = android.map { if (it.name == "NotoSansCJK-Regular.ttc") FontFileCandidate(it.name, 32_355_424, it.path) else it }
         val picked = pick(android15)
-        assertEquals("NotoSansCJK-Regular.ttc", picked[2], "picked: $picked")
+        assertEquals("NotoSansCJK-Regular.ttc", picked[1], "picked: $picked")
         assertTrue("NotoSansThai-Regular.ttf" in picked, "the other scripts no longer fit: $picked")
     }
 
@@ -109,7 +131,7 @@ class FontFilePickerTest {
             file("map-ISO8859-1", 0.01),
         )
         val picked = pick(linux)
-        assertEquals(listOf("DejaVuSans.ttf", "LiberationSans-Regular.ttf", "FreeSans.ttf", "wqy-zenhei.ttc"), picked.take(4))
+        assertEquals(listOf("DejaVuSans.ttf", "wqy-zenhei.ttc", "LiberationSans-Regular.ttf", "FreeSans.ttf"), picked.take(4))
         assertTrue(picked.indexOf("DejaVuSans-Bold.ttf") > picked.indexOf("wqy-zenhei.ttc"), "picked: $picked")
     }
 
@@ -125,7 +147,7 @@ class FontFilePickerTest {
             ),
         )
         assertEquals(
-            listOf("NotoSans-Regular.ttf", "DejaVuSans.ttf", "NotoSansCJK-Regular.ttc", "NotoSansArabic-Regular.ttf", "NotoSans-Bold.ttf"),
+            listOf("NotoSans-Regular.ttf", "NotoSansCJK-Regular.ttc", "DejaVuSans.ttf", "NotoSansArabic-Regular.ttf", "NotoSans-Bold.ttf"),
             picked,
         )
     }

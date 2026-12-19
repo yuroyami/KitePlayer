@@ -123,6 +123,18 @@ internal suspend fun <T> guarded(
 /** Asks a browser to hand a redirect back instead of following it. Nothing to do elsewhere. */
 internal expect fun HttpRequestBuilder.keepRedirectsVisible()
 
+/**
+ * Asks a browser to say where this request landed after the redirects it followed by itself, which
+ * [landedAt] then reads. Nothing to do elsewhere, where Ktor follows every redirect.
+ */
+internal expect fun HttpRequestBuilder.askWhereItLands()
+
+/** The address that answered [response], after every redirect. */
+internal expect fun landedAt(response: HttpResponse): String
+
+/** The header in which a browser's fetch wrapper names the address that answered. */
+internal const val LANDED_HEADER: String = "x-kite-landed"
+
 /** Scheme, host and port of [url], as a request to it connects. */
 internal fun originOf(url: Url): String = "${url.protocol.name}://${url.host.lowercase()}:${url.port}"
 

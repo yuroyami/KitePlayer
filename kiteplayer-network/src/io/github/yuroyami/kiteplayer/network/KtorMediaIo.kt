@@ -885,6 +885,7 @@ public class KtorMediaIo private constructor(
                     guarded(http, redirects) { mark ->
                         http.prepareGet(uri) {
                             mark()
+                            askWhereItLands()
                             sendHeaders(headers, related)
                             askForTitles(headers)
                             header(HttpHeaders.Range, if (from == 0L && until == null) "bytes=0-" else "bytes=$from-${until ?: ""}")
@@ -906,8 +907,8 @@ public class KtorMediaIo private constructor(
                             }
                             // A weak tag cannot make a range request conditional, so only a strong one is kept.
                             val tag = response.headers[HttpHeaders.ETag]?.takeUnless { it.startsWith("W/") }
-                            // The request that answered, after every redirect Ktor followed.
-                            val location = response.call.request.url.toString()
+                            // The request that answered, after every redirect Ktor or the browser followed.
+                            val location = landedAt(response)
                             val type = response.headers[HttpHeaders.ContentType]
                             val date = response.headers[HttpHeaders.Date]
                             // Shoutcast and Icecast name the station in headers of their own (#508).

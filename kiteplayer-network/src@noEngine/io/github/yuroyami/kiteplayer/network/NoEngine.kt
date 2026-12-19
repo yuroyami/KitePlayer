@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteplayer.NetworkStatus
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.statement.HttpResponse
 
 /**
  * Native Linux, Windows and Android native have no HTTP engine here: TLS comes from the operating
@@ -21,3 +22,7 @@ internal actual fun HttpRequestBuilder.keepRedirectsVisible() = Unit
 internal actual fun platformStoreFiles(): StoreFiles? = null
 
 internal actual fun platformNetworkStatus(): NetworkStatus? = null
+
+internal actual fun HttpRequestBuilder.askWhereItLands() = Unit
+
+internal actual fun landedAt(response: HttpResponse): String = response.call.request.url.toString()

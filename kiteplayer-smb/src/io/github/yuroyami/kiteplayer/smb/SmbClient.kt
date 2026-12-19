@@ -14,10 +14,17 @@ import kotlin.time.TimeSource
  * (#704). Every call runs one request and waits for its answer, so the caller runs one at a time,
  * on a thread that may block: the socket calls block. A wait checks the coroutine every quarter of
  * a second, so cancelling the caller ends it.
+ *
+ * A session signed in with a password trusts no reply that it cannot check. The client checks the
+ * signature of every reply, the final sign-in reply included, and refuses a plain reply once the
+ * session encrypts. On SMB 3.0 and 3.0.2 it also asks the server to confirm the negotiation, so a
+ * host between the two cannot lower the dialect without the open failing. A guest session has no
+ * key, so none of this protects it.
  */
 internal class SmbClient private constructor(
     private val connection: Connection,
     private val responseTimeout: Duration,
+    private val minimumDialect: Int,
 ) : AutoCloseable {
 
     private var messageId = 0L
@@ -28,6 +35,8 @@ internal class SmbClient private constructor(
     var dialect: Int = 0
         private set
     private var serverSecurityMode = 0
+    private var serverCapabilities = 0
+    private var serverGuid = ByteArray(16)
     private var maxReadSize = 65_536
     private var cipher = 0
 
@@ -38,6 +47,11 @@ internal class SmbClient private constructor(
 
     /** The 3.1.1 preauthentication hash, first of the connection, then of the session. */
     private var preauthHash = ByteArray(64)
+
+    /** What the negotiate request said, which the negotiation check repeats. */
+    private val clientGuid = secureRandomBytes(16)
+    private var offered: List<Int> = emptyList()
+    private var securityMode = SECURITY_SIGNING_ENABLED
 
     private val noncePrefix = secureRandomBytes(4)
     private var nonceCounter = 0L
@@ -56,15 +70,20 @@ internal class SmbClient private constructor(
 
     // Negotiate
 
-    private suspend fun negotiate() {
-        val clientGuid = secureRandomBytes(16)
+    /**
+     * Offers the dialects from [minimumDialect] up. With [requireSigning], the client says that it
+     * requires signing, so the server signs its final sign-in reply on every dialect.
+     */
+    private suspend fun negotiate(requireSigning: Boolean) {
+        offered = SmbDialects.OFFERED.filter { it >= minimumDialect }
+        securityMode = if (requireSigning) SECURITY_SIGNING_ENABLED or SECURITY_SIGNING_REQUIRED else SECURITY_SIGNING_ENABLED
         val body = LeWriter(256)
-        body.u16(36).u16(SmbDialects.OFFERED.size).u16(SECURITY_SIGNING_ENABLED).u16(0)
-        body.u32(CAP_LARGE_MTU or CAP_ENCRYPTION)
+        body.u16(36).u16(offered.size).u16(securityMode).u16(0)
+        body.u32(CLIENT_CAPABILITIES)
         body.bytes(clientGuid)
         val contextOffsetAt = body.size
         body.u32(0).u16(0).u16(0)
-        SmbDialects.OFFERED.forEach { body.u16(it) }
+        offered.forEach { body.u16(it) }
         body.align(8)
         // Negotiate contexts are offset from the start of the SMB2 header, which is 64 bytes and keeps the alignment.
         body.putU32(contextOffsetAt, HEADER_SIZE + body.size)
@@ -80,12 +99,17 @@ internal class SmbClient private constructor(
         val request = message(COMMAND_NEGOTIATE, body.toByteArray(), creditCharge = 0, sign = false)
         send(request)
         val response = receive(request.messageId)
+        if (response.status != STATUS_SUCCESS && minimumDialect > SmbDialects.SMB_2_1) {
+            throw SmbRefusedException("the server speaks no SMB version from ${dialectName(minimumDialect)} up, the lowest the address allows")
+        }
         response.requireStatus(STATUS_SUCCESS, "negotiate")
         val r = response.bytes
         val b = HEADER_SIZE
         serverSecurityMode = r.u16(b + 2)
         dialect = r.u16(b + 4)
-        if (dialect !in SmbDialects.OFFERED) throw SmbProtocolException("the server chose SMB dialect ${dialect.toString(16)}, which this reader does not speak")
+        if (dialect !in offered) throw SmbProtocolException("the server chose SMB ${dialectName(dialect)}, which this reader did not offer")
+        serverGuid = r.copyOfRange(b + 8, b + 24)
+        serverCapabilities = r.u32(b + 24)
         maxReadSize = r.u32(b + 32).takeIf { it > 0 } ?: 65_536
         if (dialect == SmbDialects.SMB_3_1_1) {
             preauthHash = sha512(sha512(preauthHash, request.bytes), r)
@@ -122,15 +146,22 @@ internal class SmbClient private constructor(
         if (dialect == SmbDialects.SMB_3_1_1) sessionHash = sha512(sessionHash, second.bytes)
         val done = receive(second.messageId)
         done.requireStatus(STATUS_SUCCESS, "sign-in")
+        if (ntlm.anonymous) return
+        // A guest or null session has no key, so it could sign nothing that follows. A sign-in with
+        // a password refuses it, whether the server chose it or a host on the way forged the flag.
         val flags = done.bytes.u16(HEADER_SIZE + 2)
-        val guest = ntlm.anonymous || (flags and (SESSION_FLAG_IS_GUEST or SESSION_FLAG_IS_NULL)) != 0
-        val key = ntlm.sessionKey
-        if (!guest && key != null) deriveKeys(key, sessionHash)
+        if ((flags and (SESSION_FLAG_IS_GUEST or SESSION_FLAG_IS_NULL)) != 0) {
+            throw SmbRefusedException("the server signed in as a guest, not as the user, and a guest session cannot be signed; leave the user out of the address to play as a guest")
+        }
+        val key = ntlm.sessionKey ?: throw SmbProtocolException("the sign-in gave no session key")
+        deriveKeys(key, sessionHash)
+        // The server signs this reply with the new key, so the flags in it are trusted only after the check.
+        verifySignature(done.bytes)
         if ((flags and SESSION_FLAG_ENCRYPT_DATA) != 0) startEncrypting()
     }
 
     private fun sessionSetupBody(token: ByteArray): ByteArray = LeWriter(24 + token.size)
-        .u16(25).u8(0).u8(SECURITY_SIGNING_ENABLED).u32(0).u32(0).u16(HEADER_SIZE + 24).u16(token.size).u64(0)
+        .u16(25).u8(0).u8(securityMode).u32(0).u32(0).u16(HEADER_SIZE + 24).u16(token.size).u64(0)
         .bytes(token)
         .toByteArray()
 
@@ -181,6 +212,45 @@ internal class SmbClient private constructor(
         treeId = response.treeId
         val shareFlags = response.bytes.u32(HEADER_SIZE + 4)
         if ((shareFlags and SHARE_FLAG_ENCRYPT_DATA) != 0) startEncrypting()
+        if (signingKey != null && (dialect == SmbDialects.SMB_3_0 || dialect == SmbDialects.SMB_3_0_2)) validateNegotiation()
+    }
+
+    /**
+     * FSCTL_VALIDATE_NEGOTIATE_INFO of MS-SMB2 3.2.5.5: the client repeats its negotiate request in
+     * a signed or encrypted request, and the server answers what it chose. SMB 3.1.1 needs no such
+     * check, because its keys come from a hash of the negotiation. SMB 2.1 has none at all, so a
+     * caller that must not run on it raises the lowest dialect.
+     */
+    private suspend fun validateNegotiation() {
+        val input = LeWriter(24 + 2 * offered.size)
+            .u32(CLIENT_CAPABILITIES).bytes(clientGuid).u16(securityMode).u16(offered.size)
+        offered.forEach { input.u16(it) }
+        val inputBytes = input.toByteArray()
+        val body = LeWriter(56 + inputBytes.size)
+            .u16(57).u16(0).u32(FSCTL_VALIDATE_NEGOTIATE_INFO).bytes(ByteArray(16) { -1 })
+            .u32(HEADER_SIZE + 56).u32(inputBytes.size).u32(0)
+            .u32(0).u32(0).u32(VALIDATE_NEGOTIATE_ANSWER_SIZE)
+            .u32(IOCTL_IS_FSCTL).u32(0)
+            .bytes(inputBytes)
+        val request = message(COMMAND_IOCTL, body.toByteArray())
+        send(request)
+        val response = receive(request.messageId)
+        if (response.status != STATUS_SUCCESS) {
+            throw SmbRefusedException("the server did not confirm the SMB ${dialectName(dialect)} negotiation (${statusName(response.status)})")
+        }
+        val r = response.bytes
+        val outputOffset = r.u32(HEADER_SIZE + 32)
+        val outputCount = r.u32(HEADER_SIZE + 36)
+        if (outputCount < VALIDATE_NEGOTIATE_ANSWER_SIZE || outputOffset < HEADER_SIZE || outputOffset + VALIDATE_NEGOTIATE_ANSWER_SIZE > r.size) {
+            throw SmbProtocolException("the server's answer to the negotiation check is malformed")
+        }
+        val matches = r.u32(outputOffset) == serverCapabilities &&
+            r.copyOfRange(outputOffset + 4, outputOffset + 20).contentEquals(serverGuid) &&
+            r.u16(outputOffset + 20) == serverSecurityMode &&
+            r.u16(outputOffset + 22) == dialect
+        if (!matches) {
+            throw SmbRefusedException("the server's negotiation differs from the one this reader received, so a host between them changed it")
+        }
     }
 
     private suspend fun openFile(path: String) {
@@ -251,10 +321,26 @@ internal class SmbClient private constructor(
         val key = signingKey
         if (sign && key != null && !encrypting) {
             bytes.putU32(16, bytes.u32(16) or FLAG_SIGNED)
-            val signature = if (dialect == SmbDialects.SMB_2_1) hmacSha256(key, bytes).copyOf(16) else aesCmac(key, bytes)
-            signature.copyInto(bytes, 48)
+            signatureOf(key, bytes).copyInto(bytes, 48)
         }
         return Request(id, bytes)
+    }
+
+    /** The signature of [message], whose signature field holds zeros. */
+    private fun signatureOf(key: ByteArray, message: ByteArray): ByteArray =
+        if (dialect == SmbDialects.SMB_2_1) hmacSha256(key, message).copyOf(16) else aesCmac(key, message)
+
+    /**
+     * Checks the signature of a plain reply, as MS-SMB2 3.2.5.1.3 asks. A reply that is not signed,
+     * or whose signature differs, ends the connection: it may come from a host between the player
+     * and the server.
+     */
+    private fun verifySignature(message: ByteArray) {
+        val key = checkNotNull(signingKey)
+        if ((message.u32(16) and FLAG_SIGNED) == 0) throw SmbProtocolException("the server sent a reply without a signature in a signed session")
+        val blank = message.copyOf()
+        blank.fill(0, 48, 64)
+        if (!sameBytes(signatureOf(key, blank), message, 48)) throw SmbProtocolException("a reply from the server failed its signature check")
     }
 
     private fun send(request: Request) {
@@ -292,6 +378,7 @@ internal class SmbClient private constructor(
         if (size < 0 || 52 + size != frame.size) throw SmbProtocolException("the server's encrypted message has the wrong size")
         val nonce = frame.copyOfRange(20, 36)
         val aad = frame.copyOfRange(20, 52)
+        if (frame.u64(44) != sessionId) throw SmbProtocolException("the server encrypted a message for another session")
         val sealed = frame.copyOfRange(52, frame.size) + frame.copyOfRange(4, 20)
         return aead().open(key, nonce, aad, sealed) ?: throw SmbProtocolException("a message from the server failed its integrity check")
     }
@@ -312,19 +399,29 @@ internal class SmbClient private constructor(
         }
     }
 
-    /** The answer to [id]. An interim "pending" answer waits on for the final one. */
+    /**
+     * The answer to [id]. An interim "pending" answer waits on for the final one. Once the session
+     * has a signing key, a plain answer must carry a valid signature, and once it encrypts, every
+     * answer must be encrypted.
+     */
     private suspend fun receive(id: Long, timeout: Duration = responseTimeout): Response {
         val started = TimeSource.Monotonic.markNow()
         while (true) {
             val frame = readFrame(started, timeout)
-            val plain = if (frame.size >= 4 && frame.copyOf(4).contentEquals(TRANSFORM_MAGIC)) unseal(frame) else frame
+            val sealed = frame.size >= 4 && frame.copyOf(4).contentEquals(TRANSFORM_MAGIC)
+            if (encrypting && !sealed) throw SmbProtocolException("the server sent a plain reply in an encrypted session")
+            val plain = if (sealed) unseal(frame) else frame
             if (plain.size < HEADER_SIZE || !plain.copyOf(4).contentEquals(SMB2_MAGIC)) {
                 throw SmbProtocolException("the server sent something that is not an SMB 2 message")
             }
             val response = Response(plain)
+            // An oplock break carries this id. The reader asks for no oplock, so it ignores one.
+            if (response.messageId == UNSOLICITED_ID) continue
+            // An interim answer is never signed (MS-SMB2 3.3.4.1.1), and the reader only waits on past it.
+            val interim = (response.flags and FLAG_ASYNC) != 0 && response.status == STATUS_PENDING
+            if (!sealed && !interim && signingKey != null) verifySignature(plain)
             credits += response.credits
-            if (response.messageId != id) continue
-            if ((response.flags and FLAG_ASYNC) != 0 && response.status == STATUS_PENDING) continue
+            if (response.messageId != id || interim) continue
             return response
         }
     }
@@ -353,9 +450,9 @@ internal class SmbClient private constructor(
     companion object {
         /** Connects, signs in, joins the share and opens the file of [address]. */
         suspend fun open(address: SmbAddress, connectTimeout: Duration = 10.seconds, responseTimeout: Duration = 30.seconds): SmbClient {
-            val client = SmbClient(openTcp(address.host, address.port, connectTimeout), responseTimeout)
+            val client = SmbClient(openTcp(address.host, address.port, connectTimeout), responseTimeout, address.minimumDialect)
             try {
-                client.negotiate()
+                client.negotiate(requireSigning = address.user != null)
                 client.signIn(address.user, address.password, address.domain)
                 client.connectTree(address.host, address.share)
                 client.openFile(address.path)
@@ -379,12 +476,19 @@ internal class SmbClient private constructor(
         const val COMMAND_TREE_CONNECT: Int = 3
         const val COMMAND_CREATE: Int = 5
         const val COMMAND_READ: Int = 8
+        const val COMMAND_IOCTL: Int = 11
+        private const val UNSOLICITED_ID = -1L
 
         const val FLAG_ASYNC: Int = 0x2
         const val FLAG_SIGNED: Int = 0x8
         const val SECURITY_SIGNING_ENABLED: Int = 0x1
+        const val SECURITY_SIGNING_REQUIRED: Int = 0x2
         const val CAP_LARGE_MTU: Int = 0x4
         const val CAP_ENCRYPTION: Int = 0x40
+        private const val CLIENT_CAPABILITIES = CAP_LARGE_MTU or CAP_ENCRYPTION
+        const val FSCTL_VALIDATE_NEGOTIATE_INFO: Int = 0x00140204
+        private const val IOCTL_IS_FSCTL = 1
+        private const val VALIDATE_NEGOTIATE_ANSWER_SIZE = 24
         const val SESSION_FLAG_IS_GUEST: Int = 0x1
         const val SESSION_FLAG_IS_NULL: Int = 0x2
         const val SESSION_FLAG_ENCRYPT_DATA: Int = 0x4

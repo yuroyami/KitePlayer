@@ -68,17 +68,31 @@ player.open(MediaItem("smb://anna:secret@nas.local/media/films/film.mkv"))      
 player.open(MediaItem("smb://HOME;anna:secret@nas.local:4450/media/film.mkv"))  // with a domain and a port
 ```
 
-The address is `smb://[[domain;]user[:password]@]host[:port]/share/path`. A character that is
-special in an address, such as `@`, `:` or `/` in a password, is written with percent escapes.
-The port is 445 unless the address names one.
+The address is `smb://[[domain;]user[:password]@]host[:port]/share/path[?minversion=v]`. A
+character that is special in an address, such as `@`, `:` or `/` in a password, is written with
+percent escapes. The port is 445 unless the address names one.
 
 - **Sign-in:** NTLMv2 with the user name and password, or as a guest when the address names no
   user. Kerberos is not offered, so a server that accepts nothing else refuses the sign-in.
 - **Versions:** SMB 2.1, 3.0, 3.0.2 and 3.1.1, the highest the server takes. SMB 1 is refused.
-- **Signing and encryption:** after a sign-in with a password, every request is signed. When the
-  server or the share requires encryption, the reader encrypts with AES-128-GCM on Android and the
-  JVM and AES-128-CCM everywhere. Apple's system crypto has no GCM, so a server that takes only GCM is
-  refused there, and the error says so.
+  `minversion` sets the lowest version the reader offers and accepts: `2.1` (the default), `3.0`,
+  `3.0.2` or `3.1.1`. A server with no version that high fails the open, and the error says so.
+- **Signing:** a sign-in with a password requires signing. The reader signs every request and checks
+  the signature of every reply, the final sign-in reply included. A reply that is not signed, or
+  whose signature is wrong, fails the open or the read. A sign-in with a password that the server
+  turns into a guest session fails too, because a guest session has no key to sign with. To play as
+  a guest, leave the user out of the address.
+- **Version check:** on SMB 3.0 and 3.0.2 the reader asks the server, in a signed request, to
+  confirm the version that it chose. On SMB 3.1.1 the keys come from a hash of the negotiation, so a
+  changed negotiation fails the signature check of the sign-in. Either way, a host on the network
+  that lowers the version fails the open. SMB 2.1 has no such check, so set `minversion=3.0` or
+  higher when the server has SMB 3.
+- **Encryption:** when the server or the share requires encryption, the reader encrypts with
+  AES-128-GCM on Android and the JVM and AES-128-CCM everywhere. Once the session encrypts, a reply
+  that is not encrypted fails the read. Apple's system crypto has no GCM, so a server that takes only
+  GCM is refused there, and the error says so.
+- **Guests:** a guest session has no key, so the reader can check none of its replies. Play as a
+  guest only on a network that you trust.
 - **Errors:** a failed open is `PlaybackError.SourceUnavailable`, whose detail says why in words,
   such as "the server refused the user name or password", "the server has no share of that name"
   or "the share has no file at that path". The address in the error has no user name and no

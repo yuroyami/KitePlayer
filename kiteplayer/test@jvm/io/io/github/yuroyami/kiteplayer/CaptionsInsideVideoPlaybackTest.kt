@@ -57,6 +57,70 @@ class CaptionsInsideVideoPlaybackTest {
     }
 
     /**
+     * Each picture's message with two CEA-608 pairs: HELLO on CC1 in field 1, as [captionSei] writes
+     * it, and HOLA on CC3 in field 2, which uses the same control codes (#892).
+     */
+    private fun twoFieldSei(index: Int): ByteArray {
+        val (a, b) = when (index) {
+            0, 1 -> 0x14 to 0x20
+            2 -> 'H'.code to 'E'.code
+            3 -> 'L'.code to 'L'.code
+            4 -> 'O'.code to 0
+            5, 6 -> 0x14 to 0x2F
+            in 80..81 -> 0x14 to 0x2C
+            else -> 0 to 0
+        }
+        val (c, d) = when (index) {
+            0, 1 -> 0x14 to 0x20
+            2 -> 'H'.code to 'O'.code
+            3 -> 'L'.code to 'A'.code
+            5, 6 -> 0x14 to 0x2F
+            in 80..81 -> 0x14 to 0x2C
+            else -> 0 to 0
+        }
+        return byteArrayOf(
+            0, 0, 0, 1, 0x06, 0x04, 0x11,
+            0xB5.toByte(), 0x00, 0x31, 0x47, 0x41, 0x39, 0x34, 0x03, 0xC2.toByte(), 0xFF.toByte(),
+            0xFC.toByte(), odd(a).toByte(), odd(b).toByte(),
+            0xFD.toByte(), odd(c).toByte(), odd(d).toByte(), 0xFF.toByte(),
+            0x80.toByte(),
+        )
+    }
+
+    /** CC3 is a track of its own beside CC1, and choosing it shows its own text (#892). */
+    @Test
+    fun cc3IsATrackBesideCc1AndShowsItsOwnText() = runBlocking {
+        val file = writeCaptioned(requireTestMedia(base, "no $MEDIA to play; run scripts/testmedia.sh").readBytes(), ::twoFieldSei)
+        val player = KitePlayer()
+        try {
+            player.open(MediaItem(file.path, formatHint = "h264"))
+            player.play()
+            val cc3 = withTimeout(10.seconds) {
+                while (true) {
+                    player.state.value.tracks.all.firstOrNull { it.kind == TrackKind.Subtitle && it.title == "CC3" }?.let { return@withTimeout it }
+                    delay(20)
+                }
+                @Suppress("UNREACHABLE_CODE") error("unreachable")
+            }
+            val titles = player.state.value.tracks.all.filter { it.kind == TrackKind.Subtitle }.map { it.title }
+            assertEquals(listOf("CC1", "CC3"), titles.sortedBy { it }, "an empty channel makes no track")
+            assertIs<TrackChange.Applied>(player.selectTrack(TrackKind.Subtitle, cc3.id))
+            val shown = withTimeout(10.seconds) {
+                while (true) {
+                    player.subtitleCues.value.filterIsInstance<SubtitleCue.Text>()
+                        .firstOrNull { cue -> cue.plainText.isNotBlank() }
+                        ?.let { return@withTimeout it }
+                    delay(20)
+                }
+                @Suppress("UNREACHABLE_CODE") error("unreachable")
+            }
+            assertEquals("HOLA", shown.plainText.trim(), "CC3's text, not CC1's")
+        } finally {
+            withTimeout(15.seconds) { player.closeAndAwait() }
+        }
+    }
+
+    /**
      * The first picture's message with its CEA-608 pair and one DTVCC packet: service 1 defines a
      * visible window at the bottom centre and writes HELLO, and service 2 does the same with HOLA.
      */

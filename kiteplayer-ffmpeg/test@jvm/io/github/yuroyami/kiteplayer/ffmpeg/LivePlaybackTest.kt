@@ -191,6 +191,47 @@ class LivePlaybackTest {
     @Test
     fun aTcpSenderThatGoesSilentStallsThePlaybackNearALongStallTimeout() = tcpGoesSilent(20.seconds)
 
+    /**
+     * A UDP sender cannot pause, so a pause only stops the reading lane, and the play after it
+     * loses no picture the decoder already had (#800).
+     */
+    @Test
+    fun aUdpStreamPausedAndPlayedAgainLosesNoPicture() = live { clip ->
+        val port = freePort()
+        val renderer = FlashRecorder()
+        val player = KitePlayer.create(
+            PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput()), progressInterval = 50.milliseconds),
+        )
+        var sender: AutoCloseable? = null
+        try {
+            player.attachRendererAndAwait(renderer)
+            withTimeout(30.seconds) {
+                coroutineOpen(player, MediaItem("udp://127.0.0.1:$port"), retry = false) {
+                    delay(500)
+                    sender = sender(clip, "udp-pause", listOf("-f", "mpegts", "udp://127.0.0.1:$port?pkt_size=1316"))
+                }
+            }
+            player.play()
+            withTimeout(15.seconds) { while (player.state.value.status != PlaybackStatus.Playing) delay(20) }
+            delay(1.seconds)
+            val before = renderer.shownPts.size
+            repeat(3) {
+                player.pause()
+                delay(1.seconds)
+                player.play()
+                delay(1.seconds)
+            }
+            val shown = renderer.shownPts.drop(before)
+            val step = 1_000_000.0 / 30
+            assertTrue(shown.size > 60, "only ${shown.size} pictures were shown across the pauses")
+            val gaps = shown.zipWithNext().filter { (a, b) -> b <= a || b - a > step * 1.5 }
+            assertTrue(gaps.isEmpty(), "pictures were lost or repeated across the pauses: $gaps")
+        } finally {
+            player.closeAndAwait()
+            sender?.close()
+        }
+    }
+
     private fun udpGoesSilent(stall: Duration) = live { clip ->
         val port = freePort()
         endsAfterSilence("udp", MediaItem("udp://127.0.0.1:$port"), PlaybackStatus.Failed, stall + 3.seconds, stall = stall, startSender = {

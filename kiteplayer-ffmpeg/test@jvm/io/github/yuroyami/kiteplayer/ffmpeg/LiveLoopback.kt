@@ -274,6 +274,9 @@ internal class PacedOutput : OutputBackend {
  */
 internal class FlashRecorder : VideoRenderer {
     val flashes: MutableList<Long> = CopyOnWriteArrayList()
+
+    /** The time of every frame it was given, in microseconds, in order. */
+    val shownPts: MutableList<Long> = CopyOnWriteArrayList()
     private var lastBright = false
     private var luma = ByteArray(0)
 
@@ -283,6 +286,7 @@ internal class FlashRecorder : VideoRenderer {
 
     override suspend fun present(frame: VideoFrame, targetNanos: Long): Boolean {
         try {
+            shownPts += frame.pts.micros
             if (frame !is SoftwareReadableFrame) return false
             val size = frame.planeStride(0) * frame.planeHeight(0)
             if (luma.size < size) luma = ByteArray(size)

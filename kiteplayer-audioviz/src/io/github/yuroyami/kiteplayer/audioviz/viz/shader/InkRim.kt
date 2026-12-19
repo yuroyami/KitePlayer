@@ -206,13 +206,13 @@ internal class InkRim {
         return (rho - 1f) / sqrt(gx * gx + gy * gy).coerceAtLeast(1e-4f)
     }
 
-    /** Hands the rim's push to [program] as `uRim`, one texel per sample, 0.5 for none. */
     /** Forgets the eased band pressure, so a restarted drawing starts as a fresh one. */
     fun reset() {
         bandsHeard.fill(0f)
         pushHeard.fill(0f)
     }
 
+    /** Hands the rim's push to [program] as `uRim`, one texel per sample, 0.5 for none. */
     fun bindTo(program: ShaderProgram) {
         for (i in 0 until SAMPLES + 2) {
             val k = (i - 1 + SAMPLES) % SAMPLES

@@ -968,10 +968,10 @@ public class MetalVideoRenderer internal constructor(
         signal.trySend(Unit)
     }
 
-    /** The display's refresh, read again on each call, so a mode change reaches the schedule (#738). */
     /** The shader composes Dolby Vision profile 5 from the base layer (#459). */
     override val composesDolbyVision: Boolean get() = true
 
+    /** The display's refresh, read again on each call, so a mode change reaches the schedule (#738). */
     override fun vsyncIntervalNanos(): Long? {
         val refresh = refreshSource()
         pacedRefresh.value = refresh ?: 0L

@@ -386,7 +386,7 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
         guideY[2] += tension * height
     }
 
-    /** The screen distance between neighbouring threads at sample [k], for [threads] across the width. */
+    /** The screen distance between neighbouring threads at sample [i], [j], for [threads] across the width. */
     fun threadSpacing(i: Int, j: Int, threads: Int): Float {
         val j0 = if (j > 0) j - 1 else j
         val j1 = if (j < across - 1) j + 1 else j

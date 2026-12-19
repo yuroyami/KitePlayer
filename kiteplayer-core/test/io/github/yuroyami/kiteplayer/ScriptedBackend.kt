@@ -2330,7 +2330,6 @@ internal class ScriptedSink(
         recordChannelPeaks(destination, written)
     }
 
-    /** True makes the device keep every sample it plays of its first channel, in [recorded]. */
     /** A receiver takes one unit once what it holds runs out within the next period, as a real one paces itself. */
     private fun pumpEncoded(callback: io.github.yuroyami.kiteplayer.spi.EncodedRenderCallback, nowNanos: Long) {
         if (!running) return
@@ -2346,6 +2345,7 @@ internal class ScriptedSink(
         encodedHeldUntilNanos = start + frames.toLong() * 1_000_000_000L / rate
     }
 
+    /** True makes the device keep every sample it plays of its first channel, in [recorded]. */
     var recordsSamples: Boolean = false
 
     /** Every sample of the first channel the device played while [recordsSamples] was true, in order. */

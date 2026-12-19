@@ -11,9 +11,9 @@
 abstract interface io.github.yuroyami.kiteplayer.io/Connection : kotlin/AutoCloseable { // io.github.yuroyami.kiteplayer.io/Connection|null[0]
     abstract fun cancel() // io.github.yuroyami.kiteplayer.io/Connection.cancel|cancel(){}[0]
     abstract fun close() // io.github.yuroyami.kiteplayer.io/Connection.close|close(){}[0]
-    open fun confirmPeer() // io.github.yuroyami.kiteplayer.io/Connection.confirmPeer|confirmPeer(){}[0]
     abstract fun read(kotlin/ByteArray, kotlin/Int, kotlin/Int, kotlin.time/Duration): kotlin/Int // io.github.yuroyami.kiteplayer.io/Connection.read|read(kotlin.ByteArray;kotlin.Int;kotlin.Int;kotlin.time.Duration){}[0]
     abstract fun write(kotlin/ByteArray, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteplayer.io/Connection.write|write(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+    open fun confirmPeer() // io.github.yuroyami.kiteplayer.io/Connection.confirmPeer|confirmPeer(){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.io/MediaIoException : kotlin/Exception { // io.github.yuroyami.kiteplayer.io/MediaIoException|null[0]

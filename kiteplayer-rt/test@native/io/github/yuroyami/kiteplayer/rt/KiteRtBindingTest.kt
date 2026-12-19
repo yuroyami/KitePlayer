@@ -264,14 +264,15 @@ class KiteRtBindingTest {
         //
         // THE VERDICT DEPENDS ON THE TARGET, and this used to assert only the Apple one. This file
         // is `nativeTest`, so it runs on every native target, but the assertion was
-        // KPRT_SINK_BAD_ARGUMENT, which only macOS and iOS give: everywhere else
+        // KPRT_SINK_BAD_ARGUMENT, which only the Apple sink gives: everywhere else
         // kite_rt_sink_unsupported.c answers KPRT_SINK_UNSUPPORTED_PLATFORM before it looks at a
         // single argument. It went unnoticed because these tests had never EXECUTED off an Apple
         // host; the first linuxX64 run in CI failed on it. The rule below is the one that holds
         // everywhere: the call is refused, it is refused with the verdict this target's
         // implementation documents, and no OS call was made either way.
-        val deviceGlueIsImplementedHere =
-            Platform.osFamily == OsFamily.MACOSX || Platform.osFamily == OsFamily.IOS
+        // tvOS has the CoreAudio sink too since the Apple output came to it.
+        val deviceGlueIsImplementedHere = Platform.osFamily == OsFamily.MACOSX ||
+            Platform.osFamily == OsFamily.IOS || Platform.osFamily == OsFamily.TVOS
         val expected = if (deviceGlueIsImplementedHere) {
             KPRT_SINK_BAD_ARGUMENT.toInt()
         } else {

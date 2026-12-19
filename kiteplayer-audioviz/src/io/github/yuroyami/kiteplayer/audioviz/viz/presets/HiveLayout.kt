@@ -45,7 +45,7 @@ internal class HiveLayout(val width: Float, val height: Float) {
     val x: FloatArray
     val y: FloatArray
 
-    /** The six neighbours of each cell, at 6 · cell + direction, or -1 off the view. Direction k faces [DIRECTIONS]. */
+    /** The six neighbours of each cell, at 6 · cell + direction, or -1 off the view. Direction k faces `DIRECTIONS[k]`. */
     val neighbour: IntArray
 
     /** The cells from far to near: the order that paints each cell over the ones behind it. */
@@ -103,7 +103,7 @@ internal class HiveLayout(val width: Float, val height: Float) {
     /** The cell at axial ([q], [s]), or -1 when the view does not hold it. */
     fun find(q: Int, s: Int): Int = index[key(q, s)] ?: -1
 
-    /** The screen x of a point [px], [py] of the turned lattice, [z] above the plate. */
+    /** The screen x of a point [px], `py` of the turned lattice, `z` above the plate. */
     fun screenX(px: Float): Float = cx + px
 
     /** The screen y of a point [py] of the turned lattice, [z] pixels above the plate. */

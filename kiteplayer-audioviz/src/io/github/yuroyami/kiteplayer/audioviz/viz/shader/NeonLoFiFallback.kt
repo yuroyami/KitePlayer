@@ -269,8 +269,10 @@ internal class NeonLoFiFallback {
             1f + NeonLoFiSky.PUDDLE_FLARE * min(world.flare, NeonLoFiSky.PUDDLE_CAP)
         /** The least sea a region shows on the right, so the reflection always has water far out. */
         const val SEA_FLOOR = 0.35f
-        /** Stain [i] of eight across the road, from the eased bands. */
-        /** A pair of lanes stains as far as it stands above the spectrum's mean, so a full mix leaves the road dark. */
+        /**
+         * Stain [i] of eight across the road, from the eased bands. A pair of lanes stains as far as it
+         * stands above the spectrum's mean, so a full mix leaves the road dark.
+         */
         fun stainOf(world: NeonLoFiWorld, i: Int): Float {
             val lanes = world.slowLanes
             val pair = (lanes[i * 2] + lanes[i * 2 + 1]) * 0.5f

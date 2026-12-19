@@ -22,6 +22,7 @@ public final class io/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer$Defa
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
 	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
+	public static fun getComposesDolbyVision (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
 	public static fun getDrawsAnaglyph (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
 	public static fun getFlashGuardChoosesDecoder (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Z
 	public static fun getLostFrames (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;)Ljava/lang/Long;
@@ -289,6 +290,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
+	public static fun getComposesDolbyVision (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getDrawsAnaglyph (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getFlashGuardChoosesDecoder (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getLostFrames (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Ljava/lang/Long;

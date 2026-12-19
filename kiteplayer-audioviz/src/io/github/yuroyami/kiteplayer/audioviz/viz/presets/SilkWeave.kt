@@ -81,7 +81,7 @@ internal class SilkWeave {
         return argb(alpha, washTable[(share * (TABLE - 1) + 0.5f).toInt()])
     }
 
-    /** The claret wash of a corner at optical [depth], [alpha] its coverage. */
+    /** The claret wash of a corner at an optical depth, [alpha] its coverage. */
     fun deep(alpha: Float): Int = argb(alpha, deepRgb)
 
     /** A dark thread of the weave. */

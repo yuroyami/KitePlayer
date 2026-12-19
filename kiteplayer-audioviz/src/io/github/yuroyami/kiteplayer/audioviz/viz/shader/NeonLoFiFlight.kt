@@ -7,11 +7,11 @@ import kotlin.math.*
  * part of Night Drive draws with.
  *
  * The camera never banks, bobs or lifts. It sits [EYE] above the road at [CAMERA_X] right of the
- * centre line, and looks straight along the road's tangent where the car is. A point [d] ahead at
+ * centre line, and looks straight along the road's tangent where the car is. A point `d` ahead at
  * road-local x lands at
  * `px = W / 2 + Fx (delta(d) + x - CAMERA_X) / d` and `py = H horizon + Fy (EYE - y) / d`,
  * where `delta(d) = road(t + d) - road(t) - slope(t) d` is how far the road has turned away from
- * the tangent [d] ahead. The shader, the canvas path and every mesh use this one equation.
+ * the tangent `d` ahead. The shader, the canvas path and every mesh use this one equation.
  *
  * The route is a steady right-hand [BEND] plus two broad arcs. The bend keeps the far road on the
  * sun's side of the frame; the arcs make it sharper and gentler as the car drives on. [delta] is

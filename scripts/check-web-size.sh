@@ -135,6 +135,12 @@
 # builds again (#562). Built with Kotlin Toolchain 0.15.0, it measures 1,093,462 bytes, 39 more. The
 # codec module kept its 1,976,969 bytes.
 #
+# The worker budget is now 1.10 MiB. The worker reads `http` and `https` through KiteFFmpeg's async
+# codec module and Ktor (#568), so it links the async reader, the async decoders and the network
+# transport. That grew the worker from 1,093,462 bytes to 1,139,951, 46,489 more and 38,947 over the
+# budget of 1,101,004. The async codec modules come from KiteFFmpeg and are not counted here. With
+# KiteFFmpeg 0.8.0 the codec module measured 1,977,030 bytes.
+#
 # Both budgets are ratchets: a new KiteFFmpeg pin, or player code, that grows a module past its
 # budget fails here, and raising a budget is a decision made in the same commit, with both numbers
 # in its message. Each file's SHA-256 is printed beside its size, so a failure names the exact bytes
@@ -149,8 +155,8 @@ cd "$ROOT"
 
 # 1.47 MiB.
 BUDGET_BYTES=1981808
-# 1.04 MiB.
-WORKER_BUDGET_BYTES=1101004
+# 1.10 MiB.
+WORKER_BUDGET_BYTES=1153434
 
 # Measures the files after the label gzipped, prints a table, and fails when the sum is over the budget.
 measure() { # <label> <budget bytes> <file>...

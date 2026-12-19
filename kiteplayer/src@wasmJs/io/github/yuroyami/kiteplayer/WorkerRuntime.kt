@@ -2,7 +2,10 @@
 
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteffmpeg.AsyncMediaRuntime
 import io.github.yuroyami.kiteffmpeg.KiteFFmpegWeb
+import io.github.yuroyami.kiteffmpeg.WebAsyncCodecArtifacts
+import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegAsyncMediaBackend
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
 import io.github.yuroyami.kiteplayer.libass.KiteLibassWeb
 import io.github.yuroyami.kiteplayer.mobile.WebCanvasRendererFactory
@@ -25,8 +28,11 @@ import kotlin.js.JsAny
  * replies to it once, applies each control and reports a refused one as a warning, and it sends the
  * page the player's state, progress, statistics and events as they change.
  *
- * Network addresses are read with synchronous range requests, which a worker may make, so an
- * `http`, `https` or `blob` item plays here although the page's own player cannot open one.
+ * Network addresses are read through KiteFFmpeg's async codec module (#568): a read that waits for
+ * the network suspends, so the worker keeps decoding and drawing meanwhile. A `blob` address, and
+ * every address when no async module loads, is read with synchronous range requests, which a worker
+ * may make. So an `http`, `https` or `blob` item plays here although the page's own player cannot
+ * open one.
  */
 public fun runKitePlayerWorker() {
     val runtime = WorkerRuntime(MainScope())
@@ -38,6 +44,9 @@ public fun runKitePlayerWorker() {
 private class WorkerRuntime(private val scope: CoroutineScope) {
 
     private var player: KitePlayer? = null
+
+    /** The async codec module's runtime, or null when the worker reads with synchronous requests. */
+    private var asyncRuntime: AsyncMediaRuntime? = null
     private var renderer: VideoRenderer? = null
     private var closing = false
 
@@ -80,7 +89,11 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
         // libass lands is kept until it does, and drawn with the built-in styling if it never
         // does, after ten seconds or 64 MB of waiting data.
         init.libassUrl?.let { url -> scope.launch { val _ = runCatching { KiteLibassWeb.load(url) } } }
+        // The blocking module stays loaded beside the async one: thumbnails, filters and a page's
+        // own items still use it.
         KiteFFmpegWeb.load(init.codecUrl)
+        val reads = loadAsyncRuntime(init)
+        asyncRuntime = reads
         // With no port the page has no Web Audio, and the web output's own fallback is a silent
         // clock that keeps the picture moving.
         outputLatency = init.latencySeconds
@@ -95,8 +108,17 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
         val config = init.config
         val created = KitePlayer(
             config.copy(
-                backends = Backends(backend = KiteFFmpegMediaBackend(), output = output),
-                network = config.network.copy(ioResolver = SyncHttpResolver(config.buffer.stallTimeout)),
+                backends = Backends(
+                    backend = reads?.let { KiteFFmpegAsyncMediaBackend(it) } ?: KiteFFmpegMediaBackend(),
+                    output = output,
+                ),
+                network = config.network.copy(
+                    ioResolver = if (reads != null) {
+                        WorkerAsyncResolver(config.buffer.stallTimeout)
+                    } else {
+                        SyncHttpResolver(config.buffer.stallTimeout)
+                    },
+                ),
             ),
         )
         player = created
@@ -109,6 +131,21 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
         scope.launch { created.progress.collect { post(WorkerMessage.Progressed(it)) } }
         scope.launch { created.stats.collect { post(WorkerMessage.Stats(it)) } }
         scope.launch { created.events.collect { post(WorkerMessage.Event(it)) } }
+    }
+
+    /**
+     * The async codec module that [init] names, or null when it names none or none loads. A module
+     * that fails to load leaves the worker on synchronous requests, which play everything but a
+     * live stream, so the failure is logged and not thrown.
+     */
+    private suspend fun loadAsyncRuntime(init: PageMessage.Init): AsyncMediaRuntime? {
+        if (init.jspiUrl == null && init.asyncifyUrl == null) return null
+        return try {
+            KiteFFmpegWeb.loadAsyncRuntime(WebAsyncCodecArtifacts(init.jspiUrl, init.asyncifyUrl))
+        } catch (failure: Exception) {
+            println("KitePlayer worker: the async codec module did not load, so reads block the worker: ${failure.message}")
+            null
+        }
     }
 
     /** The calls running, by id, so the page can cancel one (#893). */
@@ -258,6 +295,8 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
         scope.launch {
             val outcome = runCatching { player?.closeAndAwait() }
             renderer?.close()
+            val _ = runCatching { asyncRuntime?.close() }
+            asyncRuntime = null
             post(WorkerMessage.Reply(id, outcome.exceptionOrNull()?.let(Failure::of)))
             scope.cancel()
             workerClose()

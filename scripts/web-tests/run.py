@@ -7,6 +7,7 @@ and in Chrome through browser.mjs, which also serves the clips and test servers 
 The output of each run is also written to build/web-tests/<module>-<platform>.log.
 
 Usage: python3 scripts/web-tests/run.py [--platform js|wasmJs|wasmJsBrowser]... [--module <name>]...
+Set KITE_TEST_ONLY=<text> to run only the tests whose full name contains that text.
 """
 import argparse
 import glob
@@ -95,7 +96,9 @@ def run_tests(module, platform, *args):
     print(f"{module} {platform}: " + (result.group(0)[len("RESULT "):] if result else "no result"), flush=True)
     if process.returncode != 0 or not result or int(result.group(2)) > 0 or int(result.group(1)) == 0:
         raise RuntimeError(f"the {platform} tests of {module} failed")
-    if platform == "wasmJsBrowser" and module in MUST_RUN_IN_BROWSER and int(result.group(3)) > 0:
+    # A run that KITE_TEST_ONLY narrows ignores the rest on purpose.
+    narrowed = bool(os.environ.get("KITE_TEST_ONLY"))
+    if platform == "wasmJsBrowser" and module in MUST_RUN_IN_BROWSER and int(result.group(3)) > 0 and not narrowed:
         raise RuntimeError(f"the {platform} tests of {module} ignored {result.group(3)}, and this browser half must run them all")
 
 
@@ -153,6 +156,10 @@ def wasm_browser_tests(module, executable):
     args = [executable, HERE / "browser.mjs", "--entry", entry]
     for prefix, target in mounts.items():
         args += ["--mount", f"{prefix}={target}"]
+    # KITE_TEST_ONLY runs only the tests whose name holds it, in the browser as in Node.
+    only = os.environ.get("KITE_TEST_ONLY")
+    if only:
+        config = dict(config or {}, only=only)
     if config:
         args += ["--config", json.dumps(config)]
     for flag in flags:

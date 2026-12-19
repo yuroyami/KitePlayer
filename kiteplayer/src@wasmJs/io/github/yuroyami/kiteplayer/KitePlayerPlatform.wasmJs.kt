@@ -1,7 +1,8 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class, KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegAsyncMediaBackend
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
 import io.github.yuroyami.kiteplayer.output.WebOutputBackend
 import io.github.yuroyami.kiteffmpeg.FFmpeg
@@ -54,8 +55,13 @@ private object WebKitePlayerPlatformDefaults : KitePlayerPlatformDefaults {
     override val supportsPictureInPicture: Boolean
         get() = webHasPictureInPicture()
 
+    // With an async codec module loaded, items are read through it and a network item plays (#906).
     override fun backendsOrNull(): Backends? = if (availability.isAvailable) {
-        Backends(backend = KiteFFmpegMediaBackend(), output = WebOutputBackend)
+        val reads = KiteWebModules.asyncRuntime
+        Backends(
+            backend = if (reads != null) KiteFFmpegAsyncMediaBackend(reads) else KiteFFmpegMediaBackend(),
+            output = WebOutputBackend,
+        )
     } else {
         null
     }

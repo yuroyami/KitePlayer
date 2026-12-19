@@ -2,7 +2,6 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
-import io.github.yuroyami.kiteffmpeg.Packet
 import io.github.yuroyami.kiteffmpeg.PacketSideDataType
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
@@ -66,7 +65,7 @@ internal class KiteFFmpegAssSubtitleDecoder(
         check(!closed) { "the subtitle decoder is closed" }
         if (packet == null) return true
         val start = packet.pts?.micros ?: return true
-        val line = (packet as KiteFFmpegPacket).native.copyBytes().decodeToString()
+        val line = packet.copyBytes().decodeToString()
         if (line.isEmpty()) return true
         val durationUs = packet.duration?.micros?.takeIf { it > 0 } ?: DEFAULT_HOLD_MICROS
         track.parseEvent(line, start, start + durationUs)?.let(pending::addLast)
@@ -96,7 +95,7 @@ internal class KiteFFmpegAssSubtitleDecoder(
 
 internal class KiteFFmpegTextSubtitleDecoder(
     /** A cue from a packet's bytes, the packet itself for its side data, and its timing, or null when it holds no text. */
-    private val cueOf: (payload: ByteArray, packet: Packet, startMicros: Long, endMicros: Long) -> SubtitleCue.Text?,
+    private val cueOf: (payload: ByteArray, packet: SideDataPacket, startMicros: Long, endMicros: Long) -> SubtitleCue.Text?,
 ) : SubtitleDecoder {
 
     private val pending = ArrayDeque<SubtitleCue>()
@@ -106,11 +105,10 @@ internal class KiteFFmpegTextSubtitleDecoder(
         check(!closed) { "the subtitle decoder is closed" }
         if (packet == null) return true
         val start = packet.pts?.micros ?: return true
-        val native = (packet as KiteFFmpegPacket).native
-        val payload = native.copyBytes()
+        val payload = packet.copyBytes()
         if (payload.isEmpty()) return true
         val durationUs = packet.duration?.micros?.takeIf { it > 0 } ?: DEFAULT_HOLD_MICROS
-        cueOf(payload, native, start, start + durationUs)?.let(pending::addLast)
+        cueOf(payload, packet as SideDataPacket, start, start + durationUs)?.let(pending::addLast)
         return true
     }
 
@@ -139,7 +137,7 @@ internal class KiteFFmpegTextSubtitleDecoder(
  * A WebVTT packet's cue. FFmpeg's WebVTT and Matroska readers keep the cue settings and the
  * identifier as side data beside the body, so they are read from there (#890).
  */
-internal fun webVttCue(track: WebVttTrackParser, body: ByteArray, packet: Packet, startMicros: Long, endMicros: Long): SubtitleCue.Text? =
+internal fun webVttCue(track: WebVttTrackParser, body: ByteArray, packet: SideDataPacket, startMicros: Long, endMicros: Long): SubtitleCue.Text? =
     track.parseCue(
         body = body.decodeToString(),
         startMicros = startMicros,
@@ -147,3 +145,12 @@ internal fun webVttCue(track: WebVttTrackParser, body: ByteArray, packet: Packet
         settings = packet.sideData(PacketSideDataType.WebVttSettings)?.decodeToString() ?: "",
         identifier = packet.sideData(PacketSideDataType.WebVttIdentifier)?.decodeToString(),
     )
+
+/**
+ * A packet that reads its side data without suspending. The text subtitle decoders read a WebVTT
+ * cue's settings and identifier from it. The async web packet reads that side data when it reads
+ * the packet (#568).
+ */
+internal interface SideDataPacket {
+    fun sideData(type: PacketSideDataType): ByteArray?
+}

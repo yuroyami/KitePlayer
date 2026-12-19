@@ -1,11 +1,68 @@
 // The test server of the kiteplayer-web-worker browser tests, beside the clips under /testmedia/.
 // It keeps the requests for clips, and serves live HLS and DASH manifests that grow with time, a
-// manifest of several DASH periods, a redirect, a playlist of signed segments that expire, and an
-// HLS master with a WebVTT subtitle set.
+// manifest of several DASH periods, a redirect, a playlist of signed segments that expire, an
+// HLS master with a WebVTT subtitle set, and any clip at a limited rate.
 // KitePlayerWorkerBrowserTest reads it under /kite-probe/.
 
-/** Returns a handler that answers a request and returns true, or returns false to let the files answer. */
-export function probeHandler() {
+import fs from "node:fs";
+import path from "node:path";
+
+/**
+ * Sends the bytes [start, end] of [file] at no more than [bitsPerSecond], in a slice every 20 ms,
+ * as a link of that speed delivers them (#724).
+ */
+function sendLimited(request, response, file, bitsPerSecond) {
+  let stat;
+  try {
+    stat = fs.statSync(file);
+  } catch {
+    stat = null;
+  }
+  if (!stat || !stat.isFile()) {
+    response.writeHead(404);
+    return response.end();
+  }
+  let start = 0;
+  let end = stat.size - 1;
+  let status = 200;
+  const headers = { "Content-Type": "application/octet-stream", "Accept-Ranges": "bytes", "Cache-Control": "no-store" };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range || "");
+  if (range && range[1]) {
+    start = Number(range[1]);
+    if (range[2]) end = Math.min(Number(range[2]), stat.size - 1);
+    if (start >= stat.size) {
+      response.writeHead(416, { "Content-Range": `bytes */${stat.size}` });
+      return response.end();
+    }
+    status = 206;
+    headers["Content-Range"] = `bytes ${start}-${end}/${stat.size}`;
+  }
+  headers["Content-Length"] = String(end - start + 1);
+  response.writeHead(status, headers);
+  if (request.method === "HEAD") return response.end();
+  const slice = Math.max(1, Math.floor(bitsPerSecond / 8 / 50));
+  const descriptor = fs.openSync(file, "r");
+  let next = start;
+  const timer = setInterval(() => {
+    if (response.destroyed || next > end) {
+      clearInterval(timer);
+      fs.closeSync(descriptor);
+      if (!response.destroyed) response.end();
+      return;
+    }
+    const length = Math.min(slice, end - next + 1);
+    const bytes = Buffer.alloc(length);
+    fs.readSync(descriptor, bytes, 0, length, next);
+    next += length;
+    response.write(bytes);
+  }, 20);
+}
+
+/**
+ * Returns a handler that answers a request and returns true, or returns false to let the files
+ * answer. [root] is the repository, whose `testmedia` folder the limited route reads.
+ */
+export function probeHandler(root) {
   const probe = { asked: [], manifests: 0, periodFetches: 0, epoch: Date.now(), expired: false };
 
   const liveHls = () => {
@@ -149,6 +206,21 @@ export function probeHandler() {
     if (name === "subs.vtt") {
       keep(name);
       return send("text/vtt", "WEBVTT\n\n00:00:00.500 --> 00:00:05.000\nThe first line\n\n00:00:05.000 --> 00:00:11.000\nThe second line\n");
+    }
+    // A clip of testmedia at a limited rate, `slow/<clip>?bits=<bits per second>` (#724).
+    if (name.startsWith("slow/")) {
+      const clip = name.slice("slow/".length);
+      keep(name, request.headers.range || null);
+      const base = path.resolve(root, "testmedia");
+      const file = path.resolve(base, clip);
+      if (!file.startsWith(base + path.sep)) {
+        response.writeHead(404);
+        response.end();
+        return true;
+      }
+      response.setHeader("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges, Date");
+      sendLimited(request, response, file, Number(parsed.searchParams.get("bits") || "20000000"));
+      return true;
     }
     if (name.startsWith("moved/")) {
       keep(name);

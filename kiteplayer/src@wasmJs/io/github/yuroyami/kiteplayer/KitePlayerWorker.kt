@@ -837,6 +837,8 @@ public class KitePlayerWorker private constructor(
                     latencySeconds = audio?.outputLatencySeconds,
                     libassUrl = libassUrl?.let(::pageAddress),
                     config = options.config,
+                    jspiUrl = options.jspiUrl?.let(::pageAddress),
+                    asyncifyUrl = options.asyncifyUrl?.let(::pageAddress),
                 ).also { created.sentLatency = it.latencySeconds }.encode()
                 workerPostInit(worker, init, offscreen, audio?.workerPort)
                 ready.await()

@@ -23,7 +23,7 @@ A player that does not read this draws both views squeezed into one picture.
 
 ## What KiteFFmpeg gives
 
-KiteFFmpeg 0.7.0, which this repository pins, reports each video stream's layout as `stereo3d`, a
+KiteFFmpeg 0.8.0, which this repository pins, reports each video stream's layout as `stereo3d`, a
 `Stereo3D` with FFmpeg's packing type, the inverted flag, which views the stream holds and the
 primary eye. FFmpeg reads it and splits nothing, so the player needs no FFmpeg change.
 

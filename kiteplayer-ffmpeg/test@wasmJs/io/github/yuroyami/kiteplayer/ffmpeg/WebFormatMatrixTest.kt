@@ -79,7 +79,7 @@ private fun webVerdict(row: MatrixRow): MatrixVerdict =
     if (row.clip in NOT_IN_THE_WEB_BUILD) MatrixVerdict.MustSurvive else row.verdict
 
 /** The whole resource at [url], or null when the page cannot fetch it. */
-private suspend fun fetchBytes(url: String): ByteArray? {
+internal suspend fun fetchBytes(url: String): ByteArray? {
     val array = fetchArray(url).await<JsAny?>() ?: return null
     val length = arrayLength(array)
     val bytes = ByteArray(length)
@@ -111,7 +111,7 @@ private const val CHUNK_BYTES = 8192
         return matrix ? matrix.module + "\n" + matrix.media : null;
     }""",
 )
-private external fun karmaMatrixConfig(): String?
+internal external fun karmaMatrixConfig(): String?
 
 @JsFun("(url) => fetch(url).then(r => r.ok ? r.arrayBuffer().then(b => new Uint8Array(b)) : null, () => null)")
 private external fun fetchArray(url: String): Promise<JsAny?>

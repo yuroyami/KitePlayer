@@ -104,7 +104,7 @@ function serveFile(request, response, file) {
 
 /** Starts the server on 127.0.0.1 and, on the same port, on ::1, so that both loopback names answer. */
 async function startServer(args) {
-  const probe = args.probe ? probeHandler() : null;
+  const probe = args.probe ? probeHandler(ROOT) : null;
   const handle = (request, response) => {
     const urlPath = decodeURIComponent(new URL(request.url, "http://local").pathname);
     if (probe && probe(request, response)) return;

@@ -53,9 +53,10 @@ internal class SambaServer(val shareDir: File, extra: List<String> = emptyList()
                 appendLine("  guest ok = yes")
             },
         )
-        val add = ProcessBuilder("smbpasswd", "-c", config.absolutePath, "-s", "-a", user).redirectErrorStream(true).start()
+        // pdbedit, not smbpasswd: smbpasswd adds a user only when run as root, and CI runs as a user.
+        val add = ProcessBuilder("pdbedit", "-s", config.absolutePath, "-a", "-t", "-u", user).redirectErrorStream(true).start()
         add.outputStream.use { it.write("$PASSWORD\n$PASSWORD\n".toByteArray()) }
-        check(add.waitFor(30, TimeUnit.SECONDS) && add.exitValue() == 0) { "smbpasswd failed: ${add.inputStream.readBytes().decodeToString()}" }
+        check(add.waitFor(30, TimeUnit.SECONDS) && add.exitValue() == 0) { "pdbedit failed: ${add.inputStream.readBytes().decodeToString()}" }
         // In a session of its own: smbd signals its whole process group as it stops, which would
         // otherwise be the test runner's.
         process = ProcessBuilder("setsid", "smbd", "-s", config.absolutePath, "-F", "--no-process-group", "--debug-stdout")
@@ -88,9 +89,9 @@ internal class SambaServer(val shareDir: File, extra: List<String> = emptyList()
     companion object {
         const val PASSWORD: String = "kite-p@ss:w/rd"
 
-        /** True when smbd and smbpasswd are installed. */
+        /** True when smbd and pdbedit are installed. */
         val available: Boolean by lazy {
-            listOf("smbd", "smbpasswd").all { name ->
+            listOf("smbd", "pdbedit").all { name ->
                 (System.getenv("PATH") ?: "").split(File.pathSeparator).any { File(it, name).canExecute() } ||
                     File("/usr/sbin/$name").canExecute()
             }

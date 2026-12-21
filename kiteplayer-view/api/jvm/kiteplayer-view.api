@@ -88,9 +88,8 @@ public final class io/github/yuroyami/kiteplayer/view/FloatingWindowOptions {
 	public fun toString ()Ljava/lang/String;
 }
 
-public class io/github/yuroyami/kiteplayer/view/KitePlayerAwtView : java/awt/Canvas {
+public class io/github/yuroyami/kiteplayer/view/KitePlayerAwtView : io/github/yuroyami/kitecanvas/surface/KiteSurfaceCanvas {
 	public fun <init> ()V
-	public fun addNotify ()V
 	public final fun getAccessibilityStateFormat ()Lkotlin/jvm/functions/Function3;
 	public final fun getAccessibilityVideoLabel ()Ljava/lang/String;
 	public fun getAccessibleContext ()Ljavax/accessibility/AccessibleContext;
@@ -108,8 +107,7 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerAwtView : java/awt/Can
 	public final fun getVideoDisplayAspect ()F
 	public final fun getVideoRotation ()I
 	public fun paint (Ljava/awt/Graphics;)V
-	public final fun release ()V
-	public fun removeNotify ()V
+	public fun release ()V
 	public final fun setAccessibilityStateFormat (Lkotlin/jvm/functions/Function3;)V
 	public final fun setAccessibilityVideoLabel (Ljava/lang/String;)V
 	public final fun setControlsStrings (Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;)V

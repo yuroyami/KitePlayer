@@ -7,7 +7,7 @@ ktor = "3.6.2"
 kite3d = "0.2.0"
 # Pixel buffers and their hand-off to platform images: frames, subtitle overlays and visualiser textures.
 # A sibling Kite library, Kotlin only.
-kitecanvas = "0.2.2"
+kitecanvas = "0.3.0-rc1"
 
 coroutines = "1.11.0"
 atomicfu = "0.33.0"
@@ -23,6 +23,8 @@ kotlinAbiTools = "2.5.0"
 kite3d = { module = "io.github.yuroyami:kite3d", version.ref = "kite3d" }
 kitecanvas-pixels = { module = "io.github.yuroyami:kitecanvas-pixels", version.ref = "kitecanvas" }
 kitecanvas-pixels-compose = { module = "io.github.yuroyami:kitecanvas-pixels-compose", version.ref = "kitecanvas" }
+kitecanvas-surface = { module = "io.github.yuroyami:kitecanvas-surface", version.ref = "kitecanvas" }
+kitecanvas-vector = { module = "io.github.yuroyami:kitecanvas-vector", version.ref = "kitecanvas" }
 # The codec backend.
 kiteffmpeg = { module = "io.github.yuroyami:kiteffmpeg", version.ref = "kiteffmpeg" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }

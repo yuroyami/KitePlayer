@@ -11,6 +11,10 @@ import platform.UIKit.UIAccessibilityTraitUpdatesFrequently
 import kotlin.time.Duration
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kitecanvas.surface.KiteSurfaceUIView
+import io.github.yuroyami.kitecanvas.surface.LayerKind
+import io.github.yuroyami.kitecanvas.surface.SurfaceBinding
+import platform.UIKit.setAccessibilityElementsHidden
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +25,6 @@ import kotlinx.coroutines.launch
 import kotlinx.cinterop.readValue
 import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGRectZero
-import platform.CoreGraphics.CGSizeMake
 import platform.QuartzCore.CALayer
 import platform.QuartzCore.CAMetalLayer
 import platform.QuartzCore.CATransaction
@@ -53,8 +56,15 @@ import platform.UIKit.UIView
  */
 public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
 
-    private val videoLayer = CALayer()
-    private val metalLayer = CAMetalLayer()
+    /**
+     * KiteCanvas's hosts of the two video layers: a plain layer for CG frames and a Metal layer. Each
+     * host keeps its layer at its own bounds, with the content scale and the Metal drawable size of
+     * its window.
+     */
+    private val videoHost = KiteSurfaceUIView(LayerKind.Plain)
+    private val metalHost = KiteSurfaceUIView(LayerKind.Metal)
+    private val videoLayer: CALayer get() = videoHost.surfaceLayer
+    private val metalLayer: CAMetalLayer get() = metalHost.surfaceLayer as CAMetalLayer
 
     /**
      * False asks an installed adapter for its CG fallback. Read when a renderer is CREATED
@@ -88,13 +98,13 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
         set(value) {
             if (field === value) return
             field = value
-            binding.rendererConfigurationChanged()
+            binding.configurationChanged()
         }
 
     private val missingRenderer = MissingRendererNotice("KitePlayerUIView")
 
-    private val binding = PlayerViewBinding<KitePlayer, PlayerViewRenderer>(
-        createRenderer = {
+    private val binding = SurfaceBinding<KitePlayer, PlayerViewRenderer>(
+        createSession = {
             val useMetal = preferMetal
             (rendererFactory ?: PlayerViewDefaults.rendererFactory ?: run { missingRenderer.note(); null })
                 ?.create(videoLayer, metalLayer, useMetal)?.also {
@@ -109,7 +119,7 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
         attach = { player, renderer -> player.attachRenderer(renderer) },
         // A closed player refuses every command with IllegalStateException, and the view then shows
         // nothing, as its detach already treats a closed player (#603).
-        refusesAttach = { it is IllegalStateException },
+        refusesAttach = ::closedPlayerRefusal,
         detach = { player, renderer ->
             try {
                 player.detachRenderer(expected = renderer)
@@ -142,7 +152,7 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
             // the state watch and told a screen reader the state again (#937).
             if (field === value) return
             field = value
-            binding.setPlayer(value)
+            binding.setOwner(value)
             followExternalDisplay()
             rebuildControls()
             updateAccessibilityState()
@@ -329,15 +339,15 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
 
     /** Frames delivered to this view's layer, across every renderer this view has built. */
     public val presentedFrames: Long
-        get() = presentedBefore + (binding.activeRenderer?.presentedFrames ?: 0L)
+        get() = presentedBefore + (binding.activeSession?.presentedFrames ?: 0L)
 
     /** Frames replaced by a newer one before they could be shown. See the renderer's own docs. */
     public val supersededFrames: Long
-        get() = supersededBefore + (binding.activeRenderer?.supersededFrames ?: 0L)
+        get() = supersededBefore + (binding.activeSession?.supersededFrames ?: 0L)
 
     /** Frames that reached no layer for a reason other than being superseded. */
     public val failedFrames: Long
-        get() = failedBefore + (binding.activeRenderer?.failedFrames ?: 0L)
+        get() = failedBefore + (binding.activeSession?.failedFrames ?: 0L)
 
     /** Permanently releases this view's renderer pairing. The player itself remains caller-owned. */
     public fun release() {
@@ -361,7 +371,7 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
 
     /** Frames the live generation has presented, or zero between generations. */
     private val liveGenerationPresented: Long
-        get() = binding.activeRenderer?.presentedFrames ?: 0L
+        get() = binding.activeSession?.presentedFrames ?: 0L
 
     init {
         // VoiceOver saw an unlabelled rectangle. UpdatesFrequently tells it not to re-announce
@@ -372,8 +382,12 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
         backgroundColor = UIColor.blackColor
         // The frame shown while a resize settles keeps its shape instead of being stretched (#735).
         metalLayer.contentsGravity = kCAGravityResizeAspect
-        layer.addSublayer(videoLayer)
-        layer.addSublayer(metalLayer)
+        for (host in listOf(videoHost, metalHost)) {
+            // The hosts only carry the layers: taps and VoiceOver belong to this view.
+            host.userInteractionEnabled = false
+            host.setAccessibilityElementsHidden(true)
+            addSubview(host)
+        }
         // Neither layer shows anything until a renderer generation claims one.
         videoLayer.hidden = true
         metalLayer.hidden = true
@@ -385,17 +399,17 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
         CATransaction.begin()
         try {
             CATransaction.setDisableActions(true)
-            videoLayer.frame = bounds
-            metalLayer.frame = bounds
-            // The drawable is sized in physical pixels; without this a Retina picture renders at
-            // half resolution and CAMetalLayer scales it back up.
+            videoHost.setFrame(bounds)
+            metalHost.setFrame(bounds)
+            // Each host sizes its layer, the content scale and the Metal drawable in physical pixels
+            // in its own layout. That runs now, before the renderer draws again at the new size.
+            videoHost.layoutIfNeeded()
+            metalHost.layoutIfNeeded()
             val scale = window?.screen?.scale ?: UIScreen.mainScreen.scale
-            metalLayer.contentsScale = scale
             bounds.useContents {
-                metalLayer.drawableSize = CGSizeMake(size.width * scale, size.height * scale)
                 // The renderer draws its kept picture again at the new size, so a rotation while
                 // paused does not leave the old drawable stretched over the new bounds (#735).
-                binding.activeRenderer?.setViewport(size.width.toInt(), size.height.toInt(), scale.toFloat())
+                binding.activeSession?.setViewport(size.width.toInt(), size.height.toInt(), scale.toFloat())
             }
         } finally {
             CATransaction.commit()

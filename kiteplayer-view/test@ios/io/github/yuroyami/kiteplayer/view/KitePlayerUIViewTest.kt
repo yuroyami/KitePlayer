@@ -284,12 +284,12 @@ class KitePlayerUIViewTest {
     }
 }
 
-/** The view keeps its layers private, so the test reads them through its own sublayer list. */
+/** The view keeps its layer hosts private, so the test reads them through its own subview list. */
 private fun KitePlayerUIView.metalLayerHidden(): Boolean =
-    (layer.sublayers?.get(1) as platform.QuartzCore.CALayer).hidden
+    (subviews[1] as io.github.yuroyami.kitecanvas.surface.KiteSurfaceUIView).surfaceLayer.hidden
 
 private fun KitePlayerUIView.videoLayerHidden(): Boolean =
-    (layer.sublayers?.get(0) as platform.QuartzCore.CALayer).hidden
+    (subviews[0] as io.github.yuroyami.kitecanvas.surface.KiteSurfaceUIView).surfaceLayer.hidden
 
 private class FakeRenderer(
     override val presentedFrames: Long = 0L,

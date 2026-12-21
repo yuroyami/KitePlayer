@@ -282,7 +282,10 @@ class MetalSmoothMotionTest {
     private companion object {
         const val SIZE = 64
 
-        /** A slow display, 25 refreshes a second, so the test's timing has room. */
-        const val REFRESH = 40_000_000L
+        /**
+         * A slow display, 5 refreshes a second, so the test's timing has room. The renderer skips a
+         * mix when its thread wakes a whole refresh late, and a CI host once woke 40 ms late.
+         */
+        const val REFRESH = 200_000_000L
     }
 }

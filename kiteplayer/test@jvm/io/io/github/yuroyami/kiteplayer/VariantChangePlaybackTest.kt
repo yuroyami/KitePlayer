@@ -173,7 +173,9 @@ class VariantChangePlaybackTest {
                     println("variant change $name: the machine dropped $away pictures away from a change, so the times above were not checked")
                 }
                 // Late pictures are judged above by their own count, and a loaded machine warns of them.
-                assertEquals(emptyList(), warnings.filterNot { it is PlaybackWarning.FrameDropping }, "a change that was asked for warns of nothing")
+                // A machine that did not keep up also runs the sound dry, whose silence was not checked either.
+                val excused = warnings.filter { it is PlaybackWarning.FrameDropping || (!keptUp && it is PlaybackWarning.AudioUnderrun) }
+                assertEquals(emptyList(), warnings - excused.toSet(), "a change that was asked for warns of nothing")
                 assertEquals(null, output.failure.get())
             } finally {
                 watching.cancel()

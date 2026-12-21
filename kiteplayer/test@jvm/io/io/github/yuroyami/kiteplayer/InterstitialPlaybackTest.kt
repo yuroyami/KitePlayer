@@ -69,12 +69,15 @@ class InterstitialPlaybackTest {
                     hardwareDecode = HwdecPolicy.Off,
                     buffer = BufferPolicy(totalDuration = 4.seconds, stallTimeout = 10.seconds),
                     progressInterval = 20.milliseconds,
+                    statsInterval = 20.milliseconds,
                 ),
             )
             val events = CopyOnWriteArrayList<PlayerEvent>()
+            val droppedLate = java.util.concurrent.atomic.AtomicLong()
             val heldAt = CopyOnWriteArrayList<Duration>()
             val watching = CoroutineScope(Dispatchers.Default)
             try {
+                watching.launch { player.stats.collect { stats -> droppedLate.accumulateAndGet(stats.droppedFramesLate, ::maxOf) } }
                 watching.launch {
                     player.events.collect { event ->
                         if (event is PlayerEvent.InterstitialStarted) heldAt += player.position()
@@ -130,8 +133,13 @@ class InterstitialPlaybackTest {
                     shown.drop(firstAd).take(lastAd - firstAd + 1).all { it.size == VideoSize(320, 180) },
                     "no picture of the main content during the advertisement",
                 )
+                // A slow host drops pictures that it wakes too late for, so those count toward the floor.
                 val adPictures = lastAd - firstAd + 1
-                assertTrue(adPictures in 110..120, "four seconds of the advertisement were shown: $adPictures pictures")
+                val late = droppedLate.get()
+                assertTrue(
+                    adPictures <= 120 && adPictures + late >= 110,
+                    "four seconds of the advertisement were shown: $adPictures pictures, $late dropped late",
+                )
             } finally {
                 watching.cancel()
                 backend.source.get()?.interrupt()

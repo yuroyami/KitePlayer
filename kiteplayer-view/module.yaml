@@ -45,9 +45,9 @@ dependencies:
 dependencies@android:
   - $libs.kitecanvas.surface
 
-# The host of the video canvas.
+# The host of the video canvas. Exported, because the player view extends it.
 dependencies@jvm:
-  - $libs.kitecanvas.surface
+  - $libs.kitecanvas.surface: exported
 
 # The hosts of the video layers.
 dependencies@uikit:

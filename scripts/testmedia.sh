@@ -544,13 +544,14 @@ ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=6"
   -c:a flac audio-lyrics.flac
 
 echo "A song with its album cover, a JPEG of 600 by 600 attached to an MP3 as ID3 tags hold it"
+# The one-second source at one frame a second gives the one picture. A -frames:v 1 would end the
+# whole file after that picture, sound included, as it once cut this song to one second.
 ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=4" \
-  -f lavfi -i "testsrc2=size=600x600:rate=1:duration=1" -map 0:a -map 1:v -frames:v 1 \
+  -f lavfi -i "testsrc2=size=600x600:rate=1:duration=1" -map 0:a -map 1:v \
   -c:a libmp3lame -b:a 128k -c:v mjpeg -disposition:v attached_pic -id3v2_version 3 \
   -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" audio-cover.mp3
 
-# CoverArtVideoSwitchDeviceTest plays it for more than 8 seconds (#1024). The one-second source gives
-# the one picture. A -frames:v 1 here would end the whole file after that picture, sound included.
+# CoverArtVideoSwitchDeviceTest plays it for more than 8 seconds (#1024).
 echo "A 20 second song whose only picture is its cover, for the cover art device test"
 ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=20" \
   -f lavfi -i "testsrc2=size=600x600:rate=1:duration=1" -map 0:a -map 1:v \

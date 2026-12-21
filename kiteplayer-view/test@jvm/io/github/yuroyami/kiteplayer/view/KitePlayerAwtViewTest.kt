@@ -35,7 +35,7 @@ import kotlin.test.assertTrue
 /**
  * What this reaches, and what it deliberately does not.
  *
- * The attach state machine is `PlayerViewBinding`, and `PlayerViewBindingTest` already drives
+ * The attach state machine is KiteCanvas's `SurfaceBinding`, and KiteCanvas's tests already drive
  * every ordering rule through it with scripted fakes. Testing those same rules again through a
  * component would add no evidence.
  *
@@ -180,7 +180,7 @@ class KitePlayerAwtViewTest {
         // AWT delivers these whether or not anyone installed a renderer, so they must be safe.
         view.canvasAvailable()
         view.canvasLost()
-        assertNull(view.binding.activeRenderer)
+        assertNull(view.binding.activeSession)
         assertEquals(0L, view.presentedFrames)
     }
 
@@ -193,7 +193,7 @@ class KitePlayerAwtViewTest {
             val view = KitePlayerAwtView()
             view.player = player()
             view.canvasAvailable()
-            assertSame(renderer, view.binding.activeRenderer, "the default factory built the renderer")
+            assertSame(renderer, view.binding.activeSession, "the default factory built the renderer")
             assertSame(view, renderer.current, "the default renderer paints into the view")
         } finally {
             PlayerViewDefaults.rendererFactory = before
@@ -210,7 +210,7 @@ class KitePlayerAwtViewTest {
             view.rendererFactory = AwtPlayerViewRendererFactory { own }
             view.player = player()
             view.canvasAvailable()
-            assertSame(own, view.binding.activeRenderer)
+            assertSame(own, view.binding.activeSession)
         } finally {
             PlayerViewDefaults.rendererFactory = before
         }
@@ -265,7 +265,7 @@ class KitePlayerAwtViewTest {
         val rebuilt = CanvasRecorder()
         view.rendererFactory = AwtPlayerViewRendererFactory { rebuilt }
 
-        assertSame(rebuilt, view.binding.activeRenderer)
+        assertSame(rebuilt, view.binding.activeSession)
         assertEquals(listOf<Canvas?>(floating), rebuilt.canvases, "a new renderer must start on the open window")
     }
 

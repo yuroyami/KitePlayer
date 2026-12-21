@@ -38,9 +38,18 @@ apply:
 dependencies:
   - //kiteplayer-core: exported
 
-# Subtitle overlays to Bitmap.
+# Subtitle overlays to Bitmap, and the host of the video surface.
 dependencies@android:
   - $libs.kitecanvas.pixels
+  - $libs.kitecanvas.surface
+
+# The host of the video canvas.
+dependencies@jvm:
+  - $libs.kitecanvas.surface
+
+# The hosts of the video layers.
+dependencies@uikit:
+  - $libs.kitecanvas.surface
 
 test-dependencies:
   - $libs.kotlinx.coroutines.test

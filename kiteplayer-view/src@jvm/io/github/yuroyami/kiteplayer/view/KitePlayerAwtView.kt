@@ -9,6 +9,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import io.github.yuroyami.kitecanvas.surface.KiteSurfaceCanvas
+import io.github.yuroyami.kitecanvas.surface.SurfaceBinding
+import io.github.yuroyami.kitecanvas.surface.SurfaceClient
 import java.awt.Canvas
 import java.awt.EventQueue
 import java.awt.Graphics
@@ -49,14 +52,14 @@ import kotlin.time.Duration
  * All members must be used from the AWT event dispatch thread, which is where the lifecycle
  * callbacks that drive this arrive.
  */
-public open class KitePlayerAwtView : Canvas() {
+public open class KitePlayerAwtView : KiteSurfaceCanvas() {
 
     private val ledger = AwtViewLedger()
 
     private val missingRenderer = MissingRendererNotice("KitePlayerAwtView")
 
-    internal val binding = PlayerViewBinding<KitePlayer, AwtPlayerViewRenderer>(
-        createRenderer = {
+    internal val binding = SurfaceBinding<KitePlayer, AwtPlayerViewRenderer>(
+        createSession = {
             (rendererFactory ?: PlayerViewDefaults.rendererFactory ?: run { missingRenderer.note(); null })?.let { factory ->
                 val renderer = factory.create(
                     onVideoGeometry = { size, rotationDegrees ->
@@ -68,7 +71,7 @@ public open class KitePlayerAwtView : Canvas() {
                     (renderer as? AwtControlsCanvas)?.setControlsPainter(awtControls)
                     renderer
                 } catch (configurationFailure: Throwable) {
-                    // Not yet known to PlayerViewBinding, so that binding cannot roll it back.
+                    // Not yet known to SurfaceBinding, so that binding cannot roll it back.
                     // Close it here before propagating the failed construction, exactly as the
                     // Android view does for the same reason.
                     try {
@@ -85,7 +88,7 @@ public open class KitePlayerAwtView : Canvas() {
         attach = { player, renderer -> player.attachRenderer(renderer) },
         // A closed player refuses every command with IllegalStateException, and the view then shows
         // nothing, as its detach already treats a closed player (#603).
-        refusesAttach = { it is IllegalStateException },
+        refusesAttach = ::closedPlayerRefusal,
         detach = { player, renderer ->
             try {
                 player.detachRenderer(expected = renderer)
@@ -104,7 +107,7 @@ public open class KitePlayerAwtView : Canvas() {
         },
         // Headless-capable, like the Android view: the renderer exists as soon as the player does
         // so its decoder factory can be consulted, and losing the canvas does not end it.
-        rendererNeedsSurface = false,
+        sessionNeedsSurface = false,
     )
 
     /**
@@ -118,7 +121,7 @@ public open class KitePlayerAwtView : Canvas() {
         set(value) {
             if (field === value) return
             field = value
-            binding.rendererConfigurationChanged()
+            binding.configurationChanged()
         }
 
     /**
@@ -131,7 +134,7 @@ public open class KitePlayerAwtView : Canvas() {
             // the state watch and told a screen reader the state again (#937).
             if (field === value) return
             field = value
-            binding.setPlayer(value)
+            binding.setOwner(value)
             updateAccessibilityState()
             watchPlayer()
             rebuildControls()
@@ -202,19 +205,22 @@ public open class KitePlayerAwtView : Canvas() {
             controlsScope = scope
             awtControls = AwtPlayerControls(this, model, scope, ::repaintControls).also { it.paintsHere = floatingCanvas == null }
         }
-        (binding.activeRenderer as? AwtControlsCanvas)?.setControlsPainter(awtControls)
+        (binding.activeSession as? AwtControlsCanvas)?.setControlsPainter(awtControls)
         repaintControls()
     }
 
     private fun repaintControls() {
-        val canvas = binding.activeRenderer as? AwtControlsCanvas
+        val canvas = binding.activeSession as? AwtControlsCanvas
         if (canvas != null) canvas.repaintControls() else repaint()
     }
 
     override fun paint(g: Graphics) {
         super.paint(g)
         // A renderer that draws the controls into its frames leaves nothing to draw here.
-        if (binding.activeRenderer is AwtControlsCanvas) return
+        if (binding.activeSession is AwtControlsCanvas) return
+        // KiteSurfaceCanvas does not clear before a paint, as java.awt.Canvas does, so the controls
+        // are drawn over a cleared canvas here.
+        g.clearRect(0, 0, width, height)
         (g as? Graphics2D)?.let { awtControls?.paint(it, width, height) }
     }
 
@@ -314,8 +320,11 @@ public open class KitePlayerAwtView : Canvas() {
      */
     public var keepDisplayAwake: Boolean = true
 
-    /** Permanently releases this view's player pairing and active renderer. */
-    public fun release() {
+    /**
+     * Permanently releases this view's player pairing and active renderer. The canvas stays usable:
+     * a player set later is shown again.
+     */
+    override fun release() {
         player = null
     }
 
@@ -334,7 +343,7 @@ public open class KitePlayerAwtView : Canvas() {
             field = value
             // The floating window takes its own clicks, so the controls are not drawn into it.
             awtControls?.paintsHere = value == null
-            binding.activeRenderer?.setCanvas(rendererCanvas())
+            binding.activeSession?.setCanvas(rendererCanvas())
         }
 
     /**
@@ -350,33 +359,34 @@ public open class KitePlayerAwtView : Canvas() {
     public val videoRotation: Int get() = ledger.rotationDegrees
 
     /** Frames painted onto this canvas, across every renderer this view has built. */
-    public val presentedFrames: Long get() = ledger.presented(binding.activeRenderer)
+    public val presentedFrames: Long get() = ledger.presented(binding.activeSession)
 
     /** Frames replaced by a newer one before they could be drawn. */
-    public val supersededFrames: Long get() = ledger.superseded(binding.activeRenderer)
+    public val supersededFrames: Long get() = ledger.superseded(binding.activeSession)
 
     /** Frames that reached no canvas for a reason other than being superseded. */
-    public val failedFrames: Long get() = ledger.failed(binding.activeRenderer)
+    public val failedFrames: Long get() = ledger.failed(binding.activeSession)
 
-    override fun addNotify() {
-        super.addNotify()
-        canvasAvailable()
-    }
+    init {
+        // KiteSurfaceCanvas reports a ready surface once the peer exists and the size is not empty,
+        // and a gone surface in removeNotify BEFORE the peer goes away, for the reason the binding's
+        // rule 1 gives: a renderer must not be painting into a component that is losing its peer.
+        client = object : SurfaceClient<Canvas> {
+            override fun onSurfaceReady(surface: Canvas, widthPx: Int, heightPx: Int) = canvasAvailable()
 
-    override fun removeNotify() {
-        // Hand the canvas back BEFORE the peer goes away, for the reason the binding's rule 1
-        // gives: a renderer must not be painting into a component that is losing its peer.
-        canvasLost()
-        super.removeNotify()
+            override fun onSurfaceResized(surface: Canvas, widthPx: Int, heightPx: Int) = Unit
+
+            override fun onSurfaceGone(surface: Canvas) = canvasLost()
+        }
     }
 
     /**
-     * The peer exists, so the renderer may paint. Separate from [addNotify] so a test can drive
+     * The peer exists, so the renderer may paint. Separate from the host's report so a test can drive
      * the lifecycle without a display, which is the only way this is testable on a build machine.
      */
     internal fun canvasAvailable() {
         hasPeer = true
-        binding.activeRenderer?.setCanvas(rendererCanvas())
+        binding.activeSession?.setCanvas(rendererCanvas())
         binding.surfaceReady()
         watchPlayer()
     }
@@ -387,7 +397,7 @@ public open class KitePlayerAwtView : Canvas() {
      */
     internal fun canvasLost() {
         hasPeer = false
-        binding.activeRenderer?.setCanvas(rendererCanvas())
+        binding.activeSession?.setCanvas(rendererCanvas())
         binding.surfaceGone()
         watchPlayer()
     }

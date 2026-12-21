@@ -11,8 +11,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
 import android.view.Surface
-import android.view.SurfaceHolder
-import android.view.SurfaceView
 import android.view.View
 import android.widget.FrameLayout
 import io.github.yuroyami.kiteplayer.KitePlayer
@@ -21,6 +19,10 @@ import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
+import io.github.yuroyami.kitecanvas.surface.KiteSurfaceView
+import io.github.yuroyami.kitecanvas.surface.SurfaceBinding
+import io.github.yuroyami.kitecanvas.surface.SurfaceClient
+import io.github.yuroyami.kitecanvas.surface.SurfaceKind
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -60,7 +62,11 @@ public open class KitePlayerView @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
-    private val surfaceView = SurfaceView(context)
+    /** KiteCanvas's host of the video surface: a SurfaceView whose life cycle the client set in `init` follows. */
+    private val surfaceView = KiteSurfaceView(context, SurfaceKind.Overlay)
+
+    /** The surface the host reported ready, or null between its gone and the next ready. */
+    private var currentSurface: Surface? = null
     private val subtitleView = SubtitleOverlayView(context)
     private var videoAspect: Float = 0f
     private var videoCrop: CropShare? = null
@@ -77,8 +83,8 @@ public open class KitePlayerView @JvmOverloads constructor(
 
     private val missingRenderer = MissingRendererNotice("KitePlayerView")
 
-    private val binding = PlayerViewBinding<KitePlayer, AndroidPlayerViewRenderer>(
-        createRenderer = {
+    private val binding = SurfaceBinding<KitePlayer, AndroidPlayerViewRenderer>(
+        createSession = {
             (rendererFactory ?: PlayerViewDefaults.rendererFactory ?: run { missingRenderer.note(); null })?.let { factory ->
                 val generation = ++rendererGeneration
                 val renderer = factory.create(
@@ -95,11 +101,11 @@ public open class KitePlayerView @JvmOverloads constructor(
                     },
                 )
                 try {
-                    renderer.setSurface(surfaceView.holder.surface.takeIf { it.isValid })
+                    renderer.setSurface(currentSurface)
                     reportSubtitleArea(renderer)
                     renderer
                 } catch (configurationFailure: Throwable) {
-                    // The renderer has not reached PlayerViewBinding yet, so that binding cannot
+                    // The renderer has not reached SurfaceBinding yet, so that binding cannot
                     // own rollback. Invalidate its callbacks and close it here before propagating
                     // the failed construction transaction.
                     rendererGeneration += 1L
@@ -120,7 +126,7 @@ public open class KitePlayerView @JvmOverloads constructor(
         attach = { player, renderer -> player.attachRenderer(renderer) },
         // A closed player refuses every command with IllegalStateException, and the view then shows
         // nothing, as its detach already treats a closed player (#603).
-        refusesAttach = { it is IllegalStateException },
+        refusesAttach = ::closedPlayerRefusal,
         detach = { player, renderer ->
             try {
                 player.detachRenderer(expected = renderer)
@@ -143,7 +149,7 @@ public open class KitePlayerView @JvmOverloads constructor(
                 setVideoGeometry(null, 0, null)
             }
         },
-        rendererNeedsSurface = false,
+        sessionNeedsSurface = false,
     )
 
     /**
@@ -157,7 +163,7 @@ public open class KitePlayerView @JvmOverloads constructor(
         set(value) {
             if (field === value) return
             field = value
-            binding.rendererConfigurationChanged()
+            binding.configurationChanged()
         }
 
     /**
@@ -170,7 +176,7 @@ public open class KitePlayerView @JvmOverloads constructor(
             // the state watch and told a screen reader the state again (#937).
             if (field === value) return
             field = value
-            binding.setPlayer(value)
+            binding.setOwner(value)
             updateAccessibilityState()
             watchPlayer()
             rebuildControls()
@@ -406,9 +412,6 @@ public open class KitePlayerView @JvmOverloads constructor(
         }
     }
 
-    /** True while a [secure] change waits for the old surface to go before showing a new one. */
-    private var recreatingSurface = false
-
     /** True from the loss of a surface until the next one arrives. */
     private var surfaceLost = false
 
@@ -435,12 +438,8 @@ public open class KitePlayerView @JvmOverloads constructor(
         set(value) {
             if (field == value) return
             field = value
-            surfaceView.setSecure(value)
-            if (surfaceView.holder.surface.isValid) {
-                // Hiding the surface view destroys the surface; surfaceDestroyed shows it again.
-                recreatingSurface = true
-                surfaceView.visibility = INVISIBLE
-            }
+            // The host makes a new surface when one exists, because Android reads the flag only then.
+            surfaceView.secure = value
         }
 
     /**
@@ -471,15 +470,15 @@ public open class KitePlayerView @JvmOverloads constructor(
 
     /** Frames posted to this view's surface, across every renderer this view has built. */
     public val presentedFrames: Long
-        get() = presentedBefore + (binding.activeRenderer?.presentedFrames ?: 0L)
+        get() = presentedBefore + (binding.activeSession?.presentedFrames ?: 0L)
 
     /** Frames replaced by a newer one before they could be drawn. See the renderer's own docs. */
     public val supersededFrames: Long
-        get() = supersededBefore + (binding.activeRenderer?.supersededFrames ?: 0L)
+        get() = supersededBefore + (binding.activeSession?.supersededFrames ?: 0L)
 
     /** Frames that reached no surface for a reason other than being superseded. */
     public val failedFrames: Long
-        get() = failedBefore + (binding.activeRenderer?.failedFrames ?: 0L)
+        get() = failedBefore + (binding.activeSession?.failedFrames ?: 0L)
 
     init {
         // A screen reader saw an unlabelled rectangle. This view IS the video, so it is the
@@ -495,9 +494,10 @@ public open class KitePlayerView @JvmOverloads constructor(
         clipChildren = true
         addView(surfaceView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(subtitleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) {
-                binding.activeRenderer?.setSurface(holder.surface)
+        surfaceView.client = object : SurfaceClient<Surface> {
+            override fun onSurfaceReady(surface: Surface, widthPx: Int, heightPx: Int) {
+                currentSurface = surface
+                binding.activeSession?.setSurface(surface)
                 feedDisplayRefreshRate()
                 feedDisplayHdr()
                 binding.surfaceReady()
@@ -507,26 +507,23 @@ public open class KitePlayerView @JvmOverloads constructor(
                 }
             }
 
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                binding.activeRenderer?.setSurface(holder.surface)
+            override fun onSurfaceResized(surface: Surface, widthPx: Int, heightPx: Int) {
+                binding.activeSession?.setSurface(surface)
                 // Re-read on every change: the window may have moved to another display.
                 feedDisplayRefreshRate()
                 feedDisplayHdr()
             }
 
-            override fun surfaceDestroyed(holder: SurfaceHolder) {
+            override fun onSurfaceGone(surface: Surface) {
                 // setSurface(null) fences both Canvas and codec use before this callback returns,
-                // with a time limit, so a stuck draw cannot hang the main thread.
-                binding.activeRenderer?.setSurface(null)
+                // with a time limit, so a stuck draw cannot hang the main thread. The host releases
+                // the surface only after this returns.
+                binding.activeSession?.setSurface(null)
+                currentSurface = null
                 binding.surfaceGone()
                 surfaceLost = true
-                if (recreatingSurface) {
-                    recreatingSurface = false
-                    // On the next frame, so that this traversal has finished with the old surface.
-                    post { surfaceView.visibility = VISIBLE }
-                }
             }
-        })
+        }
     }
 
     /**
@@ -534,7 +531,7 @@ public open class KitePlayerView @JvmOverloads constructor(
      * the renderer. Null display (detached view) feeds 0, which the renderer reads as unknown.
      */
     private fun feedDisplayRefreshRate() {
-        binding.activeRenderer?.setDisplayRefreshRate(display?.refreshRate ?: 0f)
+        binding.activeSession?.setDisplayRefreshRate(display?.refreshRate ?: 0f)
     }
 
     /**
@@ -550,7 +547,7 @@ public open class KitePlayerView @JvmOverloads constructor(
             display.hdrCapabilities?.supportedHdrTypes ?: IntArray(0)
         }
         val headroom = if (Build.VERSION.SDK_INT >= 34 && display.isHdrSdrRatioAvailable) display.hdrSdrRatio else 1f
-        binding.activeRenderer?.setDisplayHdr(types, headroom)
+        binding.activeSession?.setDisplayHdr(types, headroom)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -560,7 +557,7 @@ public open class KitePlayerView @JvmOverloads constructor(
         // Subtitles cover the whole padded box, whatever the picture's fit, and the engine lays
         // them out for exactly this size: rules 1 and 2 of docs/subtitle-placement.md.
         layoutChild(subtitleView, paddingLeft, paddingTop, availableWidth, availableHeight)
-        binding.activeRenderer?.let { renderer -> reportSubtitleArea(renderer) }
+        binding.activeSession?.let { renderer -> reportSubtitleArea(renderer) }
         val picture = videoBounds(availableWidth, availableHeight, videoAspect, videoScale) ?: return
 
         val videoLeft = paddingLeft + picture.left
@@ -616,9 +613,9 @@ public open class KitePlayerView @JvmOverloads constructor(
         // moves and scales it in the compositor (#1001). See surfaceBufferSize.
         val buffer = size?.let { surfaceBufferSize(it, turn) }
         if (buffer == null) {
-            surfaceView.holder.setSizeFromLayout()
+            surfaceView.clearBufferSize()
         } else {
-            surfaceView.holder.setFixedSize(buffer.width, buffer.height)
+            surfaceView.setBufferSize(buffer.width, buffer.height)
         }
         requestLayout()
     }
@@ -640,7 +637,7 @@ public open class KitePlayerView @JvmOverloads constructor(
 }
 
 /**
- * A renderer that can follow the [SurfaceView] owned by [KitePlayerView].
+ * A renderer that can follow the video surface owned by [KitePlayerView].
  *
  * The view owns the [android.view.Surface] and the renderer must not release it. Passing null fences
  * use of the previous Surface with a bounded wait; an unfinished draw must be reported as a failure.

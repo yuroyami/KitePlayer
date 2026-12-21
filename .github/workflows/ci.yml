@@ -963,6 +963,13 @@ jobs:
             run_tests "$compose_pkg" -e class io.github.yuroyami.kiteplayer.compose.GaplessVideoQueueDeviceTest
           fi
           adb unroot > /dev/null || true
+          # unroot restarts adbd. Wait until the shell answers as a user again, or the next step's
+          # first adb call can find the device offline.
+          for _ in $(seq 1 30); do
+            uid=$(adb shell id -u 2>/dev/null | tr -d '\r')
+            [ -n "$uid" ] && [ "$uid" != 0 ] && break
+            sleep 2
+          done
           exit $status
 
       - name: Android native tests (androidNativeX64), on the emulator

@@ -125,7 +125,7 @@ internal class TvosControlsOverlayView(
         if (!handled) super.pressesEnded(presses, withEvent)
     }
 
-    private fun button(shape: List<IconPath>, onPress: () -> Unit): UIButton {
+    private fun button(shape: List<IconLayer>, onPress: () -> Unit): UIButton {
         val button = UIButton(frame = CGRectZero.readValue())
         button.setImage(iconImage(shape, BUTTON_ICON), forState = UIControlStateNormal)
         button.tintColor = UIColor.whiteColor

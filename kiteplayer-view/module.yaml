@@ -35,12 +35,14 @@ apply:
   - //android.module-template.yaml
   - //library.module-template.yaml
 
+# The vector layer draws the control icons on every target, and the pixels layer hands them to each toolkit.
 dependencies:
   - //kiteplayer-core: exported
-
-# Subtitle overlays to Bitmap, and the host of the video surface.
-dependencies@android:
   - $libs.kitecanvas.pixels
+  - $libs.kitecanvas.vector
+
+# The host of the video surface.
+dependencies@android:
   - $libs.kitecanvas.surface
 
 # The host of the video canvas.

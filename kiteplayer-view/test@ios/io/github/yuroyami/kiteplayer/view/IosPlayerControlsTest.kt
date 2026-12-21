@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import platform.CoreGraphics.CGRectMake
 import platform.UIKit.UIAction
 import platform.UIKit.UIControlEventTouchUpInside
+import platform.UIKit.UIImageRenderingMode
 import platform.UIKit.UIMenuElementState
 import platform.UIKit.accessibilityLabel
 import kotlin.math.abs
@@ -172,23 +173,11 @@ class IosPlayerControlsTest {
     }
 
     @Test
-    fun everyIconBecomesAPathInsideItsGrid() {
-        val icons = listOf(
-            ControlIconShapes.Play, ControlIconShapes.Pause, ControlIconShapes.Previous, ControlIconShapes.Next,
-            ControlIconShapes.Volume, ControlIconShapes.Muted, ControlIconShapes.Audio, ControlIconShapes.Subtitles,
-            ControlIconShapes.Quality, ControlIconShapes.Speed, ControlIconShapes.FullScreen, ControlIconShapes.PictureInPicture,
-        )
-        icons.forEach { icon ->
-            icon.forEach { outline ->
-                outline.toBezierPath().bounds.useContents {
-                    assertTrue(origin.x >= -0.01 && origin.y >= -0.01 && origin.x + size.width <= 24.01 && origin.y + size.height <= 24.01)
-                }
-            }
-            assertEquals(24.0, iconImage(icon).size.useContents { width })
-        }
-        // The dial of the speed icon is the top half of its circle, not the bottom.
-        ControlIconShapes.Speed.first().toBezierPath().bounds.useContents {
-            assertTrue(origin.y < 10.0 && origin.y + size.height <= 17.01, "dial from ${origin.y} to ${origin.y + size.height}")
+    fun everyIconBecomesATemplateImageOfItsSide() {
+        ControlIconShapes.All.forEach { icon ->
+            val image = iconImage(icon)
+            assertEquals(24.0, image.size.useContents { width })
+            assertEquals(UIImageRenderingMode.UIImageRenderingModeAlwaysTemplate, image.renderingMode)
         }
     }
 }

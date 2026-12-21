@@ -173,7 +173,7 @@ internal class ControlsOverlayView(
         render(model.state.value)
     }
 
-    private fun iconButton(shape: List<IconPath>, onPress: () -> Unit): UIButton {
+    private fun iconButton(shape: List<IconLayer>, onPress: () -> Unit): UIButton {
         val button = UIButton(frame = CGRectZero.readValue())
         button.setImage(iconImage(shape), forState = UIControlStateNormal)
         button.tintColor = UIColor.whiteColor

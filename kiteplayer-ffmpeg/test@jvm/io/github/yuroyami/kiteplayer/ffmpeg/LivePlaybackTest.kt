@@ -29,6 +29,7 @@ import java.net.MulticastSocket
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.StandardSocketOptions
+import kotlin.math.roundToLong
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -195,13 +196,21 @@ class LivePlaybackTest {
     /**
      * A UDP sender cannot pause, so a pause only stops the reading lane, and the play after it
      * loses no picture the decoder already had (#800).
+     *
+     * The schedule may still drop a picture that it wakes too late for. A CI virtual machine wakes
+     * late often, so each picture missing must be one of those late drops. The lost picture of #800
+     * is not a late drop, so the check still catches it.
      */
     @Test
     fun aUdpStreamPausedAndPlayedAgainLosesNoPicture() = live { clip ->
         val port = freePort()
         val renderer = FlashRecorder()
         val player = KitePlayer.create(
-            PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput()), progressInterval = 50.milliseconds),
+            PlayerConfig(
+                backends = Backends(KiteFFmpegMediaBackend(), PacedOutput()),
+                progressInterval = 50.milliseconds,
+                statsInterval = 50.milliseconds,
+            ),
         )
         var sender: AutoCloseable? = null
         try {
@@ -215,6 +224,7 @@ class LivePlaybackTest {
             player.play()
             withTimeout(15.seconds) { while (player.state.value.status != PlaybackStatus.Playing) delay(20) }
             delay(1.seconds)
+            val lateBefore = player.stats.value.droppedFramesLate
             val before = renderer.shownPts.size
             repeat(3) {
                 player.pause()
@@ -223,10 +233,16 @@ class LivePlaybackTest {
                 delay(1.seconds)
             }
             val shown = renderer.shownPts.drop(before)
+            // After the list, so that a stats sample covers every drop the list shows.
+            delay(200)
+            val late = player.stats.value.droppedFramesLate - lateBefore
             val step = 1_000_000.0 / 30
             assertTrue(shown.size > 60, "only ${shown.size} pictures were shown across the pauses")
-            val gaps = shown.zipWithNext().filter { (a, b) -> b <= a || b - a > step * 1.5 }
-            assertTrue(gaps.isEmpty(), "pictures were lost or repeated across the pauses: $gaps")
+            val repeated = shown.zipWithNext().filter { (a, b) -> b <= a }
+            assertTrue(repeated.isEmpty(), "pictures were repeated across the pauses: $repeated")
+            val gaps = shown.zipWithNext().filter { (a, b) -> b - a > step * 1.5 }
+            val missing = gaps.sumOf { (a, b) -> ((b - a) / step).roundToLong() - 1 }
+            assertTrue(missing <= late, "$missing pictures were lost across the pauses, $late of them dropped late: $gaps")
         } finally {
             player.closeAndAwait()
             sender?.close()

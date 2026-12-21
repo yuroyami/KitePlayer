@@ -226,26 +226,4 @@ class AwtPlayerControlsTest {
         assertEquals(0, canvas.mouseMotionListeners.size)
         assertEquals(0, canvas.keyListeners.size)
     }
-
-    @Test
-    fun everyIconBecomesAPathInsideItsGrid() {
-        val icons = listOf(
-            ControlIconShapes.Play, ControlIconShapes.Pause, ControlIconShapes.Previous, ControlIconShapes.Next,
-            ControlIconShapes.Volume, ControlIconShapes.Muted, ControlIconShapes.Audio, ControlIconShapes.Subtitles,
-            ControlIconShapes.Quality, ControlIconShapes.Speed, ControlIconShapes.FullScreen, ControlIconShapes.PictureInPicture,
-        )
-        icons.forEach { icon ->
-            assertTrue(icon.isNotEmpty())
-            icon.forEach { path ->
-                val box = path.toPath2D().bounds2D
-                assertTrue(box.minX >= 0.0 && box.minY >= 0.0 && box.maxX <= 24.0 && box.maxY <= 24.0, "$box")
-            }
-        }
-        // The dial of the speed icon is the top half of its circle, not the bottom.
-        val dial = ControlIconShapes.Speed.first().toPath2D().bounds2D
-        assertTrue(dial.minY < 10.0 && dial.maxY <= 17.01, "$dial")
-        // The first wave of the volume icon runs from (15, 9) to (15, 15), bulging right.
-        val wave = ControlIconShapes.Volume[1].toPath2D().bounds2D
-        assertTrue(wave.maxX > 16.5 && wave.minX > 14.0, "$wave")
-    }
 }

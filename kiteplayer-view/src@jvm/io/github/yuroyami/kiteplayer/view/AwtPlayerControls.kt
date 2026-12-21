@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.view
 
+import io.github.yuroyami.kitecanvas.pixels.asBufferedImage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -24,10 +25,8 @@ import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
-import java.awt.geom.Arc2D
 import java.awt.geom.Ellipse2D
 import java.awt.geom.Line2D
-import java.awt.geom.Path2D
 import java.awt.geom.RoundRectangle2D
 import java.util.Locale
 import javax.accessibility.Accessible
@@ -422,21 +421,13 @@ internal class AwtPlayerControls(
         g.fill(Ellipse2D.Float(x - r, y - r, 2 * r, 2 * r))
     }
 
-    private fun paintIcon(g: Graphics2D, icon: List<IconPath>, at: Rectangle, color: Color) {
+    private fun paintIcon(g: Graphics2D, icon: List<IconLayer>, at: Rectangle, color: Color) {
+        if (icon.isEmpty()) return
         val size = AwtControlsLayout.ICON
-        val drawn = g.create() as Graphics2D
-        try {
-            drawn.translate(at.x + (at.width - size) / 2.0, at.y + (at.height - size) / 2.0)
-            drawn.scale(size / ControlIconShapes.GRID.toDouble(), size / ControlIconShapes.GRID.toDouble())
-            drawn.color = color
-            drawn.stroke = BasicStroke(ControlIconShapes.STROKE, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-            for (path in icon) {
-                val outline = path.toPath2D()
-                if (path.stroked) drawn.draw(outline) else drawn.fill(outline)
-            }
-        } finally {
-            drawn.dispose()
-        }
+        // The icon is drawn at the device pixels of a scaled screen, so it stays sharp there.
+        val scale = g.transform.scaleX.coerceAtLeast(1.0)
+        val image = IconImages.get(icon, (size * scale).roundToInt(), color.rgb)
+        g.drawImage(image, at.x + (at.width - size) / 2, at.y + (at.height - size) / 2, size, size, null)
     }
 
     /** The scrub's target time in a small box above the thumb, kept inside the canvas. */
@@ -462,9 +453,11 @@ internal class AwtPlayerControls(
         val Scrim = Color(0, 0, 0, 140)
         val MenuColor = Color(0x20, 0x21, 0x24, 0xF0)
         val TextFont = Font(Font.SANS_SERIF, Font.PLAIN, 13)
+        /** The drawn icons as images, shared by every control on the event thread. */
+        val IconImages = ControlIconCache { it.asBufferedImage() }
         val WakeKeys = setOf(KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, KeyEvent.VK_UP, KeyEvent.VK_DOWN, KeyEvent.VK_ENTER)
 
-        fun iconOf(control: AwtControl, now: PlayerControlsSnapshot): List<IconPath> = when (control) {
+        fun iconOf(control: AwtControl, now: PlayerControlsSnapshot): List<IconLayer> = when (control) {
             AwtControl.Previous -> ControlIconShapes.Previous
             AwtControl.Play -> if (now.showsPlay) ControlIconShapes.Play else ControlIconShapes.Pause
             AwtControl.Next -> ControlIconShapes.Next
@@ -566,24 +559,6 @@ internal class AccessibleControl(
     override fun requestFocus() = Unit
     override fun addFocusListener(l: FocusListener?) = Unit
     override fun removeFocusListener(l: FocusListener?) = Unit
-}
-
-/** One outline of an icon as a Java2D path, on the icon's own 24 unit grid. */
-internal fun IconPath.toPath2D(): Path2D.Float {
-    val path = Path2D.Float(if (evenOdd) Path2D.WIND_EVEN_ODD else Path2D.WIND_NON_ZERO)
-    for (step in steps) {
-        when (step) {
-            is IconStep.Move -> path.moveTo(step.x, step.y)
-            is IconStep.Line -> path.lineTo(step.x, step.y)
-            IconStep.Close -> path.closePath()
-            // Java2D turns anticlockwise for a positive angle, the icons clockwise.
-            is IconStep.Arc -> path.append(
-                Arc2D.Float(step.cx - step.radius, step.cy - step.radius, 2 * step.radius, 2 * step.radius, -step.start, -step.sweep, Arc2D.OPEN),
-                false,
-            )
-        }
-    }
-    return path
 }
 
 /** The AWT event thread as a coroutine dispatcher, for the controls' watch of the player. */

@@ -4,8 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
@@ -20,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
+import io.github.yuroyami.kitecanvas.pixels.toAndroidBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -335,19 +334,17 @@ internal class ControlsOverlay(
  */
 internal class ControlIconButton(context: Context) : View(context) {
 
-    var icon: List<IconPath> = emptyList()
+    var icon: List<IconLayer> = emptyList()
         set(value) {
             if (field === value) return
             field = value
-            paths = value.map { it.toAndroidPath() }
             invalidate()
         }
 
-    private var paths: List<Path> = emptyList()
     private val density = resources.displayMetrics.density
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
+    private val focusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = FOCUS_COLOR
     }
 
     init {
@@ -356,7 +353,7 @@ internal class ControlIconButton(context: Context) : View(context) {
     }
 
     /** Shows or leaves out the button, with [shape] as its icon and [label] as its name. */
-    fun show(visible: Boolean, shape: List<IconPath>, label: String, enabled: Boolean = true) {
+    fun show(visible: Boolean, shape: List<IconLayer>, label: String, enabled: Boolean = true) {
         visibility = if (visible) VISIBLE else GONE
         icon = shape
         if (contentDescription != label) contentDescription = label
@@ -374,24 +371,15 @@ internal class ControlIconButton(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val side = ICON_DP * density
-        val scale = side / ControlIconShapes.GRID
         if (isFocused) {
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2 * density
-            paint.color = FOCUS_COLOR
-            canvas.drawCircle(width / 2f, height / 2f, minOf(width, height) / 2f - 2 * density, paint)
+            focusPaint.strokeWidth = 2 * density
+            canvas.drawCircle(width / 2f, height / 2f, minOf(width, height) / 2f - 2 * density, focusPaint)
         }
-        paint.color = if (!isEnabled) DISABLED_COLOR else if (isPressed) PRESSED_COLOR else CONTENT_COLOR
-        val saved = canvas.save()
-        canvas.translate((width - side) / 2f, (height - side) / 2f)
-        canvas.scale(scale, scale)
-        icon.forEachIndexed { index, outline ->
-            paint.style = if (outline.stroked) Paint.Style.STROKE else Paint.Style.FILL
-            paint.strokeWidth = ControlIconShapes.STROKE
-            canvas.drawPath(paths[index], paint)
-        }
-        canvas.restoreToCount(saved)
+        if (icon.isEmpty()) return
+        val side = (ICON_DP * density).roundToInt().coerceAtLeast(1)
+        val color = if (!isEnabled) DISABLED_COLOR else if (isPressed) PRESSED_COLOR else CONTENT_COLOR
+        // Whole pixel offsets keep the drawn icon sharp.
+        canvas.drawBitmap(bitmaps.get(icon, side, color), ((width - side) / 2).toFloat(), ((height - side) / 2).toFloat(), null)
     }
 
     private companion object {
@@ -400,26 +388,10 @@ internal class ControlIconButton(context: Context) : View(context) {
         const val PRESSED_COLOR = 0xB3FFFFFF.toInt()
         const val DISABLED_COLOR = 0x61FFFFFF
         const val FOCUS_COLOR = 0xFF8AB4F8.toInt()
-    }
-}
 
-/** One outline of an icon as an Android path, on the icon's own 24 unit grid. */
-internal fun IconPath.toAndroidPath(): Path {
-    val path = Path()
-    path.fillType = if (evenOdd) Path.FillType.EVEN_ODD else Path.FillType.WINDING
-    for (step in steps) {
-        when (step) {
-            is IconStep.Move -> path.moveTo(step.x, step.y)
-            is IconStep.Line -> path.lineTo(step.x, step.y)
-            IconStep.Close -> path.close()
-            is IconStep.Arc -> {
-                val box = RectF(step.cx - step.radius, step.cy - step.radius, step.cx + step.radius, step.cy + step.radius)
-                // A sweep of 360 draws nothing as an arc, so a whole circle is added as an oval.
-                if (step.sweep >= 360f) path.addOval(box, Path.Direction.CW) else path.addArc(box, step.start, step.sweep)
-            }
-        }
+        /** The drawn icons as bitmaps, shared by every button on the main thread. */
+        val bitmaps = ControlIconCache { it.toAndroidBitmap() }
     }
-    return path
 }
 
 /**

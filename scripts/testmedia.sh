@@ -549,6 +549,13 @@ ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=4"
   -c:a libmp3lame -b:a 128k -c:v mjpeg -disposition:v attached_pic -id3v2_version 3 \
   -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" audio-cover.mp3
 
+# CoverArtVideoSwitchDeviceTest plays it for more than 8 seconds (#1024). The one-second source gives
+# the one picture. A -frames:v 1 here would end the whole file after that picture, sound included.
+echo "A 20 second song whose only picture is its cover, for the cover art device test"
+ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=20" \
+  -f lavfi -i "testsrc2=size=600x600:rate=1:duration=1" -map 0:a -map 1:v \
+  -c:a libmp3lame -b:a 128k -c:v mjpeg -disposition:v attached_pic -id3v2_version 3 coverart-song.mp3
+
 echo "A chained Ogg, two songs one after the other as a station plays them, each with its own comments"
 # Some runner builds omit libvorbis. Keep this fixture on those builds with the built-in encoder,
 # which requires experimental opt-in and stereo input. Read the whole encoder list under pipefail.

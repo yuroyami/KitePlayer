@@ -13,7 +13,8 @@ import io.github.yuroyami.kiteplayer.network.dash.DashRepresentation
 import io.ktor.client.HttpClient
 
 /**
- * One run of [KiteDownloads.download] (#680). It reads the playlist or the manifest, keeps the
+ * One run of [KiteDownloads.download] (#680). A file that is no playlist and no manifest is one
+ * resource, stored as it is (#1185). Otherwise it reads the playlist or the manifest, keeps the
  * chosen rendition in it, lists every resource that rendition needs, and stores each one that
  * [downloads] does not hold yet, whole, through the same readers a player uses. A resource is
  * fetched through the item's root reader, so it carries the headers and the login a player's
@@ -32,8 +33,11 @@ internal class Downloader(
     /** A resource read whole while the download is planned: a playlist or a manifest. */
     private class Body(val name: String, val location: String, val contentType: String?, val bytes: ByteArray)
 
-    /** What a download needs: the [bodies] already read, the root first, and the address of every other resource by its name. */
-    private class Plan(val bodies: List<Body>, val addresses: Map<String, String>)
+    /**
+     * What a download needs: the [bodies] already read, the root first, and the address of every
+     * other resource by its name. [file] is true for an item that is one file, with no body.
+     */
+    private class Plan(val bodies: List<Body>, val addresses: Map<String, String>, val file: Boolean = false)
 
     /** The choice that the stored root was cut down to, or null when none is stored. */
     private var stored: String? = null
@@ -46,11 +50,17 @@ internal class Downloader(
     suspend fun run(client: HttpClient, progress: suspend (DownloadProgress) -> Unit) {
         val key = selection.key()
         if (holds(downloads.name(item.uri))) stored = downloads.state()?.selection.orEmpty()
-        val changes = stored != null && stored != key
+        // A file has nothing to choose from.
+        var changes = stored != null && stored != key && stored != FILE
         if (changes) downloads.refetched = item.uri
         val root = KtorMediaIo.open(item.uri, client, item.headers, HttpReaderPolicy(), redirects = null, downloads = downloads)
         root.use {
             val plan = plan(root)
+            if (plan.file && changes) {
+                // The address held a playlist when it was stored.
+                changes = false
+                store.remove(downloads.name(item.uri))
+            }
             val names = plan.bodies.mapTo(LinkedHashSet()) { it.name } + plan.addresses.keys
             downloads.list((names + downloads.listed()).toList())
             total = plan.bodies.size + plan.addresses.size
@@ -68,7 +78,7 @@ internal class Downloader(
                 bytes += part?.end ?: 0
                 if (part != null && part.end >= part.record.size) done++ else missing[name] = address
             }
-            if (!changes) stored = key
+            if (!changes) stored = if (plan.file) FILE else key
             fun finishWhenWhole() {
                 if (changes && done == total - 1) {
                     put(plan.bodies.first())
@@ -81,10 +91,11 @@ internal class Downloader(
             finishWhenWhole()
             report(progress)
             for ((name, address) in missing) {
-                bytes += fetch(root, name, address) { moved ->
-                    bytes += moved
+                val moved: suspend (Long) -> Unit = {
+                    bytes += it
                     report(progress)
                 }
+                bytes += if (plan.file) fetchFile(root, name, moved) else fetch(root, name, address, moved)
                 done++
                 finishWhenWhole()
                 report(progress)
@@ -101,11 +112,16 @@ internal class Downloader(
     /** Reads the root and the playlists it names, and lists what the chosen rendition needs. Stores nothing. */
     private suspend fun plan(root: KtorMediaIo): Plan {
         val rootName = downloads.name(item.uri)
+        val head = root.peek(HEAD_BYTES).decodeToString().trimStart('\uFEFF', ' ', '\r', '\n', '\t')
+        if (!head.startsWith("#EXTM3U") && !head.startsWith("<")) {
+            if (root.live) live()
+            return Plan(emptyList(), mapOf(rootName to item.uri), file = true)
+        }
         val text = readText(root)
         val resources = LinkedHashMap<String, String>()
         val bodies = ArrayList<Body>()
         when {
-            text.trimStart('\uFEFF', ' ', '\r', '\n', '\t').startsWith("#EXTM3U") -> {
+            head.startsWith("#EXTM3U") -> {
                 val master = if ("#EXT-X-STREAM-INF:" in text) keepRendition(text) else null
                 bodies += Body(rootName, root.location, root.contentType, (master ?: text).encodeToByteArray())
                 if (master == null) {
@@ -124,7 +140,7 @@ internal class Downloader(
                 bodies += Body(rootName, root.location, root.contentType, manifest.encodeToByteArray())
                 urls.forEach { resources[downloads.name(it)] = it }
             }
-            else -> throw PlaybackException(PlaybackError.NotMedia(item.uri, "not an HLS playlist or a DASH manifest"))
+            else -> throw PlaybackException(PlaybackError.NotMedia(item.uri, "it is a page or a document, not media, an HLS playlist or a DASH manifest"))
         }
         bodies.forEach { resources.remove(it.name) }
         return Plan(bodies, resources)
@@ -169,6 +185,14 @@ internal class Downloader(
             if (stored != null) return stored
             part = null
         }
+    }
+
+    /** [fetch] for the item that is one file, which [root] already asked for. */
+    private suspend fun fetchFile(root: KtorMediaIo, name: String, moved: suspend (Long) -> Unit): Long {
+        val held = store.open(name).use(::partOf)
+        val part = held?.takeIf { root.seekable && isSameFile(it.record, root) }
+        if (part != null) root.seek(part.end) else if (held != null) moved(-held.end)
+        return keep(name, root, part, moved)
     }
 
     /** True when [io] answers with the file that [record] describes: the same size, and the same tag or the same date. */
@@ -407,6 +431,12 @@ internal class Downloader(
 
     private companion object {
         const val MAX_PLAYLIST_BYTES = 16 * 1024 * 1024
+
+        /** Enough of the first bytes to tell a playlist or a manifest from a media file. */
+        const val HEAD_BYTES = 512
+
+        /** The choice that the state of a plain file names. */
+        const val FILE = "file"
 
         /** How much of a file is stored at a time. A stopped download loses less than this. */
         const val PART_BYTES = 4L * 1024 * 1024

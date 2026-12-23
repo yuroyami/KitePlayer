@@ -384,8 +384,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `PlayerMediaSource.liveWindow`, and `DemuxPolicy.liveStart` tells it how far behind the edge an
   open starts. `docs/live-window.md` is the contract. `KitePlayerJava.seekToLiveEdgeAsync` and the
   web worker carry the call.
-- `KiteDownloads` downloads one rendition of a finished HLS or DASH stream for offline playback
-  (#680). `DownloadSelection` picks the rendition, and `DownloadProgress` reports how far the
+- `KiteDownloads` downloads one rendition of a finished HLS or DASH stream, or a plain media file,
+  for offline playback (#680). `DownloadSelection` picks the rendition, and `DownloadProgress` reports how far the
   download came. It stores the rendition with every playlist, map, key and segment that it needs,
   in a store that `fileDownloadStore` makes and that never evicts. A stopped download resumes from
   what is stored. With `NetworkConfig.downloadStore` set, the automatic transport answers a stored

@@ -12611,6 +12611,9 @@ internal class PlaybackCore(
         if (status != PlaybackStatus.Playing && status != PlaybackStatus.Paused) return
         if (pendingSeek != null || seekPhase.isRunning || pendingVideoRecovery != null) return
         if (pendingSelections.isNotEmpty()) return
+        // A new output opens only while no next item waits, and a pass shorter than the preload
+        // leaves no such moment unless its preload gives way (#1103).
+        if (outputChangeAsked.value?.let { it.playback === active.audio } == true) return
         // The next run of an ordered edition comes before anything that follows the item (#501).
         if (maybeStartRunPass(active)) return
         // An interstitial's asset, or the main content after one, comes before the item's end (#1010).

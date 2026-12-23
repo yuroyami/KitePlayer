@@ -900,6 +900,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- A short loop takes a change of the audio output, for example to headphones, at its next turn. It
+  kept the old channels for as long as it ran (#1103).
 - The sound comes back after iOS resets its media services, and after a USB DAC is unplugged in
   bit-perfect mode. The player used to keep the dead output (#1099).
 - Android passthrough: a pause no longer cuts a compressed unit in two, so the receiver goes on

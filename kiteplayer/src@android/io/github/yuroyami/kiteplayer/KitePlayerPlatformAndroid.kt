@@ -2,6 +2,21 @@ package io.github.yuroyami.kiteplayer
 
 import android.content.Context
 import android.content.pm.PackageManager
+import io.github.yuroyami.kiteplayer.internal.AndroidApplicationContext
+
+/**
+ * Gives KitePlayer the application context, in place of the content providers in the manifest (#1224).
+ *
+ * Call it once, in `Application.onCreate`, before the first item opens. KitePlayer then plays the
+ * address of a bundled Compose resource, such as `MediaItem(Res.getUri("files/intro.mp4"))`, and a
+ * wait for the network hears when the network comes back. An app whose manifest declares one of the
+ * library's providers needs no call. Only the application context of [context] is kept, so an
+ * activity may pass itself.
+ */
+@OptIn(KitePlayerInternalApi::class)
+public fun KitePlayer.Companion.install(context: Context) {
+    AndroidApplicationContext.keep(context)
+}
 
 /**
  * Whether this device allows picture-in-picture at all: the package manager's feature flag.

@@ -39,7 +39,7 @@ public fun MediaIo.Companion.ofAsset(assets: AssetManager, name: String): MediaI
  *
  * The player does this by itself for an item with no reader of its own, so `MediaItem(Res.getUri(...))`
  * plays as it is. This door is for an app that configures a resolver of its own, which the player
- * asks first and alone, or that removed the library's context provider from its manifest.
+ * asks first and alone, or whose manifest does not have the library's context provider.
  */
 public fun MediaIo.Companion.ofResourceUri(context: Context, uri: String): MediaIoFactory? {
     val name = assetNameOf(uri) ?: return null

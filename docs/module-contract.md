@@ -130,8 +130,14 @@ put a library's manifest into its archive. Your app declares them in its own man
 
 `INTERNET` is for network playback. `ACCESS_NETWORK_STATE` and the network provider give the
 network status a player waits on (#461). Both permissions are normal and granted at install.
-Without them, the wait uses its timer only. The `kiteplayer-io` provider keeps the application
-context for resource addresses (#457).
+Without them, the wait uses its timer only, and one log line says so. The `kiteplayer-io` provider
+keeps the application context for resource addresses (#457).
+
+Both providers keep the same application context, so one of them is enough (#1224). An app that
+prefers a line of code declares neither and calls `KitePlayer.install(this)` in
+`Application.onCreate`. With none of the three, a resource address fails to open with an error that
+names the provider and the call.
+
 Kotlin's eager initialisation is experimental/deprecated, so dependency-presence activation must
 be verified against this pinned toolchain in optimised consumers before being claimed. A consumer
 proof references only core APIs: touching a network symbol would hide a missing registration root.

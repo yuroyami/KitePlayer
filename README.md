@@ -145,7 +145,7 @@ it waits on. `player.kotlin` holds the full Kotlin API. [Swift](docs/swift.md) h
 | An iOS app with a static framework (`isStatic = true`) | Linker flags in Xcode ([iOS setup](#ios-setup)) |
 | Any iOS app | Two entries in the privacy manifest ([iOS setup](#ios-setup)) |
 | A web app (`wasmJs`) | FFmpeg and libass as WebAssembly modules next to the page, plus a third module for the worker player ([Web setup](#web-setup)) |
-| Any Android app | Two permissions and two providers in the manifest ([module contract](docs/module-contract.md#automatic-network-transport)) |
+| Any Android app | Two permissions in the manifest, and a provider there or a call of `KitePlayer.install(context)` *(not released yet)* ([module contract](docs/module-contract.md#automatic-network-transport)) |
 | An Android app that plays in the background | A service and three permissions in the manifest ([Background playback](#background-playback)) |
 
 <a name="ios-setup"></a>

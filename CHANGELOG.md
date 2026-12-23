@@ -39,6 +39,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `MediaItem.withAudioFilter(audioFilters { ... })` in `kiteplayer-ffmpeg` sets an audio filter with
   no opt-in, as `withVideoFilter` does for the picture (#1273). Each refuses a chain of the other
   kind with a message that names the right call.
+- `KitePlayer.install(context)` on Android gives the player the application context in one line, in
+  place of the content providers in the manifest. One provider is enough too:
+  `KiteIoContextProvider` and `KiteNetworkContextProvider` now share what they keep (#1224).
 - Times in milliseconds for Java and Swift apps on every builder and published value that had only a
   `Duration` (#1241): the config builders, `BufferPolicy`, `QueueConfig`, `SubtitleConfig`,
   `NetworkRecovery`, `Chapter`, `Marker`, `PlayerSnapshot`, `Progress.bufferedRangesMillis`,
@@ -686,6 +689,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `FrameDropping` in a release build too, and an app needs no rule of its own.
 - The warning for a VobSub `.idx` file that does not load names what is missing: its `.sub` file
   beside it on a local path (#1269). It blamed the build.
+- On Android, the address of a bundled resource fails with an error that names the missing manifest
+  provider, when the app has neither a provider nor a call of `KitePlayer.install(context)` (#1224).
+  It failed as a missing file. A wait for the network writes one log line in that case.
 - The message of `PlaybackWarning.FrameDropping` says that it counts since the last statistics,
   which is two seconds with `PlaybackProfile.Battery` (#1290). It always said one second.
 - The desktop JVM artifact of `kiteplayer-libass` carries libass for Intel Macs too (#1172). Styled ASS

@@ -48,6 +48,13 @@ A native Mac app calls `player.attachMediaSession()` too. The player then shows 
 media keys and an AirPods tap control it, and it pauses when headphones disconnect and the speakers
 take over.
 
+On tvOS, `player.attachMediaSession()` fills the Now Playing card and takes the buttons of the remote. An
+app that declares the background mode `audio` plays its sound on while another screen shows. Nobody has
+confirmed this on an Apple TV yet: the card, the buttons, and the pause when another app takes the sound.
+
+On iOS and tvOS, other apps stay silent from the first sound until the queue ends or the player stops,
+closes or fails. The change from one item to the next does not let them start again.
+
 ## The desktop and the web
 
 A desktop JVM app keeps playing without help. On Linux with Java 16 or later,

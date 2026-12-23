@@ -205,6 +205,15 @@ public interface AudioSinkFactory {
      * quickly and never throw. Null by default.
      */
     public fun outputChannelCount(): Int? = null
+
+    /**
+     * Keeps this application's claim on the output until the returned value is closed, or null when
+     * there is nothing to keep (#1134). The engine asks once an item plays with sound, and closes it
+     * when the player stops, fails, closes or reaches the end of its queue. Between two items of a
+     * queue the old sink closes before the new one opens, and without this the system could give the
+     * output to another application there. It must answer quickly. Null by default.
+     */
+    public fun holdOutput(): AutoCloseable? = null
 }
 
 /**

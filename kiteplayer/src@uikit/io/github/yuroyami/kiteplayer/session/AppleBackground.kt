@@ -1,12 +1,11 @@
 package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.KitePlayer
-import io.github.yuroyami.kiteplayer.KitePlayerPlatform
-import io.github.yuroyami.kiteplayer.view.KitePlayerPictureInPicture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -19,48 +18,19 @@ import platform.UIKit.UIApplicationState
 import platform.darwin.NSObjectProtocol
 
 /**
- * Stops [player] decoding video for a screen nobody is looking at.
- *
- * Watches the two application state notifications. Nothing is registered in the app's own
- * delegate, and nothing is required of it beyond the background audio capability when the policy
- * is [BackgroundPolicy.ContinueAudio].
- *
- * Close the handle with the player.
+ * The background handle, as `KitePlayer.attachMediaSession` owns it. [window] says whether the small
+ * window of picture in picture shows, and is null where there is none.
  */
-@Deprecated("Use KitePlayer.attachMediaSession, which owns this part and closes with the player.")
-public fun KitePlayerPlatform.attachBackgroundHandling(
-    player: KitePlayer,
-    policy: BackgroundPolicy = BackgroundPolicy.ContinueAudio,
-): AutoCloseable = backgroundHandling(player, policy, pictureInPicture = null)
-
-/**
- * Stops [player] decoding video for a screen nobody is looking at, and keeps it on while the small
- * window of [pictureInPicture] shows.
- *
- * The viewer still watches the picture in that window, so leaving the app parks nothing while it
- * shows. When the window closes while the app is away, the policy acts then, and coming back undoes
- * it as usual. A window the system opens after the app has left brings parked video back.
- *
- * Null behaves exactly as the overload without it. Close the handle with the player.
- */
-@Deprecated("Use KitePlayer.attachMediaSession, which owns this part and closes with the player.")
-public fun KitePlayerPlatform.attachBackgroundHandling(
-    player: KitePlayer,
-    policy: BackgroundPolicy = BackgroundPolicy.ContinueAudio,
-    pictureInPicture: KitePlayerPictureInPicture?,
-): AutoCloseable = backgroundHandling(player, policy, pictureInPicture)
-
-/** The background handle, as `KitePlayer.attachMediaSession` owns it. */
 internal fun backgroundHandling(
     player: KitePlayer,
     policy: BackgroundPolicy,
-    pictureInPicture: KitePlayerPictureInPicture?,
-): AutoCloseable = AppleBackgroundHandle(player, policy, pictureInPicture)
+    window: Flow<Boolean>?,
+): AutoCloseable = AppleBackgroundHandle(player, policy, window)
 
 private class AppleBackgroundHandle(
     player: KitePlayer,
     policy: BackgroundPolicy,
-    pictureInPicture: KitePlayerPictureInPicture?,
+    window: Flow<Boolean>?,
 ) : AutoCloseable {
 
     private val applier = BackgroundApplier(PlayerSessionTarget(player), policy)
@@ -83,8 +53,8 @@ private class AppleBackgroundHandle(
         scope.launch {
             player.state.map { it.playsPicture }.distinctUntilChanged().collect(applier::handlePicture)
         }
-        if (pictureInPicture != null) {
-            scope.launch { pictureInPicture.active.collect { showing -> applier.handleWindow(showing) } }
+        if (window != null) {
+            scope.launch { window.collect { showing -> applier.handleWindow(showing) } }
         }
     }
 

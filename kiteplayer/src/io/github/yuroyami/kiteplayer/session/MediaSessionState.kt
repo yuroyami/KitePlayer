@@ -19,7 +19,10 @@ import kotlin.time.Duration.Companion.seconds
 public class MediaSessionState(
     public val phase: MediaSessionPhase,
     public val position: Duration,
-    /** Null for a live stream, where a scrub bar has nothing to scrub along. */
+    /**
+     * Null for a live stream, where a scrub bar has nothing to scrub along. Null too while an item
+     * opens, and for a file that states no length: [live] tells them apart.
+     */
     public val duration: Duration?,
     public val speed: Double,
     public val canSeek: Boolean,
@@ -30,7 +33,25 @@ public class MediaSessionState(
     public val album: String?,
     public val hasNext: Boolean,
     public val hasPrevious: Boolean,
+    /** True for a live stream, once it is open. */
+    public val live: Boolean = false,
 ) {
+    /** The constructor from before [live], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        phase: MediaSessionPhase,
+        position: Duration,
+        duration: Duration?,
+        speed: Double,
+        canSeek: Boolean,
+        hasVideo: Boolean,
+        title: String?,
+        artist: String?,
+        album: String?,
+        hasNext: Boolean,
+        hasPrevious: Boolean,
+    ) : this(phase, position, duration, speed, canSeek, hasVideo, title, artist, album, hasNext, hasPrevious, live = false)
+
     /** True only while sound is moving. */
     public val playing: Boolean get() = phase == MediaSessionPhase.Playing
 
@@ -47,7 +68,8 @@ public class MediaSessionState(
             artist == other.artist &&
             album == other.album &&
             hasNext == other.hasNext &&
-            hasPrevious == other.hasPrevious
+            hasPrevious == other.hasPrevious &&
+            live == other.live
     }
 
     override fun hashCode(): Int {
@@ -62,13 +84,14 @@ public class MediaSessionState(
         result = 31 * result + album.hashCode()
         result = 31 * result + hasNext.hashCode()
         result = 31 * result + hasPrevious.hashCode()
+        result = 31 * result + live.hashCode()
         return result
     }
 
     override fun toString(): String =
         "MediaSessionState(phase=$phase, position=$position, duration=$duration, speed=$speed, " +
             "canSeek=$canSeek, hasVideo=$hasVideo, title=$title, artist=$artist, album=$album, " +
-            "hasNext=$hasNext, hasPrevious=$hasPrevious)"
+            "hasNext=$hasNext, hasPrevious=$hasPrevious, live=$live)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -83,6 +106,7 @@ public class MediaSessionState(
         album: String? = this.album,
         hasNext: Boolean = this.hasNext,
         hasPrevious: Boolean = this.hasPrevious,
+        live: Boolean = this.live,
     ): MediaSessionState = MediaSessionState(
         phase = phase,
         position = position,
@@ -95,6 +119,25 @@ public class MediaSessionState(
         album = album,
         hasNext = hasNext,
         hasPrevious = hasPrevious,
+        live = live,
+    )
+
+    /** The copy from before [live], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        phase: MediaSessionPhase = this.phase,
+        position: Duration = this.position,
+        duration: Duration? = this.duration,
+        speed: Double = this.speed,
+        canSeek: Boolean = this.canSeek,
+        hasVideo: Boolean = this.hasVideo,
+        title: String? = this.title,
+        artist: String? = this.artist,
+        album: String? = this.album,
+        hasNext: Boolean = this.hasNext,
+        hasPrevious: Boolean = this.hasPrevious,
+    ): MediaSessionState = copy(
+        phase, position, duration, speed, canSeek, hasVideo, title, artist, album, hasNext, hasPrevious, live = this.live,
     )
 }
 
@@ -111,7 +154,9 @@ public enum class MediaSessionPhase { Playing, Paused, Buffering, Stopped }
  * the container's tags in [PlayerSnapshot.metadata], and the file name stands in when neither names
  * a title. Next and previous follow the play order, so they answer for what the listener is
  * actually hearing rather than for the list order, and looping the whole queue makes both true.
- * Opening counts as buffering, and idle, ended and failed all count as stopped.
+ * Opening counts as buffering, and idle, ended and failed all count as stopped. An open item is live
+ * when it has no length and either a window of the past or nothing to seek in, so a file that states
+ * no length is not (#1319).
  */
 public fun PlayerSnapshot.toMediaSessionState(progress: Progress): MediaSessionState {
     // A radio station's song shows as the title, and the station moves to the artist line, as a
@@ -138,7 +183,20 @@ public fun PlayerSnapshot.toMediaSessionState(progress: Progress): MediaSessionS
         album = media?.album ?: metadata.tag("album"),
         hasNext = hasNeighbourInPlayOrder(1),
         hasPrevious = hasNeighbourInPlayOrder(-1),
+        live = duration == null && (progress.liveWindow != null || !seekable) && when (status) {
+            PlaybackStatus.Playing, PlaybackStatus.Paused, PlaybackStatus.Buffering -> true
+            PlaybackStatus.Opening, PlaybackStatus.Idle, PlaybackStatus.Ended, PlaybackStatus.Failed -> false
+        },
     )
+}
+
+/**
+ * The same with the kind of [previous] while an item opens. The player knows whether an item has a
+ * picture only once it is open, and a queue of films is not a song between two of them (#1319).
+ */
+internal fun PlayerSnapshot.toMediaSessionState(progress: Progress, previous: MediaSessionState?): MediaSessionState {
+    val state = toMediaSessionState(progress)
+    return if (status == PlaybackStatus.Opening && previous != null) state.copy(hasVideo = previous.hasVideo) else state
 }
 
 /** Container tags are written in whatever case the muxer felt like, so match without it. */
@@ -213,10 +271,11 @@ internal data class MediaSessionMetadata(
     val album: String?,
     val duration: Duration?,
     val hasVideo: Boolean,
+    val live: Boolean = false,
 )
 
 internal fun MediaSessionState.metadata(): MediaSessionMetadata =
-    MediaSessionMetadata(title, artist, album, duration, hasVideo)
+    MediaSessionMetadata(title, artist, album, duration, hasVideo, live)
 
 /** The part of the state that sets the buttons and the rate. Any change here is pushed at once. */
 internal data class MediaSessionTransport(

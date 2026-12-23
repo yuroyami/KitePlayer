@@ -252,7 +252,8 @@ Kotlin compiler, library and already-linked application versions is binary compa
 
 The `kiteplayer` Apple API declares `KitePlayerMediaSession(player, skipInterval = 15.seconds)`
 and `KitePlayer.attachMediaSession(background = ContinueAudio, interruptions = InterruptionPolicy(),
-pictureInPicture = null, skipInterval = 15.seconds)` in the shared Apple source set. The iOS actual
+pictureInPicture = null, skipInterval = 15.seconds)` for macOS and iOS. On tvOS the call is the same
+without `pictureInPicture`, which that platform's player does not have. The iOS and tvOS actual
 keeps the existing `setArtwork(UIImage?)` member and constructor signature. The macOS actual adds
 `setArtwork(NSImage?)`. Both expose `platformToken: Any?` as null, `isAvailable: Boolean` as true,
 and idempotent `close()`. Construction, artwork updates and close belong to the main thread.

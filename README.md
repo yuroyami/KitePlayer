@@ -130,6 +130,8 @@ struct PlayerScreen: View {
 }
 ```
 
+The player stops when SwiftUI frees it with the screen. `try await player.close()` stops it earlier.
+
 `status`, `position`, `duration` and `error` are published properties. `states`, `progress`, `stats`,
 `subtitleCues` and `events` are async sequences. A Swift task that is cancelled cancels the Kotlin call
 it waits on. `player.kotlin` holds the full Kotlin API. [Swift](docs/swift.md) has the details.
@@ -307,17 +309,18 @@ controls are in English unless you pass your own `KitePlayerControlsLabels`.
 ### Without Compose
 
 Each platform has a native view that takes the player: `KitePlayerView` on Android (from XML or
-code), `KitePlayerUIView` on iOS and `KitePlayerAwtView` on the desktop JVM, all in
-`io.github.yuroyami.kiteplayer.view`. A view can also draw default controls with its own toolkit:
+code), `KitePlayerUIView` on iOS, `KitePlayerNSView` in a native macOS app and `KitePlayerAwtView` on the
+desktop JVM, all in `io.github.yuroyami.kiteplayer.view`. Each view except the macOS one can also draw
+default controls with its own toolkit:
 
 ```kotlin
 view.player = player
 view.showsControls = true
 ```
 
-A native macOS app draws into an `AppKitWindow` through `MetalVideoRenderer` instead. The macOS
-sample in `kiteplayer-sample` shows the setup. A web page without Compose draws on a `<canvas>`, as
-the [web setup](#web-setup) describes.
+A native macOS program with no window of its own can draw into an `AppKitWindow`, as the sample in
+`kiteplayer-sample` does. A web page without Compose draws on a `<canvas>`, as the
+[web setup](#web-setup) describes.
 
 <details>
 <summary><b>From Java</b></summary>
@@ -640,9 +643,11 @@ capabilities, built from the code, are in [docs/capabilities.md](docs/capabiliti
   with FFmpeg, libass, the Metal renderers, the Core Text subtitles and the CoreAudio output, so
   `KitePlayer()` makes a player. `KitePlayerUIView` shows the picture, and with `showsControls` it
   draws controls that the focus engine and the remote drive: Play/Pause plays or pauses, and left
-  and right seek by 10 seconds while the bar is hidden. tvOS has no Compose module. There is no
-  picture in picture, and HDR shows as standard range. Nothing has played on an Apple TV yet.
-  `KitePlayer()` on tvOS is *not released yet*.
+  and right seek by 10 seconds while the bar is hidden. `player.attachMediaSession()` fills the Now
+  Playing card and takes the buttons of the remote. tvOS has no Compose module. There is no
+  picture in picture, and HDR shows as standard range. `KitePlayerUIView` asks the television for the
+  frame rate of the video when the viewer allows it, from tvOS 17; `matchesDisplayMode = false` turns
+  that off. Nothing has played on an Apple TV yet. `KitePlayer()` on tvOS is *not released yet*.
 - The engine modules (`kiteplayer-core`, `kiteplayer-io` and `kiteplayer-subtitles`) also build
   for watchOS and Android Native. So do `kiteplayer-output`, `kiteplayer-view`,
   `kiteplayer-adaptive` and `kiteplayer-network`. Where a platform has no audio output, video view or

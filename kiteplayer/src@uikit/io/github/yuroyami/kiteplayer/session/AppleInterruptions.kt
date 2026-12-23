@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.KitePlayer
-import io.github.yuroyami.kiteplayer.KitePlayerPlatform
 import platform.AVFAudio.AVAudioSessionInterruptionNotification
 import platform.AVFAudio.AVAudioSessionInterruptionOptionKey
 import platform.AVFAudio.AVAudioSessionInterruptionOptionShouldResume
@@ -18,23 +17,12 @@ import platform.Foundation.NSOperationQueue
 import platform.darwin.NSObjectProtocol
 
 /**
- * Makes [player] behave when something takes the sound away: a call, another app, or the
- * headphones coming out.
+ * The interruption and headphone handle, as `KitePlayer.attachMediaSession` owns it.
  *
- * iOS reports these as audio session notifications rather than as focus. A call arriving is an
- * interruption that began; the system says on the way out whether resuming is allowed, and this
- * only resumes when it says so. Headphones coming out arrive as a route change whose old device
- * has gone.
- *
- * Close the handle with the player.
+ * The system reports these as audio session notifications rather than as focus. A call arriving is an
+ * interruption that began; the system says on the way out whether resuming is allowed, and this only
+ * resumes when it says so. Headphones coming out arrive as a route change whose old device has gone.
  */
-@Deprecated("Use KitePlayer.attachMediaSession, which owns this part and closes with the player.")
-public fun KitePlayerPlatform.attachInterruptionHandling(
-    player: KitePlayer,
-    policy: InterruptionPolicy = InterruptionPolicy(),
-): AutoCloseable = interruptionHandling(player, policy)
-
-/** The interruption and headphone handle, as `KitePlayer.attachMediaSession` owns it. */
 internal fun interruptionHandling(player: KitePlayer, policy: InterruptionPolicy): AutoCloseable =
     AppleInterruptionHandle(player, policy)
 

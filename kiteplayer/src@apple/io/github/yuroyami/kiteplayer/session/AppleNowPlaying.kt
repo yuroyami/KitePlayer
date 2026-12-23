@@ -39,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 
 /**
- * The now playing card and its buttons, for iOS and macOS alike: both use the MediaPlayer
+ * The now playing card and its buttons, for iOS, tvOS and macOS alike: all use the MediaPlayer
  * framework. Each platform's `KitePlayerMediaSession` owns one and adds what only it has, which
  * is the picture type on both and the playing state on macOS.
  *
@@ -95,8 +95,8 @@ internal class AppleNowPlaying(
         wireCommands()
         feeds += scope.launch {
             combine(player.state, player.progress, artwork, fileArtwork) { snapshot, progress, own, file ->
-                snapshot.toMediaSessionState(progress) to (own ?: file)
-            }.collect { (state, picture) -> show(state, picture) }
+                Triple(snapshot, progress, own ?: file)
+            }.collect { (snapshot, progress, picture) -> show(snapshot.toMediaSessionState(progress, latest), picture) }
         }
         feeds += scope.launch {
             player.coverArt.collect { cover -> fileArtwork.value = cover?.let(coverArtwork) }
@@ -123,10 +123,10 @@ internal class AppleNowPlaying(
         info[MPMediaItemPropertyTitle] = metadata.title ?: ""
         info[MPMediaItemPropertyArtist] = metadata.artist
         info[MPMediaItemPropertyAlbumTitle] = metadata.album
-        // A live stream has no length. The live flag tells the card to draw no scrub bar at all.
+        // The live flag tells the card to draw no scrub bar at all.
         info[MPMediaItemPropertyPlaybackDuration] =
             metadata.duration?.let { NSNumber.numberWithDouble(it.toDouble(DurationUnit.SECONDS)) }
-        info[MPNowPlayingInfoPropertyIsLiveStream] = NSNumber.numberWithBool(metadata.duration == null)
+        info[MPNowPlayingInfoPropertyIsLiveStream] = NSNumber.numberWithBool(metadata.live)
         info[MPNowPlayingInfoPropertyMediaType] = NSNumber.numberWithUnsignedLong(
             if (metadata.hasVideo) MPNowPlayingInfoMediaTypeVideo else MPNowPlayingInfoMediaTypeAudio,
         )

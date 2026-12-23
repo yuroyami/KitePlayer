@@ -47,6 +47,31 @@ class QueueTest {
         harness.close()
     }
 
+    /** Two items with sounds of different rates cannot share a sink, and other apps stay silent between them (#1134). */
+    @Test
+    fun theOutputIsHeldFromTheFirstSoundToTheEndOfTheQueue() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 2_000_000))
+        harness.backend.scriptFor = { item ->
+            if (item.uri == "scripted://second") MediaScript(durationUs = 2_000_000, sampleRate = 44_100) else null
+        }
+        harness.attachRenderer()
+        harness.core.openQueue(listOf(MediaItem("scripted://first"), MediaItem("scripted://second")), startIndex = 0)
+        assertEquals(emptyList(), harness.output.holds, "an item that does not play yet takes nothing from other apps")
+        harness.core.play()
+        assertTrue(harness.runUntil(6.seconds) { harness.core.snapshots.value.queueIndex == 1 && harness.core.snapshots.value.status == PlaybackStatus.Playing })
+        assertEquals(listOf("held"), harness.output.holds, "the change of the item gives nothing back")
+        assertTrue(harness.runUntil(6.seconds) { harness.core.snapshots.value.status == PlaybackStatus.Ended })
+        harness.run(100.milliseconds)
+        assertEquals(listOf("held", "given back"), harness.output.holds)
+
+        harness.core.previous()
+        harness.core.play()
+        harness.run(500.milliseconds)
+        assertEquals("held", harness.output.holds.last(), "it plays again")
+        harness.close()
+        assertEquals(listOf("held", "given back", "held", "given back"), harness.output.holds)
+    }
+
     @Test
     fun `LoopMode All wraps the queue past its end`() = runTest {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 1_000_000))

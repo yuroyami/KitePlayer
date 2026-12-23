@@ -8,23 +8,26 @@ import io.github.yuroyami.kiteplayer.SegmentStoreEntry
 /**
  * What [KiteDownloads] put in [store] for the item at [itemUri] (#680), as the readers of a player
  * see it. Each resource is one entry holding the whole response from byte 0 and a [StoredResponse]
- * record, named as the segment store names it, with no varied headers. A resource is complete
- * once its record is written, which happens after its bytes are published.
+ * record. A resource is complete once its record is written, which happens after its bytes are
+ * published.
  *
  * With [offline], a resource that is not complete fails the open rather than reach the network.
  */
 internal class Downloads(val store: SegmentStore, val offline: Boolean, val itemUri: String) {
     private val reuse = SegmentReuse(store)
 
-    /** The name of the entry for [uri] asked for with [headers]: the address without a login, and the headers with it. */
-    fun name(uri: String, headers: Map<String, String>): String = reuse.entryName(uri, headers, emptyList())
+    /**
+     * The name of the entry for [uri]: its address without a login. The login of the item does not
+     * count, unlike in a playback cache, or a download is lost when its token changes (#1093).
+     */
+    fun name(uri: String): String = reuse.entryName(basicLogin(uri)?.uri ?: uri, emptyMap(), emptyList())
 
     /**
      * The record and the stored bytes of [uri], when it is complete, or null. The caller closes
      * the spans, which a reader does when it closes.
      */
-    fun find(uri: String, headers: Map<String, String>): Pair<StoredResponse, StoredSpans>? {
-        val name = name(uri, headers)
+    fun find(uri: String): Pair<StoredResponse, StoredSpans>? {
+        val name = name(uri)
         val entry = try {
             store.open(name)
         } catch (_: Exception) {
@@ -42,12 +45,9 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
     fun missing(uri: String) = PlaybackException(PlaybackError.NotDownloaded(itemUri, uri))
 
     /** True when an open of [uri] answers from here, by its bytes or, when [offline], by refusing. */
-    fun mayAnswer(uri: String, headers: Map<String, String>): Boolean {
+    fun mayAnswer(uri: String): Boolean {
         if (offline) return true
-        val login = basicLogin(uri)
-        val requested = login?.uri ?: uri
-        val sent = login?.let { withLogin(headers, it) } ?: headers
-        val found = find(requested, sent) ?: return false
+        val found = find(uri) ?: return false
         found.second.close()
         return true
     }

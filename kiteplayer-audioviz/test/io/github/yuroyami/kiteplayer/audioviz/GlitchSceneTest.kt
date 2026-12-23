@@ -26,7 +26,7 @@ class GlitchSceneTest {
             val run = Run(rate = rate)
             // One second of quiet, then a loud second: the loud edge sits 1 s back after two seconds.
             repeat(rate * 2) { frame ->
-                run.next(bands = FloatArray(48) { if (frame < rate) 0.02f else 0.6f })
+                run.next(bands = FloatArray(BAND_COUNT) { if (frame < rate) 0.02f else 0.6f })
             }
             val values = FloatArray(GlitchFields.GROUPS)
             run.scene.fields.read(0.5, upper = false, values)
@@ -42,12 +42,12 @@ class GlitchSceneTest {
     @Test
     fun aPauseWritesNoRowsAndASeekClearsThem() {
         val run = Run()
-        repeat(120) { run.next(bands = FloatArray(48) { 0.6f }) }
+        repeat(120) { run.next(bands = FloatArray(BAND_COUNT) { 0.6f }) }
         val heard = run.scene.fields.heard
-        repeat(60) { run.next(bands = FloatArray(48) { 0.6f }, held = true) }
+        repeat(60) { run.next(bands = FloatArray(BAND_COUNT) { 0.6f }, held = true) }
         assertEquals(heard, run.scene.fields.heard, "a pause wrote heard time")
         run.jumpBack()
-        run.next(bands = FloatArray(48))
+        run.next(bands = FloatArray(BAND_COUNT))
         val values = FloatArray(GlitchFields.GROUPS)
         run.scene.fields.read(0.5, upper = true, values)
         assertTrue(values.all { it == 0f }, "a seek left the old rows")
@@ -180,7 +180,7 @@ class GlitchSceneTest {
         fun play(): List<Float> {
             val run = Run(scene)
             for (frame in 0 until 240) {
-                val bands = FloatArray(48) { band -> 0.25f + 0.2f * sin(frame * 0.1f + band * 0.2f) }
+                val bands = FloatArray(BAND_COUNT) { band -> 0.25f + 0.2f * sin(frame * 0.1f + band * 0.2f) }
                 val hits = when (frame % 30) {
                     0 -> listOf(AudioEventKind.LowTransient to 0.8f)
                     15 -> listOf(AudioEventKind.BodyTransient to 0.6f, AudioEventKind.HighTransient to 0.7f)
@@ -211,7 +211,7 @@ class GlitchSceneTest {
         }
 
         fun next(
-            bands: FloatArray = FloatArray(48) { 0.25f },
+            bands: FloatArray = FloatArray(BAND_COUNT) { 0.25f },
             level: Float = 0.5f,
             hits: List<Pair<AudioEventKind, Float>> = emptyList(),
             structure: AudioEventKind? = null,

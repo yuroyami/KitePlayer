@@ -44,7 +44,7 @@ class PaletteChangeTest {
         val wrong = ArrayList<String>()
         for (palette in listOf(VizPalette.Prism, VizPalette.Prism.turned(20f), VizPalette.Prism.turned(-20f), Fracture.LOOK.palette)) {
             for (level in 32..64 step 2) {
-                val bands = FloatArray(48) { level / 100f }
+                val bands = FloatArray(BAND_COUNT) { level / 100f }
                 val frame = SpectrumFrame(0L, bands, bands, FloatArray(256), level / 100f, 0.5f, 0.5f, 0.5f, 0f, 0f)
                 var most = 0f
                 RenderHarness.forEachFrameOf(Fracture(), 64, 36, 30, palette, source = { frame.copyAt(it) }) { bitmap, step ->

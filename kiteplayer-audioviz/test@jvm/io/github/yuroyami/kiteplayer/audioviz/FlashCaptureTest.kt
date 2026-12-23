@@ -118,6 +118,12 @@ class FlashCaptureTest {
             ("staccato" to SyntheticSong.chord(CHORD_SECONDS + 4f, 4f, open = 0.2f)))
     }
 
+    /** Ten seconds of a sample song, because real music is uneven where the loops repeat themselves (#1259). */
+    @Test
+    fun noSampleSongFlashesMoreThanThePolicyAllows() {
+        overTheCatalogue(listOf("song" to sampleSong("hurry-up-2021.mp3", from = 40f, seconds = SONG_SECONDS + 4f)), (SONG_SECONDS * 60f).toInt())
+    }
+
     /** Runs every drawing over every one of [songs], in Artist, and fails on each count over its limit. */
     private fun overTheCatalogue(
         songs: List<Pair<String, FloatArray>>,
@@ -533,6 +539,7 @@ class FlashCaptureTest {
         /** Seconds the transition run lasts: long enough for a director with two second holds to change several times. */
         const val TRANSITION_SECONDS = 20f
         const val CHORD_SECONDS = 8f
+        const val SONG_SECONDS = 10f
 
         /** The opposing change in relative luminance that makes a leg of a flash. WCAG 2.2. */
         const val STEP = 0.10f

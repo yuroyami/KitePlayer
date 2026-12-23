@@ -100,7 +100,7 @@ class SurfaceClockTest {
             override fun DrawScope.draw(state: VizRenderState) = Unit
         }
         val cap = mutableStateOf(60)
-        val silence = SpectrumFrame.silent(48, 64)
+        val silence = SpectrumFrame.silent(BAND_COUNT, 64)
         val screen = Screen {
             VisualizerSurface(drawing, { silence }, VizPalette.Prism, Modifier.fillMaxSize(), post = false, framesPerSecond = cap.value)
         }
@@ -122,7 +122,7 @@ class SurfaceClockTest {
         val first = changingDirector("a")
         val second = changingDirector("b")
         val director = mutableStateOf(first)
-        val silence = SpectrumFrame.silent(48, 64)
+        val silence = SpectrumFrame.silent(BAND_COUNT, 64)
         val screen = Screen {
             DirectedVisualizerSurface(director.value, { silence }, VizPalette.Prism, Modifier.fillMaxSize(), post = false, framesPerSecond = 30)
         }
@@ -146,7 +146,7 @@ class SurfaceClockTest {
         val first = changingDirector("a")
         val second = changingDirector("b")
         val director = mutableStateOf(first)
-        val silence = SpectrumFrame.silent(48, 64)
+        val silence = SpectrumFrame.silent(BAND_COUNT, 64)
         val screen = Screen {
             DirectedVisualizerSurface(director.value, { silence }, VizPalette.Prism, Modifier.fillMaxSize(), post = true, framesPerSecond = 30)
         }
@@ -167,7 +167,7 @@ class SurfaceClockTest {
     @Test
     fun aReplacedAnalysisSourceDrivesTheMusicClock() {
         for (directed in listOf(false, true)) {
-            val silence = SpectrumFrame.silent(48, 64)
+            val silence = SpectrumFrame.silent(BAND_COUNT, 64)
             val player = SongPlayer(SyntheticSong.drumLoop(8f))
             var loud = player.latest
             val source = mutableStateOf<() -> SpectrumFrame>({ silence })
@@ -206,7 +206,7 @@ class SurfaceClockTest {
     /** What the application chose for the changes is not the surface's to write (#1478). */
     @Test
     fun aDirectedSurfaceLeavesCalmChangesAsTheApplicationSetIt() {
-        val silence = SpectrumFrame.silent(48, 64)
+        val silence = SpectrumFrame.silent(BAND_COUNT, 64)
         for (reduced in listOf(false, true)) {
             val director = VizDirector(listOf(Recorder("one", 0f), Recorder("two", 0f)), seed = 3L)
             director.calmChanges = !reduced

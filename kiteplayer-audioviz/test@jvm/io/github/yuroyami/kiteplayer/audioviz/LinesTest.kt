@@ -176,7 +176,7 @@ class LinesTest {
 
     @Test
     fun theProfileIsSmoothWithFlatEnds() {
-        val bands = FloatArray(48) { 0.1f + 0.4f * RidgeShaper.g((it - 30) / 48f, 0.08f) }
+        val bands = FloatArray(BAND_COUNT) { 0.1f + 0.4f * RidgeShaper.g((it - BAND_COUNT * 0.625f) / BAND_COUNT, 0.08f) }
         val profile = shaped(bands)
         val slope = FloatArray(profile.size)
         Lines.slopes(profile, slope)
@@ -196,10 +196,8 @@ class LinesTest {
 
     @Test
     fun aChordOfThreeSeparatedBandsGivesThreeLobes() {
-        val bands = FloatArray(48) { 0.02f }
-        bands[6] = 0.45f
-        bands[24] = 0.45f
-        bands[42] = 0.45f
+        val bands = FloatArray(BAND_COUNT) { 0.02f }
+        for (share in listOf(0.13f, 0.5f, 0.88f)) bands[(share * BAND_COUNT).toInt()] = 0.45f
         val profile = shaped(bands)
         val peaks = (1 until profile.size - 1).filter { profile[it] > profile[it - 1] && profile[it] >= profile[it + 1] && profile[it] > 0.1f }
         println("chord lobes at sites $peaks")
@@ -215,7 +213,7 @@ class LinesTest {
         val ranges = listOf(80.0 to (0.17f..0.34f), 1_000.0 to (0.34f..0.65f), 8_000.0 to (0.65f..0.87f))
         for ((hertz, range) in ranges) {
             val tone = FloatArray(48_000 * 8) { 0.5f * sin(2.0 * PI * hertz * it / 48_000.0).toFloat() }
-            val player = SongPlayer(tone, bandCount = 48)
+            val player = SongPlayer(tone)
             var frame = player.next(1f / 60f)
             repeat(60) { frame = player.next(1f / 60f) }
             // As drawn: the profile under the window that lays the ends flat.
@@ -279,7 +277,7 @@ class LinesTest {
     @Test
     fun aHeldSineNeverDriftsSideways() {
         val tone = FloatArray(48_000 * 8) { 0.5f * sin(2.0 * PI * 600.0 * it / 48_000.0).toFloat() }
-        val player = SongPlayer(tone, bandCount = 48)
+        val player = SongPlayer(tone)
         val lines = Lines()
         RenderHarness.forEachFrameOf(lines, 160, 90, 180, VizPalette.Prism, source = { player.next(1f / 60f) }) { _, _ -> }
         val out = FloatArray(RidgeShaper.SITES)
@@ -371,7 +369,7 @@ class LinesTest {
         RenderHarness.forEachFrameOf(lines, 160, 90, 241, VizPalette.Prism, source = { step ->
             val frame = frames.frame(step)
             // The last frame jumps back two seconds with a quiet spectrum, as a seek does.
-            if (step == 240) SpectrumFrame(ptsMicros = frame.ptsMicros - 2_000_000L, bands = FloatArray(48), peaks = FloatArray(48),
+            if (step == 240) SpectrumFrame(ptsMicros = frame.ptsMicros - 2_000_000L, bands = FloatArray(BAND_COUNT), peaks = FloatArray(BAND_COUNT),
                 scope = FloatArray(0), level = 0.3f, bass = 0f, mid = 0f, treble = 0f, beat = 0f, pulse = 0f) else frame
         }) { _, _ -> }
         lines.history.profileAt(0.6f, out)
@@ -449,7 +447,7 @@ class LinesTest {
         val glow = FloatArray(122)
         RenderHarness.forEachFrameOf(lines, 160, 90, 122, VizPalette.Artist, source = { step ->
             val frame = frames.frame(step)
-            if (step < 121) frame else SpectrumFrame(ptsMicros = frame.ptsMicros, bands = FloatArray(48), peaks = FloatArray(48),
+            if (step < 121) frame else SpectrumFrame(ptsMicros = frame.ptsMicros, bands = FloatArray(BAND_COUNT), peaks = FloatArray(BAND_COUNT),
                 scope = FloatArray(0), level = 0f, bass = 0f, mid = 0f, treble = 0f, beat = 0f, pulse = 0f)
         }) { _, step -> glow[step] = lines.glowValue }
         val before = glow[120]

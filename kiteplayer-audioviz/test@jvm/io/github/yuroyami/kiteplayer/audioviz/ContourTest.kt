@@ -362,15 +362,13 @@ class ContourTest {
         return contour
     }
 
-    /** A frame whose 48 bands sit at [floor], with the bands under each group of [groups] at its level. */
+    /**
+     * A frame with one band for each hill, all at [floor] and the hills of [groups] at their own level.
+     * The player's 40 bands do not divide into the 24 hills, so no frame of theirs holds one hill alone.
+     */
     private fun bandsFrame(step: Int, floor: Float, groups: Map<Int, Float>, driver: VizDriver? = null): SpectrumFrame {
         val base = InjectedFrames.frame(driver, step)
-        val bands = FloatArray(InjectedFrames.BANDS) { floor }
-        for ((group, level) in groups) {
-            val from = group * InjectedFrames.BANDS / PaperRelief.GROUPS
-            val to = (group + 1) * InjectedFrames.BANDS / PaperRelief.GROUPS
-            for (b in from until to) bands[b] = level
-        }
+        val bands = FloatArray(PaperRelief.GROUPS) { groups[it] ?: floor }
         return SpectrumFrame(
             ptsMicros = base.ptsMicros, bands = bands, peaks = bands, scope = base.scope,
             level = base.level, bass = base.bass, mid = base.mid, treble = base.treble, beat = base.beat, pulse = base.pulse,

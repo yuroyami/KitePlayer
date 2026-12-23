@@ -13,7 +13,7 @@ class EvolutionTest {
 
     /** Runs the pacer over [seconds] of a synthetic song at 60 steps a second and answers it. */
     private fun run(samples: FloatArray, seconds: Float, evolution: Evolution = Evolution()): Evolution {
-        val player = SongPlayer(samples, bandCount = 48)
+        val player = SongPlayer(samples)
         val gestures = Gestures()
         var elapsed = 0f
         var music = 0f
@@ -62,7 +62,7 @@ class EvolutionTest {
     }
 
     private fun morphSteps(samples: FloatArray): List<Int> {
-        val player = SongPlayer(samples, bandCount = 48)
+        val player = SongPlayer(samples)
         val gestures = Gestures()
         val evolution = Evolution()
         val steps = ArrayList<Int>()

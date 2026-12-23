@@ -290,7 +290,7 @@ class Alchemy2Test {
         val rim = InkRim()
         rim.layout(16f / 9f)
         val loud = FloatArray(256) { if (it % 2 == 0) 1f else -1f }
-        rim.evaluate(3f, loud, 3f, FloatArray(48) { 1f }, 1f, 1.4f)
+        rim.evaluate(3f, loud, 3f, FloatArray(BAND_COUNT) { 1f }, 1f, 1.4f)
         assertEquals(rim.xs[0], rim.xs[InkRim.SAMPLES], "the rim closes")
         assertEquals(rim.ys[0], rim.ys[InkRim.SAMPLES], "the rim closes")
         for (i in 0 until InkRim.SAMPLES) {

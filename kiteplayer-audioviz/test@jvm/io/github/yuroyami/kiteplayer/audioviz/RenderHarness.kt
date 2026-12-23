@@ -55,7 +55,7 @@ internal object RenderHarness {
             Song.Calm -> SyntheticSong.calmPadSide(seconds)
             Song.Lively -> SyntheticSong.drumLoopSide(seconds)
         }
-        return SongPlayer(samples, bandCount = 48, side = side)
+        return SongPlayer(samples, side = side)
     }
 
     /**

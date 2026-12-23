@@ -51,6 +51,9 @@ internal class WebAudioSink(
 
     private var render: AudioRenderCallback? = null
     private var feeder: Job? = null
+
+    /** Suspends the device once it has been idle for a while (#1221). */
+    private var rest: Job? = null
     private var block: InterleavedBlock? = null
     private var accepted: AudioFormat? = null
     private var reportedUnderrunFrames = 0
@@ -80,6 +83,8 @@ internal class WebAudioSink(
 
     override suspend fun start() {
         if (feeder != null) return
+        rest?.cancel()
+        rest = null
         device.resume()
         feeder = scope.launch { feedLoop() }
     }
@@ -89,6 +94,20 @@ internal class WebAudioSink(
         feeder?.cancelAndJoin()
         feeder = null
         device.flush()
+        restSoon()
+    }
+
+    /**
+     * Suspends the device after [idleMillis] with nothing to play, so its thread does not go on
+     * writing silence for as long as the player lives (#1221). Not at once: a seek stops and starts
+     * within moments, and a resume takes time. [start] resumes it.
+     */
+    private fun restSoon() {
+        rest?.cancel()
+        rest = scope.launch {
+            delay(idleMillis)
+            device.suspendPlayback()
+        }
     }
 
     /** Suspending the context cuts the sound where it is, so the engine fades it first (#486). */
@@ -96,6 +115,8 @@ internal class WebAudioSink(
 
     override suspend fun setPaused(paused: Boolean): Boolean {
         if (paused) {
+            rest?.cancel()
+            rest = null
             feeder?.cancelAndJoin()
             feeder = null
             device.suspendPlayback()
@@ -121,13 +142,22 @@ internal class WebAudioSink(
         while (device.queuedFrames() > 0 && clock.nanos() < deadline) {
             delay(pollMillis)
         }
+        // The last block has left the queue and is still on its way to the ear (#1221).
+        val left = (deadline - clock.nanos()).coerceAtLeast(0)
+        delay(outputLatencyNanos().coerceIn(0, left) / 1_000_000)
         device.flush()
+        restSoon()
     }
 
     override fun close() {
         closed = true
+        val fed = feeder != null || rest != null
+        rest?.cancel()
+        rest = null
         feeder?.cancel()
         feeder = null
+        // The page's device outlives a worker's sink and would go on running with nothing to play.
+        if (device.outlivesSink && fed) restSoon()
         render = null
         block = null
         accepted = null
@@ -231,6 +261,9 @@ internal class WebAudioSink(
 
         /** Half a block. Refills land well before the queue is short. */
         const val pollMillis = 10L
+
+        /** How long the device stays awake with nothing to play. */
+        const val idleMillis = 1_500L
     }
 }
 
@@ -278,6 +311,9 @@ internal interface WebAudioDevice {
     suspend fun resume()
 
     suspend fun suspendPlayback()
+
+    /** True when [close] leaves the device running for the next sink, as a worker's port does. */
+    val outlivesSink: Boolean get() = false
 
     fun close()
 }

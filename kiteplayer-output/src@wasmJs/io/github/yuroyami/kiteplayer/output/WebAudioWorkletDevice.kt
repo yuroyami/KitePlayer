@@ -219,7 +219,8 @@ registerProcessor('kite-sink', KiteSinkProcessor);
                  : (typeof webkitAudioContext !== 'undefined') ? webkitAudioContext : null;
       if (!Ctor || typeof Blob === 'undefined' || typeof URL === 'undefined') return Promise.resolve(null);
       let ctx;
-      try { ctx = new Ctor(); } catch (e) { return Promise.resolve(null); }
+      // 'playback' asks for the buffer of the lowest power, not of the lowest delay (#1221).
+      try { ctx = new Ctor({ latencyHint: 'playback' }); } catch (e) { return Promise.resolve(null); }
       if (!ctx.audioWorklet) { try { ctx.close(); } catch (e) {} return Promise.resolve(null); }
       const max = ctx.destination.maxChannelCount || 2;
       const channels = Math.max(1, Math.min(wanted, max));

@@ -437,6 +437,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   range when they are built, not only in the setter. An app that builds one from a settings file has
   to catch that (#1260).
 - `Thumbnails.at` takes all its pictures with one decoder (#1202).
+- In the browser, the audio device rests when playback has ended or stopped, and the end of an item
+  waits until its last sound is out (#1221).
 - A volume above 100 percent no longer distorts. The boost is a plain gain, and the limiter turns
   the sound down only around peaks that would pass full scale (#1112).
 - `AudioConfig.binauralDownmix` takes far less work for sources above 48 kHz, because they are

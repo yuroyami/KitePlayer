@@ -173,6 +173,7 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
             streamRun = item.demux.streamRun,
             passThrough = passed,
             apart = ledger::apart,
+            mayStepDownAtOpen = item.demux.variant == null,
         )
     } else if (master == null && alone) {
         // The media playlist is the one variant, and FFmpeg reads it at the switch's address

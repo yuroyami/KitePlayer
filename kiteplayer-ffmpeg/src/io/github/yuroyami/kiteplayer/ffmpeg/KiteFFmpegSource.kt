@@ -180,15 +180,22 @@ public class KiteFFmpegSource internal constructor(
         source.formatName == "hls" && source.durationMicros == null && window?.window() != null &&
             (runs?.runs() ?: switch?.runs()) == null
 
+    /** How much a live playlist listed before the first segment FFmpeg opened, read at the open (#1454). */
+    private val joinedUs: Long = if (source.formatName == "hls") window?.joined() ?: 0L else 0L
+
     /**
      * What this open's times are ahead of the times its playlists' readers count in, which start at
      * the first segment FFmpeg opened, or nothing (#677). FFmpeg's HLS reader dates a live stream's
      * start at the start of the segments its playlist lists, on the stream's own clock: the first
      * packet less the length of the listed segments before the one it opened. The window reads that
-     * same moment as its start, so the two give the shift, both read at the open.
+     * same length, so the two give the shift, both read at the open. An event playlist, and a live
+     * stream in runs, count from that start and not from the stream's clock (#1454).
      */
     private val streamClockShiftUs: Long =
-        if (onStreamClock) source.startTimeMicros - (window?.window()?.first ?: 0L) else 0L
+        if (onStreamClock) source.startTimeMicros + joinedUs else joinedUs
+
+    /** What this open's times are ahead of the start of the segments the playlist listed at the open (#1454). */
+    private val listShiftUs: Long = if (onStreamClock) source.startTimeMicros else 0L
 
     /** The reader's snapshot of the stream runs, read with no I/O and no lock (#706). */
     override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns?
@@ -277,7 +284,7 @@ public class KiteFFmpegSource internal constructor(
 
     /** [events], placed from the first packet, in this open's time (#677). */
     private fun onThisClock(events: List<io.github.yuroyami.kiteplayer.TimedEvent>): List<io.github.yuroyami.kiteplayer.TimedEvent> {
-        val shift = streamClockShiftUs.microseconds
+        val shift = listShiftUs.microseconds
         if (shift == kotlin.time.Duration.ZERO) return events
         return events.map { event ->
             when (event) {
@@ -335,12 +342,14 @@ public class KiteFFmpegSource internal constructor(
 
     /**
      * The length of the content. A file still being written grows (#430), so its length is the
-     * open's, scaled by how much the file has grown since, which is the open's own bit rate.
+     * open's, scaled by how much the file has grown since, which is the open's own bit rate. A live
+     * event keeps every segment, so its length is what its newest playlist lists (#1453).
      */
     override val duration: Pts? get() {
         // A live stream run has no length, even when its playlist ended (#706).
         if (streamRuns?.live == true) return null
         val atOpen = openDuration ?: return null
+        window?.eventLength()?.let { return Pts(maxOf(it, atOpen.micros)) }
         val growing = growing ?: return atOpen
         val from = growing.sizeAtOpen?.takeIf { it > 0 } ?: return atOpen
         // Sampled on the demux worker: the engine's thread never calls the reader itself (#864).
@@ -349,9 +358,11 @@ public class KiteFFmpegSource internal constructor(
     }
 
     // FFmpeg's guess from the bit rate, for an input that states no length, can be minutes out
-    // (#422). The length of a file still being written is one until it ends (#430).
-    override val durationIsEstimate: Boolean =
-        growing != null || source.durationOrigin == io.github.yuroyami.kiteffmpeg.DurationOrigin.Bitrate
+    // (#422). The length of a file still being written is one until it ends (#430), and so is that
+    // of a live event (#1453).
+    override val durationIsEstimate: Boolean
+        get() = growing != null || source.durationOrigin == io.github.yuroyami.kiteffmpeg.DurationOrigin.Bitrate ||
+            openDuration != null && window?.eventGrows() == true
 
     /**
      * Read from the input, never assumed. False for a pipe or a capture device, and a player that
@@ -494,12 +505,12 @@ public class KiteFFmpegSource internal constructor(
      * FFmpeg's HLS reader downloads each rendition of a master playlist on its own, and a DASH
      * presentation reaches it as one, so a sound nobody hears there costs its download (#455).
      */
-    // The map counts from the first segment FFmpeg opened, which is where the mapper's zero is.
+    // The map counts from the first segment the playlist listed, where FFmpeg dates the stream's start.
     override fun timeOfDayAt(position: Pts): Long? =
-        times?.timeOfDayAt(position.micros - streamClockShiftUs)?.let { it.floorDiv(1_000L) }
+        times?.timeOfDayAt(position.micros - listShiftUs)?.let { it.floorDiv(1_000L) }
 
     override fun positionAtTimeOfDay(epochMillis: Long): Pts? =
-        times?.positionAt(epochMillis * 1_000)?.let { Pts(it + streamClockShiftUs) }
+        times?.positionAt(epochMillis * 1_000)?.let { Pts(it + listShiftUs) }
 
     override val timeOfDaySpan: LongRange?
         get() = times?.span()?.let { it.first.floorDiv(1_000L)..it.last.floorDiv(1_000L) }

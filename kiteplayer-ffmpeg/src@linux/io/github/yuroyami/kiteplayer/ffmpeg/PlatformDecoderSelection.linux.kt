@@ -4,13 +4,9 @@ import io.github.yuroyami.kiteplayer.HwdecPolicy
 import io.github.yuroyami.kiteffmpeg.DecoderId
 
 /**
- * Linux has no hardware route in this build, so every codec decodes in software.
- *
- * This is honest, not a placeholder: hardware acceleration is allowed only INSIDE FFmpeg, and the
- * reduced desktop profile compiles no VAAPI hardware acceleration.
- * Claiming a route the build cannot honour would make every open pay an attach that always fails,
- * and would report a hardware decoder in diagnostics that never ran. When VAAPI lands
- * it arrives here, as one more route, with the same measured fallback the Apple axis uses.
+ * Native Linux decodes every codec in software, by choice. KiteFFmpeg has VA-API there, and the desktop
+ * JVM uses it through `linuxRoutes` (#695). This target has no output of its own that could show a
+ * hardware frame, and no route has run on a GPU here, so it claims none. A route would go here.
  */
 internal actual fun platformDecoderSelection(codec: String, policy: HwdecPolicy): DecoderSelection =
     decoderSelection(policy, route = null)

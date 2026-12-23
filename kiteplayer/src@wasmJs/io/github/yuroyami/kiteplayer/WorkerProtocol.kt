@@ -103,7 +103,7 @@ internal sealed class Command(val member: String) {
     data object SupportBundle : Command("supportBundle")
     data object WarningHistory : Command("warningHistory")
 
-    /** Run in the worker, the only side that can read the network on the web (#907). */
+    /** Run in the worker, which reads the network without an async codec module on the page (#907). */
     data class ReadPlaylist(val uri: String, val headers: Map<String, String>) : Command("readPlaylist")
     data class SeekToSubtitleLine(val offset: Int) : Command("seekToSubtitleLine")
     data class StepSubtitleDelay(val offset: Int) : Command("stepSubtitleDelay")

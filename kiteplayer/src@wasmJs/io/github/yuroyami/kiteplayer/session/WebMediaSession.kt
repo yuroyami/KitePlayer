@@ -23,9 +23,10 @@ import kotlin.time.Duration.Companion.seconds
  * Mirrors [player] into the browser's media session and routes its buttons back.
  *
  * That session is what the operating system's media overlay, the keyboard's media keys and a
- * headset read for a page. Browsers show it only while the page plays sound through an `audio` or
- * `video` element. KitePlayer plays through Web Audio, which no browser counts today, so the
- * overlay appears only if the page also plays through such an element.
+ * headset read for a page. Whether a browser shows it for KitePlayer, which plays through Web Audio,
+ * depends on the browser (#1324). Chrome shows it while the page's sound can be heard. Safari shows it
+ * once the page has set `navigator.audioSession.type` to `"playback"` (#1096). Firefox before version
+ * 163 shows it only while an `audio` or `video` element plays.
  *
  * Artwork is a URL here, because that is the only form a browser takes. The item's own cover shows
  * when the page sets none, from a URL made for its bytes (#425). Close it with the player.

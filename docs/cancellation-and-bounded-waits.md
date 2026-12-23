@@ -55,8 +55,10 @@ What this promises, and what it does not:
 - FFmpeg's HLS demuxer does not copy the interrupt callback to two kinds of child context, those
   of sample-AES segments and of subtitle renditions. Only a patch in KiteFFmpeg can fix that, and
   yuroyami/KiteFFmpeg#275 records it.
-- The web build does not block. Its bridge refuses a reader that suspends, so an open there never
-  waits for bytes.
+- On the web, an open through an async codec module waits for bytes without blocking its thread, in
+  the page (#906) and in the worker (#568), and a stop reaches it. Without such a module, the page
+  refuses a reader that suspends, so an open there never waits, and the worker makes synchronous
+  requests, during which no command reaches it.
 
 ## Where the stall timeout lives
 
@@ -217,9 +219,9 @@ with its own. The network module gives one for each platform:
 - Apple: the system's path monitor (`nw_path_monitor`). A network is a path that is satisfied, or
   one the system can bring up when a connection asks for it, such as a VPN on demand.
 
-A worker player on the web (#100) builds its player on the default configuration, so it never
-waits; the web worker still carries `reconnecting` and the warning to the page, as it carries every
-field and warning.
+A worker player on the web (#100) takes its `NetworkRecovery` from the `PlayerConfig` in `WorkerOptions`
+(#902), but not a `status` of its own, which is code and cannot cross. It carries `reconnecting` and
+the warning to the page, as it carries every field and warning.
 
 **Tests.** In the core, with a scripted source and a fake status: a read that fails during
 playback waits, says so, and opens again at its position when the status reports the network

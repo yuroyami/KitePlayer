@@ -558,4 +558,136 @@ class SelectVariantTest {
         assertEquals(1, harness.core.snapshots.value.tracks.selectedVariant, "a chosen variant stays")
         harness.close()
     }
+
+    /** A quality step moves the stream and not the time: the position in a later run stays (#1102). */
+    @Test
+    fun aVariantChangedInPlaceLeavesThePositionInALaterRun() = runTest {
+        val runs = listOf(
+            io.github.yuroyami.kiteplayer.spi.SourceRun("r0", Pts(20_000_000)),
+            io.github.yuroyami.kiteplayer.spi.SourceRun("r1", Pts(20_000_000)),
+        )
+        fun scriptOf(index: Int) = MediaScript(
+            durationUs = 20_000_000, videoCodec = "codec-$index", variants = variants, variantsMovedInPlace = setOf(0, 1),
+            streamRuns = { io.github.yuroyami.kiteplayer.spi.SourceRuns(runs, index, Pts(20_000_000), live = false) },
+        )
+        val harness = CoreHarness(this, script = scriptOf(0))
+        harness.backend.scriptFor = { scriptOf(if (it.demux.streamRun == "r1") 1 else 0) }
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.core.seek(Pts(25_000_000), SeekMode.Precise)
+        harness.run(500.milliseconds)
+        val before = harness.core.position()
+        harness.core.selectVariant(1)
+        val after = harness.core.position()
+        assertTrue((after - before).inWholeMilliseconds in 0L..1_000L, "the position moved from $before to $after")
+        harness.close()
+    }
+
+    private fun CoreHarness.lowered() =
+        core.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.VariantLowered>().map { it.from to it.to }
+
+    /** A step in place starts the measure of the link again, so one slow link makes one step (#1168). */
+    @Test
+    fun oneSlowLinkMakesOneStepWithAChangeInPlaceAndWithAReopen() = runTest {
+        for (inPlace in listOf(setOf(0, 1, 2, 3), emptySet())) {
+            val script = MediaScript(
+                durationUs = 120_000_000,
+                variants = listOf(5_000_000L, 3_000_000L, 1_500_000L, 600_000L)
+                    .mapIndexed { index, bits -> StreamVariant(index = index, bitrate = bits) },
+                variantsMovedInPlace = inPlace,
+                linkBitsPerSecond = { 4_500_000 },
+            )
+            val harness = CoreHarness(this, script = script)
+            harness.openThroughIo { LinkIo(script, harness.clock) }
+            harness.core.play()
+            harness.run(20.seconds)
+            assertEquals(listOf(0 to 1), harness.lowered(), "with $inPlace moved in place")
+            harness.close()
+        }
+    }
+
+    /** A stream with sound only steps down on a slow link as one with a picture does (#1173). */
+    @Test
+    fun aRadioStreamStepsDownOnASlowLink() = runTest {
+        // One audio packet is about 21 ms of sound, so 60 ms for each read is about three times too slow.
+        val script = MediaScript(
+            durationUs = 60_000_000,
+            hasVideo = false,
+            variants = listOf(StreamVariant(index = 0, bitrate = 320_000), StreamVariant(index = 1, bitrate = 64_000)),
+            readDelayUsByVariant = mapOf(0 to 60_000L),
+        )
+        val harness = CoreHarness(this, script = script)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(30.seconds)
+        assertEquals(listOf(0 to 1), harness.lowered())
+        harness.close()
+    }
+
+    @Test
+    fun aRadioStreamStepsUpOnAFastLink() = runTest {
+        val script = MediaScript(
+            durationUs = 60_000_000,
+            hasVideo = false,
+            variants = listOf(StreamVariant(index = 0, bitrate = 64_000), StreamVariant(index = 1, bitrate = 320_000)),
+            linkBitsPerSecond = { 5_000_000 },
+        )
+        val harness = CoreHarness(this, script = script)
+        harness.openThroughIo { LinkIo(script, harness.clock) }
+        harness.core.play()
+        harness.run(30.seconds)
+        assertEquals(1, harness.core.snapshots.value.tracks.selectedVariant)
+        harness.close()
+    }
+
+    /** The quality steps of one queue item say nothing of the next, with or without a gap (#1467). */
+    @Test
+    fun aVariantPinnedForTheNextItemStaysAfterTheItemBeforeWasLowered() = runTest {
+        for (gapless in listOf(true, false)) {
+            val script = MediaScript(
+                durationUs = 30_000_000,
+                variants = listOf(StreamVariant(index = 0, bitrate = 5_000_000), StreamVariant(index = 1, bitrate = 800_000)),
+                readDelayUsByVariant = mapOf(0 to 20_000L),
+            )
+            val harness = CoreHarness(this, script = script, config = PlayerConfig(queue = QueueConfig(gapless = gapless)))
+            harness.attachRenderer()
+            val pinned = MediaItem("scripted://second", demux = DemuxPolicy(variant = 0))
+            harness.core.openQueue(listOf(MediaItem("scripted://first"), pinned), 0)
+            harness.core.play()
+            harness.run(70.seconds)
+            assertEquals(1, harness.core.snapshots.value.queueIndex)
+            assertEquals(0, harness.core.snapshots.value.tracks.selectedVariant, "gapless $gapless")
+            harness.close()
+        }
+    }
+
+    /** The player's limits change under a playing item, with the automatic choice still on (#1175). */
+    @Test
+    fun theVariantLimitsChangeWhileTheItemPlays() = runTest {
+        val script = MediaScript(durationUs = 200_000_000, variants = ladder, linkBitsPerSecond = { 50_000_000 })
+        val harness = CoreHarness(this, script = script)
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://media", io = { LinkIo(script, harness.clock) }))
+        harness.core.play()
+        harness.run(2.seconds)
+        val selected = { harness.core.snapshots.value.tracks.selectedVariant }
+        assertEquals(2, selected(), "no limit yet")
+        harness.core.setVariantLimits(maxBitrate = null, maxVideoHeight = 480)
+        harness.run(5.seconds)
+        assertEquals(0, selected(), "the largest variant inside the limit")
+        harness.core.setVariantLimits(null, null)
+        harness.run(90.seconds)
+        assertEquals(2, selected(), "the fast link takes it up again")
+
+        harness.core.pause()
+        harness.run(1.seconds)
+        harness.core.setVariantLimits(maxBitrate = 100_000, maxVideoHeight = null)
+        harness.run(1.seconds)
+        harness.core.play()
+        harness.run(5.seconds)
+        assertEquals(0, selected(), "none is inside, so the lowest one plays")
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
 }

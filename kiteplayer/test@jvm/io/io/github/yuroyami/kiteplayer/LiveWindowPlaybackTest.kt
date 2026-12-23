@@ -123,6 +123,10 @@ class LiveWindowPlaybackTest {
             assertTrue(player.state.value.seekable, "a live stream with a window is not shown as seekable")
             assertTrue(window.edge - window.start in windowLength - 4.seconds..windowLength + 2.seconds, "the window is $window")
             assertTrue(joined.position in window.start..window.edge, "the position ${joined.position} is outside $window")
+            // A new title moves no time (#1102).
+            val beforeTitle = player.position()
+            player.setItemDetails("another title", artist = null, album = null)
+            assertTrue(player.position() - beforeTitle in (-1).seconds..1.seconds, "the position moved from $beforeTitle to ${player.position()}")
             assertTrue(window.edge - joined.position < 10.seconds, "the open did not join near the edge: ${joined.position} in $window")
 
             // A reload moves the window on.

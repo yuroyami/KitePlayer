@@ -500,6 +500,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A new title or an automatic quality step no longer makes the position of a live stream jump
+  (#1102).
 - An exact seek that decodes for longer than half a second no longer shows a picture from before its
   target (#1101).
 - A seek in a song with a cover picture lands at once. The player waited ten seconds for a picture

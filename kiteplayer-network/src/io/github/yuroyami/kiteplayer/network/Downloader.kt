@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.SegmentStoreEntry
 import io.github.yuroyami.kiteplayer.network.dash.DashAdaptationSet
 import io.github.yuroyami.kiteplayer.network.dash.DashManifestParser
 import io.github.yuroyami.kiteplayer.network.dash.DashRepresentation
@@ -49,17 +50,16 @@ internal class Downloader(
             // tells of fewer than are stored.
             val missing = LinkedHashMap<String, String>()
             for ((name, address) in plan.addresses) {
-                val stored = store.open(name).use(Downloads::completeRecord)
-                if (stored == null) {
-                    missing[name] = address
-                } else {
-                    done++
-                    bytes += stored.size
-                }
+                val part = store.open(name).use(::partOf)
+                bytes += part?.end ?: 0
+                if (part != null && part.end >= part.record.size) done++ else missing[name] = address
             }
             report(progress)
             for ((name, address) in missing) {
-                bytes += fetch(root, name, address)
+                bytes += fetch(root, name, address) { moved ->
+                    bytes += moved
+                    report(progress)
+                }
                 done++
                 report(progress)
             }
@@ -104,29 +104,89 @@ internal class Downloader(
         return Plan(bodies, resources)
     }
 
+    /** The start of a resource that is stored: its record, and where its bytes from byte 0 end. */
+    private class Part(val record: StoredResponse, val end: Long)
+
+    /** What [entry] holds from its first byte on, or null when it holds nothing a request can go on from. */
+    private fun partOf(entry: SegmentStoreEntry): Part? {
+        val record = runCatching { entry.record?.let(StoredResponse::decode) }.getOrNull() ?: return null
+        val end = endOfRun(entry.spans())
+        return Part(record, end).takeIf { end > 0 || record.size == 0L }
+    }
+
     private fun holds(name: String): Boolean = store.open(name).use { Downloads.completeRecord(it) != null }
 
     private fun unreachable(address: String) =
         PlaybackException(PlaybackError.SchemeUnsupported(address, address.substringBefore(':'), "a download reads http and https only"))
 
-    /** Fetches [address] and stores it whole under [name]. Returns its size. */
-    private suspend fun fetch(root: KtorMediaIo, name: String, address: String): Long {
-        val reader = root.openRelated(address, null) ?: throw unreachable(address)
-        return reader.use { io ->
-            store.open(name).use { entry ->
-                var size = 0L
-                entry.write(0).use { writer ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
+    /**
+     * Fetches [address] into the entry [name], from the end of what is stored of it (#1100). [moved]
+     * is told how many bytes the store gained, or lost, after each part of a few megabytes; the
+     * last part is the answer.
+     */
+    private suspend fun fetch(root: KtorMediaIo, name: String, address: String, moved: suspend (Long) -> Unit): Long {
+        var part = store.open(name).use(::partOf)
+        while (true) {
+            val from = part?.end ?: 0L
+            val opened = try {
+                root.openRelated(address, null, from = from) ?: throw unreachable(address)
+            } catch (refused: KtorMediaIoException) {
+                // A file that is shorter now has no byte to go on from, so it is read from its start.
+                if (part == null || refused.retryable) throw refused
+                null
+            }
+            val stored = opened?.use { io ->
+                val goesOn = part?.takeIf { io.firstByte == it.end && isSameFile(it.record, io) }
+                if (part != null && goesOn == null) moved(-from)
+                if (goesOn != null || io.firstByte == 0L) keep(name, io, goesOn, moved) else null
+            }
+            if (stored != null) return stored
+            part = null
+        }
+    }
+
+    /** True when [io] answers with the file that [record] describes: the same size, and the same tag or the same date. */
+    private fun isSameFile(record: StoredResponse, io: KtorMediaIo): Boolean = record.size == io.size &&
+        if (record.entityTag != null || io.entityTag != null) record.entityTag == io.entityTag else record.lastModified == io.lastModified
+
+    /**
+     * Stores what [io] answers under [name], after [part] when there is one. It is published in
+     * parts, also when the read fails or is cancelled, so the next run goes on from there. A server
+     * that gives no size or no ranges cannot be asked to go on, so such a file counts only whole.
+     */
+    private suspend fun keep(name: String, io: KtorMediaIo, part: Part?, moved: suspend (Long) -> Unit): Long {
+        if (part == null) store.remove(name)
+        store.open(name).use { entry ->
+            val size = io.size.takeIf { io.seekable }
+            if (part == null && size != null) entry.putRecord(recordOf(io, size).encode())
+            val buffer = ByteArray(64 * 1024)
+            var at = part?.end ?: 0L
+            while (true) {
+                var taken = 0L
+                var ended = false
+                var whole = true
+                val writer = entry.write(at)
+                try {
+                    while (taken < PART_BYTES) {
                         val read = io.read(buffer, 0, buffer.size)
-                        if (read < 0) break
+                        if (read < 0) {
+                            ended = true
+                            break
+                        }
+                        whole = false
                         writer.write(buffer, 0, read)
-                        size += read
+                        whole = true
+                        taken += read
                     }
-                    writer.publish()
+                } finally {
+                    writer.use { if (whole && taken > 0) it.publish() }
                 }
-                entry.putRecord(recordOf(io.location, io.contentType, size).encode())
-                size
+                at += taken
+                if (ended) {
+                    if (size == null) entry.putRecord(recordOf(io, at).encode())
+                    return taken
+                }
+                moved(taken)
             }
         }
     }
@@ -142,13 +202,21 @@ internal class Downloader(
         }
     }
 
-    private fun recordOf(location: String, contentType: String?, size: Long) = StoredResponse(
+    private fun recordOf(io: KtorMediaIo, size: Long) = recordOf(io.location, io.contentType, size, io.entityTag, io.lastModified)
+
+    private fun recordOf(
+        location: String,
+        contentType: String?,
+        size: Long,
+        entityTag: String? = null,
+        lastModified: String? = null,
+    ) = StoredResponse(
         location = location,
         size = size,
         ranged = true,
         contentType = contentType,
-        entityTag = null,
-        lastModified = null,
+        entityTag = entityTag,
+        lastModified = lastModified,
         date = null,
         responseSeconds = wallClockSeconds(),
         initialAgeSeconds = 0,
@@ -312,6 +380,9 @@ internal class Downloader(
 
     private companion object {
         const val MAX_PLAYLIST_BYTES = 16 * 1024 * 1024
+
+        /** How much of a file is stored at a time. A stopped download loses less than this. */
+        const val PART_BYTES = 4L * 1024 * 1024
         val PERIOD = Regex("""<Period[\s>]""")
         val REPRESENTATION = Regex("""<Representation\b(?:[^>]*?/>|[^>]*>[\s\S]*?</Representation>)""")
         val ADAPTATION_SET = Regex("""<AdaptationSet\b[^>]*>[\s\S]*?</AdaptationSet>""")

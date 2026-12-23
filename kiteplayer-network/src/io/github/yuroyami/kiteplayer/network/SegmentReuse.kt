@@ -139,13 +139,7 @@ internal class StorePlan(
         private set
 
     private fun holdsAll(size: Long): Boolean = guarded(false) {
-        if (size == 0L) return@guarded true
-        var end = 0L
-        for (span in entry?.spans().orEmpty()) {
-            if (span.first > end) break
-            end = maxOf(end, span.last + 1)
-        }
-        end >= size
+        size == 0L || endOfRun(entry?.spans().orEmpty()) >= size
     }
 
     /** Set when the open that made this plan gave it up, which may be while its request still answers. */
@@ -281,6 +275,16 @@ internal class StorePlan(
         reuse.failed(failure, sink)
         otherwise
     }
+}
+
+/** Where the run of touching [spans] that starts at byte 0 ends, exclusive. The spans are in order of their start. */
+internal fun endOfRun(spans: List<LongRange>): Long {
+    var end = 0L
+    for (span in spans) {
+        if (span.first > end) break
+        end = maxOf(end, span.last + 1)
+    }
+    return end
 }
 
 /**

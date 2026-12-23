@@ -2,11 +2,14 @@ package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.SegmentStore
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -69,6 +72,60 @@ class KiteDownloadsTest {
         assertEquals(emptyList(), server.take(), "the second token fetched everything again")
         KiteDownloads.remove(film(), store)
         assertEquals(emptySet(), kept(), "files stayed after the removal")
+    }
+
+    private fun bytes(count: Int, seed: Int = 0) = ByteArray(count) { ((it * 31) xor (it shr 9) xor seed).toByte() }
+
+    /** A playlist whose segments are ranges of the one file `/film.mp4`. */
+    private fun serveOneFile(film: ByteArray, tag: String?) {
+        val half = film.size / 2
+        server.put(
+            "/film.m3u8",
+            "#EXTM3U\n#EXT-X-VERSION:4\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n#EXT-X-BYTERANGE:$half@0\nfilm.mp4\n" +
+                "#EXTINF:4,\n#EXT-X-BYTERANGE:$half@$half\nfilm.mp4\n#EXT-X-ENDLIST\n",
+        )
+        server.put("/film.mp4", film, tag = tag)
+    }
+
+    private suspend fun stopHalfWay(item: MediaItem, film: ByteArray) {
+        val stopped = KiteDownloads.download(item, store = store).first { it.bytesDone >= film.size / 2 }
+        assertFalse(stopped.finished)
+        val status = assertNotNull(KiteDownloads.status(item, store))
+        assertTrue(status.bytesDone >= stopped.bytesDone && !status.finished, "the status after the stop: $status after $stopped")
+        server.asked.value = emptyList()
+    }
+
+    @Test
+    fun aFileStoppedInTheMiddleGoesOnFromThere() = runBlocking {
+        val film = bytes(20 * 1024 * 1024)
+        serveOneFile(film, tag = "\"one\"")
+        val item = item("/film.m3u8")
+        stopHalfWay(item, film)
+        assertTrue(download(item).finished)
+        val from = server.asked.value.filter { it.path == "/film.mp4" }.map { assertNotNull(it.range).removePrefix("bytes=").removeSuffix("-").toInt() }
+        assertTrue(from.single() > film.size * 0.4, "the second run asked again from byte $from of ${film.size}")
+        assertContentEquals(film, offline("/film.mp4", item))
+    }
+
+    @Test
+    fun aFileThatChangedOnTheServerStartsAgain() = runBlocking {
+        val item = item("/film.m3u8")
+        serveOneFile(bytes(20 * 1024 * 1024), tag = "\"one\"")
+        stopHalfWay(item, bytes(20 * 1024 * 1024))
+        val newer = bytes(20 * 1024 * 1024, seed = 7)
+        serveOneFile(newer, tag = "\"two\"")
+        val last = download(item)
+        assertTrue(last.finished)
+        assertEquals(KiteDownloads.status(item, store), last)
+        assertContentEquals(newer, offline("/film.mp4", item))
+        // Shorter than what is stored: the server has no such byte.
+        KiteDownloads.remove(item, store)
+        serveOneFile(newer, tag = "\"two\"")
+        stopHalfWay(item, newer)
+        val short = bytes(1024 * 1024, seed = 9)
+        serveOneFile(short, tag = "\"three\"")
+        assertTrue(download(item).finished)
+        assertContentEquals(short, offline("/film.mp4", item))
     }
 
     @Test

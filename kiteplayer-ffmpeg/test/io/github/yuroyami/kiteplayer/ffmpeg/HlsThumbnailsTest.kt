@@ -178,6 +178,24 @@ class HlsThumbnailsTest {
         }
     }
 
+    /** A playlist whose grid is out of range gives no picture, and is read once (#1310). */
+    @Test
+    fun aPlaylistWithNoUsableGridIsReadOnce() = runTest {
+        val images = "#EXTM3U\n#EXT-X-TILES:RESOLUTION=160x90,LAYOUT=65536x65536\n#EXTINF:100,\na.jpg\n#EXT-X-ENDLIST\n"
+        val asked = mutableListOf<String>()
+        val root = assertNotNull(MediaIo.ofBytes(master.encodeToByteArray()).open())
+        val io = object : MediaIo by root {
+            override suspend fun openRelated(uri: String): MediaIo? {
+                asked += uri
+                return MediaIo.ofBytes(images.encodeToByteArray()).open()
+            }
+        }
+        val thumbnails = HlsThumbnails(io, "https://cdn.test/master.m3u8", assertNotNull(HlsThumbnails.choose(hlsImageStreams(master))))
+        assertNull(thumbnails.at(Pts(35_000_000L)))
+        assertNull(thumbnails.at(Pts(12_000_000L)))
+        assertEquals(listOf("https://cdn.test/images/index.m3u8"), asked)
+    }
+
     /** A grid or a tile length out of range gives no picture and never fails (#1310). */
     @Test
     fun aTileGridOutOfRangeGivesNoPicture() {

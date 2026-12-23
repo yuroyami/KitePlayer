@@ -39,7 +39,7 @@ internal class OverlayPixels(viewportWidth: Int, viewportHeight: Int) {
 
 /**
  * The loop that every built-in rasterizer runs: the limits of [SubtitleRasterizer.Companion], the
- * implicit bottom stack and the pixel budget.
+ * implicit bottom stack, the place of the other cues beside each other and the pixel budget.
  * [picture] is where the video lies, which a picture cue is laid on. [drawText] lays out one text cue above a stack that
  * is `stackedBottom` pixels high, asks the budget before it allocates, and returns null when it
  * draws nothing.
@@ -57,7 +57,7 @@ internal fun rasterizeCues(
     if (viewportHeight !in 1..SubtitleRasterizer.MAX_VIEWPORT_SIZE) return emptyList()
     val admitted = SubtitleRasterizer.limitCues(cues)
     val budget = OverlayPixels(viewportWidth, viewportHeight)
-    val images = mutableListOf<OverlayImage>()
+    val drawnCues = mutableListOf<DrawnCue>()
     var stackedBottom = 0
     // ASS `Collisions: Reverse` puts the NEWEST cue at the bottom, so the pile is built from
     // the end of the list and turned back the right way round: the images keep the caller's
@@ -73,27 +73,30 @@ internal fun rasterizeCues(
                 val members = order.filter { it is SubtitleCue.Text && it.layout.region == region }.map { it as SubtitleCue.Text }
                 val group = regionImages(region, members, viewportWidth, viewportHeight, budget, drawText)
                 // Turned now so that the final turn of a reversed pile leaves the group in its own order.
-                images += if (reversed) group.asReversed() else group
+                drawnCues += (if (reversed) group.asReversed() else group).map { DrawnCue(it, layout = null) }
             }
             cue is SubtitleCue.Text -> drawText(cue, stackedBottom, budget)?.let { image ->
-                images += image
+                drawnCues += DrawnCue(image, cue.layout)
                 if (cue.layout.usesImplicitBottomStack) {
                     stackedBottom += image.bitmap.height + STACK_GAP_PX
                 }
             }
             cue is SubtitleCue.Bitmap -> for (region in cue.regions) {
                 // Origin and extent both scale from the authored canvas to the viewport.
-                regionImage(region, viewportWidth, viewportHeight, budget, picture)?.let { images += it }
+                regionImage(region, viewportWidth, viewportHeight, budget, picture)?.let { drawnCues += DrawnCue(it, layout = null) }
                 if (budget.exhausted) break
             }
         }
         if (budget.exhausted) {
-            val drawn = if (reversed) images.asReversed() else images
-            throw SubtitleOverlayLimitException(drawn.toList(), skipped = order.size - index)
+            throw SubtitleOverlayLimitException(inPlace(drawnCues, reversed, viewportHeight), skipped = order.size - index)
         }
     }
-    return if (reversed) images.asReversed() else images
+    return inPlace(drawnCues, reversed, viewportHeight)
 }
+
+/** The images in the caller's order, which a pile built from the end turned round, clear of each other. */
+private fun inPlace(drawn: List<DrawnCue>, reversed: Boolean, viewportHeight: Int): List<OverlayImage> =
+    separated(if (reversed) drawn.asReversed() else drawn, viewportHeight)
 
 /** The gap between two cues of the implicit bottom stack, in pixels. */
 internal const val STACK_GAP_PX: Int = 8

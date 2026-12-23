@@ -667,6 +667,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- After a gapless join the visualiser starts the next song from its own loudness. A quiet song after
+  a loud one stayed small and dim for about a minute (#1473).
 - An `AudioDecoder` may refuse a packet with nothing to give yet, and the player offers it again.
   Playback ended there (#1275).
 - An audio output that stops taking sound without an error is opened again after ten seconds. The

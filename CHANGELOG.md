@@ -505,6 +505,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An ad that fails halfway counts as played for as long as it played, so the film goes on after that
+  much (#1206).
 - `PlayerMemento.fromProperties` reads a queue of thousands of items at once, where the time grew
   with the square of its length (#1205).
 - A pre-roll no longer plays again in the middle of a film after a reconnect or a track change

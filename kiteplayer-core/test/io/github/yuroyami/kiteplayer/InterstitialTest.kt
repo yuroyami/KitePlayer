@@ -208,4 +208,98 @@ class InterstitialTest {
         assertEquals(framesOf(main), harness.sink.framesPlayed)
         harness.close()
     }
+
+    /** An asset whose server stops answering counts for as long as it played (#1206). */
+    @Test
+    fun anAssetThatFailsHalfwayCountsForTheTimeItPlayed() = runTest {
+        val faults = FaultPlan()
+        val harness = CoreHarness(
+            this,
+            script = MediaScript(durationUs = 60_000_000, hasVideo = false, timedEvents = listOf(0L to listOf<TimedEvent>(range()))),
+            faults = faults,
+        )
+        harness.backend.scriptFor = { item -> if (item.uri == "scripted://ad") MediaScript(durationUs = 60_000_000, hasVideo = false) else null }
+        val seen = watch(harness)
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(10.seconds) { harness.core.interstitial.value != null }, "the asset started")
+        harness.run(3.seconds)
+        faults.readsFail = true
+        assertTrue(harness.runUntil(60.seconds) { seen.any { it.event is PlayerEvent.InterstitialEnded } }, "the asset ended")
+        val ended = seen.map { it.event }.filterIsInstance<PlayerEvent.InterstitialEnded>().first()
+        assertEquals(InterstitialEnd.Failed, ended.reason)
+        assertTrue(ended.playback.position >= 2.5.seconds, "it counted ${ended.playback.position}")
+        harness.close()
+    }
+
+    /**
+     * An asset at another sample rate cannot join the main content, which then opens again, and
+     * comes back as the viewer left it all the same (#1194).
+     */
+    @Test
+    fun theMainContentComesBackWithTheTracksItPlayed() = runTest {
+        for (rate in listOf(48_000, 44_100)) {
+            val harness = CoreHarness(
+                this,
+                script = MediaScript(
+                    durationUs = 8_000_000, hasVideo = false, timedEvents = listOf(0L to listOf<TimedEvent>(range())),
+                    additionalAudioTracks = listOf(ScriptedAudioTrack(index = 2, marker = 0.5f)),
+                ),
+            )
+            harness.backend.scriptFor = { item ->
+                if (item.uri == "scripted://ad") MediaScript(durationUs = 2_000_000, hasVideo = false, sampleRate = rate) else null
+            }
+            val seen = watch(harness)
+            harness.open()
+            assertTrue(harness.core.selectTrack(TrackKind.Audio, TrackId(2)) is TrackChange.Applied)
+            harness.core.play()
+            assertTrue(harness.runUntil(20.seconds) { seen.any { it.event is PlayerEvent.InterstitialEnded } }, "the asset ended")
+            harness.run(1.seconds)
+            assertNull(harness.core.interstitial.value)
+            assertEquals(TrackId(2), harness.core.snapshots.value.tracks.selectedAudio, "at $rate Hz")
+            harness.close()
+        }
+    }
+
+    /** A reader whose address a server refused, so the player opens the item again. */
+    private class Refusing : MediaIo {
+        override val size: Long = 4096
+        override val seekable: Boolean = true
+        var refusal: SourceRefusal? = null
+
+        override suspend fun read(into: ByteArray, offset: Int, length: Int): Int = -1
+
+        override suspend fun seek(position: Long) = Unit
+
+        override fun takeRefusal(): SourceRefusal? = refusal.also { refusal = null }
+
+        override fun close() = Unit
+    }
+
+    /** A pre-roll plays once for an open of the item, however often the player opens its file (#1199). */
+    @Test
+    fun aPreRollPlaysOnceThroughARebuild() = runTest {
+        val harness = CoreHarness(
+            this,
+            script = MediaScript(
+                durationUs = 30_000_000, timedEvents = listOf(0L to listOf<TimedEvent>(range("CUE" to "PRE"))),
+                additionalAudioTracks = listOf(ScriptedAudioTrack(index = 2, marker = 0.5f)),
+            ),
+        )
+        harness.backend.scriptFor = { item -> if (item.uri == "scripted://ad") ad else null }
+        val seen = watch(harness)
+        fun started() = seen.count { it.event is PlayerEvent.InterstitialStarted }
+        val made = mutableListOf<Refusing>()
+        harness.openThroughIo { Refusing().also { made += it } }
+        harness.core.play()
+        assertTrue(harness.runUntil(20.seconds) { seen.any { it.event is PlayerEvent.InterstitialEnded } }, "the pre-roll ended")
+        harness.run(3.seconds)
+        val opened = made.size
+        made.last().refusal = SourceRefusal("https://cdn.test/seg-3.ts?token=old", 403)
+        harness.run(3.seconds)
+        assertEquals(opened + 1, made.size, "the item was not opened again")
+        assertEquals(1, harness.core.timedEvents.value.size)
+        assertEquals(1, started(), "the pre-roll played again")
+        harness.close()
+    }
 }

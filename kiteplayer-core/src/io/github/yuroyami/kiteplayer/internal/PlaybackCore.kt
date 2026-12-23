@@ -13341,8 +13341,9 @@ internal class PlaybackCore(
 
     /** How long the asset that plays has played, as far as the playout limit lets it count. */
     private fun assetPlayedUs(playing: Detour): Long {
-        val active = session ?: return 0L
-        val playedUs = (publishedPositionMicros.value - active.clipStartUs).coerceAtLeast(0L)
+        // A read that failed closed the session already, and the last position it published stands (#1206).
+        val playedUs = session?.let { (publishedPositionMicros.value - it.clipStartUs).coerceAtLeast(0L) }
+            ?: playing.playback.position.inWholeMicroseconds
         return playing.limitUs?.let { minOf(playedUs, (it - playing.playedBeforeUs).coerceAtLeast(0L)) } ?: playedUs
     }
 

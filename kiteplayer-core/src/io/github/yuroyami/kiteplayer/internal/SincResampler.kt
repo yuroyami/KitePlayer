@@ -18,9 +18,9 @@ import kotlin.math.sin
  * a haze of aliasing that a listener hears as "not quite right" without being able to name it.
  *
  * A sinc kernel is the exact answer to the question "what was the signal between these samples", and
- * a windowed one is the practical version of it. Every output frame is a weighted sum of [TAPS]
+ * a windowed one is the practical version of it. Every output frame is a weighted sum of [taps]
  * input frames around its position. The weights depend only on where the output falls BETWEEN two
- * input frames, so all of them are computed once at construction into a table of [PHASES] rows, and
+ * input frames, so all of them are computed once at construction into a table of [phases] rows, and
  * the hot loop is a dot product with no trigonometry in it.
  *
  * ### The one decision that matters
@@ -51,7 +51,7 @@ import kotlin.math.sin
  * There is no timing error to compensate. Output frame `k` is defined at input position
  * `k * source / target` and the kernel is centred on it, so the output is aligned with the input
  * exactly; what the lookahead delays is when a frame can be PRODUCED, not where it sits in time. The
- * stream does start with [TAPS] / 2 input frames of implied silence before it, which fades the first
+ * stream does start with [taps] / 2 input frames of implied silence before it, which fades the first
  * 0.36 ms in at 44.1 kHz, and ends holding the same amount until [flush] pushes it out.
  *
  * One instance per format pair, held by [AudioPipeline]. Not thread safe: it belongs to the audio
@@ -71,10 +71,25 @@ internal class SincResampler(
     /** True when the rates match, in which case the caller should not spend a copy on this stage. */
     val isPassThrough: Boolean get() = sourceRate == targetRate
 
-    private val half = TAPS / 2
+    /**
+     * Input frames under the kernel. [TAPS] going up. Going down, more by the ratio of the rates, up
+     * to [MAX_TAPS]: how fast the filter falls depends on how long it is in time, and [TAPS] frames
+     * of 352.8 kHz are a seventh of what they are at 48, so a tone above the new Nyquist folded back
+     * only 25 dB down (#1129).
+     */
+    private val taps: Int =
+        if (sourceRate <= targetRate) TAPS else minOf((TAPS.toLong() * sourceRate / targetRate + 1) / 2 * 2, MAX_TAPS.toLong()).toInt()
 
     /**
-     * [PHASES] + 1 rows of [TAPS] weights, one row per position between two input frames, and a
+     * Rows of the table between two input frames. A kernel [taps] wide changes that much less from
+     * one input frame to the next, so fewer rows are as exact, and the table stays the same size.
+     */
+    private val phases: Int = maxOf(PHASES * TAPS / taps, MIN_PHASES)
+
+    private val half = taps / 2
+
+    /**
+     * [phases] + 1 rows of [taps] weights, one row per position between two input frames, and a
      * last one that is the first moved one tap later, so the row after any row exists to
      * interpolate towards.
      */
@@ -172,17 +187,17 @@ internal class SincResampler(
         val last = pendingFrames - 1L - half
         while (readIndex <= last) {
             // Between the two rows around the exact position, not the one below it: snapped to a
-            // row, the timing error of up to 1/PHASES of a frame changed from frame to frame, which
+            // row, the timing error of up to 1/phases of a frame changed from frame to frame, which
             // is phase noise that grows with frequency, 62 dB under a 10 kHz tone where the filter
             // allows 94 (#661). libswresample interpolates the same way by default.
-            val scaled = remainder * PHASES
-            val phase = (scaled / targetRate).toInt().coerceIn(0, PHASES - 1)
+            val scaled = remainder * phases
+            val phase = (scaled / targetRate).toInt().coerceIn(0, phases - 1)
             val between = (scaled - phase.toLong() * targetRate).toFloat() / targetRate
-            val row = phase * TAPS
-            val next = row + TAPS
+            val row = phase * taps
+            val next = row + taps
             for (channel in 0 until channels) accumulator[channel] = 0f
             var at = (readIndex - half + 1).toInt() * channels
-            for (tap in 0 until TAPS) {
+            for (tap in 0 until taps) {
                 val below = kernel[row + tap]
                 val weight = below + (kernel[next + tap] - below) * between
                 for (channel in 0 until channels) accumulator[channel] += weight * pending[at + channel]
@@ -232,7 +247,7 @@ internal class SincResampler(
      */
     override fun outputCapacity(inputFrames: Int): Int {
         val frames = if (inputFrames <= 0) half else inputFrames
-        val capacity = (frames.toLong() + TAPS) * targetRate / sourceRate + 2
+        val capacity = (frames.toLong() + taps) * targetRate / sourceRate + 2
         return if (capacity > Int.MAX_VALUE) Int.MAX_VALUE else capacity.toInt()
     }
 
@@ -264,12 +279,12 @@ internal class SincResampler(
         // The lower of the two Nyquists, with a little transition room. Going down, this is what
         // removes the content that would otherwise fold back into the audible band.
         val cutoff = min(1.0, targetRate.toDouble() / sourceRate) * ROLLOFF
-        val table = FloatArray((PHASES + 1) * TAPS)
-        for (phase in 0..PHASES) {
-            val fraction = phase.toDouble() / PHASES
-            val row = phase * TAPS
+        val table = FloatArray((phases + 1) * taps)
+        for (phase in 0..phases) {
+            val fraction = phase.toDouble() / phases
+            val row = phase * taps
             var sum = 0.0
-            for (tap in 0 until TAPS) {
+            for (tap in 0 until taps) {
                 // Distance from this tap to the output position, in input frames.
                 val distance = (tap - half + 1).toDouble() - fraction
                 val value = cutoff * sinc(cutoff * distance) * window(distance)
@@ -278,7 +293,7 @@ internal class SincResampler(
             }
             if (abs(sum) > 1e-9) {
                 val scale = (1.0 / sum).toFloat()
-                for (tap in 0 until TAPS) table[row + tap] *= scale
+                for (tap in 0 until taps) table[row + tap] *= scale
             }
         }
         return table
@@ -303,16 +318,22 @@ internal class SincResampler(
 
     internal companion object {
         /**
-         * Taps per output frame.
+         * Taps per output frame, where the rate goes up; [taps] says how it grows going down.
          *
          * Sixty-four, with the Kaiser window and the corner at [ROLLOFF], computed from the kernel
          * over every phase (#826): from 48 to 44.1 kHz a 23 kHz tone is 76 dB down before it
-         * folds, 19 kHz loses nothing measurable and 20 kHz 0.6 dB; from 96 to 48 kHz, 26 kHz is
-         * 59 dB down. Thirty-two taps with a Blackman window gave 32 dB, 1.5 dB, 4.3 dB and 21 dB.
+         * folds, 19 kHz loses nothing measurable and 20 kHz 0.6 dB. Thirty-two
+         * taps with a Blackman window gave 32 dB, 1.5 dB and 4.3 dB.
          * The cost is 64 multiply-adds per channel per output frame, about 6 million a second at
          * 48 kHz stereo, still small next to the decode.
          */
         const val TAPS: Int = 64
+
+        /** The most taps a large step down takes, which covers a ratio of 16. */
+        const val MAX_TAPS: Int = 1024
+
+        /** The fewest rows a table has. */
+        const val MIN_PHASES: Int = 32
 
         /** The Kaiser window's shape: 7 trades transition width and stopband depth best at [TAPS]. */
         const val KAISER_BETA: Double = 7.0
@@ -334,7 +355,7 @@ internal class SincResampler(
         }
 
         /**
-         * Positions between two input frames that get their own row of weights.
+         * Positions between two input frames that get their own row of weights, for a kernel of [TAPS].
          *
          * An output between two rows takes the weights interpolated between them. Snapped to the
          * row below, the error of up to one part in [PHASES] of a frame was phase noise of -62 dB

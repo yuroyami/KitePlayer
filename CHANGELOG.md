@@ -894,6 +894,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- High-rate files, such as 352.8 kHz from a DSD file, no longer get false tones when they are
+  converted to the rate of the output. The highest audible tones stay (#1129).
 - A change of the equalizer, the balance, the dialogue level or ReplayGain during playback no longer
   clicks. The sound moves to the new setting over ten milliseconds (#1122).
 - The lowest equalizer bands are exact at high sample rates, for example for a DSD file, where they

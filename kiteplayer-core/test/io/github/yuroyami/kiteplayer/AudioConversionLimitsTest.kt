@@ -54,8 +54,9 @@ class AudioConversionLimitsTest {
         val heard = constantThrough(resampler, frames = 100, buffers = 3_000)
         // 300,000 frames in, one frame out for every 300 of them.
         assertTrue(abs(heard.size - 1_000) <= 2, "expected about 1000 frames, got ${heard.size}")
-        // Past the fade-in at the start, the level of a constant signal survives.
-        for (value in heard.drop(1)) assertEquals(0.5f, value, 1e-3f)
+        // Past the fade-in at the start, the level of a constant signal survives. The fade is half of the
+        // 1024 frames of the filter, which is two outputs here (#1129).
+        for (value in heard.drop(2)) assertEquals(0.5f, value, 1e-3f)
     }
 
     @Test

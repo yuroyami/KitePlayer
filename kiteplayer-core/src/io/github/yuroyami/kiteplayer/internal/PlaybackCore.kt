@@ -10844,11 +10844,14 @@ internal class PlaybackCore(
                 wakeIn(if (allDecoded) HANDOFF_POLL else WORKER_POLL)
                 return
             }
+            if (!padded) return wakeIn(HANDOFF_POLL)
             // A fade has been taking the next item's sound for seconds, so its queues are not full;
             // its lanes run, and the ring covers what they owe.
             if (!next.fading && !pendingPrimed(prepared.session)) {
                 // Waited for only while the ring still covers the wait.
-                if (ringRunsDry(active)) {
+                if (soundIsOver(prepared.session)) {
+                    dropPending("the next item has no sound to follow the current one with")
+                } else if (ringRunsDry(active)) {
                     dropPending("the next item was not ready when the current one ran out of sound")
                 } else {
                     wakeIn(HANDOFF_POLL)
@@ -10859,6 +10862,11 @@ internal class PlaybackCore(
         }
         if (active.audio?.joinCrossed == true) {
             swapTo(next, prepared)
+        } else if (soundIsOver(prepared.session) && ringRunsDry(active)) {
+            // It has the device, and none of its sound will ever reach it: what it had is held by a
+            // tempo stage that wants more, or went into the fade. The current item ends here, and
+            // the next one opens on its own (#1107).
+            dropPending("the next item's sound ended before any of it could play")
         } else {
             wakeIn(HANDOFF_POLL)
         }
@@ -12001,9 +12009,17 @@ internal class PlaybackCore(
         val videoReady = video == null || video.queuedFrames > 0 ||
             incoming.videoQueue?.isEndOfStream == true || !incoming.pictureComes ||
             incoming.videoDecoderDeferred
-        val audioReady = incoming.audioLane == null || incoming.audioInFlight.value > 0 ||
-            incoming.audioQueue?.isEndOfStream == true
+        // A queue that ended counts for nothing by itself: a track can end with no sound in it, and
+        // the join would wait for ever for its first sample to play (#1107).
+        val audioReady = incoming.audioLane == null || incoming.audioInFlight.value > 0
         return videoReady && audioReady
+    }
+
+    /** True when the preloaded item's sound came to its end and no decoded buffer of it waits (#1107). */
+    private fun soundIsOver(incoming: OpenSession): Boolean {
+        val queue = incoming.audioQueue ?: return false
+        return incoming.audioLane != null && queue.isEndOfStream && queue.count == 0 &&
+            incoming.audioDecoder?.isDrained != false && incoming.audioInFlight.value == 0
     }
 
     /**

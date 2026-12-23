@@ -898,6 +898,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- Android passthrough: a pause no longer cuts a compressed unit in two, so the receiver goes on
+  without a break after the resume (#1163).
 - Passthrough wakes the player far less often, a short gap in the reading counts as one underrun
   instead of hundreds, and TrueHD reaches the receiver in whole groups (#1188).
 - The position cannot fall back to its value before a seek for a moment while the audio device

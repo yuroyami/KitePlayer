@@ -179,6 +179,14 @@ internal class EncodedTrackOutput(
     /** Room for 16 TrueHD access units or one unit of any other format. */
     private val unit = UnitBuffer(256 * 1024)
 
+    /*
+     * The write a pause cut short: the bytes of [unit] the track has, and the frames of the whole of
+     * it. The next writer finishes it first, so a receiver never gets a part of a unit (#1163). The
+     * writer owns both, and its join and its start hand them over.
+     */
+    private var unitAt = 0
+    private var unitFrames = 0
+
     val isFailed: Boolean get() = failed
 
     fun start() {
@@ -206,8 +214,7 @@ internal class EncodedTrackOutput(
         synchronized(lock) {
             driver.stop()
             driver.flush()
-            writtenFrames = 0L
-            headWrap = AudioTrackSink.WrapState()
+            forgetWritten()
         }
     }
 
@@ -219,8 +226,7 @@ internal class EncodedTrackOutput(
         while (playedFrames() < writtenFrames && polls-- > 0) Thread.sleep(10)
         synchronized(lock) {
             driver.stop()
-            writtenFrames = 0L
-            headWrap = AudioTrackSink.WrapState()
+            forgetWritten()
         }
     }
 
@@ -243,6 +249,14 @@ internal class EncodedTrackOutput(
     fun latencyNanos(): Long {
         val queued = writtenFrames - playedFrames()
         return if (queued <= 0) 0 else AudioTrackSink.framesToNanos(queued, format.sampleRate)
+    }
+
+    /** Nothing written stands any more, the part of a unit in hand included. Under [lock], with no writer. */
+    private fun forgetWritten() {
+        writtenFrames = 0L
+        headWrap = AudioTrackSink.WrapState()
+        unitAt = 0
+        unitFrames = 0
     }
 
     private fun join() {
@@ -270,24 +284,30 @@ internal class EncodedTrackOutput(
     private fun loop() {
         driver.onWriterThreadStart()
         while (running) {
-            unit.reset()
-            val frames = render.onRender(unit, unitsPerWrite, nextStartNanos())
-            if (frames <= 0) {
+            if (unitFrames == 0) {
+                unit.reset()
+                unitAt = 0
+                unitFrames = render.onRender(unit, unitsPerWrite, nextStartNanos()).coerceAtLeast(0)
+            }
+            if (unitFrames == 0) {
                 // Nothing ready: the receiver keeps playing what it holds.
                 Thread.sleep(5)
                 continue
             }
-            var at = 0
-            while (at < unit.used && running) {
-                val written = driver.write(unit.bytes, at, unit.used - at)
+            while (unitAt < unit.used && running) {
+                val written = driver.write(unit.bytes, unitAt, unit.used - unitAt)
                 if (written < 0) {
                     failed = true
                     running = false
                     return
                 }
-                at += written
+                unitAt += written
             }
-            writtenFrames += frames
+            // Counted once the track has all of it, so the clock never runs ahead of the sound.
+            if (unitAt >= unit.used) {
+                writtenFrames += unitFrames
+                unitFrames = 0
+            }
         }
     }
 

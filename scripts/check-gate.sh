@@ -88,6 +88,7 @@ base() {
     run scan_em_dashes
     run python3 scripts/check-test-coverage.py
     run python3 scripts/capabilities.py
+    run python3 scripts/check-licences.py
     run ./scripts/check-artifact-size.sh --lines
     run python3 scripts/check-internal-api.py
 }

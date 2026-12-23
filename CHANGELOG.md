@@ -682,6 +682,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   that comes only at the start of the file (#1091).
 - A recording of an item with a data stream, such as a camera's timecode, keeps the picture and the
   sound instead of ending at its first packet (#1086).
+- The README names LAME among the LGPL libraries that an app ships, and `LICENSE` is the full Apache
+  2.0 text (#1198). `kiteplayer-core` and the Android artifact of `kiteplayer` carry the license
+  text for the data that they take from others.
 - The README marks each part that no release holds yet, and the install lines name only artifacts
   that Maven Central has (#1088).
 - The offline downloads guide and the segment store guide build their player with `KitePlayer { }`.

@@ -5,7 +5,8 @@
 # The smoke mode (--s1b-smoke) opens the clip bundled in the app, makes a precise seek, plays to
 # the end and closes the player. Then it writes Documents/s1b-smoke.json and exits. This script
 # checks that record: nine keys, the seek landed, playback ended, frames were decoded, submitted
-# and presented, the layer held a picture, and the teardown completed.
+# and presented, the layer held a picture, and the teardown completed. It also checks that the app
+# installs from iOS 15 on.
 #
 #   ./scripts/ios-sample-smoke.sh                     # the newest available iPhone simulator
 #   ./scripts/ios-sample-smoke.sh --simulator UDID    # a named simulator
@@ -56,6 +57,9 @@ echo "== Building the app"
 APP=$(find "$ROOT/build/tasks" -maxdepth 5 -path '*_kiteplayer-sample-ios_*IosSimulatorArm64*/bin/Debug-iphonesimulator/*.app' -type d | head -1)
 [ -n "$APP" ] || { echo "FAIL: the build produced no .app under build/tasks" >&2; exit 1; }
 echo "== $APP"
+# Without a deployment target Xcode takes the version of its SDK, and older phones refuse the app (#1280).
+minimum=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist")
+[ "$minimum" = "15.0" ] || { echo "FAIL: the app asks for iOS $minimum and not for 15.0" >&2; exit 1; }
 
 # Uninstalling first also removes the result of an earlier run from the app's data container.
 echo "== Installing and launching with --s1b-smoke"

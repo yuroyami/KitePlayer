@@ -39,7 +39,10 @@ def container(device, direction, source, destination):
 
 
 def spread(values):
-    values = sorted(values)
+    # AVPlayer has no count of dropped pictures for a file on the phone, and the app writes null (#1280).
+    if values and all(value is None for value in values):
+        return "| not reported | | | 0 |"
+    values = sorted(value for value in values if value is not None)
     if not values:
         return "| n/a | | | 0 |"
     p90 = values[min(len(values) - 1, round(0.9 * (len(values) - 1)))]

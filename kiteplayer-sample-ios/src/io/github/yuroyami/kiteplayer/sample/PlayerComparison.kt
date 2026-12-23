@@ -150,7 +150,7 @@ internal class ComparisonController : UIViewController(nibName = null, bundle = 
             append(']')
         }
         withTimeout(WAIT_LIMIT) { probe.seek(0) }
-        val droppedBefore = probe.dropped()
+        val droppedBefore = probe.dropped() ?: 0
         val cpuBefore = processCpuMs()
         var peak = footprintBytes()
         probe.play()
@@ -159,7 +159,7 @@ internal class ComparisonController : UIViewController(nibName = null, bundle = 
             delay(minOf(FOOTPRINT_PERIOD_MS, steadyMs - steady.elapsedNow().inWholeMilliseconds).coerceAtLeast(1))
             peak = maxOf(peak, footprintBytes())
         }
-        return "\"open_ms\":$openMs,\"seeks\":$seeks,\"dropped\":${probe.dropped() - droppedBefore}," +
+        return "\"open_ms\":$openMs,\"seeks\":$seeks,\"dropped\":${probe.dropped()?.minus(droppedBefore)}," +
             "\"cpu_ms\":${processCpuMs() - cpuBefore},\"peak_footprint_kb\":${peak / 1024}"
     }
 
@@ -177,8 +177,8 @@ internal class ComparisonController : UIViewController(nibName = null, bundle = 
         fun positionMs(): Double
         fun play()
 
-        /** The pictures the player itself counts as dropped so far. */
-        fun dropped(): Long
+        /** The pictures the player itself counts as dropped so far, or null when it does not count them. */
+        fun dropped(): Long?
         suspend fun close()
     }
 
@@ -214,8 +214,10 @@ internal class ComparisonController : UIViewController(nibName = null, bundle = 
             player?.play()
         }
 
-        override fun dropped(): Long = player?.currentItem?.accessLog()?.events
-            ?.sumOf { (it as AVPlayerItemAccessLogEvent).numberOfDroppedVideoFrames } ?: 0
+        // The access log belongs to network playback. A file on the phone has none, and no log is not
+        // a count of zero (#1280).
+        override fun dropped(): Long? = player?.currentItem?.accessLog()?.events
+            ?.sumOf { (it as AVPlayerItemAccessLogEvent).numberOfDroppedVideoFrames }
 
         override suspend fun close() {
             player?.pause()
@@ -246,8 +248,8 @@ internal class ComparisonController : UIViewController(nibName = null, bundle = 
             checkNotNull(player).seek(targetMs.milliseconds, SeekMode.Precise)
         }
 
-        override fun positionMs(): Double =
-            player?.progress?.value?.position?.inWholeMicroseconds?.let { it / 1000.0 } ?: -1.0
+        // Not `progress`: it updates every 200 ms and holds the target while a seek runs (#1280).
+        override fun positionMs(): Double = player?.position()?.inWholeMicroseconds?.let { it / 1000.0 } ?: -1.0
 
         override fun play() {
             player?.play()

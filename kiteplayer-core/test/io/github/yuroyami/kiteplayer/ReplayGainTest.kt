@@ -99,6 +99,39 @@ class ReplayGainTest {
         assertClose(-9f, tags.trackGainDb!!)
     }
 
+    /** Matroska's one name means the track on the stream and the album on the container (#1285). */
+    @Test
+    fun matroskaTagNamesAreReadFromTheSideTheyAreOn() {
+        for (album in listOf("ALBUM/REPLAYGAIN_", "REPLAYGAIN_", "album/replaygain_")) {
+            val tags = parseReplayGain(
+                container = mapOf("${album}GAIN" to "-7 dB", "${album}PEAK" to "0.9"),
+                stream = mapOf("REPLAYGAIN_GAIN" to "-4 dB", "REPLAYGAIN_PEAK" to "0.8"),
+            )
+            assertEquals(ReplayGainTags(-4f, -7f, 0.8f, 0.9f), tags, album)
+        }
+    }
+
+    @Test
+    fun matroskaTagNamesComeAfterTheOnesThatNameTheirMeaning() {
+        val tags = parseReplayGain(
+            container = mapOf("REPLAYGAIN_ALBUM_GAIN" to "-6 dB", "ALBUM/REPLAYGAIN_GAIN" to "-7 dB"),
+            stream = mapOf("REPLAYGAIN_TRACK_GAIN" to "-3 dB", "REPLAYGAIN_GAIN" to "-4 dB"),
+        )
+        assertEquals(ReplayGainTags(-3f, -6f, null, null), tags)
+    }
+
+    @Test
+    fun aMatroskaTagOfOneSideSaysNothingAboutTheOther() {
+        assertEquals(
+            ReplayGainTags(null, -7f, null, null),
+            parseReplayGain(container = mapOf("REPLAYGAIN_GAIN" to "-7 dB"), stream = emptyMap()),
+        )
+        assertEquals(
+            ReplayGainTags(-4f, null, null, null),
+            parseReplayGain(container = emptyMap(), stream = mapOf("REPLAYGAIN_GAIN" to "-4 dB")),
+        )
+    }
+
     @Test
     fun `the mode picks which measurement is used`() {
         val tags = ReplayGainTags(trackGainDb = -6f, albumGainDb = -12f, trackPeak = null, albumPeak = null)

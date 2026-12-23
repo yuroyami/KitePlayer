@@ -48,7 +48,7 @@ public object WebVttParser {
                 val style = line.startsWith("STYLE")
                 i++
                 val css = StringBuilder()
-                while (i < lines.size && lines[i].isNotBlank()) {
+                while (i < lines.size && !isXmlBlank(lines[i])) {
                     if (style) css.append(lines[i]).append('\n')
                     i++
                 }
@@ -65,13 +65,13 @@ public object WebVttParser {
             i++
 
             val body = StringBuilder()
-            while (i < lines.size && lines[i].isNotBlank() && parseTiming(lines[i]) == null) {
+            while (i < lines.size && !isXmlBlank(lines[i]) && parseTiming(lines[i]) == null) {
                 if (body.isNotEmpty()) body.append('\n')
                 body.append(lines[i])
                 i++
             }
 
-            val spans = vttSpans(body.toString().trim(), sheet, identifier)
+            val spans = bodySpans(body.toString(), sheet, identifier)
             identifier = null
             if (spans.isNotEmpty()) {
                 cues += SubtitleCue.Text(
@@ -89,7 +89,7 @@ public object WebVttParser {
     }
 
     /** One cue's body from a container track, timing already on the packet, with no stylesheet. */
-    public fun parseCueBody(body: String): List<StyledSpan> = vttSpans(body.trim(), VttStyleSheet.EMPTY, null)
+    public fun parseCueBody(body: String): List<StyledSpan> = bodySpans(body, VttStyleSheet.EMPTY, null)
 
     /**
      * A parser for the cues of one container track whose [header] is the start of a WebVTT file,
@@ -104,7 +104,7 @@ public object WebVttParser {
             if (lines[i].startsWith("STYLE") && isBlockKeyword(lines[i])) {
                 i++
                 val css = StringBuilder()
-                while (i < lines.size && lines[i].isNotBlank()) css.append(lines[i++]).append('\n')
+                while (i < lines.size && !isXmlBlank(lines[i])) css.append(lines[i++]).append('\n')
                 sheet = sheet.plus(css)
             } else {
                 i++
@@ -215,11 +215,15 @@ public object WebVttParser {
     )
 }
 
+/** The spans of a cue's [body] without the white space at its ends, or none for a body with no text. */
+private fun bodySpans(body: String, sheet: VttStyleSheet, id: String?): List<StyledSpan> =
+    if (body.isBlank()) emptyList() else vttSpans(body.trim(::isXmlSpace), sheet, id)
+
 /** The cues of one WebVTT container track, styled by the `STYLE` blocks of its header (#498). */
 public class WebVttTrackParser internal constructor(private val sheet: VttStyleSheet) {
 
     /** One cue's body, timing already on the packet. */
-    public fun parseCueBody(body: String): List<StyledSpan> = vttSpans(body.trim(), sheet, null)
+    public fun parseCueBody(body: String): List<StyledSpan> = bodySpans(body, sheet, null)
 
     /**
      * One cue of the track, or null when its [body] holds no text. A container keeps a cue's
@@ -233,7 +237,7 @@ public class WebVttTrackParser internal constructor(private val sheet: VttStyleS
         settings: String = "",
         identifier: String? = null,
     ): SubtitleCue.Text? {
-        val spans = vttSpans(body.trim(), sheet, identifier?.trim()?.ifEmpty { null })
+        val spans = bodySpans(body, sheet, identifier?.trim()?.ifEmpty { null })
         if (spans.isEmpty()) return null
         return SubtitleCue.Text(startMicros, endMicros, spans, layout = WebVttParser.layoutOf(settings))
     }

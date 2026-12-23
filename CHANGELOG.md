@@ -491,6 +491,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A log sink of the app that throws no longer ends playback or fails an open (#1218). The one line
+  it was given is lost.
 - On Android the clock no longer runs ahead of the sound after a resume or a seek, until the
   device gives a timestamp (#821). Until then the sink dates each block from the play head, which
   leaves out the delay after the mixer. It now adds the delay it measured at the last timestamp

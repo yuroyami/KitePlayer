@@ -504,6 +504,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A film that opens again after an ad keeps the sound track, the subtitles and the quality it had
+  (#1194).
 - `captureFrame` answers for a song's cover and at the end of an item, where it waited for a picture
   that never came (#1192).
 - A video whose stated frame rate is slightly off no longer drops up to a picture a second (#1187).

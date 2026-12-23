@@ -55,6 +55,60 @@ class AsyncPictureWebTest {
         }
     }
 
+    /** Pictures on the way to the target of a seek are decoded and not converted (#1315). */
+    @Test
+    fun aPictureBeforeTheTargetOfASeekHasNoPixels() = runTest(timeout = 3.minutes) {
+        val setup = karmaMatrixConfig()?.split("\n")
+        if (setup == null) {
+            println("skipped: runs only in the browser half, where the page serves the modules")
+            return@runTest
+        }
+        val (module, media) = setup
+        withContext(Dispatchers.Default) {
+            val folder = module.substringBeforeLast('/')
+            val runtime = KiteFFmpegWeb.loadAsyncRuntime(WebAsyncCodecArtifacts("$folder/kite-jspi.mjs", "$folder/kite-asyncify.mjs"))
+            try {
+                val bytes = checkNotNull(fetchBytes("$media/sync1080p30.mp4")) { "the page could not fetch sync1080p30.mp4" }
+                KiteFFmpegAsyncMediaBackend(runtime).open(MediaItem.from(MediaIo.ofBytes(bytes), "sync1080p30.mp4")).use { session ->
+                    val source = session.source as KiteFFmpegSource
+                    val stream = checkNotNull(source.firstVideo)
+                    source.selectStreams(setOf(stream.index))
+                    val decoder = checkNotNull(source.videoDecoderFactories().first().create(stream, HwdecPolicy.Off))
+                    val pictures = mutableListOf<Pair<Long, Boolean>>()
+                    var newestSkipped = Long.MIN_VALUE
+                    suspend fun take(): Boolean {
+                        val frame = decoder.receive() ?: return false
+                        pictures += frame.pts.micros to (frame as AsyncWebVideoFrame).hasPicture
+                        frame.close()
+                        return true
+                    }
+                    try {
+                        decoder.skipNonReferenceFrames(true)
+                        var sent = 0
+                        while (sent < 60) {
+                            val packet = source.readPacket() ?: break
+                            if (packet.streamIndex == stream.index) {
+                                if (sent == 40) decoder.skipNonReferenceFrames(false)
+                                while (!decoder.send(packet)) check(take()) { "the decoder took no packet and gave no picture" }
+                                if (sent < 40) newestSkipped = maxOf(newestSkipped, packet.pts?.micros ?: Long.MIN_VALUE)
+                                sent++
+                                while (take()) Unit
+                            }
+                            packet.close()
+                        }
+                    } finally {
+                        decoder.close()
+                    }
+                    assertTrue(pictures.any { it.first <= newestSkipped }, "no picture came out while skipping")
+                    assertTrue(pictures.any { it.first > newestSkipped }, "no picture came out after it")
+                    assertTrue(pictures.all { (at, shown) -> shown == (at > newestSkipped) }, "skipped to $newestSkipped: $pictures")
+                }
+            } finally {
+                runtime.close()
+            }
+        }
+    }
+
     /** The first picture of [bytes] through [backend], painted as RGBA into a new JavaScript array. */
     private suspend fun firstPicture(backend: MediaBackend, bytes: ByteArray): JsAny =
         backend.open(MediaItem.from(MediaIo.ofBytes(bytes), "sync1080p30.mp4")).use { session ->

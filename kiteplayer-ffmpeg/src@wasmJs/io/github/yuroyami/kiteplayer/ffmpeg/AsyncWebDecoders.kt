@@ -108,6 +108,12 @@ private class AsyncVideoDecoder(
     private var skip: DecoderSkip = openingSkip
     private var skipApplied: DecoderSkip = openingSkip
 
+    /** Whether the engine asked to skip, whatever level the decoder was opened with. */
+    private var skipping = false
+
+    /** The newest packet that went in while the engine skipped: no picture up to it is shown (#1315). */
+    private var unseenUntil: Pts? = null
+
     private var closed = false
 
     override val hardware: HwdecStatus get() = HwdecStatus.Software
@@ -117,6 +123,7 @@ private class AsyncVideoDecoder(
     override val damagedInputs: Long get() = decoder.corruptDataSkipped
 
     override fun skipNonReferenceFrames(skip: Boolean) {
+        skipping = skip
         if (openingSkip >= DecoderSkip.NonReference) return
         this.skip = if (skip) DecoderSkip.NonReference else openingSkip
     }
@@ -126,7 +133,10 @@ private class AsyncVideoDecoder(
             decoder.setSkipFrame(skip)
             skipApplied = skip
         }
-        return decoder.send((packet as AsyncPlayerPacket?)?.packet?.native)
+        val taken = decoder.send((packet as AsyncPlayerPacket?)?.packet?.native)
+        val at = packet?.pts
+        if (taken && skipping && at != null) unseenUntil = maxOf(at, unseenUntil ?: at)
+        return taken
     }
 
     override suspend fun receive(): VideoFrame? {
@@ -162,7 +172,9 @@ private class AsyncVideoDecoder(
             pixelAspectDenominator = info.sampleAspectRatio.den,
         )
         val bytes = info.width.toLong() * info.height * 4
-        val rgba = if (info.width > 0 && info.height > 0 && bytes <= Int.MAX_VALUE) pool.take(bytes.toInt()) else null
+        // The engine closes a picture before the target of a seek without showing it, so it gets none.
+        val seen = unseenUntil.let { it == null || pts > it }
+        val rgba = if (seen && info.width > 0 && info.height > 0 && bytes <= Int.MAX_VALUE) pool.take(bytes.toInt()) else null
         val painted = rgba != null && try {
             converter.copyInto(frame, rgba)
         } catch (failure: FFmpegException) {
@@ -194,6 +206,7 @@ private class AsyncVideoDecoder(
     override suspend fun flush(newGeneration: Generation) {
         decoder.flush()
         generation = newGeneration
+        unseenUntil = null
         continuity.resetEpoch()
     }
 
@@ -231,6 +244,9 @@ internal class AsyncWebVideoFrame(
     override val closedCaptions: ByteArray?,
 ) : VideoFrame {
     override val hardwareSurface: HwSurfaceKind? get() = null
+
+    /** False for a picture before the target of a seek, which nothing shows (#1315). */
+    val hasPicture: Boolean get() = rgba != null
 
     /** Copies the picture into [destination], an array of the same length. False when there is none to copy. */
     fun paintInto(destination: JsAny): Boolean {

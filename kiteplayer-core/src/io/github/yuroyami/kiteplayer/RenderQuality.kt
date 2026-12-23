@@ -10,9 +10,8 @@ package io.github.yuroyami.kiteplayer
  * rather than inside one.
  *
  * Every field's default is the behaviour the engine had before this type existed, and a renderer
- * reads [isNeutral] to skip the work entirely. That is deliberate and is the ladder's first law:
- * DISABLED IS BIT-EXACT. A build that turns nothing on writes the same pixels it always did, which
- * is what makes each pass measurable on its own and what keeps the colour instruments honest.
+ * reads [isNeutral] to skip the work entirely. DISABLED IS BIT-EXACT: a player that turns nothing on
+ * writes the pixels of the plain decoded picture, so the effect of each pass can be measured on its own.
  *
  * Not every renderer can honour these. A renderer applies what it can and ignores the rest. One
  * that applies none of it answers false to `VideoRenderer.appliesRenderQuality`, and the engine
@@ -24,7 +23,7 @@ public class RenderQuality @Throws(IllegalArgumentException::class) constructor(
      * Adds a tiny ordered pattern before the 8-bit write, so a smooth ramp stops collapsing into
      * visible steps.
      *
-     * The cheapest pass on the ladder and the one with the least to argue about: the renderers
+     * The cheapest of these passes: the renderers
      * write `BGRA8Unorm`, and 10-bit sources arrive in 16-bit textures, so without this the extra
      * precision is thrown away by truncation at the very last instruction.
      */
@@ -138,7 +137,7 @@ public class RenderQuality @Throws(IllegalArgumentException::class) constructor(
             animationUpscaler == AnimationUpscaler.Off && !smoothMotion
 
     public companion object {
-        /** Everything off: what the engine did before the ladder, and the default. */
+        /** Everything off: the plain decoded picture, and the default. */
         public val Off: RenderQuality = RenderQuality()
 
         /**

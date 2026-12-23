@@ -56,10 +56,9 @@ public object KitePlayerPlatform {
     /**
      * Whether this platform can put a player in a picture-in-picture window at all.
      *
-     * iOS and macOS answer the system's own static, which needs nothing passed to it. Android cannot
-     * answer properly here because the real question needs a context, so it stays a floor and
-     * `KitePlayerPlatform.supportsPictureInPicture(context)` asks the package manager instead.
-     * Everywhere else it is false.
+     * iOS, macOS, the desktop JVM and the web answer the question itself. On Android the answer needs a
+     * `Context`, so this is only a floor there, and `KitePlayer.supportsPictureInPicture(context)` asks
+     * the package manager. On tvOS and on native Linux and Windows it is false.
      *
      * The host application still owns its Activity, its manifest and the viewer's per-app
      * permission, on both platforms.

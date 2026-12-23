@@ -43,7 +43,7 @@ import kotlin.time.Duration
  * and this canvas is one; anything Compose paints above it afterwards is invisible to that
  * decision. Controls that must be clickable ON TOP of video belong in a borderless window owned by
  * this view's window, which is measurably the only arrangement that works. Controls that do not
- * overlap the video need nothing special. Measured 2026-08-30 across seven arrangements, in
+ * overlap the video need nothing special. Measured across seven arrangements, in
  * `kiteplayer-sample-desktop/INTEROP-SPIKE.md`.
  *
  * Call [release] when the owner is permanently destroyed. Removing the canvas from its container

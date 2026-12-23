@@ -223,22 +223,15 @@ public interface AudioSinkFactory {
  * ffplay does the opposite of all of this: it resamples, allocates and computes A/V correction
  * inside the device callback. The busy-wait workaround in its Windows path is the visible scar.
  *
- * ### What this interface can and cannot promise, corrected
+ * ### What this interface can and cannot promise
  *
- * An earlier version of this note said the ring is read "with a try-lock, and on contention writes
- * silence". That was never true of any ring in this library: `KotlinAudioRing` takes no lock at all.
- * It once had a worse flaw: while publishing the clock anchor, the real-time thread retried a
- * sequence counter the feeder writes with no bound, a priority inversion on a real-time thread.
- * Both rings now bound that walk: a slot the feeder is changing ends it, and the ring counts it in
- * `segmentGiveups` (#221). The engine's own read of the anchor, off the real-time thread, is bounded
- * the same way and counted in `anchorGiveups` (#827). The shipped macOS path still does not go
- * through this interface: `CoreAudioSink` owns a C callback over a C ring in which the real-time
- * thread is the writer and never waits.
+ * The ring behind this callback, `KotlinAudioRing`, takes no lock, and every wait in it has a bound.
+ * When the feeder is changing the timestamps that the callback reads, the callback gives up at once
+ * and the ring counts that in `segmentGiveups` (#221). The engine's own read of the clock anchor, off
+ * the real-time thread, has the same bound and counts in `anchorGiveups` (#827).
  *
- * This interface remains the contract for every other sink, and `KotlinAudioRing` remains its
- * implementation, permanently: js and wasmJs can never contain C, and the Kotlin ring is the only
- * oracle the C one can be checked against. What it must not be presented as is
- * coverage of the macOS device path.
+ * This is the contract for every sink but the Apple one. `CoreAudioSink` uses a C callback over a C
+ * ring instead, so a test through this interface says nothing about the sound of an Apple device.
  *
  * @return frames written, counted from the start of the buffer. Fewer than the `frames` asked for
  *         means the remainder is silence, and writing that silence is the sink's own obligation.

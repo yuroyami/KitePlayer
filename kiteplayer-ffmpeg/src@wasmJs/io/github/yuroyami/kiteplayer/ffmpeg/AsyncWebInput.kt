@@ -1,4 +1,4 @@
-@file:OptIn(KiteFFmpegLowLevelApi::class, kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(KiteFFmpegLowLevelApi::class, kotlin.js.ExperimentalWasmJsInterop::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
@@ -27,6 +27,7 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaProgram
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.TimedEvent
+import io.github.yuroyami.kiteplayer.internal.webWorkDispatcher
 import io.github.yuroyami.kiteplayer.spi.AudioDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
@@ -34,7 +35,6 @@ import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -126,7 +126,7 @@ internal class MediaIoByteSource(private val io: MediaIo, private val lifetime: 
 internal class AsyncInput(private val source: AsyncMediaSource, private val runtime: AsyncMediaRuntime) : SourceInput {
 
     /** Where the closes run. It is never cancelled, so every close runs to its end. */
-    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
+    internal val scope = CoroutineScope(SupervisorJob() + webWorkDispatcher + CoroutineExceptionHandler { _, _ -> })
 
     /** The container as the last read left it, kept after the close for the engine's last reads. */
     private var snapshot: AsyncMediaInfo = source.info

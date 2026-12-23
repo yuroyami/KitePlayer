@@ -1,6 +1,8 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.internal
 
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 
 /**
  * Every worker on the one thread this runtime has, for the same reason as the JavaScript target.
@@ -9,6 +11,6 @@ import kotlinx.coroutines.Dispatchers
  * their suspension points.
  */
 internal actual fun platformPlaybackDispatchers(): PlaybackDispatchers =
-    PlaybackDispatchers.sharing(Dispatchers.Default)
+    PlaybackDispatchers.sharing(webWorkDispatcher)
 
-internal actual val blockingWorkDispatcher: kotlinx.coroutines.CoroutineDispatcher get() = Dispatchers.Default
+internal actual val blockingWorkDispatcher: CoroutineDispatcher get() = webWorkDispatcher

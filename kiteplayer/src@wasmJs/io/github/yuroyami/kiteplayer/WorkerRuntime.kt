@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteffmpeg.KiteFFmpegWeb
 import io.github.yuroyami.kiteffmpeg.WebAsyncCodecArtifacts
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegAsyncMediaBackend
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
+import io.github.yuroyami.kiteplayer.internal.webWorkDispatcher
 import io.github.yuroyami.kiteplayer.libass.KiteLibassWeb
 import io.github.yuroyami.kiteplayer.mobile.WebCanvasRendererFactory
 import io.github.yuroyami.kiteplayer.output.WebOutputBackend
@@ -14,7 +15,7 @@ import io.github.yuroyami.kiteplayer.output.workerOutputBackend
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlin.js.JsAny
@@ -35,7 +36,7 @@ import kotlin.js.JsAny
  * open one.
  */
 public fun runKitePlayerWorker() {
-    val runtime = WorkerRuntime(MainScope())
+    val runtime = WorkerRuntime(CoroutineScope(SupervisorJob() + webWorkDispatcher))
     workerOnMessage(runtime::receive)
     workerPost(WorkerMessage.Hello(WORKER_PROTOCOL).encode())
 }

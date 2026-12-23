@@ -41,14 +41,15 @@ public object WebVttParser {
         var i = 0
         while (i < lines.size && cues.size < maxCues) {
             val line = lines[i]
-            // Blocks first: NOTE/STYLE/REGION run to the next blank line. The keyword must
+            // Blocks first: NOTE/STYLE/REGION run to the next empty line, and only an empty one: a line
+            // with a space belongs to its block or its cue (#1486). The keyword must
             // stand alone or be followed by whitespace: an identifier that merely
             // BEGINS with one of these words is a cue's own name, not a block.
             if (isBlockKeyword(line)) {
                 val style = line.startsWith("STYLE")
                 i++
                 val css = StringBuilder()
-                while (i < lines.size && !isXmlBlank(lines[i])) {
+                while (i < lines.size && lines[i].isNotEmpty()) {
                     if (style) css.append(lines[i]).append('\n')
                     i++
                 }
@@ -65,7 +66,7 @@ public object WebVttParser {
             i++
 
             val body = StringBuilder()
-            while (i < lines.size && !isXmlBlank(lines[i]) && parseTiming(lines[i]) == null) {
+            while (i < lines.size && lines[i].isNotEmpty() && parseTiming(lines[i]) == null) {
                 if (body.isNotEmpty()) body.append('\n')
                 body.append(lines[i])
                 i++
@@ -104,7 +105,7 @@ public object WebVttParser {
             if (lines[i].startsWith("STYLE") && isBlockKeyword(lines[i])) {
                 i++
                 val css = StringBuilder()
-                while (i < lines.size && !isXmlBlank(lines[i])) css.append(lines[i++]).append('\n')
+                while (i < lines.size && lines[i].isNotEmpty()) css.append(lines[i++]).append('\n')
                 sheet = sheet.plus(css)
             } else {
                 i++
@@ -197,7 +198,8 @@ public object WebVttParser {
             line == keyword || line.startsWith("$keyword ") || line.startsWith("$keyword\t")
         }
 
-    private val LINE_BREAK = Regex("\r\n|\n|\r")
+    // A program that writes Windows line ends twice makes `\r\r\n`, which is one line end (#1486).
+    private val LINE_BREAK = Regex("\r{1,2}\n|\n|\r")
     private val TIMESTAMP = Regex("""(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})\.(\d{1,3})""")
     private val ALIGN = Regex("""align:(\S+)""")
     private val POSITION = Regex("""position:(-?[\d.]+)%""")

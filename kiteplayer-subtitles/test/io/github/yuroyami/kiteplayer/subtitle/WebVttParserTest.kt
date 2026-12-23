@@ -179,4 +179,30 @@ class WebVttParserTest {
         val cue = WebVttParser.parse("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n{\\an8}Literal\n").single()
         assertEquals("{\\an8}Literal", cue.plainText)
     }
+
+    private fun texts(file: String) = WebVttParser.parse(file).map { it.plainText }
+
+    /** Only an empty line ends a cue or a style block, as the standard says (#1486). */
+    @Test
+    fun aLineOfOneSpaceDoesNotEndTheCue() {
+        val cue = "align:start position:0%\n \nhi<00:00:00.480><c> everyone</c>\n"
+        val file = "WEBVTT\n\n00:00:00.000 --> 00:00:02.790 $cue\n00:00:03.000 --> 00:00:04.000 $cue"
+        assertEquals(listOf("hi everyone", "hi everyone"), texts(file))
+        assertEquals(emptyList(), texts("WEBVTT\n\n00:00:00.000 --> 00:00:02.790\n \n\n"), "a cue of spaces shows nothing")
+    }
+
+    @Test
+    fun lineEndsWrittenTwiceDoNotLoseEveryCue() {
+        assertEquals(listOf("one\ntwo"), texts("WEBVTT\r\r\n\r\r\n00:00:01.000 --> 00:00:02.000\r\r\none\r\r\ntwo\r\r\n"))
+        assertEquals(listOf("one\ntwo"), texts("WEBVTT\r\r00:00:01.000 --> 00:00:02.000\rone\rtwo\r"), "an old Mac file")
+    }
+
+    @Test
+    fun aLineOfOneSpaceDoesNotEndTheStyleBlock() {
+        val style = "STYLE\n::cue(.a) { color: red }\n \n::cue(.b) { color: yellow }\n\n"
+        val yellow = 0xFFFFFF00.toInt()
+        val file = "WEBVTT\n\n${style}00:00:01.000 --> 00:00:02.000\n<c.b>x</c>\n"
+        assertEquals(yellow, WebVttParser.parse(file).single().spans.single().style.primaryColor)
+        assertEquals(yellow, WebVttParser.trackParser("WEBVTT\n\n$style").parseCueBody("<c.b>x</c>").single().style.primaryColor)
+    }
 }

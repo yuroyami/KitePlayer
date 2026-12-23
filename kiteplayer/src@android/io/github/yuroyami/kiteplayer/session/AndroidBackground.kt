@@ -5,8 +5,17 @@ import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.KitePlayerPlatform
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * Stops [player] decoding video for a screen nobody is looking at.
@@ -45,6 +54,13 @@ private class AndroidBackgroundHandle(
     private val activities = StartedActivities(startedBeforeAttach = activityOnScreenNow())
     private var closed = false
 
+    /**
+     * Collects off the main thread and applies on it, like the callbacks, so the applier is only
+     * ever used from one thread. Dispatchers.Main would need a library the app may not have.
+     */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val main = Handler(Looper.getMainLooper())
+
     private val callbacks = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityStarted(activity: Activity) {
             activities.onStarted(activity)?.let { applier.handle(foreground = it) }
@@ -65,12 +81,19 @@ private class AndroidBackgroundHandle(
         // Away at attach is the first trip away; the first start is then the return (#690).
         if (!activities.startsOnScreen) applier.attachedAway()
         application.registerActivityLifecycleCallbacks(callbacks)
+        scope.launch {
+            player.state.map { it.playsPicture }.distinctUntilChanged().collect { present ->
+                main.post { if (!closed) applier.handlePicture(present) }
+            }
+        }
     }
 
     override fun close() {
         if (closed) return
         closed = true
+        scope.cancel()
         application.unregisterActivityLifecycleCallbacks(callbacks)
+        applier.release()
     }
 }
 

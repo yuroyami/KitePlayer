@@ -157,17 +157,15 @@ internal class InterruptionMachine(private val policy: InterruptionPolicy) {
             resumable = false,
             ducked = false,
         )
-        InterruptionEvent.LostTransient -> decide(
-            pause = playing,
-            resumable = policy.resumeAfterTransient,
-            ducked = false,
-        )
+        InterruptionEvent.LostTransient -> decideShort(playing)
         InterruptionEvent.LostTransientCanDuck ->
             if (policy.duckOnTransient) {
-                ducked = playing
+                // Set for a paused player too: the listener may press play while the prompt speaks,
+                // and the gain ends it either way (#1480).
+                ducked = true
                 InterruptionDecision(SessionTransport.None, ducked)
             } else {
-                decide(pause = playing, resumable = policy.resumeAfterTransient, ducked = false)
+                decideShort(playing)
             }
         InterruptionEvent.Gained -> {
             val resume = pausedByPolicy
@@ -190,6 +188,17 @@ internal class InterruptionMachine(private val policy: InterruptionPolicy) {
      * says, because the listener asked to play and has not yet heard anything.
      */
     fun onDelayed(playing: Boolean): InterruptionDecision = decide(pause = playing, resumable = true, ducked = false)
+
+    /**
+     * A short loss. One that begins while another lasts finds a player the policy has paused
+     * already, so it keeps the memory of that pause, and the last gain plays again (#1480).
+     */
+    private fun decideShort(playing: Boolean): InterruptionDecision {
+        val pausedBefore = pausedByPolicy
+        return decide(pause = playing, resumable = policy.resumeAfterTransient, ducked = false).also {
+            if (!playing) pausedByPolicy = pausedBefore
+        }
+    }
 
     private fun decide(pause: Boolean, resumable: Boolean, ducked: Boolean): InterruptionDecision {
         this.ducked = ducked

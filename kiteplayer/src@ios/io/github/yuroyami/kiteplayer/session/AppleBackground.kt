@@ -7,6 +7,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
@@ -78,6 +80,9 @@ private class AppleBackgroundHandle(
         // Becoming active rather than entering the foreground: the second one also fires on the
         // way through a control centre pull, where the app never actually came back.
         observe(UIApplicationDidBecomeActiveNotification, foreground = true)
+        scope.launch {
+            player.state.map { it.playsPicture }.distinctUntilChanged().collect(applier::handlePicture)
+        }
         if (pictureInPicture != null) {
             scope.launch { pictureInPicture.active.collect { showing -> applier.handleWindow(showing) } }
         }
@@ -96,5 +101,6 @@ private class AppleBackgroundHandle(
         scope.cancel()
         observers.forEach(center::removeObserver)
         observers.clear()
+        applier.release()
     }
 }

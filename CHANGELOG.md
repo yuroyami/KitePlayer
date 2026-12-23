@@ -520,6 +520,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A video that starts while the app is in the background, such as the next one of a queue, no longer
+  decodes a picture nobody sees, and an audio item after it is not touched (#1465).
+- A podcast plays on after a phone call that began while a navigation prompt was speaking. The
+  prompt's short loss of the sound hid the longer one that followed it (#1480).
 - On Android, `KiteVideo` keeps the film's own pixels under `VideoScale.Fill` and zoom, where the
   picture was soft (#1403).
 - `KiteVideo` holds a cover that is larger than the view at the size it is drawn, as one plain

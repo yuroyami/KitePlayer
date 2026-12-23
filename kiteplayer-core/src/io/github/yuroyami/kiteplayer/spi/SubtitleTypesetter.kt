@@ -49,7 +49,10 @@ public interface SubtitleTypesetter : AutoCloseable {
      */
     public fun addEvent(payload: ByteArray, startMillis: Long, durationMillis: Long)
 
-    /** Drops every event of the open track. The header and the fonts stay. Called on a seek. */
+    /**
+     * Drops every event of the open track. The header and the fonts stay. A seek does not call this:
+     * the events stay, and [addEvent] gets some of them again.
+     */
     public fun clearEvents()
 
     /**

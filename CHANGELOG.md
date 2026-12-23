@@ -978,6 +978,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- A skip back inside a subtitle line keeps the line on screen in a Matroska file, and so do a
+  screenshot while paused and a step one frame back (#1387).
 - The text of a QuickTime movie, and of an MP4 whose default style is all zero, is white, where it
   was an outline with no fill (#1389).
 - A subtitle language preference picks the full track before one with only the forced lines (#1380).

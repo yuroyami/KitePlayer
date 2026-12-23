@@ -577,6 +577,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- On Android, H.264 and HEVC from transport streams, HLS with `.ts` segments, AVI and raw files
+  decode straight to the screen in `KitePlayerView`, as the same video in MP4 does. HEVC in MP4
+  files with an old or an incomplete record does too (#1506).
 - On Android, VP9 video in WebM, Matroska and MP4 decodes straight to the screen in
   `KitePlayerView`, so HDR VP9 shows as HDR. Each picture was copied and drawn in software, because
   these files name no VP9 level (#1505).

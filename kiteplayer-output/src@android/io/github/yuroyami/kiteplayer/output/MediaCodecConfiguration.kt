@@ -23,10 +23,13 @@ internal data class ParsedMediaCodecConfiguration(
     val csd: CodecSpecificData? = null,
     val opaqueCsd: ByteArray? = null,
     val declaredColor: ColorSpaceInfo? = null,
+    /** True when the parameter sets came with start codes, as the packets then do (#1506). */
+    val annexB: Boolean = false,
 )
 
 /**
- * Parses only self-describing container records. A missing or ambiguous declaration stays on the
+ * Parses only self-describing configurations: a container's record, or for H.264 and HEVC the
+ * parameter sets themselves, as a transport stream gives them (#1506). A missing or ambiguous declaration stays on the
  * software decoder because selecting a hardware profile by guesswork makes runtime fallback likely.
  */
 internal fun parseMediaCodecConfiguration(
@@ -44,13 +47,49 @@ internal fun parseMediaCodecConfiguration(
 }
 
 private fun parseAvcConfiguration(record: ByteArray): ParsedMediaCodecConfiguration? {
+    if (AnnexB.isAnnexB(record)) return parseAvcParameterSets(annexBUnits(record))
     if (record.size < 12 || record[0].u8() != 1) return null
     val profileIdc = record[1].u8()
     val compatibility = record[2].u8()
     val levelIdc = record[3].u8()
-    if (compatibility and AVC_RESERVED_COMPATIBILITY_MASK != 0) return null
     if (!avcHeaderMatchesFirstSps(record, profileIdc, compatibility, levelIdc)) return null
+    return avcConfiguration(
+        profileIdc = profileIdc,
+        compatibility = compatibility,
+        levelIdc = levelIdc,
+        bitDepth = if (profileIdc == 110) 10 else 8,
+        csd = AnnexB.parseAvcC(record) ?: return null,
+    )
+}
 
+/** H.264 whose parameter sets carry start codes, as a transport stream, AVI and a raw file hold them (#1506). */
+private fun parseAvcParameterSets(units: List<ByteArray>): ParsedMediaCodecConfiguration? {
+    val sps = units.filter { it.isNotEmpty() && it[0].u8() and 0x1F == 7 }
+    val pps = units.filter { it.isNotEmpty() && it[0].u8() and 0x1F == 8 }
+    val first = parseAvcSps(sps.firstOrNull() ?: return null) ?: return null
+    if (pps.isEmpty() || first.chromaFormat !in 0..1 || first.lumaDepth != first.chromaDepth) return null
+    if (first.lumaDepth > if (first.profileIdc == 110) 10 else 8) return null
+    return avcConfiguration(
+        profileIdc = first.profileIdc,
+        compatibility = first.compatibility,
+        levelIdc = first.levelIdc,
+        bitDepth = first.lumaDepth,
+        csd = CodecSpecificData(
+            csd0 = AnnexB.concatWithStartCodes(sps) ?: return null,
+            csd1 = AnnexB.concatWithStartCodes(pps) ?: return null,
+            nalLengthSize = 4,
+        ),
+    )?.copy(annexB = true)
+}
+
+private fun avcConfiguration(
+    profileIdc: Int,
+    compatibility: Int,
+    levelIdc: Int,
+    bitDepth: Int,
+    csd: CodecSpecificData,
+): ParsedMediaCodecConfiguration? {
+    if (compatibility and AVC_RESERVED_COMPATIBILITY_MASK != 0) return null
     val profile = when (profileIdc) {
         66 -> if (compatibility and AVC_CONSTRAINT_SET1 != 0) {
             MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedBaseline
@@ -66,8 +105,8 @@ private fun parseAvcConfiguration(record: ByteArray): ParsedMediaCodecConfigurat
         }
         110 -> MediaCodecInfo.CodecProfileLevel.AVCProfileHigh10
         // Android has profile constants for 4:2:2/4:4:4, but avcC's four-byte header does not
-        // prove their coded depth/chroma. Keep those records on the software decoder until the SPS
-        // parser exposes the exact format instead of guessing from a permissive profile envelope.
+        // prove their coded depth/chroma. Keep those records on the software decoder instead of
+        // guessing from a permissive profile envelope.
         else -> return null
     }
     val level = androidAvcLevel(levelIdc, compatibility) ?: return null
@@ -75,8 +114,8 @@ private fun parseAvcConfiguration(record: ByteArray): ParsedMediaCodecConfigurat
         mime = MediaFormat.MIMETYPE_VIDEO_AVC,
         profile = profile,
         level = level,
-        bitDepth = if (profileIdc == 110) 10 else 8,
-        csd = AnnexB.parseAvcC(record) ?: return null,
+        bitDepth = bitDepth,
+        csd = csd,
     )
 }
 
@@ -125,34 +164,64 @@ private fun androidAvcLevel(levelIdc: Int, compatibility: Int): Int? = when (lev
 }
 
 private fun parseHevcConfiguration(record: ByteArray): ParsedMediaCodecConfiguration? {
-    if (record.size < 23 || record[0].u8() != 1) return null
-    if (record[13].u8() and 0xF0 != 0xF0) return null
-    if (record[15].u8() and 0xFC != 0xFC) return null
-    if (record[16].u8() and 0xFC != 0xFC) return null
-    if (record[17].u8() and 0xF8 != 0xF8) return null
-    if (record[18].u8() and 0xF8 != 0xF8) return null
-
+    if (AnnexB.isAnnexB(record)) return parseHevcParameterSets(annexBUnits(record))
+    if (record.size < 23) return null
+    when (record[0].u8()) {
+        // Written before the record was a standard, so its reserved bits say nothing (#1506).
+        0 -> Unit
+        1 -> {
+            if (record[13].u8() and 0xF0 != 0xF0) return null
+            if (record[15].u8() and 0xFC != 0xFC) return null
+            if (record[16].u8() and 0xFC != 0xFC) return null
+            if (record[17].u8() and 0xF8 != 0xF8) return null
+            if (record[18].u8() and 0xF8 != 0xF8) return null
+        }
+        else -> return null
+    }
     val profileTier = record[1].u8()
-    val profileSpace = profileTier ushr 6
-    val highTier = profileTier and 0x20 != 0
-    val profileIdc = profileTier and 0x1F
-    val chromaFormat = record[16].u8() and 0x03
-    val lumaDepth = 8 + (record[17].u8() and 0x07)
-    val chromaDepth = 8 + (record[18].u8() and 0x07)
-    if (profileSpace != 0 || chromaFormat !in 0..1 || lumaDepth != chromaDepth) return null
-    val profile = when (profileIdc) {
-        1 -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain.takeIf { lumaDepth == 8 }
-        2 -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10.takeIf { lumaDepth in 8..10 }
+    return hevcConfiguration(
+        SequenceParameters(
+            profileIdc = profileTier and 0x1F,
+            compatibility = 0,
+            levelIdc = record[12].u8(),
+            chromaFormat = record[16].u8() and 0x03,
+            lumaDepth = 8 + (record[17].u8() and 0x07),
+            chromaDepth = 8 + (record[18].u8() and 0x07),
+            profileSpace = profileTier ushr 6,
+            highTier = profileTier and 0x20 != 0,
+        ),
+        csd = AnnexB.parseHvcC(record) ?: return null,
+    )
+}
+
+/** HEVC whose parameter sets carry start codes, as a transport stream and a raw file hold them (#1506). */
+private fun parseHevcParameterSets(units: List<ByteArray>): ParsedMediaCodecConfiguration? {
+    fun ofType(type: Int) = units.filter { it.size > 2 && (it[0].u8() ushr 1) and 0x3F == type }
+    val sps = ofType(33)
+    val first = parseHevcSps(sps.firstOrNull() ?: return null) ?: return null
+    return hevcConfiguration(
+        first,
+        csd = CodecSpecificData(
+            csd0 = AnnexB.concatWithStartCodes(ofType(32) + sps + ofType(34)) ?: return null,
+            csd1 = null,
+            nalLengthSize = 4,
+        ),
+    )?.copy(annexB = true)
+}
+
+private fun hevcConfiguration(sps: SequenceParameters, csd: CodecSpecificData): ParsedMediaCodecConfiguration? {
+    if (sps.profileSpace != 0 || sps.chromaFormat !in 0..1 || sps.lumaDepth != sps.chromaDepth) return null
+    val profile = when (sps.profileIdc) {
+        1 -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain.takeIf { sps.lumaDepth == 8 }
+        2 -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10.takeIf { sps.lumaDepth in 8..10 }
         else -> null
     } ?: return null
-
-    val level = androidHevcLevel(record[12].u8(), highTier) ?: return null
     return ParsedMediaCodecConfiguration(
         mime = MediaFormat.MIMETYPE_VIDEO_HEVC,
         profile = profile,
-        level = level,
-        bitDepth = lumaDepth,
-        csd = AnnexB.parseHvcC(record) ?: return null,
+        level = androidHevcLevel(sps.levelIdc, sps.highTier) ?: return null,
+        bitDepth = sps.lumaDepth,
+        csd = csd,
     )
 }
 

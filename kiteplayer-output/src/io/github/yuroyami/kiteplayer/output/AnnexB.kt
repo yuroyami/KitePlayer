@@ -2,7 +2,7 @@ package io.github.yuroyami.kiteplayer.output
 
 /** Decoder configuration converted to the start-code form expected by MediaCodec. */
 public class CodecSpecificData(
-    /** SPS data for AVC, or VPS, SPS, and PPS data for HEVC. */
+    /** SPS data for AVC, or VPS, SPS, and PPS data for HEVC. Empty when the HEVC record holds none. */
     public val csd0: ByteArray,
     /** PPS data for AVC. HEVC carries every parameter set in [csd0]. */
     public val csd1: ByteArray?,
@@ -56,9 +56,14 @@ public object AnnexB {
         )
     }
 
-    /** Parses an HEVCDecoderConfigurationRecord. Returns null when the record is malformed. */
+    /**
+     * Parses an HEVCDecoderConfigurationRecord. Returns null when the record is malformed.
+     *
+     * Some writers give it version 0, leave the parameter sets in the stream, or add bytes after the
+     * last array. FFmpeg plays all three, and so are they accepted here.
+     */
     public fun parseHvcC(extradata: ByteArray): CodecSpecificData? {
-        if (extradata.size < 23 || extradata[0].toInt() != 1) return null
+        if (extradata.size < 23 || extradata[0].toInt() !in 0..1 || isAnnexB(extradata)) return null
         val nalLengthSize = (extradata[21].toInt() and 0x03) + 1
         if (!isSupportedLengthSize(nalLengthSize)) return null
 
@@ -92,8 +97,6 @@ public object AnnexB {
             }
         }
 
-        if (at != extradata.size) return null
-        if (vps.isEmpty() || sps.isEmpty() || pps.isEmpty()) return null
         return CodecSpecificData(
             csd0 = concatWithStartCodes(vps + sps + pps) ?: return null,
             csd1 = null,
@@ -170,7 +173,7 @@ public object AnnexB {
         return value
     }
 
-    private fun concatWithStartCodes(units: List<ByteArray>): ByteArray? {
+    internal fun concatWithStartCodes(units: List<ByteArray>): ByteArray? {
         val total = units.fold(0L) { size, unit ->
             val next = size + startCode.size.toLong() + unit.size.toLong()
             if (next > Int.MAX_VALUE.toLong()) return null

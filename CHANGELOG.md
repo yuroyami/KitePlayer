@@ -500,6 +500,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A seek while the network is away waits for it, with `NetworkConfig.recovery`, where it ended
+  playback for many kinds of file (#1121).
 - A reconnect, a new address or a decoder failure during an ad opens the ad again, not the film in
   its place (#1116).
 - A film whose ad resumes at or after the end of the film ends, where it played again from its start

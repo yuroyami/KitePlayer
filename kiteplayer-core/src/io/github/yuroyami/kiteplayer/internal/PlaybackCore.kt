@@ -14288,7 +14288,7 @@ internal class PlaybackCore(
                         ),
                     )
             }
-            keepIfRunning(seekCall)
+            val seekOutcome = seek.outcome
             seekOutcome.exceptionOrNull()?.let { failure ->
                 // The source is poisoned mid-seek; nothing on it can be trusted again. Fail the
                 // session typed instead of freezing the player, and answer every waiting caller.
@@ -14297,7 +14297,13 @@ internal class PlaybackCore(
                 session.discardBeforeUs.value = Long.MIN_VALUE
                 session.landsBeforeTarget.value = false
                 if (renewSeekIfRefused(session, request)) return
-                val error = PlaybackError.SourceUnavailable(media?.uri ?: "", failure, reason)
+                val error = networkLossOf(session, failure) ?: PlaybackError.SourceUnavailable(media?.uri ?: "", failure, reason)
+                // A container that reads to seek fails here when the network is away, so this waits as a
+                // failed read does, and the item opens again where the seek was going (#1121).
+                val waiting = pendingSeek
+                if (waiting == null) pendingSeek = request
+                if (startReconnect(session, error)) return
+                pendingSeek = waiting
                 // Fail first, answer last: a caller resumed by the rejection must observe the
                 // final Failed state, not a session halfway through its teardown.
                 teardownSession()

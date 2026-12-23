@@ -116,6 +116,14 @@ public class VizDirector(
     public var calmChanges: Boolean = false
 
     /**
+     * Reduced motion, set by the surface's own frame loop. Apart from [calmChanges], so the surface
+     * never writes over what the application chose (#1478).
+     */
+    internal var surfaceCalm: Boolean = false
+
+    private val calm: Boolean get() = calmChanges || surfaceCalm
+
+    /**
      * Told, on each drawn frame of a directed surface, which drawing each slot shows and the
      * palette that slot draws it in. Tests read it to check that each side wears its own look.
      */
@@ -251,8 +259,8 @@ public class VizDirector(
     /** A way to change that suits the music and that [next] can arrive by. */
     private fun chooseTransition(frame: SpectrumFrame, next: Visualization): VizTransition {
         val offered = next.transitions
-        preferred?.let { if (it in offered && !(calmChanges && it == VizTransition.StrobeCut)) return it }
-        if (calmChanges) return VizTransition.Crossfade
+        preferred?.let { if (it in offered && !(calm && it == VizTransition.StrobeCut)) return it }
+        if (calm) return VizTransition.Crossfade
         val suited = when {
             frame.mood > 0.7f -> LIVELY
             frame.mood > 0.45f -> MOVING
@@ -263,12 +271,14 @@ public class VizDirector(
         return choices[(nextRandom() * choices.size).toInt().coerceIn(0, choices.size - 1)]
     }
 
-    /** [how], unless a preferred way was set and [next] can arrive by it. */
+    /**
+     * [how], unless a preferred way was set and [next] can arrive by it. A way that [next] does not
+     * list gives way to the plain fade (#1478).
+     */
     private fun allowed(how: VizTransition, next: Visualization): VizTransition {
-        val asked = preferred?.takeUnless { calmChanges && it == VizTransition.StrobeCut }
-        val wanted = asked ?: if (calmChanges) VizTransition.Crossfade else return how
-        // The fallback under reduced motion is the plain fade too, not the rush that [how] may be.
-        return if (wanted in next.transitions) wanted else if (calmChanges) VizTransition.Crossfade else how
+        val asked = preferred?.takeUnless { calm && it == VizTransition.StrobeCut }
+        if (asked != null && asked in next.transitions) return asked
+        return if (!calm && how in next.transitions) how else VizTransition.Crossfade
     }
 
     /**

@@ -203,6 +203,25 @@ class SurfaceClockTest {
         const val DISPLAY_RATE = 120
     }
 
+    /** What the application chose for the changes is not the surface's to write (#1478). */
+    @Test
+    fun aDirectedSurfaceLeavesCalmChangesAsTheApplicationSetIt() {
+        val silence = SpectrumFrame.silent(48, 64)
+        for (reduced in listOf(false, true)) {
+            val director = VizDirector(listOf(Recorder("one", 0f), Recorder("two", 0f)), seed = 3L)
+            director.calmChanges = !reduced
+            val screen = Screen {
+                DirectedVisualizerSurface(director, { silence }, VizPalette.Prism, Modifier.fillMaxSize(), post = false, reducedMotion = reduced)
+            }
+            try {
+                screen.play(0.1f)
+            } finally {
+                screen.close()
+            }
+            assertEquals(!reduced, director.calmChanges, "with reduced motion $reduced")
+        }
+    }
+
     /** Holding the picture on a drop must not keep the drawing from its steps, or nothing asks for the next frame (#1461). */
     @Test
     fun aDropDoesNotFreezeACustomDrawingInALayer() {

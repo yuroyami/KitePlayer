@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.internal.LanguagePreferences
 import io.github.yuroyami.kiteplayer.internal.LanguageTag
 import io.github.yuroyami.kiteplayer.internal.pickAudioStream
 import io.github.yuroyami.kiteplayer.internal.pickSubtitleStream
+import io.github.yuroyami.kiteplayer.internal.preferredExternalSubtitle
 import io.github.yuroyami.kiteplayer.internal.sameLanguage
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 import kotlin.test.Test
@@ -189,5 +190,28 @@ class LanguageMatchTest {
         assertEquals(2, pick(streams, "nn-NO"))
         assertEquals(2, pick(streams.take(1), "nb"))
         assertTrue(LanguageTag.isKnownCode("fil"))
+    }
+
+    /** Forced lines are a few signs, so a full track in the language comes first (#1380). */
+    @Test
+    fun underForeignAudioTheFullTrackWinsOverTheForcedOne() {
+        val english = SubtitleConfig(preferredLanguages = listOf("en"))
+        val both = listOf(subtitle(2, "eng", forced = true), subtitle(3, "eng"))
+        assertEquals(3, pickSubtitleStream(both, audio(1, "kor"), english)?.index)
+        assertEquals(3, pickSubtitleStream(both.map { it.copy(isDefault = it.isForced) }, audio(1, "kor"), english)?.index)
+        assertEquals(2, pickSubtitleStream(both.take(1), audio(1, "kor"), english)?.index)
+        val forcedOnly = english.copy(withMatchingAudio = MatchingAudioSubtitles.ForcedOnly)
+        assertEquals(2, pickSubtitleStream(both, audio(1, "eng"), forcedOnly)?.index)
+    }
+
+    @Test
+    fun aForcedFileDoesNotReplaceTheFullTrackInsideTheFile() {
+        val english = SubtitleConfig(preferredLanguages = listOf("en"))
+        fun file(forced: Boolean) = TrackInfo(TrackId(-1), TrackKind.Subtitle, "external/subrip", language = "en", isForced = forced)
+        fun chosen(container: PlayerStreamInfo, forced: Boolean) = preferredExternalSubtitle(container, listOf(file(forced)), audio(1, "kor"), english)?.id
+        assertNull(chosen(subtitle(3, "eng"), forced = true))
+        assertEquals(TrackId(-1), chosen(subtitle(3, "eng", forced = true), forced = true))
+        assertEquals(TrackId(-1), chosen(subtitle(3, "eng"), forced = false))
+        assertEquals(TrackId(-1), chosen(subtitle(3, "fre"), forced = true))
     }
 }

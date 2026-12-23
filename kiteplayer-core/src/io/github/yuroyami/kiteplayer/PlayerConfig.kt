@@ -1392,6 +1392,9 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
  * had since the 1970s, so a preset written for one of those means the same thing here.
  *
  * All zero is bypass, and bypass is bit-exact: the filters are skipped entirely rather than run
+ * The gain at each centre is the number on its slider, whatever the neighbours are at. Many
+ * equalisers let neighbouring bands add up instead, so every slider at 6 dB gives nearly 9 dB there.
+ *
  * with coefficients that happen to be the identity.
  */
 public class EqualizerSettings @Throws(IllegalArgumentException::class) constructor(

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.output
 
@@ -36,6 +36,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -239,6 +240,43 @@ class MetalFrameComposerTest {
         }
         // VideoToolbox's ten-bit buffers are high-aligned too, and share the scale.
         assertEquals(235f, eightBit(940, true, TEN_BIT_HIGH_SCALE), 0.01f)
+    }
+
+    /** A song's PNG cover had no recipe and ended all video after it (#1392). */
+    @Test
+    fun everySoftwareFormatHasARecipe() {
+        for (format in PlayerPixelFormat.entries - PlayerPixelFormat.Opaque) assertNotNull(planeRecipeFor(format), format.name)
+    }
+
+    @Test
+    fun aPackedPictureWithThreeBytesAPixelIsDrawn() {
+        val device = MTLCreateSystemDefaultDevice() ?: error("this host has no Metal device")
+        val composer = MetalFrameComposer(device)
+        val bytes = ByteArray(64 * 64 * 3) { listOf(200, 100, 50)[it % 3].toByte() }
+        val picture = MetalPicture.SoftwarePlanes(64, 64, PlayerPixelFormat.Rgb24, listOf(MetalPicture.SoftwarePlanes.Plane(bytes, 64 * 3, 64)))
+        val shown = bgraAt(render(composer, TestFrame(64, 64, bt(ColorMatrix.Identity), pixelFormat = PlayerPixelFormat.Rgb24), picture), 64, 32, 32)
+        assertEquals(listOf(200, 100, 50), listOf(shown[2], shown[1], shown[0]))
+    }
+
+    /** A camera's 4:2:2 and 4:4:4 from VideoToolbox had sound and no picture (#1395). */
+    @Test
+    fun aPictureInAChipsBufferKeepsItsChroma() {
+        val device = MTLCreateSystemDefaultDevice() ?: error("this host has no Metal device")
+        val composer = MetalFrameComposer(device)
+        for ((format, planes) in listOf(PlayerPixelFormat.Yuv422p to 32, PlayerPixelFormat.Yuv444p to 64)) {
+            fun flat(width: Int, value: Int) = MetalPicture.SoftwarePlanes.Plane(ByteArray(width * 64) { value.toByte() }, width, 64)
+            val software = MetalPicture.SoftwarePlanes(64, 64, format, listOf(flat(64, 63), flat(planes, 102), flat(planes, 240)))
+            val buffer = assertNotNull(copyIntoPixelBuffer(software, fullRange = false))
+            try {
+                val chip = MetalPicture.CorePixelBuffer(buffer)
+                assertTrue(composer.canEncode(chip), format.name)
+                val frame = TestFrame(64, 64, bt(ColorMatrix.Bt709))
+                val expected = bgraAt(render(composer, frame, software), 64, 32, 32).toList()
+                assertEquals(expected, bgraAt(render(composer, frame, chip), 64, 32, 32).toList(), format.name)
+            } finally {
+                platform.CoreVideo.CVPixelBufferRelease(buffer)
+            }
+        }
     }
 
     @Test

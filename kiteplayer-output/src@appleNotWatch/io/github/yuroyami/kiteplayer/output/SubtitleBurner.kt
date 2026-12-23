@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.PictureCrop
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.VideoScale
+import io.github.yuroyami.kiteplayer.VideoTransform
 import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
 import io.github.yuroyami.kiteplayer.spi.ColorTransfer
@@ -61,6 +62,7 @@ import platform.Metal.MTLPixelFormatBGRA8Unorm
 import platform.Metal.MTLTextureProtocol
 import platform.Metal.MTLTextureUsageRenderTarget
 import platform.Metal.MTLTextureUsageShaderRead
+import kotlin.math.roundToInt
 
 /**
  * Draws a picture and its subtitles into one new pixel buffer, for a layer that shows nothing but
@@ -104,7 +106,16 @@ internal class SubtitleBurner private constructor(
      *
      * Null when any step refuses, and the caller then shows the picture as it is stored.
      */
-    fun burn(pixels: CVPixelBufferRef, facts: PictureFacts, overlay: SubtitleOverlay?, dim: Float = 1f): CVPixelBufferRef? {
+    fun burn(
+        pixels: CVPixelBufferRef,
+        facts: PictureFacts,
+        overlay: SubtitleOverlay?,
+        dim: Float = 1f,
+        /** The viewer's forced aspect, zoom and pan. The turn and the mirrors are in [facts] already. */
+        framing: VideoTransform = VideoTransform.Identity,
+        /** True rolls an HDR picture down to standard range instead of keeping its signal (#1428). */
+        toneMapped: Boolean = false,
+    ): CVPixelBufferRef? {
         val picture = MetalPicture.CorePixelBuffer(pixels)
         if (!composer.canEncode(picture)) return null
         // The buffer takes the shape of what the crop leaves, and the composer reads only that.
@@ -112,14 +123,16 @@ internal class SubtitleBurner private constructor(
         val storedWidth = shown.displayWidth.coerceAtLeast(1)
         val storedHeight = shown.height.coerceAtLeast(1)
         val quarterTurned = normalizedQuarterTurn(facts.rotationDegrees).let { it == 90 || it == 270 }
-        val width = if (quarterTurned) storedHeight else storedWidth
+        // The forced aspect is of the picture as presented, after the turn.
+        val width = if (quarterTurned && framing.aspectOverride == null) storedHeight
+            else framing.aspectOverride?.let { ((if (quarterTurned) storedWidth else storedHeight) * it).roundToInt().coerceAtLeast(1) } ?: storedWidth
         val height = if (quarterTurned) storedWidth else storedHeight
         // An HDR picture keeps its signal, format family and tags, so the system shows a composed
         // picture as it shows a plain one, and nothing switches range at a cue edge (#733).
-        val hdr = facts.colorSpace.transfer.let { it == ColorTransfer.Pq || it == ColorTransfer.Hlg }
+        val hdr = !toneMapped && facts.colorSpace.transfer.let { it == ColorTransfer.Pq || it == ColorTransfer.Hlg }
         val format = if (hdr) kCVPixelFormatType_ARGB2101010LEPacked else kCVPixelFormatType_32BGRA
         val target = pooledBuffer(width, height, format) ?: return null
-        val drawn = runCatching { draw(target, facts, picture, overlay, width, height, dim, hdr) }.getOrDefault(false)
+        val drawn = runCatching { draw(target, facts, picture, overlay, width, height, dim, hdr, framing) }.getOrDefault(false)
         if (!drawn) {
             CVPixelBufferRelease(target)
             return null
@@ -201,6 +214,7 @@ internal class SubtitleBurner private constructor(
         height: Int,
         dim: Float,
         hdr: Boolean,
+        framing: VideoTransform,
     ): Boolean {
         val drawer = if (hdr) {
             hdrComposer ?: MetalFrameComposer(device, MTLPixelFormatBGR10A2Unorm).also { hdrComposer = it }
@@ -217,8 +231,9 @@ internal class SubtitleBurner private constructor(
                 viewportHeight = height,
                 // Stretch fills the buffer edge to edge, and the buffer already has the turned shape.
                 scaleMode = VideoScale.Stretch,
+                videoTransform = VideoTransform(zoom = framing.zoom, panX = framing.panX, panY = framing.panY),
                 // An HDR picture is dimmed in light by the shader, so its controls stay neutral.
-                adjustUniforms = if (hdr) DISABLED_ADJUST_UNIFORMS else dimAdjustUniforms(DISABLED_ADJUST_UNIFORMS, dim, linearLight = false),
+                adjustUniforms = if (hdr) DISABLED_ADJUST_UNIFORMS else dimAdjustUniforms(DISABLED_ADJUST_UNIFORMS, dim),
                 toneMapped = !hdr,
                 hdrSignalDim = if (hdr) dim else null,
             )
@@ -330,7 +345,7 @@ internal class PictureFacts(
     override fun close() = Unit
 
     /** These facts with the viewer's turn and mirror folded into the frame's own (#428). */
-    fun orientedBy(transform: io.github.yuroyami.kiteplayer.VideoTransform): PictureFacts {
+    fun orientedBy(transform: VideoTransform): PictureFacts {
         if (!transform.turnsOrMirrors) return this
         val shown = transform.orient(rotationDegrees, mirrored)
         return PictureFacts(size, colorSpace, shown.rotationDegrees, shown.mirrored, crop, hdr, sceneMaxNits)

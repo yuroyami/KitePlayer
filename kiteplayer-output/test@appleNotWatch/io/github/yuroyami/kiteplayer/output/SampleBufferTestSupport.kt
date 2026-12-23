@@ -164,13 +164,13 @@ internal class SampleTestFrame(
     override val colorSpace: ColorSpaceInfo = ColorSpaceInfo(fullRange = true),
     override val rotationDegrees: Int = 0,
     override val mirrored: Boolean = false,
+    override val size: VideoSize = VideoSize(width, height),
 ) : VideoFrame {
     var closed: Boolean = false
         private set
 
     override val pts: Pts = Pts(0)
     override val duration: Pts? = null
-    override val size: VideoSize = VideoSize(width, height)
     override val pixelFormat: PlayerPixelFormat = PlayerPixelFormat.Yuv420p
     override val hardwareSurface: HwSurfaceKind? = null
     override val generation: Generation = Generation.Initial

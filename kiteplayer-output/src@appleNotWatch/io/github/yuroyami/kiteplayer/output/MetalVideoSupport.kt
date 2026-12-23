@@ -18,13 +18,27 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
+import platform.CoreVideo.kCVPixelFormatType_32BGRA
+import platform.CoreVideo.kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr10BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr8BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_444YpCbCr10BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_444YpCbCr8BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange
 import platform.Foundation.NSError
 import platform.Metal.MTLBlendFactorOne
 import platform.Metal.MTLBlendFactorOneMinusSourceAlpha
 import platform.Metal.MTLDeviceProtocol
 import platform.Metal.MTLLibraryProtocol
 import platform.Metal.MTLPixelFormatBGRA8Unorm
-import kotlin.math.pow
 import platform.Metal.MTLPixelFormatR16Unorm
 import platform.Metal.MTLPixelFormatR8Unorm
 import platform.Metal.MTLPixelFormatRG16Unorm
@@ -530,6 +544,11 @@ static float3 kp_tone_map(float3 rgb, constant ToneUniforms &tone, bool linearOu
     return pow(sdr, float3(1.0 / 2.2));
 }
 
+/* Light on an extended-range target as a gamma 2.2 signal, with values above 1.0 and below 0.0 kept. */
+static float3 kp_encode_wide(float3 light) {
+    return sign(light) * pow(abs(light), float3(1.0 / 2.2));
+}
+
 vertex VertexOut kp_vertex(uint id [[vertex_id]], constant QuadUniforms &quad [[buffer(0)]]) {
     // One triangle strip: (-1,-1) (1,-1) (-1,1) (1,1), texcoords with y down.
     float2 corners[4] = { float2(-1.0, -1.0), float2(1.0, -1.0), float2(-1.0, 1.0), float2(1.0, 1.0) };
@@ -647,19 +666,25 @@ fragment float4 kp_picture(
         rgb = kp_to_light(rgb);
     }
     if (adj.enabled != 0) {
-        float3 p = rgb;
+        /* The controls and the flash guard work on encoded values. In light, a contrast about 0.5
+         * turned about 73 percent of the signal, and a third of the picture went black (#1504). The
+         * power takes values above 1.0 as they are, and keeps the sign of colours outside BT.709. */
+        float3 p = extended ? kp_encode_wide(rgb) : rgb;
         float3 adjusted = float3(
             adj.m[0] * p.x + adj.m[1] * p.y + adj.m[2] * p.z + adj.offset[0],
             adj.m[3] * p.x + adj.m[4] * p.y + adj.m[5] * p.z + adj.offset[1],
             adj.m[6] * p.x + adj.m[7] * p.y + adj.m[8] * p.z + adj.offset[2]
         );
         rgb = extended ? max(adjusted, 0.0) : clamp(adjusted, 0.0, 1.0);
+        if (extended && adj.gammaEnabled == 0) rgb = pow(rgb, float3(2.2));
+    } else if (extended && adj.gammaEnabled != 0) {
+        rgb = max(kp_encode_wide(rgb), 0.0);
     }
     /* The gamma curve, on the matrix's output and only when asked, so a gamma of 1 writes the
      * same bits as before. The floor at zero is for the kernel, whose ringing can dip below
      * black, where the power is undefined. */
     if (adj.gammaEnabled != 0) {
-        rgb = pow(max(rgb, 0.0), float3(adj.gammaExponent));
+        rgb = pow(max(rgb, 0.0), float3(extended ? adj.gammaExponent * 2.2 : adj.gammaExponent));
     }
     /* Linear light: this is the first of two passes. The picture goes into a half-float texture
      * at its own size, as light, and kp_light_scale scales it and dithers it. The composer clears
@@ -940,12 +965,12 @@ internal fun packAdjustUniforms(adjustments: io.github.yuroyami.kiteplayer.Video
  * times the factor, or the factor alone when the picture controls are neutral. A factor of 1 gives
  * [uniforms] back, so a picture outside a flashing run is drawn exactly as before.
  *
- * The factor scales encoded values. [linearLight] is true for an extended-range target, where the
- * matrix works on light, and light goes as an encoded value's power of 2.2.
+ * The factor scales encoded values, and the shader applies the matrix to encoded values on every
+ * target.
  */
-internal fun dimAdjustUniforms(uniforms: FloatArray, factor: Float, linearLight: Boolean): FloatArray {
+internal fun dimAdjustUniforms(uniforms: FloatArray, factor: Float): FloatArray {
     if (factor >= 1f) return uniforms
-    val k = if (linearLight) factor.pow(FLASH_ENCODING_POWER) else factor
+    val k = factor
     val dimmed = uniforms.copyOf()
     if (uniforms[12].toRawBits() == 0) {
         for (i in 0 until 12) dimmed[i] = 0f
@@ -958,9 +983,6 @@ internal fun dimAdjustUniforms(uniforms: FloatArray, factor: Float, linearLight:
     }
     return dimmed
 }
-
-/** How light goes with an encoded value, as the flash guard counts it. */
-private const val FLASH_ENCODING_POWER = 2.2f
 
 /** The colour uniforms, mirrored from SoftwareConverter so both paths agree numerically. */
 internal class MetalColorUniforms private constructor(
@@ -1289,9 +1311,58 @@ internal fun planeRecipeFor(format: PlayerPixelFormat): PlaneRecipe? = when (for
     PlayerPixelFormat.P010le -> PlaneRecipe(
         listOf(MTLPixelFormatR16Unorm, MTLPixelFormatRG16Unorm), 1, 1, TEN_BIT_HIGH_SCALE, 1,
     )
-    PlayerPixelFormat.Rgba -> PlaneRecipe(listOf(MTLPixelFormatRGBA8Unorm), 0, 0, 1f, 2)
+    // Rgb24 gets its fourth byte on the way into the texture (#1392).
+    PlayerPixelFormat.Rgba, PlayerPixelFormat.Rgb24 -> PlaneRecipe(listOf(MTLPixelFormatRGBA8Unorm), 0, 0, 1f, 2)
     PlayerPixelFormat.Bgra -> PlaneRecipe(listOf(MTLPixelFormatBGRA8Unorm), 0, 0, 1f, 2)
     else -> null
+}
+
+/**
+ * The recipe for a picture in a graphics chip's own buffer of the Core Video format [type], or null
+ * for one that is not drawn. A camera's 4:2:2 and 4:4:4 come from VideoToolbox with their chroma whole
+ * (#1395), so the format says how large the chroma plane is.
+ */
+internal fun pixelBufferRecipeFor(type: UInt): PlaneRecipe? {
+    fun pairs(deep: Boolean, chromaShiftX: Int, chromaShiftY: Int) =
+        if (deep) PlaneRecipe(listOf(MTLPixelFormatR16Unorm, MTLPixelFormatRG16Unorm), chromaShiftX, chromaShiftY, TEN_BIT_HIGH_SCALE, 1)
+        else PlaneRecipe(listOf(MTLPixelFormatR8Unorm, MTLPixelFormatRG8Unorm), chromaShiftX, chromaShiftY, 1f, 1)
+    return when (type) {
+        kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange -> pairs(false, 1, 1)
+        kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr10BiPlanarFullRange -> pairs(true, 1, 1)
+        kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange -> pairs(false, 1, 0)
+        kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr10BiPlanarFullRange,
+        kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange,
+        -> pairs(true, 1, 0)
+        kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_444YpCbCr8BiPlanarFullRange -> pairs(false, 0, 0)
+        kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_444YpCbCr10BiPlanarFullRange,
+        kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange,
+        -> pairs(true, 0, 0)
+        kCVPixelFormatType_32BGRA -> PlaneRecipe(listOf(MTLPixelFormatBGRA8Unorm), 0, 0, 1f, 2)
+        else -> null
+    }
+}
+
+/**
+ * [plane], whose pixels are red, green and blue in [step] bytes, as four opaque bytes a pixel: blue
+ * first when [bgra], red first otherwise.
+ */
+internal fun fourBytesOf(plane: MetalPicture.SoftwarePlanes.Plane, width: Int, step: Int, bgra: Boolean): MetalPicture.SoftwarePlanes.Plane {
+    val pixels = minOf(width, plane.bytesPerRow / step)
+    val out = ByteArray(width * 4 * plane.rows)
+    val red = if (bgra) 2 else 0
+    for (row in 0 until plane.rows) {
+        var from = row * plane.bytesPerRow
+        var to = row * width * 4
+        repeat(pixels) {
+            out[to + red] = plane.bytes[from]
+            out[to + 1] = plane.bytes[from + 1]
+            out[to + 2 - red] = plane.bytes[from + 2]
+            out[to + 3] = -1
+            from += step
+            to += 4
+        }
+    }
+    return MetalPicture.SoftwarePlanes.Plane(out, width * 4, plane.rows)
 }
 
 /** Uploads one tightly strided plane. replaceRegion honours bytesPerRow, so no row loop exists. */

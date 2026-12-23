@@ -1,7 +1,11 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class, ExperimentalObjCRefinement::class)
 
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.HdrPolicy
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.VideoScale
+import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.spi.ColorMatrix
 import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
@@ -12,11 +16,15 @@ import io.github.yuroyami.kiteplayer.spi.RendererEvent
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
+import kotlin.experimental.ExperimentalObjCRefinement
+import kotlin.math.roundToInt
+import kotlin.native.HiddenFromObjC
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
+import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.get
@@ -42,6 +50,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
+import platform.AVFoundation.AVLayerVideoGravityResize
+import platform.AVFoundation.AVLayerVideoGravityResizeAspect
+import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
 import platform.AVFoundation.AVQueuedSampleBufferRenderingStatusFailed
 import platform.AVFoundation.AVSampleBufferDisplayLayer
 import platform.AVFoundation.AVSampleBufferVideoRenderer
@@ -49,14 +60,16 @@ import platform.AVFoundation.enqueueSampleBuffer
 import platform.AVFoundation.error
 import platform.AVFoundation.flush
 import platform.AVFoundation.flushAndRemoveImage
-import platform.AVFoundation.status
 import platform.AVFoundation.sampleBufferRenderer
+import platform.AVFoundation.status
 import platform.CoreFoundation.CFArrayGetValueAtIndex
 import platform.CoreFoundation.CFDictionaryCreateMutable
 import platform.CoreFoundation.CFDictionarySetValue
 import platform.CoreFoundation.CFMutableDictionaryRef
+import platform.CoreFoundation.CFNumberCreate
 import platform.CoreFoundation.CFRelease
 import platform.CoreFoundation.kCFBooleanTrue
+import platform.CoreFoundation.kCFNumberSInt32Type
 import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
 import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.CoreMedia.CMSampleBufferCreateReadyWithImageBuffer
@@ -69,21 +82,7 @@ import platform.CoreMedia.CMVideoFormatDescriptionCreateForImageBuffer
 import platform.CoreMedia.CMVideoFormatDescriptionRefVar
 import platform.CoreMedia.kCMSampleAttachmentKey_DisplayImmediately
 import platform.CoreVideo.CVBufferRemoveAttachment
-import platform.CoreVideo.CVPixelBufferPoolCreate
-import platform.CoreVideo.CVPixelBufferPoolCreatePixelBuffer
-import platform.CoreVideo.CVPixelBufferPoolRef
-import platform.CoreVideo.CVPixelBufferPoolRefVar
-import platform.CoreVideo.CVPixelBufferPoolRelease
-import platform.CoreVideo.kCVImageBufferColorPrimariesKey
-import platform.CoreVideo.kCVImageBufferGammaLevelKey
-import platform.CoreVideo.kCVImageBufferTransferFunctionKey
-import platform.CoreVideo.kCVImageBufferYCbCrMatrixKey
-import platform.CoreVideo.kCVPixelBufferHeightKey
-import platform.CoreVideo.kCVPixelBufferPixelFormatTypeKey
-import platform.CoreVideo.kCVPixelBufferWidthKey
-import platform.CoreFoundation.CFNumberCreate
-import platform.CoreFoundation.kCFNumberSInt32Type
-import kotlinx.cinterop.IntVar
+import platform.CoreVideo.CVBufferSetAttachment
 import platform.CoreVideo.CVPixelBufferCreate
 import platform.CoreVideo.CVPixelBufferGetBaseAddress
 import platform.CoreVideo.CVPixelBufferGetBaseAddressOfPlane
@@ -92,16 +91,40 @@ import platform.CoreVideo.CVPixelBufferGetBytesPerRowOfPlane
 import platform.CoreVideo.CVPixelBufferGetHeight
 import platform.CoreVideo.CVPixelBufferGetHeightOfPlane
 import platform.CoreVideo.CVPixelBufferLockBaseAddress
+import platform.CoreVideo.CVPixelBufferPoolCreate
+import platform.CoreVideo.CVPixelBufferPoolCreatePixelBuffer
+import platform.CoreVideo.CVPixelBufferPoolRef
+import platform.CoreVideo.CVPixelBufferPoolRefVar
+import platform.CoreVideo.CVPixelBufferPoolRelease
 import platform.CoreVideo.CVPixelBufferRef
 import platform.CoreVideo.CVPixelBufferRefVar
 import platform.CoreVideo.CVPixelBufferRelease
 import platform.CoreVideo.CVPixelBufferRetain
 import platform.CoreVideo.CVPixelBufferUnlockBaseAddress
+import platform.CoreVideo.kCVAttachmentMode_ShouldPropagate
+import platform.CoreVideo.kCVImageBufferColorPrimariesKey
+import platform.CoreVideo.kCVImageBufferGammaLevelKey
+import platform.CoreVideo.kCVImageBufferPixelAspectRatioHorizontalSpacingKey
+import platform.CoreVideo.kCVImageBufferPixelAspectRatioKey
+import platform.CoreVideo.kCVImageBufferPixelAspectRatioVerticalSpacingKey
+import platform.CoreVideo.kCVImageBufferTransferFunctionKey
+import platform.CoreVideo.kCVImageBufferYCbCrMatrixKey
+import platform.CoreVideo.kCVPixelBufferHeightKey
 import platform.CoreVideo.kCVPixelBufferIOSurfacePropertiesKey
 import platform.CoreVideo.kCVPixelBufferMetalCompatibilityKey
+import platform.CoreVideo.kCVPixelBufferPixelFormatTypeKey
+import platform.CoreVideo.kCVPixelBufferWidthKey
 import platform.CoreVideo.kCVPixelFormatType_32BGRA
+import platform.CoreVideo.kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
 import platform.CoreVideo.kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
 import platform.CoreVideo.kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr10BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr8BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_444YpCbCr8BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange
 import platform.CoreVideo.kCVReturnSuccess
 import platform.Foundation.NSSelectorFromString
 import platform.darwin.dispatch_async
@@ -146,8 +169,17 @@ import platform.posix.memcpy
  * Before that, the layer takes them itself, on the main queue. Apple asks for one of the two per
  * layer, never both.
  *
- * Formats: NV12, planar 4:2:0 whose chroma is interleaved on the way in, and BGRA. Anything else
- * is refused, which the engine counts as a dropped frame rather than a failure.
+ * Every software layout the engine models is shown (#1396), in the Core Video format of the same
+ * chroma and depth. A frame of another chip is refused, which the engine counts as a dropped frame
+ * rather than a failure.
+ *
+ * The scale mode is the layer's `videoGravity`, which this renderer sets (#1425). A forced aspect
+ * reaches the layer as the shape of a pixel. The zoom and the pan are composed into the picture, so
+ * they move it inside the rectangle the picture has on the layer, and black bars beside it stay.
+ *
+ * HDR. The layer shows a PQ or HLG buffer as HDR where the display can, a composed one too, and this
+ * renderer reports `RendererEvent.HdrShown` then (#1428). On a display with no more than standard
+ * range the system tone maps, and under `HdrPolicy.ToneMap` this renderer does.
  *
  * The picture controls in [io.github.yuroyami.kiteplayer.VideoAdjustments] are not applied here:
  * the layer shows the decoded picture as it is.
@@ -167,12 +199,27 @@ public class SampleBufferVideoRenderer internal constructor(
     private val dimFlashingLights: () -> Boolean = { AppleDimFlashingLights.enabled },
     /** When a picture is shown, in nanoseconds, for the flash guard; a test passes its own clock. */
     private val flashNanos: () -> Long = { AppleHostClock.nanos() },
+    /** Reads what the display under the layer shows beyond standard white, or null for standard range. */
+    private val headroom: HeadroomSource? = null,
 ) : VideoRenderer {
 
     public constructor(
         layer: AVSampleBufferDisplayLayer,
         resolve: MetalPictureResolver,
-    ) : this(resolve = resolve, sink = sampleSinkFor(layer))
+    ) : this(resolve = resolve, sink = sampleSinkFor(layer), headroom = displayHeadroom(layer) {})
+
+    /**
+     * Whether a Mac's display stays awake while pictures are shown, and for two seconds after the last
+     * one (#1429). It does nothing on iOS and tvOS, where the layer keeps the screen on itself.
+     */
+    public var keepDisplayAwake: Boolean
+        get() = awake.wanted
+        set(value) {
+            awake.wanted = value
+        }
+
+    private val awake = DisplayAwake()
+    private val hdrPolicy = atomic(HdrPolicy.Auto)
 
     private val presented = atomic(0L)
     private val failed = atomic(0L)
@@ -327,17 +374,45 @@ public class SampleBufferVideoRenderer internal constructor(
     /** The layer's bounds and gravity belong to whoever owns it, as with the Core Graphics path. */
     override fun setViewport(width: Int, height: Int, scale: Float): Unit = Unit
 
+    /** Sets the gravity of the layer, which places the picture in it (#1425). */
+    override fun setScaleMode(mode: VideoScale) {
+        if (!closed.value) sink.scale(mode)
+    }
+
     /**
-     * Takes the viewer's turn and mirror (#428), which are composed into the picture the same way
-     * as its frame's own, and redraws the picture on screen when they change what it shows. The
-     * zoom, pan and aspect are the layer owner's, as its bounds and gravity are.
+     * True when the display under the layer goes beyond standard range white and the policy is
+     * `HdrPolicy.Auto` (#1428), so an adaptive stream's HDR version is chosen where it shows as HDR.
+     */
+    override val showsHdr: Boolean
+        get() {
+            headroom?.refresh()
+            return hdrPolicy.value == HdrPolicy.Auto && displayGoesBeyondWhite
+        }
+
+    private val displayGoesBeyondWhite: Boolean get() = (headroom?.potential ?: 1f) > MIN_EXTENDED_HEADROOM
+
+    /** Under `HdrPolicy.ToneMap` an HDR picture is composed in standard range. A paused one is drawn again. */
+    override fun setHdrPolicy(policy: HdrPolicy) {
+        if (hdrPolicy.getAndSet(policy) == policy) return
+        synchronized(lock) {
+            val last = lastPicture ?: return
+            if (closed.value || pictureCleared || !last.facts.colorSpace.willToneMap()) return
+            ask(Show.Redraw)
+        }
+        signal.trySend(Unit)
+    }
+
+    /**
+     * Takes the viewer's framing. The turn and the mirrors (#428) are composed into the picture the
+     * same way as its frame's own, and the zoom and the pan with them (#1425). The picture on screen
+     * is drawn again when a change is of one.
      */
     override fun setTransform(transform: io.github.yuroyami.kiteplayer.VideoTransform) {
         synchronized(lock) {
             val before = viewerTransform
             viewerTransform = transform
             if (closed.value || pictureCleared || lastPicture == null) return
-            if (before.orient(0, false) == transform.orient(0, false)) return
+            if (before == transform) return
             ask(Show.Redraw)
         }
         signal.trySend(Unit)
@@ -404,6 +479,19 @@ public class SampleBufferVideoRenderer internal constructor(
         signal.trySend(Unit)
     }
 
+    /** True once this renderer gave its layer back, so nothing of it may reach the layer any more. */
+    private val leftLayer = atomic(false)
+
+    /**
+     * Takes the picture off the layer and touches the layer no more, so another renderer can have it
+     * at once while [close] still waits for the worker (#1394). It returns at once.
+     */
+    @KitePlayerInternalApi
+    @HiddenFromObjC
+    public fun leaveLayer() {
+        if (leftLayer.compareAndSet(expect = false, update = true)) sink.flushAndRemoveImage()
+    }
+
     override fun close() {
         if (!closed.compareAndSet(expect = false, update = true)) return
         signal.close()
@@ -415,12 +503,13 @@ public class SampleBufferVideoRenderer internal constructor(
             takeBack()
             lastPicture?.let { CVPixelBufferRelease(it.buffer) }
             lastPicture = null
-            sink.flushAndRemoveImage()
+            if (!leftLayer.value) sink.flushAndRemoveImage()
         }
         burner?.close()
         burner = null
         // A buffer still in the layer keeps its own reference, which outlives the pool's.
         bufferPool.close()
+        headroom?.close()
     }
 
     /** The buffers of software frames, reused rather than made for every frame (#842). */
@@ -487,12 +576,19 @@ public class SampleBufferVideoRenderer internal constructor(
         }
         val text = taken.overlay?.takeIf { it.hasText() }
         val facts = picture.facts.orientedBy(taken.transform)
-        val burned = if (text != null || facts.needsRedraw || dim < 1f) burn(picture, facts, text, dim) else null
+        val framing = taken.transform
+        val moved = framing.zoom != 1f || framing.panX != 0f || framing.panY != 0f
+        val hdr = facts.colorSpace.willToneMap()
+        val rollsOff = hdr && hdrPolicy.value == HdrPolicy.ToneMap
+        val burned =
+            if (text != null || facts.needsRedraw || dim < 1f || moved || rollsOff) burner()?.burn(picture.buffer, facts, text, dim, framing, rollsOff) else null
+        // A composed buffer has the display shape already.
+        if (burned == null) setPixelAspect(picture.buffer, facts.size, framing.aspectOverride)
         val sample = sampleBufferFor(burned ?: picture.buffer, picture.targetNanos)
         // The sample holds its own reference to the image, so the burned buffer's can go now.
         burned?.let { CVPixelBufferRelease(it) }
         synchronized(lock) {
-            if (closed.value || clears != taken.clears) {
+            if (closed.value || leftLayer.value || clears != taken.clears) {
                 // Cleared or closed while it was composed: the layer must not show it.
                 sample?.let { CFRelease(it) }
                 if (newPicture) superseded.incrementAndGet()
@@ -511,6 +607,7 @@ public class SampleBufferVideoRenderer internal constructor(
             if (newPicture) {
                 if (failure == null) {
                     presented.incrementAndGet()
+                    awake.pictureShown()
                     // Best effort: the layer has the sample and reports no showing of it.
                     eventFlow.tryEmit(
                         RendererEvent.FramePresented(picture.pts, atNanos = AppleHostClock.nanos(), exact = false),
@@ -521,6 +618,22 @@ public class SampleBufferVideoRenderer internal constructor(
             }
             redrawIfChanged(taken, dim)
         }
+        if (hdr) announceRange(facts, rolledOff = rollsOff && burned != null)
+    }
+
+    /**
+     * Says whether an HDR picture shows as HDR. The system tone maps one on a display with no more
+     * than standard range. Nothing before the first reading of the display.
+     */
+    private fun announceRange(facts: PictureFacts, rolledOff: Boolean) {
+        val transfer = facts.colorSpace.transfer.name
+        headroom?.refresh()
+        when {
+            rolledOff -> hdrAnnouncer.announce(transfer)
+            headroom?.known != true -> Unit
+            displayGoesBeyondWhite -> hdrAnnouncer.announceShown(transfer, headroom.current)
+            else -> hdrAnnouncer.announce(transfer)
+        }
     }
 
     /**
@@ -530,7 +643,7 @@ public class SampleBufferVideoRenderer internal constructor(
     private fun redrawIfChanged(taken: Taken, dim: Float) {
         val last = lastPicture ?: return
         val textChanged = overlay !== taken.overlay && (taken.overlay.hasText() || overlay.hasText())
-        val turnChanged = viewerTransform.orient(0, false) != taken.transform.orient(0, false)
+        val turnChanged = viewerTransform != taken.transform
         if (textChanged || turnChanged || last.dim != dim) {
             ask(Show.Redraw)
             signal.trySend(Unit)
@@ -549,7 +662,7 @@ public class SampleBufferVideoRenderer internal constructor(
         // The sample holds its own reference to the image, so the burned buffer's can go now.
         burned?.let { CVPixelBufferRelease(it) }
         synchronized(lock) {
-            if (closed.value || !pictureCleared || clears != taken.clears) {
+            if (closed.value || leftLayer.value || !pictureCleared || clears != taken.clears) {
                 sample?.let { CFRelease(it) }
                 return
             }
@@ -617,13 +730,6 @@ public class SampleBufferVideoRenderer internal constructor(
         return burner()?.flashFactor(picture.buffer, picture.facts, picture.flashNanos) ?: 1f
     }
 
-    /** The composed picture, or null to show it as stored. Worker thread only. */
-    private fun burn(picture: PlainPicture, facts: PictureFacts, text: SubtitleOverlay?, dim: Float): CVPixelBufferRef? {
-        val composed = burner()?.burn(picture.buffer, facts, text, dim) ?: return null
-        if (facts.colorSpace.willToneMap()) hdrAnnouncer.announce(facts.colorSpace.transfer.name)
-        return composed
-    }
-
     /** A hardware frame is retained. A software frame is copied. Null refuses the frame. */
     private fun pixelBufferFor(frame: VideoFrame): CVPixelBufferRef? =
         when (val picture = resolve.resolve(frame)) {
@@ -685,11 +791,7 @@ public class SampleBufferVideoRenderer internal constructor(
 
     private companion object {
         const val NANOS_PER_SECOND = 1_000_000_000
-        val SUPPORTED = setOf(
-            PlayerPixelFormat.Nv12,
-            PlayerPixelFormat.Yuv420p,
-            PlayerPixelFormat.Bgra,
-        )
+        val SUPPORTED = PlayerPixelFormat.entries.toSet() - PlayerPixelFormat.Opaque
     }
 }
 
@@ -723,10 +825,21 @@ internal interface SampleSink {
 
     /** Drops what is queued and resets a failed layer, keeping the picture on screen. */
     fun flush() {}
+
+    /** Places the picture in the layer as [mode] says (#1425). */
+    fun scale(mode: VideoScale) {}
 }
 
 /** The layer's own video renderer, which may be fed from any thread. */
-internal class VideoRendererSink(private val renderer: AVSampleBufferVideoRenderer) : SampleSink {
+internal class VideoRendererSink(
+    private val layer: AVSampleBufferDisplayLayer,
+    private val renderer: AVSampleBufferVideoRenderer = layer.sampleBufferRenderer,
+) : SampleSink {
+    // The layer itself belongs to the main thread.
+    override fun scale(mode: VideoScale) {
+        dispatch_async(dispatch_get_main_queue()) { layer.videoGravity = videoGravityFor(mode) }
+    }
+
     override fun enqueue(sample: CMSampleBufferRef) {
         renderer.enqueueSampleBuffer(sample)
         CFRelease(sample)
@@ -773,22 +886,65 @@ internal class LayerSink(
     override fun flush() {
         onMain { layer.flush() }
     }
+
+    override fun scale(mode: VideoScale) {
+        onMain { layer.videoGravity = videoGravityFor(mode) }
+    }
 }
+
+/** The gravity of a display layer that places its picture as [mode] does. */
+internal fun videoGravityFor(mode: VideoScale): String? = when (mode) {
+    VideoScale.Fit -> AVLayerVideoGravityResizeAspect
+    VideoScale.Fill -> AVLayerVideoGravityResizeAspectFill
+    VideoScale.Stretch -> AVLayerVideoGravityResize
+}
+
+/**
+ * Tells the layer the shape of a pixel of [buffer] (#1427): the one of [size], which has what the
+ * container states too, or the one that gives the picture the forced [aspect]. Without it a DVD
+ * showed narrow until a subtitle came. Square pixels take the note off, because a buffer is reused.
+ */
+internal fun setPixelAspect(buffer: CVPixelBufferRef, size: VideoSize, aspect: Float?) {
+    val wide = if (aspect != null) (aspect * ASPECT_PRECISION).roundToInt() * size.height else size.pixelAspectNumerator
+    val high = if (aspect != null) ASPECT_PRECISION * size.width else size.pixelAspectDenominator
+    if (wide <= 0 || high <= 0 || wide == high) {
+        CVBufferRemoveAttachment(buffer, kCVImageBufferPixelAspectRatioKey)
+        return
+    }
+    memScoped {
+        val shape = CFDictionaryCreateMutable(null, 2, kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)
+        for ((key, number) in listOf(
+            kCVImageBufferPixelAspectRatioHorizontalSpacingKey to wide,
+            kCVImageBufferPixelAspectRatioVerticalSpacingKey to high,
+        )) {
+            val value = alloc<IntVar>().apply { value = number }
+            val made = CFNumberCreate(null, kCFNumberSInt32Type, value.ptr)
+            CFDictionarySetValue(shape, key, made)
+            CFRelease(made)
+        }
+        CVBufferSetAttachment(buffer, kCVImageBufferPixelAspectRatioKey, shape, kCVAttachmentMode_ShouldPropagate)
+        CFRelease(shape)
+    }
+}
+
+/** How finely a forced aspect is written as a ratio of whole numbers. */
+private const val ASPECT_PRECISION = 10_000
 
 /** The layer's video renderer where the system has one (macOS 14, iOS 17), and the layer before. */
 internal fun sampleSinkFor(layer: AVSampleBufferDisplayLayer): SampleSink =
     if (layer.respondsToSelector(NSSelectorFromString("sampleBufferRenderer"))) {
-        VideoRendererSink(layer.sampleBufferRenderer)
+        VideoRendererSink(layer)
     } else {
         LayerSink(layer)
     }
 
 /**
- * Copies decoded planes into a fresh pixel buffer, or null when the format is not one of the three.
+ * Copies decoded planes into a fresh pixel buffer, or null for a frame that is not in memory.
  *
- * Planar 4:2:0 arrives as three planes and leaves as two: Core Video's 8-bit 4:2:0 is bi-planar,
- * so the two chroma planes are interleaved on the way in. That interleave is the whole reason a
- * software frame costs a pass here.
+ * Every layout leaves in the Core Video format of the same chroma and depth (#1396), so ten bits
+ * stay ten bits and 4:2:2 stays 4:2:2. Core Video keeps chroma as pairs in one plane, so two chroma
+ * planes are interleaved on the way in. That interleave is the whole reason a software frame costs a
+ * pass here. RGB leaves as BGRA, the one RGB layout that the display layer takes.
  *
  * The buffer carries the colour tags of [colorSpace] (#489), as a hardware frame carries its own,
  * so the layer that shows it does not have to guess the matrix or the primaries.
@@ -804,13 +960,7 @@ internal fun copyIntoPixelBuffer(
     /** Where the buffer comes from. Null makes a new one, as a test does. */
     pool: SoftwareBufferPool? = null,
 ): CVPixelBufferRef? {
-    val type = when (picture.format) {
-        PlayerPixelFormat.Nv12, PlayerPixelFormat.Yuv420p ->
-            if (fullRange) kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
-            else kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        PlayerPixelFormat.Bgra -> kCVPixelFormatType_32BGRA
-        else -> return null
-    }
+    val type = pixelBufferTypeFor(picture.format, fullRange, colorSpace.matrix) ?: return null
     return memScoped {
         val buffer = if (pool != null) {
             pool.take(type, picture.width, picture.height)?.also { clearColorTags(it) }
@@ -830,36 +980,123 @@ internal fun copyIntoPixelBuffer(
         } ?: return@memScoped null
         CVPixelBufferLockBaseAddress(buffer, 0uL)
         val filled = runCatching {
-            when (picture.format) {
-                PlayerPixelFormat.Bgra -> {
-                    copyRows(picture.planes[0], CVPixelBufferGetBaseAddress(buffer), CVPixelBufferGetBytesPerRow(buffer).toInt(), CVPixelBufferGetHeight(buffer).toInt())
-                }
-                PlayerPixelFormat.Nv12 -> {
-                    copyRows(picture.planes[0], CVPixelBufferGetBaseAddressOfPlane(buffer, 0uL), CVPixelBufferGetBytesPerRowOfPlane(buffer, 0uL).toInt(), CVPixelBufferGetHeightOfPlane(buffer, 0uL).toInt())
-                    copyRows(picture.planes[1], CVPixelBufferGetBaseAddressOfPlane(buffer, 1uL), CVPixelBufferGetBytesPerRowOfPlane(buffer, 1uL).toInt(), CVPixelBufferGetHeightOfPlane(buffer, 1uL).toInt())
-                }
-                else -> {
-                    copyRows(picture.planes[0], CVPixelBufferGetBaseAddressOfPlane(buffer, 0uL), CVPixelBufferGetBytesPerRowOfPlane(buffer, 0uL).toInt(), CVPixelBufferGetHeightOfPlane(buffer, 0uL).toInt())
-                    interleaveChroma(
-                        u = picture.planes[1],
-                        v = picture.planes[2],
-                        into = CVPixelBufferGetBaseAddressOfPlane(buffer, 1uL),
-                        destinationBytesPerRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1uL).toInt(),
-                        destinationRows = CVPixelBufferGetHeightOfPlane(buffer, 1uL).toInt(),
-                    )
-                }
-            }
+            fillPixelBuffer(picture, type, fullRange, buffer)
         }.isSuccess
         CVPixelBufferUnlockBaseAddress(buffer, 0uL)
         if (filled) {
             tagPixelBuffer(
                 buffer,
                 colorTagsOf(colorSpace, picture.width, picture.height),
-                withMatrix = picture.format != PlayerPixelFormat.Bgra,
+                withMatrix = type != kCVPixelFormatType_32BGRA,
             )
         }
         if (filled) buffer else { CVPixelBufferRelease(buffer); null }
     }
+}
+
+/** The Core Video format of the same chroma, depth and range as [format], or null when it has none. */
+private fun pixelBufferTypeFor(format: PlayerPixelFormat, fullRange: Boolean, matrix: ColorMatrix): UInt? = when (format) {
+    PlayerPixelFormat.Nv12, PlayerPixelFormat.Yuv420p ->
+        if (fullRange) kCVPixelFormatType_420YpCbCr8BiPlanarFullRange else kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+    PlayerPixelFormat.P010le, PlayerPixelFormat.Yuv420p10le ->
+        if (fullRange) kCVPixelFormatType_420YpCbCr10BiPlanarFullRange else kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+    PlayerPixelFormat.Yuv422p ->
+        if (fullRange) kCVPixelFormatType_422YpCbCr8BiPlanarFullRange else kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange
+    PlayerPixelFormat.Yuv422p10le ->
+        if (fullRange) kCVPixelFormatType_422YpCbCr10BiPlanarFullRange else kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange
+    PlayerPixelFormat.Yuv444p -> when {
+        // The planes are G, B and R, and a layer knows no such matrix.
+        matrix == ColorMatrix.Identity -> kCVPixelFormatType_32BGRA
+        fullRange -> kCVPixelFormatType_444YpCbCr8BiPlanarFullRange
+        else -> kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange
+    }
+    PlayerPixelFormat.Bgra, PlayerPixelFormat.Rgba, PlayerPixelFormat.Rgb24 -> kCVPixelFormatType_32BGRA
+    else -> null
+}
+
+/** Writes the planes of [picture] into the locked [buffer], which has the format [type]. */
+private fun fillPixelBuffer(picture: MetalPicture.SoftwarePlanes, type: UInt, fullRange: Boolean, buffer: CVPixelBufferRef) {
+    if (type == kCVPixelFormatType_32BGRA) {
+        val packed = when (picture.format) {
+            PlayerPixelFormat.Bgra -> picture.planes[0]
+            PlayerPixelFormat.Rgba -> fourBytesOf(picture.planes[0], picture.width, step = 4, bgra = true)
+            PlayerPixelFormat.Rgb24 -> fourBytesOf(picture.planes[0], picture.width, step = 3, bgra = true)
+            else -> bgraOfPlanes(picture, fullRange)
+        }
+        copyRows(packed, CVPixelBufferGetBaseAddress(buffer), CVPixelBufferGetBytesPerRow(buffer).toInt(), CVPixelBufferGetHeight(buffer).toInt())
+        return
+    }
+    val luma = CVPixelBufferGetBaseAddressOfPlane(buffer, 0uL)
+    val lumaStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0uL).toInt()
+    val lumaRows = CVPixelBufferGetHeightOfPlane(buffer, 0uL).toInt()
+    val chroma = CVPixelBufferGetBaseAddressOfPlane(buffer, 1uL)
+    val chromaStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1uL).toInt()
+    val chromaRows = CVPixelBufferGetHeightOfPlane(buffer, 1uL).toInt()
+    when (picture.format) {
+        PlayerPixelFormat.Nv12, PlayerPixelFormat.P010le -> {
+            copyRows(picture.planes[0], luma, lumaStride, lumaRows)
+            copyRows(picture.planes[1], chroma, chromaStride, chromaRows)
+        }
+        PlayerPixelFormat.Yuv420p10le, PlayerPixelFormat.Yuv422p10le -> {
+            raiseTenBits(listOf(picture.planes[0]), luma, lumaStride, lumaRows)
+            raiseTenBits(picture.planes.subList(1, 3), chroma, chromaStride, chromaRows)
+        }
+        else -> {
+            copyRows(picture.planes[0], luma, lumaStride, lumaRows)
+            interleaveChroma(picture.planes[1], picture.planes[2], chroma, chromaStride, chromaRows)
+        }
+    }
+}
+
+/**
+ * Ten-bit samples from the low end of sixteen bits, where the decoder has them, to the high end,
+ * where Core Video wants them. Two [planes] leave as pairs in one.
+ */
+private fun raiseTenBits(planes: List<MetalPicture.SoftwarePlanes.Plane>, into: COpaquePointer?, destinationBytesPerRow: Int, destinationRows: Int) {
+    val destination = (into ?: error("the pixel buffer gave no base address")).reinterpret<ByteVar>()
+    check(planes.minOf { it.rows } >= destinationRows) { "a plane of ${planes.minOf { it.rows }} rows cannot fill $destinationRows" }
+    val step = planes.size * 2
+    val samples = minOf(planes.minOf { it.bytesPerRow } / 2, destinationBytesPerRow / step)
+    if (samples <= 0) return
+    val row = ByteArray(samples * step)
+    row.usePinned { pinned ->
+        for (index in 0 until destinationRows) {
+            planes.forEachIndexed { place, plane ->
+                val bytes = plane.bytes
+                var from = index * plane.bytesPerRow
+                var to = place * 2
+                repeat(samples) {
+                    val raised = ((bytes[from].toInt() and 0xFF) or ((bytes[from + 1].toInt() and 0xFF) shl 8)) shl 6
+                    row[to] = raised.toByte()
+                    row[to + 1] = (raised shr 8).toByte()
+                    from += 2
+                    to += step
+                }
+            }
+            memcpy(destination + index.toLong() * destinationBytesPerRow, pinned.addressOf(0), row.size.toULong())
+        }
+    }
+}
+
+/** BGRA from the G, B and R planes that an RGB picture in a 4:4:4 layout has. */
+private fun bgraOfPlanes(picture: MetalPicture.SoftwarePlanes, fullRange: Boolean): MetalPicture.SoftwarePlanes.Plane {
+    val (green, blue, red) = picture.planes
+    val rows = minOf(green.rows, blue.rows, red.rows)
+    val width = minOf(picture.width, green.bytesPerRow, blue.bytesPerRow, red.bytesPerRow)
+    val out = ByteArray(picture.width * 4 * rows)
+    fun level(byte: Byte): Byte =
+        if (fullRange) byte else (((byte.toInt() and 0xFF) - 16) * 255 / 219).coerceIn(0, 255).toByte()
+    for (row in 0 until rows) {
+        var to = row * picture.width * 4
+        for (x in 0 until width) {
+            out[to] = level(blue.bytes[row * blue.bytesPerRow + x])
+            out[to + 1] = level(green.bytes[row * green.bytesPerRow + x])
+            out[to + 2] = level(red.bytes[row * red.bytesPerRow + x])
+            out[to + 3] = -1
+            to += 4
+        }
+    }
+    return MetalPicture.SoftwarePlanes.Plane(out, picture.width * 4, rows)
 }
 
 /**

@@ -7,16 +7,20 @@ import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
 import io.github.yuroyami.kiteffmpeg.hardwareSurface
 import io.github.yuroyami.kiteffmpeg.withPlanes
+import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UnsafeNumber
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.plus
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import platform.posix.memcpy
+import kotlin.math.abs
 
 /**
  * What a GPU renderer needs from a frame, in the backend's own words. The output module
@@ -60,10 +64,13 @@ private fun KiteFFmpegVideoFrame.uploadPlanes(pool: UploadPlanePool?): UploadPla
     if (hardwareSurface != null) return null
     val copied = frame.withPlanes { planes, strides, heights ->
         planes.mapIndexed { index, plane ->
-            val size = strides[index] * heights[index]
+            val stride = abs(strides[index])
+            val size = stride * heights[index]
             UploadPlanes.UploadPlane(
-                bytes = copyOut(plane, size, pool?.take(size)),
-                bytesPerRow = strides[index],
+                // A picture stored from its last row to its first has a negative stride, as the vflip
+                // filter and some AVI files give, and its pointer names the row in memory last (#1212).
+                bytes = if (strides[index] >= 0) copyOut(plane, size, pool?.take(size)) else copyRowsOut(plane, strides[index], heights[index], pool?.take(size)),
+                bytesPerRow = stride,
                 rows = heights[index],
             )
         }
@@ -83,6 +90,21 @@ private fun KiteFFmpegVideoFrame.uploadPlanes(pool: UploadPlanePool?): UploadPla
 internal fun copyOut(source: CPointer<*>, size: Int, into: ByteArray? = null): ByteArray {
     val bytes = into?.takeIf { it.size == size } ?: ByteArray(size)
     if (size > 0) bytes.usePinned { memcpy(it.addressOf(0), source, size.convert()) }
+    return bytes
+}
+
+/**
+ * [rows] rows that stand [stride] bytes apart from [source] on, one after another in a new array. A
+ * negative [stride] goes back in memory, and each row still has its size.
+ */
+internal fun copyRowsOut(source: CPointer<*>, stride: Int, rows: Int, into: ByteArray? = null): ByteArray {
+    val width = abs(stride)
+    val bytes = into?.takeIf { it.size == width * rows } ?: ByteArray(width * rows)
+    if (bytes.isEmpty()) return bytes
+    val first = source.reinterpret<ByteVar>()
+    bytes.usePinned { pinned ->
+        for (row in 0 until rows) memcpy(pinned.addressOf(row * width), first + row.toLong() * stride, width.convert())
+    }
     return bytes
 }
 

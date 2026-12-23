@@ -29,11 +29,6 @@ import platform.CoreVideo.CVPixelBufferGetPlaneCount
 import platform.CoreVideo.CVPixelBufferGetWidth
 import platform.CoreVideo.CVPixelBufferGetWidthOfPlane
 import platform.CoreVideo.CVPixelBufferRef
-import platform.CoreVideo.kCVPixelFormatType_32BGRA
-import platform.CoreVideo.kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
-import platform.CoreVideo.kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-import platform.CoreVideo.kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
-import platform.CoreVideo.kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
 import platform.CoreVideo.kCVReturnSuccess
 import platform.CoreFoundation.CFRelease
 import platform.Metal.MTLCommandBufferProtocol
@@ -43,10 +38,6 @@ import platform.Metal.MTLCommandQueueProtocol
 import platform.Metal.MTLDeviceProtocol
 import platform.Metal.MTLLoadActionClear
 import platform.Metal.MTLPixelFormatBGRA8Unorm
-import platform.Metal.MTLPixelFormatR16Unorm
-import platform.Metal.MTLPixelFormatR8Unorm
-import platform.Metal.MTLPixelFormatRG16Unorm
-import platform.Metal.MTLPixelFormatRG8Unorm
 import platform.Metal.MTLPixelFormatRGBA8Unorm
 import platform.Metal.MTLPrimitiveTypeTriangleStrip
 import platform.Metal.MTLRenderPassDescriptor
@@ -783,7 +774,12 @@ internal class MetalFrameComposer(
         val acquired = checkNotNull(set)
         planeSets.remove(acquired)
         planeSets += acquired
-        acquired.textures.forEachIndexed { index, texture -> texture.uploadPlane(picture.planes[index]) }
+        if (picture.format == io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat.Rgb24) {
+            // Metal has no texture with three bytes for a pixel (#1392).
+            acquired.textures[0].uploadPlane(fourBytesOf(picture.planes[0], picture.width, step = 3, bgra = false))
+        } else {
+            acquired.textures.forEachIndexed { index, texture -> texture.uploadPlane(picture.planes[index]) }
+        }
         val frameColor = MetalColorUniforms.of(pictureColor)
         val (offsetX, offsetY) = chromaSampleOffset(
             location = pictureColor.chromaLocation,
@@ -809,18 +805,8 @@ internal class MetalFrameComposer(
      */
     fun canEncode(picture: MetalPicture): Boolean = !closed && when (picture) {
         is MetalPicture.SoftwarePlanes -> planeRecipeFor(picture.format) != null
-        is MetalPicture.CorePixelBuffer -> {
-            val buffer: CVPixelBufferRef? = interpretCPointer(picture.buffer.rawValue)
-            when (CVPixelBufferGetPixelFormatType(buffer)) {
-                kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-                kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-                kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
-                kCVPixelFormatType_420YpCbCr10BiPlanarFullRange,
-                kCVPixelFormatType_32BGRA,
-                -> true
-                else -> false
-            }
-        }
+        is MetalPicture.CorePixelBuffer ->
+            pixelBufferRecipeFor(CVPixelBufferGetPixelFormatType(interpretCPointer(picture.buffer.rawValue))) != null
     }
 
     private fun hardwareInputs(picture: MetalPicture.CorePixelBuffer, frame: VideoFrame): PictureInputs {
@@ -829,16 +815,8 @@ internal class MetalFrameComposer(
         val cvFormat = CVPixelBufferGetPixelFormatType(buffer)
         val planes = CVPixelBufferGetPlaneCount(buffer).toInt()
 
-        val (formats, sampleScale, mode) = when (cvFormat) {
-            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-            kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-            -> Triple(listOf(MTLPixelFormatR8Unorm, MTLPixelFormatRG8Unorm), 1f, 1)
-            kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
-            kCVPixelFormatType_420YpCbCr10BiPlanarFullRange,
-            -> Triple(listOf(MTLPixelFormatR16Unorm, MTLPixelFormatRG16Unorm), TEN_BIT_HIGH_SCALE, 1)
-            kCVPixelFormatType_32BGRA -> Triple(listOf(MTLPixelFormatBGRA8Unorm), 1f, 2)
-            else -> error("the Metal renderer cannot wrap CVPixelBuffer format $cvFormat")
-        }
+        val recipe = pixelBufferRecipeFor(cvFormat) ?: error("the Metal renderer cannot wrap CVPixelBuffer format $cvFormat")
+        val formats = recipe.formats
 
         val wrapped = ArrayList<Pair<platform.CoreVideo.CVMetalTextureRef?, MTLTextureProtocol>>(formats.size)
         try {
@@ -881,18 +859,16 @@ internal class MetalFrameComposer(
             throw failure
         }
         val frameColor = MetalColorUniforms.of(pictureColor)
-        // Every planar buffer VideoToolbox hands back is 4:2:0; packed BGRA subsamples nothing.
-        val subsampled = if (mode == 2) 0 else 1
         val (offsetX, offsetY) = chromaSampleOffset(
             location = pictureColor.chromaLocation,
-            chromaShiftX = subsampled,
-            chromaShiftY = subsampled,
+            chromaShiftX = recipe.chromaShiftX,
+            chromaShiftY = recipe.chromaShiftY,
             width = CVPixelBufferGetWidth(buffer).toInt(),
             height = CVPixelBufferGetHeight(buffer).toInt(),
         )
         return PictureInputs(
             textures = wrapped.map { it.second },
-            uniforms = frameColor.packWith(sampleScale, mode, offsetX, offsetY),
+            uniforms = frameColor.packWith(recipe.sampleScale, recipe.mode, offsetX, offsetY),
             // No cache flush here: flushing after every frame defeated the cache's whole point
             // The cache is flushed once, at close, or by CoreVideo itself on
             // real invalidation.

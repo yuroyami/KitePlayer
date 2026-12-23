@@ -904,6 +904,10 @@ public class CoreAudioSinkFactory private constructor(
 
     /** The current route's count on iOS (#466); macOS does not say yet. */
     override fun outputChannelCount(): Int? = runCatching { platformAppleOutputDevices().outputChannelCount() }.getOrNull()
+
+    /** Keeps the audio session active between two sinks, unless the application owns it (#1134). */
+    override fun holdOutput(): AutoCloseable? =
+        if (policy == AppleAudioSessionPolicy.ApplicationManaged) null else sharedAppleAudioSessionLeaseManager.hold()
 }
 
 /** Tells a collector of the sink's events to look for a kept route notice. Never leaves the sink. */

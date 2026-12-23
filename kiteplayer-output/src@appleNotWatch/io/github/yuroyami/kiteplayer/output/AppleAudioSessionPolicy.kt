@@ -139,6 +139,19 @@ internal class AppleAudioSessionLeaseManager(
         return ManagedLease(this)
     }
 
+    /**
+     * One more lease on a session that a sink made active, so it stays active between two sinks
+     * (#1134). Null when no sink holds one: a player with no sound never takes the output.
+     */
+    fun hold(): AutoCloseable? {
+        synchronized(lock) {
+            if (leases == 0) return null
+            leases++
+        }
+        val lease = ManagedLease(this)
+        return AutoCloseable { lease.close() }
+    }
+
     /* Before the activation, as VLC does it: the route is chosen with the declaration in hand. */
     private fun declareChannels(channels: Int) {
         val surround = channels > 2

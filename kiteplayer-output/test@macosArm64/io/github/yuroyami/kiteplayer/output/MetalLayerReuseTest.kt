@@ -11,17 +11,26 @@ import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
 import io.github.yuroyami.kiteplayer.spi.ColorTransfer
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
+import io.github.yuroyami.kiteplayer.spi.RendererEvent
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
-import platform.CoreGraphics.CGSizeMake
-import platform.Metal.MTLPixelFormatRGBA16Float
-import platform.QuartzCore.CAMetalLayer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+import kotlinx.atomicfu.atomic
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import platform.CoreGraphics.CGSizeMake
+import platform.Metal.MTLPixelFormatBGRA8Unorm
+import platform.Metal.MTLPixelFormatBGRA8Unorm_sRGB
+import platform.Metal.MTLPixelFormatRGBA16Float
+import platform.QuartzCore.CAMetalLayer
 
 /**
  * One layer, two renderers (#689). A view keeps its Metal layer across a detach or a change of
@@ -94,6 +103,100 @@ class MetalLayerReuseTest {
         }
         assertEquals(format, layer.pixelFormat)
     }
+
+    /** A view with no size filled the warnings with one entry for each frame (#1434). */
+    @Test
+    fun aLayerWithNoSizeIsSaidOnceAndItsReturnOnce() = runBlocking {
+        val layer = CAMetalLayer()
+        val renderer = MetalVideoRenderer(layer, MetalPictureResolver { grey() }) { BrightDisplay() }
+        val events = mutableListOf<RendererEvent>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { renderer.events.collect { events += it } }
+        try {
+            repeat(10) { renderer.showOne(TestFrame(sdr)) }
+            layer.setDrawableSize(CGSizeMake(SIZE.toDouble(), SIZE.toDouble()))
+            renderer.showOne(TestFrame(sdr))
+            delay(50)
+            assertEquals(1, events.count { it is RendererEvent.SurfaceLost }, "$events")
+            assertEquals(1, events.count { it is RendererEvent.SurfaceAvailable }, "$events")
+        } finally {
+            collector.cancel()
+            renderer.close()
+        }
+    }
+
+    /** An sRGB layer would encode the picture twice, and its pipelines did not match (#1434). */
+    @Test
+    fun aLayerOfAnSrgbFormatIsDrawnAsAPlainOneAndGivenBack() = runBlocking {
+        val layer = CAMetalLayer()
+        layer.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB
+        layer.setDrawableSize(CGSizeMake(SIZE.toDouble(), SIZE.toDouble()))
+        val renderer = MetalVideoRenderer(layer, MetalPictureResolver { grey() }) { BrightDisplay() }
+        try {
+            renderer.showOne(TestFrame(sdr))
+            assertEquals(1L, renderer.presentedFrames)
+            assertEquals(MTLPixelFormatBGRA8Unorm, layer.pixelFormat)
+        } finally {
+            renderer.close()
+        }
+        assertEquals(MTLPixelFormatBGRA8Unorm_sRGB, layer.pixelFormat)
+    }
+
+    /** A paused HDR film stayed as dark as the display was at its first picture (#1433). */
+    @Test
+    fun aHeldHdrPictureIsDrawnAgainWhenTheDisplayGetsBrighter() = runBlocking {
+        val layer = CAMetalLayer()
+        layer.setDrawableSize(CGSizeMake(SIZE.toDouble(), SIZE.toDouble()))
+        val start = TimeSource.Monotonic.markNow()
+        val shown = Channel<Float>(Channel.UNLIMITED)
+        val display = object : HeadroomSource {
+            var said = 1f
+            var changed: () -> Unit = {}
+            override val potential = 4f
+            override val current: Float get() = said
+            override val known = true
+            override fun refresh() {
+                if (said == 1f && start.elapsedNow() > 300.milliseconds) {
+                    said = 4f
+                    shown.trySend(said)
+                    changed()
+                }
+            }
+            override fun close() = Unit
+        }
+        val renderer = MetalVideoRenderer(layer, MetalPictureResolver { grey() }) { change -> display.also { it.changed = change } }
+        try {
+            renderer.showOne(TestFrame(pq))
+            assertEquals(4f, withTimeoutOrNull(5.seconds) { shown.receive() }, "nobody read the display while the picture was held")
+        } finally {
+            renderer.close()
+        }
+    }
+
+    /** A window that went to another monitor kept the refresh of the first one (#1431). */
+    @Test
+    fun aChangeOfTheDisplayIsSaidOnce() = runBlocking {
+        val layer = CAMetalLayer()
+        layer.setDrawableSize(CGSizeMake(SIZE.toDouble(), SIZE.toDouble()))
+        val refresh = atomic(16_666_667L)
+        val renderer = MetalVideoRenderer(
+            layer, MetalPictureResolver { grey() }, dimFlashingLights = { false }, refreshSource = { refresh.value }, headroomSource = { BrightDisplay() },
+        )
+        val events = mutableListOf<RendererEvent>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { renderer.events.collect { events += it } }
+        try {
+            assertEquals(16_666_667L, renderer.vsyncIntervalNanos())
+            renderer.showOne(TestFrame(sdr))
+            refresh.value = 8_333_333L
+            repeat(3) { renderer.showOne(TestFrame(sdr)) }
+            delay(50)
+            assertEquals(listOf<RendererEvent>(RendererEvent.VsyncChanged(8_333_333L)), events.filterIsInstance<RendererEvent.VsyncChanged>())
+        } finally {
+            collector.cancel()
+            renderer.close()
+        }
+    }
+
+    private val sdr = ColorSpaceInfo(ColorMatrix.Bt709, ColorPrimaries.Bt709, ColorTransfer.Bt709, fullRange = true)
 
     private companion object {
         const val SIZE = 64

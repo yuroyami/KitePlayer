@@ -2350,14 +2350,19 @@ public class KiteFFmpegVideoFrame internal constructor(
     /**
      * Tightly packed planes, copied out of native memory ONCE on first plane read.
      * [KiteFrame.copyPlanesToByteArray] documents the layout: plane after plane, no padding, so
-     * every stride below is exactly the plane's width in bytes.
+     * every stride below is exactly the plane's width in bytes. A copy from a graphics chip in a
+     * layout of its own is moved into one the engine models (#1395).
      */
-    private val packedPlanes: ByteArray by lazy { readableFrame().copyPlanesToByteArray() }
-
-    /** The downloaded copy's format for a VideoToolbox frame, which downloads it on first read. */
-    override val planeFormat: PlayerPixelFormat by lazy {
-        if (info.isHardware) readableFrame().info.pixelFormat.toPlayerFormat() else pixelFormat
+    private val packed: PlanarCopy by lazy {
+        val frame = readableFrame()
+        val bytes = frame.copyPlanesToByteArray()
+        val moved = if (info.isHardware) planarCopyOf(frame.info.pixelFormat.name, bytes, info.width, info.height) else null
+        moved ?: PlanarCopy(if (info.isHardware) frame.info.pixelFormat.toPlayerFormat() else pixelFormat, bytes)
     }
+
+    /** The downloaded copy's format for a hardware frame, which downloads it on first read. */
+    override val planeFormat: PlayerPixelFormat
+        get() = if (info.isHardware) packed.format else pixelFormat
 
     private val planeLayout: List<PlaneSpec> by lazy {
         planeLayoutFor(planeFormat, info.width, info.height)
@@ -2371,7 +2376,7 @@ public class KiteFFmpegVideoFrame internal constructor(
 
     override fun copyPlane(index: Int, into: ByteArray, offset: Int) {
         val plane = planeLayout[index]
-        packedPlanes.copyInto(
+        packed.bytes.copyInto(
             destination = into,
             destinationOffset = offset,
             startIndex = plane.offset,

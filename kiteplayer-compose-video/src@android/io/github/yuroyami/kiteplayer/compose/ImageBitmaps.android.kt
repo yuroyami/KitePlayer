@@ -193,10 +193,12 @@ private class AndroidKiteVideoHardwareRenderer(
     ) = delegate.setProjection(projection, view)
     override fun setScaleMode(mode: io.github.yuroyami.kiteplayer.VideoScale) = delegate.setScaleMode(mode)
 
-    // The blit under this wrapper is the only shader on this path, so these two must reach it. Left
+    // The blit under this wrapper is the only shader on this path, so these must reach it. Left
     // out, each lands on the interface's default, which does nothing (#560).
     override fun setRenderQuality(quality: io.github.yuroyami.kiteplayer.RenderQuality) = delegate.setRenderQuality(quality)
     override fun setFlashGuard(mode: io.github.yuroyami.kiteplayer.FlashGuard) = delegate.setFlashGuard(mode)
+    override fun setAdjustments(adjustments: io.github.yuroyami.kiteplayer.VideoAdjustments) =
+        delegate.setAdjustments(adjustments)
     override suspend fun setOverlay(overlay: SubtitleOverlay?) = delegate.setOverlay(overlay)
     override fun clearPicture() = delegate.clearPicture()
     override fun playbackEnded() = delegate.playbackEnded()

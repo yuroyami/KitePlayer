@@ -73,6 +73,7 @@ private class FakeHardwareRenderer : KiteVideoHardwareRenderer {
     }
 
     var adjustments: io.github.yuroyami.kiteplayer.VideoAdjustments? = null
+        private set
 
     override fun setAdjustments(adjustments: io.github.yuroyami.kiteplayer.VideoAdjustments) {
         this.adjustments = adjustments

@@ -25,10 +25,10 @@ internal interface AudioOutputProbe {
 
     /**
      * Whether the system would place a track of [channels] around the listener (#699): Android's
-     * `Spatializer`, from API 32, is available, turned on, and says it can take that layout for
-     * [content]. False on older Android.
+     * `Spatializer`, from API 32, is available, turned on, and says it can take the layout
+     * [channelMask], an `AudioTrack` mask, for [content]. False on older Android.
      */
-    fun spatializes(sampleRate: Int, channels: Int, content: AudioContent): Boolean
+    fun spatializes(sampleRate: Int, channels: Int, channelMask: Int, content: AudioContent): Boolean
 
     /**
      * Calls [onChange] when the answers above may have changed: spatial audio turned on or off, or
@@ -55,34 +55,66 @@ internal data class ChannelPlan(val channels: Int, val spatialized: Boolean)
 /**
  * The channels a track opens with for a request of [requested] channels (#699).
  *
- * The counts `AudioTrack` has masks for (1, 2, 6 and 8) open as asked and anything else as stereo,
- * as before. A surround request on a two-channel route, which is headphones, a headset or the
+ * A layout that `AudioTrack` can take opens as asked, 3.0, 5.0 and 6.1 included (#1140), and so do
+ * 1, 2, 6 and 8 channels of a source that names no layout. Anything else opens as stereo. A surround
+ * request on a two-channel route, which is headphones, a headset or the
  * phone's speaker, opens with its surround layout only when [spatializes] says the system places
  * it around the listener. Otherwise it opens as stereo, and the engine folds the mix itself, with
  * its own downmix or the binaural one when that is asked for. A route of more channels, or one
  * Android says nothing about, opens what is asked, so a receiver gets every channel.
  */
-internal fun planOutputChannels(requested: Int, routeChannels: Int?, spatializes: (Int) -> Boolean): ChannelPlan {
-    val supported = when (requested) {
-        1, 2, 6, 8 -> requested
+internal fun planOutputChannels(
+    requested: Int,
+    routeChannels: Int?,
+    spatializes: (Int) -> Boolean,
+    layoutMask: Long? = null,
+): ChannelPlan {
+    val supported = when {
+        requested in LAYOUTS_BY_COUNT || platformMaskOf(requested, layoutMask) != null -> requested
         else -> 2
     }
     if (supported <= 2 || routeChannels != 2) return ChannelPlan(supported, spatialized = false)
     return if (spatializes(supported)) ChannelPlan(supported, spatialized = true) else ChannelPlan(2, spatialized = false)
 }
 
+/** One layout to open a track with: a channel count, and its speakers as FFmpeg numbers them. */
+internal data class TrackLayout(val channels: Int, val mask: Long)
+
+/** The speakers a track of this many channels gets when the source names none: mono, stereo, 5.1 and 7.1. */
+private val LAYOUTS_BY_COUNT = mapOf(1 to 0x4L, 2 to 0x3L, 6 to 0x3FL, 8 to 0x63FL)
+
+internal fun defaultLayoutMask(channels: Int): Long? = LAYOUTS_BY_COUNT[channels]
+
+/** The layouts to try for [channels] channels, the source's own [layoutMask] first and stereo last (#1140). */
+internal fun trackLayouts(channels: Int, layoutMask: Long?): List<TrackLayout> = listOfNotNull(
+    layoutMask?.takeIf { platformMaskOf(channels, it) != null }?.let { TrackLayout(channels, it) },
+    defaultLayoutMask(channels)?.let { TrackLayout(channels, it) },
+    TrackLayout(2, 0x3L),
+).distinct()
+
 /**
- * The `AudioTrack` channel mask for [channels]. 5.1 and 7.1-surround use the platform orders that
- * match FFmpeg's native interleave (FL FR FC LFE BL BR [SL SR]), so the engine's samples reach the
- * right speakers without a remap.
+ * The `AudioTrack` mask with the speakers of [layoutMask], or null when a track does not take them
+ * (#1140). Android numbers the speakers in FFmpeg's order, two bits higher, so the samples need no
+ * new order. It wants the front pair, no left speaker without its right one, and eight at most.
  */
-internal fun channelMaskFor(channels: Int): Int = when (channels) {
-    1 -> PlatformAudioFormat.CHANNEL_OUT_MONO
-    2 -> PlatformAudioFormat.CHANNEL_OUT_STEREO
-    6 -> PlatformAudioFormat.CHANNEL_OUT_5POINT1
-    8 -> PlatformAudioFormat.CHANNEL_OUT_7POINT1_SURROUND
-    else -> PlatformAudioFormat.CHANNEL_OUT_STEREO
+internal fun platformMaskOf(channels: Int, layoutMask: Long?): Int? {
+    if (layoutMask == null || channels !in 2..8 || java.lang.Long.bitCount(layoutMask) != channels) return null
+    if (layoutMask and 0x3FFFFL != layoutMask || layoutMask and 0x3L != 0x3L) return null
+    val paired = SPEAKER_PAIRS.all { layoutMask and it == 0L || layoutMask and it == it }
+    return if (paired) (layoutMask shl 2).toInt() else null
 }
+
+/** Back, front of centre, side, top front and top back, each left and right. */
+private val SPEAKER_PAIRS = longArrayOf(0x30L, 0xC0L, 0x600L, 0x5000L, 0x28000L)
+
+/** The `AudioTrack` channel mask for [channels] in the layout [layoutMask], or in the common one for the count. */
+internal fun channelMaskFor(channels: Int, layoutMask: Long? = null): Int =
+    platformMaskOf(channels, layoutMask) ?: when (channels) {
+        1 -> PlatformAudioFormat.CHANNEL_OUT_MONO
+        6 -> PlatformAudioFormat.CHANNEL_OUT_5POINT1
+        8 -> PlatformAudioFormat.CHANNEL_OUT_7POINT1_SURROUND
+        else -> PlatformAudioFormat.CHANNEL_OUT_STEREO
+    }
 
 /**
  * The attributes media plays with, which the bit-perfect mixer preference is set for (#432). A
@@ -96,7 +128,7 @@ internal class PlatformAudioOutputProbe(private val audioManager: AudioManager) 
 
     override fun routeChannelCount(): Int? = runCatching { mediaRouteChannelCount(audioManager) }.getOrNull()
 
-    override fun spatializes(sampleRate: Int, channels: Int, content: AudioContent): Boolean {
+    override fun spatializes(sampleRate: Int, channels: Int, channelMask: Int, content: AudioContent): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S_V2) return false
         return runCatching {
             val spatializer = audioManager.spatializer
@@ -111,7 +143,7 @@ internal class PlatformAudioOutputProbe(private val audioManager: AudioManager) 
                     PlatformAudioFormat.Builder()
                         .setEncoding(PlatformAudioFormat.ENCODING_PCM_FLOAT)
                         .setSampleRate(sampleRate)
-                        .setChannelMask(channelMaskFor(channels))
+                        .setChannelMask(channelMask)
                         .build(),
                 )
         }.getOrDefault(false)

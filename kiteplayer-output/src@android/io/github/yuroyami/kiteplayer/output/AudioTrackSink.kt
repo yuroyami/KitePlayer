@@ -34,8 +34,8 @@ import kotlinx.coroutines.delay
  * short return leaves (nothing above the sink zeroes it, per the callback contract), and loops
  * `write(..., WRITE_BLOCKING)` until the block is fully submitted or a lifecycle signal lands.
  *
- * The sink opens 1, 2, 6 or 8 channels, the counts AudioTrack has masks for, as the engine asks,
- * and answers any other count with stereo, which the engine's mixer then produces. A sink from a
+ * The sink opens the layout of the source, or a common one for 1, 2, 6 or 8 channels of a source that
+ * names none, and answers anything else with stereo, which the engine's mixer then produces. A sink from a
  * factory with a `Context` opens a surround source on headphones or the phone's speaker with its
  * surround layout only when Android's spatialiser places that layout around the listener, and
  * reports it in [outputState]; otherwise it opens stereo there (#699). It never
@@ -222,39 +222,15 @@ public class AudioTrackSink internal constructor(
              * everything else goes through the spatial plan (#432, #699). */
             val bitPerfect = if (outputMode == AudioOutputMode.BitPerfect) chooseBitPerfect(request) else null
             val plan = if (bitPerfect != null) ChannelPlan(request.channels, spatialized = false) else planFor(request)
-            val format = AudioFormat(
-                sampleRate = request.sampleRate,
-                /* The counts AudioTrack has masks for pass through unchanged, so a 5.1
-                 * or 7.1 source plays every channel instead of a forced downmix; anything else
-                 * falls to stereo, which the pipeline's mixer can always produce. A surround
-                 * source on headphones opens stereo unless the system spatialises it (#699). */
-                channels = plan.channels,
-                sampleFormat = SampleFormat.F32,
-            ).let { chosen ->
-                /* Name the layout the device is being opened with, in the native
-                 * order the mixer keys on, or its targetLayout is null and neither the
-                 * equal-count reorder nor the surround fold can ever engage on Android. These
-                 * are the layouts behind AudioTrack's CHANNEL_OUT masks for the counts above. */
-                chosen.copy(
-                    channelLayoutMask = when (chosen.channels) {
-                        1 -> 0x4L /* FC */
-                        2 -> 0x3L /* FL FR */
-                        6 -> 0x3FL /* 5.1: FL FR FC LFE BL BR */
-                        8 -> 0x63FL /* 7.1: FL FR FC LFE BL BR SL SR */
-                        else -> null
-                    },
-                )
-            }
-            val opened = bitPerfect?.let { (route, mixer) -> openBitPerfectOrNull(format, route, mixer) }
-                ?: driverFactory.open(format, content)
-            /* Failed open releases the partially created driver and leaves no writer (step 7). */
-            if (opened.bufferSizeInFrames <= 0) {
-                opened.release()
-                releaseMixer()
-                throw IllegalStateException(
-                    "AudioTrack reported a ${opened.bufferSizeInFrames}-frame buffer; the device open failed",
-                )
-            }
+            /* Every channel of the source plays where the route takes its layout, instead of a forced
+             * downmix; stereo, which the pipeline's mixer can always produce, is the last resort. A
+             * surround source on headphones opens stereo unless the system spatialises it (#699). */
+            val layouts = trackLayouts(plan.channels, request.channelLayoutMask.takeIf { request.channels == plan.channels })
+                .map { AudioFormat(request.sampleRate, it.channels, SampleFormat.F32, channelLayoutMask = it.mask) }
+            val (format, opened) = bitPerfect?.let { (route, mixer) ->
+                val exact = AudioFormat(request.sampleRate, request.channels, SampleFormat.F32, channelLayoutMask = defaultLayoutMask(request.channels))
+                openBitPerfectOrNull(exact, route, mixer)?.let { exact to it }
+            } ?: openFirst(layouts)
             opened.setVolume(deviceGain)
             driver = opened
             driverBufferFrames = opened.bufferSizeInFrames
@@ -279,11 +255,31 @@ public class AudioTrackSink internal constructor(
                 if (bitPerfectFormat != null) AudioOutputMode.BitPerfect else AudioOutputMode.Pcm,
                 format.channels,
                 format.sampleRate,
-                spatialized = plan.spatialized,
+                spatialized = plan.spatialized && format.channels == plan.channels,
             )
             if (stopWatch == null) stopWatch = probe?.watch(::outputMayHaveChanged)
             return format
         }
+    }
+
+    /**
+     * Opens the first of [formats] that the platform takes. Throws the first refusal, with the others
+     * attached. A track with no buffer is a refusal too, and is released at once.
+     */
+    private fun openFirst(formats: List<AudioFormat>): Pair<AudioFormat, AudioTrackDriver> {
+        var refused: Exception? = null
+        for (format in formats) {
+            try {
+                val track = driverFactory.open(format, content)
+                val frames = track.bufferSizeInFrames
+                if (frames > 0) return format to track
+                track.release()
+                throw IllegalStateException("AudioTrack reported a $frames-frame buffer; the device open failed")
+            } catch (failure: Exception) {
+                refused?.addSuppressed(failure) ?: run { refused = failure }
+            }
+        }
+        throw refused ?: IllegalStateException("no format to open")
     }
 
     /* What the last open asked for and chose, for the watch to compare against (#699). */
@@ -415,10 +411,13 @@ public class AudioTrackSink internal constructor(
 
     /** The channels to open for [request], by what [probe] says of the route (#699). */
     private fun planFor(request: AudioFormat): ChannelPlan {
-        val p = probe ?: return planOutputChannels(request.channels, null) { false }
-        return planOutputChannels(request.channels, p.routeChannelCount()) { channels ->
-            p.spatializes(request.sampleRate, channels, content)
-        }
+        val p = probe ?: return planOutputChannels(request.channels, null, { false }, request.channelLayoutMask)
+        return planOutputChannels(
+            request.channels,
+            p.routeChannelCount(),
+            { p.spatializes(request.sampleRate, it, channelMaskFor(it, request.channelLayoutMask), content) },
+            request.channelLayoutMask,
+        )
     }
 
     /**

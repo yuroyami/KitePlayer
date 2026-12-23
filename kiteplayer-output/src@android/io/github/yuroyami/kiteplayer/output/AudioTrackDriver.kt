@@ -183,7 +183,7 @@ internal class PlatformAudioTrackDriver(
     private val dither = Pcm16Dither()
 
     init {
-        val channelMask = channelMaskFor(accepted.channels)
+        val channelMask = channelMaskFor(accepted.channels, accepted.channelLayoutMask)
         val platformEncoding = platformEncodingOf(encoding)
         val minBytes = AudioTrack.getMinBufferSize(accepted.sampleRate, channelMask, platformEncoding)
         require(minBytes > 0) {

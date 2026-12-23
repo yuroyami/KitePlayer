@@ -408,6 +408,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("fetch").set_defaults(run=fetch)
+    # What the weekly workflow asks for first, because the file may not be uploaded yet (#1191).
+    commands.add_parser("url").set_defaults(run=lambda _args: print(RELEASE_URL))
     rebuild = commands.add_parser("build")
     rebuild.add_argument("--sources", required=True, help="a folder for the downloads, kept between runs")
     rebuild.set_defaults(run=build)

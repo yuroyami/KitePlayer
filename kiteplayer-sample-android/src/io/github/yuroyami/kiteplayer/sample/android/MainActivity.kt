@@ -36,6 +36,7 @@ internal class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        refuseForceDark()
         smoke = intent.getBooleanExtra("s1c_smoke", false)
         backgroundPlay = intent.getBooleanExtra("kite_background_play", false)
         controller = SampleController(

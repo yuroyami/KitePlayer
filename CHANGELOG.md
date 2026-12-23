@@ -577,6 +577,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- On Android, `KitePlayerView` keeps its colours on phones that force a dark look on apps, so white
+  subtitles and icons stay white (#1284).
 - On Android, `KitePlayerView` shows software-decoded video with 8 bits for each colour channel, so
   skies and dark scenes have no bands (#1397).
 - In a live HLS event that already runs, a seek back lands where it was asked for (#1453), and the

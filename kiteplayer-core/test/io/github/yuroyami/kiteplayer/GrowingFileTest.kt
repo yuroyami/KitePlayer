@@ -61,7 +61,7 @@ class GrowingFileTest {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 4_000_000))
         harness.attachRenderer()
         // No provider serves local files in the engine's own tests, so the path is left to the backend.
-        harness.core.open(MediaItem("/recordings/live.ts?token=secret", growth = FileGrowth()))
+        harness.core.open(MediaItem("file:///recordings/live.ts?token=secret", growth = FileGrowth()))
         harness.core.play()
         harness.run(500.milliseconds)
         val warnings = harness.core.warningHistory().map { it.warning }

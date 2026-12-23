@@ -99,7 +99,20 @@ public object Fmp4Rewrite {
      */
     public fun rewriteAll(segment: ByteArray, plans: List<Plan>): ByteArray = write(segment, plans, always = true)
 
-    private fun write(segment: ByteArray, plans: List<Plan>, always: Boolean): ByteArray {
+    /**
+     * [segment], whose samples are those of [source], written for [target] with its first sample
+     * decoding at [start], in the timescale of [target]. Every fragment states its decode time, as
+     * [rewriteAll] with plans does. The samples are read once (#1351).
+     */
+    public fun rewriteAll(segment: ByteArray, source: Fmp4.Track, target: Fmp4.Track, start: Long): ByteArray {
+        val fragments = Fmp4.fragments(segment, source)
+        val first = fragments.firstNotNullOfOrNull { it.samples.firstOrNull() }?.decodeTime ?: 0L
+        val shift = micros(start, target.timescale) - micros(first, source.timescale)
+        return write(segment, listOf(Plan(source, target, shift, null)), always = true, read = listOf(fragments))
+    }
+
+    /** [read] is the fragments of each plan's source when the caller has them already. */
+    private fun write(segment: ByteArray, plans: List<Plan>, always: Boolean, read: List<List<Fmp4.Fragment>>? = null): ByteArray {
         val injects = plans.map { plan ->
             val sourceCodec = codecOf(plan.source)
             val targetCodec = codecOf(plan.target)
@@ -113,7 +126,7 @@ public object Fmp4Rewrite {
         }
         // Nothing to move, inject or trim, so the samples need not be read at all.
         if (unchanged && plans.all { it.endMicros == null }) return segment
-        val fragments = plans.map { Fmp4.fragments(segment, it.source) }
+        val fragments = read ?: plans.map { Fmp4.fragments(segment, it.source) }
         val trims = plans.indices.any { i ->
             val plan = plans[i]
             plan.endMicros != null && fragments[i].any { fragment ->

@@ -110,17 +110,17 @@ internal class HlsTtmlMediaIo(
                 val line = raw.removeSuffix("\r")
                 when {
                     line.startsWith("#EXT-X-MAP:") -> {
-                        val attributes = hlsAttributes(line.substringAfter(':'))
+                        val attributes = parseHlsAttributes(line.substringAfter(':'))
                         // A key before the map encrypts the initialization too (RFC 8216, 4.3.2.4).
                         initKey = keyMethod?.let { method -> SegmentKey(method, keyUrl, keyIv ?: sequence.toString(16).padStart(32, '0')) }
                         init = attributes["URI"]?.let { reference ->
                             // An initialization's range with no offset starts at the file's first byte.
-                            Playlists.resolve(base, reference) to attributes["BYTERANGE"]?.let(::byteRange)?.let { (length, offset) ->
+                            Playlists.resolve(base, reference) to attributes["BYTERANGE"]?.let(::parseHlsByteRange)?.let { (length, offset) ->
                                 (offset ?: 0L) until (offset ?: 0L) + length
                             }
                         }
                     }
-                    line.startsWith("#EXT-X-BYTERANGE:") -> range = byteRange(line.substringAfter(':'))
+                    line.startsWith("#EXT-X-BYTERANGE:") -> range = parseHlsByteRange(line.substringAfter(':'))
                     line.startsWith("#EXT-X-MEDIA-SEQUENCE:") -> {
                         sequence = line.substringAfter(':').trim().toLongOrNull() ?: 0L
                         out.append(line).append('\n')
@@ -128,7 +128,7 @@ internal class HlsTtmlMediaIo(
                     // The segments are served decrypted as WebVTT, so FFmpeg must not see a key:
                     // it would decrypt the plain text a second time.
                     line.startsWith("#EXT-X-KEY:") -> {
-                        val attributes = hlsAttributes(line.substringAfter(':'))
+                        val attributes = parseHlsAttributes(line.substringAfter(':'))
                         keyMethod = attributes["METHOD"]?.uppercase()?.takeUnless { it == "NONE" }
                         keyUrl = attributes["URI"]?.let { Playlists.resolve(base, it) }
                         keyIv = attributes["IV"]?.removePrefix("0x")?.removePrefix("0X")
@@ -297,13 +297,13 @@ internal class HlsTtmlMediaIo(
         fun ttmlRenditions(master: String, base: String): Set<String> {
             val lines = master.removePrefix("﻿").split('\n').map { it.removeSuffix("\r") }
             val groups = lines.filter { it.startsWith("#EXT-X-STREAM-INF:") }
-                .map { hlsAttributes(it.substringAfter(':')) }
+                .map { parseHlsAttributes(it.substringAfter(':')) }
                 .filter { variant -> variant["CODECS"].orEmpty().split(',').any { it.trim().lowercase().startsWith("stpp") } }
                 .mapNotNull { it["SUBTITLES"] }
                 .toSet()
             if (groups.isEmpty()) return emptySet()
             return lines.filter { it.startsWith("#EXT-X-MEDIA:") }
-                .map { hlsAttributes(it.substringAfter(':')) }
+                .map { parseHlsAttributes(it.substringAfter(':')) }
                 .filter { it["TYPE"] == "SUBTITLES" && it["GROUP-ID"] in groups }
                 .mapNotNull { rendition -> rendition["URI"]?.let { Playlists.resolve(base, it) } }
                 .toSet()
@@ -325,38 +325,6 @@ internal class HlsTtmlMediaIo(
             if (bytes.size < 8) return false
             val type = bytes.decodeToString(4, 8)
             return type == "styp" || type == "moof" || type == "ftyp" || type == "sidx" || type == "emsg" || type == "prft"
-        }
-
-        /** `n[@o]`, as `EXT-X-BYTERANGE` and `EXT-X-MAP` write it: the length, and the offset when one is given. */
-        private fun byteRange(spec: String): Pair<Long, Long?>? {
-            val length = spec.substringBefore('@').trim().toLongOrNull()?.takeIf { it > 0 } ?: return null
-            return length to spec.substringAfter('@', "").trim().toLongOrNull()
-        }
-
-        /** An HLS attribute list, RFC 8216, section 4.2, with quotes removed. */
-        fun hlsAttributes(list: String): Map<String, String> {
-            val attributes = LinkedHashMap<String, String>()
-            var at = 0
-            while (at < list.length) {
-                val equals = list.indexOf('=', at)
-                if (equals < 0) break
-                val name = list.substring(at, equals).trim()
-                val valueStart = equals + 1
-                val value: String
-                val next: Int
-                if (valueStart < list.length && list[valueStart] == '"') {
-                    val close = list.indexOf('"', valueStart + 1).let { if (it < 0) list.length else it }
-                    value = list.substring(valueStart + 1, close)
-                    next = list.indexOf(',', close).let { if (it < 0) list.length else it + 1 }
-                } else {
-                    val comma = list.indexOf(',', valueStart).let { if (it < 0) list.length else it }
-                    value = list.substring(valueStart, comma).trim()
-                    next = comma + 1
-                }
-                if (name.isNotEmpty()) attributes[name] = value
-                at = next
-            }
-            return attributes
         }
     }
 }

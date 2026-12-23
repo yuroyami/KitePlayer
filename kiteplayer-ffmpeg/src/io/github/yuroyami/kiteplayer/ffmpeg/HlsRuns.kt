@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 import io.github.yuroyami.kiteplayer.network.HlsInit
 import io.github.yuroyami.kiteplayer.network.HlsMediaPlaylist
 import io.github.yuroyami.kiteplayer.network.HlsSegment
+import io.github.yuroyami.kiteplayer.network.parseHlsByteRange
 
 /*
  * The stream runs of an HLS stream (#621, #706).
@@ -168,7 +169,7 @@ internal fun hlsWindow(text: String, parts: LongRange, end: Boolean = false, fro
             line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE:") -> part = line.substringAfter(':').trim().toLongOrNull() ?: return null
             line.startsWith("#EXT-X-START:") -> start = line
             line == "#EXT-X-ENDLIST" -> ended = true
-            line.startsWith("#EXT-X-BYTERANGE:") -> range = byteRange(line.substringAfter(':')) ?: return null
+            line.startsWith("#EXT-X-BYTERANGE:") -> range = parseHlsByteRange(line.substringAfter(':')) ?: return null
             line.startsWith("#EXT-X-MAP:") -> {
                 map = line
                 mapKey = key
@@ -214,11 +215,4 @@ internal fun hlsWindow(text: String, parts: LongRange, end: Boolean = false, fro
     if (kept == 0) return null
     if (ended || end) out.append("#EXT-X-ENDLIST\n")
     return out.toString()
-}
-
-/** `n[@o]` of an `EXT-X-BYTERANGE`: the length, and the offset when it is stated. */
-private fun byteRange(value: String): Pair<Long, Long?>? {
-    val length = value.substringBefore('@').trim().toLongOrNull()?.takeIf { it >= 0 } ?: return null
-    if ('@' !in value) return length to null
-    return length to (value.substringAfter('@').trim().toLongOrNull()?.takeIf { it >= 0 } ?: return null)
 }

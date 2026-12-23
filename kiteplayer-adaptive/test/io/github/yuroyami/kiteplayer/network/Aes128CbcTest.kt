@@ -1,4 +1,4 @@
-package io.github.yuroyami.kiteplayer.ffmpeg
+package io.github.yuroyami.kiteplayer.network
 
 import kotlin.test.Test
 import kotlin.test.assertContentEquals

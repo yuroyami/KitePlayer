@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalForeignApi::class)
 
-package io.github.yuroyami.kiteplayer.ffmpeg
+package io.github.yuroyami.kiteplayer.network
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc

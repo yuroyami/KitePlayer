@@ -607,6 +607,14 @@ final object io.github.yuroyami.kiteplayer.network.dash/DashManifestParser { // 
     final fun segmentPlan(io.github.yuroyami.kiteplayer.network.dash/DashManifest, io.github.yuroyami.kiteplayer.network.dash/DashPeriod, io.github.yuroyami.kiteplayer.network.dash/DashRepresentation, io.github.yuroyami.kiteplayer.network.dash/DashUrlPolicy = ...): io.github.yuroyami.kiteplayer.network.dash/DashSegmentPlan // io.github.yuroyami.kiteplayer.network.dash/DashManifestParser.segmentPlan|segmentPlan(io.github.yuroyami.kiteplayer.network.dash.DashManifest;io.github.yuroyami.kiteplayer.network.dash.DashPeriod;io.github.yuroyami.kiteplayer.network.dash.DashRepresentation;io.github.yuroyami.kiteplayer.network.dash.DashUrlPolicy){}[0]
 }
 
+final object io.github.yuroyami.kiteplayer.network/Aes128Cbc { // io.github.yuroyami.kiteplayer.network/Aes128Cbc|null[0]
+    final val decryptions // io.github.yuroyami.kiteplayer.network/Aes128Cbc.decryptions|{}decryptions[0]
+        final fun <get-decryptions>(): kotlin/Long // io.github.yuroyami.kiteplayer.network/Aes128Cbc.decryptions.<get-decryptions>|<get-decryptions>(){}[0]
+
+    final fun decrypt(kotlin/ByteArray, kotlin/ByteArray, kotlin/ByteArray, kotlin/Boolean = ...): kotlin/ByteArray // io.github.yuroyami.kiteplayer.network/Aes128Cbc.decrypt|decrypt(kotlin.ByteArray;kotlin.ByteArray;kotlin.ByteArray;kotlin.Boolean){}[0]
+    final fun encrypt(kotlin/ByteArray, kotlin/ByteArray, kotlin/ByteArray): kotlin/ByteArray // io.github.yuroyami.kiteplayer.network/Aes128Cbc.encrypt|encrypt(kotlin.ByteArray;kotlin.ByteArray;kotlin.ByteArray){}[0]
+}
+
 final object io.github.yuroyami.kiteplayer.network/HlsTtml { // io.github.yuroyami.kiteplayer.network/HlsTtml|null[0]
     final fun declaredHls(kotlin/String?, kotlin/String): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/HlsTtml.declaredHls|declaredHls(kotlin.String?;kotlin.String){}[0]
     final suspend fun readerIfTtml(io.github.yuroyami.kiteplayer/MediaIo, kotlin.coroutines/SuspendFunction1<kotlin/Int, kotlin/ByteArray>): io.github.yuroyami.kiteplayer/MediaIo? // io.github.yuroyami.kiteplayer.network/HlsTtml.readerIfTtml|readerIfTtml(io.github.yuroyami.kiteplayer.MediaIo;kotlin.coroutines.SuspendFunction1<kotlin.Int,kotlin.ByteArray>){}[0]
@@ -622,6 +630,7 @@ final fun io.github.yuroyami.kiteplayer.network/hlsDrmRefusal(kotlin/String, kot
 final fun io.github.yuroyami.kiteplayer.network/hlsSuggestedStartUs(kotlin/String, kotlin/String? = ...): kotlin/Long? // io.github.yuroyami.kiteplayer.network/hlsSuggestedStartUs|hlsSuggestedStartUs(kotlin.String;kotlin.String?){}[0]
 final fun io.github.yuroyami.kiteplayer.network/keepOneHlsVariant(kotlin/String, kotlin/Long?, kotlin/Int?, kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Function1<kotlin/String, kotlin/Boolean> = ...): io.github.yuroyami.kiteplayer.network/HlsMaster? // io.github.yuroyami.kiteplayer.network/keepOneHlsVariant|keepOneHlsVariant(kotlin.String;kotlin.Long?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Function1<kotlin.String,kotlin.Boolean>){}[0]
 final fun io.github.yuroyami.kiteplayer.network/parseHlsAttributes(kotlin/String): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteplayer.network/parseHlsAttributes|parseHlsAttributes(kotlin.String){}[0]
+final fun io.github.yuroyami.kiteplayer.network/parseHlsByteRange(kotlin/String): kotlin/Pair<kotlin/Long, kotlin/Long?>? // io.github.yuroyami.kiteplayer.network/parseHlsByteRange|parseHlsByteRange(kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.network/parseProgramDateTimeMicros(kotlin/String): kotlin/Long? // io.github.yuroyami.kiteplayer.network/parseProgramDateTimeMicros|parseProgramDateTimeMicros(kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.network/readDatedPlaylist(kotlin/String, kotlin/String): io.github.yuroyami.kiteplayer.network/DatedPlaylist? // io.github.yuroyami.kiteplayer.network/readDatedPlaylist|readDatedPlaylist(kotlin.String;kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.network/readSwitchablePlaylist(kotlin/String, kotlin/String, kotlin/String, kotlin/String, kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.network/HlsMediaPlaylist? // io.github.yuroyami.kiteplayer.network/readSwitchablePlaylist|readSwitchablePlaylist(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean){}[0]

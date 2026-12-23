@@ -23,6 +23,11 @@ product:
     - androidNativeX64
     - androidNativeX86
 
+aliases:
+  - jvmAndAndroid: [ jvm, android ]
+  # Native platforms with no cipher of their own to reach (#866): every native one but Apple's.
+  - nativeNotApple: [ linuxX64, linuxArm64, mingwX64, androidNativeArm32, androidNativeArm64, androidNativeX64, androidNativeX86 ]
+
 apply:
   - //kiteplayer.module-template.yaml
   - //android.module-template.yaml

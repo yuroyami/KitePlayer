@@ -466,7 +466,7 @@ public fun readSwitchablePlaylist(
                 date = parseProgramDateTimeMicros(line.substringAfter(':'))
                 served.append(line).append('\n')
             }
-            line.startsWith("#EXT-X-BYTERANGE:") -> range = parseByteRange(line.substringAfter(':')) ?: return null
+            line.startsWith("#EXT-X-BYTERANGE:") -> range = parseHlsByteRange(line.substringAfter(':')) ?: return null
             line.startsWith("#EXT-X-KEY:") -> {
                 val attributes = parseHlsAttributes(line.substringAfter(':'))
                 val method = attributes["METHOD"]
@@ -488,7 +488,7 @@ public fun readSwitchablePlaylist(
                 }
                 val attributes = parseHlsAttributes(line.substringAfter(':'))
                 val address = Playlists.resolve(base, attributes["URI"] ?: return null)
-                val bytes = attributes["BYTERANGE"]?.let { parseByteRange(it) ?: return null }
+                val bytes = attributes["BYTERANGE"]?.let { parseHlsByteRange(it) ?: return null }
                 map = HlsInit(address, bytes?.second ?: 0L, bytes?.first, key, keyAddress, keyIv, sequence)
                 if (init == null) {
                     init = map
@@ -544,8 +544,17 @@ private fun parseIv(value: String): ByteArray? {
     return ByteArray(16) { digits.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
 }
 
-/** `n[@o]` of an `EXT-X-BYTERANGE`: the length, and the offset when it is stated. */
-private fun parseByteRange(value: String): Pair<Long, Long?>? {
+/**
+ * `n[@o]`, as `EXT-X-BYTERANGE` and the `BYTERANGE` of another tag write it: the length, and the
+ * offset when it is stated. Null for a text that is not one, a range whose offset does not read
+ * included, because reading on from another place would play the wrong bytes.
+ *
+ * Not for Java callers. The JVM shows this function, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public fun parseHlsByteRange(value: String): Pair<Long, Long?>? {
     val length = value.substringBefore('@').trim().toLongOrNull()?.takeIf { it >= 0 } ?: return null
     if ('@' !in value) return length to null
     val offset = value.substringAfter('@').trim().toLongOrNull()?.takeIf { it >= 0 } ?: return null

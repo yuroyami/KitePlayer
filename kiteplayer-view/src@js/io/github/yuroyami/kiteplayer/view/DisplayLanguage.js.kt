@@ -5,4 +5,5 @@ internal actual fun displayLanguage(tag: String): String? =
 
 @Suppress("UNUSED_PARAMETER")
 private fun languageNameIn(tag: String): String? =
-    js("(function () { try { return new Intl.DisplayNames(undefined, { type: 'language' }).of(tag) || null; } catch (e) { return null; } })()")
+    // The object has a statement of its own: Kotlin/JS writes `new A(x).of(tag)` as `new (A(x).of)(tag)`.
+    js("(function () { try { var names = new Intl.DisplayNames(undefined, { type: 'language' }); return names.of(tag) || null; } catch (e) { return null; } })()")

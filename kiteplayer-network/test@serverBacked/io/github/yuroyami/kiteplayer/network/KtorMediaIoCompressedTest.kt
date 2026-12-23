@@ -86,7 +86,8 @@ class KtorMediaIoCompressedTest {
     }
 
     private fun readsWhole(status: HttpStatusCode) = runBlocking {
-        val url = serve { respondPacked(status) }
+        // A server that answers a range with a range answers a request for the whole file with all of it.
+        val url = serve { respondPacked(if (request.headers[HttpHeaders.Range] == null) HttpStatusCode.OK else status) }
         val io = KtorMediaIo.open(url)
         try {
             val read = withTimeout(20.seconds) { readAll(io) }

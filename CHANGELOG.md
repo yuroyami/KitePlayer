@@ -667,6 +667,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- On Apple platforms a playlist that its server sends compressed as a range arrives whole. It
+  stopped after its first 16 KiB (#1104).
+- The menus of the ready-made controls name each language in a Kotlin/JS app. They showed the bare
+  tag, such as `en`.
 - After a gapless join the visualiser starts the next song from its own loudness. A quiet song after
   a loud one stayed small and dim for about a minute (#1473).
 - An `AudioDecoder` may refuse a packet with nothing to give yet, and the player offers it again.

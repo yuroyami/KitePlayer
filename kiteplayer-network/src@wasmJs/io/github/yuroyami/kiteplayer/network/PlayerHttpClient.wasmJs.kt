@@ -13,3 +13,5 @@ internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClient
 internal actual val clientSendsProxyLogin: Boolean = false
 
 internal actual fun decodedBody(coding: String, body: ByteReadChannel): ByteReadChannel? = body
+
+internal actual val decodedRangeIsCut: Boolean = false

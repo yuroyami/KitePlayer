@@ -56,3 +56,5 @@ private class ProxyLogin(private val username: String, private val password: Str
 
 internal actual fun decodedBody(coding: String, body: ByteReadChannel): ByteReadChannel? =
     if (coding == "gzip" || coding == "x-gzip") GZipEncoder.decode(body) else null
+
+internal actual val decodedRangeIsCut: Boolean = false

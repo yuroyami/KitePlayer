@@ -174,4 +174,34 @@ class Alchemy1Test {
         val b = it and 0xFF
         r > 120 && r > b + 60
     }
+
+    /** Every line of a form is stroked sharp on top of its ink, not the last one alone (#1245). Form 4 is Twin. */
+    @Test
+    fun bothHalvesOfTheTwinAreStroked() {
+        for (second in listOf(false, true)) {
+            val alchemy = Alchemy1()
+            val drawer = Alchemy1::class.java.getDeclaredField("drawer").also { it.isAccessible = true }
+            val gene = Alchemy1::class.java.getDeclaredField("twoDrawers").also { it.isAccessible = true }.get(alchemy)
+            val value = gene.javaClass.getDeclaredField("value").also { it.isAccessible = true }
+            var left = 0
+            var right = 0
+            RenderHarness.forEachFrameOf(alchemy, 320, 180, 40, VizPalette.Prism, source = { InjectedFrames.frame(null, it) },
+                beforeDraw = { drawer.setInt(alchemy, 4); value.setInt(gene, if (second) 1 else 0) }) { bitmap, step ->
+                if (step == 39) {
+                    val pixels = IntArray(320 * 180)
+                    bitmap.readPixels(pixels)
+                    // Each ring's own outer side, which nothing else crosses.
+                    for (y in 40 until 140) for (x in 0 until 320) {
+                        val pixel = pixels[y * 320 + x]
+                        val light = (pixel shr 16 and 0xFF) + (pixel shr 8 and 0xFF) + (pixel and 0xFF)
+                        if (light > 380) if (x < 160) left++ else right++
+                    }
+                }
+            }
+            println("alchemy: bright pixels $left left and $right right, second drawer $second")
+            assertEquals("Twin", alchemy.drawerName)
+            assertTrue(minOf(left, right) > 60 && minOf(left, right) >= 0.75f * maxOf(left, right),
+                "both rings are sharp: $left bright pixels left, $right right, second drawer $second")
+        }
+    }
 }

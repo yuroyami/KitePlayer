@@ -115,8 +115,12 @@ internal class Alchemy1 : ShaderPreset(
     private var births = 0
     private var gas = 0f
 
-    private val xs = FloatArray(POINTS)
-    private val ys = FloatArray(POINTS)
+    // Every line of a frame one after another, so the stroke on top follows all of them (#1245).
+    private val xs = FloatArray(POINTS * MOST_LINES)
+    private val ys = FloatArray(POINTS * MOST_LINES)
+    private var lines = 0
+    private val lineXs = FloatArray(POINTS)
+    private val lineYs = FloatArray(POINTS)
     private val path = Path()
     private val sparks = sprites(200, 1_701L)
 
@@ -190,6 +194,7 @@ internal class Alchemy1 : ShaderPreset(
         // The field: carry what is there, then write this frame's signal into it.
         val flow = if (push > 0f) Flows.Mixed(blendedFlow(), Flows.Tunnel(3f * push), 0.5f) else blendedFlow()
         memory.advance(flow, heard)
+        lines = 0
         if (frame.audible > 0f) {
             draw(drawer, state)
             if (twoDrawers.on) draw((drawer + 2) % DRAWERS.size, state)
@@ -233,7 +238,7 @@ internal class Alchemy1 : ShaderPreset(
             "Burst" -> Flows.Mixed(Flows.Burst(0.4f * pace), Flows.Swirl(0.3f * spinSign * pace), 0.4f)
             "Blocks" -> Flows.Blocks(3f + 3f * amount, 0.25f * pace)
             "Shimmer" -> Flows.Mixed(Flows.Shimmer(0.3f * amount * pace, 6f), Flows.Drift(0f, 0.15f * pace), 0.5f)
-            "Julia" -> Flows.Julia(JULIA_X[kind % JULIA_X.size], JULIA_Y[kind % JULIA_Y.size], 0.6f * amount * pace)
+            "Julia" -> Flows.Julia(JULIA_X[births.mod(JULIA_X.size)], JULIA_Y[births.mod(JULIA_Y.size)], 0.6f * amount * pace)
             else -> Flows.Drift(0.12f * spinSign * pace, 0.08f * pace)
         }
     }
@@ -251,18 +256,18 @@ internal class Alchemy1 : ShaderPreset(
                     // The waveform and the spectrum, folded so the ring has no seam where the ends meet.
                     val r = 0.55f + 0.12f * frame.scope.sampleAt(t) * gain + 0.15f * frame.bandsRel.sampleAt(folded(t)) +
                         0.08f * frame.bassRel
-                    xs[i] = cos(a) * r; ys[i] = sin(a) * r
+                    lineXs[i] = cos(a) * r; lineYs[i] = sin(a) * r
                 }
-                memory.line(xs, ys, POINTS, 1.6f, light)
+                write(1.6f, light)
             }
             "Radar" -> {
                 val c = cos(radarAngle); val s = sin(radarAngle)
                 for (i in 0 until POINTS) {
                     val along = (i / (POINTS - 1f) - 0.5f) * 2.2f * kit.aspect
                     val across = 0.35f * frame.scope.sampleAt(i / (POINTS - 1f)) * gain
-                    xs[i] = along * c - across * s; ys[i] = along * s + across * c
+                    lineXs[i] = along * c - across * s; lineYs[i] = along * s + across * c
                 }
-                memory.line(xs, ys, POINTS, 1.6f, light)
+                write(1.6f, light)
             }
             "Dots" -> {
                 val bands = frame.bandsRel
@@ -281,10 +286,10 @@ internal class Alchemy1 : ShaderPreset(
                     val next = corner + TAU / sides
                     val along = (t * sides) - floor(t * sides)
                     val r = 0.55f + 0.1f * frame.scope.sampleAt(t) * gain + 0.1f * frame.bandsRel.sampleAt(folded(t))
-                    xs[i] = (cos(corner) * (1f - along) + cos(next) * along) * r
-                    ys[i] = (sin(corner) * (1f - along) + sin(next) * along) * r
+                    lineXs[i] = (cos(corner) * (1f - along) + cos(next) * along) * r
+                    lineYs[i] = (sin(corner) * (1f - along) + sin(next) * along) * r
                 }
-                memory.line(xs, ys, POINTS, 1.6f, light)
+                write(1.6f, light)
             }
             "Twin" -> {
                 for (side in 0..1) {
@@ -293,9 +298,9 @@ internal class Alchemy1 : ShaderPreset(
                     for (i in 0 until POINTS) {
                         val a = i / (POINTS - 1f) * TAU
                         val r = 0.38f + 0.1f * trace.sampleAt(i / (POINTS - 1f)) * gain
-                        xs[i] = cx + cos(a) * r; ys[i] = sin(a) * r
+                        lineXs[i] = cx + cos(a) * r; lineYs[i] = sin(a) * r
                     }
-                    memory.line(xs, ys, POINTS, 1.4f, light)
+                    write(1.4f, light)
                 }
             }
             "Edge" -> {
@@ -305,11 +310,11 @@ internal class Alchemy1 : ShaderPreset(
                 for (i in 0 until half) {
                     val t = i / (half - 1f)
                     val level = bands.sampleAt(t)
-                    xs[i] = (t - 0.5f) * 2f * kit.aspect; ys[i] = 0.95f - 0.35f * level
-                    xs[half + i] = (0.5f - t) * 2f * kit.aspect; ys[half + i] = -0.95f + 0.35f * level
+                    lineXs[i] = (t - 0.5f) * 2f * kit.aspect; lineYs[i] = 0.95f - 0.35f * level
                 }
-                memory.line(xs, ys, half, 1.6f, light)
-                memory.line(xs.copyOfRange(half, POINTS), ys.copyOfRange(half, POINTS), half, 1.6f, light)
+                memory.line(lineXs, lineYs, half, 1.6f, light)
+                for (i in 0 until half) lineYs[i] = -lineYs[i]
+                memory.line(lineXs, lineYs, half, 1.6f, light)
             }
             else -> {
                 for (arm in 0..1) {
@@ -318,12 +323,21 @@ internal class Alchemy1 : ShaderPreset(
                         val t = i / (POINTS - 1f)
                         val r = 0.1f + 0.75f * t
                         val sway = 0.25f * frame.scope.sampleAt(t) * gain * t
-                        xs[i] = cos(base + sway) * r; ys[i] = sin(base + sway) * r
+                        lineXs[i] = cos(base + sway) * r; lineYs[i] = sin(base + sway) * r
                     }
-                    memory.line(xs, ys, POINTS, 1.5f, light)
+                    write(1.5f, light)
                 }
             }
         }
+    }
+
+    /** Writes the line just built into the field, and keeps it for the stroke on top. */
+    private fun write(width: Float, light: Float) {
+        memory.line(lineXs, lineYs, POINTS, width, light)
+        if (lines >= MOST_LINES) return
+        lineXs.copyInto(xs, lines * POINTS)
+        lineYs.copyInto(ys, lines * POINTS)
+        lines++
     }
 
     /**
@@ -395,15 +409,15 @@ internal class Alchemy1 : ShaderPreset(
         if (arcFrames > 0) drawArc(light)
     }
 
-    /** Strokes the drawer's last polyline at native resolution. Dots and Edge are drawn by the field alone. */
+    /** Strokes the lines of this frame at native resolution. Dots and Edge are drawn by the field alone. */
     private fun DrawScope.drawDrawer(state: VizRenderState, light: Float) {
-        if (drawerName == "Dots" || drawerName == "Edge") return
+        if (lines == 0) return
         val half = size.height * 0.5f
         path.reset()
-        for (i in 0 until POINTS) {
+        for (i in 0 until lines * POINTS) {
             val x = size.width * 0.5f + half * xs[i]
             val y = half + half * ys[i]
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            if (i % POINTS == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         // The cool end of the ramp the shader inks with, lifted towards white.
         val at = 0.3f + genes.walk
@@ -484,6 +498,7 @@ internal class Alchemy1 : ShaderPreset(
         goldCool = GOLD_REACH
         rayGold = 0f
         arcFrames = 0
+        lines = 0
         arcsStruck = 0
         sinceArc = 99f
     }
@@ -494,6 +509,9 @@ internal class Alchemy1 : ShaderPreset(
 
         /** Points in a drawer's polyline. */
         const val POINTS = 128
+
+        /** The most lines a frame draws: two drawers of two lines each. */
+        const val MOST_LINES = 4
 
         /** Julia constants on the edge of the main cardioid. */
         val JULIA_X = floatArrayOf(-0.75f, -0.4f, 0.28f, -0.12f)

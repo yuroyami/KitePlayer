@@ -506,8 +506,11 @@ class SubtitleTypesettingTest {
         // Same shape, no bars; and an odd remainder goes to the far edge.
         assertContentEquals(intArrayOf(0, 0, 0, 0), fittedMargins(1280, 720, 1920, 1080, VideoScale.Fit))
         assertContentEquals(intArrayOf(0, 0, 0, 1), fittedMargins(641, 480, 640, 480, VideoScale.Fit))
-        // Fill and Stretch cover the surface.
-        assertContentEquals(intArrayOf(0, 0, 0, 0), fittedMargins(1280, 720, 640, 480, VideoScale.Fill))
+        // Fill crops the picture, and a negative margin is what it cuts off (#1343).
+        assertContentEquals(intArrayOf(-120, -120, 0, 0), fittedMargins(1280, 720, 640, 480, VideoScale.Fill))
+        assertContentEquals(intArrayOf(0, 0, -1593, -1594), fittedMargins(1080, 2400, 1920, 1080, VideoScale.Fill))
+        assertContentEquals(intArrayOf(0, 0, 0, 0), fittedMargins(1280, 720, 1920, 1080, VideoScale.Fill))
+        // Stretch pulls the script with the picture.
         assertContentEquals(intArrayOf(0, 0, 0, 0), fittedMargins(1280, 720, 640, 480, VideoScale.Stretch))
     }
 

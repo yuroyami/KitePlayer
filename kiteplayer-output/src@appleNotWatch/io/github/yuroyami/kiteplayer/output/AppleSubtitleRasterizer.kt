@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer
 import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueStyle
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
+import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CValue
@@ -19,6 +20,9 @@ import kotlinx.cinterop.ptr
 import platform.CoreFoundation.CFArrayGetCount
 import platform.CoreFoundation.CFArrayGetValueAtIndex
 import platform.CoreGraphics.CGContextFillRect
+import platform.CoreGraphics.CGContextBeginTransparencyLayer
+import platform.CoreGraphics.CGContextEndTransparencyLayer
+import kotlinx.cinterop.convert
 import platform.CoreGraphics.CGContextRef
 import platform.CoreGraphics.CGContextSetFillColorWithColor
 import platform.CoreGraphics.CGFloatVar
@@ -83,13 +87,10 @@ import kotlin.math.roundToInt
  * through untouched. The placement arithmetic mirrors AndroidSubtitleRasterizer line for line,
  * because the two must put the same cue in the same place.
  *
- * The outline is CoreText's own fill-stroke text mode rather than a second pass: CG strokes and
- * fills glyphs in one draw, which is the same cheap legibility trick.
- *
- * Two honest limits, both still open: strikethrough is not rendered (CTFrameDraw ignores
- * the attribute; only libass owns full decoration), and the bitmap comes out of CGBitmapContext
- * PREMULTIPLIED, which the straight-alpha overlay blend reads with slightly darker antialiased
- * edges. Solid glyph cores are exact.
+ * The outline is drawn first and the text over it, as two frames with the same line breaks.
+ * CoreText's own fill-and-stroke mode strokes last, and half of that stroke covers the letter, which
+ * left a small white subtitle black (#1352). The bitmap comes out premultiplied, as
+ * [RgbaBitmap] says.
  */
 internal class AppleSubtitleRasterizer : SubtitleRasterizer {
 
@@ -127,54 +128,7 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
         val metrics = CueMetrics(layoutSpec, viewportWidth, viewportHeight, fontScale)
 
         val whole = cue.spans.joinToString("") { it.text }
-        if (whole.isEmpty()) return null
-        val text = NSMutableAttributedString.create(attributedString = NSAttributedString.create(string = whole))
-            .mutableCopy() as NSMutableAttributedString
-        var cursor = 0
-        cue.spans.forEach { span ->
-            if (span.text.isEmpty()) return@forEach
-            val range = NSMakeRange(cursor.toULong(), span.text.length.toULong())
-            cursor += span.text.length
-            val style = span.style
-            val sizePx = metrics.fontSize(style)
-            val baseFont = namedFont(style.fontFamily, sizePx)
-                ?: CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, sizePx.toDouble(), null)
-            var font = baseFont
-            if (style.bold || style.italic) {
-                val traits = (if (style.bold) kCTFontBoldTrait else 0u) or
-                    (if (style.italic) kCTFontItalicTrait else 0u)
-                CTFontCreateCopyWithSymbolicTraits(font, 0.0, null, traits, traits)?.let { font = it }
-            }
-            // CoreText's own attribute keys, bridged toll-free; string literals would be the
-            // WRONG keys for a CTFramesetter (the colour key is not AppKit's "NSColor").
-            text.addAttribute(cfKey(kCTFontAttributeName), objcValue(font!!), range)
-            val spanColor = style.primaryColor.toCgColor()!!
-            text.addAttribute(cfKey(kCTForegroundColorAttributeName), objcValue(spanColor), range)
-            // The attributed string holds its own retains; every Create-rule reference this
-            // loop made dies here: they used to leak, one set per span per cue.
-            if (font != baseFont) CFRelease(font)
-            CFRelease(baseFont)
-            CFRelease(spanColor)
-            if (style.underline) {
-                text.addAttribute(
-                    cfKey(kCTUnderlineStyleAttributeName),
-                    NSNumber(int = kCTUnderlineStyleSingle.toInt()),
-                    range,
-                )
-            }
-            val outlinePx = metrics.outline(style)
-            if (outlinePx > 0f) {
-                // CoreText's own stroke attributes rather than one context-wide setting, which is
-                // what makes the outline PER SPAN. Its width is a percentage of the font size and
-                // a NEGATIVE value means fill and stroke, which is the same one-draw legibility
-                // trick kCGTextFillStroke used to do for the whole cue at once.
-                val percent = -(outlinePx / sizePx * 100.0)
-                text.addAttribute(cfKey(kCTStrokeWidthAttributeName), NSNumber(double = percent), range)
-                val outline = style.outlineColor.toCgColor()!!
-                text.addAttribute(cfKey(kCTStrokeColorAttributeName), objcValue(outline), range)
-                CFRelease(outline)
-            }
-        }
+        val text = attributed(whole, cue.spans, metrics, outline = false)
         val safeWidth = cueSafeWidth(layoutSpec, viewportWidth)
         if (safeWidth <= 0) return null
 
@@ -248,18 +202,19 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
                         )
                         CFRelease(shade)
                     }
-                    // CoreText fills a frame from the TOP of its rect downward, and CG measures
-                    // y from the bottom, so a shadow that reaches down-right leaves its room
-                    // BELOW the box (rect lifted by the pad) and one reaching up-left leaves it
-                    // above and to the left. The rect is the same one the box pass measured.
-                    val path = CGPathCreateWithRect(textRect, null)
-                    val frame = CTFramesetterCreateFrame(framesetter, CFRangeMake(0, 0), path, null)
-                    CFRelease(path)
-                    try {
-                        CTFrameDraw(frame, context)
-                    } finally {
-                        CFRelease(frame)
+                    // The outline and the text cast one shadow, that of both together.
+                    if (shadow.draws) CGContextBeginTransparencyLayer(context, null)
+                    if (cue.spans.any { metrics.outline(it.style) > 0f }) {
+                        val outlined = attributed(whole, cue.spans, metrics, outline = true)
+                        val outlineSetter = CTFramesetterCreateWithAttributedString(interpretCPointer(outlined.objcPtr())!!)
+                        try {
+                            drawFrame(context, outlineSetter, textRect)
+                        } finally {
+                            CFRelease(outlineSetter)
+                        }
                     }
+                    drawFrame(context, framesetter, textRect)
+                    if (shadow.draws) CGContextEndTransparencyLayer(context)
                 } finally {
                     CGContextRelease(context)
                 }
@@ -329,6 +284,84 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
                 }
                 CFRelease(fill)
             }
+        } finally {
+            CFRelease(frame)
+        }
+    }
+
+    /**
+     * The text of [spans] with CoreText's own attributes. With [outline] it is the pass under the text: each span stroked alone in its
+     * outline colour, and a span with no outline invisible.
+     */
+    private fun attributed(
+        whole: String,
+        spans: List<StyledSpan>,
+        metrics: CueMetrics,
+        outline: Boolean,
+    ): NSMutableAttributedString {
+        val text = NSMutableAttributedString.create(attributedString = NSAttributedString.create(string = whole))
+            .mutableCopy() as NSMutableAttributedString
+        var cursor = 0
+        for (span in spans) {
+            if (span.text.isEmpty()) continue
+            val range = NSMakeRange(cursor.toULong(), span.text.length.toULong())
+            cursor += span.text.length
+            val style = span.style
+            val sizePx = metrics.fontSize(style)
+            val baseFont = namedFont(style.fontFamily, sizePx)
+                ?: CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, sizePx.toDouble(), null)
+            var font = baseFont
+            if (style.bold || style.italic) {
+                val traits = (if (style.bold) kCTFontBoldTrait else 0u) or
+                    (if (style.italic) kCTFontItalicTrait else 0u)
+                CTFontCreateCopyWithSymbolicTraits(font, 0.0, null, traits, traits)?.let { font = it }
+            }
+            // CoreText's own attribute keys, bridged toll-free; string literals would be the
+            // WRONG keys for a CTFramesetter (the colour key is not AppKit's "NSColor").
+            text.addAttribute(cfKey(kCTFontAttributeName), objcValue(font!!), range)
+            val outlinePx = metrics.outline(style)
+            val argb = when {
+                !outline -> style.primaryColor
+                outlinePx > 0f -> style.outlineColor
+                else -> 0
+            }
+            val color = argb.toCgColor()!!
+            text.addAttribute(cfKey(kCTForegroundColorAttributeName), objcValue(color), range)
+            if (style.underline) {
+                text.addAttribute(
+                    cfKey(kCTUnderlineStyleAttributeName),
+                    NSNumber(int = kCTUnderlineStyleSingle.toInt()),
+                    range,
+                )
+            }
+            if (outline && outlinePx > 0f) {
+                // The width is a percentage of the font size, and a positive one strokes without a fill.
+                text.addAttribute(cfKey(kCTStrokeWidthAttributeName), NSNumber(double = outlinePx / sizePx * 100.0), range)
+                text.addAttribute(cfKey(kCTStrokeColorAttributeName), objcValue(color), range)
+            }
+            // The attributed string holds its own retains; every Create-rule reference this
+            // loop made dies here: they used to leak, one set per span per cue.
+            if (font != baseFont) CFRelease(font)
+            CFRelease(baseFont)
+            CFRelease(color)
+        }
+        return text
+    }
+
+    /**
+     * Lays [framesetter] out in [textRect] and draws it. CoreText
+     * fills a frame from the top of its rectangle downward, and CG measures y from the bottom.
+     */
+    private fun drawFrame(
+        context: CGContextRef?,
+        framesetter: platform.CoreText.CTFramesetterRef?,
+        textRect: CValue<CGRect>,
+    ) {
+        val path = CGPathCreateWithRect(textRect, null)
+        val frame = CTFramesetterCreateFrame(framesetter, CFRangeMake(0, 0), path, null)
+        CFRelease(path)
+        try {
+            CTFrameDraw(frame!!, context)
         } finally {
             CFRelease(frame)
         }

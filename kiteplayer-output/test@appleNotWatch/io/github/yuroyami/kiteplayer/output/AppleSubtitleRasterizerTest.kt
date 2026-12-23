@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.subtitle.BitmapRegion
 import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueLayout
@@ -525,4 +526,26 @@ class AppleSubtitleRasterizerTest {
             )
         }
     }
+
+    private fun draw(text: String, style: CueStyle, height: Int = 360, layout: CueLayout = CueLayout()): OverlayImage =
+        AppleSubtitleRasterizer().rasterize(
+            listOf(SubtitleCue.Text(0, 1_000_000, listOf(StyledSpan(text, style)), layout)), height * 16 / 9, height, 1f,
+        ).single()
+
+    private fun OverlayImage.alphaAt(x: Int, y: Int) = bitmap.pixels[(y * bitmap.width + x) * 4 + 3].toInt() and 0xFF
+
+    /** The outline is drawn under the text, so all of the white stays at every size (#1352). */
+    @Test
+    fun theOutlineLeavesTheWhiteOfTheText() {
+        fun whiteInk(image: OverlayImage) = (1 until image.bitmap.pixels.size step 4).sumOf { image.bitmap.pixels[it].toInt() and 0xFF }
+        for (height in listOf(360, 720, 1080)) {
+            val bare = whiteInk(draw("Hello", CueStyle(outlineWidthPx = 0f, shadowOffsetPx = 0f), height))
+            val outlined = whiteInk(draw("Hello", CueStyle(shadowOffsetPx = 0f), height))
+            assertTrue(outlined > bare * 9 / 10, "at $height lines ${outlined * 100 / bare}% of the white is left")
+        }
+    }
+
+    // One cue looks the same on every platform (#1354).
+
+    private val flat = CueStyle(fontSizePx = 40f, outlineWidthPx = 0f, shadowOffsetPx = 0f)
 }

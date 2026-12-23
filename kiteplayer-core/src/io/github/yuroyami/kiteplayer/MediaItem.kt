@@ -66,8 +66,12 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * FFmpeg chain like `scale=1280:720,eq=brightness=0.1`. Every decoded frame runs through
      * it before presentation. Filters run on SOFTWARE frames: under HwdecPolicy.Auto or Prefer
      * the hardware route stands down with a warning, and under Require the video track is
-     * refused, because both demands cannot hold at once. Timebase-preserving chains only
-     * (scale, crop, eq, format and friends); runtime hot-swap is a documented non-goal.
+     * refused, because both demands cannot hold at once. A filter that makes other times, such as
+     * `fps=30`, works too: the pictures are shown at the times it gives them. The chain cannot change
+     * while the item plays.
+     *
+     * `kiteplayer-ffmpeg` has `MediaItem.withVideoFilter`, which takes a typed chain and needs no
+     * opt-in.
      */
     @property:KitePlayerLowLevelApi
     public val videoFilter: String? = null,
@@ -149,6 +153,9 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * back carry the timestamps FFmpeg puts on them. The web build has no filter graphs, so there
      * an item with one fails to open with [PlaybackError.ConfigurationInvalid] rather than playing
      * without it.
+     *
+     * `kiteplayer-ffmpeg` has `MediaItem.withAudioFilter`, which takes a typed chain and needs no
+     * opt-in.
      */
     @property:KitePlayerLowLevelApi
     public val audioFilter: String? = null,

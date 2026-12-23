@@ -242,6 +242,11 @@ release, `./scripts/verify-central-consumer.sh` builds the README's install line
 in a Gradle consumer project with an empty Gradle cache, and a weekly CI workflow runs the same
 script.
 
+Between two releases the version in `library.module-template.yaml` ends in `-dev`, such as
+`0.5.0-dev`, so a local publish never has the name of a release. The release commit takes the suffix
+off, and the first commit after the tag sets the next version. `scripts/check-version.py` fails when
+that step is forgotten. The README and `Package.swift` keep the number of the last release.
+
 The Kotlin Toolchain has no instrumented Android tests. `./scripts/run-device-tests.sh` runs the
 device tests in `<module>/android-device-test`, with the shared tests of that module, on a connected
 device or emulator. It publishes the modules to Maven Local, copies them into

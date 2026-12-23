@@ -88,7 +88,9 @@ KITEPLAYER_LOCAL_XCFRAMEWORK=1 swift test
 `Package.swift` points at `KitePlayerKit-<version>.xcframework.zip` on the GitHub release of the same
 version, with its checksum. Before you publish the GitHub release:
 
-1. Run `python3 scripts/build-xcframework.py --zip`. It updates the version and the checksum in
+1. Take the `-dev` off the version in `library.module-template.yaml` and in
+   `kiteplayer-libass-android-natives/module.yaml`, then run
+   `python3 scripts/build-xcframework.py --zip`. It updates the version and the checksum in
    `Package.swift`.
 2. Commit `Package.swift` with the release commit.
 3. Run `publish.yml`. It refuses another version in `Package.swift`, builds the zip again, and stops

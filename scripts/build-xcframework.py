@@ -83,6 +83,11 @@ def version():
     return match.group(1) if match else "0.0.0"
 
 
+def bundle_version(ver):
+    """The version for Info.plist, where Apple takes digits and dots only."""
+    return ver.partition("-")[0]
+
+
 def kotlin_version():
     """The Kotlin version of this repository, which kiteplayer.module-template.yaml sets."""
     text = open(os.path.join(ROOT, "kiteplayer.module-template.yaml")).read()
@@ -181,7 +186,7 @@ def link_framework(platform, ver):
     cmd = [konanc(), "-produce=framework", f"-target={target}", "-opt",
            f"-Xinclude={main}", f"-output={os.path.join(out_dir, FRAMEWORK)}",
            f"-Xbinary=bundleId=io.github.yuroyami.kiteplayer.{FRAMEWORK}",
-           f"-Xbinary=bundleShortVersionString={ver}", f"-Xbinary=bundleVersion={ver}",
+           f"-Xbinary=bundleShortVersionString={bundle_version(ver)}", f"-Xbinary=bundleVersion={bundle_version(ver)}",
            # The klibs carry their KDoc (settings@native of library.module-template.yaml). Without the
            # flag here too, the header has none, and Xcode shows no help (#1209).
            "-Xexport-kdoc", "-Xexpect-actual-classes"]

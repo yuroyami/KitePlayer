@@ -216,6 +216,71 @@ class DashLiveAndNamesTest {
         assertEquals(3, asks)
     }
 
+    /** A `direct` time was right only when the manifest was made, so it is read once and counted on from (#1179). */
+    @Test
+    fun aDirectTimeIsReadOnceForEachManifest() = runTest {
+        var device = 1_000_000_000L
+        val clock = DashLiveClock(
+            listOf(DashUtcTiming("urn:mpeg:dash:utc:direct:2014", "1970-01-01T00:16:40Z")),
+            deviceMicros = { device },
+            fetchText = { error("not asked") },
+            fetchDate = { error("not asked") },
+        )
+        assertEquals(1_000_000_000L, clock.nowMicros())
+        device += DashLiveClock.RESYNC_MICROS + 1_000_000L
+        assertEquals(device, clock.nowMicros(), "the live edge went back")
+        clock.update(listOf(DashUtcTiming("urn:mpeg:dash:utc:direct:2014", "1970-01-01T00:16:50Z")))
+        assertEquals(1_010_000_000L, clock.nowMicros(), "a refreshed manifest's own time is taken")
+    }
+
+    /** A device clock that the system sets back or forward does not move the window, measured or not (#1179). */
+    @Test
+    fun aDeviceClockThatIsSetDoesNotMoveTheWindow() = runTest {
+        var device = 100_000_000_000L
+        var elapsed = 0L
+        var answering = true
+        fun pass(seconds: Long) {
+            device += seconds * 1_000_000L
+            elapsed += seconds * 1_000_000L
+        }
+        val start = device
+        val clock = DashLiveClock(
+            listOf(DashUtcTiming("urn:mpeg:dash:utc:http-iso:2014", "https://time.test/now")),
+            deviceMicros = { device },
+            fetchText = { if (answering) DashHls.dateTime(start + elapsed) else error("timed out") },
+            fetchDate = { error("not asked") },
+            elapsedMicros = { elapsed },
+        )
+        assertEquals(start, clock.nowMicros())
+        pass(600)
+        assertEquals(start + elapsed, clock.nowMicros())
+        device -= 3_600_000_000L
+        pass(1)
+        assertEquals(start + elapsed, clock.nowMicros(), "the window went back with the device's clock")
+        answering = false
+        device -= 3_600_000_000L
+        pass(600)
+        assertEquals(start + elapsed, clock.nowMicros(), "with no answer the time counts on from the last one")
+    }
+
+    /** A device that slept counts less elapsed time than passed, and its clock knows better (#1179). */
+    @Test
+    fun aDeviceThatSleptMovesTheWindowOn() = runTest {
+        var device = 1_000_000_000L
+        var elapsed = 0L
+        val clock = DashLiveClock(
+            listOf(DashUtcTiming("urn:mpeg:dash:utc:direct:2014", "1970-01-01T00:16:40Z")),
+            deviceMicros = { device },
+            fetchText = { error("not asked") },
+            fetchDate = { error("not asked") },
+            elapsedMicros = { elapsed },
+        )
+        clock.nowMicros()
+        device += 3_600_000_000L
+        elapsed += 1_000_000L
+        assertEquals(device, clock.nowMicros())
+    }
+
     /** A refreshed manifest's clocks are followed: one that names a source the first did not (#966). */
     @Test
     fun aRefreshedManifestsClocksAreFollowed() = runTest {

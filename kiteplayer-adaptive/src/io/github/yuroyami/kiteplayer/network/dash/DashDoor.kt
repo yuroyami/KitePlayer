@@ -20,6 +20,7 @@ import kotlin.native.HiddenFromObjC
 import kotlinx.coroutines.delay
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlin.time.TimeSource
 
 /**
  * Where the readers of one DASH item get their bytes: the client of `Dash.mediaItemFor` in
@@ -442,6 +443,7 @@ public object DashDoor {
             onManifest = { fresh -> failover.update(fresh.alternativeBaseUrls) },
             refetch = if (manifest.isDynamic) transport.refetch else null,
             nowMicros = ::wallClockMicros,
+            elapsedMicros = TimeSource.Monotonic.markNow().let { opened -> { opened.elapsedNow().inWholeMicroseconds } },
             fetchDate = transport.date,
             bitsPerSecond = transport.bitsPerSecond,
             release = transport.release,

@@ -2,11 +2,11 @@ package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.KiteLog
 import kotlinx.coroutines.CancellationException
+import kotlin.math.abs
 
 /**
- * The time of day a live presentation counts its window against (#404): the device's clock,
- * moved by how far it is from the time the manifest's `UTCTiming` elements name (ISO/IEC 23009-1,
- * 5.8.4.11). A device clock a few seconds fast asks for segments that do not exist yet, and one a
+ * The time of day a live presentation counts its window against (#404): the time that the
+ * manifest's `UTCTiming` elements name (ISO/IEC 23009-1, 5.8.4.11), counted on by [elapsedMicros]. A device clock a few seconds fast asks for segments that do not exist yet, and one a
  * few seconds slow starts behind the window, so the packager's time is the one to follow.
  *
  * The first element in the manifest's order that answers wins: `direct`, whose value is the time
@@ -16,9 +16,10 @@ import kotlinx.coroutines.CancellationException
  * the manifest names none, the [manifestDate] of the manifest's own response gives the time, to
  * the second, before the device's clock does (#966).
  *
- * The difference is read on the first call, and read again every [RESYNC_MICROS], so a device
- * clock that drifts, or that the system sets during a long session, does not move the window for
- * good (#966); a measurement that fails then keeps the last one. A refreshed manifest hands its
+ * The time is read on the first call, and read again every [RESYNC_MICROS] (#966), or as soon as the
+ * device's clock was set, so neither a clock that drifts nor one that the system sets moves the
+ * window (#1179); a measurement that fails then keeps the last one. A `direct` time was right only
+ * when its manifest was made, so it is read once for each manifest. A refreshed manifest hands its
  * elements over through [update], and new ones are read on the next call. When nothing has ever
  * answered, the device's clock stands for now, the log says so once, and a later call asks again,
  * five seconds on and then at twice the wait each time up to a minute (#749): a timeout or a
@@ -36,10 +37,12 @@ internal class DashLiveClock(
     private val fetchDate: suspend (url: String) -> String?,
     /** The `Date` header of the manifest's own response, or null when it has none or there is none to ask. */
     private val manifestDate: (suspend () -> String?)? = null,
+    /** A clock that never goes back, in microseconds, which counts the time between measurements. */
+    private val elapsedMicros: () -> Long = deviceMicros,
 ) {
-    private var offsetMicros: Long? = null
-    private var resyncAtMicros = Long.MIN_VALUE
-    private var retryAtMicros = Long.MIN_VALUE
+    /** The last measured time, or null while nothing has ever answered. */
+    private var anchor: Anchor? = null
+    private var measureAtMicros = Long.MIN_VALUE
     private var retryWaitMicros = FIRST_RETRY_MICROS
     private var failureLogged = false
 
@@ -51,27 +54,33 @@ internal class DashLiveClock(
     fun update(fresh: List<DashUtcTiming>) {
         if (fresh == timings) return
         timings = fresh
-        resyncAtMicros = Long.MIN_VALUE
-        retryAtMicros = Long.MIN_VALUE
+        anchor = anchor?.let { Anchor(it.serverMicros, it.atElapsed, it.atDevice, direct = false) }
+        measureAtMicros = Long.MIN_VALUE
         retryWaitMicros = FIRST_RETRY_MICROS
     }
 
     /** The time of day now, in microseconds since 1970 UTC, on the packager's clock when one answered. */
     suspend fun nowMicros(): Long {
-        val known = offsetMicros
-        if (known != null && deviceMicros() < resyncAtMicros) return deviceMicros() + known
-        if (known == null && deviceMicros() < retryAtMicros) return deviceMicros()
-        val measured = offset() ?: dateOffset()
+        val known = anchor
+        if (known == null) {
+            if (elapsedMicros() < measureAtMicros) return deviceMicros()
+        } else if (elapsedMicros() < measureAtMicros && !known.deviceWasSet()) {
+            return known.now()
+        }
+        // A direct time was right only when its manifest was made, so it is read once (#1179).
+        val measured = if (known?.direct == true) null else measure()
         if (measured != null) {
-            offsetMicros = measured
-            resyncAtMicros = deviceMicros() + RESYNC_MICROS
+            anchor = measured
+            measureAtMicros = elapsedMicros() + RESYNC_MICROS
             retryWaitMicros = FIRST_RETRY_MICROS
-            return deviceMicros() + measured
+            return measured.now()
         }
         if (known != null) {
-            // Nothing answered this time: the last measurement is still the best one there is.
-            resyncAtMicros = deviceMicros() + RESYNC_MICROS
-            return deviceMicros() + known
+            // Nothing answered this time: the time counts on from the last measurement.
+            val now = known.now()
+            anchor = Anchor(now, elapsedMicros(), deviceMicros(), known.direct)
+            measureAtMicros = elapsedMicros() + RESYNC_MICROS
+            return now
         }
         if (!failureLogged) {
             failureLogged = true
@@ -81,39 +90,55 @@ internal class DashLiveClock(
                 else "no UTCTiming of the live manifest answered; its window follows the device's clock until one does",
             )
         }
-        retryAtMicros = deviceMicros() + retryWaitMicros
+        measureAtMicros = elapsedMicros() + retryWaitMicros
         retryWaitMicros = minOf(retryWaitMicros * 2, MAX_RETRY_MICROS)
         return deviceMicros()
     }
 
-    /** The manifest response's `Date`, to the second, as how far it is ahead of the device, or null (#966). */
-    private suspend fun dateOffset(): Long? {
+    /**
+     * A time of day that was true when [elapsedMicros] and the device's clock read [atElapsed] and
+     * [atDevice]. It counts on by the elapsed time, which the system never sets. That clock may
+     * stop while a device sleeps, and the device's own does not, so the longer of the two counts.
+     */
+    private inner class Anchor(val serverMicros: Long, val atElapsed: Long, val atDevice: Long, val direct: Boolean) {
+        fun now(): Long = serverMicros + maxOf(elapsedMicros() - atElapsed, deviceMicros() - atDevice)
+
+        /** Whether the device's clock moved by more than the time that passed, or by less: it was set, or it slept. */
+        fun deviceWasSet(): Boolean = abs((deviceMicros() - atDevice) - (elapsedMicros() - atElapsed)) > DATE_RESOLUTION_MICROS
+    }
+
+    private suspend fun measure(): Anchor? = named() ?: fromManifestDate()
+
+    /** The manifest response's `Date`, to the second, or null (#966). */
+    private suspend fun fromManifestDate(): Anchor? {
         val ask = manifestDate ?: return null
-        val before = deviceMicros()
+        val asked = elapsedMicros()
         val server = try {
             ask()?.let(::parseHttpDateMicros)
         } catch (failure: Throwable) {
             if (failure is CancellationException) throw failure
             null
         } ?: return null
-        val ahead = server - (before + deviceMicros()) / 2
+        val now = server + (elapsedMicros() - asked) / 2
+        val device = deviceMicros()
         // The header counts whole seconds, so a device within a second of it is as right as the
         // header can tell, and its own finer time is the better one.
-        return if (ahead in -DATE_RESOLUTION_MICROS..DATE_RESOLUTION_MICROS) 0L else ahead
+        return Anchor(if (abs(now - device) <= DATE_RESOLUTION_MICROS) device else now, elapsedMicros(), device, direct = false)
     }
 
-    /** How far the time the manifest names is ahead of the device's, or null when nothing answered. */
-    private suspend fun offset(): Long? {
+    /** The time that the manifest's elements name, or null when nothing answered. */
+    private suspend fun named(): Anchor? {
         for (timing in timings) {
             val scheme = timing.schemeIdUri.lowercase()
             val kind = SCHEMES.entries.firstOrNull { (prefix, _) -> scheme == "$prefix:2014" || scheme == "$prefix:2012" }?.value ?: continue
             if (kind == Kind.Direct) {
-                runCatching { DashManifestParser.parseDateTimeMicros(timing.value) }.getOrNull()?.let { return it - deviceMicros() }
+                runCatching { DashManifestParser.parseDateTimeMicros(timing.value) }.getOrNull()
+                    ?.let { return Anchor(it, elapsedMicros(), deviceMicros(), direct = true) }
                 continue
             }
             // An http scheme's value may list several addresses, any of which may answer.
             for (url in timing.value.split(' ', '\t', '\n').filter { it.isNotBlank() }) {
-                val before = deviceMicros()
+                val asked = elapsedMicros()
                 val server = try {
                     when (kind) {
                         Kind.Head -> fetchDate(url)?.let(::parseHttpDateMicros)
@@ -125,7 +150,7 @@ internal class DashLiveClock(
                     null
                 } ?: continue
                 // The answer was true somewhere between the request and the response.
-                return server - (before + deviceMicros()) / 2
+                return Anchor(server + (elapsedMicros() - asked) / 2, elapsedMicros(), deviceMicros(), direct = false)
             }
         }
         return null

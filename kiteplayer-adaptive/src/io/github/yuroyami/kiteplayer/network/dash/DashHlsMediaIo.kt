@@ -92,6 +92,8 @@ internal class DashHlsMediaIo(
     private val openRange: (suspend (String, Long, Long?) -> MediaIo)? = null,
     /** The Period [presentation] was made from, or null for the manifest's first (#1018). */
     standIn: DashPeriodTiming? = null,
+    /** A clock that never goes back, in microseconds, which says when a refresh is due (#1179). */
+    private val elapsedMicros: () -> Long = nowMicros,
 ) : MediaIo, MediaIoRuns, io.github.yuroyami.kiteplayer.network.InbandEventSource {
 
     private var master = presentation.master.encodeToByteArray()
@@ -204,7 +206,7 @@ internal class DashHlsMediaIo(
     /** Guards the plan of the stream runs, which is made once, before the first playlist. */
     private val runLock = Mutex()
     private var planned = false
-    private var fetchedAtMicros = nowMicros()
+    private var fetchedAtMicros = elapsedMicros()
 
     /** Where a refresh fetches the manifest: the address it came from, or the last `Location` it named. */
     private var manifestAddress: String = allowedLocation(manifest) ?: manifestUrl
@@ -220,6 +222,7 @@ internal class DashHlsMediaIo(
         fetchDate = { url -> fetchDate(DashManifestParser.resolveUrl(manifestUrl, url, policy)) },
         // The manifest's own response, the last word before the device's clock (#966).
         manifestDate = { fetchDate(manifestAddress) },
+        elapsedMicros = elapsedMicros,
     )
 
     override val size: Long get() = master.size.toLong()
@@ -558,8 +561,7 @@ internal class DashHlsMediaIo(
                 )
             }
         }
-        // The refresh follows the device's own clock, which only measures how long has passed.
-        refreshIfDue(nowMicros())
+        refreshIfDue()
         val now = clock.nowMicros()
         // A run ends once the run after it is listed, and the runs are told before FFmpeg reads the end (#706).
         val runEnded = listLive(now)
@@ -1063,11 +1065,12 @@ internal class DashHlsMediaIo(
             "with the representation ${track.representation.id ?: "at ${track.representationIndex}"}"
 
     /** The manifest fetched again when it is live and its minimum update period has passed. */
-    private suspend fun refreshIfDue(now: Long) {
+    private suspend fun refreshIfDue() {
         val fetch = refetch ?: return
         val period = manifest.minimumUpdatePeriodMicros ?: return
-        if (now - fetchedAtMicros < period) return
-        fetchedAtMicros = now
+        val elapsed = elapsedMicros()
+        if (elapsed - fetchedAtMicros < period) return
+        fetchedAtMicros = elapsed
         val fresh = try {
             // As the open left them out, so a refresh's Periods line up with the ones playing (#751).
             fetch(manifestAddress).withoutEmptyPeriods()
@@ -1086,7 +1089,7 @@ internal class DashHlsMediaIo(
             clock.update(fresh.utcTimings)
             onManifest(fresh)
             // A Period in another codec that the refresh added starts a run of its own (#706).
-            if (fresh.isDynamic) planLive(now)
+            if (fresh.isDynamic) planLive(clock.nowMicros())
         }
     }
 

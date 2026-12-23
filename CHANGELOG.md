@@ -500,6 +500,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An exact seek into a picture that stays for many seconds shows that picture and not the one after
+  it (#1126).
 - A seek while the network is away waits for it, with `NetworkConfig.recovery`, where it ended
   playback for many kinds of file (#1121).
 - A reconnect, a new address or a decoder failure during an ad opens the ad again, not the film in

@@ -77,7 +77,8 @@ internal fun skipNonReferenceBeforeTarget(
 ): Boolean {
     if (discardBeforeUs == Long.MIN_VALUE) return false
     val pts = packetPtsUs ?: return false
-    if (!landsBeforeTarget) return pts < discardBeforeUs
+    // A picture that lasts past the target is the one the seek may show (#1126).
+    if (!landsBeforeTarget) return pts < discardBeforeUs && pts + (packetDurationUs ?: 0L) <= discardBeforeUs
     val duration = packetDurationUs?.takeIf { it > 0 } ?: return false
     return pts + 2 * duration < discardBeforeUs
 }

@@ -16994,20 +16994,34 @@ internal class PlaybackCore(
             if (frame.pts.micros < targetUs) {
                 session.pictureArrived.value = true
                 // A backward step lands on the last frame before its target, so the newest frame
-                // below it is kept in place of the one before instead of being thrown away.
+                // below it is kept in place of the one before instead of being thrown away. An exact
+                // seek keeps it too, for a target inside a picture that stays on screen (#1126).
                 // Never one from before the item, so a step back at its first picture has nothing to show (#456).
-                if (session.landsBeforeTarget.value && frame.pts.micros >= itemFloorUs(session)) {
-                    held.replace(frame, session)
+                if (frame.pts.micros >= itemFloorUs(session)) {
+                    held.replace(frame, session, landsAtUs = if (session.landsBeforeTarget.value) null else targetUs)
                     ownsFrame = false
+                    // One that says it lasts past the target needs no picture after it to prove it.
+                    val untilUs = frame.pts.micros + (frame.duration?.micros ?: 0L)
+                    if (held.landsAtUs != null && untilUs > targetUs + KEPT_PICTURE_GAP_US) {
+                        session.latePictureTargetUs.compareAndSet(latePictureTarget, Long.MIN_VALUE)
+                        return handOverHeld(session, worker, video, epoch, held)
+                    }
                 }
                 return true
             }
+            // The picture before the target is the one to show only when the target lies well inside
+            // it. At a film's rate the first one at or after the target is the closest there is.
+            held.landsAtUs?.let { if (frame.pts.micros - it <= KEPT_PICTURE_GAP_US) held.drop(session) }
+            session.latePictureTargetUs.compareAndSet(latePictureTarget, Long.MIN_VALUE)
             // A picture taken in place starts at the position, from the keyframe before it (#527).
             val switchDiscard = session.pictureSwitchDiscardBeforeUs.value
             if (switchDiscard != Long.MIN_VALUE) {
                 if (frame.pts.micros < switchDiscard) return true
                 session.pictureSwitchDiscardBeforeUs.compareAndSet(switchDiscard, Long.MIN_VALUE)
             }
+            // The first frame at or after the target: a held frame is the landing and goes out first,
+            // and this one waits behind it at the head of the queue, or for the end of the pass.
+            if (!handOverHeld(session, worker, video, epoch, held)) return false
             // A picture at or after the A-B loop's end belongs to the pass after B, and waits here
             // while the end stands, so the pass that plays never shows it (#467).
             if (!awaitPassEnd(session, worker, frame)) return false
@@ -17048,7 +17062,7 @@ internal class PlaybackCore(
         }
     }
 
-    /** Hands the frame a backward landing holds to the schedule. False when quiescence came first. */
+    /** Hands the frame kept from before the target to the schedule. False when quiescence came first. */
     private suspend fun handOverHeld(
         session: OpenSession,
         worker: Worker,
@@ -17056,10 +17070,13 @@ internal class PlaybackCore(
         epoch: Generation,
         held: HeldLanding,
     ): Boolean {
+        val landsAtUs = held.landsAtUs
         val landing = held.take() ?: return true
         var ownsLanding = true
         try {
-            if (!offerToSchedule(session, worker, video, landing, epoch)) return false
+            // Its slot began before the target, so the schedule and the position start inside it (#1126).
+            if (landsAtUs != null) video.landInside(landsAtUs)
+            if (!offerToSchedule(session, worker, video, landing, epoch, landsAtUs)) return false
             ownsLanding = false
             session.pictureArrived.value = true
             return true
@@ -17081,8 +17098,10 @@ internal class PlaybackCore(
         video: VideoPlayback,
         frame: VideoFrame,
         epoch: Generation,
+        /** The time the seek lands at when it lies inside [frame], or null for the frame's own. */
+        landsAtUs: Long? = null,
     ): Boolean {
-        session.firstVideo.record(epoch, frame.pts)
+        session.firstVideo.record(epoch, landsAtUs?.let(::Pts) ?: frame.pts)
         session.landingArrived.trySend(Unit)
         return submitToSchedule(worker, video, frame)
     }
@@ -17182,22 +17201,31 @@ internal class PlaybackCore(
      *
      * Only the video decode worker touches it, and every frame it has not handed over is its own,
      * so this frame is closed or handed over on that worker and nowhere else. It stays counted in
-     * the session's frames in flight while it is held.
+     * the session's frames in flight while it is held. An exact seek keeps one too, for a target
+     * that lies inside a picture which stays on screen (#1126).
      */
     private class HeldLanding {
         private var frame: VideoFrame? = null
 
         val isHolding: Boolean get() = frame != null
 
+        /** The target of the exact seek the frame was kept for, or null for a backward step's (#1126). */
+        var landsAtUs: Long? = null
+            private set
+
         /** Keeps [next] in place of the frame held so far, which is closed. */
-        fun replace(next: VideoFrame, session: OpenSession) {
+        fun replace(next: VideoFrame, session: OpenSession, landsAtUs: Long?) {
             drop(session)
             session.videoInFlight.incrementAndGet()
             frame = next
+            this.landsAtUs = landsAtUs
         }
 
         /** Gives the held frame up to the caller, which hands it over or closes it and uncounts it. */
-        fun take(): VideoFrame? = frame.also { frame = null }
+        fun take(): VideoFrame? = frame.also {
+            frame = null
+            landsAtUs = null
+        }
 
         fun drop(session: OpenSession) {
             frame?.let {
@@ -17205,6 +17233,7 @@ internal class PlaybackCore(
                 session.videoInFlight.decrementAndGet()
             }
             frame = null
+            landsAtUs = null
         }
     }
 
@@ -18967,6 +18996,12 @@ internal class PlaybackCore(
 
         /** How long a seek prefers the video side's answer before it accepts the audio side's. */
         val LANDING_GRACE: Duration = 500.milliseconds
+
+        /**
+         * An exact seek shows the picture from before its target when the next one comes more than this
+         * after the target: a slide, not a film, whose next picture is the closer one (#1126).
+         */
+        const val KEPT_PICTURE_GAP_US: Long = 100_000
 
         /** How long the device is given to play out what it holds. */
         val DRAIN_DEADLINE: Duration = 5.seconds

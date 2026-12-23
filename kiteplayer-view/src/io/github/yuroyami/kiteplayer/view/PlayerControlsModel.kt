@@ -1,8 +1,11 @@
+@file:OptIn(KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.KitePlayer
-import io.github.yuroyami.kiteplayer.LoopMode
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
@@ -18,11 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.cbrt
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** The menus of the default controls. */
@@ -34,30 +33,57 @@ public class PlayerControlsOption(
     public val label: String,
     /** True for the option the player uses now. */
     public val selected: Boolean,
+    /**
+     * What the option stands for: the track, the quality or the speed. It stays the same while the
+     * list around it changes, and [PlayerControlsModel.select] finds the option by it.
+     */
+    public val key: String = "",
 ) {
+    /** The constructor from before [key], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        label: String,
+        selected: Boolean,
+    ) : this(
+        label, selected, key = "",
+    )
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is PlayerControlsOption) return false
         return label == other.label &&
-            selected == other.selected
+            selected == other.selected &&
+            key == other.key
     }
 
     override fun hashCode(): Int {
         var result = label.hashCode()
         result = 31 * result + selected.hashCode()
+        result = 31 * result + key.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "PlayerControlsOption(label=$label, selected=$selected)"
+        "PlayerControlsOption(label=$label, selected=$selected, key=$key)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
         label: String = this.label,
         selected: Boolean = this.selected,
+        key: String = this.key,
     ): PlayerControlsOption = PlayerControlsOption(
         label = label,
         selected = selected,
+        key = key,
+    )
+
+    /** The copy from before [key], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        label: String = this.label,
+        selected: Boolean = this.selected,
+    ): PlayerControlsOption = PlayerControlsOption(
+        label, selected, key = this.key,
     )
 }
 
@@ -111,7 +137,60 @@ public class PlayerControlsSnapshot(
     public val canFullScreen: Boolean = false,
     /** True when the application gave a picture in picture action. */
     public val canPictureInPicture: Boolean = false,
+    /**
+     * How far the picture, or a scrub, is behind the live edge of a live stream with a window, or
+     * null for every other item. The seek bar then stands for the window, and its right end is
+     * live.
+     */
+    public val behindLive: Duration? = null,
+    /** The length the seek bar stands for: the duration, or the window of a live stream. */
+    public val seekLength: Duration? = null,
+    /** True while the player opens or waits for data, once that lasts for half a second. */
+    public val loading: Boolean = false,
+    /**
+     * What to say of an item that failed, or null. [PlayerControlsModel.retry] opens it again.
+     */
+    public val errorText: String? = null,
+    /**
+     * True while the application shows the player full screen, as
+     * [PlayerControlsModel.isFullScreen] says.
+     */
+    public val fullScreen: Boolean = false,
 ) {
+    /** The constructor from before [behindLive], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        visible: Boolean = true,
+        showsPlay: Boolean = true,
+        hasQueue: Boolean = false,
+        canGoPrevious: Boolean = false,
+        canGoNext: Boolean = false,
+        position: Duration = Duration.ZERO,
+        duration: Duration? = null,
+        seekable: Boolean = false,
+        scrubTarget: Duration? = null,
+        fraction: Float = 0f,
+        buffered: List<ClosedFloatingPointRange<Float>> = emptyList(),
+        positionText: String = "0:00",
+        durationText: String? = null,
+        scrubText: String? = null,
+        seekBarValueText: String = "0:00",
+        volumeLevel: Float = 1f,
+        muted: Boolean = false,
+        volumeText: String = "",
+        audioTracks: List<PlayerControlsOption> = emptyList(),
+        subtitleTracks: List<PlayerControlsOption> = emptyList(),
+        qualities: List<PlayerControlsOption> = emptyList(),
+        speeds: List<PlayerControlsOption> = emptyList(),
+        canFullScreen: Boolean = false,
+        canPictureInPicture: Boolean = false,
+    ) : this(
+        visible, showsPlay, hasQueue, canGoPrevious, canGoNext, position, duration, seekable,
+        scrubTarget, fraction, buffered, positionText, durationText, scrubText, seekBarValueText,
+        volumeLevel, muted, volumeText, audioTracks, subtitleTracks, qualities, speeds,
+        canFullScreen, canPictureInPicture, behindLive = null,
+    )
+
     /** The choices of [menu], in the order a menu shows them. */
     public fun options(menu: PlayerControlsMenu): List<PlayerControlsOption> = when (menu) {
         PlayerControlsMenu.Audio -> audioTracks
@@ -155,7 +234,12 @@ public class PlayerControlsSnapshot(
             qualities == other.qualities &&
             speeds == other.speeds &&
             canFullScreen == other.canFullScreen &&
-            canPictureInPicture == other.canPictureInPicture
+            canPictureInPicture == other.canPictureInPicture &&
+            behindLive == other.behindLive &&
+            seekLength == other.seekLength &&
+            loading == other.loading &&
+            errorText == other.errorText &&
+            fullScreen == other.fullScreen
     }
 
     override fun hashCode(): Int {
@@ -183,6 +267,11 @@ public class PlayerControlsSnapshot(
         result = 31 * result + speeds.hashCode()
         result = 31 * result + canFullScreen.hashCode()
         result = 31 * result + canPictureInPicture.hashCode()
+        result = 31 * result + behindLive.hashCode()
+        result = 31 * result + seekLength.hashCode()
+        result = 31 * result + loading.hashCode()
+        result = 31 * result + errorText.hashCode()
+        result = 31 * result + fullScreen.hashCode()
         return result
     }
 
@@ -194,7 +283,9 @@ public class PlayerControlsSnapshot(
             "scrubText=$scrubText, seekBarValueText=$seekBarValueText, volumeLevel=$volumeLevel, " +
             "muted=$muted, volumeText=$volumeText, audioTracks=$audioTracks, " +
             "subtitleTracks=$subtitleTracks, qualities=$qualities, speeds=$speeds, " +
-            "canFullScreen=$canFullScreen, canPictureInPicture=$canPictureInPicture)"
+            "canFullScreen=$canFullScreen, canPictureInPicture=$canPictureInPicture, " +
+            "behindLive=$behindLive, seekLength=$seekLength, loading=$loading, " +
+            "errorText=$errorText, fullScreen=$fullScreen)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -222,6 +313,11 @@ public class PlayerControlsSnapshot(
         speeds: List<PlayerControlsOption> = this.speeds,
         canFullScreen: Boolean = this.canFullScreen,
         canPictureInPicture: Boolean = this.canPictureInPicture,
+        behindLive: Duration? = this.behindLive,
+        seekLength: Duration? = this.seekLength,
+        loading: Boolean = this.loading,
+        errorText: String? = this.errorText,
+        fullScreen: Boolean = this.fullScreen,
     ): PlayerControlsSnapshot = PlayerControlsSnapshot(
         visible = visible,
         showsPlay = showsPlay,
@@ -247,8 +343,102 @@ public class PlayerControlsSnapshot(
         speeds = speeds,
         canFullScreen = canFullScreen,
         canPictureInPicture = canPictureInPicture,
+        behindLive = behindLive,
+        seekLength = seekLength,
+        loading = loading,
+        errorText = errorText,
+        fullScreen = fullScreen,
+    )
+
+    /** The copy from before [behindLive], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        visible: Boolean = this.visible,
+        showsPlay: Boolean = this.showsPlay,
+        hasQueue: Boolean = this.hasQueue,
+        canGoPrevious: Boolean = this.canGoPrevious,
+        canGoNext: Boolean = this.canGoNext,
+        position: Duration = this.position,
+        duration: Duration? = this.duration,
+        seekable: Boolean = this.seekable,
+        scrubTarget: Duration? = this.scrubTarget,
+        fraction: Float = this.fraction,
+        buffered: List<ClosedFloatingPointRange<Float>> = this.buffered,
+        positionText: String = this.positionText,
+        durationText: String? = this.durationText,
+        scrubText: String? = this.scrubText,
+        seekBarValueText: String = this.seekBarValueText,
+        volumeLevel: Float = this.volumeLevel,
+        muted: Boolean = this.muted,
+        volumeText: String = this.volumeText,
+        audioTracks: List<PlayerControlsOption> = this.audioTracks,
+        subtitleTracks: List<PlayerControlsOption> = this.subtitleTracks,
+        qualities: List<PlayerControlsOption> = this.qualities,
+        speeds: List<PlayerControlsOption> = this.speeds,
+        canFullScreen: Boolean = this.canFullScreen,
+        canPictureInPicture: Boolean = this.canPictureInPicture,
+    ): PlayerControlsSnapshot = PlayerControlsSnapshot(
+        visible, showsPlay, hasQueue, canGoPrevious, canGoNext, position, duration, seekable,
+        scrubTarget, fraction, buffered, positionText, durationText, scrubText, seekBarValueText,
+        volumeLevel, muted, volumeText, audioTracks, subtitleTracks, qualities, speeds,
+        canFullScreen, canPictureInPicture, behindLive = this.behindLive,
     )
 }
+
+/** The side buttons that have something to do, for [placeSideButtons]. */
+internal fun PlayerControlsSnapshot.sideButtons(): List<SideButton> = SideButton.entries.filter { button ->
+    when (button) {
+        SideButton.Mute -> true
+        SideButton.PictureInPicture -> canPictureInPicture
+        SideButton.FullScreen -> canFullScreen
+        else -> offers(button.menu!!)
+    }
+}
+
+/** The menu that this button opens, or null for one that acts at once. */
+internal val SideButton.menu: PlayerControlsMenu?
+    get() = when (this) {
+        SideButton.Audio -> PlayerControlsMenu.Audio
+        SideButton.Subtitles -> PlayerControlsMenu.Subtitles
+        SideButton.Quality -> PlayerControlsMenu.Quality
+        SideButton.Speed -> PlayerControlsMenu.Speed
+        else -> null
+    }
+
+/** What this button is called while the controls show [now]. */
+internal fun SideButton.label(now: PlayerControlsSnapshot, words: PlayerControlsStrings): String = when (this) {
+    SideButton.Mute -> if (now.muted) words.unmute else words.mute
+    SideButton.Audio -> words.audio
+    SideButton.Subtitles -> words.subtitles
+    SideButton.Quality -> words.quality
+    SideButton.Speed -> words.speed
+    SideButton.PictureInPicture -> words.pictureInPicture
+    SideButton.FullScreen -> if (now.fullScreen) words.exitFullScreen else words.fullScreen
+}
+
+/** The icon of this button while the controls show [now]. */
+internal fun SideButton.icon(now: PlayerControlsSnapshot): List<IconLayer> = when (this) {
+    SideButton.Mute -> if (now.muted) ControlIconShapes.Muted else ControlIconShapes.Volume
+    SideButton.Audio -> ControlIconShapes.Audio
+    SideButton.Subtitles -> ControlIconShapes.Subtitles
+    SideButton.Quality -> ControlIconShapes.Quality
+    SideButton.Speed -> ControlIconShapes.Speed
+    SideButton.PictureInPicture -> ControlIconShapes.PictureInPicture
+    SideButton.FullScreen -> if (now.fullScreen) ControlIconShapes.ExitFullScreen else ControlIconShapes.FullScreen
+}
+
+/** Does what a press on this button does, for one that opens no menu. */
+internal fun SideButton.act(model: PlayerControlsModel) {
+    when (this) {
+        SideButton.Mute -> model.toggleMute()
+        SideButton.PictureInPicture -> model.enterPictureInPicture()
+        SideButton.FullScreen -> model.toggleFullScreen()
+        else -> Unit
+    }
+}
+
+/** The times as one line: `1:23 / 4:56`, or how far a live stream is behind. */
+internal val PlayerControlsSnapshot.timesText: String get() = durationText?.let { "$positionText / $it" } ?: positionText
 
 /** The player as the controls use it, so the model can be tested against a script. */
 internal interface ControlsPlayer {
@@ -265,6 +455,7 @@ internal interface ControlsPlayer {
 
     /** Keeps subtitles above the controls, which cover [bottom] of the output, or none for 0 (#648). */
     fun setControlsInset(bottom: Float)
+    suspend fun seekToLiveEdge()
     suspend fun next()
     suspend fun previous()
     suspend fun selectTrack(kind: TrackKind, track: TrackId?)
@@ -283,8 +474,8 @@ private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override fun setMuted(value: Boolean) = player.setMuted(value)
     override fun setSubtitlePosition(value: Float) = player.setSubtitlePosition(value)
 
-    @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
     override fun setControlsInset(bottom: Float) = player.setControlsInset(bottom)
+    override suspend fun seekToLiveEdge() = player.seekToLiveEdge()
     override suspend fun next() = player.next()
     override suspend fun previous() = player.previous()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
@@ -333,7 +524,7 @@ public class PlayerControlsModel internal constructor(
         scope: CoroutineScope,
         strings: PlayerControlsStrings = PlayerControlsStrings.Default,
         hideAfter: Duration = 3.seconds,
-    ) : this(RealPlayer(player), scope, strings, hideAfter, DefaultSpeeds, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    ) : this(RealPlayer(player), scope, strings, hideAfter, DefaultControlsSpeeds, CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
     /**
      * How long the platform recommends the controls stay up, given [hideAfter] (#653). Android's
@@ -343,15 +534,27 @@ public class PlayerControlsModel internal constructor(
      */
     internal var recommendedHideAfter: (Duration) -> Duration = { it }
 
+    /** Whether a screen reader runs now, which keeps the controls up. A view answers for its platform. */
+    internal var screenReaderRuns: () -> Boolean = { false }
+
     private var visible = true
     private var held = false
     private var hideJob: Job? = null
     private var playRequested = target.state.value.playRequested
-    private var scrubStart: Duration? = null
-    private var scrubTarget: Duration? = null
+    private var failed = target.state.value.status == PlaybackStatus.Failed
+    private val scrub = SeekScrub(
+        snapshot = { target.state.value },
+        progress = { target.progress.value },
+        position = { target.position() },
+        seek = { to -> send("requestSeek") { requestSeek(to, SeekMode.KeyframeThenRefine) } },
+        seekToLive = { launch("seekToLiveEdge") { seekToLiveEdge() } },
+    )
+    private var loading = false
+    private var loadingJob: Job? = null
     private val lift = SubtitleLift(target)
     private var menusOf: PlayerSnapshot? = null
-    private var menus: Map<PlayerControlsMenu, Menu> = emptyMap()
+    private var entries: Map<PlayerControlsMenu, List<MenuEntry>> = emptyMap()
+    private var options: Map<PlayerControlsMenu, List<PlayerControlsOption>> = emptyMap()
     private var closed = false
 
     /** Every word the controls show or a screen reader says. Assigning rebuilds [state]. */
@@ -387,6 +590,13 @@ public class PlayerControlsModel internal constructor(
             applyLift()
         }
 
+    /** True while the application shows the player full screen, so the button offers the way back. */
+    public var isFullScreen: Boolean = false
+        set(value) {
+            field = value
+            publish()
+        }
+
     private val snapshots = MutableStateFlow(build())
 
     /** What the controls show now. */
@@ -395,7 +605,14 @@ public class PlayerControlsModel internal constructor(
     private val watch: Job = scope.launch {
         launch {
             target.state.collect { snapshot ->
-                if (snapshot.playRequested != playRequested) {
+                scrub.endIfItemChanged()
+                watchLoading(snapshot)
+                val failedNow = snapshot.status == PlaybackStatus.Failed
+                if (failedNow && !failed) {
+                    failed = true
+                    poke()
+                } else if (snapshot.playRequested != playRequested || failedNow != failed) {
+                    failed = failedNow
                     playRequested = snapshot.playRequested
                     rearm()
                 }
@@ -409,10 +626,33 @@ public class PlayerControlsModel internal constructor(
         rearm()
     }
 
-    /** Plays when the button offers play, and pauses otherwise. */
+    /** Plays when the button offers play, and pauses otherwise. On a failed item it is [retry]. */
     public fun togglePlay() {
         poke()
-        if (!target.state.value.playRequested) send("play") { play() } else send("pause") { pause() }
+        if (showsPlay(target.state.value)) send("play") { play() } else send("pause") { pause() }
+    }
+
+    /** Plays, whatever the button offers. */
+    public fun play() {
+        poke()
+        send("play") { play() }
+    }
+
+    /** Pauses, whatever the button offers. */
+    public fun pause() {
+        poke()
+        send("pause") { pause() }
+    }
+
+    /** Opens an item that failed again, at the position it reached. */
+    public fun retry() {
+        if (target.state.value.status == PlaybackStatus.Failed) play()
+    }
+
+    /** Goes to the live edge of a live stream. */
+    public fun goLive() {
+        poke()
+        launch("seekToLiveEdge") { seekToLiveEdge() }
     }
 
     /** Opens the previous item of the queue, keeping the play or pause intent. */
@@ -427,42 +667,40 @@ public class PlayerControlsModel internal constructor(
         launch("next") { next() }
     }
 
-    /** Starts a scrub at [fraction] of the duration. Ignored when the item cannot seek. */
+    /**
+     * Starts a scrub at [fraction] of the seek bar. Ignored when the item cannot seek. A scrub belongs
+     * to the item it starts on, and ends when the player opens another one.
+     */
     public fun beginScrub(fraction: Float) {
-        if (!seekable()) return
-        if (scrubStart == null) scrubStart = target.progress.value.position
-        moveTarget(fraction)
+        if (!scrub.seekable) return
+        scrub.begin(fraction)
         poke()
     }
 
-    /** Moves a running scrub to [fraction] of the duration. Ignored when no scrub runs. */
+    /** Moves a running scrub to [fraction] of the seek bar. Ignored when no scrub runs. */
     public fun moveScrub(fraction: Float) {
-        if (scrubStart == null || !seekable()) return
-        moveTarget(fraction)
+        if (!scrub.running) return
+        scrub.move(fraction)
         publish()
     }
 
     /** Ends a scrub where it stands. The player is already on its way there. */
     public fun endScrub() {
-        scrubStart = null
-        scrubTarget = null
+        scrub.end()
         poke()
     }
 
     /** Ends a scrub and returns the player to where it was when the scrub started. */
     public fun cancelScrub() {
-        val start = scrubStart ?: return
-        val moved = scrubTarget != null
-        endScrub()
-        if (moved) seek(start)
+        if (!scrub.running) return
+        scrub.cancel()
+        poke()
     }
 
     /** Jumps [delta] from the position, or from the scrub target while a scrub runs. */
     public fun stepBy(delta: Duration) {
-        val total = duration()
-        if (!seekable() || total == null) return
-        val to = ((scrubTarget ?: target.position()) + delta).coerceIn(Duration.ZERO, total)
-        if (scrubStart != null) moveTarget(fractionOf(to, total)) else seek(to)
+        if (!scrub.seekable) return
+        scrub.step(delta)
         poke()
     }
 
@@ -471,15 +709,13 @@ public class PlayerControlsModel internal constructor(
      * finger moved [dragShare] of the picture's width. The width stands for the whole item, or for
      * ten minutes of a longer one.
      */
-    public fun pictureScrubFraction(from: Float, dragShare: Float): Float {
-        val total = duration() ?: return from
-        return from + dragShare * (minOf(PictureScrubSpan, total) / total).toFloat()
-    }
+    public fun pictureScrubFraction(from: Float, dragShare: Float): Float =
+        from + dragShare * (scrub.span?.let(::pictureScrubShare) ?: return from)
 
     /** Sets the volume to [level] cubed. Moving the slider above 0 also takes the mute off. */
     public fun setVolumeLevel(level: Float) {
         val wanted = level.coerceIn(0f, 1f)
-        send("setVolume") { setVolume(volumeOf(wanted)) }
+        send("setVolume") { setVolume(io.github.yuroyami.kiteplayer.view.volumeOf(wanted)) }
         if (wanted > 0f && target.state.value.muted) send("setMuted") { setMuted(false) }
         poke()
     }
@@ -491,10 +727,42 @@ public class PlayerControlsModel internal constructor(
         poke()
     }
 
-    /** Asks the player for option [index] of [menu], as [PlayerControlsSnapshot.options] lists them. */
+    /**
+     * Asks the player for option [index] of [menu], as [PlayerControlsSnapshot.options] lists them now.
+     * A menu that stays open while the list can change passes the option itself.
+     */
     public fun select(menu: PlayerControlsMenu, index: Int) {
         poke()
-        menus[menu]?.apply?.getOrNull(index)?.invoke()
+        entries[menu]?.getOrNull(index)?.let(::choose)
+    }
+
+    /**
+     * Asks the player for [option] of [menu]. It is found by its [PlayerControlsOption.key], so the
+     * option a viewer pressed is the one used however the list changed under an open menu, and one that
+     * is gone does nothing.
+     */
+    public fun select(menu: PlayerControlsMenu, option: PlayerControlsOption) {
+        poke()
+        entries[menu]?.firstOrNull { it.key == option.key }?.let(::choose)
+    }
+
+    private fun choose(entry: MenuEntry) {
+        when (val choice = entry.choice) {
+            is MenuChoice.Track -> launch("selectTrack") { selectTrack(choice.kind, choice.id) }
+            is MenuChoice.Variant -> launch("selectVariant") { selectVariant(choice.index) }
+            is MenuChoice.Speed -> send("setSpeed") { setSpeed(choice.speed) }
+        }
+    }
+
+    /** Does what [command] of a key says. */
+    internal fun run(command: ControlsCommand) = when (command) {
+        ControlsCommand.TogglePlay -> togglePlay()
+        ControlsCommand.Play -> play()
+        ControlsCommand.Pause -> pause()
+        ControlsCommand.Next -> next()
+        ControlsCommand.Previous -> previous()
+        ControlsCommand.Forward -> stepBy(SeekStep)
+        ControlsCommand.Back -> stepBy(-SeekStep)
     }
 
     /** Calls [onFullScreen]. */
@@ -553,17 +821,34 @@ public class PlayerControlsModel internal constructor(
         watch.cancel()
         hideJob?.cancel()
         hideJob = null
+        loadingJob?.cancel()
         lift.settle()
     }
 
     private fun rearm() {
         hideJob?.cancel()
         hideJob = null
-        if (closed || !visible || held || scrubStart != null || !playRequested) return
+        if (closed || !visible || held || scrub.running || !playRequested || failed) return
         hideJob = scope.launch {
             delay(recommendedHideAfter(hideAfter))
             hideJob = null
-            hide()
+            // Under a screen reader the controls stay: hiding them takes away what it reads (#1367).
+            if (screenReaderRuns()) rearm() else hide()
+        }
+    }
+
+    /** Shows the loading mark once a wait has lasted [LoadingDelay], so a short one flashes nothing. */
+    private fun watchLoading(player: PlayerSnapshot) {
+        if (!isWaiting(player)) {
+            loadingJob?.cancel()
+            loadingJob = null
+            loading = false
+        } else if (loadingJob == null) {
+            loadingJob = scope.launch {
+                delay(LoadingDelay)
+                loading = true
+                publish()
+            }
         }
     }
 
@@ -574,23 +859,6 @@ public class PlayerControlsModel internal constructor(
 
     private fun publish() {
         if (!closed) snapshots.value = build()
-    }
-
-    private fun duration(): Duration? = target.state.value.duration?.takeIf { it > Duration.ZERO }
-
-    private fun seekable(): Boolean = target.state.value.seekable && duration() != null
-
-    private fun moveTarget(fraction: Float) {
-        val total = duration() ?: return
-        // Whole milliseconds: a Float fraction carries noise in its last digits, which no seek needs.
-        val to = (total * fraction.coerceIn(0f, 1f).toDouble()).inWholeMilliseconds.milliseconds
-        if (to == scrubTarget) return
-        scrubTarget = to
-        seek(to)
-    }
-
-    private fun seek(to: Duration) {
-        send("requestSeek") { requestSeek(to, SeekMode.KeyframeThenRefine) }
     }
 
     private fun send(name: String, command: ControlsPlayer.() -> Unit) {
@@ -623,84 +891,56 @@ public class PlayerControlsModel internal constructor(
         val player = target.state.value
         val progress = target.progress.value
         val words = strings
-        val total = duration()
-        val shown = scrubTarget ?: progress.position
+        val total = player.duration?.takeIf { it > Duration.ZERO }
+        val span = scrub.span
+        val shown = scrub.target ?: progress.position
         if (menusOf !== player) {
             menusOf = player
-            menus = buildMenus(player, words)
+            entries = mapOf(
+                PlayerControlsMenu.Audio to trackEntries(player, TrackKind.Audio, words),
+                PlayerControlsMenu.Subtitles to trackEntries(player, TrackKind.Subtitle, words),
+                PlayerControlsMenu.Quality to qualityEntries(player, words),
+                PlayerControlsMenu.Speed to speedEntries(player, speeds, words),
+            )
+            options = entries.mapValues { (_, list) -> list.map { PlayerControlsOption(it.label, it.selected, it.key) } }
         }
-        val level = levelOf(player.volume)
+        val behind = span?.takeIf { it.live }?.let { (it.end - shown).coerceAtLeast(Duration.ZERO) }
+        val behindText = behind?.let { if (countsAsLive(it)) words.live else words.behindLive(it) }
+        val level = volumeLevelOf(player.volume)
         return PlayerControlsSnapshot(
             visible = visible,
-            showsPlay = !player.playRequested,
+            showsPlay = showsPlay(player),
             hasQueue = player.queue.size > 1,
             canGoPrevious = queueStep(player, -1),
             canGoNext = queueStep(player, 1),
             position = progress.position,
             duration = total,
-            seekable = player.seekable && total != null,
-            scrubTarget = scrubTarget,
-            fraction = if (total == null) 0f else fractionOf(shown, total),
-            buffered = bufferedFractions(progress, total),
-            positionText = words.time(progress.position),
+            seekable = scrub.seekable,
+            scrubTarget = scrub.target,
+            fraction = span?.fractionOf(shown) ?: 0f,
+            buffered = bufferedFractions(progress, span),
+            positionText = behindText ?: words.time(progress.position),
             durationText = total?.let(words.time),
-            scrubText = scrubTarget?.let(words.time),
+            scrubText = scrub.target?.let { behindText ?: words.time(it) },
             // Whole seconds, so a screen reader is not handed a new value on every tick.
-            seekBarValueText = words.positionOf(shown.inWholeSeconds.seconds, total),
+            seekBarValueText = behind?.let { if (countsAsLive(it)) words.live else words.behindLive(it.inWholeSeconds.seconds) }
+                ?: words.positionOf(shown.inWholeSeconds.seconds, total),
             volumeLevel = level,
             muted = player.muted,
             volumeText = words.volumeLevel(level),
-            audioTracks = menus.getValue(PlayerControlsMenu.Audio).options,
-            subtitleTracks = menus.getValue(PlayerControlsMenu.Subtitles).options,
-            qualities = menus.getValue(PlayerControlsMenu.Quality).options,
-            speeds = menus.getValue(PlayerControlsMenu.Speed).options,
+            audioTracks = options.getValue(PlayerControlsMenu.Audio),
+            subtitleTracks = options.getValue(PlayerControlsMenu.Subtitles),
+            qualities = options.getValue(PlayerControlsMenu.Quality),
+            speeds = options.getValue(PlayerControlsMenu.Speed),
             canFullScreen = onFullScreen != null,
             canPictureInPicture = onPictureInPicture != null,
+            behindLive = behind,
+            seekLength = span?.length,
+            loading = loading,
+            errorText = player.error?.takeIf { player.status == PlaybackStatus.Failed }?.let(words.failed),
+            fullScreen = isFullScreen,
         )
     }
-
-    private class Menu(val options: List<PlayerControlsOption>, val apply: List<() -> Unit>)
-
-    private fun menu(entries: List<Pair<PlayerControlsOption, () -> Unit>>) = Menu(entries.map { it.first }, entries.map { it.second })
-
-    private fun buildMenus(player: PlayerSnapshot, words: PlayerControlsStrings): Map<PlayerControlsMenu, Menu> = mapOf(
-        PlayerControlsMenu.Audio to menu(trackEntries(player, TrackKind.Audio, words)),
-        PlayerControlsMenu.Subtitles to menu(trackEntries(player, TrackKind.Subtitle, words)),
-        PlayerControlsMenu.Quality to menu(qualityEntries(player, words)),
-        PlayerControlsMenu.Speed to menu(speedEntries(player, words)),
-    )
-
-    private fun trackEntries(
-        player: PlayerSnapshot,
-        kind: TrackKind,
-        words: PlayerControlsStrings,
-    ): List<Pair<PlayerControlsOption, () -> Unit>> {
-        val selected = player.tracks.selected(kind)
-        val listed = player.tracks.all.filter { it.kind == kind }.map { track ->
-            PlayerControlsOption(words.trackName(track), track.id == selected) to { launch("selectTrack") { selectTrack(kind, track.id) } }
-        }
-        if (kind != TrackKind.Subtitle || listed.isEmpty()) return listed
-        val off = PlayerControlsOption(words.subtitlesOff, selected == null) to { launch("selectTrack") { selectTrack(kind, null) } }
-        return listOf(off) + listed
-    }
-
-    private fun qualityEntries(player: PlayerSnapshot, words: PlayerControlsStrings): List<Pair<PlayerControlsOption, () -> Unit>> {
-        val variants = player.tracks.variants
-        if (variants.isEmpty()) return emptyList()
-        // A chosen variant is kept on the item; without one the player picks and steps by itself.
-        val chosen = player.media?.demux?.variant?.takeIf { index -> variants.any { it.index == index } }
-        val automatic = PlayerControlsOption(words.automaticQuality, chosen == null) to { launch("selectVariant") { selectVariant(null) } }
-        return listOf(automatic) + variants.map { variant ->
-            PlayerControlsOption(words.variantName(variant), variant.index == chosen) to {
-                launch("selectVariant") { selectVariant(variant.index) }
-            }
-        }
-    }
-
-    private fun speedEntries(player: PlayerSnapshot, words: PlayerControlsStrings): List<Pair<PlayerControlsOption, () -> Unit>> =
-        speeds.filter { it >= KitePlayer.SPEED_MIN && it <= KitePlayer.SPEED_MAX }.map { speed ->
-            PlayerControlsOption(words.speedName(speed), abs(speed - player.speed) < SPEED_MATCH) to { send("setSpeed") { setSpeed(speed) } }
-        }
 
     public companion object {
         /** How far an arrow key moves the seek bar. */
@@ -708,50 +948,10 @@ public class PlayerControlsModel internal constructor(
 
         /** How far an arrow key moves the volume slider. */
         public const val VOLUME_STEP: Float = 0.1f
-
-        /** The slider value for a player [volume]: its cube root, so the slider follows hearing. */
-        internal fun levelOf(volume: Float): Float = cbrt(volume.coerceIn(0f, 1f))
-
-        /** The player volume for a slider [level]: its cube. */
-        internal fun volumeOf(level: Float): Float = level * level * level
     }
 }
-
-/** The speeds the speed menu offers. */
-internal val DefaultSpeeds = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
-
-/** The most of an item a drag across the whole picture stands for. */
-private val PictureScrubSpan: Duration = 10.minutes
-
-/** Close enough to call a speed the one that plays: a speed set from text can carry rounding. */
-private const val SPEED_MATCH = 1e-6
 
 private const val LOG_TAG = "KitePlayerControls"
-
-private fun fractionOf(value: Duration, total: Duration): Float = (value / total).toFloat().coerceIn(0f, 1f)
-
-/** True when the queue has an item one step in [direction], counting a queue that repeats as round. */
-private fun queueStep(player: PlayerSnapshot, direction: Int): Boolean {
-    if (player.queue.size < 2 || player.queueIndex < 0) return false
-    if (player.loop == LoopMode.All) return true
-    // Next and previous follow the play order, which a shuffle changes.
-    val order = player.queueOrder.ifEmpty { player.queue.indices.toList() }
-    val place = order.indexOf(player.queueIndex)
-    if (place < 0) return false
-    return (place + direction) in order.indices
-}
-
-/**
- * The buffered ranges as fractions of [total]. When the player reports no ranges, as for HLS or
- * with the byte cache off, this is one range from the position to as far as the demuxer has read.
- */
-private fun bufferedFractions(progress: Progress, total: Duration?): List<ClosedFloatingPointRange<Float>> {
-    if (total == null) return emptyList()
-    val ranges = progress.bufferedRanges.ifEmpty {
-        if (progress.bufferedAhead > Duration.ZERO) listOf(progress.position..progress.position + progress.bufferedAhead) else emptyList()
-    }
-    return ranges.map { fractionOf(it.start, total)..fractionOf(it.endInclusive, total) }.filter { it.endInclusive > it.start }
-}
 
 /**
  * Keeps subtitles above the controls while they show (#648): it tells the engine how much of the

@@ -65,6 +65,7 @@ internal class ScriptedTarget(snapshot: PlayerSnapshot = PlayerSnapshot(), progr
         insetAsked = bottom
     }
 
+    override suspend fun seekToLiveEdge() = record("live")
     override suspend fun next() = record("next")
     override suspend fun previous() = record("previous")
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) = record("select $kind $track")

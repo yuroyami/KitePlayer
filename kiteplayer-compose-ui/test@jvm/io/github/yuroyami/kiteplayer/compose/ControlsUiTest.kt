@@ -1,5 +1,11 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.compose
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -20,22 +26,27 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.yuroyami.kiteplayer.LiveWindow
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
@@ -46,6 +57,7 @@ import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.Tracks
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -112,7 +124,7 @@ class ControlsUiTest {
         }
         onNodeWithContentDescription("Seek")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "0:10 of 1:40"))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(10f, 0f..100f)))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(10f, 0f..100f, steps = 9)))
         onNodeWithContentDescription("Volume").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "100 percent"))
         onNodeWithContentDescription("Hide controls").assertExists()
     }
@@ -283,9 +295,9 @@ class ControlsUiTest {
         val target = ScriptedTarget(everything)
         showControls(target)
         onNodeWithContentDescription("Audio").performClick()
-        onNodeWithText("ja").assertIsSelected()
-        onNodeWithText("en").performClick()
-        onNodeWithText("ja").assertDoesNotExist()
+        onNodeWithText("Japanese").assertIsSelected()
+        onNodeWithText("English").performClick()
+        onNodeWithText("Japanese").assertDoesNotExist()
         assertEquals(listOf("select Audio stream2"), target.commands())
 
         onNodeWithContentDescription("Quality").performClick()
@@ -302,7 +314,7 @@ class ControlsUiTest {
         showControls(target)
         onNodeWithContentDescription("Audio").requestFocus().assert(isFocused())
         onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
-        onNodeWithText("ja").assertExists()
+        onNodeWithText("Japanese").assertExists()
         // A new item with one audio track: the Audio button hides while its menu is open.
         val tracks = everything.tracks
         target.snapshot.value = everything.copy(
@@ -310,7 +322,7 @@ class ControlsUiTest {
         )
         waitForIdle()
         onNodeWithContentDescription("Audio").assertDoesNotExist()
-        onNodeWithText("ja").assertDoesNotExist()
+        onNodeWithText("Japanese").assertDoesNotExist()
         onRoot().performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
     }
@@ -359,5 +371,178 @@ class ControlsUiTest {
             release()
         }
         assertEquals(seeks, target.callsSoFar().filter { it.startsWith("seek") })
+    }
+
+    /** The controls at [size], with every button on, and [insets] round them. */
+    private fun ComposeUiTest.showAt(
+        target: ScriptedTarget,
+        size: DpSize,
+        modifier: Modifier = Modifier,
+        insets: WindowInsets = WindowInsets(0, 0, 0, 0),
+        visibility: ControlsVisibility = ControlsVisibility(),
+        fullScreen: Boolean = false,
+    ) = setContent {
+        val source = remember { target.source() }
+        Controls(source, modifier.size(size), visibility, DefaultControlsStyle, DefaultControlsLabels, {}, {}, insets, fullScreen)
+    }
+
+    /** The play button and the seek bar never meet, at the sizes of an inline player on a phone (#1493). */
+    @Test
+    fun thePlayButtonIsClearOfTheSeekBarAtEverySize() {
+        for ((width, height) in listOf(320 to 180, 360 to 202, 412 to 232, 480 to 270, 640 to 360)) runComposeUiTest {
+            val target = ScriptedTarget(everything)
+            showAt(target, DpSize(width.dp, height.dp))
+            val play = onNodeWithContentDescription("Play").fetchSemanticsNode().boundsInRoot
+            val seek = onNodeWithContentDescription("Seek").fetchSemanticsNode().boundsInRoot
+            assertFalse(play.overlaps(seek), "at $width by $height play is at $play and the seek bar at $seek")
+            onNodeWithContentDescription("Play").performTouchInput { click(Offset(this.width / 2f, this.height * 0.9f)) }
+            assertEquals(listOf("play"), target.commands(), "at $width by $height")
+        }
+    }
+
+    /** What has no place is in one more menu, and every button that shows has its size (#1497). */
+    @Test
+    fun everyButtonOfANarrowPlayerHasItsSizeAndTheRestIsInOneMenu() {
+        for (width in listOf(320, 360, 390)) for (height in listOf(180, 400)) runComposeUiTest {
+            showAt(ScriptedTarget(everything), DpSize(width.dp, height.dp))
+            val shown = (buttons + "More").mapNotNull { label ->
+                onAllNodesWithContentDescription(label).fetchSemanticsNodes().firstOrNull()?.let { label to it.boundsInRoot }
+            }
+            for ((label, place) in shown) {
+                assertTrue(place.width >= 47.5f * density.density && place.right <= width * density.density + 0.5f, "$label at $width: $place")
+                for ((other, taken) in shown) if (other != label) assertFalse(place.overlaps(taken), "$label and $other at $width")
+            }
+            val labels = shown.map { it.first }
+            assertTrue("Full screen" in labels && "Subtitles" in labels, "$labels")
+            if ("More" !in labels) return@runComposeUiTest assertTrue(labels.containsAll(buttons), "$labels")
+            onNodeWithContentDescription("More").performClick()
+            for (label in buttons - labels.toSet()) onNodeWithText(label).assertExists()
+        }
+    }
+
+    @Test
+    fun aMenuInsideTheMenuOfTheOthersOpensAndPicks() = runComposeUiTest {
+        val target = ScriptedTarget(everything)
+        showAt(target, DpSize(320.dp, 180.dp))
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Speed").performScrollTo().performClick()
+        onNodeWithText("1.5x").performScrollTo().performClick()
+        assertEquals(listOf("speed 1.5"), target.commands())
+        onNodeWithText("1.5x").assertDoesNotExist()
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Mute").performScrollTo().performClick()
+        assertEquals("muted true", target.commands().last())
+        onNodeWithText("Mute").assertDoesNotExist()
+    }
+
+    /** An inset that the page consumed, or that ends before the player, moves nothing (#1495). */
+    @Test
+    fun insetsCountOnlyWhereThePlayerMeetsThem() {
+        fun lift(insets: WindowInsets, modifier: Modifier): Float {
+            val target = ScriptedTarget(everything)
+            var asked = 0f
+            runComposeUiTest {
+                setContent {
+                    // The page fills the window, whose lower edge the bars take.
+                    Box(Modifier.fillMaxSize().then(modifier)) {
+                        val source = remember { target.source() }
+                        Controls(source, Modifier.size(640.dp, 360.dp), ControlsVisibility(), DefaultControlsStyle, DefaultControlsLabels, {}, {}, insets)
+                    }
+                }
+                waitForIdle()
+                asked = target.insetAsked
+            }
+            return asked
+        }
+        val bars = WindowInsets(0, 0, 0, 48)
+        val plain = lift(WindowInsets(0, 0, 0, 0), Modifier)
+        assertTrue(plain > 0f)
+        assertEquals(plain, lift(bars, Modifier.consumeWindowInsets(bars)), 0.001f)
+        assertEquals(plain, lift(bars, Modifier), 0.001f, "the player ends above the bars of the window")
+    }
+
+    @Test
+    fun aMouseThatMovesShowsHiddenControls() = runComposeUiTest {
+        val visibility = ControlsVisibility(visible = false)
+        showAt(ScriptedTarget(everything.copy(playRequested = true)), DpSize(960.dp, 540.dp), visibility = visibility)
+        onRoot().performMouseInput {
+            moveTo(Offset(100f, 100f))
+            moveTo(Offset(220f, 160f))
+        }
+        waitForIdle()
+        assertTrue(visibility.visible, "the controls stayed hidden under a moving mouse")
+    }
+
+    @Test
+    fun anUpwardFingerOverThePictureIsLeftToThePage() = runComposeUiTest {
+        val target = ScriptedTarget(everything, Progress(position = 10.seconds))
+        showControls(target)
+        onNodeWithContentDescription("Hide controls").performTouchInput {
+            swipe(Offset(width * 0.25f, height * 0.4f), Offset(width * 0.32f, height * 0.02f), durationMillis = 300)
+        }
+        assertEquals(emptyList(), target.commands())
+    }
+
+    @Test
+    fun eachMediaKeyDoesWhatItSaysAndAHeldOneDoesItOnce() = runComposeUiTest {
+        val target = ScriptedTarget(everything, Progress(position = 40.seconds))
+        showControls(target)
+        onNodeWithContentDescription("Seek").requestFocus()
+        for (key in listOf(Key.MediaPlay, Key.MediaPause, Key.MediaNext, Key.MediaPrevious, Key.MediaFastForward, Key.MediaRewind)) {
+            onRoot().performKeyInput { pressKey(key) }
+        }
+        val expected = listOf("play", "pause", "next", "previous", "seek 50s KeyframeThenRefine", "seek 30s KeyframeThenRefine")
+        assertEquals(expected, target.commands())
+        onRoot().performKeyInput {
+            keyDown(Key.Spacebar)
+            advanceEventTime(2_000)
+            keyUp(Key.Spacebar)
+        }
+        assertEquals(expected + "play", target.commands())
+        // A shortcut of the application is left to it.
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Spacebar) } }
+        assertEquals(expected + "play", target.commands())
+    }
+
+    @Test
+    fun aLiveStreamHasItsWindowAsABarAndAButtonToItsEdge() = runComposeUiTest {
+        val window = LiveWindow(100.seconds, 200.seconds)
+        val target = ScriptedTarget(everything.copy(duration = null), Progress(position = 140.seconds, liveWindow = window))
+        showControls(target)
+        onNodeWithContentDescription("Seek")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(40f, 0f..100f, steps = 9)))
+        onNodeWithContentDescription("Live").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "-1:00")).performClick()
+        assertEquals(listOf("live"), target.commands())
+        target.progress.value = Progress(position = 190.seconds, liveWindow = window)
+        waitForIdle()
+        onNodeWithContentDescription("Live").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Live"))
+    }
+
+    @Test
+    fun aWaitShowsAfterHalfASecondAndAFailedItemIsTriedAgain() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val target = ScriptedTarget(everything.copy(status = PlaybackStatus.Buffering, playRequested = true))
+        val visibility = ControlsVisibility()
+        showControls(target, visibility = visibility)
+        mainClock.advanceTimeBy(300)
+        onNodeWithContentDescription("Loading").assertDoesNotExist()
+        mainClock.advanceTimeBy(400)
+        onNodeWithContentDescription("Loading").assertExists()
+
+        target.snapshot.value = everything.copy(
+            status = PlaybackStatus.Failed, playRequested = true, error = PlaybackError.Internal("no route to the host"),
+        )
+        mainClock.advanceTimeBy(10_000)
+        onNodeWithContentDescription("Loading").assertDoesNotExist()
+        assertTrue(visibility.visible, "the controls hid the failure")
+        onNodeWithContentDescription("Try again").performClick()
+        assertEquals(listOf("play"), target.commands())
+    }
+
+    @Test
+    fun theFullScreenButtonOffersTheWayBack() = runComposeUiTest {
+        showAt(ScriptedTarget(everything), DpSize(640.dp, 360.dp), fullScreen = true)
+        onNodeWithContentDescription("Exit full screen").assertExists()
+        onNodeWithContentDescription("Full screen").assertDoesNotExist()
     }
 }

@@ -22,6 +22,9 @@ same values in milliseconds for Java.
 
 While a window exists, `PlayerSnapshot.seekable` is true, so a seek bar can stay visible.
 
+The ready-made controls, native and Compose, draw the window as the seek bar. A "Live" button beside it
+tells how far behind the edge the position is, and takes the viewer back to the edge.
+
 ## Seeking inside the window
 
 `seek` to a position inside the window opens the stream again at the segment that holds the

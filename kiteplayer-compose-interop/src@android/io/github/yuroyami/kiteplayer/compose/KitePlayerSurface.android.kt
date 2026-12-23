@@ -31,6 +31,9 @@ internal actual fun platformKitePlayerSurface(
             if (view.accessibilityStateFormat != format) view.accessibilityStateFormat = format
             if (view.player !== player) view.player = player
         },
+        // A list hands the view of a row that left to one that comes in, with its surface and its
+        // renderer (#1390). The next update gives it everything else again.
+        onReset = { view -> view.player = null },
         onRelease = { view -> view.release() },
     )
 }

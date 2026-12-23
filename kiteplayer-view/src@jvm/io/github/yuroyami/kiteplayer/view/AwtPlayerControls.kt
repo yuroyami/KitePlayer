@@ -1,9 +1,12 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kitecanvas.pixels.asBufferedImage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.awt.BasicStroke
 import java.awt.CheckboxMenuItem
@@ -17,6 +20,8 @@ import java.awt.FontMetrics
 import java.awt.Graphics2D
 import java.awt.GraphicsEnvironment
 import java.awt.Point
+import java.awt.Menu
+import java.awt.MenuItem
 import java.awt.PopupMenu
 import java.awt.Rectangle
 import java.awt.RenderingHints
@@ -25,6 +30,7 @@ import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import java.awt.geom.Arc2D
 import java.awt.geom.Ellipse2D
 import java.awt.geom.Line2D
 import java.awt.geom.RoundRectangle2D
@@ -65,7 +71,12 @@ public interface AwtControlsCanvas {
 }
 
 /** The parts of the desktop controls a pointer can press. */
-internal enum class AwtControl { Previous, Play, Next, Mute, Volume, Seek, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen }
+internal enum class AwtControl {
+    Previous, Play, Next, Volume, Seek, Live, Retry, Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen, More;
+
+    /** The side button this is, or null for another part. */
+    val side: SideButton? get() = SideButton.entries.firstOrNull { it.name == name }
+}
 
 /** Where each part of the desktop controls goes in a canvas, in the canvas's own coordinates. */
 internal class AwtControlsLayout(
@@ -76,6 +87,8 @@ internal class AwtControlsLayout(
     /** Where the times start, and the baseline they stand on. */
     val timeX: Int,
     val timeBaseline: Int,
+    /** The buttons the menu behind [AwtControl.More] holds, because the canvas is too narrow for them. */
+    val inMore: List<SideButton> = emptyList(),
 ) {
     fun hit(x: Int, y: Int): AwtControl? = parts.entries.firstOrNull { it.value.contains(x, y) }?.key
 
@@ -97,18 +110,28 @@ internal class AwtControlsLayout(
         const val SEEK_HEIGHT = 24
         const val THUMB_RADIUS = 6
         const val VOLUME_WIDTH = 96
+        const val RETRY_WIDTH = 120
 
         /** Below this width the volume shows as its button alone. */
         const val WIDE = 480
 
+        /** Wide enough for the times at the size [AwtPlayerControls] writes them. */
+        private const val LETTER_WIDTH = 8
+
         /**
          * One row of buttons along the bottom, the seek bar above it. Play, previous and next, the
          * volume and the times stand on the left, and the menus, picture in picture and full
-         * screen on the right. A part with nothing to do is left out.
+         * screen on the right. A narrow canvas has no volume bar and its times beside the seek bar.
+         * A part with nothing to do is left out, and one with no place goes behind [AwtControl.More].
+         * An item that failed has its button to try again in the middle.
          */
         fun of(width: Int, height: Int, shown: PlayerControlsSnapshot): AwtControlsLayout {
             val parts = LinkedHashMap<AwtControl, Rectangle>()
+            if (shown.errorText != null) {
+                parts[AwtControl.Retry] = Rectangle((width - RETRY_WIDTH) / 2, height / 2 - BUTTON, RETRY_WIDTH, BUTTON)
+            }
             val rowTop = height - MARGIN - BUTTON
+            val wide = width >= WIDE
             var left = MARGIN
             fun onLeft(control: AwtControl, partWidth: Int = BUTTON) {
                 parts[control] = Rectangle(left, rowTop, partWidth, BUTTON)
@@ -117,28 +140,37 @@ internal class AwtControlsLayout(
             if (shown.hasQueue) onLeft(AwtControl.Previous)
             onLeft(AwtControl.Play)
             if (shown.hasQueue) onLeft(AwtControl.Next)
-            onLeft(AwtControl.Mute)
-            if (width >= WIDE) onLeft(AwtControl.Volume, VOLUME_WIDTH)
-
-            var right = width - MARGIN
-            fun onRight(control: AwtControl) {
-                right -= BUTTON
-                // A canvas too narrow for every button keeps the ones on the left.
-                if (right >= left) parts[control] = Rectangle(right, rowTop, BUTTON, BUTTON)
+            if (wide) {
+                onLeft(AwtControl.Mute)
+                onLeft(AwtControl.Volume, VOLUME_WIDTH)
             }
-            if (shown.canFullScreen) onRight(AwtControl.FullScreen)
-            if (shown.canPictureInPicture) onRight(AwtControl.PictureInPicture)
-            if (shown.offers(PlayerControlsMenu.Speed)) onRight(AwtControl.Speed)
-            if (shown.offers(PlayerControlsMenu.Quality)) onRight(AwtControl.Quality)
-            if (shown.offers(PlayerControlsMenu.Subtitles)) onRight(AwtControl.Subtitles)
-            if (shown.offers(PlayerControlsMenu.Audio)) onRight(AwtControl.Audio)
 
+            val timesWidth = shown.timesText.length * LETTER_WIDTH + MARGIN
+            val besideSeek = !wide && shown.seekable
+            val timeX = if (besideSeek) width - MARGIN - timesWidth else left + MARGIN
             var top = rowTop
             if (shown.seekable) {
                 top -= SEEK_HEIGHT
-                parts[AwtControl.Seek] = Rectangle(MARGIN, top, (width - 2 * MARGIN).coerceAtLeast(0), SEEK_HEIGHT)
+                val end = if (besideSeek) timeX - MARGIN else width - MARGIN
+                parts[AwtControl.Seek] = Rectangle(MARGIN, top, (end - MARGIN).coerceAtLeast(0), SEEK_HEIGHT)
             }
-            return AwtControlsLayout(parts, top - MARGIN, height, left + MARGIN, rowTop + BUTTON / 2 + 5)
+            // The time of a live stream is the button that goes back to its edge.
+            val timeTop = if (besideSeek) top else rowTop
+            if (shown.behindLive != null) {
+                parts[AwtControl.Live] = Rectangle(timeX, timeTop, timesWidth, if (besideSeek) SEEK_HEIGHT else BUTTON)
+            }
+
+            val start = left + if (wide) MARGIN + timesWidth else 0
+            val wanted = shown.sideButtons().filterNot { wide && it == SideButton.Mute }
+            val row = placeSideButtons(wanted, (width - MARGIN - start).toFloat(), BUTTON.toFloat())
+            val onRight = row.shown.map { AwtControl.valueOf(it.name) } + listOfNotNull(AwtControl.More.takeIf { row.inMore.isNotEmpty() })
+            var x = width - MARGIN - onRight.size * BUTTON
+            for (control in onRight) {
+                parts[control] = Rectangle(x, rowTop, BUTTON, BUTTON)
+                x += BUTTON
+            }
+            val baseline = timeTop + (if (besideSeek) SEEK_HEIGHT else BUTTON) / 2 + 5
+            return AwtControlsLayout(parts, top - MARGIN, height, timeX, baseline, row.inMore)
         }
     }
 }
@@ -166,28 +198,42 @@ internal class AwtPlayerControls(
     /** Opens a menu at a point of the view. A test replaces it, because a headless JVM has no menus. */
     var openMenu: (PlayerControlsMenu, x: Int, y: Int) -> Unit = ::showMenu
 
+    /** Opens the menu of the buttons with no place. A test replaces it too. */
+    var openMore: (List<SideButton>, x: Int, y: Int) -> Unit = ::showMore
+
     private var pressed: AwtControl? = null
     private var pressedOnPicture = false
     private var popup: PopupMenu? = null
+    private var turning: Job? = null
 
     private val mouse = object : MouseAdapter() {
-        override fun mousePressed(event: MouseEvent) = press(event.x, event.y)
+        // Only the left button presses, so a context menu of the application does not pause the film (#1377).
+        override fun mousePressed(event: MouseEvent) {
+            if (event.button == MouseEvent.BUTTON1) press(event.x, event.y)
+        }
         override fun mouseDragged(event: MouseEvent) = drag(event.x)
-        override fun mouseReleased(event: MouseEvent) = release(event.x, event.y)
+        override fun mouseReleased(event: MouseEvent) {
+            if (event.button == MouseEvent.BUTTON1) release(event.x, event.y)
+        }
         override fun mouseMoved(event: MouseEvent) {
-            // A pointer on its way to a button keeps the controls it is aiming at. At most four
+            // A pointer that moves shows the controls and keeps the ones it is aiming at (#1496). At most four
             // times a second: each poke builds a snapshot and restarts the hide timer, and a mouse
             // reports a move for every pixel it crosses (#942).
-            if (shown.visible && movePokes.due(System.nanoTime())) model.poke()
+            if (movePokes.due(System.nanoTime())) model.poke()
         }
     }
 
     private val movePokes = MovePokes()
+    private val heldKeys = HeldKeys()
 
     private val keys = object : KeyAdapter() {
         override fun keyPressed(event: KeyEvent) {
-            if (key(event.keyCode)) event.consume()
+            // A key with Ctrl, Alt or Cmd is a shortcut of the application (#1377).
+            if (event.isControlDown || event.isAltDown || event.isMetaDown) return
+            if (key(event.keyCode, repeated = heldKeys.pressed(event.keyCode, event.`when`))) event.consume()
         }
+
+        override fun keyReleased(event: KeyEvent) = heldKeys.released(event.keyCode, event.`when`)
     }
 
     private val watch: Job = scope.launch {
@@ -195,7 +241,19 @@ internal class AwtPlayerControls(
             val before = shown
             shown = next
             model.barShare = layout().barShare
-            if (before.visible || next.visible) repaint()
+            if (before.visible || next.visible || before.loading || next.loading || before.errorText != next.errorText) repaint()
+            if (next.loading && !before.loading) turnLoadingMark(scope)
+        }
+    }
+
+    /** Paints the turning mark ten times a second for as long as the player waits. */
+    private fun turnLoadingMark(scope: CoroutineScope) {
+        turning?.cancel()
+        turning = scope.launch {
+            while (shown.loading) {
+                delay(100)
+                repaint()
+            }
         }
     }
 
@@ -209,6 +267,7 @@ internal class AwtPlayerControls(
     /** Takes the listeners off the view and stops the model. */
     fun close() {
         watch.cancel()
+        turning?.cancel()
         view.removeMouseListener(mouse)
         view.removeMouseMotionListener(mouse)
         view.removeKeyListener(keys)
@@ -226,15 +285,12 @@ internal class AwtPlayerControls(
             AwtControl.Previous -> words.previous
             AwtControl.Play -> if (shown.showsPlay) words.play else words.pause
             AwtControl.Next -> words.next
-            AwtControl.Mute -> if (shown.muted) words.unmute else words.mute
             AwtControl.Volume -> words.volume
             AwtControl.Seek -> words.seekBar
-            AwtControl.Audio -> words.audio
-            AwtControl.Subtitles -> words.subtitles
-            AwtControl.Quality -> words.quality
-            AwtControl.Speed -> words.speed
-            AwtControl.PictureInPicture -> words.pictureInPicture
-            AwtControl.FullScreen -> words.fullScreen
+            AwtControl.Live -> words.live
+            AwtControl.Retry -> words.retry
+            AwtControl.More -> words.more
+            else -> control.side?.label(shown, words).orEmpty()
         }
     }
 
@@ -242,6 +298,8 @@ internal class AwtPlayerControls(
     fun valueText(control: AwtControl): String? = when (control) {
         AwtControl.Seek -> shown.seekBarValueText
         AwtControl.Volume -> shown.volumeText
+        AwtControl.Live -> shown.positionText
+        AwtControl.Retry -> shown.errorText
         else -> null
     }
 
@@ -252,30 +310,45 @@ internal class AwtPlayerControls(
         else -> null
     }
 
+    /** How many units a screen reader counts the bar in: seconds of the seek bar, and tenths of the volume. */
+    fun units(control: AwtControl): Int =
+        if (control == AwtControl.Seek) (shown.seekLength?.inWholeSeconds?.toInt() ?: 0).coerceAtLeast(1) else 10
+
+    /** Moves a bar one step, as an arrow key does. */
+    fun step(control: AwtControl, forward: Boolean) {
+        when (control) {
+            AwtControl.Seek -> model.stepBy(if (forward) PlayerControlsModel.SeekStep else -PlayerControlsModel.SeekStep)
+            AwtControl.Volume -> model.setVolumeLevel(shown.volumeLevel + if (forward) PlayerControlsModel.VOLUME_STEP else -PlayerControlsModel.VOLUME_STEP)
+            else -> Unit
+        }
+    }
+
     fun enabled(control: AwtControl): Boolean = enabled(control, shown)
 
-    /** The parts a screen reader can reach now, in reading order: none while the controls are hidden. */
+    /** The parts a screen reader can reach now, in reading order: while the controls are hidden only the button to try again. */
     fun reachable(): List<AwtControl> {
-        if (!shown.visible) return emptyList()
-        return layout().parts.entries.sortedWith(compareBy({ it.value.y }, { it.value.x })).map { it.key }
+        return layout().parts.entries.filter { takesPresses(it.key) }.sortedWith(compareBy({ it.value.y }, { it.value.x })).map { it.key }
     }
 
     /** Does what a press and a release on [control] do. Also what a screen reader's action does. */
+    /** Hidden controls take no press; the button of a failed item always shows. */
+    private fun takesPresses(control: AwtControl): Boolean = shown.visible || control == AwtControl.Retry
+
     fun activate(control: AwtControl) {
         if (!enabled(control)) return
-        val at = layout().parts[control]
+        val at = layout().parts.let { it[control] ?: it[AwtControl.More] }
         when (control) {
             AwtControl.Previous -> model.previous()
             AwtControl.Play -> model.togglePlay()
             AwtControl.Next -> model.next()
-            AwtControl.Mute -> model.toggleMute()
-            AwtControl.Audio -> open(PlayerControlsMenu.Audio, at)
-            AwtControl.Subtitles -> open(PlayerControlsMenu.Subtitles, at)
-            AwtControl.Quality -> open(PlayerControlsMenu.Quality, at)
-            AwtControl.Speed -> open(PlayerControlsMenu.Speed, at)
-            AwtControl.PictureInPicture -> model.enterPictureInPicture()
-            AwtControl.FullScreen -> model.toggleFullScreen()
+            AwtControl.Live -> model.goLive()
+            AwtControl.Retry -> model.retry()
+            AwtControl.More -> {
+                model.poke()
+                openMore(layout().inMore, at?.x ?: 0, at?.y ?: 0)
+            }
             AwtControl.Seek, AwtControl.Volume -> Unit
+            else -> control.side?.let { side -> side.menu?.let { open(it, at) } ?: side.act(model) }
         }
     }
 
@@ -298,11 +371,33 @@ internal class AwtPlayerControls(
 
     private fun showMenu(menu: PlayerControlsMenu, x: Int, y: Int) {
         if (GraphicsEnvironment.isHeadless()) return
-        popup?.let(view::remove)
-        val choices = PopupMenu(name(AwtControl.valueOf(menu.name)))
-        shown.options(menu).forEachIndexed { index, option ->
-            choices.add(CheckboxMenuItem(option.label, option.selected).apply { addItemListener { model.select(menu, index) } })
+        val choices = PopupMenu(menuName(menu))
+        addChoices(choices, menu)
+        show(choices, x, y)
+    }
+
+    /** The menu of the buttons with no place: a menu inside it for each one that opens a menu. */
+    private fun showMore(buttons: List<SideButton>, x: Int, y: Int) {
+        if (GraphicsEnvironment.isHeadless()) return
+        val choices = PopupMenu(model.strings.more)
+        for (button in buttons) {
+            val menu = button.menu
+            val label = button.label(shown, model.strings)
+            choices.add(if (menu != null) Menu(label).also { addChoices(it, menu) } else MenuItem(label).apply { addActionListener { button.act(model) } })
         }
+        show(choices, x, y)
+    }
+
+    private fun menuName(menu: PlayerControlsMenu) = name(AwtControl.valueOf(menu.name))
+
+    private fun addChoices(into: Menu, menu: PlayerControlsMenu) {
+        for (option in shown.options(menu)) {
+            into.add(CheckboxMenuItem(option.label, option.selected).apply { addItemListener { model.select(menu, option) } })
+        }
+    }
+
+    private fun show(choices: PopupMenu, x: Int, y: Int) {
+        popup?.let(view::remove)
         popup = choices
         view.add(choices)
         choices.show(view, x, y)
@@ -311,7 +406,7 @@ internal class AwtPlayerControls(
     fun press(x: Int, y: Int) {
         view.requestFocusInWindow()
         val layout = layout()
-        val hit = if (shown.visible) layout.hit(x, y) else null
+        val hit = layout.hit(x, y)?.takeIf(::takesPresses)
         pressed = hit
         pressedOnPicture = hit == null && (!shown.visible || y < layout.barTop)
         when (hit) {
@@ -343,8 +438,12 @@ internal class AwtPlayerControls(
         pressedOnPicture = false
     }
 
-    /** Handles one key press, and answers true when the key was used. */
-    fun key(code: Int): Boolean {
+    /**
+     * Handles one key press, and answers true when the key was used. A key held down moves the seek
+     * bar and the volume on, and does nothing more to what it switches.
+     */
+    fun key(code: Int, repeated: Boolean = false): Boolean {
+        if (repeated && code !in StepKeys) return code == KeyEvent.VK_SPACE || code in Letters
         // The first arrow or Enter while the controls are hidden only shows them.
         if (code in WakeKeys && model.wake()) return true
         when (code) {
@@ -353,21 +452,32 @@ internal class AwtPlayerControls(
             KeyEvent.VK_RIGHT -> model.stepBy(PlayerControlsModel.SeekStep)
             KeyEvent.VK_UP -> model.setVolumeLevel(shown.volumeLevel + PlayerControlsModel.VOLUME_STEP)
             KeyEvent.VK_DOWN -> model.setVolumeLevel(shown.volumeLevel - PlayerControlsModel.VOLUME_STEP)
-            KeyEvent.VK_M -> model.toggleMute()
-            KeyEvent.VK_F -> if (shown.canFullScreen) model.toggleFullScreen() else return false
-            else -> return false
+            else -> return press(Letters[code] ?: return false)
         }
+        return true
+    }
+
+    /** Does what the button [control] does, or answers false when it has nothing to do now. */
+    private fun press(control: AwtControl): Boolean {
+        val layout = layout()
+        if (control !in layout.parts && control.side !in layout.inMore) return false
+        if (!enabled(control)) return false
+        activate(control)
         return true
     }
 
     override fun paint(graphics: Graphics2D, width: Int, height: Int) {
         val now = shown
-        if (!paintsHere || !now.visible || width <= 0 || height <= 0) return
+        if (!paintsHere || width <= 0 || height <= 0 || (!now.visible && !now.loading && now.errorText == null)) return
         val layout = AwtControlsLayout.of(width, height, now)
         val g = graphics
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
+        g.font = TextFont
+        if (now.loading) paintLoading(g, width, height)
+        now.errorText?.let { paintError(g, it, layout.parts.getValue(AwtControl.Retry), width) }
+        if (!now.visible) return
         g.color = Scrim
         g.fillRect(0, layout.barTop, width, height - layout.barTop)
 
@@ -375,15 +485,15 @@ internal class AwtPlayerControls(
             when (control) {
                 AwtControl.Seek -> paintBar(g, at, now.fraction, now.buffered, Content, thumb = if (now.scrubTarget != null) 1f else 0.75f)
                 AwtControl.Volume -> paintBar(g, at, now.volumeLevel, emptyList(), if (now.muted) Disabled else Content, thumb = 0.75f)
+                AwtControl.Retry, AwtControl.Live -> Unit
                 else -> paintIcon(g, iconOf(control, now), at, if (enabled(control, now)) Content else Disabled)
             }
         }
 
-        g.font = TextFont
         g.color = Content
-        val times = now.durationText?.let { "${now.positionText} / $it" } ?: now.positionText
-        val menusStart = layout.parts.filterKeys { it.ordinal >= AwtControl.Audio.ordinal }.values.minOfOrNull { it.x } ?: width
-        if (layout.timeX + g.fontMetrics.stringWidth(times) <= menusStart) g.drawString(times, layout.timeX, layout.timeBaseline)
+        val timesEnd = layout.timeX + g.fontMetrics.stringWidth(now.timesText)
+        val free = layout.parts.values.none { it.y <= layout.timeBaseline && it.y + it.height > layout.timeBaseline && it.x > layout.timeX && it.x < timesEnd }
+        if (free && timesEnd <= width) g.drawString(now.timesText, layout.timeX, layout.timeBaseline)
 
         val target = now.scrubText
         val bar = layout.parts[AwtControl.Seek]
@@ -394,6 +504,25 @@ internal class AwtPlayerControls(
         AwtControl.Previous -> now.canGoPrevious
         AwtControl.Next -> now.canGoNext
         else -> true
+    }
+
+    /** An open ring that turns once a second. */
+    private fun paintLoading(g: Graphics2D, width: Int, height: Int) {
+        val turned = System.nanoTime() / 1_000_000 % 1000 * 0.36f
+        g.stroke = BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+        g.color = Content
+        g.draw(Arc2D.Float(width / 2f - 18, height / 2f - 18, 36f, 36f, -turned, 270f, Arc2D.OPEN))
+    }
+
+    /** What went wrong, above the button that tries again. */
+    private fun paintError(g: Graphics2D, text: String, button: Rectangle, width: Int) {
+        val metrics = g.fontMetrics
+        g.color = MenuColor
+        g.fill(RoundRectangle2D.Float(button.x.toFloat(), button.y.toFloat(), button.width.toFloat(), button.height.toFloat(), 8f, 8f))
+        g.color = Content
+        val label = model.strings.retry
+        g.drawString(label, button.x + (button.width - metrics.stringWidth(label)) / 2, button.centerY.toInt() + 5)
+        g.drawString(text, ((width - metrics.stringWidth(text)) / 2).coerceAtLeast(0), button.y - 12)
     }
 
     private fun paintBar(
@@ -455,20 +584,31 @@ internal class AwtPlayerControls(
         val TextFont = Font(Font.SANS_SERIF, Font.PLAIN, 13)
         /** The drawn icons as images, shared by every control on the event thread. */
         val IconImages = ControlIconCache { it.asBufferedImage() }
+        /** The keys that keep on moving something while they are held down. */
+        val StepKeys = setOf(KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, KeyEvent.VK_UP, KeyEvent.VK_DOWN)
+
+        /** The keys of the buttons that Space and the arrows do not press, so a keyboard reaches every one. */
+        val Letters = mapOf(
+            KeyEvent.VK_F to AwtControl.FullScreen,
+            KeyEvent.VK_P to AwtControl.PictureInPicture,
+            KeyEvent.VK_N to AwtControl.Next,
+            KeyEvent.VK_B to AwtControl.Previous,
+            KeyEvent.VK_A to AwtControl.Audio,
+            KeyEvent.VK_C to AwtControl.Subtitles,
+            KeyEvent.VK_Q to AwtControl.Quality,
+            KeyEvent.VK_S to AwtControl.Speed,
+            KeyEvent.VK_L to AwtControl.Live,
+            KeyEvent.VK_R to AwtControl.Retry,
+            KeyEvent.VK_M to AwtControl.Mute,
+        )
         val WakeKeys = setOf(KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, KeyEvent.VK_UP, KeyEvent.VK_DOWN, KeyEvent.VK_ENTER)
 
         fun iconOf(control: AwtControl, now: PlayerControlsSnapshot): List<IconLayer> = when (control) {
             AwtControl.Previous -> ControlIconShapes.Previous
             AwtControl.Play -> if (now.showsPlay) ControlIconShapes.Play else ControlIconShapes.Pause
             AwtControl.Next -> ControlIconShapes.Next
-            AwtControl.Mute -> if (now.muted) ControlIconShapes.Muted else ControlIconShapes.Volume
-            AwtControl.Audio -> ControlIconShapes.Audio
-            AwtControl.Subtitles -> ControlIconShapes.Subtitles
-            AwtControl.Quality -> ControlIconShapes.Quality
-            AwtControl.Speed -> ControlIconShapes.Speed
-            AwtControl.PictureInPicture -> ControlIconShapes.PictureInPicture
-            AwtControl.FullScreen -> ControlIconShapes.FullScreen
-            AwtControl.Seek, AwtControl.Volume -> emptyList()
+            AwtControl.More -> ControlIconShapes.More
+            else -> control.side?.icon(now) ?: emptyList()
         }
     }
 }
@@ -495,7 +635,7 @@ internal class AccessibleControl(
     override fun getAccessibleChildrenCount(): Int = 0
     override fun getAccessibleChild(i: Int): Accessible? = null
     override fun getLocale(): Locale = view.locale
-    override fun getAccessibleAction(): AccessibleAction? = if (isBar) null else this
+    override fun getAccessibleAction(): AccessibleAction = this
     override fun getAccessibleValue(): AccessibleValue? = if (isBar) this else null
     override fun getAccessibleComponent(): AccessibleComponent = this
 
@@ -507,21 +647,28 @@ internal class AccessibleControl(
         }
     }
 
-    override fun getAccessibleActionCount(): Int = 1
-    override fun getAccessibleActionDescription(i: Int): String? = if (i == 0) AccessibleAction.CLICK else null
+    // A bar has two actions, as JSlider has, because VoiceOver steps a value only through them (#1499).
+    override fun getAccessibleActionCount(): Int = if (isBar) 2 else 1
+    override fun getAccessibleActionDescription(i: Int): String? = when {
+        i !in 0 until accessibleActionCount -> null
+        !isBar -> AccessibleAction.CLICK
+        i == 0 -> AccessibleAction.INCREMENT
+        else -> AccessibleAction.DECREMENT
+    }
     override fun doAccessibleAction(i: Int): Boolean {
-        if (i != 0 || !controls.enabled(control)) return false
-        controls.activate(control)
+        if (i !in 0 until accessibleActionCount || !controls.enabled(control)) return false
+        if (isBar) controls.step(control, forward = i == 0) else controls.activate(control)
         return true
     }
 
-    // A bar reads and takes whole percent, because a screen reader steps in whole numbers.
-    override fun getCurrentAccessibleValue(): Number = ((controls.value(control) ?: 0f) * 100).roundToInt()
+    // The seek bar counts in seconds and the volume in tenths, whole numbers because a reader steps in them.
+    override fun getCurrentAccessibleValue(): Number = ((controls.value(control) ?: 0f) * controls.units(control)).roundToInt()
     override fun getMinimumAccessibleValue(): Number = 0
-    override fun getMaximumAccessibleValue(): Number = 100
+    override fun getMaximumAccessibleValue(): Number = controls.units(control)
     override fun setCurrentAccessibleValue(n: Number?): Boolean {
-        if (n == null || !isBar) return false
-        controls.setValue(control, (n.toFloat() / 100f).coerceIn(0f, 1f))
+        val wanted = n?.toFloat()?.takeIf { it.isFinite() } ?: return false
+        if (!isBar) return false
+        controls.setValue(control, (wanted / controls.units(control)).coerceIn(0f, 1f))
         return true
     }
 
@@ -578,5 +725,30 @@ internal class MovePokes(private val intervalNanos: Long = 250_000_000L) {
         if (before != null && nanos - before < intervalNanos) return false
         last = nanos
         return true
+    }
+}
+
+/**
+ * Which keys are held down, so a held one counts as one press (#1377). X11 reports the repeats of a
+ * held key as releases and presses of the same moment, which are no new presses either.
+ */
+internal class HeldKeys {
+    private val down = mutableSetOf<Int>()
+    private val releasedAt = mutableMapOf<Int, Long>()
+
+    /** Notes a press of [code] at [millis], and answers whether it repeats one that is held. */
+    fun pressed(code: Int, millis: Long): Boolean {
+        val repeated = releasedAt.remove(code)?.let { millis - it in 0..SAME_MOMENT_MILLIS } ?: (code in down)
+        down += code
+        return repeated
+    }
+
+    fun released(code: Int, millis: Long) {
+        down -= code
+        releasedAt[code] = millis
+    }
+
+    private companion object {
+        const val SAME_MOMENT_MILLIS = 2L
     }
 }

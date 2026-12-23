@@ -221,6 +221,13 @@ public open class KitePlayerView @JvmOverloads constructor(
             controlsOverlay?.model?.onFullScreen = value
         }
 
+    /** Set it while your window shows the player full screen, so the button offers the way back. */
+    public var isFullScreen: Boolean = false
+        set(value) {
+            field = value
+            controlsOverlay?.model?.isFullScreen = value
+        }
+
     /** What the picture in picture button does, or null for no such button. See [enterPictureInPicture]. */
     public var onPictureInPicture: (() -> Unit)? = null
         set(value) {
@@ -254,11 +261,14 @@ public open class KitePlayerView @JvmOverloads constructor(
     private fun rebuildControls() {
         dropControls()
         val paired = player
-        if (!showsControls || paired == null) return
+        // A view outside a window follows nothing; attaching builds them (#941).
+        if (!showsControls || paired == null || !attached) return
         val scope = CoroutineScope(SupervisorJob() + MainLooper)
         val model = PlayerControlsModel(paired, scope, controlsStrings)
         model.recommendedHideAfter = { asked -> recommendedControlsTimeout(asked) }
         model.onFullScreen = onFullScreen
+        model.isFullScreen = isFullScreen
+        model.screenReaderRuns = { screenReaderRuns() }
         model.onPictureInPicture = onPictureInPicture
         controlsScope = scope
         // Added last, so the controls are above the picture and the subtitles.
@@ -812,6 +822,10 @@ internal object MainLooper : CoroutineDispatcher() {
         handler.post(block)
     }
 }
+
+/** Whether a screen reader such as TalkBack runs, under which the controls stay (#1367). */
+private fun android.view.View.screenReaderRuns(): Boolean =
+    context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
 
 /**
  * How long the accessibility settings ask controls with icons to stay, given [asked] (#653): a user

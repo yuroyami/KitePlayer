@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.compose
 
 import androidx.compose.runtime.Composable
@@ -12,13 +14,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import io.github.yuroyami.kiteplayer.KitePlayer
-import io.github.yuroyami.kiteplayer.LoopMode
+import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StreamThumbnail
-import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
-import kotlin.math.abs
-import kotlin.math.cbrt
+import io.github.yuroyami.kiteplayer.view.DefaultControlsSpeeds
+import io.github.yuroyami.kiteplayer.view.LoadingDelay
+import io.github.yuroyami.kiteplayer.view.MenuChoice
+import io.github.yuroyami.kiteplayer.view.MenuEntry
+import io.github.yuroyami.kiteplayer.view.SeekScrub
+import io.github.yuroyami.kiteplayer.view.SeekSpan
+import io.github.yuroyami.kiteplayer.view.behindLiveOf
+import io.github.yuroyami.kiteplayer.view.bufferedFractions
+import io.github.yuroyami.kiteplayer.view.countsAsLive
+import io.github.yuroyami.kiteplayer.view.isWaiting
+import io.github.yuroyami.kiteplayer.view.qualityEntries
+import io.github.yuroyami.kiteplayer.view.queueStep
+import io.github.yuroyami.kiteplayer.view.showsPlay
+import io.github.yuroyami.kiteplayer.view.speedEntries
+import io.github.yuroyami.kiteplayer.view.trackEntries
+import io.github.yuroyami.kiteplayer.view.volumeLevelOf
+import io.github.yuroyami.kiteplayer.view.volumeOf
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -39,21 +56,25 @@ public class TransportState internal constructor(private val source: ControlsSou
 
     /**
      * True unless the player was asked to play, so the button offers play. A player that buffers
-     * after a play shows pause, which answers the listener's own request, and an ended player
-     * shows play, which starts the item again.
+     * after a play shows pause, which answers the listener's own request, an ended player shows
+     * play, which starts the item again, and so does one whose item failed, which opens it again.
      */
-    public val showsPlay: Boolean get() = !source.snapshot.playRequested
+    public val showsPlay: Boolean get() = showsPlay(source.snapshot)
 
     /** True when the queue has an item before this one, counting a queue that repeats as round. */
-    public val canGoPrevious: Boolean get() = queueStep(-1)
+    public val canGoPrevious: Boolean get() = queueStep(source.snapshot, -1)
 
     /** True when the queue has an item after this one, counting a queue that repeats as round. */
-    public val canGoNext: Boolean get() = queueStep(1)
+    public val canGoNext: Boolean get() = queueStep(source.snapshot, 1)
 
     /** Plays when [showsPlay], and pauses otherwise. */
     public fun togglePlay() {
-        if (showsPlay) source.send("play") { play() } else source.send("pause") { pause() }
+        if (showsPlay) play() else pause()
     }
+
+    internal fun play() = source.send("play") { play() }
+
+    internal fun pause() = source.send("pause") { pause() }
 
     /** Opens the previous item of the queue, keeping the play or pause intent. */
     public fun previous() {
@@ -63,17 +84,6 @@ public class TransportState internal constructor(private val source: ControlsSou
     /** Opens the next item of the queue, keeping the play or pause intent. */
     public fun next() {
         source.launch("next") { next() }
-    }
-
-    private fun queueStep(direction: Int): Boolean {
-        val snapshot = source.snapshot
-        if (snapshot.queue.size < 2 || snapshot.queueIndex < 0) return false
-        if (snapshot.loop == LoopMode.All) return true
-        // Next and previous follow the play order, which a shuffle changes.
-        val order = snapshot.queueOrder.ifEmpty { snapshot.queue.indices.toList() }
-        val place = order.indexOf(snapshot.queueIndex)
-        if (place < 0) return false
-        return (place + direction) in order.indices
     }
 }
 
@@ -86,15 +96,29 @@ public class TransportState internal constructor(private val source: ControlsSou
  * step asks the player to seek there with [SeekMode.KeyframeThenRefine], which shows the nearest
  * picture at once and settles on the exact one a moment later. The player merges requests that come
  * faster than it can serve them, and refines the last one, so the end of a scrub asks for nothing
- * more. A cancelled scrub goes back to where it started.
+ * more. A cancelled scrub goes back to where it started. A scrub ends by itself when the player
+ * goes to another item, and one that has a next item in the queue stops a second short of its end.
+ *
+ * A live stream with a window has a seek bar too, whose parts are parts of the window. Its right end
+ * is the live edge: see [behindLive] and [goLive].
  */
 @Stable
 public class SeekBarState internal constructor(
     private val source: ControlsSource,
     private val previews: CoroutineScope,
 ) {
-    private var scrubStart: Duration? = null
     private var previewJob: Job? = null
+    private val scrub = SeekScrub(
+        snapshot = { source.snapshot },
+        progress = { source.progress },
+        position = { source.target.position() },
+        seek = { to -> source.send("requestSeek") { requestSeek(to, SeekMode.KeyframeThenRefine) } },
+        seekToLive = ::goLive,
+        changed = { target ->
+            scrubTarget = target
+            if (target == null) dropPreview() else fetchPreview(target)
+        },
+    )
 
     /** Where the scrub would land, or null when no scrub is running. */
     public var scrubTarget: Duration? by mutableStateOf(null)
@@ -113,14 +137,28 @@ public class SeekBarState internal constructor(
     /** How long the item is, or null when it is live or not measured. */
     public val duration: Duration? get() = source.snapshot.duration?.takeIf { it > Duration.ZERO }
 
-    /** True when the player can seek and the item has a duration to place a target against. */
-    public val seekable: Boolean get() = source.snapshot.seekable && duration != null
+    /** True when the player can seek and the item has a duration, or a live window, to place a target in. */
+    public val seekable: Boolean get() = scrub.seekable
+
+    /** How far the picture is behind the live edge, or null when the item has no live window. */
+    public val behindLive: Duration? get() = behindLiveOf(source.snapshot, source.progress)
+
+    /** True when a stream with a live window plays at its live edge, a few segments behind included. */
+    public val isLive: Boolean get() = behindLive?.let(::countsAsLive) ?: false
+
+    /** Goes to the live edge of a stream with a live window. */
+    public fun goLive() {
+        source.launch("seekToLiveEdge") { seekToLiveEdge() }
+    }
+
+    /** What the bar stands for: the item, or the live window. */
+    internal val span: SeekSpan? get() = scrub.span
 
     /** True while a scrub runs. */
     public val scrubbing: Boolean get() = scrubTarget != null
 
     /** Where the bar's thumb stands: the scrub target while a scrub runs, else the position. */
-    public val fraction: Float get() = fractionOf(scrubTarget ?: position)
+    public val fraction: Float get() = scrub.span?.fractionOf(scrubTarget ?: position) ?: 0f
 
     /**
      * The buffered parts of the item, each as a range of [fraction]s. When the player reports no
@@ -128,44 +166,26 @@ public class SeekBarState internal constructor(
      * ahead as the demuxer has read.
      */
     public val buffered: List<ClosedFloatingPointRange<Float>>
-        get() {
-            val total = duration ?: return emptyList()
-            val progress = source.progress
-            val ranges = progress.bufferedRanges.ifEmpty {
-                if (progress.bufferedAhead > Duration.ZERO) {
-                    listOf(progress.position..progress.position + progress.bufferedAhead)
-                } else {
-                    emptyList()
-                }
-            }
-            return ranges.map { fractionOf(it.start, total)..fractionOf(it.endInclusive, total) }
-                .filter { it.endInclusive > it.start }
-        }
+        get() = bufferedFractions(source.progress, scrub.span)
 
-    /** Starts a scrub at [fraction] of the duration. Ignored when the item cannot seek. */
+    /** Starts a scrub at [fraction] of the bar. Ignored when the item cannot seek. */
     public fun startScrub(fraction: Float) {
-        if (!seekable) return
-        if (scrubStart == null) scrubStart = position
-        moveTarget(fraction)
+        scrub.begin(fraction)
     }
 
-    /** Moves a running scrub to [fraction] of the duration. Ignored when no scrub runs. */
+    /** Moves a running scrub to [fraction] of the bar. Ignored when no scrub runs. */
     public fun scrubTo(fraction: Float) {
-        if (scrubStart == null || !seekable) return
-        moveTarget(fraction)
+        scrub.move(fraction)
     }
 
     /** Ends a scrub where it stands. The player is already on its way there. */
     public fun endScrub() {
-        finishScrub()
+        scrub.end()
     }
 
     /** Ends a scrub and returns the player to where it was when the scrub started. */
     public fun cancelScrub() {
-        val start = scrubStart ?: return
-        val moved = scrubTarget != null
-        finishScrub()
-        if (moved) seek(start)
+        scrub.cancel()
     }
 
     /** Jumps [delta] from the position, or from the scrub target while a scrub runs. */
@@ -174,40 +194,17 @@ public class SeekBarState internal constructor(
     }
 
     /** [stepBy], answering false when the step moved nothing because it stood at an end already. */
-    internal fun step(delta: Duration): Boolean {
-        val total = duration
-        if (!seekable || total == null) return false
-        val from = scrubTarget ?: source.target.position()
-        val to = (from + delta).coerceIn(Duration.ZERO, total)
-        if (to == from) return false
-        if (scrubStart != null) {
-            moveTarget(fractionOf(to, total))
-        } else {
-            seek(to)
-        }
-        return true
+    internal fun step(delta: Duration): Boolean = scrub.step(delta)
+
+    /** Ends a scrub whose item the player left (#1494). */
+    internal fun itemChanged() {
+        scrub.endIfItemChanged()
     }
 
-    private fun moveTarget(fraction: Float) {
-        val total = duration ?: return
-        // Whole milliseconds: a Float fraction carries noise in its last digits, which no seek needs.
-        val to = (total * fraction.coerceIn(0f, 1f).toDouble()).inWholeMilliseconds.milliseconds
-        if (to == scrubTarget) return
-        scrubTarget = to
-        seek(to)
-        fetchPreview(to)
-    }
-
-    private fun finishScrub() {
-        scrubStart = null
-        scrubTarget = null
+    private fun dropPreview() {
         previewJob?.cancel()
         previewJob = null
         preview = null
-    }
-
-    private fun seek(to: Duration) {
-        source.send("requestSeek") { requestSeek(to, SeekMode.KeyframeThenRefine) }
     }
 
     private fun fetchPreview(at: Duration) {
@@ -226,10 +223,6 @@ public class SeekBarState internal constructor(
             if (scrubTarget == at) preview = picture
         }
     }
-
-    private fun fractionOf(value: Duration): Float = duration?.let { fractionOf(value, it) } ?: 0f
-
-    private fun fractionOf(value: Duration, total: Duration): Float = (value / total).toFloat().coerceIn(0f, 1f)
 }
 
 /** One entry of a [TrackMenuState]: what it is called, and whether it is the one in use. */
@@ -239,6 +232,7 @@ public class TrackMenuOption internal constructor(
     public val label: String,
     /** True for the option the player uses now. */
     public val selected: Boolean,
+    internal val key: String,
     internal val apply: (ControlsSource) -> Unit,
 ) {
     override fun toString(): String = "TrackMenuOption($label${if (selected) ", selected" else ""})"
@@ -277,16 +271,15 @@ public class TrackMenuState internal constructor(
 public class VolumeState internal constructor(private val source: ControlsSource) {
 
     /** From 0, silence, to 1, the volume at unity. */
-    public val level: Float get() = levelOf(source.snapshot.volume)
+    public val level: Float get() = volumeLevelOf(source.snapshot.volume)
 
     /** True while the player is muted. */
     public val muted: Boolean get() = source.snapshot.muted
 
     /** Sets the volume to [level] cubed. Moving the slider above 0 also takes the mute off. */
     public fun setLevel(level: Float) {
-        val wanted = level.coerceIn(0f, 1f)
-        source.send("setVolume") { setVolume(wanted * wanted * wanted) }
-        if (wanted > 0f && muted) source.send("setMuted") { setMuted(false) }
+        source.send("setVolume") { setVolume(volumeOf(level)) }
+        if (level > 0f && muted) source.send("setMuted") { setMuted(false) }
     }
 
     /** Mutes, or takes the mute off. The volume stays where it is. */
@@ -294,10 +287,29 @@ public class VolumeState internal constructor(private val source: ControlsSource
         val next = !muted
         source.send("setMuted") { setMuted(next) }
     }
+}
 
-    internal companion object {
-        fun levelOf(volume: Float): Float = cbrt(volume.coerceIn(0f, 1f))
+/**
+ * Whether the player keeps the viewer waiting, or its item failed.
+ *
+ * Made by [rememberPlaybackStatusState], for the mark over the picture that says so.
+ */
+@Stable
+public class PlaybackStatusState internal constructor(private val source: ControlsSource) {
+
+    /** True once the player has been opening an item or waiting for data for half a second. */
+    public var loading: Boolean by mutableStateOf(false)
+        internal set
+
+    /** Why the item cannot play, or null while it can. */
+    public val error: PlaybackError? get() = source.snapshot.let { player -> player.error?.takeIf { player.status == PlaybackStatus.Failed } }
+
+    /** Opens the failed item again, where it stopped, and plays it. */
+    public fun retry() {
+        source.send("play") { play() }
     }
+
+    internal val waiting: Boolean get() = isWaiting(source.snapshot)
 }
 
 /**
@@ -339,7 +351,7 @@ public class ControlsVisibility internal constructor(visible: Boolean = true) {
 }
 
 /** The speeds [rememberSpeedMenuState] offers unless it is given others. */
-internal val DefaultSpeeds = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
+internal val DefaultSpeeds: List<Double> get() = DefaultControlsSpeeds
 
 /** Play, pause, previous and next for [player]. */
 @Composable
@@ -356,7 +368,23 @@ public fun rememberSeekBarState(player: KitePlayer): SeekBarState = rememberSeek
 @Composable
 internal fun rememberSeekBarState(source: ControlsSource): SeekBarState {
     val previews = rememberCoroutineScope()
-    return remember(source, previews) { SeekBarState(source, previews) }
+    val state = remember(source, previews) { SeekBarState(source, previews) }
+    LaunchedEffect(state, source.snapshot.media, source.snapshot.queueIndex) { state.itemChanged() }
+    return state
+}
+
+/** Whether [player] keeps the viewer waiting, and why its item failed. */
+@Composable
+public fun rememberPlaybackStatusState(player: KitePlayer): PlaybackStatusState = rememberPlaybackStatusState(rememberControlsSource(player))
+
+@Composable
+internal fun rememberPlaybackStatusState(source: ControlsSource): PlaybackStatusState {
+    val state = remember(source) { PlaybackStatusState(source) }
+    LaunchedEffect(state, state.waiting) {
+        if (state.waiting) delay(LoadingDelay)
+        state.loading = state.waiting
+    }
+    return state
 }
 
 /**
@@ -414,7 +442,8 @@ internal fun rememberVolumeState(source: ControlsSource): VolumeState = remember
 /**
  * Whether the controls of [player] show. They hide [timeout] after the last interaction, and only
  * while the player plays; a paused player keeps them up. A screen reader or another accessibility
- * service can ask for longer, the time to take action the user set, and then gets it (#653).
+ * service can ask for longer, the time to take action the user set, and then gets it (#653), and
+ * under TalkBack and VoiceOver the controls stay, because their user cannot see them go (#1367).
  */
 @Composable
 public fun rememberControlsVisibility(player: KitePlayer?, timeout: Duration = 3.seconds): ControlsVisibility {
@@ -435,50 +464,29 @@ internal fun ControlsTimeout(visibility: ControlsVisibility, playing: Boolean, t
         containsText = false,
         containsControls = true,
     )?.milliseconds ?: timeout
+    val screenReader = rememberScreenReaderCheck()
     LaunchedEffect(visibility, visibility.visible, visibility.interactions, visibility.held, playing, wait) {
         if (visibility.visible && playing && !visibility.held) {
-            delay(wait)
+            // Asked again after each wait, for a screen reader that starts or stops meanwhile.
+            do delay(wait) while (screenReader())
             visibility.hide()
         }
     }
 }
 
-internal fun trackOptions(source: ControlsSource, kind: TrackKind, labels: KitePlayerControlsLabels): List<TrackMenuOption> {
-    val tracks = source.snapshot.tracks
-    val selected = tracks.selected(kind)
-    val listed = tracks.all.filter { it.kind == kind }.map { track ->
-        TrackMenuOption(labels.trackName(track), track.id == selected, selectTrack(kind, track.id))
-    }
-    if (kind != TrackKind.Subtitle || listed.isEmpty()) return listed
-    return listOf(TrackMenuOption(labels.subtitlesOff, selected == null, selectTrack(kind, null))) + listed
-}
+internal fun trackOptions(source: ControlsSource, kind: TrackKind, labels: KitePlayerControlsLabels): List<TrackMenuOption> =
+    trackEntries(source.snapshot, kind, labels.strings).map(::menuOption)
 
-private fun selectTrack(kind: TrackKind, id: TrackId?): (ControlsSource) -> Unit = { source ->
-    source.launch("selectTrack") { selectTrack(kind, id) }
-}
+internal fun qualityOptions(source: ControlsSource, labels: KitePlayerControlsLabels): List<TrackMenuOption> =
+    qualityEntries(source.snapshot, labels.strings).map(::menuOption)
 
-internal fun qualityOptions(source: ControlsSource, labels: KitePlayerControlsLabels): List<TrackMenuOption> {
-    val snapshot = source.snapshot
-    val variants = snapshot.tracks.variants
-    if (variants.isEmpty()) return emptyList()
-    // A chosen variant is kept on the item; without one the player picks and steps by itself.
-    val chosen = snapshot.media?.demux?.variant?.takeIf { index -> variants.any { it.index == index } }
-    val automatic = TrackMenuOption(labels.automaticQuality, chosen == null) { it.launch("selectVariant") { selectVariant(null) } }
-    return listOf(automatic) + variants.map { variant ->
-        TrackMenuOption(labels.variantName(variant), variant.index == chosen) {
-            it.launch("selectVariant") { selectVariant(variant.index) }
-        }
+internal fun speedOptions(source: ControlsSource, speeds: List<Double>, labels: KitePlayerControlsLabels): List<TrackMenuOption> =
+    speedEntries(source.snapshot, speeds, labels.strings).map(::menuOption)
+
+private fun menuOption(entry: MenuEntry) = TrackMenuOption(entry.label, entry.selected, entry.key) { source ->
+    when (val choice = entry.choice) {
+        is MenuChoice.Track -> source.launch("selectTrack") { selectTrack(choice.kind, choice.id) }
+        is MenuChoice.Variant -> source.launch("selectVariant") { selectVariant(choice.index) }
+        is MenuChoice.Speed -> source.send("setSpeed") { setSpeed(choice.speed) }
     }
 }
-
-internal fun speedOptions(source: ControlsSource, speeds: List<Double>, labels: KitePlayerControlsLabels): List<TrackMenuOption> {
-    val current = source.snapshot.speed
-    return speeds.filter { it >= KitePlayer.SPEED_MIN && it <= KitePlayer.SPEED_MAX }.map { speed ->
-        TrackMenuOption(labels.speedName(speed), abs(speed - current) < SPEED_MATCH) {
-            it.send("setSpeed") { setSpeed(speed) }
-        }
-    }
-}
-
-/** Close enough to call a speed the one that plays: a speed set from text can carry rounding. */
-private const val SPEED_MATCH = 1e-6

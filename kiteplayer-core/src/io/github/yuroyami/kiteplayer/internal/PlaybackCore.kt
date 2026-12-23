@@ -3324,6 +3324,12 @@ internal class PlaybackCore(
                 // Idempotent in its own state, and queued rather than refused while opening or seeking:
                 // the restart handler applies it as soon as the pipeline can honour it.
                 playRequested = true
+                // A failed item is opened again where it stopped (#1375).
+                media?.takeIf { status == PlaybackStatus.Failed }?.let { failed ->
+                    command.reply.complete(Unit)
+                    openFailedAgain(failed)
+                    return
+                }
                 // The item's pre-roll plays before its first sample (#1010).
                 if (status == PlaybackStatus.Paused) startPreRoll()
                 // mpv's law (owner report 2026-08-17): play at the end IS a restart.
@@ -14375,6 +14381,27 @@ internal class PlaybackCore(
         }
     }
 
+    /**
+     * True when the item that plays, or played last, states a length. A failed item has no session left
+     * to ask, and a live stream is opened again at its live edge.
+     */
+    private var itemHadLength = false
+
+    /**
+     * Opens [failed], the item the player failed on, again at the position it reached, and plays it
+     * (#1375). It stays the queue's item, and a second failure fails the player again.
+     */
+    private suspend fun openFailedAgain(failed: MediaItem) {
+        val at = position().takeIf { it > Duration.ZERO && itemHadLength }
+        openCarriesPlay = true
+        try {
+            runOpen(CoreCommand.Open(failed, CompletableDeferred(), at))
+        } finally {
+            openCarriesPlay = false
+        }
+        playRequested = true
+    }
+
     /** Explicit queue movement, refused typed when there is nowhere to go. */
     private suspend fun jumpQueue(target: Int?, reply: CompletableDeferred<Unit>, direction: String) {
         if (queueItems.isEmpty()) {
@@ -14766,6 +14793,9 @@ internal class PlaybackCore(
                 ?.let { active.originUs + timelineTarget(it, accepted, active.originUs, basis) }
                 ?: accepted.resolve(Pts(basis), active.itemEndUs?.let(::Pts), active.seekCeilingUs?.let(::Pts), Pts(active.clipStartUs)).micros
         }
+        // The seek runs on the loop that samples the position, so without this a seek bar goes back to
+        // the old place until the landing (#1498).
+        progressState.value = progressState.value.copy(position = position())
     }
 
     private fun resolveSeekReplies(result: SeekResult) {
@@ -16163,6 +16193,7 @@ internal class PlaybackCore(
         val session = session
         // Published from the actor for the renderer's event lane to read; see renderedStreamIndex.
         renderedStreamIndex.value = session?.videoStream?.index ?: -1
+        if (session != null) itemHadLength = publishedDuration(session) != null
         snapshotState.value = projectSnapshot()
         publishProgressAndStats()
     }

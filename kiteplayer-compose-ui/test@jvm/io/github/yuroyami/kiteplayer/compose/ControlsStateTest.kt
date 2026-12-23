@@ -239,11 +239,11 @@ class ControlsStateTest {
         val source = target.source()
 
         val audio = trackOptions(source, TrackKind.Audio, DefaultControlsLabels)
-        assertEquals(listOf("ja", "Dub (en)"), audio.map { it.label })
+        assertEquals(listOf("Japanese", "Dub (English)"), audio.map { it.label })
         assertEquals(listOf(false, true), audio.map { it.selected })
 
         val subtitles = trackOptions(source, TrackKind.Subtitle, DefaultControlsLabels)
-        assertEquals(listOf("Off", "en", "en [forced]"), subtitles.map { it.label })
+        assertEquals(listOf("Off", "English", "English [forced]"), subtitles.map { it.label })
         assertEquals(listOf(true, false, false), subtitles.map { it.selected })
 
         TrackMenuState(source) { trackOptions(it, TrackKind.Subtitle, DefaultControlsLabels) }.apply {
@@ -269,13 +269,13 @@ class ControlsStateTest {
         val source = target.source()
 
         val automatic = qualityOptions(source, DefaultControlsLabels)
-        assertEquals(listOf("Automatic", "360p", "720p", "2.5 Mbps"), automatic.map { it.label })
+        assertEquals(listOf("Automatic", "720p", "360p", "2.5 Mbps"), automatic.map { it.label })
         // The player picked variant 1 by itself, so automatic is still the choice.
         assertEquals(listOf(true, false, false, false), automatic.map { it.selected })
 
         target.snapshot.value = snapshot.copy(media = MediaItem("master.m3u8", demux = DemuxPolicy(variant = 1)))
         val chosen = qualityOptions(source, DefaultControlsLabels)
-        assertEquals(listOf(false, false, true, false), chosen.map { it.selected })
+        assertEquals(listOf(false, true, false, false), chosen.map { it.selected })
 
         val menu = TrackMenuState(source) { qualityOptions(it, DefaultControlsLabels) }
         menu.select(menu.options[0])
@@ -324,9 +324,9 @@ class ControlsStateTest {
 
     @Test
     fun `the default words`() {
-        assertEquals("0:05", clockText(5.seconds))
-        assertEquals("1:05", clockText(65.seconds))
-        assertEquals("1:02:03", clockText(3723.seconds))
+        assertEquals("0:05", DefaultControlsLabels.time(5.seconds))
+        assertEquals("1:05", DefaultControlsLabels.time(65.seconds))
+        assertEquals("1:02:03", DefaultControlsLabels.time(3723.seconds))
         assertEquals("1:05 of 3:20", DefaultControlsLabels.positionOf(65.seconds, 200.seconds))
         assertEquals("1:05", DefaultControlsLabels.positionOf(65.seconds, null))
         assertEquals("50 percent", DefaultControlsLabels.volumeLevel(0.5f))

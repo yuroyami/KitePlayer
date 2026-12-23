@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.view
 
@@ -10,12 +10,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGRectZero
+import platform.UIKit.NSTextAlignmentCenter
 import platform.UIKit.UIAction
+import platform.UIKit.UIActivityIndicatorView
+import platform.UIKit.UIActivityIndicatorViewStyleLarge
 import platform.UIKit.UIButton
+import platform.UIKit.UIButtonTypeSystem
 import platform.UIKit.UIColor
 import platform.UIKit.UIControlEventPrimaryActionTriggered
 import platform.UIKit.UIControlStateNormal
 import platform.UIKit.UIFont
+import platform.UIKit.UIFontMetrics
 import platform.UIKit.UILabel
 import platform.UIKit.UIPress
 import platform.UIKit.UIPressTypeLeftArrow
@@ -26,6 +31,7 @@ import platform.UIKit.UIPressesEvent
 import platform.UIKit.UIProgressView
 import platform.UIKit.UIProgressViewStyle
 import platform.UIKit.UIView
+import platform.UIKit.adjustsFontForContentSizeCategory
 import platform.UIKit.setAccessibilityLabel
 
 /**
@@ -49,9 +55,19 @@ internal class TvosControlsOverlayView(
     internal val progress = UIProgressView(progressViewStyle = UIProgressViewStyle.UIProgressViewStyleDefault)
     internal val timeLabel = UILabel(frame = CGRectZero.readValue()).apply {
         textColor = UIColor.whiteColor
-        font = UIFont.monospacedDigitSystemFontOfSize(28.0, weight = 0.0)
+        font = scaledFont()
+        adjustsFontForContentSizeCategory = true
     }
-    private val buttons = listOf(previousButton, backButton, playButton, forwardButton, nextButton)
+    internal val liveButton = textButton { model.goLive() }
+    internal val retryButton = textButton { model.retry() }
+    internal val errorLabel = UILabel(frame = CGRectZero.readValue()).apply {
+        textColor = UIColor.whiteColor
+        font = scaledFont()
+        textAlignment = NSTextAlignmentCenter
+        numberOfLines = 3
+    }
+    internal val spinner = UIActivityIndicatorView(activityIndicatorStyle = UIActivityIndicatorViewStyleLarge)
+    private val buttons = listOf(previousButton, backButton, playButton, forwardButton, nextButton, liveButton)
 
     private val watch = scope.launch { model.state.collect { render(it) } }
 
@@ -62,6 +78,11 @@ internal class TvosControlsOverlayView(
         buttons.forEach { bar.addSubview(it) }
         bar.addSubview(progress)
         bar.addSubview(timeLabel)
+        spinner.color = UIColor.whiteColor
+        spinner.hidesWhenStopped = true
+        addSubview(spinner)
+        addSubview(errorLabel)
+        addSubview(retryButton)
         render(model.state.value)
     }
 
@@ -84,9 +105,19 @@ internal class TvosControlsOverlayView(
         nextButton.enabled = shown.canGoNext
         backButton.hidden = !shown.seekable
         forwardButton.hidden = !shown.seekable
-        progress.hidden = shown.duration == null
+        progress.hidden = shown.seekLength == null
         progress.progress = shown.fraction
-        timeLabel.text = shown.durationText?.let { "${shown.positionText} / $it" } ?: shown.positionText
+        timeLabel.text = shown.timesText
+        previousButton.setAccessibilityLabel(strings.previous)
+        nextButton.setAccessibilityLabel(strings.next)
+        liveButton.hidden = shown.behindLive == null
+        liveButton.setTitle(strings.live, forState = UIControlStateNormal)
+        spinner.setAccessibilityLabel(strings.loading)
+        if (shown.loading) spinner.startAnimating() else spinner.stopAnimating()
+        errorLabel.hidden = shown.errorText == null
+        errorLabel.text = shown.errorText
+        retryButton.hidden = shown.errorText == null
+        retryButton.setTitle(strings.retry, forState = UIControlStateNormal)
         setNeedsLayout()
     }
 
@@ -101,13 +132,17 @@ internal class TvosControlsOverlayView(
             var x = MARGIN
             for (button in buttons) {
                 if (button.hidden) continue
-                button.setFrame(CGRectMake(x, MARGIN, BUTTON, BUTTON))
-                x += BUTTON + MARGIN
+                val buttonWidth = if (button === liveButton) LIVE_WIDTH else BUTTON
+                button.setFrame(CGRectMake(x, MARGIN, buttonWidth, BUTTON))
+                x += buttonWidth + MARGIN
             }
             val timeWidth = TIME_WIDTH
             timeLabel.setFrame(CGRectMake(width - timeWidth - MARGIN, MARGIN, timeWidth, BUTTON))
             val progressWidth = (width - timeWidth - 2 * MARGIN - x).coerceAtLeast(0.0)
             progress.setFrame(CGRectMake(x, MARGIN + BUTTON / 2 - 2.0, progressWidth, 4.0))
+            spinner.setFrame(CGRectMake(width / 2 - 40, height / 2 - 40, 80.0, 80.0))
+            errorLabel.setFrame(CGRectMake(MARGIN, height / 2 - 130, width - 2 * MARGIN, 120.0))
+            retryButton.setFrame(CGRectMake((width - RETRY_WIDTH) / 2, height / 2, RETRY_WIDTH, BUTTON))
         }
     }
 
@@ -123,6 +158,16 @@ internal class TvosControlsOverlayView(
             }
         }
         if (!handled) super.pressesEnded(presses, withEvent)
+    }
+
+    /** The text size of the system, up to what the bar has room for (#1377). */
+    private fun scaledFont(): UIFont =
+        UIFontMetrics.defaultMetrics.scaledFontForFont(UIFont.monospacedDigitSystemFontOfSize(28.0, weight = 0.0), maximumPointSize = 40.0)
+
+    private fun textButton(onPress: () -> Unit): UIButton {
+        val button = UIButton.buttonWithType(UIButtonTypeSystem)
+        button.addAction(UIAction.actionWithHandler { _ -> onPress() }, forControlEvents = UIControlEventPrimaryActionTriggered)
+        return button
     }
 
     private fun button(shape: List<IconLayer>, onPress: () -> Unit): UIButton {
@@ -153,4 +198,6 @@ internal actual fun listenForExternalDisplays(listener: () -> Unit): AutoCloseab
 private const val MARGIN = 16.0
 private const val BUTTON = 66.0
 private const val BUTTON_ICON = 40.0
-private const val TIME_WIDTH = 260.0
+private const val TIME_WIDTH = 340.0
+private const val LIVE_WIDTH = 160.0
+private const val RETRY_WIDTH = 320.0

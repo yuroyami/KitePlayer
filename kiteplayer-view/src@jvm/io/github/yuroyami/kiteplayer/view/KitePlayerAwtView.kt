@@ -153,7 +153,9 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
      * [AwtControlsCanvas], as the default one is. A click on the picture shows or hides them, and
      * they hide by themselves while the player plays. Space plays or pauses, the left and right
      * arrows move ten seconds, the up and down arrows change the volume, M mutes and F asks for
-     * full screen. While they show, subtitles stand above them. They do what
+     * full screen. N and B open the next and the previous item, A, C, Q and S open the menus of the
+     * audio, the subtitles, the quality and the speed, P asks for picture in picture, L goes live
+     * and R tries a failed item again. While they show, subtitles stand above them. They do what
      * `KitePlayerControls` of `kiteplayer-compose-ui` does, from the same [PlayerControlsModel].
      */
     public var showsControls: Boolean = false
@@ -175,6 +177,13 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
         set(value) {
             field = value
             awtControls?.model?.onFullScreen = value
+        }
+
+    /** Set it while your window shows the player full screen, so the button offers the way back. */
+    public var isFullScreen: Boolean = false
+        set(value) {
+            field = value
+            awtControls?.model?.isFullScreen = value
         }
 
     /** What the picture in picture button does, or null for no such button. See [KitePlayerPictureInPicture]. */
@@ -204,6 +213,8 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
             val scope = CoroutineScope(SupervisorJob() + AwtEventThread)
             val model = PlayerControlsModel(paired, scope, controlsStrings)
             model.onFullScreen = onFullScreen
+            model.isFullScreen = isFullScreen
+            model.screenReaderRuns = ::accessibilityClientRuns
             model.onPictureInPicture = onPictureInPicture
             controlsScope = scope
             awtControls = AwtPlayerControls(this, model, scope, ::repaintControls).also { it.paintsHere = floatingCanvas == null }
@@ -283,9 +294,13 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
         override fun getAccessibleDescription(): String = accessibilityState
 
         // The controls are painted, so each part is listed here for a screen reader to reach.
-        override fun getAccessibleChildrenCount(): Int = awtControls?.reachable()?.size ?: 0
+        override fun getAccessibleChildrenCount(): Int {
+            accessibilityAsked()
+            return awtControls?.reachable()?.size ?: 0
+        }
 
         override fun getAccessibleChild(i: Int): Accessible? {
+            accessibilityAsked()
             val painted = awtControls ?: return null
             val control = painted.reachable().getOrNull(i) ?: return null
             return accessibleControls.getOrPut(control) {
@@ -293,6 +308,23 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
             }
         }
     }
+
+    /** When something last asked for the controls as accessible children, on the clock of [System.nanoTime]. */
+    private var accessibilityAskedAt: Long? = null
+
+    private fun accessibilityAsked() {
+        accessibilityAskedAt = System.nanoTime()
+        // The reader moves among the controls, which counts as a use of them.
+        awtControls?.model?.let { if (it.state.value.visible) it.hold(false) }
+    }
+
+    /**
+     * Whether a screen reader runs, as far as Java can tell (#1367): the Java Access Bridge of Windows
+     * is on, or something read the controls as accessible children in the last half minute.
+     */
+    private fun accessibilityClientRuns(): Boolean =
+        System.getProperty("javax.accessibility.assistive_technologies").orEmpty().contains("AccessBridge") ||
+            accessibilityAskedAt?.let { System.nanoTime() - it < 30_000_000_000L } == true
 
     /** Follows the player's state for what a screen reader hears, only while this view has its peer and a player. */
     private var stateWatch: Job? = null

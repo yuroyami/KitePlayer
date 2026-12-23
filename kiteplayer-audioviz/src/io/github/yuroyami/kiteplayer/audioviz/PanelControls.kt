@@ -150,8 +150,10 @@ internal fun Slider(label: String, value: Float, range: ClosedFloatingPointRange
             .focusable()
             .semantics {
                 contentDescription = label
-                progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(range.start, range.endInclusive), range)
+                progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(range.start, range.endInclusive), range, KEY_STEPS)
                 setProgress { target ->
+                    // A screen reader that divides by a missing step count asks for infinity (#1499).
+                    if (!target.isFinite()) return@setProgress false
                     latest(target.coerceIn(range.start, range.endInclusive))
                     true
                 }
@@ -194,4 +196,4 @@ internal fun SearchField(state: TextFieldState, hint: String, modifier: Modifier
 }
 
 /** The steps of a slider's range that the left and right keys move it by (#959). */
-private const val KEY_STEPS = 20f
+private const val KEY_STEPS = 20

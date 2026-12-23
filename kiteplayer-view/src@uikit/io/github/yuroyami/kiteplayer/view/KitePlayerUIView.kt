@@ -153,6 +153,7 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
             if (field === value) return
             field = value
             binding.setOwner(value)
+            if (value == null) dropPicture()
             followExternalDisplay()
             rebuildControls()
             updateAccessibilityState()
@@ -196,6 +197,13 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
             controlsOverlay?.model?.onFullScreen = value
         }
 
+    /** Set it while your window shows the player full screen, so the button offers the way back. */
+    public var isFullScreen: Boolean = false
+        set(value) {
+            field = value
+            controlsOverlay?.model?.isFullScreen = value
+        }
+
     /** What the picture in picture button does, or null for no such button. See [KitePlayerPictureInPicture]. */
     public var onPictureInPicture: (() -> Unit)? = null
         set(value) {
@@ -235,8 +243,9 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val model = PlayerControlsModel(paired, scope, controlsStrings)
         // iOS has no recommended timeout for controls, so they stay while VoiceOver reads them (#653).
-        model.recommendedHideAfter = { asked -> if (UIAccessibilityIsVoiceOverRunning()) Duration.INFINITE else asked }
+        model.screenReaderRuns = { UIAccessibilityIsVoiceOverRunning() }
         model.onFullScreen = onFullScreen
+        model.isFullScreen = isFullScreen
         model.onPictureInPicture = onPictureInPicture
         controlsScope = scope
         controlsOverlay = playerControlsOverlay(model, scope).also { overlay ->
@@ -368,6 +377,19 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
             false -> videoLayer.contents != null
             null -> false
         }
+
+    /** Takes the last picture off the glass, so a player set later does not start behind it (#1390). */
+    private fun dropPicture() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (layer in listOf(videoLayer, metalLayer)) {
+            layer.hidden = true
+            layer.contents = null
+        }
+        CATransaction.commit()
+        metalPresentedBefore = 0L
+        showingMetal = null
+    }
 
     /** Frames the live generation has presented, or zero between generations. */
     private val liveGenerationPresented: Long

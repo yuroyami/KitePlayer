@@ -500,6 +500,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A film whose ad resumes at or after the end of the film ends, where it played again from its start
+  or stood still (#1114).
 - The position of a live stream goes on after an ad of its playlist, and the ads after the first one
   play (#1111).
 - A preferred language no longer picks a commentary over the film's own sound, and `TrackInfo` has

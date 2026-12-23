@@ -7,13 +7,14 @@ import io.github.yuroyami.kiteplayer.network.HttpReaderPolicy
 import io.github.yuroyami.kiteplayer.network.KtorMediaIo
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoException
 import io.github.yuroyami.kiteplayer.network.RedirectRule
+import io.github.yuroyami.kiteplayer.network.mayPass
 import io.github.yuroyami.kiteplayer.network.originOf
+import io.github.yuroyami.kiteplayer.network.retryAfter
 import io.github.yuroyami.kiteplayer.network.shownUri
 import io.ktor.client.HttpClient
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
-import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
@@ -23,9 +24,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /**
  * At most [limit] bytes of [response], refused typed the moment it passes.
@@ -80,12 +83,13 @@ private suspend fun fetchBounded(
     what: String,
     reader: HttpReaderPolicy,
     redirects: RedirectRule,
-    refusal: (HttpStatusCode) -> String,
-): ByteArray = fetchBoundedAt(client, url, limit, what, reader, redirects, refusal).first
+    refusal: (HttpResponse) -> Exception,
+): ByteArray = fetchOnce(client, url, limit, what, reader, redirects, refusal).first
 
 /**
  * [fetchBounded], with the address the response came from after its redirects, which a manifest's
- * relative references resolve against (RFC 3986, 5.1.3; #741).
+ * relative references resolve against (RFC 3986, 5.1.3; #741). A server that answers that it is
+ * busy is asked again within the reconnects of [reader] (#1329).
  */
 private suspend fun fetchBoundedAt(
     client: HttpClient,
@@ -94,7 +98,31 @@ private suspend fun fetchBoundedAt(
     what: String,
     reader: HttpReaderPolicy,
     redirects: RedirectRule,
-    refusal: (HttpStatusCode) -> String,
+    refusal: (HttpResponse) -> Exception,
+): Pair<ByteArray, String> {
+    val started = TimeSource.Monotonic.markNow()
+    var attempts = 0
+    while (true) {
+        val busy = try {
+            return fetchOnce(client, url, limit, what, reader, redirects, refusal)
+        } catch (failure: KtorMediaIoException) {
+            if (!failure.retryable || !reader.mayReconnect(attempts, started.elapsedNow())) throw failure
+            failure
+        }
+        attempts++
+        delay(reader.waitBefore(attempts, started.elapsedNow(), busy))
+    }
+}
+
+/** One request of [fetchBoundedAt]. */
+private suspend fun fetchOnce(
+    client: HttpClient,
+    url: String,
+    limit: Long,
+    what: String,
+    reader: HttpReaderPolicy,
+    redirects: RedirectRule,
+    refusal: (HttpResponse) -> Exception,
 ): Pair<ByteArray, String> = coroutineScope {
     val answered = CompletableDeferred<Unit>()
     val body = async {
@@ -103,7 +131,9 @@ private suspend fun fetchBoundedAt(
                 client.prepareGet(url) { mark() }.execute { response ->
                     answered.complete(Unit)
                     redirects.refuseHidden(response, shownUri(url))
-                    require(response.status.isSuccess()) { refusal(response.status) }
+                    if (!response.status.isSuccess()) {
+                        throw refusal(response)
+                    }
                     readBounded(response, limit, what, reader.readTimeout) to response.call.request.url.toString()
                 }
             }
@@ -154,7 +184,9 @@ public object Dash {
      * main queue, which a plain runBlocking main thread never serves, and the fetch deadlocks.
      *
      * [readerPolicy] limits the wait: a server that sends no headers within its connect timeout,
-     * or no bytes within its read timeout, fails the call with [KtorMediaIoException].
+     * or no bytes within its read timeout, fails the call with [KtorMediaIoException]. So does an
+     * answer that is not a success, and the message then names the status. A server error, a 408 and
+     * a 429 are asked again first, as often as [readerPolicy] lets a read reconnect.
      *
      * [policy] judges the manifest's own redirects too, against [mpdUrl], and refuses one with
      * [DashUrlRefusedException] before it is requested. A request follows at most five redirects.
@@ -179,8 +211,8 @@ public object Dash {
             DashManifestParser.requireAllowedScheme(mpdUrl, policy)
             val shown = shownUri(mpdUrl)
             val redirects = DashRedirectRule(policy, mpdUrl)
-            val (body, landed) = fetchBoundedAt(client, mpdUrl, maxManifestBytes, "the manifest at $shown", readerPolicy, redirects) { status ->
-                "cannot fetch $shown: $status"
+            val (body, landed) = fetchBoundedAt(client, mpdUrl, maxManifestBytes, "the manifest at $shown", readerPolicy, redirects) { response ->
+                KtorMediaIoException("cannot fetch $shown: ${response.status}", mayPass(response.status), retryAfter = retryAfter(response))
             }
             // Its relative references name the place the server redirected to, not the one asked for (#741).
             DashDoor.manifest(body, landed, policy, maxManifestBytes)
@@ -271,11 +303,12 @@ public object Dash {
                     DashTransport(
                         open = { url -> KtorMediaIo.open(url, client, emptyMap(), readerPolicy, redirects, meter = meter) },
                         fetch = { url, limit, what ->
-                            fetchBounded(client, url, limit, what, readerPolicy, redirects) { status ->
-                                "segment fetch failed: ${shownUri(url)} is $status"
+                            fetchBounded(client, url, limit, what, readerPolicy, redirects) { response ->
+                                IllegalArgumentException("segment fetch failed: ${shownUri(url)} is ${response.status}")
                             }
                         },
-                        refetch = { url -> manifest(url, client, policy, maxManifestBytes, readerPolicy) },
+                        // One request: the playlists wait for it, and the next one that is due asks again.
+                        refetch = { url -> manifest(url, client, policy, maxManifestBytes, readerPolicy.copy(maxReconnects = 0, reconnectFor = Duration.ZERO)) },
                         date = { url ->
                             KtorMediaIo.open(url, client, emptyMap(), readerPolicy, redirects, meter = meter).use { it.date }
                         },

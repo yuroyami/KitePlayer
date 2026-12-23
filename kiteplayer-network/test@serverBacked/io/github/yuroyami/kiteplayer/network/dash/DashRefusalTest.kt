@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.network.KtorMediaIoException
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
 import io.github.yuroyami.kiteplayer.network.OwnedClient
 import io.ktor.client.HttpClient
@@ -17,6 +18,8 @@ import io.ktor.server.routing.routing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -336,4 +339,42 @@ class DashRefusalTest {
             if (!ended) outcome.exceptionOrNull()?.let { assertIs<IllegalStateException>(it) }
         }
     }
+
+    @Test
+    fun aRefusedManifestSaysWhatTheServerAnswered() = runBlocking {
+        val port = serveMpd("")
+        val client = HttpClient()
+        try {
+            val failure = assertFailsWith<KtorMediaIoException> { Dash.manifest("http://127.0.0.1:$port/none.mpd", client) }
+            assertTrue("404" in failure.message.orEmpty(), "the failure names the status: ${failure.message}")
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun aManifestOfABusyServerIsAskedForAgain() = runBlocking {
+        val asked = MutableStateFlow(0)
+        val client = HttpClient()
+        try {
+            val port = busyOnce(asked).engine.resolvedConnectors().first().port
+            assertEquals(2, Dash.manifest("http://127.0.0.1:$port/movie.mpd", client).periods.size)
+            assertEquals(2, asked.value)
+        } finally {
+            client.close()
+        }
+    }
+
+    /** A server that is busy for the first request. A plain function, for the reason [serveMpd] gives. */
+    private fun busyOnce(asked: MutableStateFlow<Int>) = embeddedServer(CIO, port = 0) {
+        routing {
+            get("/movie.mpd") {
+                if (asked.updateAndGet { it + 1 } == 1) {
+                    call.respondText("busy", status = HttpStatusCode.ServiceUnavailable)
+                } else {
+                    call.respondText(twoPeriods("video/mp2t", "ts"))
+                }
+            }
+        }
+    }.start(wait = false).also { servers += it }
 }

@@ -131,6 +131,35 @@ class DashLiveRefreshTest {
     }
 
     @Test
+    fun aManifestThatStaysAwayIsToldOnceForEachOutage() = runTest {
+        val manifest = DashManifestParser.parse(mpd(video), base)
+        val presentation = DashHls.presentation(manifest.periods.single(), live = true)
+        var now = 20_000_000L
+        var away = true
+        val io = DashHlsMediaIo(
+            presentation, manifest, base, DashUrlPolicy.Default, { BytesMediaIo(ByteArray(0)) },
+            { if (away) error("503 Service Unavailable") else manifest }, { now },
+        )
+        val warnings = mutableListOf<PlaybackWarning>()
+        io.setWarningSink { warnings += it }
+        suspend fun load() {
+            now += 2_000_000L
+            io.openRelated(presentation.tracks.video().address)!!.readAll()
+        }
+        load()
+        assertTrue(warnings.isEmpty(), "one failure may pass: $warnings")
+        repeat(4) { load() }
+        val told = assertIs<PlaybackWarning.SegmentSkipped>(warnings.single())
+        assertEquals(base, told.uri)
+        assertTrue("503" in told.detail, told.detail)
+        away = false
+        load()
+        away = true
+        repeat(3) { load() }
+        assertEquals(2, warnings.size, "a second outage is told again")
+    }
+
+    @Test
     fun theBindingNeverTakesAnotherSetsPlace() {
         val first = DashManifestParser.parse(mpd(video + english + french), base).periods.single()
         val tracks = DashHls.presentation(first, live = true).tracks

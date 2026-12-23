@@ -464,6 +464,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   on a phone and on a 4K television, so large text looked bare and small text drowned (#1492).
 - Typeset subtitles use less time and memory while a line moves beside signs that stand still: only
   what changed is converted and uploaded (#1378).
+- `Dash.manifest` and `Dash.open` throw `KtorMediaIoException` with the status when the server
+  refuses the manifest, in place of `IllegalArgumentException` (#1329).
 - The web artifacts end in `-wasm-js` again, for example `kiteplayer-wasm-js`. Kotlin Toolchain
   0.15.0 builds this release and uses the names that the Kotlin Gradle plugin uses. Releases
   0.3.0 and 0.4.0 published them with `-wasmjs`. A dependency on the module itself, such as
@@ -1089,6 +1091,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - TTML files that count time in frames, as Final Cut Pro and Compressor write them
   (`ttp:timeBase="smpte"`), no longer drift 3.6 seconds an hour at 23.976 frames a second. Dropped
   frames and a frame rate multiplier written with a colon are read too (#1358).
+- A DASH or Smooth Streaming manifest that a busy server refuses is asked for again, and a refusal
+  says the server's status. When the manifest of a live stream stays away, the player warns once for
+  each outage (#1329).
 - `KtorMediaIoResolver` says that it is closed when it is used after `close`, and a client that it
   makes while another thread closes it is closed too (#1336).
 - A server that answers 429 or 408 is asked again, like one that answers 503, and the reader waits

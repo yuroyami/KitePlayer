@@ -22,7 +22,9 @@ import io.github.yuroyami.kiteplayer.network.dash.DashTimelineEntry
 import io.github.yuroyami.kiteplayer.network.dash.DashTrackGoneException
 import io.github.yuroyami.kiteplayer.network.dash.DashUnsupportedException
 import io.github.yuroyami.kiteplayer.network.dash.DashUrlPolicy
+import io.github.yuroyami.kiteplayer.network.dash.LASTING_REFRESH_FAILURES
 import io.github.yuroyami.kiteplayer.network.dash.MAX_SEGMENT_BYTES
+import io.github.yuroyami.kiteplayer.network.dash.manifestAway
 import io.github.yuroyami.kiteplayer.network.dash.readAllBounded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -146,6 +148,9 @@ internal class SmoothHlsMediaIo(
     private var position = 0
     private var closed = false
     private var warningSink: (PlaybackWarning) -> Unit = {}
+
+    /** How many fetches of the live manifest failed since the last good one. */
+    private var failedRefreshes = 0
     private val lock = Mutex()
     private val written = HashMap<String, String>()
     private val sequences = HashMap<String, DashHlsMediaIo.LiveSequence>()
@@ -297,8 +302,10 @@ internal class SmoothHlsMediaIo(
         } catch (failure: Throwable) {
             if (failure is CancellationException) throw failure
             KiteLog.log("KiteSmooth", "the live manifest could not be fetched again: ${failure.message}")
+            if (++failedRefreshes == LASTING_REFRESH_FAILURES) warningSink(manifestAway(manifestUrl, failure))
             return
         }
+        failedRefreshes = 0
         if (fresh.streams.isNotEmpty()) manifest = fresh
     }
 

@@ -101,6 +101,9 @@ internal class DashHlsMediaIo(
     private var closed = false
     private var warningSink: (PlaybackWarning) -> Unit = {}
 
+    /** How many fetches of the live manifest failed since the last good one. */
+    private var failedRefreshes = 0
+
     private val lock = Mutex()
     private val written = HashMap<String, String>()
 
@@ -1102,8 +1105,11 @@ internal class DashHlsMediaIo(
             // The old manifest still describes the segments it named, and the window it writes
             // keeps moving with the clock. The next load after another period tries again.
             KiteLog.log("KiteDash", "the live manifest could not be fetched again: ${failure.message}")
+            // One failure may pass. A second in a row is told once, before the segments run out (#1329).
+            if (++failedRefreshes == LASTING_REFRESH_FAILURES) warningSink(manifestAway(manifestAddress, failure))
             return
         }
+        failedRefreshes = 0
         // A static update is the end of the event (ISO/IEC 23009-1, 5.4), and it is taken as well.
         if (fresh.periods.isNotEmpty()) {
             manifest = fresh
@@ -1374,3 +1380,12 @@ internal class DashHlsMediaIo(
 
 /** A live track's playlist was asked for after a refresh of the manifest dropped its set or its representation (#406). */
 internal class DashTrackGoneException(message: String) : IllegalStateException(message)
+
+/** How many fetches of a live manifest fail in a row before the player is told that it stays away (#1329). */
+internal const val LASTING_REFRESH_FAILURES: Int = 2
+
+/** The warning that the live manifest at [address] cannot be fetched again, after [failure] (#1329). */
+internal fun manifestAway(address: String, failure: Throwable): PlaybackWarning = PlaybackWarning.SegmentSkipped(
+    address,
+    "the live manifest stays away, and the stream plays on only as far as the last one goes: ${failure.message ?: failure}",
+)

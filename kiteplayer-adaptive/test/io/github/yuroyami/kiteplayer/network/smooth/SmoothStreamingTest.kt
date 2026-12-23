@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.network.smooth
 
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.mp4.Fmp4
 import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
@@ -165,6 +166,25 @@ class SmoothStreamingTest {
         // It lists every fragment it keeps, and each one keeps the number it had.
         assertEquals(listOf("40000000", "60000000", "80000000", "100000000"), starts(ended))
         assertEquals(sequence(moved), sequence(ended))
+    }
+
+    @Test
+    fun aLiveManifestThatStaysAwayIsToldOnce() = runTest {
+        val url = "https://cdn.test/live.isml/Manifest"
+        val first = SmoothManifestParser.parse(manifest("""<c t="0" d="20000000" />""", extra = """ IsLive="TRUE"""", audio = false))
+        var now = 0L
+        val reader = SmoothHlsMediaIo(
+            SmoothHls.presentation(first, url), first, url, DashUrlPolicy.Default,
+            open = { error("no fragment is read") }, refetch = { error("503 Service Unavailable") }, nowMicros = { now },
+        )
+        val warnings = mutableListOf<PlaybackWarning>()
+        reader.setWarningSink { warnings += it }
+        val variant = readAll(reader).decodeToString().lines().first { it.isNotBlank() && !it.startsWith("#") }
+        repeat(4) {
+            now += 2_000_000
+            readAll(assertNotNull(reader.openRelated(variant)))
+        }
+        assertTrue("503" in assertIs<PlaybackWarning.SegmentSkipped>(warnings.single()).detail)
     }
 
     private fun starts(playlist: String): List<String> =

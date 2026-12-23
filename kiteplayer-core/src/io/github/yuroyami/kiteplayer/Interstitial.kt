@@ -1,22 +1,136 @@
 package io.github.yuroyami.kiteplayer
 
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * An HLS interstitial asset that plays now in place of the main content (#1010).
+ * Media that plays in the middle of a [MediaItem], such as an advertisement (#1296).
  *
- * An interstitial is an [HlsDateRange] of the class `com.apple.hls.interstitial`. It asks the
- * player to play another asset, usually an advertisement, at its place in the main content, and
- * names that asset with `X-ASSET-URI`, or a list of assets with `X-ASSET-LIST`. The player plays
- * each asset in turn and then returns to the main content, as `docs/interstitials.md` describes.
+ * ```kotlin
+ * MediaItem(
+ *     uri = film,
+ *     interstitials = listOf(Interstitial(at = 20.minutes, assets = listOf(MediaItem(ad)))),
+ * )
+ * ```
+ *
+ * The item stops at [at], each asset plays in turn, and the item goes on. The item, its duration, its
+ * tags and its place in the queue stay those of the item all along. It plays as an interstitial of
+ * an HLS playlist does, and `docs/interstitials.md` says how. [PlayerConfig.interstitials] false
+ * plays neither kind.
+ *
+ * @property at where the item stops, in the item's time. Zero or less plays the assets before the
+ *   item starts, wherever it starts, and a position at or past the item's end plays them after it.
+ *   [Duration.INFINITE] does so for an item of any length. An item plays one interstitial before it
+ *   and one after it, and one at each position, so give several assets to one interstitial instead.
+ * @property assets what plays there, in turn. Each one opens with its own headers, reader and
+ *   options. The interstitials of an asset do not play.
+ * @property skippable true when [KitePlayer.skipInterstitial] and a seek may end the assets early.
+ *   False refuses both, plays the assets no faster than normal, and makes a seek that jumps over
+ *   [at] play them first.
+ * @property once true when the assets play only the first time playback reaches [at] after an open.
+ *   False plays them again after a seek back.
+ * @property resumeOffset where the item goes on, counted from [at]. Zero, the default, goes on where
+ *   it stopped. Null goes on as far past [at] as the assets played, which keeps a live stream at the
+ *   place it would have reached.
+ * @property playoutLimit the most time the assets play in all, or null for no limit.
+ *
+ * @throws IllegalArgumentException when [assets] is empty, or when [resumeOffset] or [playoutLimit]
+ *         is negative or not finite.
+ */
+public class Interstitial @Throws(IllegalArgumentException::class) constructor(
+    public val at: Duration,
+    public val assets: List<MediaItem>,
+    public val skippable: Boolean = true,
+    public val once: Boolean = false,
+    public val resumeOffset: Duration? = Duration.ZERO,
+    public val playoutLimit: Duration? = null,
+) {
+    init {
+        require(assets.isNotEmpty()) { "an interstitial needs an asset to play" }
+        require(resumeOffset == null || (resumeOffset.isFinite() && resumeOffset >= Duration.ZERO)) {
+            "an interstitial must resume at or after its place, was $resumeOffset"
+        }
+        require(playoutLimit == null || (playoutLimit.isFinite() && playoutLimit >= Duration.ZERO)) {
+            "a playout limit must be finite and not negative, was $playoutLimit"
+        }
+    }
+
+    /** [at] in milliseconds, or [Long.MAX_VALUE] for one that plays at the end. For Java, which cannot read a [Duration]. */
+    public val atMillis: Long get() = at.inWholeMilliseconds
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Interstitial) return false
+        return at == other.at &&
+            assets == other.assets &&
+            skippable == other.skippable &&
+            once == other.once &&
+            resumeOffset == other.resumeOffset &&
+            playoutLimit == other.playoutLimit
+    }
+
+    override fun hashCode(): Int {
+        var result = at.hashCode()
+        result = 31 * result + assets.hashCode()
+        result = 31 * result + skippable.hashCode()
+        result = 31 * result + once.hashCode()
+        result = 31 * result + resumeOffset.hashCode()
+        result = 31 * result + playoutLimit.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "Interstitial(at=$at, assets=$assets, skippable=$skippable, once=$once, " +
+            "resumeOffset=$resumeOffset, playoutLimit=$playoutLimit)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        at: Duration = this.at,
+        assets: List<MediaItem> = this.assets,
+        skippable: Boolean = this.skippable,
+        once: Boolean = this.once,
+        resumeOffset: Duration? = this.resumeOffset,
+        playoutLimit: Duration? = this.playoutLimit,
+    ): Interstitial = Interstitial(at, assets, skippable, once, resumeOffset, playoutLimit)
+
+    public companion object {
+        /**
+         * An interstitial at [atMillis] of the item, or after it for [Long.MAX_VALUE]. For Java,
+         * which cannot make a [Duration].
+         */
+        @kotlin.jvm.JvmStatic
+        @kotlin.jvm.JvmOverloads
+        @Throws(IllegalArgumentException::class)
+        public fun ofMillis(
+            atMillis: Long,
+            assets: List<MediaItem>,
+            skippable: Boolean = true,
+            once: Boolean = false,
+        ): Interstitial = Interstitial(
+            if (atMillis == Long.MAX_VALUE) Duration.INFINITE else atMillis.milliseconds, assets, skippable, once,
+        )
+    }
+}
+
+/**
+ * An interstitial asset that plays now in place of the main content (#1010).
+ *
+ * An interstitial asks the player to play another asset, usually an advertisement, at its place in
+ * the main content. It comes from the application, as an [Interstitial] of the item, or from an HLS
+ * playlist, as an [HlsDateRange] of the class `com.apple.hls.interstitial`, which names its asset
+ * with `X-ASSET-URI`, or a list of assets with `X-ASSET-LIST`. The player plays each asset in turn
+ * and then returns to the main content, as `docs/interstitials.md` describes.
  *
  * [KitePlayer.interstitial] holds the asset that plays, and is null at all other times.
  * [PlayerEvent.InterstitialStarted] and [PlayerEvent.InterstitialEnded] mark its start and its end.
  * An application hides its seek bar while one plays, or draws [position] against [duration] in its
  * place.
  *
- * @property dateRange the date range that asked for the asset, as [KitePlayer.timedEvents] lists it.
- * @property assetUri the address of the asset that plays, resolved against the media playlist's.
+ * @property dateRange the date range that asked for the asset, as [KitePlayer.timedEvents] lists it,
+ *   or null when the application asked for it.
+ * @property assetUri the address of the asset that plays, resolved against the media playlist's
+ *   when a date range named it.
  * @property assetIndex the asset's place in the interstitial's list, from 0. An `X-ASSET-URI`
  *   interstitial has one asset.
  * @property assetCount how many assets the interstitial plays.
@@ -25,16 +139,20 @@ import kotlin.time.Duration
  * @property position how far the asset has played, from its start. It moves at
  *   [PlayerConfig.progressInterval], as [KitePlayer.position] does.
  * @property skippable true when [KitePlayer.skipInterstitial] and a seek may end the asset early,
- *   which is when the date range's `X-RESTRICT` does not name `SKIP`.
+ *   which is when [Interstitial.skippable] is true, or the date range's `X-RESTRICT` does not name
+ *   `SKIP`.
+ * @property interstitial the interstitial of [MediaItem.interstitials] that asked for the asset, or
+ *   null when a playlist asked for it.
  */
 public class InterstitialPlayback(
-    public val dateRange: HlsDateRange,
+    public val dateRange: HlsDateRange?,
     public val assetUri: String,
     public val assetIndex: Int,
     public val assetCount: Int,
     public val duration: Duration?,
     public val position: Duration,
     public val skippable: Boolean,
+    public val interstitial: Interstitial? = null,
 ) {
     /** [position] in milliseconds. For Java, which cannot read a [Duration]. */
     public val positionMillis: Long get() = position.inWholeMilliseconds
@@ -51,7 +169,8 @@ public class InterstitialPlayback(
             assetCount == other.assetCount &&
             duration == other.duration &&
             position == other.position &&
-            skippable == other.skippable
+            skippable == other.skippable &&
+            interstitial == other.interstitial
     }
 
     override fun hashCode(): Int {
@@ -62,22 +181,24 @@ public class InterstitialPlayback(
         result = 31 * result + duration.hashCode()
         result = 31 * result + position.hashCode()
         result = 31 * result + skippable.hashCode()
+        result = 31 * result + interstitial.hashCode()
         return result
     }
 
     override fun toString(): String =
         "InterstitialPlayback(dateRange=$dateRange, assetUri=$assetUri, assetIndex=$assetIndex, " +
-            "assetCount=$assetCount, duration=$duration, position=$position, skippable=$skippable)"
+            "assetCount=$assetCount, duration=$duration, position=$position, skippable=$skippable, interstitial=$interstitial)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
-        dateRange: HlsDateRange = this.dateRange,
+        dateRange: HlsDateRange? = this.dateRange,
         assetUri: String = this.assetUri,
         assetIndex: Int = this.assetIndex,
         assetCount: Int = this.assetCount,
         duration: Duration? = this.duration,
         position: Duration = this.position,
         skippable: Boolean = this.skippable,
+        interstitial: Interstitial? = this.interstitial,
     ): InterstitialPlayback = InterstitialPlayback(
         dateRange = dateRange,
         assetUri = assetUri,
@@ -86,6 +207,7 @@ public class InterstitialPlayback(
         duration = duration,
         position = position,
         skippable = skippable,
+        interstitial = interstitial,
     )
 
     public companion object {

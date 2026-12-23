@@ -1345,10 +1345,13 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * The seek bar picture for [position] of the item that plays, or null when the item carries
      * no pictures or none stands for that position (#433). The pictures come from the item's
      * [MediaItem.thumbnails] file, or else from the stream itself, a DASH thumbnail set or an HLS
-     * image playlist, which [Tracks.thumbnails] lists. An image downloads only when it is asked
+     * image playlist, or else from the film: for a file on this device, or as
+     * [MediaItem.thumbnailsFromVideo] says, the picture is the keyframe at or before [position], and
+     * [StreamThumbnail.start] says where that is (#1274). [Tracks.thumbnails] lists each kind. An image downloads only when it is asked
      * for, and a few recent ones are kept, so asking at every step of a scrub costs one download
      * for each image. The read runs on a thread of the player, one at a time, so any thread may
-     * ask. A caller that cancels leaves a running download to finish, for the next step to use. The picture's times count from the item's start, as [position] does.
+     * ask. A caller that cancels leaves a running download to finish, for the next step to use. When
+     * several asks for a picture of the film wait, only the newest gets one and the others null. The picture's times count from the item's start, as [position] does.
      *
      * @throws IllegalStateException when the player is closed, declared for Swift as every other
      *         suspending call is (#652).

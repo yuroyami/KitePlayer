@@ -12,6 +12,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `thumbnailAt` answers for a film that carries no pictures of its own, from its keyframes. It does
+  so for local files, and `MediaItem.thumbnailsFromVideo` changes that. `Thumbnails.at` takes `exact
+  = false` for keyframes alone (#1274).
+- `MediaItem.interstitials` plays advertisements or other media in the middle of any item, before it
+  or after it, as an HLS stream could ask for before (#1296).
 - `startRecording` takes a `RecordingSink`, for a place that has no path, such as a file the user
   picked on Android (#1328).
 - `addExternalAudio` opens an audio file, such as a dub, while the media plays, and plays it with
@@ -380,6 +385,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- `InterstitialPlayback.dateRange` is null for an interstitial of the application (#1296).
 - Swift reads the Kotlin player as `KitePlayerCore` and the Kotlin progress as `PlayerProgress`, so
   a file that imports both modules can name them (#1090). `KitePlayer.states` and `progress` give
   their times in seconds (#1106).

@@ -38,6 +38,7 @@ class WorkerItemAddressTest {
             linkedFiles = listOf(LinkedFile("opening.mkv")),
             thumbnails = ThumbnailSource("thumbs.vtt"),
             externalSubtitles = listOf(SubtitleSource("film.srt")),
+            interstitials = listOf(Interstitial(kotlin.time.Duration.ZERO, listOf(MediaItem("ad.mp4")))),
         )
         val open: suspend () -> Unit = { player.open(item) }
         open.startCoroutine(Continuation(EmptyCoroutineContext) { })
@@ -47,5 +48,6 @@ class WorkerItemAddressTest {
         assertEquals(onThePage("film.srt"), sent.externalSubtitles.single().uri)
         assertEquals(onThePage("thumbs.vtt"), sent.thumbnails?.uri)
         assertEquals(onThePage("opening.mkv"), sent.linkedFiles.single().uri)
+        assertEquals(onThePage("ad.mp4"), sent.interstitials.single().assets.single().uri)
     }
 }

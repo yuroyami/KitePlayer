@@ -645,6 +645,7 @@ public class KitePlayerWorker private constructor(
             // A relative address has no scheme in the worker, so its reader never opens it (#894).
             thumbnails = media.thumbnails?.let { it.copy(uri = pageAddress(it.uri)) },
             linkedFiles = media.linkedFiles.map { it.copy(uri = pageAddress(it.uri)) },
+            interstitials = media.interstitials.map { asked -> asked.copy(assets = asked.assets.map(::crossing)) },
         )
     }
 

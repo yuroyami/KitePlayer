@@ -38,6 +38,8 @@ public class MediaItemBuilder(private val uri: String) {
     private var clip: MediaClip? = null
     private var growth: FileGrowth? = null
     private var runsIntoNext = false
+    private val interstitials = ArrayList<Interstitial>()
+    private var thumbnailsFromVideo: Boolean? = null
 
     /** Adds one request header. See [MediaItem.headers]. */
     public fun header(name: String, value: String): MediaItemBuilder = apply {
@@ -253,6 +255,16 @@ public class MediaItemBuilder(private val uri: String) {
         runsIntoNext = runs
     }
 
+    /** Adds media that plays in the middle of the item, before it or after it. See [MediaItem.interstitials]. */
+    public fun interstitial(interstitial: Interstitial): MediaItemBuilder = apply {
+        interstitials += interstitial
+    }
+
+    /** See [MediaItem.thumbnailsFromVideo]. */
+    public fun thumbnailsFromVideo(make: Boolean?): MediaItemBuilder = apply {
+        thumbnailsFromVideo = make
+    }
+
     /** The item these settings describe, checked as its constructor checks it. */
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
@@ -277,6 +289,8 @@ public class MediaItemBuilder(private val uri: String) {
         runsIntoNext = runsIntoNext,
         externalAudio = externalAudio.toList(),
         linkedFiles = linkedFiles.toList(),
+        interstitials = interstitials.toList(),
+        thumbnailsFromVideo = thumbnailsFromVideo,
     )
 }
 

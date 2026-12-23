@@ -205,8 +205,71 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * player cannot list: an address, a content URI, or a file read through [io]. See [LinkedFile].
      */
     public val linkedFiles: List<LinkedFile> = emptyList(),
+    /**
+     * Media that plays in the middle of this item, before it or after it, such as advertisements
+     * (#1296). The item, its duration and its tags stay those of the item meanwhile. See
+     * [Interstitial].
+     */
+    public val interstitials: List<Interstitial> = emptyList(),
+    /**
+     * Whether [KitePlayer.thumbnailAt] makes a picture from the video itself when neither the media
+     * nor [thumbnails] has one (#1274). It opens the media a second time and decodes one keyframe
+     * for each picture. Null, the default, does so for a file on this device only, where that costs
+     * no download. True does it for an address too, and false never.
+     */
+    public val thumbnailsFromVideo: Boolean? = null,
 ) {
     public companion object {}
+
+    /** The constructor from before [interstitials] and [thumbnailsFromVideo], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @OptIn(KitePlayerLowLevelApi::class)
+    @Throws(IllegalArgumentException::class)
+    public constructor(
+        uri: String,
+        headers: Map<String, String> = emptyMap(),
+        externalSubtitles: List<SubtitleSource> = emptyList(),
+        videoFilter: String? = null,
+        startPosition: Duration? = null,
+        io: MediaIoFactory? = null,
+        formatHint: String? = null,
+        openOptions: Map<String, String> = emptyMap(),
+        demux: DemuxPolicy = DemuxPolicy(),
+        title: String? = null,
+        artist: String? = null,
+        album: String? = null,
+        audioFilter: String? = null,
+        audioContent: AudioContent = AudioContent.Automatic,
+        clip: MediaClip? = null,
+        growth: FileGrowth? = null,
+        thumbnails: ThumbnailSource? = null,
+        runsIntoNext: Boolean = false,
+        externalAudio: List<AudioSource> = emptyList(),
+        linkedFiles: List<LinkedFile> = emptyList(),
+    ) : this(
+        uri = uri,
+        headers = headers,
+        externalSubtitles = externalSubtitles,
+        videoFilter = videoFilter,
+        startPosition = startPosition,
+        io = io,
+        formatHint = formatHint,
+        openOptions = openOptions,
+        demux = demux,
+        title = title,
+        artist = artist,
+        album = album,
+        audioFilter = audioFilter,
+        audioContent = audioContent,
+        clip = clip,
+        growth = growth,
+        thumbnails = thumbnails,
+        runsIntoNext = runsIntoNext,
+        externalAudio = externalAudio,
+        linkedFiles = linkedFiles,
+        interstitials = emptyList(),
+        thumbnailsFromVideo = null,
+    )
 
     init {
         refuseSeekBreakingOptions()
@@ -258,6 +321,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (artist != null) append(", artist=").append(artist)
         if (album != null) append(", album=").append(album)
         if (runsIntoNext) append(", runsIntoNext")
+        if (interstitials.isNotEmpty()) append(", interstitials=").append(interstitials.size)
+        if (thumbnailsFromVideo != null) append(", thumbnailsFromVideo=").append(thumbnailsFromVideo)
         append(")")
     }
 
@@ -287,7 +352,9 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             thumbnails == other.thumbnails &&
             runsIntoNext == other.runsIntoNext &&
             externalAudio == other.externalAudio &&
-            linkedFiles == other.linkedFiles
+            linkedFiles == other.linkedFiles &&
+            interstitials == other.interstitials &&
+            thumbnailsFromVideo == other.thumbnailsFromVideo
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -312,10 +379,64 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + runsIntoNext.hashCode()
         result = 31 * result + externalAudio.hashCode()
         result = 31 * result + linkedFiles.hashCode()
+        result = 31 * result + interstitials.hashCode()
+        result = 31 * result + thumbnailsFromVideo.hashCode()
         return result
     }
 
     /** Returns a copy of this value with the given properties replaced. */
+    @OptIn(KitePlayerLowLevelApi::class)
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        uri: String = this.uri,
+        headers: Map<String, String> = this.headers,
+        externalSubtitles: List<SubtitleSource> = this.externalSubtitles,
+        videoFilter: String? = this.videoFilter,
+        startPosition: Duration? = this.startPosition,
+        io: MediaIoFactory? = this.io,
+        formatHint: String? = this.formatHint,
+        openOptions: Map<String, String> = this.openOptions,
+        demux: DemuxPolicy = this.demux,
+        title: String? = this.title,
+        artist: String? = this.artist,
+        album: String? = this.album,
+        audioFilter: String? = this.audioFilter,
+        audioContent: AudioContent = this.audioContent,
+        clip: MediaClip? = this.clip,
+        growth: FileGrowth? = this.growth,
+        thumbnails: ThumbnailSource? = this.thumbnails,
+        runsIntoNext: Boolean = this.runsIntoNext,
+        externalAudio: List<AudioSource> = this.externalAudio,
+        linkedFiles: List<LinkedFile> = this.linkedFiles,
+        interstitials: List<Interstitial> = this.interstitials,
+        thumbnailsFromVideo: Boolean? = this.thumbnailsFromVideo,
+    ): MediaItem = MediaItem(
+        uri = uri,
+        headers = headers,
+        externalSubtitles = externalSubtitles,
+        videoFilter = videoFilter,
+        startPosition = startPosition,
+        io = io,
+        formatHint = formatHint,
+        openOptions = openOptions,
+        demux = demux,
+        title = title,
+        artist = artist,
+        album = album,
+        audioFilter = audioFilter,
+        audioContent = audioContent,
+        clip = clip,
+        growth = growth,
+        thumbnails = thumbnails,
+        runsIntoNext = runsIntoNext,
+        externalAudio = externalAudio,
+        linkedFiles = linkedFiles,
+        interstitials = interstitials,
+        thumbnailsFromVideo = thumbnailsFromVideo,
+    )
+
+    /** The copy from before [interstitials] and [thumbnailsFromVideo], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
     public fun copy(
@@ -360,6 +481,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         runsIntoNext = runsIntoNext,
         externalAudio = externalAudio,
         linkedFiles = linkedFiles,
+        interstitials = interstitials,
+        thumbnailsFromVideo = thumbnailsFromVideo,
     )
 }
 

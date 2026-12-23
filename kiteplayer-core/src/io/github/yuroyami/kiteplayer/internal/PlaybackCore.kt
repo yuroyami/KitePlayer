@@ -1579,8 +1579,15 @@ internal class PlaybackCore(
     /** The bitrate cap a pinned variant became when a stream run with another ladder began (#706). Actor only. */
     private var runVariantCap: Long? = null
 
-    /** Where the last renewal of the item's address (#453) opened it again, or null when none has. */
-    private var renewedAtUs: Long? = null
+    /** How long the item has played since its address was last renewed (#453), or null when it never was. */
+    private var playedSinceRenewalNanos: Long? = null
+
+    /** When the last pass ran, and whether it left the player playing, for [notePlayed]. */
+    private var lastPassNanos = 0L
+    private var playedLastPass = false
+
+    /** True once this item put out a picture, or sound when it plays with no picture (#1173). */
+    private var outputSeen = false
 
     /** The wait for the network after the item failed for it (#461), or null. Actor only. */
     private var reconnect: Reconnect? = null
@@ -4305,8 +4312,7 @@ internal class PlaybackCore(
         variantChosenByPlayer = false
         wantedStreams.clear()
         runVariantCap = null
-        renewedAtUs = null
-        subtitleChosenByPlayer = false
+        playedSinceRenewalNanos = null
         soundOffByViewer = false
         pictureOffByViewer = false
         starvedSinceNanos = NO_POSITION
@@ -6583,7 +6589,7 @@ internal class PlaybackCore(
             io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "${redactUri(refusal.uri)} was refused with ${refusal.status} again right after a renewal")
             return false
         }
-        renewedAtUs = at
+        playedSinceRenewalNanos = 0L
         warn(PlaybackWarning.AddressRenewed(redactUri(refusal.uri), refusal.status))
         pendingRejoin = true
         wakeIn(Duration.ZERO)
@@ -7887,6 +7893,7 @@ internal class PlaybackCore(
         val video = session.video ?: return
         if (!firstFrameSeen && session.framesOut(video) > 0) {
             firstFrameSeen = true
+            outputSeen = true
             emitEvent(
                 PlayerEvent.FirstFrameRendered((clock.nanos() - openedAtNanos).nanoseconds),
             )
@@ -8807,7 +8814,7 @@ internal class PlaybackCore(
      * [stepUpWhenFast] waits after this before it tries a higher variant again.
      */
     private fun stepDownWhenStarved(session: OpenSession) {
-        val starving = playRequested && status == PlaybackStatus.Buffering && firstFrameSeen &&
+        val starving = playRequested && status == PlaybackStatus.Buffering && outputSeen &&
             pendingSeek == null && !reopenPending
         if (!starving) {
             starvedSinceNanos = NO_POSITION
@@ -8838,7 +8845,7 @@ internal class PlaybackCore(
      * link carries with [VARIANT_FIT_HEADROOM] to spare, or else to the lowest.
      */
     private fun stepDownWhenLinkTooSlow(session: OpenSession) {
-        if (!playRequested || !firstFrameSeen) return
+        if (!playRequested || !outputSeen) return
         if (status != PlaybackStatus.Playing && status != PlaybackStatus.Buffering) return
         if (pendingSeek != null || reopenPending) return
         val item = sessionItem() ?: return
@@ -8938,14 +8945,15 @@ internal class PlaybackCore(
                 return
             }
         }
-        if (!firstFrameSeen) return
+        if (!outputSeen) return
         // Past the caps as the renderer draws now, as when the stream opened before its view had a
         // size and took the top rung: down to the largest variant inside them, at once (#600). The
         // network steps only ever looked for more, so the 2160p rung played on a phone for good.
         if (!withinCaps(current, item.demux)) {
-            val inside = decodableVariants()
-                .filter { it.bitrate < current.bitrate && it.hdr == current.hdr && withinCaps(it, item.demux) }
-                .maxByOrNull { it.bitrate } ?: return
+            val lower = decodableVariants().filter { it.bitrate < current.bitrate && it.hdr == current.hdr }
+            // The lowest one when none is inside, as at an open.
+            val inside = lower.filter { withinCaps(it, item.demux) }.maxByOrNull { it.bitrate }
+                ?: lower.minByOrNull { it.bitrate } ?: return
             variantChosenByPlayer = true
             lastStepWasUp = false
             pendingVariant = VariantRequest(inside.index, CompletableDeferred())
@@ -15686,6 +15694,18 @@ internal class PlaybackCore(
         )
     }
 
+    /** Counts the time that played between the last pass and this one, at [now]. */
+    private fun notePlayed(session: OpenSession?, now: Long) {
+        val playing = session != null && status == PlaybackStatus.Playing
+        if (playing && playedLastPass) {
+            playedSinceRenewalNanos = playedSinceRenewalNanos?.let { it + (now - lastPassNanos) }
+            // With no picture to wait for, the sound is what says that the item plays (#1173).
+            if (session?.video == null || session.videoParked.value) outputSeen = true
+        }
+        playedLastPass = playing
+        lastPassNanos = now
+    }
+
     /**
      * The interval-gated halves, shared by dirty and quiet passes.
      *
@@ -15696,6 +15716,7 @@ internal class PlaybackCore(
     private fun publishProgressAndStats(force: Boolean = false) {
         val session = session
         val now = clock.nanos()
+        notePlayed(session, now)
         publishAudioClock(session, now)
         // Every pass, so a caller's question about the time of day reaches the open source at once.
         timeOfDaySource.value = session?.source

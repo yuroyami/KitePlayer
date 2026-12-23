@@ -73,21 +73,15 @@ window, split in two halves, and costs one volatile read per frame when no run i
 
 ```bash
 # The demo: a window, play/pause, a seek bar, and the modifier toggle.
-./gradlew :kiteplayer-sample-desktop:run
+./kotlin run -m kiteplayer-sample-desktop --no-compose-hot-reload -- --modifiers
 
-# The measurement through Gradle.
-./gradlew :kiteplayer-sample-desktop:run \
-  -Pkiteplayer.sample.measure -Pkiteplayer.sample.frames=320 -Pkiteplayer.sample.repeats=4
-
-# The measurement with no Gradle daemon in the picture, which is how the numbers below were taken.
-CP=$(./gradlew -q :kiteplayer-sample-desktop:printRunClasspath)
-java -cp "$CP" \
-  -Dkiteplayer.sample.measure=true \
-  -Dkiteplayer.sample.frames=320 \
-  -Dkiteplayer.sample.repeats=4 \
-  -Dkiteplayer.sample.media="$PWD/testmedia/sync1080p30.mp4" \
-  io.github.yuroyami.kiteplayer.sample.desktop.MainKt
+# The measurement. It needs the clip of scripts/testmedia.sh and prints the numbers when it is done.
+./kotlin run -m kiteplayer-sample-desktop --no-compose-hot-reload -- \
+  --measure --frames=320 --repeats=4 testmedia/sync1080p30.mp4
 ```
+
+The numbers below were taken with the build that came before the Kotlin Toolchain, from a plain
+`java` command with the same options.
 
 ## The numbers
 
@@ -285,8 +279,8 @@ synthetic 1080p yuv420p planes, 10 warmup iterations then 60 timed, both paths B
 range. Rerun it with:
 
 ```
-java -cp "$(./gradlew -q :kiteplayer-sample-desktop:printRunClasspath)" \
-     io.github.yuroyami.kiteplayer.sample.desktop.ShaderBenchmarkKt
+./kotlin run -m kiteplayer-sample-desktop --no-compose-hot-reload \
+     --main-class=io.github.yuroyami.kiteplayer.sample.desktop.ShaderBenchmarkKt
 ```
 
 | path | mean | p95 |

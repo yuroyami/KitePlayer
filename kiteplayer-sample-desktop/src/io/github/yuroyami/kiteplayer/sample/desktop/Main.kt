@@ -12,6 +12,7 @@ import androidx.compose.ui.window.rememberWindowState
 import io.github.yuroyami.kiteplayer.sample.shared.SONG_TYPES
 import io.github.yuroyami.kiteplayer.sample.shared.sampleMedia
 import java.io.File
+import java.util.Properties
 
 /**
  * How this run was asked for. Everything has a default, so a bare `run` opens the visualiser on the
@@ -22,7 +23,7 @@ internal data class SampleOptions(
     val media: String,
     /** The media asked for by argument or property, or null. */
     val requested: String?,
-    /** The song `kiteplayer.sample.song` names, else every song in the shared media directory. */
+    /** The song asked for by name, see [namedSong], else every song in the shared media directory. */
     val songs: List<String>,
     /** True shows the video screen with its modifier toggle instead of the visualiser. */
     val classic: Boolean,
@@ -47,7 +48,7 @@ internal data class SampleOptions(
             return SampleOptions(
                 media = File(path).absolutePath,
                 requested = requested?.let { File(it).absolutePath },
-                songs = property("kiteplayer.sample.song")?.let(::listOf) ?: sharedSongs(),
+                songs = (property("kiteplayer.sample.song") ?: namedSong())?.let(::listOf) ?: sharedSongs(),
                 classic = measure || flags.contains("--modifiers"),
                 measure = measure,
                 frames = (flagValue(flags, "--frames") ?: property("kiteplayer.sample.frames"))
@@ -59,12 +60,24 @@ internal data class SampleOptions(
         }
 
         /**
+         * The song of your own that the samples play: `KITEPLAYER_SAMPLE_SONG`, else
+         * `kiteplayer.sample.song` in `local.properties` under [root]. The build of the Android
+         * sample reads the same two, in the same order (#1292). A relative path starts at [root].
+         */
+        fun namedSong(root: File = File("").absoluteFile, environment: Map<String, String> = System.getenv()): String? {
+            val named = environment["KITEPLAYER_SAMPLE_SONG"]?.takeIf { it.isNotBlank() }
+                ?: root.resolve("local.properties").takeIf { it.isFile }?.let { file ->
+                    Properties().apply { file.reader().use { load(it) } }.getProperty("kiteplayer.sample.song")
+                }?.takeIf { it.isNotBlank() }
+            return named?.let { root.resolve(it).path }
+        }
+
+        /**
          * Every song in the shared media folder, in name order.
          *
          * The desktop sample runs from the repository, so the songs are read straight from the
-         * shared module rather than copied anywhere. The build passes the folder as
-         * `kiteplayer.sample.songs`; a launch without it reads the folder relative to the working
-         * directory. An empty list means the clip plays.
+         * shared module, relative to the working directory, rather than copied anywhere. The
+         * property `kiteplayer.sample.songs` names another folder. An empty list means the clip plays.
          */
         private fun sharedSongs(): List<String> =
             File(property("kiteplayer.sample.songs") ?: "kiteplayer-sample-shared/media").listFiles().orEmpty()
@@ -72,7 +85,7 @@ internal data class SampleOptions(
                 .sortedBy { it.name }
                 .map { it.absolutePath }
 
-        /** An empty value still counts as set, so `-Pkiteplayer.sample.measure` alone works. */
+        /** An empty value still counts as set, so `-Dkiteplayer.sample.measure` alone works. */
         private fun property(key: String): String? =
             System.getProperty(key)?.takeUnless { it.equals("false", ignoreCase = true) }
 

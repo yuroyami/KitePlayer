@@ -36,4 +36,6 @@ states CC BY-SA 3.0, with no non-commercial term.
 Drop an `.mp3`, `.m4a`, `.flac`, `.ogg`, `.wav` or `.aac` file in this directory. The Android
 sample bundles every song here, the desktop sample reads them from here, and the screen offers
 them in file name order. Give the file a title, artist and copyright tag, or the sample shows
-nothing for it. `-Pkiteplayer.sample.song=<path>` plays one file instead of all of these.
+nothing for it. To play one file of your own instead of all of these, set
+`kiteplayer.sample.song=<path>` in the root `local.properties`, or set the environment variable
+`KITEPLAYER_SAMPLE_SONG` to its path. The Android, desktop and iOS samples read both.

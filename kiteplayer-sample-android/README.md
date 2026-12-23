@@ -9,12 +9,13 @@ The app opens on `VisualizerActivity`, the shared visualiser screen. It plays th
 your own instead, set `kiteplayer.sample.song` in the root `local.properties`, or set the
 `KITEPLAYER_SAMPLE_SONG` environment variable to its path.
 
-The **Other samples** button opens a launcher with four playback screens. Each one shows a
+The **Other samples** button opens a launcher with five playback screens. Each one shows a
 different way to present video:
 
 | Screen | What it uses |
 | --- | --- |
 | `MainActivity` | The native view, `KitePlayerView`, inflated from `activity_main.xml` |
+| `ViewModelPlayerActivity` | `KitePlayerView` with a player that a `ViewModel` keeps, so it plays on while the phone turns. Start here for a new app. |
 | `ComposeInteropActivity` | `KitePlayerSurface`, which hosts the same native view in Compose through `AndroidView` |
 | `ComposeVideoActivity` | `KiteVideo` with `rememberKiteVideoState(window)`, which draws the video as Compose content. The GPU path bound to the window is available from API 31. |
 | `ComposeSwapActivity` | `KitePlayerVideo`, with a button that switches between the native view and the Compose path during playback |
@@ -27,7 +28,7 @@ Two more buttons open `MainActivity` with other input:
   `MediaIo.ofAsset`. The build copies it from `testmedia/sync1080p30.mp4`, so run
   `scripts/testmedia.sh` first.
 
-Each screen owns its own player. The view screen uses the view's default controls, and the Compose
+Each screen has its own player. The view screen uses the view's default controls, and the Compose
 screens use `KitePlayerControls`. Keeping the screens separate shows how each one attaches and
 releases its renderer.
 

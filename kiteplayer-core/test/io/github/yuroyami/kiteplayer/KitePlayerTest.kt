@@ -811,4 +811,18 @@ class KitePlayerTest {
         assertEquals(-0.5f, closed.balance)
         assertEquals(SleepTimer.EndOfItem, closed.sleepTimer)
     }
+
+    /** A point that playback never reaches makes a loop or a timer that never fires and says nothing (#1248). */
+    @Test
+    fun anInfiniteLoopPointOrTimerIsRefused() = runTest {
+        val harness = CoreHarness(this)
+        val player = player(harness)
+        player.open(MediaItem("scripted://validation"))
+        assertFailsWith<IllegalArgumentException> { player.setAbLoop(Duration.INFINITE, null) }
+        assertFailsWith<IllegalArgumentException> { player.setAbLoop(1.seconds, Duration.INFINITE) }
+        assertFailsWith<IllegalArgumentException> { player.setSleepTimer(SleepTimer.After(Duration.INFINITE)) }
+        assertFailsWith<IllegalArgumentException> { player.setSleepTimer(SleepTimer.At(Duration.INFINITE)) }
+        assertFailsWith<IllegalArgumentException> { player.setSleepTimer(SleepTimer.After(1.seconds), fade = Duration.INFINITE) }
+        harness.close()
+    }
 }

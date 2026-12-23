@@ -18,13 +18,16 @@ import kotlin.time.Duration
  * - No answer, or an answer that has not moved since the question before, changes nothing. The
  *   player keeps playing on its own audio clock, and after 2 s of that it warns
  *   [PlaybackWarning.ExternalClockSilent] once. The warning is armed again when the answers move.
+ * - A negative answer, from a clock that counts down to a common start, is not followed either and
+ *   gives no warning. The player follows from the first answer at or after zero. To wait for the
+ *   start in silence, pause the player and call [KitePlayer.play] when the start comes.
  *
  * Play and pause stay with the caller's commands. A clock that stops is never read as a pause.
  */
 public fun interface ExternalClock {
     /**
      * The media position that should be audible at [atNanos], or null when this clock has no
-     * answer now.
+     * answer now. A negative position says that the item has not begun for this clock.
      *
      * [atNanos] is the instant of the question on the player's own clock, the clock that
      * [AudioClockSnapshot.hostTimeNanos] reads. The player calls this on its session thread, so it

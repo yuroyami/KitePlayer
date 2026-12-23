@@ -141,4 +141,25 @@ class ExternalClockTest {
         assertEquals(askedWhilePaused, external.asked, "a paused player does not ask the clock")
         harness.close()
     }
+
+    /** A group that counts down to its start answers below zero, which must not send the player back to its start (#1248). */
+    @Test
+    fun aClockBeforeItsStartIsNotFollowed() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000))
+        val external = started(harness)
+        val before = harness.core.position()
+        val seeksBefore = harness.source.seeks
+        external.startUs = -8_000_000L
+        harness.core.setExternalClock(external)
+        harness.run(6.seconds)
+        assertEquals(seeksBefore, harness.source.seeks, "a clock before its start is not chased with seeks")
+        assertTrue(harness.core.position() - before >= 5.seconds, "playback runs on its own clock")
+        assertTrue(
+            harness.core.warningHistory().none { it.warning is PlaybackWarning.ExternalClockSilent },
+            "a clock that counts down is not silent",
+        )
+        harness.run(5.seconds)
+        assertTrue(abs(harness.error(external)) <= 60_000L, "once the clock starts it is followed, ${harness.error(external) / 1000} ms off")
+        harness.close()
+    }
 }

@@ -1,11 +1,13 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.SeekResult
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 /**
  * A keyframe seek lands on the keyframe its [KeyframeChoice] names (#496): in a file with a
@@ -94,6 +96,21 @@ class KeyframeChoiceTest {
             List(harness.source.seekChoices.size - seeksBefore) { KeyframeChoice.Before },
             harness.source.seekChoices.drop(seeksBefore),
         )
+        harness.close()
+    }
+
+    /** A forward drag lands ahead of the finger, and the next target of the same drag is still forward (#1248). */
+    @Test
+    fun aSlowForwardDragNeverJumpsBack() = runTest {
+        val harness = openAt(12_000_000, KeyframeChoice.InSeekDirection)
+        harness.run(2.seconds)
+        val landings = mutableListOf<Long>()
+        for (target in 13_000_000L..18_000_000L step 1_000_000L) {
+            landings += harness.keyframeSeek(target)
+            harness.run(200.milliseconds)
+        }
+        assertEquals(List(6) { 20_000_000L }, landings, "the picture jumped back in a forward drag")
+        assertEquals(10_000_000, harness.keyframeSeek(17_000_000), "the drag that turns back goes back")
         harness.close()
     }
 }

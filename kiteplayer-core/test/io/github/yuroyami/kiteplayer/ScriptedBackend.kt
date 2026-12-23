@@ -349,6 +349,8 @@ internal class MediaScript(
     val videoProbe: ScriptedVideoProbe = ScriptedVideoProbe(),
     /** The channels the container declares, as a transport stream multiplex does (#505). */
     val programs: List<io.github.yuroyami.kiteplayer.MediaProgram> = emptyList(),
+    /** The editions of its chapters the scripted file holds (#501). */
+    val editions: List<io.github.yuroyami.kiteplayer.spi.SourceEdition> = emptyList(),
     /**
      * The channels from a time on, as a live multiplex announces them in a new programme table
      * (#509). Each applies from the first packet read at or past its time.
@@ -1196,6 +1198,8 @@ internal class ScriptedSource(
     }
 
     override val variants: List<io.github.yuroyami.kiteplayer.StreamVariant> get() = script.variants
+
+    override val editions: List<io.github.yuroyami.kiteplayer.spi.SourceEdition> get() = script.editions
 
     override fun decodesVariant(index: Int): Boolean = index !in script.undecodableVariants
 

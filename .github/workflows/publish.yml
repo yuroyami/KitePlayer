@@ -109,6 +109,11 @@ jobs:
             echo "::error::the version input is not a plain version number" >&2
             exit 1
           fi
+          # -dev marks the time between two releases (#1265). The release commit takes it off.
+          if [[ "${VERSION}" == *-dev ]]; then
+            echo "::error::${VERSION} is the version of a local build, not of a release" >&2
+            exit 1
+          fi
           template_version="$(sed -n 's/^    version:[[:space:]]*//p' library.module-template.yaml | tr -d '[:space:]')"
           expected="${VERSION}"
           if [ "${template_version}" != "${expected}" ]; then

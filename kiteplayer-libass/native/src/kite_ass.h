@@ -145,7 +145,9 @@ static inline int kite_ass_open_track(kite_ass *self, const char *header, int si
     kite_ass_drop_track(self);
     self->track = ass_new_track(self->library);
     if (!self->track) return 0;
-    if (header && size > 0) ass_process_codec_private(self->track, header, size);
+    /* Called for an empty header too: it is what sets the event format, and without one libass drops
+     * every event (#1345). It copies size + 1 bytes, so an empty string is safe. */
+    ass_process_codec_private(self->track, header && size > 0 ? header : "", header && size > 0 ? size : 0);
     ass_configure_prune(self->track, KITE_ASS_STREAM_PRUNE_MS);
     return 1;
 }

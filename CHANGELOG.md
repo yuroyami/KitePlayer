@@ -974,6 +974,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- An ASS track without its header, which some tools drop from a Matroska file, shows its lines with
+  libass's default style, where it showed nothing (#1345).
 - ASS text over an anamorphic video, such as a DVD, has its right width, where it was about 30
   percent too narrow (#1344).
 - Typeset ASS subtitles keep their shape and their place on the picture when the video fills the

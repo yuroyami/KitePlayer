@@ -316,7 +316,11 @@ internal class StoredResponse(
     }
 }
 
-/** The SHA-256 of [input] in lower case hexadecimal. Names in the store are digests, so no address or login is written to it. */
+/**
+ * The SHA-256 of [input] in lower case hexadecimal. Names in the store are digests, so no file is
+ * called by an address or a login. The record inside an entry does hold
+ * the address that answered.
+ */
 internal fun sha256Hex(input: ByteArray): String {
     val h = intArrayOf(
         0x6a09e667, -0x4498517b, 0x3c6ef372, -0x5ab00ac6, 0x510e527f, -0x64fa9774, 0x1f83d9ab, 0x5be0cd19,

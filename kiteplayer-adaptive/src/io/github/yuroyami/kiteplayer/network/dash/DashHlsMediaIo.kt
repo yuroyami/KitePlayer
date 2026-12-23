@@ -138,7 +138,7 @@ internal class DashHlsMediaIo(
      * The start on the plan's timeline of each segment whose `emsg` boxes are read (#702), by its
      * address and the byte it starts at, and the events found in them that were not taken yet.
      */
-    private val inbandStarts = HashMap<String, InbandStart>()
+    private val inbandStarts = LinkedHashMap<String, InbandStart>()
     @OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
     private val inbandFound = kotlin.concurrent.atomics.AtomicReference(emptyList<Pair<Long, io.github.yuroyami.kiteplayer.TimedEvent>>())
 

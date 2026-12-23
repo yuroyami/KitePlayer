@@ -47,15 +47,22 @@ internal class WebAudioWorkletDevice private constructor(
 
     override fun endOfMedia(): Unit = webAudioEnd(state)
 
+    override fun setAudible(audible: Boolean): Unit = webAudioSessionUse(state, audible = audible)
+
     override suspend fun resume() {
+        webAudioSessionUse(state, playing = true)
         awaitJs(webAudioResume(state))
     }
 
     override suspend fun suspendPlayback() {
+        webAudioSessionUse(state, playing = false)
         awaitJs(webAudioSuspend(state))
     }
 
-    override fun close(): Unit = webAudioClose(state)
+    override fun close() {
+        webAudioSessionLeave(state)
+        webAudioClose(state)
+    }
 
     companion object {
         /**
@@ -318,6 +325,7 @@ internal fun webAudioUnlock(state: JsAny) {
 @JsFun(
     """() => {
       if (globalThis.__kiteAudioUnlock) return;
+      globalThis.__kiteAudioSessionUsers = new Set();
       globalThis.__kiteAudioUnlock = (s) => {
         if (s.closed || s.paused || !s.ctx || s.ctx.state === 'running' || s.ctx.state === 'closed') return;
         try { const p = s.ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {}

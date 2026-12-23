@@ -905,6 +905,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- In Safari on an iPhone, a page has sound while the phone is on silent, as a page with a video
+  element has. `WebAudioSession.managed = false` leaves the audio session to the page (#1096).
 - In Safari on an iPhone, playback goes on after a call or a visit to another app, at the latest
   with the next tap (#1214).
 - In the browser, a seek, a start and an end no longer report a false audio underrun (#1207).

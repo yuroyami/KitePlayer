@@ -58,6 +58,7 @@ internal class WebAudioSink(
     private var accepted: AudioFormat? = null
     private var reportedUnderrunFrames = 0
     private var closed = false
+    private var audible = true
 
     private val _events = MutableSharedFlow<AudioSinkEvent>(extraBufferCapacity = 8)
     override val events: Flow<AudioSinkEvent> = _events
@@ -108,6 +109,19 @@ internal class WebAudioSink(
             delay(idleMillis)
             device.suspendPlayback()
         }
+    }
+
+    /**
+     * The ring keeps the whole volume, so this answers false. It only tells the page whether the
+     * player has sound, for the browser's audio session (#1096).
+     */
+    override fun setDeviceGain(gain: Float): Boolean {
+        val audible = gain > 0f
+        if (audible != this.audible) {
+            this.audible = audible
+            device.setAudible(audible)
+        }
+        return false
     }
 
     /** Suspending the context cuts the sound where it is, so the engine fades it first (#486). */
@@ -307,6 +321,9 @@ internal interface WebAudioDevice {
 
     /** No block follows the queued ones, so the silence after them is no underrun (#1207). */
     fun endOfMedia()
+
+    /** The volume left zero or reached it. A device starts audible. */
+    fun setAudible(audible: Boolean) = Unit
 
     suspend fun resume()
 

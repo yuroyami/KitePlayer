@@ -104,6 +104,8 @@ internal class DashHlsMediaIo(
 
     /** The addresses the playlists of a presentation that has ended named as segments or initializations (#547). */
     private val named = HashSet<String>()
+
+    /** The segments of each file read by its index, on the file's own media time, by the file and its index's place. */
     private val indexed = HashMap<String, DashTimedPlan>()
     private val sequences = HashMap<String, LiveSequence>()
 
@@ -593,7 +595,7 @@ internal class DashHlsMediaIo(
     /** Keeps where each segment of [plan] starts, when the manifest declares events in segments. Called under [lock]. */
     private fun noteInband(plan: DashTimedPlan) {
         if (inbandSchemes(manifest).isEmpty()) return
-        for (segment in plan.segments) inbandStarts[inbandKey(segment.url, segment.range?.first ?: 0L)] = segment.startMicros
+        for (segment in plan.segments) inbandStarts[inbandKey(segment.url, segment.range?.first ?: 0L)] = segment.startMicros - segment.beforeMicros
         // A day of two second segments in two tracks; the oldest leave first.
         if (inbandStarts.size > MAX_INBAND_SEGMENTS) inbandStarts.keys.take(inbandStarts.size - MAX_INBAND_SEGMENTS).forEach(inbandStarts::remove)
     }
@@ -695,16 +697,7 @@ internal class DashHlsMediaIo(
                 periodStartMicros = timing.startMicros, periodDurationMicros = timing.durationMicros,
                 // The joined plan counts in the presentation's time, and the Period's in its own.
                 notBeforeMicros = notBefore?.let { it - timing.startMicros },
-            ) ?: run {
-                val base = checkNotNull(representation.segmentBase) { "a representation without segments" }
-                indexed.getOrPut("${representation.baseUrl}#${base.indexRange}") {
-                    if (DashHls.isWebm(set, representation)) {
-                        webmPlan(representation, base, timing.durationMicros)
-                    } else {
-                        indexedPlan(representation, base)
-                    }
-                }
-            }
+            ) ?: filePlan(set, representation, timing.durationMicros)
             // The Period's media time, less its offset, is Period time; the presentation keeps the
             // reference Period's picture where its own media time put it.
             val shift = (timing.startMicros - referenceStartMicros) + referenceOffsetMicros - representation.offsetMicros()
@@ -723,10 +716,13 @@ internal class DashHlsMediaIo(
             }
             var first = index > runStart
             for (segment in periodPlan.segments) {
-                val start = timing.startMicros + segment.startMicros
+                // A segment that began before its Period is listed from the Period's start, where
+                // the last Period's time ends (#1084).
+                val start = timing.startMicros + maxOf(segment.startMicros, 0L)
                 val periodEnd = timing.endMicros
                 if (periodEnd != null && start >= periodEnd) break
-                val duration = if (periodEnd != null) minOf(segment.durationMicros, periodEnd - start) else segment.durationMicros
+                val whole = segment.durationMicros + minOf(segment.startMicros, 0L)
+                val duration = if (periodEnd != null) minOf(whole, periodEnd - start) else whole
                 val address: String
                 if (format != null) {
                     address = "$root/${timing.key}/${segment.number}.vtt"
@@ -747,7 +743,7 @@ internal class DashHlsMediaIo(
                 }
                 segments += DashTimedSegment(
                     address, null, segment.number, start, duration.coerceAtLeast(1),
-                    initializationUrl = initAddress, discontinuity = first,
+                    initializationUrl = initAddress, discontinuity = first, beforeMicros = maxOf(-segment.startMicros, 0L),
                 )
                 first = false
             }
@@ -996,14 +992,37 @@ internal class DashHlsMediaIo(
         val set = period.adaptationSets[setIndex]
         val representation = set.representations[representationIndex]
         DashManifestParser.timedPlan(from, period, representation, policy, now, notBeforeMicros = notBefore)?.let { return it }
+        return filePlan(set, representation, from.periodTimings().single().durationMicros)
+    }
+
+    /**
+     * The segments of [representation]'s one file that a Period of [totalMicros] plays, by the
+     * file's own index. The index gives media time, and a Period starts at the presentation time
+     * offset in it: what ends before that or begins after the Period's end is left out (#1084).
+     */
+    private suspend fun filePlan(set: DashAdaptationSet, representation: DashRepresentation, totalMicros: Long?): DashTimedPlan {
         val base = checkNotNull(representation.segmentBase) { "a representation without segments" }
-        return indexed.getOrPut(track.address) {
-            if (DashHls.isWebm(set, representation)) {
-                webmPlan(representation, base, period.durationMicros ?: from.durationMicros)
-            } else {
-                indexedPlan(representation, base)
+        val offset = representation.offsetMicros()
+        val file = indexed.getOrPut("${representation.baseUrl}#${base.indexRange}") {
+            if (DashHls.isWebm(set, representation)) webmPlan(representation, base) else indexedPlan(representation, base)
+        }
+        fun from(start: Long): List<DashTimedSegment> {
+            val end = totalMicros?.takeIf { it > 0 }?.let { start + it }
+            return file.segments.mapNotNull { segment ->
+                val ends = when {
+                    segment.durationMicros != UNKNOWN_LENGTH -> segment.startMicros + segment.durationMicros
+                    // The last clusters of a WebM file that states no length last as long as the Period does.
+                    end != null && end > segment.startMicros -> end
+                    else -> segment.startMicros + (file.segments.getOrNull(file.segments.size - 2)?.durationMicros ?: 1_000_000L)
+                }
+                if (ends <= start || (end != null && segment.startMicros >= end)) return@mapNotNull null
+                DashTimedSegment(segment.url, segment.range, segment.number, segment.startMicros - start, ends - segment.startMicros)
             }
         }
+        // A manifest may state no offset for media that starts late. Such a file has always been
+        // counted from its first segment, and nothing else of it fits the Period.
+        val segments = from(offset).ifEmpty { from(file.segments.first().startMicros) }
+        return DashTimedPlan(file.initializationUrl, file.initializationRange, segments)
     }
 
     /**
@@ -1082,7 +1101,7 @@ internal class DashHlsMediaIo(
         }
     }
 
-    /** The segments that [base]'s segment index names, read from its file. */
+    /** The segments that [base]'s segment index names, read from its file, on the file's own media time. */
     private suspend fun indexedPlan(representation: DashRepresentation, base: DashSegmentBase): DashTimedPlan {
         val file = representation.baseUrl
         val indexRange = base.indexRange ?: findIndex(file)
@@ -1091,12 +1110,11 @@ internal class DashHlsMediaIo(
         }
         val references = SegmentIndex.parse(readRange(file, indexRange), indexRange.first)
         if (references.isEmpty()) throw DashUnsupportedException("the segment index of ${representation.id} names no segments")
-        val firstStart = references.first().startMicros
         return DashTimedPlan(
             initializationUrl = base.initializationUrl ?: file,
             initializationRange = base.initializationRange ?: (0L until indexRange.first).takeIf { indexRange.first > 0 },
             segments = references.mapIndexed { index, reference ->
-                DashTimedSegment(file, reference.range, index + 1L, reference.startMicros - firstStart, reference.durationMicros)
+                DashTimedSegment(file, reference.range, index + 1L, reference.startMicros, reference.durationMicros)
             },
         )
     }
@@ -1106,10 +1124,11 @@ internal class DashHlsMediaIo(
      * cue point's cluster to the next (#401). The start of the file says where the `Segment`'s
      * data begins, which the cluster positions count from, the timestamp scale, and, when the
      * manifest gives no index range, where the `Cues` are. The last run ends where the `Cues`
-     * begin when they follow the clusters, or else at the end of the `Segment` or the file, and
-     * lasts until [totalMicros], or as long as the run before it when nothing gives the length.
+     * begin when they follow the clusters, or else at the end of the `Segment` or the file. It lasts
+     * as long as the file says it does, or [UNKNOWN_LENGTH] when the file does not say. The times are
+     * the file's own media time.
      */
-    private suspend fun webmPlan(representation: DashRepresentation, base: DashSegmentBase, totalMicros: Long?): DashTimedPlan {
+    private suspend fun webmPlan(representation: DashRepresentation, base: DashSegmentBase): DashTimedPlan {
         val file = representation.baseUrl
         val headEnd = base.initializationRange?.let { it.last + 1 } ?: WEBM_HEAD_BYTES
         // The range comes from the manifest, and a head of 1 GiB was allocated before a byte came (#626).
@@ -1139,17 +1158,17 @@ internal class DashHlsMediaIo(
         }
         val end = if (cuesRange.first > starts.last()) cuesRange.first else layout.segmentEnd ?: sizeOf(file)
         fun micros(tick: Long): Long = tick * layout.timestampScaleNanos / 1000
-        val total = totalMicros ?: layout.durationNanos?.let { (it / 1000).toLong() }
+        val total = layout.durationNanos?.let { (it / 1000).toLong() }
         val segments = ArrayList<DashTimedSegment>(starts.size)
         for (i in starts.indices) {
-            val startMicros = micros(ticks[i] - ticks[0])
+            val startMicros = micros(ticks[i])
             val durationMicros = when {
-                i + 1 < starts.size -> micros(ticks[i + 1] - ticks[i])
+                i + 1 < starts.size -> (micros(ticks[i + 1]) - startMicros).coerceAtLeast(1)
                 total != null && total > startMicros -> total - startMicros
-                else -> segments.lastOrNull()?.durationMicros ?: 1_000_000L
+                else -> UNKNOWN_LENGTH
             }
             val until = if (i + 1 < starts.size) starts[i + 1] else end
-            segments += DashTimedSegment(file, starts[i] until until, i + 1L, startMicros, durationMicros.coerceAtLeast(1))
+            segments += DashTimedSegment(file, starts[i] until until, i + 1L, startMicros, durationMicros)
         }
         return DashTimedPlan(
             initializationUrl = base.initializationUrl ?: file,
@@ -1318,6 +1337,9 @@ internal class DashHlsMediaIo(
 
         /** How much of a WebM file is read to find its layout when the manifest gives no initialization range. */
         private const val WEBM_HEAD_BYTES = 64L * 1024
+
+        /** The length of a file's last segment when the file does not say how long it lasts. */
+        private const val UNKNOWN_LENGTH = -1L
 
         /** The longest EBML element header: a four byte ID and an eight byte size. */
         private const val EBML_HEADER_BYTES = 12L

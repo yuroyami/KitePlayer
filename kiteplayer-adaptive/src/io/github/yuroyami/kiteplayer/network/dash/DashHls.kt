@@ -17,6 +17,8 @@ internal class DashTimedSegment(
     val initializationRange: LongRange? = null,
     /** Whether a new Period begins with this segment. */
     val discontinuity: Boolean = false,
+    /** How much of the segment lies before [startMicros], because it began before its Period did (#1084). */
+    val beforeMicros: Long = 0,
 )
 
 /**
@@ -342,7 +344,7 @@ internal object DashHls {
                     }
                 }
                 if (planTimes && grid == null) {
-                    append(io.github.yuroyami.kiteplayer.network.STAND_IN_PLAN_TIME_TAG).append(segment.startMicros).append('\n')
+                    append(io.github.yuroyami.kiteplayer.network.STAND_IN_PLAN_TIME_TAG).append(segment.startMicros - segment.beforeMicros).append('\n')
                 }
                 if (dateOriginMicros != null && grid == null) {
                     append("#EXT-X-PROGRAM-DATE-TIME:").append(dateTime(dateOriginMicros + segment.startMicros)).append('\n')

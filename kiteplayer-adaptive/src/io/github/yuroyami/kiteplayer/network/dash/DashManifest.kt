@@ -1682,7 +1682,8 @@ public object DashManifestParser {
     /**
      * [timeline] laid out segment by segment, at most [limit] of them, keeping those in [window].
      * An `r` of -1 repeats until the next entry's start, the Period's end, or for a live
-     * presentation the live edge. Times count from [presentationTimeOffset].
+     * presentation the live edge. Times count from [presentationTimeOffset], and a segment that ends
+     * before the Period starts or begins after it ends is left out (#1084).
      */
     private fun expandTimeline(
         timeline: List<DashTimelineEntry>,
@@ -1717,20 +1718,20 @@ public object DashManifestParser {
             while (repeat <= repeats) {
                 if (limit != null && index >= limit) return out
                 val startMicros = micros(minus(time, presentationTimeOffset, "a segment start"))
-                if (window != null) {
-                    // Nothing that starts at the live edge has ended, and the timeline is in order.
-                    if (startMicros >= window.edgeMicros) return out
-                    // A live timeline can repeat one entry for days: step over what left the window.
-                    val behind = window.fromMicros - (startMicros + durationMicros)
-                    val skip = if (behind > 0 && durationMicros > 0) minOf(behind / durationMicros, repeats - repeat) else 0
-                    if (skip > 0) {
-                        time = plus(time, times(skip, entry.d, "a segment time"), "a segment time")
-                        index = plus(index, skip, "a segment number")
-                        repeat += skip
-                        continue
-                    }
+                // Nothing that starts at the live edge has ended, and the timeline is in order.
+                if (window != null && startMicros >= window.edgeMicros) return out
+                if (totalMicros != null && totalMicros > 0 && startMicros >= totalMicros) return out
+                // A timeline can repeat one entry for days: step over what left the live window, and
+                // over what a media file holds before the Period starts in it (#1084).
+                val behind = maxOf(window?.fromMicros ?: 0L, 0L) - (startMicros + durationMicros)
+                val skip = if (behind > 0) minOf(behind / durationMicros, repeats - repeat) else 0
+                if (skip > 0) {
+                    time = plus(time, times(skip, entry.d, "a segment time"), "a segment time")
+                    index = plus(index, skip, "a segment number")
+                    repeat += skip
+                    continue
                 }
-                if (window.holds(startMicros + durationMicros)) {
+                if (startMicros + durationMicros > 0 && window.holds(startMicros + durationMicros)) {
                     require(out.size < MAX_PLAN_URLS) { "the segment plan needs more than $MAX_PLAN_URLS URLs" }
                     out += TimelineSegment(index, time, startMicros, durationMicros)
                 }

@@ -15,11 +15,17 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION=$(tr -d '[:space:]' < "$ROOT/emscripten-version.txt")
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "emscripten-version.txt holds '$VERSION', not an exact version" >&2; exit 2; }
+# The commit of the emsdk repository that the tag of that version named when it was pinned. A tag can
+# move, and this commit holds the SDK's own table of what to download (#1236). A new version in
+# emscripten-version.txt needs its commit here: git ls-remote https://github.com/emscripten-core/emsdk refs/tags/<version>
+EMSDK_COMMIT=a7c808831a666cc903fedb906c171a718cd97341
 DIR="${1:?usage: $0 <install dir>}"
 
 if [ ! -x "$DIR/emsdk" ]; then
     git clone --depth 1 --branch "$VERSION" https://github.com/emscripten-core/emsdk.git "$DIR"
 fi
+commit=$(git -C "$DIR" rev-parse HEAD)
+[ "$commit" = "$EMSDK_COMMIT" ] || { echo "the emsdk tag $VERSION is commit $commit, not the pinned $EMSDK_COMMIT" >&2; exit 1; }
 "$DIR/emsdk" install "$VERSION"
 "$DIR/emsdk" activate "$VERSION"
 

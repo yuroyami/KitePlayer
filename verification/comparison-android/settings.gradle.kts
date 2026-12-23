@@ -1,5 +1,5 @@
 // The Android instrument of the player comparison (#692): one app that plays the same clip through
-// Media3 and through KitePlayer. scripts/comparison-android.sh builds it, installs it and runs it.
+// Media3 and through KitePlayer. scripts/comparison-android.py builds it, installs it and runs it.
 pluginManagement {
     repositories {
         google()

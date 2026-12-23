@@ -6,7 +6,7 @@
  * unit holding `kprt_ring_create` has `_malloc` in that list. So this file is the one that may
  * allocate and the other is the one that may run on the device's thread, and no file is both.
  *
- * The Kotlin ring at `kiteplayer-core/src/commonMain/kotlin/.../internal/KotlinAudioRing.kt` is
+ * The Kotlin ring at `kiteplayer-core/src/.../internal/KotlinAudioRing.kt` is
  * the specification, not a suggestion: the differential oracle drives both through the same
  * scripted sequence and asserts the samples, the frame counts, the published anchor and the
  * underrun counter agree exactly. So every place where this file deliberately DIFFERS is marked,

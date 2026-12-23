@@ -26,8 +26,8 @@
 # when NOTICE does not name a version that the artifacts contain. Needs curl, unzip, shasum and jq.
 #
 # The document describes the pinned archives. A build that takes its chain from
-# ../KiteFFmpeg/native-libs/deps or from -Pkiteplayer.libass.root links whatever that directory
-# holds. For that reason the document for a release comes from the publish workflow, where the
+# ../KiteFFmpeg/native-libs/deps or from the folder that KITEPLAYER_LIBASS_ROOT names links whatever
+# that directory holds. For that reason the document for a release comes from the publish workflow, where the
 # build downloads the pinned archives.
 
 set -euo pipefail

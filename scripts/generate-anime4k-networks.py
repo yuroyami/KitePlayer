@@ -28,7 +28,7 @@ NETWORKS = [
 OUTPUT = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     "..",
-    "kiteplayer-output/src/androidAndAppleMain/kotlin/io/github/yuroyami/kiteplayer/output/Anime4kNetworks.kt",
+    "kiteplayer-output/src@androidAndApple/io/github/yuroyami/kiteplayer/output/Anime4kNetworks.kt",
 )
 WHEN = "//!WHEN OUTPUT.w MAIN.w / 1.200 > OUTPUT.h MAIN.h / 1.200 > *"
 DEPTH_TO_SPACE_BODY = """vec4 hook() {
@@ -204,6 +204,8 @@ def kotlin(networks):
 def main():
     if len(sys.argv) != 2:
         fail("usage: generate-anime4k-networks.py <Anime4K checkout at " + TAG + ">")
+    if not os.path.isdir(os.path.dirname(OUTPUT)):
+        fail(f"{os.path.normpath(os.path.dirname(OUTPUT))} does not exist. Correct OUTPUT in this script.")
     text = kotlin(NETWORKS)
     with open(OUTPUT, "w", encoding="utf-8") as handle:
         handle.write(text)

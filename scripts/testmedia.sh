@@ -1299,9 +1299,8 @@ ffmpeg -v error -y -i stereo/sbs-half.mkv -vf "format=rgb24,stereo3d=sbsl:arcd" 
 # ffmpeg upgrade into a red build. They record what made the clips so the next difference is a diff
 # rather than an investigation. CI prints it; a reader compares two runs and sees the version move.
 #
-# The generator VERSION is a different matter and IS gated, at the top of this script, because it
-# fires only when the toolchain genuinely moves rather than on every regeneration. That was the
-# open half of the fixture pin.
+# The generator VERSION gates nothing by itself either. The top of this script records it and warns
+# when its major is not the expected one, and only TESTMEDIA_STRICT_FFMPEG=1 turns that into a stop.
 echo "H.264 elementary stream, 320x240 at 30 fps with no B-frames, for captions written into it"
 # The A/53 caption messages are written into it by the test that reads it, byte by byte, so every
 # caption it expects is visible there (#236). No ffmpeg puts captions of its own making into a

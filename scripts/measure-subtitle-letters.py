@@ -119,7 +119,7 @@ POOLED = " «»–\u2014‘’‚“”„•…‹›"
 MIN_COUNT = 3
 
 # Where the guess finds the table.
-OUTPUT = "kiteplayer-core/src/commonMain/kotlin/io/github/yuroyami/kiteplayer/internal/SubtitleLetters.kt"
+OUTPUT = "kiteplayer-core/src/io/github/yuroyami/kiteplayer/internal/SubtitleLetters.kt"
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -233,7 +233,8 @@ def count_east_asian(encoding, lines):
 
 
 def kotlin_char(c):
-    printable = c.isprintable() and not unicodedata.category(c).startswith("M") and c not in '"\\$'
+    # U+2014 is written as an escape, because no file of this repository may hold the character.
+    printable = c.isprintable() and not unicodedata.category(c).startswith("M") and c not in '"\\$\u2014'
     return c if printable else f"\\u{ord(c):04X}"
 
 
@@ -265,6 +266,10 @@ def main():
     parser.add_argument("--held-out", help="write each language's unmeasured lines to this directory")
     parser.add_argument("--pins", action="store_true", help="print the checksums instead of checking them")
     args = parser.parse_args()
+    # Before the downloads, so a moved source folder does not cost them (#1236).
+    folder = os.path.dirname(os.path.join(ROOT, OUTPUT))
+    if not args.pins and not os.path.isdir(folder):
+        sys.exit(f"{folder} does not exist. Correct OUTPUT in this script.")
 
     rows = []
     capital_rows = []

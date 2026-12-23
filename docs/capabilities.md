@@ -37,18 +37,18 @@ A tick is every target of the platform; otherwise the cell names the targets the
 What each renderer says it does, which is what the engine reads to warn an app that a
 setting has no effect. `VideoRenderer` applies picture controls unless a renderer says
 otherwise. It shows no HDR and no 360 degree view, and mixes no frames for smooth motion,
-unless it says it does.
+unless it says it does. It applies render quality settings unless it says otherwise, and draws
+no 3D anaglyph unless it says it does.
 
-| Renderer | Module | Source folder | Picture controls | Gamma | HDR on an HDR screen | 360 degree video | Smooth motion | Dolby Vision on the GPU |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `NoPictureRenderer` | `kiteplayer-compose-video` | `js` | no | no | no | no | no | no |
-| `KiteVideoRenderer` | `kiteplayer-compose-video` | `threaded` | yes | yes | no | yes | on Android, when the display reports its refresh rate | no |
-| `WebKiteVideoRenderer` | `kiteplayer-compose-video` | `wasmJs` | yes | yes | no | yes | no | no |
-| `AndroidGpuImageVideoRenderer` | `kiteplayer-output` | `android` | yes | yes | no | no | when the display reports its refresh rate | no |
-| `AndroidSurfaceVideoRenderer` | `kiteplayer-output` | `android` | only without a MediaCodec target | only without a MediaCodec target | when the screen and the stream allow | yes | no | no |
-| `MetalVideoRenderer` | `kiteplayer-output` | `appleNotWatch` | yes | yes | when the screen and the stream allow | yes | when the display reports its refresh rate | yes |
-| `SampleBufferVideoRenderer` | `kiteplayer-output` | `appleNotWatch` | no | no | no | no | no | no |
-| `AwtCanvasVideoRenderer` | `kiteplayer-output` | `jvm` | no | no | no | yes | no | no |
-| `AppKitVideoRenderer` | `kiteplayer-output` | `macosArm64` | yes | yes | no | no | no | no |
-| `UIKitVideoRenderer` | `kiteplayer-output` | `uikit` | yes | yes | no | no | no | no |
-| `WebCanvasVideoRenderer` | `kiteplayer-output` | `wasmJs` | no | no | no | no | no | no |
+| Renderer | Module | Source folder | Picture controls | Gamma | HDR on an HDR screen | 360 degree video | Smooth motion | Dolby Vision on the GPU | Render quality settings | 3D as anaglyph |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `KiteVideoRenderer` | `kiteplayer-compose-video` | `threaded` | yes | yes | no | yes | on Android, when the display reports its refresh rate | no | yes | except on Android |
+| `WebKiteVideoRenderer` | `kiteplayer-compose-video` | `wasmJs` | yes | yes | no | yes | no | no | yes | no |
+| `AndroidGpuImageVideoRenderer` | `kiteplayer-output` | `android` | yes | yes | no | no | when the display reports its refresh rate | no | yes | no |
+| `AndroidSurfaceVideoRenderer` | `kiteplayer-output` | `android` | only without a MediaCodec target | only without a MediaCodec target | when the screen and the stream allow | yes | no | no | no | no |
+| `MetalVideoRenderer` | `kiteplayer-output` | `appleNotWatch` | yes | yes | when the screen and the stream allow | yes | when the display reports its refresh rate | yes | yes | no |
+| `SampleBufferVideoRenderer` | `kiteplayer-output` | `appleNotWatch` | no | no | no | no | no | no | no | no |
+| `AwtCanvasVideoRenderer` | `kiteplayer-output` | `jvm` | no | no | no | yes | no | no | no | no |
+| `AppKitVideoRenderer` | `kiteplayer-output` | `macosArm64` | yes | yes | no | no | no | no | no | no |
+| `UIKitVideoRenderer` | `kiteplayer-output` | `uikit` | yes | yes | no | no | no | no | no | no |
+| `WebCanvasVideoRenderer` | `kiteplayer-output` | `wasmJs` | no | no | no | no | no | no | no | no |

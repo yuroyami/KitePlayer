@@ -711,7 +711,7 @@ waiting data, hands the track to the built-in styling.
 ## The libass chain
 
 - The chain (libass, HarfBuzz, FreeType, FriBidi) is cross-built in the sibling and found in this
-  order: `-Pkiteplayer.libass.root`, then `../KiteFFmpeg/native-libs/deps`, then a download from the
+  order: `KITEPLAYER_LIBASS_ROOT`, then `../KiteFFmpeg/native-libs/deps`, then a download from the
   KiteFFmpeg release pinned in `kiteplayer-libass/ass-chain.sha256`. CI and a fresh clone take the
   third road, so the release asset must exist before either can build the module. Package the
   assets with the sibling's `scripts/package-ass-chain.sh` and re-pin after every chain rebuild.

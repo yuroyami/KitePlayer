@@ -54,6 +54,7 @@ class WarningAuditTest {
         PlaybackWarning.SegmentStoreFailed("x"),
         PlaybackWarning.AudioTapFailed("x"),
         PlaybackWarning.RecordingStopped("x.mkv", "x"),
+        PlaybackWarning.SourceDamaged(kotlin.time.Duration.ZERO),
         PlaybackWarning.SourceReconnecting(1_024, 1, "x"),
         PlaybackWarning.AddressRenewed("https://cdn.example/seg-1.ts", 403),
         PlaybackWarning.Reconnecting(PlaybackError.SourceStalled("https://cdn.example/live.m3u8", kotlin.time.Duration.ZERO)),

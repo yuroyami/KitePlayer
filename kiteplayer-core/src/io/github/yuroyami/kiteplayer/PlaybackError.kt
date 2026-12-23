@@ -797,6 +797,14 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * The media is damaged a little after [at], a time of the media, and playback goes on past the
+     * damage: a read past a broken place of the file (#1137), or a packet that a decoder skipped (#1335). Said once for each open item, however many damaged places it has.
+     */
+    public data class SourceDamaged(val at: kotlin.time.Duration) : PlaybackWarning() {
+        override val message: String get() = "the file is damaged at about $at; playback goes on past it"
+    }
+
+    /**
      * The queue item at [index] did not follow the one before it without a gap. The device
      * stopped at the end of that item, and this one opened from scratch, as it does with
      * [QueueConfig.gapless] off. [reason] names what stopped the gapless handoff.

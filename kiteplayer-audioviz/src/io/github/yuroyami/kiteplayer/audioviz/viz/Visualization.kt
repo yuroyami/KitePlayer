@@ -483,3 +483,10 @@ internal fun Visualization.restart() {
     reset()
     warp?.restart()
 }
+
+/** Whether it echoes at all, in a calm song or a loud one. */
+internal val Visualization.hasTrail: Boolean get() = trailAt(0f) > 0f || trailAt(0.5f) > 0f || trailAt(1f) > 0f
+
+/** Whether the governor can make a frame of it cheaper: see [VizQualityStep]. */
+internal val Visualization.simplifies: Boolean
+    get() = post.bloom > 0f || hasTrail || mapping?.quality?.contains(VizQualityControl.BoundedPool) == true

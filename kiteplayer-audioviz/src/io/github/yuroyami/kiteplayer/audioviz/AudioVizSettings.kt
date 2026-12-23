@@ -36,13 +36,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSwitches
 import io.github.yuroyami.kiteplayer.audioviz.viz.RenderStats
+import io.github.yuroyami.kiteplayer.audioviz.viz.Visualization
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizQualityStep
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.paletteFor
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizParam
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizTransition
+import io.github.yuroyami.kiteplayer.audioviz.viz.hasTrail
+import io.github.yuroyami.kiteplayer.audioviz.viz.simplifies
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.ChoiceGene
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gene
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.NumberGene
@@ -51,7 +55,8 @@ import kotlin.math.roundToInt
 
 /**
  * The settings for [state]: the drawing's own settings and its recipe, the palette, the finishing
- * pass, the render detail with a frame-time bar, and the director. Every control writes straight
+ * pass, the render detail with a frame-time bar, reduced motion, and the director. A part of the
+ * finishing pass or of the detail shows only while a drawing on screen uses it. Every control writes straight
  * into what the drawing reads on its next frame, so a change shows at once.
  *
  * [palettes] are the swatches offered: the built-in ones and [VizPalette.Artist] by default. Add one
@@ -100,18 +105,15 @@ public fun AudioVizSettings(
         }
         Note(state.palette.name)
 
-        Heading("Finishing")
-        val switches = state.switches
-        Toggle("Glow round bright parts", switches.bloom) { state.switches = switches.copy(bloom = it) }
-        Toggle("Colour fringes at the edges", switches.aberration) { state.switches = switches.copy(aberration = it) }
-        Toggle("Darker corners", switches.vignette) { state.switches = switches.copy(vignette = it) }
-        Toggle("Film grain", switches.grain) { state.switches = switches.copy(grain = it) }
-        Toggle("Tear when a drop lands", switches.glitch) { state.switches = switches.copy(glitch = it) }
-        Toggle("Old screen lines", switches.scanlines) { state.switches = switches.copy(scanlines = it) }
-        if (switches != PostSwitches.All) PanelButton("All back on") { state.switches = PostSwitches.All }
+        // The drawing on screen, and the one on its way in.
+        val shown = listOfNotNull(drawing, state.director.incoming.takeIf { state.directed })
+        Finishing(state, shown.map { it.post.calmed(state.reducedMotion) })
 
         Heading("Detail")
-        Detail(state, tick)
+        Detail(state, tick, shown)
+
+        Heading("Motion")
+        Toggle("Reduced motion", state.reducedMotion) { state.reducedMotion = it }
 
         Heading("Director")
         Toggle("Change drawings with the music", state.directed) { state.directed = it }
@@ -178,19 +180,48 @@ private fun GeneControl(gene: Gene, tick: Int) {
     }
 }
 
-/** How much of the canvas trailing drawings render at, and where the time of a frame goes. */
+/** The parts of the finishing pass that one of [passes] uses. The others would change nothing on screen (#1181). */
 @Composable
-private fun Detail(state: AudioVizState, tick: Int) {
+private fun Finishing(state: AudioVizState, passes: List<PostSpec>) {
+    if (passes.all { it.isOff }) return
+    val switches = state.switches
+    Heading("Finishing")
+    if (passes.any { it.bloom > 0f }) {
+        Toggle("Glow round bright parts", switches.bloom) { state.switches = switches.copy(bloom = it) }
+    }
+    if (passes.any { it.aberration > 0f }) {
+        Toggle("Colour fringes at the edges", switches.aberration) { state.switches = switches.copy(aberration = it) }
+    }
+    if (passes.any { it.vignette > 0f }) {
+        Toggle("Darker corners", switches.vignette) { state.switches = switches.copy(vignette = it) }
+    }
+    if (passes.any { it.grain > 0f }) Toggle("Film grain", switches.grain) { state.switches = switches.copy(grain = it) }
+    if (passes.any { it.glitch }) {
+        Toggle("Tear when a drop lands", switches.glitch) { state.switches = switches.copy(glitch = it) }
+    }
+    if (passes.any { it.scanlines > 0f }) {
+        Toggle("Old screen lines", switches.scanlines) { state.switches = switches.copy(scanlines = it) }
+    }
+    if (switches != PostSwitches.All) PanelButton("All back on") { state.switches = PostSwitches.All }
+}
+
+/** What a frame may cost and where its time goes, with only the controls that act on one of [shown]. */
+@Composable
+private fun Detail(state: AudioVizState, tick: Int, shown: List<Visualization>) {
     var scale by remember(state) { mutableFloatStateOf(state.quality.scale) }
     var dynamic by remember(state) { mutableStateOf(state.quality.dynamic) }
-    Note("Trailing drawings render at ${(scale * 100).roundToInt()}% of the view")
-    Slider("Trailing drawing resolution", scale, 0.25f..1f) {
-        scale = it
-        state.quality.scale = it
+    if (shown.any { it.hasTrail }) {
+        Note("Trails render at ${(scale * 100).roundToInt()}% of the view")
+        Slider("Trail resolution", scale, 0.25f..1f) {
+            scale = it
+            state.quality.scale = it
+        }
     }
-    Toggle("Lower it while frames run slow", dynamic) {
-        dynamic = it
-        state.quality.dynamic = it
+    if (shown.any { it.simplifies }) {
+        Toggle("Simplify the drawing while frames run slow", dynamic) {
+            dynamic = it
+            state.quality.dynamic = it
+        }
     }
     // A new bar each tick: the stats change without telling Compose, so nothing else would redraw it.
     key(tick) { FrameBar(state.stats, state.refreshMillis) }

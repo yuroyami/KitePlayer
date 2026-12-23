@@ -74,7 +74,7 @@ public class PostSpec(
         if (!reduced) this else copy(glitch = false, aberration = 0f)
 
     public companion object {
-        /** What most drawings get. */
+        /** What a drawing gets that names no pass of its own. Every built-in drawing names one. */
         public val Default: PostSpec = PostSpec()
 
         /** For drawings that already glow through the feedback loop, so the two do not stack up. */

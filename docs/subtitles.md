@@ -81,6 +81,10 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   and relative size, by class, voice and cue identifier. The player drops a property that it
   cannot show, such as `text-shadow`, and keeps the rest of the rule. It ignores a whole rule whose
   selector it cannot read. A `SubtitleStyleOverride` still wins over the file's colors.
+- A WebVTT cue stands where its `line:`, `position:`, `size:` and `align:` settings say. A line number
+  counts rows of text from the top, or from the bottom when it is negative, and `align:start` is the
+  right side of Arabic and Hebrew text. The player does not draw vertical text, and does not read
+  `REGION` blocks.
 - The player matches an ASS script's colors to the video through its `YCbCr Matrix` header, which
   keeps a sign that was colored to blend into the picture blending in. A script with no header
   counts as BT.601 at studio range. `None` keeps the script's colors, and so do HDR and RGB video.

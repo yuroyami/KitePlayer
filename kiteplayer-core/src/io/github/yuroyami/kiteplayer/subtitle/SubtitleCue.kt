@@ -350,7 +350,36 @@ public class CueLayout(
     public val region: CueRegion? = null,
     /** This cue's place among the paragraphs of its [region], in document order. */
     public val regionOrder: Int = 0,
+    /**
+     * The row of text that a WebVTT `line:` number names, or null. 0 is the first row, counted down
+     * from the top margin, and -1 is the last, counted up from the bottom one. The rasterizer
+     * measures a row from the size of the cue's text. [positionY] wins over it.
+     */
+    public val lineNumber: Int? = null,
 ) {
+    /** The constructor from before [lineNumber], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        alignment: CueAlignment = CueAlignment.BottomCenter,
+        marginLeft: Float = 0.05f,
+        marginRight: Float = 0.05f,
+        marginVertical: Float = 0.05f,
+        positionX: Float? = null,
+        positionY: Float? = null,
+        authoredHeight: Int? = null,
+        wrap: CueWrap = CueWrap.Balanced,
+        stacking: CueStacking = CueStacking.FirstAtBottom,
+        fadeInMicros: Long = 0,
+        fadeOutMicros: Long = 0,
+        scriptColorMatrix: ScriptColorMatrix? = null,
+        region: CueRegion? = null,
+        regionOrder: Int = 0,
+    ) : this(
+        alignment, marginLeft, marginRight, marginVertical, positionX, positionY, authoredHeight,
+        wrap, stacking, fadeInMicros, fadeOutMicros, scriptColorMatrix, region, regionOrder,
+        lineNumber = null,
+    )
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is CueLayout) return false
@@ -367,7 +396,8 @@ public class CueLayout(
             fadeOutMicros == other.fadeOutMicros &&
             scriptColorMatrix == other.scriptColorMatrix &&
             region == other.region &&
-            regionOrder == other.regionOrder
+            regionOrder == other.regionOrder &&
+            lineNumber == other.lineNumber
     }
 
     override fun hashCode(): Int {
@@ -385,6 +415,7 @@ public class CueLayout(
         result = 31 * result + scriptColorMatrix.hashCode()
         result = 31 * result + region.hashCode()
         result = 31 * result + regionOrder.hashCode()
+        result = 31 * result + lineNumber.hashCode()
         return result
     }
 
@@ -393,7 +424,8 @@ public class CueLayout(
             "marginVertical=$marginVertical, positionX=$positionX, positionY=$positionY, " +
             "authoredHeight=$authoredHeight, wrap=$wrap, stacking=$stacking, " +
             "fadeInMicros=$fadeInMicros, fadeOutMicros=$fadeOutMicros, " +
-            "scriptColorMatrix=$scriptColorMatrix, region=$region, regionOrder=$regionOrder)"
+            "scriptColorMatrix=$scriptColorMatrix, region=$region, regionOrder=$regionOrder, " +
+            "lineNumber=$lineNumber)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -411,6 +443,7 @@ public class CueLayout(
         scriptColorMatrix: ScriptColorMatrix? = this.scriptColorMatrix,
         region: CueRegion? = this.region,
         regionOrder: Int = this.regionOrder,
+        lineNumber: Int? = this.lineNumber,
     ): CueLayout = CueLayout(
         alignment = alignment,
         marginLeft = marginLeft,
@@ -426,6 +459,30 @@ public class CueLayout(
         scriptColorMatrix = scriptColorMatrix,
         region = region,
         regionOrder = regionOrder,
+        lineNumber = lineNumber,
+    )
+
+    /** The copy from before [lineNumber], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        alignment: CueAlignment = this.alignment,
+        marginLeft: Float = this.marginLeft,
+        marginRight: Float = this.marginRight,
+        marginVertical: Float = this.marginVertical,
+        positionX: Float? = this.positionX,
+        positionY: Float? = this.positionY,
+        authoredHeight: Int? = this.authoredHeight,
+        wrap: CueWrap = this.wrap,
+        stacking: CueStacking = this.stacking,
+        fadeInMicros: Long = this.fadeInMicros,
+        fadeOutMicros: Long = this.fadeOutMicros,
+        scriptColorMatrix: ScriptColorMatrix? = this.scriptColorMatrix,
+        region: CueRegion? = this.region,
+        regionOrder: Int = this.regionOrder,
+    ): CueLayout = CueLayout(
+        alignment, marginLeft, marginRight, marginVertical, positionX, positionY, authoredHeight,
+        wrap, stacking, fadeInMicros, fadeOutMicros, scriptColorMatrix, region, regionOrder,
+        lineNumber = this.lineNumber,
     )
 }
 

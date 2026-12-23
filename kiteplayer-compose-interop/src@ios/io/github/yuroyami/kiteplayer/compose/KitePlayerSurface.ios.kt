@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.compose
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PlaybackStatus
@@ -35,5 +36,8 @@ internal actual fun platformKitePlayerSurface(
         // renderer (#1390). The next update gives it everything else again.
         onReset = { view -> view.player = null },
         onRelease = { view -> view.release() },
+        // Compose hides a native view from VoiceOver unless it is told not to. The view has the label
+        // and the state that the parameters above give it (#1368).
+        properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true),
     )
 }

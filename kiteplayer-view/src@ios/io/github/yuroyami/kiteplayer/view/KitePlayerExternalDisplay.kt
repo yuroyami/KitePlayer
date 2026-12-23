@@ -7,6 +7,8 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import platform.AVKit.AVRoutePickerView
 import platform.CoreGraphics.CGRectZero
 import kotlinx.cinterop.readValue
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import platform.UIKit.UIColor
 import platform.UIKit.UIViewAutoresizingFlexibleHeight
 import platform.UIKit.UIViewAutoresizingFlexibleWidth
@@ -39,11 +41,23 @@ public object KitePlayerExternalDisplay {
     /**
      * Moves [player]'s video to [scene], a scene with the external display role. Attaching a second
      * scene for the same player first returns the video from the one before. Close the handle to
-     * bring the video back to the phone.
+     * bring the video back to the phone. [KitePlayerUIView] and `KitePlayerVideo` take it back by
+     * themselves; an app that attached a renderer of its own attaches it again when [players] no longer
+     * names the player.
+     *
+     * An app that made its player with a renderer factory of its own gives it as [rendererFactory], as
+     * it does to [KitePlayerUIView.rendererFactory]. Null takes the default one.
      */
-    public fun attach(player: KitePlayer, scene: UIWindowScene): AutoCloseable {
+    public fun attach(
+        player: KitePlayer,
+        scene: UIWindowScene,
+        rendererFactory: ApplePlayerViewRendererFactory? = null,
+    ): AutoCloseable {
         ExternalDisplays.handles[player]?.close()
-        val screenView = KitePlayerUIView().apply { external = true }
+        val screenView = KitePlayerUIView().apply {
+            external = true
+            if (rendererFactory != null) this.rendererFactory = rendererFactory
+        }
         val controller = UIViewController()
         screenView.setFrame(controller.view.bounds)
         screenView.autoresizingMask = UIViewAutoresizingFlexibleWidth or UIViewAutoresizingFlexibleHeight
@@ -60,6 +74,9 @@ public object KitePlayerExternalDisplay {
         window.hidden = false
         return handle
     }
+
+    /** The players whose video shows on an external display now (#1435). */
+    public val players: StateFlow<Set<KitePlayer>> get() = ExternalDisplays.players
 
     /** True while [player]'s video shows on an external display. */
     public fun isAttached(player: KitePlayer): Boolean = ExternalDisplays.handles.containsKey(player)
@@ -89,6 +106,7 @@ public object KitePlayerExternalDisplay {
 internal object ExternalDisplays {
     val handles = mutableMapOf<KitePlayer, AutoCloseable>()
     private val listeners = mutableSetOf<() -> Unit>()
+    val players = MutableStateFlow<Set<KitePlayer>>(emptySet())
 
     fun isAway(player: KitePlayer?): Boolean = player != null && handles.containsKey(player)
 
@@ -98,6 +116,7 @@ internal object ExternalDisplays {
     }
 
     fun notifyChanged() {
+        players.value = handles.keys.toSet()
         listeners.toList().forEach { it() }
     }
 }

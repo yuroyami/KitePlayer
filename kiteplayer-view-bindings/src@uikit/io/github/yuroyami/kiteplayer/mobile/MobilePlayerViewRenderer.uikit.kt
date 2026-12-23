@@ -4,10 +4,6 @@ package io.github.yuroyami.kiteplayer.mobile
 
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegVideoFrame
 import io.github.yuroyami.kiteplayer.ffmpeg.SoftwareConverter
-import io.github.yuroyami.kiteplayer.ffmpeg.UploadPlanePool
-import io.github.yuroyami.kiteplayer.ffmpeg.corePixelBufferOrNull
-import io.github.yuroyami.kiteplayer.ffmpeg.uploadPlanesOrNull
-import io.github.yuroyami.kiteplayer.output.MetalPicture
 import io.github.yuroyami.kiteplayer.output.MetalVideoRenderer
 import io.github.yuroyami.kiteplayer.output.UIKitVideoRenderer
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
@@ -25,26 +21,7 @@ public object MobileApplePlayerViewRendererFactory : ApplePlayerViewRendererFact
         preferMetal: Boolean,
     ): PlayerViewRenderer {
         val renderer: VideoRenderer = if (preferMetal) {
-            // The renderer hands each picture's arrays back once it stops reading them (#840).
-            val pool = UploadPlanePool()
-            MetalVideoRenderer(
-                layer = metalLayer,
-                resolver = { frame ->
-                    val decoded = frame as KiteFFmpegVideoFrame
-                    decoded.corePixelBufferOrNull()?.let { MetalPicture.CorePixelBuffer(it) }
-                        ?: decoded.uploadPlanesOrNull(pool)?.let { planes ->
-                            MetalPicture.SoftwarePlanes(
-                                width = planes.width,
-                                height = planes.height,
-                                format = planes.format,
-                                planes = planes.planes.map {
-                                    MetalPicture.SoftwarePlanes.Plane(it.bytes, it.bytesPerRow, it.rows)
-                                },
-                                onRelease = { pool.recycle(planes) },
-                            )
-                        }
-                },
-            )
+            MetalVideoRenderer(metalLayer, kiteFFmpegPictureResolver())
         } else {
             // Two arrays in turn: the renderer keeps the last picture's bytes for a redraw, so the
             // next conversion writes into the other one (#840).

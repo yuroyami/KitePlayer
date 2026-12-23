@@ -2,7 +2,10 @@ package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteffmpeg.FFmpeg
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
+import io.github.yuroyami.kiteplayer.mobile.DefaultMacPlayerViewRendererFactory
 import io.github.yuroyami.kiteplayer.output.AppleOutputBackend
+import io.github.yuroyami.kiteplayer.spi.MediaBackend
+import io.github.yuroyami.kiteplayer.view.PlayerViewDefaults
 import platform.AVKit.AVPictureInPictureController
 
 internal actual val platformKitePlayerDefaults: KitePlayerPlatformDefaults =
@@ -13,8 +16,8 @@ internal actual val platformKitePlayerDefaults: KitePlayerPlatformDefaults =
  * subtitle rasterizer.
  *
  * Availability is FFmpeg's own identity gate, the same question the backend asks at the first open.
- * No video renderer comes with it: the application owns the window, so it attaches a renderer from
- * `kiteplayer-output` to the player.
+ * The picture shows in a `KitePlayerNSView`, or through a renderer from `kiteplayer-output` that the
+ * application attaches to the player.
  */
 private object MacosKitePlayerPlatformDefaults : KitePlayerPlatformDefaults {
     override val availability: KitePlayerAvailability by lazy {
@@ -39,4 +42,12 @@ private object MacosKitePlayerPlatformDefaults : KitePlayerPlatformDefaults {
     } else {
         null
     }
+
+    override fun installViewDefaults() {
+        if (PlayerViewDefaults.rendererFactory == null) {
+            PlayerViewDefaults.rendererFactory = DefaultMacPlayerViewRendererFactory
+        }
+    }
+
+    override fun viewsShowFramesOf(backend: MediaBackend): Boolean = backend is KiteFFmpegMediaBackend
 }

@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.compose
 
 import androidx.compose.runtime.Composable
+import io.github.yuroyami.kiteplayer.KitePlayer
 
 /**
  * Desktop resolves every request to a real path, and [KiteRenderPath.Auto] is the native view.
@@ -30,3 +31,6 @@ internal actual fun rememberPlatformKiteVideoState(): KiteVideoState = rememberK
 
 /** macOS routes a click to the topmost native view, so Compose content over it receives none (#940). */
 internal actual val nativeViewTakesOverlayClicks: Boolean = false
+
+@Composable
+internal actual fun showsElsewhere(player: KitePlayer?): Boolean = false

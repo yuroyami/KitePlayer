@@ -33,7 +33,7 @@ internal interface PictureInPicturePlayer {
     fun position(): Duration
     fun play()
     fun pause()
-    suspend fun seek(to: Duration)
+    fun seekBy(by: Duration)
 }
 
 internal class KitePlayerSeam(private val player: KitePlayer) : PictureInPicturePlayer {
@@ -50,7 +50,7 @@ internal class KitePlayerSeam(private val player: KitePlayer) : PictureInPicture
         val _ = runCatching { player.pause() }
     }
 
-    override suspend fun seek(to: Duration) = player.seek(to)
+    override fun seekBy(by: Duration) = player.requestSeekBy(by)
 }
 
 /** The system controller as the window class uses it, so a test can stand in for it. */

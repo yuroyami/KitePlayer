@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- On Apple TV, `KitePlayerUIView` asks the television for the frame rate and the HDR mode of the
+  video when the viewer allows it. `matchesDisplayMode = false` turns that off (#1446).
+- A macOS app in Kotlin has `KitePlayerNSView`, a view that shows a player (#1268).
 - On a Linux desktop with Java 16 or later, `attachMediaSession()` shows the player in the media
   controls of GNOME and KDE and connects the media keys (#1295).
 - The web player in a worker has a media session, so media keys and the system's own controls reach
@@ -538,6 +541,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The Compose picture on the phone comes back after an external display is closed (#1435).
+- A dropped set of default controls on iPhone gives its memory back (#1370).
+- The Apple TV controls show each icon once, stay below the subtitles and keep left and right
+  (#1369).
+- VoiceOver finds the picture of `KitePlayerVideo` on iOS (#1368).
 - The Metal renderer reports a lost surface once and not for each frame (#1434).
 - An HDR picture that is opened paused on Apple gets its full brightness (#1433), and a small step
   of contrast no longer turns its dark scenes black (#1504).

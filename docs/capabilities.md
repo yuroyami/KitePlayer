@@ -47,7 +47,7 @@ no 3D anaglyph unless it says it does.
 | `AndroidGpuImageVideoRenderer` | `kiteplayer-output` | `android` | yes | yes | no | no | when the display reports its refresh rate | no | yes | no |
 | `AndroidSurfaceVideoRenderer` | `kiteplayer-output` | `android` | only without a MediaCodec target | only without a MediaCodec target | when the screen and the stream allow | yes | no | no | no | no |
 | `MetalVideoRenderer` | `kiteplayer-output` | `appleNotWatch` | yes | yes | when the screen and the stream allow | yes | when the display reports its refresh rate | yes | yes | no |
-| `SampleBufferVideoRenderer` | `kiteplayer-output` | `appleNotWatch` | no | no | no | no | no | no | no | no |
+| `SampleBufferVideoRenderer` | `kiteplayer-output` | `appleNotWatch` | no | no | when the screen and the stream allow | no | no | no | no | no |
 | `AwtCanvasVideoRenderer` | `kiteplayer-output` | `jvm` | no | no | no | yes | no | no | no | no |
 | `AppKitVideoRenderer` | `kiteplayer-output` | `macosArm64` | yes | yes | no | no | no | no | no | no |
 | `UIKitVideoRenderer` | `kiteplayer-output` | `uikit` | yes | yes | no | no | no | no | no | no |

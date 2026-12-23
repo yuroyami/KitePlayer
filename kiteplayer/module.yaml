@@ -37,8 +37,6 @@ dependencies@native:
 
 dependencies@apple:
   - //kiteplayer-view: exported
-
-dependencies@uikit:
   - //kiteplayer-view-bindings: exported
 
 dependencies@jvm:

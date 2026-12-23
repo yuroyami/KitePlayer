@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PlaybackStatus
+import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import io.github.yuroyami.kiteplayer.view.DEFAULT_VIDEO_ACCESSIBILITY_LABEL
 import io.github.yuroyami.kiteplayer.view.accessibilityStateText
 import kotlin.time.Duration
@@ -183,6 +184,10 @@ private fun KeepDisplayAwakeWhilePlaying(player: KitePlayer?) {
 @Composable
 internal expect fun HoldDisplayAwake()
 
+/** True while [player]'s picture shows on another display than this composition's, as on a television. */
+@Composable
+internal expect fun showsElsewhere(player: KitePlayer?): Boolean
+
 /** Resolves [requested] to the path this platform runs. Never returns [KiteRenderPath.Auto]. */
 internal expect fun resolveRenderPath(requested: KiteRenderPath): KiteRenderPath
 
@@ -218,12 +223,29 @@ private fun ComposeCanvasVideo(
         },
     )
 
-    LaunchedEffect(player, videoState) {
+    AttachRenderer(player, videoState.renderer, showsElsewhere(player), currentOnRendererAttached)
+}
+
+/**
+ * Gives [player] the [renderer] while this is composed. While the player shows [elsewhere], as on a
+ * television, its picture has another renderer, and this one is attached again when it comes back: a
+ * phone kept the last picture there, with the sound going on (#1435).
+ */
+@Composable
+internal fun AttachRenderer(
+    player: KitePlayer?,
+    renderer: VideoRenderer,
+    elsewhere: Boolean,
+    onRendererAttached: (KitePlayer) -> Unit,
+) {
+    val currentOnRendererAttached by rememberUpdatedState(onRendererAttached)
+    LaunchedEffect(player, renderer, elsewhere) {
         val currentPlayer = player ?: return@LaunchedEffect
+        if (elsewhere) return@LaunchedEffect
         // One frame so KiteVideo has laid out and, on Android, bound its GPU path to the window.
         withFrameNanos { }
         try {
-            currentPlayer.attachRenderer(videoState.renderer)
+            currentPlayer.attachRenderer(renderer)
         } catch (refused: IllegalStateException) {
             // A closed player refuses every command, and the picture then stays empty, as the
             // detach below already treats a closed player, instead of failing the composition (#603).
@@ -232,10 +254,10 @@ private fun ComposeCanvasVideo(
         }
         currentOnRendererAttached(currentPlayer)
     }
-    DisposableEffect(player, videoState) {
+    DisposableEffect(player, renderer) {
         onDispose {
             try {
-                player?.detachRenderer(expected = videoState.renderer)
+                player?.detachRenderer(expected = renderer)
             } catch (_: IllegalStateException) {
                 // A closed player refuses every command; closing already detached everything.
             }

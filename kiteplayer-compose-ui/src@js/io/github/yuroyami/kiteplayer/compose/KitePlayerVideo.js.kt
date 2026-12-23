@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.compose
 
 import androidx.compose.runtime.Composable
+import io.github.yuroyami.kiteplayer.KitePlayer
 
 /**
  * js has no native view, so every request resolves to [KiteRenderPath.ComposeCanvas]. `KitePlayerSurface` is an empty
@@ -13,3 +14,6 @@ internal actual fun rememberPlatformKiteVideoState(): KiteVideoState = rememberK
 
 /** There is no native view here, so Compose content on top takes the clicks. */
 internal actual val nativeViewTakesOverlayClicks: Boolean = true
+
+@Composable
+internal actual fun showsElsewhere(player: KitePlayer?): Boolean = false

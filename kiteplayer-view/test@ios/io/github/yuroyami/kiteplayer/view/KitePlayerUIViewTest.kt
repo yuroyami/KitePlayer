@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.view
 
@@ -27,6 +27,7 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSRunLoop
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
+import platform.UIKit.UIButton
 import platform.UIKit.UIControlEventTouchUpInside
 import platform.UIKit.UIWindow
 import platform.UIKit.accessibilityHint
@@ -223,10 +224,10 @@ class KitePlayerUIViewTest {
         view.showsControls = true
         val overlay = assertNotNull(view.controlsOverlay?.view as? ControlsOverlayView)
         assertEquals("Lecture", overlay.playButton.accessibilityLabel)
-        assertEquals("Plein écran", overlay.fullScreenButton.accessibilityLabel)
-        assertFalse(overlay.fullScreenButton.hidden)
-        assertTrue(overlay.pictureInPictureButton.hidden)
-        overlay.fullScreenButton.sendActionsForControlEvents(UIControlEventTouchUpInside)
+        assertEquals("Plein écran", overlay.side(SideButton.FullScreen).accessibilityLabel)
+        assertFalse(overlay.side(SideButton.FullScreen).hidden)
+        assertTrue(overlay.side(SideButton.PictureInPicture).hidden)
+        overlay.side(SideButton.FullScreen).sendActionsForControlEvents(UIControlEventTouchUpInside)
         assertEquals(1, asked)
 
         // Words set later reach the controls already on screen.
@@ -313,6 +314,8 @@ private class FakeRenderer(
 private object StubMediaBackend : MediaBackend {
     override suspend fun open(media: MediaItem): BackendSession = error("no media in this test")
 }
+
+private fun ControlsOverlayView.side(button: SideButton): UIButton = sideButtons.getValue(button)
 
 private object StubOutputBackend : OutputBackend {
     override val clock: MonotonicClock = MonotonicClock.System

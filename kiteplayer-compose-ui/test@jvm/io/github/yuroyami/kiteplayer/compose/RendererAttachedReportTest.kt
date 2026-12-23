@@ -16,7 +16,15 @@ import io.github.yuroyami.kiteplayer.spi.AudioSink
 import io.github.yuroyami.kiteplayer.spi.AudioSinkFactory
 import io.github.yuroyami.kiteplayer.spi.BackendSession
 import io.github.yuroyami.kiteplayer.spi.MediaBackend
+import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
 import io.github.yuroyami.kiteplayer.spi.OutputBackend
+import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
+import io.github.yuroyami.kiteplayer.spi.RendererEvent
+import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
+import io.github.yuroyami.kiteplayer.spi.VideoFrame
+import io.github.yuroyami.kiteplayer.spi.VideoRenderer
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -111,6 +119,49 @@ class RendererAttachedReportTest {
         }
         assertEquals(listOf(first, second), reported)
     }
+
+    /** The picture of a player that came back from a television stood still (#1435). */
+    @Test
+    fun aPlayerThatComesBackFromAnotherDisplayGetsItsRendererAgain() {
+        val player = player()
+        val elsewhere = mutableStateOf(false)
+        val reported = mutableListOf<KitePlayer>()
+        val scene = ImageComposeScene(40, 40, Density(1f), content = {
+            AttachRenderer(player, StubRenderer, elsewhere.value) { reported += it }
+        })
+        try {
+            var nanos = 0L
+            fun frames() = repeat(4) {
+                scene.render(nanos)
+                nanos += 16_666_667L
+            }
+            frames()
+            assertEquals(1, reported.size)
+            elsewhere.value = true
+            frames()
+            assertEquals(1, reported.size, "attached while the player shows on the other display")
+            elsewhere.value = false
+            frames()
+        } finally {
+            scene.close()
+        }
+        assertEquals(2, reported.size, "the player came back")
+    }
+}
+
+/** Draws nothing. */
+private object StubRenderer : VideoRenderer {
+    override val events: Flow<RendererEvent> = emptyFlow()
+    override fun supportedHardwareSurfaces(): Set<HwSurfaceKind> = emptySet()
+    override fun supports(format: PlayerPixelFormat): Boolean = true
+    override suspend fun present(frame: VideoFrame, targetNanos: Long): Boolean {
+        frame.close()
+        return true
+    }
+    override fun vsyncIntervalNanos(): Long? = null
+    override fun setViewport(width: Int, height: Int, scale: Float) = Unit
+    override suspend fun setOverlay(overlay: SubtitleOverlay?) = Unit
+    override fun close() = Unit
 }
 
 /** Never opened: these tests attach a view, they never play anything. */

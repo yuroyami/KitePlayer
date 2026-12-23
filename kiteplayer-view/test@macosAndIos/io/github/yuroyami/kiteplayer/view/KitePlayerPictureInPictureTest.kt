@@ -174,26 +174,26 @@ class KitePlayerPictureInPictureTest {
     }
 
     @Test
-    fun aSkipMovesFromThePlayersPositionAndCompletes() {
-        val player = FakePlayer().apply { now = 20.seconds }
+    fun aSkipMovesByTheSystemsIntervalAndCompletes() {
+        val player = FakePlayer()
         var completed = false
         PlaybackDelegate(player, scope, 15.seconds).skip(seconds(15.0)) { completed = true }
-        assertEquals(listOf(35.seconds), player.seeks)
+        assertEquals(listOf(15.seconds), player.seeks)
         assertTrue(completed, "the window waits for the completion before it draws again")
     }
 
     @Test
-    fun aSkipBackStopsAtTheStart() {
-        val player = FakePlayer().apply { now = 5.seconds }
+    fun aSkipBackMovesBack() {
+        val player = FakePlayer()
         PlaybackDelegate(player, scope, 15.seconds).skip(seconds(-15.0)) {}
-        assertEquals(listOf(Duration.ZERO), player.seeks)
+        assertEquals(listOf(-15.seconds), player.seeks)
     }
 
     @Test
     fun aZeroSkipMovesByTheConfiguredInterval() {
-        val player = FakePlayer().apply { now = 20.seconds }
+        val player = FakePlayer()
         PlaybackDelegate(player, scope, 10.seconds).skip(seconds(0.0)) {}
-        assertEquals(listOf(30.seconds), player.seeks)
+        assertEquals(listOf(10.seconds), player.seeks)
     }
 
     @Test
@@ -253,8 +253,8 @@ private class FakePlayer(initial: PlayerSnapshot = PlayerSnapshot()) : PictureIn
         calls += "pause"
     }
 
-    override suspend fun seek(to: Duration) {
-        seeks += to
+    override fun seekBy(by: Duration) {
+        seeks += by
     }
 }
 

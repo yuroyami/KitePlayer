@@ -16,14 +16,9 @@ import io.github.yuroyami.kiteplayer.PlayerEvent
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
-import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegVideoFrame
-import io.github.yuroyami.kiteplayer.ffmpeg.corePixelBufferOrNull
-import io.github.yuroyami.kiteplayer.ffmpeg.UploadPlanePool
-import io.github.yuroyami.kiteplayer.ffmpeg.uploadPlanesOrNull
+import io.github.yuroyami.kiteplayer.mobile.kiteFFmpegPictureResolver
 import io.github.yuroyami.kiteplayer.output.AppKitSurface
 import io.github.yuroyami.kiteplayer.output.AppKitWindow
-import io.github.yuroyami.kiteplayer.output.MetalPicture
-import io.github.yuroyami.kiteplayer.output.MetalPictureResolver
 import io.github.yuroyami.kiteplayer.output.MetalVideoRenderer
 import io.github.yuroyami.kiteplayer.output.AppleHostClock
 import io.github.yuroyami.kiteplayer.output.AppleOutputBackend
@@ -145,34 +140,15 @@ fun main(args: Array<String>) {
             height = (size?.height ?: 720).coerceAtMost(1000),
             surface = if (pictureInPicture) AppKitSurface.SampleBuffer else AppKitSurface.Metal,
         )
-        // The resolver is the consumer-side mapping of the backend's two frame truths onto the
-        // renderer's seam: a VideoToolbox CVPixelBuffer with no copy, or native-format planes with
-        // one memcpy each. The plane arrays come from a pool, and the renderer gives them back.
-        val pool = UploadPlanePool()
-        val resolver = MetalPictureResolver { frame ->
-            val decoded = frame as KiteFFmpegVideoFrame
-            decoded.corePixelBufferOrNull()?.let { MetalPicture.CorePixelBuffer(it) }
-                ?: decoded.uploadPlanesOrNull(pool)?.let { planes ->
-                    MetalPicture.SoftwarePlanes(
-                        width = planes.width,
-                        height = planes.height,
-                        format = planes.format,
-                        planes = planes.planes.map {
-                            MetalPicture.SoftwarePlanes.Plane(it.bytes, it.bytesPerRow, it.rows)
-                        },
-                        onRelease = { pool.recycle(planes) },
-                    )
-                }
-        }
         // The Metal renderer is the default; the CG image-view path stays one flag away as the
         // measured software fallback. Picture in picture takes only a sample buffer layer, so
         // --pip draws through the renderer that feeds one.
         val metal = if (pictureInPicture) null else MetalVideoRenderer(
             layer = checkNotNull(window.metalLayer) { "the window was built with the Metal surface" },
-            resolver = resolver,
+            resolver = kiteFFmpegPictureResolver(),
         )
         val sampleBufferLayer = window.sampleBufferLayer
-        val sampleBuffer = if (sampleBufferLayer == null) null else SampleBufferVideoRenderer(sampleBufferLayer, resolver)
+        val sampleBuffer = if (sampleBufferLayer == null) null else SampleBufferVideoRenderer(sampleBufferLayer, kiteFFmpegPictureResolver())
         val renderer = metal ?: checkNotNull(sampleBuffer) { "the window was built with the sample buffer surface" }
         player.attachRenderer(renderer)
         // Now Playing and the media keys, as a native Mac app gets them. It closes with the player.

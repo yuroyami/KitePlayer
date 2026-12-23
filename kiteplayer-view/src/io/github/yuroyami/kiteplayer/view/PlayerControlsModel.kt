@@ -705,6 +705,17 @@ public class PlayerControlsModel internal constructor(
     }
 
     /**
+     * [stepBy] that leaves hidden controls hidden, so the next press of an arrow is a step too and
+     * not a move of the focus (#1369). False when nothing can seek.
+     */
+    internal fun stepBehindHiddenControls(delta: Duration): Boolean {
+        if (!scrub.seekable) return false
+        scrub.step(delta)
+        publish()
+        return true
+    }
+
+    /**
      * Where a sideways drag over the picture puts a scrub that started at fraction [from], after the
      * finger moved [dragShare] of the picture's width. The width stands for the whole item, or for
      * ten minutes of a longer one.

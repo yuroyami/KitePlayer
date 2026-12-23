@@ -196,6 +196,28 @@ class KiteDownloadsTest {
         assertEquals(5_000, KiteDownloads.download(item("/song.mp3"), store = store).first().bytesExpected)
     }
 
+    @Test
+    fun aPlaylistWithVariablesTakesTheSegmentsThatPlaybackWouldAsk() = runBlocking {
+        server.put(
+            "/film.m3u8",
+            "#EXTM3U\n#EXT-X-DEFINE:NAME=\"folder\",VALUE=\"films\"\n#EXT-X-DEFINE:QUERYPARAM=\"token\"\n" +
+                "#EXT-X-STREAM-INF:BANDWIDTH=8000\n{\$folder}/video.m3u8?token={\$token}\n",
+        )
+        server.put(
+            "/films/video.m3u8",
+            "#EXTM3U\n#EXT-X-DEFINE:IMPORT=\"folder\"\n#EXT-X-DEFINE:NAME=\"part\",VALUE=\"a\"\n#EXT-X-TARGETDURATION:4\n" +
+                "#EXT-X-KEY:METHOD=AES-128,URI=\"/{\$folder}/{\$part}.key\"\n#EXT-X-MAP:URI=\"{\$part}.mp4\"\n" +
+                "#EXTINF:4,\n/{\$folder}/{\$part}.ts\n#EXT-X-ENDLIST\n",
+        )
+        val parts = listOf("/films/a.key", "/films/a.mp4", "/films/a.ts")
+        for (part in parts) server.put(part, ByteArray(16))
+        val film = item("/film.m3u8?token=abc")
+        assertTrue(download(film).finished)
+        assertEquals((listOf("/film.m3u8", "/films/video.m3u8") + parts).toSet(), server.take().toSet())
+        for (part in parts + "/films/video.m3u8?token=abc") offline(part, film)
+        assertTrue("{\$folder}" in offline("/film.m3u8?token=abc", film).decodeToString(), "the stored playlist lost its variables")
+    }
+
     /** A master playlist with one picture and the sound in English and in French. */
     private fun serveTwoLanguages() {
         server.put(

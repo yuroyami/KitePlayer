@@ -129,14 +129,16 @@ internal class Downloader(
                 val master = if ("#EXT-X-STREAM-INF:" in text) keepRendition(text) else null
                 bodies += Body(rootName, root.location, root.contentType, (master ?: text).encodeToByteArray())
                 if (master == null) {
-                    mediaResources(text, root.location).forEach { resources[downloads.name(it)] = it }
+                    mediaResources(text, root.location, HlsVariables.of(text, root.location)).forEach { resources[downloads.name(it)] = it }
                 } else {
                     var seconds = 0.0
-                    for (child in masterChildren(master, root.location)) {
+                    // The cut-down playlist keeps every tag of its own, these too.
+                    val variables = HlsVariables.of(text, root.location)
+                    for (child in masterChildren(master, root.location, variables)) {
                         val playlist = root.openRelated(child, null) ?: throw unreachable(child)
                         val body = playlist.use { readText(it) }
                         bodies += Body(downloads.name(child), playlist.location, playlist.contentType, body.encodeToByteArray())
-                        mediaResources(body, playlist.location).forEach { resources[downloads.name(it)] = it }
+                        mediaResources(body, playlist.location, HlsVariables.of(body, playlist.location, variables)).forEach { resources[downloads.name(it)] = it }
                         seconds = maxOf(seconds, secondsOf(body))
                     }
                     expected = bandwidthOf(master)?.let { (it / 8.0 * seconds).toLong() }
@@ -343,10 +345,10 @@ internal class Downloader(
     }
 
     /** The media playlists [master] names, resolved against [base]. */
-    private fun masterChildren(master: String, base: String): List<String> {
+    private fun masterChildren(master: String, base: String, variables: HlsVariables): List<String> {
         val out = LinkedHashSet<String>()
         for (raw in master.split('\n')) {
-            val line = raw.trim()
+            val line = variables.replaceIn(raw.trim())
             when {
                 line.startsWith("#EXT-X-MEDIA:") -> parseHlsAttributes(line.substringAfter(':'))["URI"]?.let { out += resolve(base, it) }
                 line.isEmpty() || line.startsWith("#") -> {}
@@ -357,11 +359,11 @@ internal class Downloader(
     }
 
     /** The segments, maps and keys of the media playlist [text] at [base]. A playlist that has not ended is refused. */
-    private fun mediaResources(text: String, base: String): List<String> {
+    private fun mediaResources(text: String, base: String, variables: HlsVariables): List<String> {
         if ("#EXT-X-ENDLIST" !in text) live()
         val out = LinkedHashSet<String>()
         for (raw in text.split('\n')) {
-            val line = raw.trim()
+            val line = variables.replaceIn(raw.trim())
             when {
                 line.startsWith("#EXT-X-MAP:") -> parseHlsAttributes(line.substringAfter(':'))["URI"]?.let { out += resolve(base, it) }
                 line.startsWith("#EXT-X-KEY:") -> {

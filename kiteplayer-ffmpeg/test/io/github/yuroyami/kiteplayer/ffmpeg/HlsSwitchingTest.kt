@@ -692,4 +692,30 @@ class HlsSwitchingTest {
         assertEquals(0, switch.selected)
         assertEquals("low 0", assertNotNull(switch.open("https://kite-hls.invalid/segment/7.m4s")).text(), "the stream goes on as it was")
     }
+
+    /** A choice made while the one before still loads its playlist moves the stream too (#1213). */
+    @Test
+    fun aSecondChoiceDuringTheFirstMovesInPlace() = runTest {
+        for (newestLast in listOf(true, false)) {
+            val files = files()
+            val switch = HlsVariantSwitch(
+                addresses = listOf("https://cdn.test/low.m3u8", "https://cdn.test/high.m3u8", "https://cdn.test/hevc.m3u8"),
+                traits = List(3) { variant("BANDWIDTH=${it + 1},RESOLUTION=320x180,CODECS=\"avc1.42c00d,mp4a.40.2\"") },
+                initial = 0,
+                choose = { 0 },
+                openAddress = { address ->
+                    if ("high.m3u8" in address) kotlinx.coroutines.delay(1_000)
+                    if ("hevc.m3u8" in address) kotlinx.coroutines.delay(if (newestLast) 1_000 else 100)
+                    files[address]?.let { Text(it, address, mutableListOf()) }
+                },
+            )
+            assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+            val first = async { switch.request(1) }
+            kotlinx.coroutines.delay(300)
+            val second = async { switch.request(2) }
+            assertEquals(newestLast, first.await(), "the first choice moved the stream only when it came first")
+            assertTrue(second.await(), "the second choice moved the stream in place")
+            assertEquals("hevc 1", assertNotNull(switch.open("https://kite-hls.invalid/segment/8.ts")).text())
+        }
+    }
 }

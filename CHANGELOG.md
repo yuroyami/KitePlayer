@@ -505,6 +505,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A second `selectVariant` during the first one is taken in place, where it paused the stream or was
+  refused (#1213).
 - An HLS item plays through a custom `MediaIo` that leaves `location` null, and one that cannot open
   other addresses says so at once (#1211).
 - A live 4K stream goes on with the software decoder when its hardware decoder dies (#1210).

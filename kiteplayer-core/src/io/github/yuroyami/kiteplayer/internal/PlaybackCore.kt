@@ -1976,13 +1976,13 @@ internal class PlaybackCore(
     }
 
     /** Reads a file's own facts without opening playback. See [io.github.yuroyami.kiteplayer.KitePlayer.inspect]. */
-    suspend fun inspect(media: MediaItem): MediaInspection {
+    suspend fun inspect(media: MediaItem, cover: Boolean = false): MediaInspection {
         // The backend and the reader open would use, so an item that plays can be inspected (#202).
         val context = openContext()
         val io = resolveMediaIo(media, config.network, context)
         val item = if (io == null) media else media.copy(io = { io })
         return try {
-            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, context) }, ::reportWarning, context, unresolved = media)
+            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, context) }, ::reportWarning, context, unresolved = media, cover = cover)
         } catch (failure: Throwable) {
             // A reader the backend never took over is closed here; close tolerates a second call.
             if (io != null) { val _ = runCatching { io.close() } }
@@ -20319,6 +20319,8 @@ internal suspend fun inspectMedia(
      * external input: [media] before the caller gave it the reader of its first open.
      */
     unresolved: MediaItem = media,
+    /** Whether the file's cover picture is read too (#1330). */
+    cover: Boolean = false,
 ): MediaInspection =
     // A backend open may block its thread, so it never runs on the caller's (#202).
     withContext(blockingWorkDispatcher) {
@@ -20326,7 +20328,7 @@ internal suspend fun inspectMedia(
         val first: MediaInspection
         val listed: io.github.yuroyami.kiteplayer.spi.SourceRuns?
         try {
-            first = readInspection(session, media.clip)
+            first = readInspection(session, media.clip).copy(coverArt = if (cover) readCover(session.source) else null)
             listed = session.source.streamRuns?.takeIf { !it.live && media.demux.streamRun == null }
         } finally {
             session.close()
@@ -20433,7 +20435,7 @@ private suspend fun inspectRuns(
                 chapters
             } else {
                 chapters.map { chapter ->
-                    Chapter(chapter.index, chapter.start + shiftUs.microseconds, chapter.end?.let { it + shiftUs.microseconds }, chapter.title)
+                    chapter.copy(start = chapter.start + shiftUs.microseconds, end = chapter.end?.let { it + shiftUs.microseconds })
                 }
             },
         )
@@ -20445,6 +20447,33 @@ private suspend fun inspectRuns(
         chapters = opening.chapters,
         runs = runs,
     )
+}
+
+/** How many packets an inspection reads for a cover, which FFmpeg gives before every other packet. */
+private const val COVER_PACKET_LIMIT = 16
+
+/** The cover picture of [source] as the file holds it, from the one packet it is in, or null (#1330). */
+private suspend fun readCover(source: io.github.yuroyami.kiteplayer.spi.PlayerMediaSource): io.github.yuroyami.kiteplayer.CoverArt? {
+    val cover = source.streams.firstOrNull { it.isCoverArt } ?: return null
+    source.selectStreams(setOf(cover.index))
+    repeat(COVER_PACKET_LIMIT) {
+        val packet = source.readPacket() ?: return null
+        packet.use {
+            if (it.streamIndex == cover.index) return io.github.yuroyami.kiteplayer.CoverArt(it.copyBytes(), coverMimeType(cover.codec))
+        }
+    }
+    return null
+}
+
+/** The media type of a cover picture in [codec], as FFmpeg names its picture decoders. */
+private fun coverMimeType(codec: String): String? = when (codec.lowercase()) {
+    "mjpeg", "jpeg", "jpegls" -> "image/jpeg"
+    "png", "apng" -> "image/png"
+    "bmp" -> "image/bmp"
+    "gif" -> "image/gif"
+    "webp" -> "image/webp"
+    "tiff" -> "image/tiff"
+    else -> null
 }
 
 private fun readInspection(session: BackendSession, clip: MediaClip?): MediaInspection {

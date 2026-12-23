@@ -1680,7 +1680,15 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * @throws PlaybackException when the media cannot be reached or is not media.
      */
     @Throws(Exception::class)
-    public suspend fun inspect(media: MediaItem): MediaInspection = core.inspect(media)
+    public suspend fun inspect(media: MediaItem): MediaInspection = core.inspect(media, cover = false)
+
+    /**
+     * [inspect] with the cover picture of the file in [MediaInspection.coverArt] when [cover] is true
+     * (#1330): the bytes that [coverArt] holds while the item plays. Off elsewhere, because the
+     * covers of a thousand files take memory.
+     */
+    @Throws(Exception::class)
+    public suspend fun inspect(media: MediaItem, cover: Boolean): MediaInspection = core.inspect(media, cover)
 
     /**
      * [scanAudio] through this player's backend, with the reader rules of playback: the item's own

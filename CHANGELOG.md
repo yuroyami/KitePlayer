@@ -12,6 +12,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KitePlayer.inspect` can give the cover picture of a song, for a list of albums (#1330).
 - `Chapter.skipType` says whether a chapter is the opening, the end credits or a recap, for a "Skip
   intro" button (#1294).
 - `KitePlayer.requestSeekBy` moves by an offset, and quick presses add up, for skip buttons and

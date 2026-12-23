@@ -8,8 +8,9 @@ import kotlin.time.Duration
  * What a file says about itself, read without playing it.
  *
  * A library screen wants the length, the tracks and the chapters of a thousand files and wants to
- * play none of them. This is the answer to that question, and it holds exactly the fields
- * [KitePlayer.open] would have published, so a caller can show the same thing either way.
+ * play none of them. This is the answer to that question, and it holds the fields
+ * [KitePlayer.open] would have published, so a caller can show the same thing either way. The
+ * editions of a file are left out, and so is its cover unless the inspection asked for it.
  */
 public class MediaInspection(
     /** Null when the container declares none, for example a live stream. */
@@ -32,6 +33,11 @@ public class MediaInspection(
      * and [KitePlayer.inspect] says so with [PlaybackWarning.StreamRunSkipped].
      */
     public val runs: List<InspectedRun> = emptyList(),
+    /**
+     * The cover picture as the file carries it, the one [KitePlayer.coverArt] holds while the item
+     * plays, or null when the file has none or the inspection did not ask for it (#1330).
+     */
+    public val coverArt: CoverArt? = null,
 ) {
     /** The constructor from before [runs], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -53,7 +59,8 @@ public class MediaInspection(
             chapters == other.chapters &&
             seekable == other.seekable &&
             containerBitrateBps == other.containerBitrateBps &&
-            runs == other.runs
+            runs == other.runs &&
+            coverArt == other.coverArt
     }
 
     override fun hashCode(): Int {
@@ -64,12 +71,14 @@ public class MediaInspection(
         result = 31 * result + seekable.hashCode()
         result = 31 * result + containerBitrateBps.hashCode()
         result = 31 * result + runs.hashCode()
+        result = 31 * result + coverArt.hashCode()
         return result
     }
 
     override fun toString(): String =
         "MediaInspection(duration=$duration, tracks=$tracks, metadata=$metadata, " +
-            "chapters=$chapters, seekable=$seekable, containerBitrateBps=$containerBitrateBps, runs=$runs)"
+            "chapters=$chapters, seekable=$seekable, containerBitrateBps=$containerBitrateBps, runs=$runs, " +
+            "coverArt=$coverArt)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -80,6 +89,7 @@ public class MediaInspection(
         seekable: Boolean = this.seekable,
         containerBitrateBps: Long? = this.containerBitrateBps,
         runs: List<InspectedRun> = this.runs,
+        coverArt: CoverArt? = this.coverArt,
     ): MediaInspection = MediaInspection(
         duration = duration,
         tracks = tracks,
@@ -88,6 +98,7 @@ public class MediaInspection(
         seekable = seekable,
         containerBitrateBps = containerBitrateBps,
         runs = runs,
+        coverArt = coverArt,
     )
 
     /** The copy from before [runs], kept for compiled callers. */
@@ -158,3 +169,12 @@ public class InspectedRun(
 @Throws(Exception::class)
 public suspend fun inspect(media: MediaItem, backend: MediaBackend): MediaInspection =
     inspectMedia(backend, media)
+
+/**
+ * [inspect] with the cover picture of the file in [MediaInspection.coverArt] when [cover] is true
+ * (#1330). It reads the cover's own packet and decodes nothing. Off elsewhere, because the covers of
+ * a thousand files take memory.
+ */
+@Throws(Exception::class)
+public suspend fun inspect(media: MediaItem, backend: MediaBackend, cover: Boolean): MediaInspection =
+    inspectMedia(backend, media, cover = cover)

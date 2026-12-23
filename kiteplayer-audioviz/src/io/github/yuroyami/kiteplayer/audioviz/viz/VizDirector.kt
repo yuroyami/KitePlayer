@@ -216,8 +216,9 @@ public class VizDirector(
         transitionSeconds = 0f
         // A pulse-scaled artistic duration does not claim the transition ends on a downbeat.
         val length = if (how == VizTransition.WarpHandoff) 1 else pulses
-        transitionLength = if (frame.rhythm?.usable == true) {
-            (length * 60f / frame.rhythm.bpm).coerceIn(0.4f, 6f)
+        val rhythm = frame.rhythm
+        transitionLength = if (rhythm?.usable == true) {
+            (length * 60f / rhythm.bpm).coerceIn(0.4f, 6f)
         } else {
             1.6f
         }

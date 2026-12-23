@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.NeonLoFiHistory
 import kotlin.test.*
 

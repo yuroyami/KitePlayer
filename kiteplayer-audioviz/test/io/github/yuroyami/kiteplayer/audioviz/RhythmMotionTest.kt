@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
+import io.github.yuroyami.kiteplayer.audioviz.readings.RhythmEstimate
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.MusicClock
 import kotlin.math.abs
 import kotlin.math.floor

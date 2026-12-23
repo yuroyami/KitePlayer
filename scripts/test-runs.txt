@@ -23,6 +23,7 @@ macos-native       macosArm64             kiteplayer-io                no-soaks
 macos-native       macosArm64             kiteplayer-rt                no-soaks
 macos-native       macosArm64             kiteplayer-libass            no-soaks
 macos-native       macosArm64             kiteplayer-adaptive          no-soaks
+macos-native       macosArm64             kiteplayer-analysis          no-soaks
 macos-native       macosArm64             kiteplayer-network           no-soaks
 macos-native       macosArm64             kiteplayer                   no-soaks
 macos-native       macosArm64             kiteplayer-view              no-soaks
@@ -44,6 +45,7 @@ macos-jvm          jvm                    kiteplayer-io                all
 macos-jvm          jvm                    kiteplayer-output            all
 macos-jvm          jvm                    kiteplayer-view              all
 macos-jvm          jvm                    kiteplayer-adaptive          all
+macos-jvm          jvm                    kiteplayer-analysis          all
 macos-jvm          jvm                    kiteplayer-network           all
 macos-jvm          jvm                    kiteplayer-ffmpeg            without:LivePlaybackTest
 macos-jvm          jvm                    kiteplayer-libass            all
@@ -54,6 +56,7 @@ macos-jvm          jvm                    kiteplayer-compose-interop   all
 macos-jvm          jvm                    kiteplayer-compose           all
 macos-jvm          jvm                    kiteplayer-sample-shared     all
 macos-jvm          jvm                    kiteplayer-sample-desktop    all
+macos-jvm          jvm                    kiteplayer-sample-level      all
 macos-jvm          jvm                    kiteplayer-srt               all
 macos-jvm          jvm                    kiteplayer-smb               all
 macos-jvm          jvm                    kiteplayer-nfs               all
@@ -86,6 +89,7 @@ android-host       android                kiteplayer-output            all
 android-host       android                kiteplayer-compose-video     all
 android-host       android                kiteplayer-view              all
 android-host       android                kiteplayer-adaptive          all
+android-host       android                kiteplayer-analysis          all
 android-host       android                kiteplayer-network           all
 android-host       android                kiteplayer-audioviz          all
 android-host       android                kiteplayer-sample-shared     all
@@ -103,6 +107,7 @@ ios-simulator      iosSimulatorArm64      kiteplayer-io                all
 ios-simulator      iosSimulatorArm64      kiteplayer-rt                all
 ios-simulator      iosSimulatorArm64      kiteplayer-view              all
 ios-simulator      iosSimulatorArm64      kiteplayer-adaptive          all
+ios-simulator      iosSimulatorArm64      kiteplayer-analysis          all
 ios-simulator      iosSimulatorArm64      kiteplayer-network           all
 ios-simulator      iosSimulatorArm64      kiteplayer-libass            all
 ios-simulator      iosSimulatorArm64      kiteplayer-audioviz          all
@@ -122,6 +127,7 @@ tvos-watchos       tvosSimulatorArm64     kiteplayer-rt                all
 tvos-watchos       tvosSimulatorArm64     kiteplayer-ffmpeg            set:simulator-player
 tvos-watchos       tvosSimulatorArm64     kiteplayer-view              all
 tvos-watchos       tvosSimulatorArm64     kiteplayer-adaptive          all
+tvos-watchos       tvosSimulatorArm64     kiteplayer-analysis          all
 tvos-watchos       tvosSimulatorArm64     kiteplayer-network           all
 tvos-watchos       tvosSimulatorArm64     kiteplayer-libass            all
 tvos-watchos       tvosSimulatorArm64     kiteplayer-output            set:simulator-audio
@@ -132,6 +138,7 @@ tvos-watchos       watchosSimulatorArm64  kiteplayer-io                all
 tvos-watchos       watchosSimulatorArm64  kiteplayer-rt                all
 tvos-watchos       watchosSimulatorArm64  kiteplayer-view              all
 tvos-watchos       watchosSimulatorArm64  kiteplayer-adaptive          all
+tvos-watchos       watchosSimulatorArm64  kiteplayer-analysis          all
 tvos-watchos       watchosSimulatorArm64  kiteplayer-network           all
 tvos-watchos       watchosSimulatorArm64  kiteplayer-output            all
 
@@ -143,6 +150,7 @@ linux-native       linuxX64               kiteplayer-rt                all
 linux-native       linuxX64               kiteplayer-libass            all
 linux-native       linuxX64               kiteplayer                   all
 linux-native       linuxX64               kiteplayer-adaptive          all
+linux-native       linuxX64               kiteplayer-analysis          all
 linux-native       linuxX64               kiteplayer-view              all
 linux-native       linuxX64               kiteplayer-network           all
 
@@ -158,6 +166,7 @@ linux-arm64        linuxArm64             kiteplayer-libass            all
 linux-arm64        linuxArm64             kiteplayer                   all
 linux-arm64        linuxArm64             kiteplayer-ffmpeg            all
 linux-arm64        linuxArm64             kiteplayer-adaptive          all
+linux-arm64        linuxArm64             kiteplayer-analysis          all
 linux-arm64        linuxArm64             kiteplayer-view              all
 linux-arm64        linuxArm64             kiteplayer-network           all
 
@@ -175,6 +184,7 @@ windows-native     mingwX64               kiteplayer-rt                all
 windows-native     mingwX64               kiteplayer-libass            all
 windows-native     mingwX64               kiteplayer                   all
 windows-native     mingwX64               kiteplayer-adaptive          all
+windows-native     mingwX64               kiteplayer-analysis          all
 windows-native     mingwX64               kiteplayer-view              all
 windows-native     mingwX64               kiteplayer-network           all
 
@@ -188,6 +198,7 @@ web-js             js                     kiteplayer-subtitles         all
 web-js             js                     kiteplayer-io                all
 web-js             js                     kiteplayer-output            all
 web-js             js                     kiteplayer-adaptive          all
+web-js             js                     kiteplayer-analysis          all
 web-js             js                     kiteplayer-network           all
 web-js             js                     kiteplayer                   all
 web-js             js                     kiteplayer-libass            all
@@ -201,6 +212,7 @@ web-wasmJs         wasmJs                 kiteplayer-ffmpeg            all
 web-wasmJs         wasmJs                 kiteplayer                   all
 web-wasmJs         wasmJs                 kiteplayer-libass            all
 web-wasmJs         wasmJs                 kiteplayer-adaptive          all
+web-wasmJs         wasmJs                 kiteplayer-analysis          all
 web-wasmJs         wasmJs                 kiteplayer-network           all
 web-wasmJs         wasmJs                 kiteplayer-view              all
 
@@ -212,6 +224,7 @@ web-wasmJsBrowser  wasmJs                 kiteplayer-ffmpeg            all
 web-wasmJsBrowser  wasmJs                 kiteplayer                   all
 web-wasmJsBrowser  wasmJs                 kiteplayer-libass            all
 web-wasmJsBrowser  wasmJs                 kiteplayer-adaptive          all
+web-wasmJsBrowser  wasmJs                 kiteplayer-analysis          all
 web-wasmJsBrowser  wasmJs                 kiteplayer-network           all
 web-wasmJsBrowser  wasmJs                 kiteplayer-view              all
 web-wasmJsBrowser  wasmJs                 kiteplayer-web-worker        all

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs the JVM tests of kiteplayer-audioviz in one of these sets.
+# Runs the JVM tests of kiteplayer-audioviz in one of these sets. The tests of the sound analysis are
+# in kiteplayer-analysis, which runs whole like any other module.
 #
 #   ./scripts/audioviz-tests.sh gate               # every test except the rendering suites
 #   ./scripts/audioviz-tests.sh survey             # the rendering suites, about 25 minutes
@@ -68,6 +69,7 @@ if [ "${1:-}" = baseline ]; then
 fi
 
 filters=()
+modules=(-m kiteplayer-audioviz)
 case "${1:-}" in
     gate)
         # The *Probe and *Tool classes only print or draw for a person, so they run by hand (#1259).
@@ -78,11 +80,12 @@ case "${1:-}" in
         for suite in "${RENDERING_SUITES[@]}"; do
             [ "$suite" = DesktopRenderPerformanceTest ] || filters+=("--include-classes=*.$suite")
         done ;;
-    probes) filters+=("--include-classes=*Probe") ;;
+    # One probe times the song scan, which is in the module of the analysis (#1325).
+    probes) filters+=("--include-classes=*Probe"); modules+=(-m kiteplayer-analysis); export AUDIOVIZ_PROBES=1 ;;
     corpus) filters+=("--include-classes=*.CorpusScoreTest") ;;
     benchmark) filters+=("--include-classes=*.RenderPerformanceTest") ;;
     desktop-benchmark) filters+=("--include-classes=*.DesktopRenderPerformanceTest") ;;
     *) echo "usage: $0 gate|survey|baseline [--from DIR]|corpus|probes|benchmark|desktop-benchmark" >&2; exit 2 ;;
 esac
 
-KOTLIN_CLI_NO_WELCOME_BANNER=1 ./kotlin test -m kiteplayer-audioviz -p jvm "${filters[@]}"
+KOTLIN_CLI_NO_WELCOME_BANNER=1 ./kotlin test "${modules[@]}" -p jvm "${filters[@]}"

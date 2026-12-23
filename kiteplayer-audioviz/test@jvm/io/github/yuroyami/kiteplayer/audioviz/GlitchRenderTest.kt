@@ -2,6 +2,11 @@ package io.github.yuroyami.kiteplayer.audioviz
 
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.audioviz.RenderHarness.toBufferedImage
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioDetection
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioEvent
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioEventDelivery
+import io.github.yuroyami.kiteplayer.audioviz.readings.DeliveredAudioEvent
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Glitch
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.GlitchGeometry

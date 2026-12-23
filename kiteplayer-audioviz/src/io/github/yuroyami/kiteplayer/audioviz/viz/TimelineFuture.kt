@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteplayer.audioviz.AudioEventKind
 import io.github.yuroyami.kiteplayer.audioviz.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.SpectrumTimeline
 import io.github.yuroyami.kiteplayer.audioviz.UpcomingAudioEvent
+import io.github.yuroyami.kiteplayer.audioviz.readings.UpcomingAudioEvent
 
 /**
  * Lets a drawing see the audio that has been analysed but has not been played yet.

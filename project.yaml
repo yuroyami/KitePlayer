@@ -14,6 +14,7 @@ modules:
   - build-plugins/web-assets
   - kiteplayer
   - kiteplayer-adaptive
+  - kiteplayer-analysis
   - kiteplayer-audioviz
   - kiteplayer-carplay
   - kiteplayer-compose
@@ -36,6 +37,7 @@ modules:
   - kiteplayer-sample-android
   - kiteplayer-sample-desktop
   - kiteplayer-sample-ios
+  - kiteplayer-sample-level
   - kiteplayer-sample-shared
   - kiteplayer-sample-web
   - kiteplayer-subtitles

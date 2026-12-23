@@ -9,6 +9,10 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import io.github.yuroyami.kiteplayer.audioviz.readings.EnergyDriver
+import io.github.yuroyami.kiteplayer.audioviz.readings.EnergyDrivers
+import io.github.yuroyami.kiteplayer.audioviz.readings.RhythmEstimate
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.WarpRunner

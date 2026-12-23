@@ -1,5 +1,10 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioDetection
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioEvent
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioEventDelivery
+import io.github.yuroyami.kiteplayer.audioviz.readings.DeliveredAudioEvent
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCatalog
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDirector
 import kotlin.test.Test

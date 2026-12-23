@@ -1,0 +1,15 @@
+# The console sample of the sound analysis: it plays a file and prints the level of the sound that is
+# heard now, with no Compose on its class path (#1325).
+# Run: ./kotlin run -m kiteplayer-sample-level -- <file> [seconds]
+product: jvm/app
+
+apply:
+  - //kiteplayer.module-template.yaml
+
+dependencies:
+  - //kiteplayer
+  - //kiteplayer-analysis
+
+settings:
+  jvm:
+    mainClass: io.github.yuroyami.kiteplayer.sample.level.MainKt

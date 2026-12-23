@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.Generation
+import io.github.yuroyami.kiteplayer.audioviz.readings.UpcomingAudioEvent
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSwitches
 import io.github.yuroyami.kiteplayer.audioviz.viz.RenderQuality
 import io.github.yuroyami.kiteplayer.audioviz.viz.RenderStats

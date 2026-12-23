@@ -11,6 +11,7 @@ found.
 | `kiteplayer` | Default playback assembly: core, FFmpeg, output, native view bindings and HTTP/HTTPS transport. No Compose dependency. |
 | `kiteplayer-compose` | Complete playback, `KitePlayerVideo` with both Compose video paths and the runtime path switcher, and `rememberKitePlayer`. One dependency for a Compose app, including apps also using XML. |
 | `kiteplayer-compose-ui` | `KitePlayerVideo`, which accepts an existing player, and `KitePlayerControls`, default controls drawn over it. Does not depend on the playback assembly or automatically add networking. It depends on the two path modules with `implementation`, so their composables are not on a consumer's compile classpath; an app that calls `KitePlayerSurface` or `KiteVideo` directly depends on that module itself. |
+| `kiteplayer-analysis` | The sound analysis of a player: the spectrum, the level, the hits, the beat, the key and the song scan. Depends on `kiteplayer-core` only, with no Compose, and builds for the same platforms. `kiteplayer-audioviz` depends on it with `api` and keeps the public names it had, because the package is still `io.github.yuroyami.kiteplayer.audioviz`. |
 | `kiteplayer-core` | Engine and service contracts. Does not depend on FFmpeg, Ktor or Compose. |
 
 The individual backend, network, view and Compose renderer modules remain available for custom

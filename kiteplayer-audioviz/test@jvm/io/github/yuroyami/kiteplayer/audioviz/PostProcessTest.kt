@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostProcessedBox
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSwitches
 import io.github.yuroyami.kiteplayer.audioviz.viz.masked

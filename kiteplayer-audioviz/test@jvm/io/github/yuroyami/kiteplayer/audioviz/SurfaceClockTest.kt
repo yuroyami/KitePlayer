@@ -11,6 +11,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Density
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.DirectedVisualizerSurface
 import io.github.yuroyami.kiteplayer.audioviz.viz.VisualizerSurface
 import io.github.yuroyami.kiteplayer.audioviz.viz.Visualization

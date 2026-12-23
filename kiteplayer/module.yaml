@@ -105,6 +105,7 @@ plugins:
       - kiteplayer-network
       - kiteplayer-adaptive
       - kiteplayer-libass
+      - kiteplayer-analysis
       - kiteplayer-audioviz
       - kiteplayer-srt
       - kiteplayer-smb

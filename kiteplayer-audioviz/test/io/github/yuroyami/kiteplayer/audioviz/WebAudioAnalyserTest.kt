@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.WebAudioAnalyser
 import kotlin.math.PI
 import kotlin.math.abs

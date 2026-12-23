@@ -32,7 +32,7 @@ public interface KitePlayerListener {
     public fun onWarning(warning: PlaybackWarning) {}
 
     /** The subtitle lines on screen now, as `KitePlayer.subtitleCues` publishes them, for an app that draws its own (#1334). */
-    public fun onSubtitleCues(cues: List<SubtitleCue>) {}
+    public fun onSubtitleCues(cues: List<@JvmSuppressWildcards SubtitleCue>) {}
 
     /** The item's own cover picture, or null when it has none, as `KitePlayer.coverArt` publishes it. */
     public fun onCoverArt(cover: CoverArt?) {}

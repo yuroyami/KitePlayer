@@ -432,6 +432,8 @@ class WorkerProtocolTest {
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
             "crossfade", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
             "interstitials", "maxBitrate", "maxVideoHeight",
+            // The last is the option that the test's own config sets.
+            "decoderTuning", "lowDelayDecode", "options", "skip_frame",
         )
         // The style's own fields, which the controls already carry.
         val style = Regex("""(\w+)=""").findAll(this.style.toString()).map { it.groupValues[1] }.toSet()
@@ -530,7 +532,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Call(id, command)
             assertEquals(message, message.roundTrip(), "the call ${command.member} changed on the way")
         }
-        assertEquals(31, commands.map { it.member }.distinct().size, "every command is here")
+        assertEquals(32, commands.map { it.member }.distinct().size, "every command is here")
     }
 
     @Test

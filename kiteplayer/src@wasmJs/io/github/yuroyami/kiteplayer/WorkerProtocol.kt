@@ -1773,7 +1773,7 @@ internal fun decodeWorkerMessage(data: JsAny?): WorkerMessage? = runCatching {
         "progress" -> WorkerMessage.Progressed(decodeProgress(o.child("progress") ?: missing("progress")))
         "stats" -> WorkerMessage.Stats(decodeStats(o.child("stats") ?: missing("stats")))
         "event" -> WorkerMessage.Event(decodeEvent(o.child("event") ?: missing("event")) ?: return null)
-        "cover" -> WorkerMessage.Cover(o.text("bytes")?.let { CoverArt(bytesOf(it), o.text("mimeType")) })
+        "cover" -> WorkerMessage.Cover(o.str("bytes")?.let { CoverArt(bytesOf(it), o.str("mimeType")) })
         "audio" -> WorkerMessage.Audio(o.flag("resume"))
         else -> null
     }

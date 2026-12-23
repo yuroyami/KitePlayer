@@ -5617,7 +5617,8 @@ internal class PlaybackCore(
             if (decoder != null && !passOverUnshowable(factory, decoder, failures)) {
                 return SelectedVideoDecoder(decoder, VideoDecoderOrigin.Renderer, rendererAsked, factory.name)
             }
-            warnAboutRefusedHardwareCandidate(factory, stream, policy, report)
+            // A list of Prefer can name a kind of the backend's alone, which is no refusal to report.
+            if (policy !is HwdecPolicy.Prefer) warnAboutRefusedHardwareCandidate(factory, stream, policy, report)
         }
 
         for (factory in session.videoDecoders) {
@@ -5745,8 +5746,10 @@ internal class PlaybackCore(
     private fun rendererDecodes(selection: VideoDecoderSelection, policy: HwdecPolicy, sourceSeekable: Boolean): Boolean =
         selection == VideoDecoderSelection.Configured && when (policy) {
             HwdecPolicy.Auto -> sourceSeekable
-            HwdecPolicy.Require -> true
-            HwdecPolicy.Off, is HwdecPolicy.Prefer -> false
+            // Neither goes on in software when the decoder fails, so neither needs to open again there.
+            // The factory reads the list of Prefer and answers for its own kind (#1412).
+            HwdecPolicy.Require, is HwdecPolicy.Prefer -> true
+            HwdecPolicy.Off -> false
         }
 
     private fun warnAboutRefusedHardwareCandidate(

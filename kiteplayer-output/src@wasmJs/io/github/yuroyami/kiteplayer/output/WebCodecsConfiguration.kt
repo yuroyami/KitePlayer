@@ -1,6 +1,11 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.spi.ColorMatrix
+import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
+import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
+import io.github.yuroyami.kiteplayer.spi.ColorTransfer
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
+import io.github.yuroyami.kiteplayer.spi.Vp9ChromaSubsampling
 
 /**
  * What a browser `VideoDecoder` is configured with for one stream (#642): the codec string the
@@ -115,16 +120,121 @@ private fun hevcCodec(bytes: ByteArray, at: Int): String? {
 }
 
 /**
- * `vp09.PP.LL.DD` from what the container declares. A stream that names no level is given level 4.1,
- * which every browser takes for any size it can decode: the level only bounds the stream, and the
- * decoder reads the real figures from each keyframe.
+ * `vp09.PP.LL.DD.CC.cp.tc.mc.FF` from what the container declares. A stream that names no level is
+ * given level 4.1, which every browser takes for any size it can decode: the level only bounds the
+ * stream, and the decoder reads the real figures from each keyframe.
+ *
+ * The last five fields are the chroma subsampling and the colour. A string without them means BT.709,
+ * and Chromium lets the string win over the stream, so standard definition came out with the wrong
+ * matrix (#1405).
  */
 private fun vp9Config(stream: PlayerStreamInfo): WebCodecsConfig {
     val declared = stream.vp9
     val profile = declared?.profile?.number ?: 0
     val level = declared?.level?.code ?: 41
     val depth = declared?.bitDepth?.bits ?: if (profile >= 2) 10 else 8
-    return WebCodecsConfig(WebCodecsFamily.Vp9, "vp09.${profile.twoDigits()}.${level.twoDigits()}.${depth.twoDigits()}", null)
+    val chroma = when (declared?.chromaSubsampling) {
+        Vp9ChromaSubsampling.Yuv422 -> 2
+        Vp9ChromaSubsampling.Yuv444 -> 3
+        // Chroma at the top left of each four samples, which is what a string without the field means.
+        else -> 1
+    }
+    val color = webColorOf(stream)
+    val fields = listOf(
+        profile, level, depth, chroma,
+        h273(color.primaries), h273(color.transfer), h273(color.matrix), if (color.fullRange) 1 else 0,
+    )
+    return WebCodecsConfig(WebCodecsFamily.Vp9, "vp09." + fields.joinToString(".") { it.twoDigits() }, null)
+}
+
+/** The colour of [stream] with each field that the file leaves out guessed from the picture's size, as FFmpeg's route does. */
+internal fun webColorOf(stream: PlayerStreamInfo): ColorSpaceInfo {
+    val guess = ColorSpaceInfo.guessFor(stream.videoSize?.width ?: 0, stream.videoSize?.height ?: 0)
+    val stated = stream.colorSpace ?: return guess
+    return stated.copy(
+        matrix = stated.matrix.takeUnless { it == ColorMatrix.Unspecified } ?: guess.matrix,
+        primaries = stated.primaries.takeUnless { it == ColorPrimaries.Unspecified } ?: guess.primaries,
+        transfer = stated.transfer.takeUnless { it == ColorTransfer.Unspecified } ?: guess.transfer,
+    )
+}
+
+/** The names WebCodecs gives the colour of [stream]: primaries, transfer and matrix. An empty one has no name there. */
+internal fun webColorNames(color: ColorSpaceInfo): Triple<String, String, String> = Triple(
+    when (color.primaries) {
+        ColorPrimaries.Bt709 -> "bt709"
+        ColorPrimaries.Bt470bg -> "bt470bg"
+        ColorPrimaries.Bt601, ColorPrimaries.Smpte170m, ColorPrimaries.Smpte240m -> "smpte170m"
+        ColorPrimaries.Bt2020 -> "bt2020"
+        ColorPrimaries.DisplayP3 -> "smpte432"
+        else -> ""
+    },
+    when (color.transfer) {
+        // One curve under four names.
+        ColorTransfer.Bt709, ColorTransfer.Bt2020Ten, ColorTransfer.Bt2020Twelve -> "bt709"
+        ColorTransfer.Bt601 -> "smpte170m"
+        ColorTransfer.Srgb -> "iec61966-2-1"
+        ColorTransfer.Linear -> "linear"
+        ColorTransfer.Pq -> "pq"
+        ColorTransfer.Hlg -> "hlg"
+        else -> ""
+    },
+    when (color.matrix) {
+        ColorMatrix.Identity -> "rgb"
+        ColorMatrix.Bt709 -> "bt709"
+        ColorMatrix.Bt470bg -> "bt470bg"
+        ColorMatrix.Bt601, ColorMatrix.Smpte170m -> "smpte170m"
+        ColorMatrix.Bt2020Ncl -> "bt2020-ncl"
+        else -> ""
+    },
+)
+
+/** The code points of ITU-T H.273, which the VP9 string carries. */
+private fun h273(primaries: ColorPrimaries): Int = when (primaries) {
+    ColorPrimaries.Unspecified -> 2
+    ColorPrimaries.Bt709 -> 1
+    ColorPrimaries.Bt470m -> 4
+    ColorPrimaries.Bt470bg -> 5
+    ColorPrimaries.Bt601, ColorPrimaries.Smpte170m -> 6
+    ColorPrimaries.Smpte240m -> 7
+    ColorPrimaries.Film -> 8
+    ColorPrimaries.Bt2020 -> 9
+    ColorPrimaries.SmpteSt428 -> 10
+    ColorPrimaries.DciP3 -> 11
+    ColorPrimaries.DisplayP3 -> 12
+}
+
+private fun h273(transfer: ColorTransfer): Int = when (transfer) {
+    ColorTransfer.Unspecified -> 2
+    ColorTransfer.Bt709 -> 1
+    ColorTransfer.Gamma22 -> 4
+    ColorTransfer.Gamma28 -> 5
+    ColorTransfer.Bt601 -> 6
+    ColorTransfer.Smpte240m -> 7
+    ColorTransfer.Linear -> 8
+    ColorTransfer.Log -> 9
+    ColorTransfer.LogSqrt -> 10
+    ColorTransfer.Iec6196624 -> 11
+    ColorTransfer.Bt1361Ecg -> 12
+    ColorTransfer.Srgb -> 13
+    ColorTransfer.Bt2020Ten -> 14
+    ColorTransfer.Bt2020Twelve -> 15
+    ColorTransfer.Pq -> 16
+    ColorTransfer.SmpteSt428 -> 17
+    ColorTransfer.Hlg -> 18
+}
+
+private fun h273(matrix: ColorMatrix): Int = when (matrix) {
+    ColorMatrix.Identity -> 0
+    ColorMatrix.Bt709 -> 1
+    ColorMatrix.Unspecified -> 2
+    ColorMatrix.Fcc -> 4
+    ColorMatrix.Bt470bg -> 5
+    ColorMatrix.Bt601, ColorMatrix.Smpte170m -> 6
+    ColorMatrix.Smpte240m -> 7
+    ColorMatrix.YCgCo -> 8
+    ColorMatrix.Bt2020Ncl -> 9
+    ColorMatrix.Bt2020Cl -> 10
+    ColorMatrix.ICtCp -> 14
 }
 
 /** The NAL units of Annex B bytes, each without its start code. */

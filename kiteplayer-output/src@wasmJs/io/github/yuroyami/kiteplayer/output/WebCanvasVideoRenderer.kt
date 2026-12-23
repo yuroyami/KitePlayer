@@ -235,7 +235,8 @@ public class WebCanvasVideoRenderer(
                 failedFrames++
                 return false
             }
-            if (browserFrame == null && painter.toneMapped(frame)) hdrAnnouncer.announce(frame.colorSpace.transfer.name)
+            // The browser maps its own HDR frames when it draws them onto the stage (#1443).
+            if (if (browserFrame != null) frame.sourceIsHdr else painter.toneMapped(frame)) hdrAnnouncer.announce(frame.colorSpace.transfer.name)
             val layout = frameLayout(
                 canvasWidth = viewportWidth,
                 canvasHeight = viewportHeight,
@@ -277,10 +278,14 @@ public class WebCanvasVideoRenderer(
      */
     private fun flashFactorFor(s: JsAny, size: VideoSize, staged: Boolean = false): Float {
         if (flashGuard != FlashGuard.On) return 1f
-        // A browser frame went onto the stage without the image buffer, so the buffer is read back
-        // from it for the measure. The copy stays in JavaScript.
-        if (staged) webReadStage(s)
-        val packed = webMeasureStage(s, size.width, size.height, VideoFlashGuard.COLUMNS, VideoFlashGuard.ROWS)
+        // A browser frame is on the stage alone, so a small copy of it is read back for the measure
+        // rather than the whole picture (#1449). It stays in JavaScript.
+        val packed = if (staged) {
+            webSampleStage(s, SAMPLE_WIDTH, SAMPLE_HEIGHT)
+            webMeasureStage(s, true, SAMPLE_WIDTH, SAMPLE_HEIGHT, VideoFlashGuard.COLUMNS, VideoFlashGuard.ROWS)
+        } else {
+            webMeasureStage(s, false, size.width, size.height, VideoFlashGuard.COLUMNS, VideoFlashGuard.ROWS)
+        }
         if (packed.length != VideoFlashGuard.MEASURES * 4) return guard.current
         for (i in 0 until VideoFlashGuard.MEASURES) {
             val at = i * 4
@@ -498,6 +503,10 @@ public class WebCanvasVideoRendererFactory(
     override suspend fun create(): VideoRenderer = WebCanvasVideoRenderer(canvas, painter, keepDisplayAwake)
 }
 
+/** The small copy the flash guard measures, as `KiteVideo` on the web does: four points or more in each cell. */
+private const val SAMPLE_WIDTH = 192
+private const val SAMPLE_HEIGHT = 108
+
 /* The JS half. Every call takes the state object, so nothing here holds a JS reference in Kotlin
  * beyond that one handle, and the whole draw is a handful of crossings per frame. */
 
@@ -529,20 +538,21 @@ private external fun webCanvasHeight(canvas: JsAny): Int
  */
 @JsFun(
     """(s, w, h) => {
-      if (s.w === w && s.h === h && s.image) return true;
+      if (s.w === w && s.h === h && s.stage) return true;
       let stage = null;
       if (typeof OffscreenCanvas !== 'undefined') { stage = new OffscreenCanvas(w, h); }
       else if (typeof document !== 'undefined') { stage = document.createElement('canvas'); stage.width = w; stage.height = h; }
       if (!stage) return false;
       const sctx = stage.getContext('2d');
       if (!sctx) return false;
-      s.stage = stage; s.sctx = sctx; s.image = sctx.createImageData(w, h); s.w = w; s.h = h;
+      s.stage = stage; s.sctx = sctx; s.image = null; s.w = w; s.h = h;
       return true;
     }""",
 )
 private external fun webRendererStage(state: JsAny, width: Int, height: Int): Boolean
 
-@JsFun("(s) => s.image.data")
+/** The bytes a painter fills, made at the first picture that needs them: a browser frame does not (#1449). */
+@JsFun("(s) => { if (!s.image) s.image = s.sctx.createImageData(s.w, s.h); return s.image.data; }")
 private external fun webStageBytes(state: JsAny): JsAny
 
 /** Draws a browser `VideoFrame` onto the stage at its own size. False when the browser refuses it. */
@@ -553,8 +563,19 @@ private external fun webStageBytes(state: JsAny): JsAny
 )
 private external fun webStageVideoFrame(state: JsAny, frame: JsAny, width: Int, height: Int): Boolean
 
-@JsFun("(s) => { s.image = s.sctx.getImageData(0, 0, s.w, s.h); }")
-private external fun webReadStage(state: JsAny)
+/** Draws the stage into a small canvas and keeps that one's pixels for [webMeasureStage]. */
+@JsFun(
+    """(s, w, h) => {
+      if (!s.small) {
+        const c = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(w, h)
+                : Object.assign(document.createElement('canvas'), { width: w, height: h });
+        s.small = c.getContext('2d', { willReadFrequently: true });
+      }
+      s.small.drawImage(s.stage, 0, 0, w, h);
+      s.sample = s.small.getImageData(0, 0, w, h).data;
+    }""",
+)
+private external fun webSampleStage(state: JsAny, width: Int, height: Int)
 
 /**
  * Measures the staged picture for the flash guard exactly as `VideoFlashGuard.cellsFromRgba` does,
@@ -563,14 +584,14 @@ private external fun webReadStage(state: JsAny)
  * saturated red. Answers the 32-bit floats as one string of their bytes, low byte first.
  */
 @JsFun(
-    """(s, w, h, columns, rows) => {
+    """(s, sampled, w, h, columns, rows) => {
       if (!s.linear) {
         s.linear = new Float32Array(256);
         for (let c = 0; c < 256; c++) { const e = c / 255; s.linear[c] = e <= 0.04045 ? e / 12.92 : Math.pow((e + 0.055) / 1.055, 2.4); }
       }
       const count = columns * rows;
       if (!s.cells || s.cells.length !== count * 3) { s.cells = new Float32Array(count * 3); s.cellBytes = new Uint8Array(s.cells.buffer); }
-      const t = s.linear, d = s.image.data, cells = s.cells, n = 4;
+      const t = s.linear, d = sampled ? s.sample : s.image.data, cells = s.cells, n = 4;
       for (let row = 0; row < rows; row++) {
         const top = Math.trunc(row * h / rows), bottom = Math.trunc((row + 1) * h / rows);
         for (let column = 0; column < columns; column++) {
@@ -599,7 +620,7 @@ private external fun webReadStage(state: JsAny)
       return out;
     }""",
 )
-private external fun webMeasureStage(state: JsAny, width: Int, height: Int, columns: Int, rows: Int): String
+private external fun webMeasureStage(state: JsAny, sampled: Boolean, width: Int, height: Int, columns: Int, rows: Int): String
 
 @JsFun("(s) => { s.sctx.putImageData(s.image, 0, 0); }")
 private external fun webCommitStage(state: JsAny)
@@ -728,7 +749,7 @@ private external fun webPaintOverlay(state: JsAny, scaleX: Float, scaleY: Float)
 @JsFun("(s) => { s.overlay = []; }")
 private external fun webClearOverlay(state: JsAny)
 
-@JsFun("(s) => { s.overlay = []; s.stage = null; s.sctx = null; s.image = null; s.w = 0; s.h = 0; s.cells = null; s.cellBytes = null; }")
+@JsFun("(s) => { s.overlay = []; s.stage = null; s.sctx = null; s.image = null; s.small = null; s.sample = null; s.w = 0; s.h = 0; s.cells = null; s.cellBytes = null; }")
 private external fun webReleaseState(state: JsAny)
 
 /** How long with no frame before a new cue is drawn over the held picture instead of with the next one. */

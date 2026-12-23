@@ -204,6 +204,9 @@ internal class WebKiteVideoRenderer(
     /** The decoded frame whose browser `VideoFrame` the staged picture shows, closed when replaced. */
     private var shownBrowserFrame: VideoFrame? = null
 
+    /** The canvas an HDR browser frame is drawn on, kept from one to the next. */
+    private var toneMapCanvas: JsAny? = null
+
     private fun releaseShownBrowserFrame() {
         shownBrowserFrame?.close()
         shownBrowserFrame = null
@@ -303,9 +306,15 @@ internal class WebKiteVideoRenderer(
             failFrame("a ${size.width}x${size.height} frame has no pixels to draw")
             return picture
         }
+        // A texture takes the numbers of an HDR frame with no tone map, and cuts everything above
+        // paper white. A 2D canvas maps them, so the frame goes through one (#1405).
+        val mapped = if (frame.sourceIsHdr) webToneMappedFrame(browser, toneMapCanvas, size.width, size.height) else null
+        if (mapped != null) toneMapCanvas = mapped
+        if (frame.sourceIsHdr) sayToneMapped(frame)
+        val pixels = mapped ?: browser
         val dim = if (flashGuard == FlashGuard.On) {
             // The guard measures a small copy that the browser scales down; it stays in JavaScript.
-            val sample = webSampleFrame(browser, GUARD_SAMPLE_WIDTH, GUARD_SAMPLE_HEIGHT)
+            val sample = webSampleFrame(pixels, GUARD_SAMPLE_WIDTH, GUARD_SAMPLE_HEIGHT)
             if (sample == null) guard.current else dimFor(sample, GUARD_SAMPLE_WIDTH, GUARD_SAMPLE_HEIGHT)
         } else {
             1f
@@ -313,7 +322,7 @@ internal class WebKiteVideoRenderer(
         generation += 1
         val staged = WebStagedPicture(
             generation = generation,
-            pixels = browser,
+            pixels = pixels,
             size = size,
             rotationDegrees = quarterTurn(frame.rotationDegrees),
             mirrored = frame.mirrored,
@@ -322,7 +331,7 @@ internal class WebKiteVideoRenderer(
             pts = frame.pts,
         )
         releaseShownBrowserFrame()
-        shownBrowserFrame = frame
+        if (mapped != null) frame.close() else shownBrowserFrame = frame
         picture = staged
         presented++
         paintNanos = started.elapsedNow().inWholeNanoseconds
@@ -348,6 +357,21 @@ internal class WebKiteVideoRenderer(
         paintNanosFor = -1L
         cost.record(paintNanos + (millis * 1_000_000.0).toLong())
     }
+
+    /**
+     * The browser refused the pixels of [picture], so nobody saw it. The frame counts as failed and
+     * not as presented, once, and the reason is said once.
+     */
+    fun refused(picture: WebStagedPicture, detail: String) {
+        if (picture.generation == refusedGeneration) return
+        refusedGeneration = picture.generation
+        presented--
+        failed++
+        // Not a failure of the renderer: the next item may have a picture that fits.
+        if (reportedNodeFailures.add(detail)) eventFlow.tryEmit(RendererEvent.FrameFailed(detail))
+    }
+
+    private var refusedGeneration = -1L
 
     /** A node could not draw at all, for example a browser with no WebGL2. Said once per reason. */
     fun nodeFailed(detail: String) {
@@ -503,6 +527,7 @@ internal class WebKiteVideoRenderer(
         overlay = null
         staging = null
         stagingBytes = 0
+        toneMapCanvas = null
         try {
             frames.close()
         } finally {
@@ -518,6 +543,18 @@ private fun monotonicNanos(): () -> Long {
 
 @JsFun("(n) => new Uint8Array(n)")
 private external fun webByteArray(length: Int): JsAny
+
+/** The browser frame drawn onto a canvas of its size, which is [canvas] when that fits, or null when refused. */
+@JsFun(
+    """(frame, canvas, w, h) => {
+      try {
+        const c = (canvas && canvas.width === w && canvas.height === h) ? canvas : new OffscreenCanvas(w, h);
+        c.getContext('2d').drawImage(frame, 0, 0, w, h);
+        return c;
+      } catch (e) { return null; }
+    }""",
+)
+private external fun webToneMappedFrame(frame: JsAny, canvas: JsAny?, width: Int, height: Int): JsAny?
 
 /** The flash guard's sample of a browser frame: its RGBA scaled to [w] by [h], or null when refused. */
 @JsFun(

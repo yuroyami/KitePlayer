@@ -27,7 +27,11 @@ private class NoPictureRenderer : VideoRenderer {
     override fun supportedHardwareSurfaces(): Set<HwSurfaceKind> = emptySet()
     override fun supports(format: PlayerPixelFormat): Boolean = false
     override val appliesAdjustments: Boolean get() = false
-    override suspend fun present(frame: VideoFrame, targetNanos: Long): Boolean = false
+    override suspend fun present(frame: VideoFrame, targetNanos: Long): Boolean {
+        // The frame is this renderer's to close, refused or not.
+        frame.close()
+        return false
+    }
     override fun vsyncIntervalNanos(): Long? = null
     override fun setViewport(width: Int, height: Int, scale: Float) {}
     override suspend fun setOverlay(overlay: SubtitleOverlay?) {}

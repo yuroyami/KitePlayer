@@ -38,7 +38,12 @@ class AudioSettingsChangeTest {
     private fun CoreHarness.replayGain(mode: ReplayGainMode, preampDb: Float = 0f, fallbackDb: Float = 0f) =
         core.post(CoreCommand.SetReplayGain(mode, preampDb, fallbackDb, CompletableDeferred()))
 
-    private fun CoreHarness.lastPeak(): Float = sink.audibleValues.toList().takeLast(200).maxOf { abs(it) }
+    /** The loudest sample of the next 100 ms. The sink keeps each value once, so its record starts empty here. */
+    private suspend fun CoreHarness.peakNow(): Float {
+        sink.audibleValues.clear()
+        run(100.milliseconds)
+        return sink.audibleValues.maxOf { abs(it) }
+    }
 
     @Test
     fun replayGainTurnsOnAndOffWhileATaggedItemPlays() = runTest {
@@ -50,7 +55,7 @@ class AudioSettingsChangeTest {
         harness.core.play()
         harness.run(500.milliseconds)
         assertNull(harness.core.snapshots.value.appliedReplayGainDb)
-        val loud = harness.lastPeak()
+        val loud = harness.peakNow()
 
         harness.replayGain(ReplayGainMode.Track)
         harness.run(1.seconds)
@@ -58,12 +63,13 @@ class AudioSettingsChangeTest {
         assertEquals(ReplayGainMode.Track, state.audioSettings.replayGain)
         assertEquals(-6.02f, state.appliedReplayGainDb!!, absoluteTolerance = 0.01f)
         assertEquals(1, harness.sink.openCount, "the same output plays on")
+        assertEquals(loud * 0.5f, harness.peakNow(), absoluteTolerance = 0.01f)
 
         harness.replayGain(ReplayGainMode.Off)
         harness.run(1.seconds)
         assertNull(harness.core.snapshots.value.appliedReplayGainDb)
-        assertEquals(loud, harness.lastPeak(), absoluteTolerance = 0.02f)
-        assertTrue(harness.core.position().inWholeMilliseconds in 2_300..2_600, "${harness.core.position()}")
+        assertEquals(loud, harness.peakNow(), absoluteTolerance = 0.02f)
+        assertTrue(harness.core.position().inWholeMilliseconds in 2_600..2_900, "${harness.core.position()}")
         harness.close()
     }
 

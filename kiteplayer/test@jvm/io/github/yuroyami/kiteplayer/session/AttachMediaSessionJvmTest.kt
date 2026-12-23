@@ -5,17 +5,18 @@ import io.github.yuroyami.kiteplayer.availability
 import io.github.yuroyami.kiteplayer.isAvailable
 import io.github.yuroyami.kiteplayer.requireTestMedia
 import kotlin.test.Test
-import kotlin.test.assertFalse
+import kotlin.test.assertEquals
 
-/** The desktop has no system media session, but shared code still gets one call per platform. */
+/** Shared code gets one call per platform, whether or not this desktop has media controls. */
 class AttachMediaSessionJvmTest {
 
     @Test
-    fun theDesktopSessionIsTheHonestEmptyOne() {
+    fun theDesktopSessionIsAvailableOnlyWithASessionBus() {
         requireTestMedia(KitePlayer.isAvailable, "no desktop player: ${KitePlayer.availability}")
         KitePlayer().use { player ->
             player.attachMediaSession().use { session ->
-                assertFalse(session.isAvailable, "the desktop mirrors nothing")
+                val bus = DBusSessionBus.connect()?.also { it.close() }
+                assertEquals(bus != null, session.isAvailable)
             }
         }
     }

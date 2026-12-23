@@ -1026,7 +1026,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
      *
      * Raise it to offer a boost, up to 2. A boosted sample that stays within full scale is a plain
      * multiply, and the ring's peak limiter turns the sound down smoothly around one that would pass
-     * it, which [PlaybackMetrics.audioLimitedFrames] counts.
+     * it, which [PlaybackStats.audioLimitedFrames] counts.
      *
      * It comes after `downmix` on purpose: inserting it earlier would have moved `downmix`'s
      * position and broken every caller that passed it positionally. The same holds for every field

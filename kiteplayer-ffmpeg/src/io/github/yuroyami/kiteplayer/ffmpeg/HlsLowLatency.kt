@@ -179,7 +179,7 @@ internal class HlsLowLatencyReads(
         }
     }
 
-    /** Closes every part opened early and not asked for. The end of [lifetime] calls it, which cannot wait for [lock]. */
+    /** Closes every part opened early and not asked for. The end of `lifetime` calls it, which cannot wait for [lock]. */
     private fun dropHints() {
         fun drop() {
             val all = ArrayList(hinted.values)

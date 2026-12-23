@@ -363,8 +363,8 @@ class AppleSubtitleRasterizerTest {
 
     @Test
     fun aShadowGrowsTheBitmapAndLeavesTheTextWhereItWas() {
-        val none = shadowed(CueStyle(shadowOffsetPx = 0f))
-        val withShadow = shadowed(CueStyle(shadowOffsetPx = 8f))
+        val none = shadowed(CueStyle(fontSizePx = 20f, shadowOffsetPx = 0f))
+        val withShadow = shadowed(CueStyle(fontSizePx = 20f, shadowOffsetPx = 8f))
         assertEquals(none.bitmap.width + 8, withShadow.bitmap.width, "the bitmap must grow by the offset")
         assertEquals(none.bitmap.height + 8, withShadow.bitmap.height, "on both axes")
         // The shadow falls down and right, so the text box does not move: the extra pixels hang
@@ -375,8 +375,8 @@ class AppleSubtitleRasterizerTest {
 
     @Test
     fun aShadowThatReachesUpAndLeftMovesTheBitmapInsteadOfTheText() {
-        val none = shadowed(CueStyle(shadowOffsetPx = 0f))
-        val behind = shadowed(CueStyle(shadowOffsetPx = -8f))
+        val none = shadowed(CueStyle(fontSizePx = 20f, shadowOffsetPx = 0f))
+        val behind = shadowed(CueStyle(fontSizePx = 20f, shadowOffsetPx = -8f))
         assertEquals(none.bitmap.width + 8, behind.bitmap.width)
         assertEquals(none.x - 8, behind.x, "the bitmap must start where the shadow does")
         assertEquals(none.y - 8, behind.y)
@@ -384,8 +384,8 @@ class AppleSubtitleRasterizerTest {
 
     @Test
     fun aTransparentShadowCostsNothing() {
-        val off = shadowed(CueStyle(shadowOffsetPx = 0f))
-        val invisible = shadowed(CueStyle(shadowColor = 0x00FF0000, shadowOffsetPx = 8f))
+        val off = shadowed(CueStyle(fontSizePx = 20f, shadowOffsetPx = 0f))
+        val invisible = shadowed(CueStyle(fontSizePx = 20f, shadowColor = 0x00FF0000, shadowOffsetPx = 8f))
         assertEquals(off.bitmap.width, invisible.bitmap.width, "a shadow nobody can see must not grow the bitmap")
         assertTrue(off.bitmap.pixels.contentEquals(invisible.bitmap.pixels), "and must not change a pixel")
     }

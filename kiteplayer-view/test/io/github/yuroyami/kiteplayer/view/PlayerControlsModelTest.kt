@@ -391,11 +391,14 @@ class PlayerControlsModelTest {
             playingSnapshot().copy(tracks = tracks, media = MediaItem("stream.m3u8", demux = DemuxPolicy(variant = 1)), speed = 1.5),
         )
         val shown = controlsModel(player).state.value
+        // Linux, Windows and native Android have no names of languages, so the menu shows the tag there.
+        val english = displayLanguage("en") ?: "en"
+        val french = displayLanguage("fr") ?: "fr"
         assertEquals(
-            listOf("English" to false, "Commentary (French)" to true),
+            listOf(english to false, "Commentary ($french)" to true),
             shown.audioTracks.map { it.label to it.selected },
         )
-        assertEquals(listOf("Off" to true, "English" to false), shown.subtitleTracks.map { it.label to it.selected })
+        assertEquals(listOf("Off" to true, english to false), shown.subtitleTracks.map { it.label to it.selected })
         assertEquals(
             listOf("Automatic" to false, "360p" to false, "2.5 Mbps" to true),
             shown.qualities.map { it.label to it.selected },

@@ -9,15 +9,15 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
-/** The desktop stub. It exists so the same consumer code compiles here, and it must never pretend. */
+/** The desktop session where the system has no media controls. It must never pretend to have some. */
 class JvmMediaSessionTest {
 
     @Test
-    fun `the desktop session says it is unavailable and holds no token`() = runBlocking {
+    fun aDesktopWithNoSessionBusSaysThatTheSessionIsUnavailable() = runBlocking {
         requireTestMedia(KitePlayer.isAvailable, "no desktop player: ${KitePlayer.availability}")
         val player = KitePlayer()
         try {
-            KitePlayerMediaSession(player).use { session ->
+            KitePlayerMediaSession(player, channel = null).use { session ->
                 assertFalse(session.isAvailable)
                 assertNull(session.platformToken)
                 session.setArtwork(null)

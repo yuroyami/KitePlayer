@@ -38,14 +38,13 @@ import kotlin.time.Duration.Companion.seconds
  * Where there is nothing, [isAvailable] is false and every member does nothing, so shared code keeps
  * one call per platform. The controls show the name of the packaged application, or `KitePlayer` for
  * one started from its classes. Close it with the player.
- *
- * @param skipInterval accepted and dropped: the desktops name the distance of each skip themselves.
  */
 public class KitePlayerMediaSession internal constructor(
     private val player: KitePlayer,
     channel: ByteChannel?,
 ) : AutoCloseable {
 
+    /** @param skipInterval accepted and dropped: the desktops name the distance of each skip themselves. */
     public constructor(
         player: KitePlayer,
         @Suppress("UNUSED_PARAMETER") skipInterval: Duration = 15.seconds,

@@ -431,11 +431,6 @@ public class AndroidGpuImageVideoRenderer(
     }
 }
 
-internal fun isComposeSrgbSafeColor(color: ColorSpaceInfo): Boolean =
-    color.matrix == ColorMatrix.Bt709 &&
-        color.primaries == ColorPrimaries.Bt709 &&
-        (color.transfer == ColorTransfer.Bt709 || color.transfer == ColorTransfer.Srgb)
-
 internal fun isComposeGpuColorRepresentable(color: ColorSpaceInfo): Boolean =
     androidRgbColorSpaceOrNull(color) != null
 

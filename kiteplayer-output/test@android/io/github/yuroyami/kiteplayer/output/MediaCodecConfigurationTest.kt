@@ -164,8 +164,8 @@ class MediaCodecConfigurationTest {
 
     @Test
     fun composeHardwareImagesAcceptOnlyExactAndroidRgbTags() {
-        assertTrue(isComposeSrgbSafeColor(ColorSpaceInfo()))
-        assertTrue(isComposeSrgbSafeColor(ColorSpaceInfo(transfer = ColorTransfer.Srgb)))
+        assertTrue(isComposeGpuColorRepresentable(ColorSpaceInfo()))
+        assertTrue(isComposeGpuColorRepresentable(ColorSpaceInfo(transfer = ColorTransfer.Srgb)))
         assertEquals(
             AndroidRgbColorSpace.Bt709,
             androidRgbColorSpace(ColorSpaceInfo(transfer = ColorTransfer.Bt709)),
@@ -174,25 +174,8 @@ class MediaCodecConfigurationTest {
             AndroidRgbColorSpace.Srgb,
             androidRgbColorSpace(ColorSpaceInfo(transfer = ColorTransfer.Srgb)),
         )
-        assertFalse(
-            isComposeSrgbSafeColor(
-                ColorSpaceInfo(
-                    matrix = ColorMatrix.Bt601,
-                    primaries = ColorPrimaries.Bt601,
-                    transfer = ColorTransfer.Bt601,
-                ),
-            ),
-        )
-        assertFalse(
-            isComposeSrgbSafeColor(
-                ColorSpaceInfo(
-                    matrix = ColorMatrix.Bt2020Ncl,
-                    primaries = ColorPrimaries.Bt2020,
-                    transfer = ColorTransfer.Bt709,
-                ),
-            ),
-        )
-        assertFalse(isComposeSrgbSafeColor(ColorSpaceInfo(transfer = ColorTransfer.Pq)))
+        assertFalse(isComposeGpuColorRepresentable(ColorSpaceInfo(transfer = ColorTransfer.Pq)))
+        assertFalse(isComposeGpuColorRepresentable(ColorSpaceInfo(primaries = ColorPrimaries.DisplayP3)))
         assertEquals(
             AndroidRgbColorSpace.SmpteC,
             androidRgbColorSpace(

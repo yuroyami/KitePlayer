@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.DashEvent
 import io.github.yuroyami.kiteplayer.HlsDateRange
 import io.github.yuroyami.kiteplayer.PeriodStart
 import io.github.yuroyami.kiteplayer.TimedEvent
+import io.github.yuroyami.kiteplayer.TimedMetadata
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlin.time.Duration.Companion.microseconds
@@ -74,9 +75,18 @@ internal class HlsTimeOfDay {
     /** The events [inband] found that no placed segment holds yet, with their times on its plan. */
     private val pending = ArrayList<Pair<Long, TimedEvent>>()
 
+    /** The ID3 tags the segments carry, on timelines of their own, which need no date (#1416). */
+    private val tags = HlsTags()
+
+    /** [tag] was [offsetMicros] into the segment that starts at byte [byteOffset] of the file at [address]. */
+    fun foundTag(address: String, byteOffset: Long, offsetMicros: Long, tag: TimedMetadata) {
+        synchronized(lock) { tags.found(address, byteOffset, offsetMicros, tag) }
+    }
+
     /** Takes the media playlist at [address], whose segments' addresses resolve against [base]. */
     fun read(address: String, text: String, base: String = address) {
         val playlist = readDatedPlaylist(text, base) ?: return
+        synchronized(lock) { tags.read(address, playlist) }
         if (playlist.segments.none { it.dateMicros != null || it.events.isNotEmpty() || it.planMicros != null }) return
         synchronized(lock) {
             for (attributes in playlist.dateRangeAttributes) {
@@ -134,7 +144,9 @@ internal class HlsTimeOfDay {
      */
     fun newEvents(): List<TimedEvent> {
         val found = inband?.takeInbandEvents().orEmpty()
-        return synchronized(lock) { newEventsLocked(found) }
+        val read = tags.take()
+        // The playlist of a DASH stream has its boxes read by the manifest's own reader.
+        return synchronized(lock) { newEventsLocked(found) + if (inband == null) read else emptyList() }
     }
 
     private fun newEventsLocked(found: List<Pair<Long, TimedEvent>>): List<TimedEvent> {

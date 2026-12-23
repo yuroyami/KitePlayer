@@ -1,9 +1,14 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.DashEvent
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.SourceRefusal
+import io.github.yuroyami.kiteplayer.TimedMetadata
+import kotlin.native.HiddenFromObjC
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 
@@ -227,6 +232,25 @@ internal class EmsgBox(
     }
 }
 
+/** The schemes of an `emsg` box whose message is an ID3 tag: the one of AOM, and the one Apple used before. */
+private val ID3_SCHEMES = setOf("https://aomedia.org/emsg/ID3", "https://developer.apple.com/streaming/emsg-id3")
+
+/**
+ * [upstream], the reader of a fragmented MP4 segment of an HLS stream, with [found] called for each
+ * ID3 tag in its `emsg` boxes (#1416): the microseconds from the segment's first decode time, and the
+ * tag at position zero. [position] is the byte the reader stands at. The reading ends at a seek.
+ *
+ * Not for Java callers. The JVM shows this function, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun readId3Boxes(upstream: MediaIo, position: Long, found: (Long, TimedMetadata) -> Unit): MediaIo =
+    EmsgScanningMediaIo(
+        upstream,
+        EmsgScanner(ID3_SCHEMES, startMicros = 0L) { at, event -> found(at, TimedMetadata(Duration.ZERO, event.duration, event.messageData)) },
+        position,
+    )
+
 private fun readU32(bytes: ByteArray, at: Int): Long =
     ((bytes[at].toLong() and 0xFF) shl 24) or ((bytes[at + 1].toLong() and 0xFF) shl 16) or
         ((bytes[at + 2].toLong() and 0xFF) shl 8) or (bytes[at + 3].toLong() and 0xFF)
@@ -237,8 +261,11 @@ private fun readU64(bytes: ByteArray, at: Int): Long = (readU32(bytes, at) shl 3
  * [upstream] with [scanner] reading the bytes it passes on. A seek anywhere but where the reading
  * stands ends the reading, so a part of a segment read twice is not read for events twice.
  */
-internal class EmsgScanningMediaIo(private val upstream: MediaIo, private val scanner: EmsgScanner) : MediaIo {
-    private var position = 0L
+internal class EmsgScanningMediaIo(
+    private val upstream: MediaIo,
+    private val scanner: EmsgScanner,
+    private var position: Long = 0L,
+) : MediaIo {
     private var scanning = true
 
     override val size: Long? get() = upstream.size

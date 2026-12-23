@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PeriodStart
 import io.github.yuroyami.kiteplayer.Scte35Splice
 import io.github.yuroyami.kiteplayer.TimedEvent
+import io.github.yuroyami.kiteplayer.TimedMetadata
 import kotlin.time.Duration
 
 /** [this] at [position], the same event otherwise. */
@@ -14,12 +15,14 @@ internal fun TimedEvent.at(position: Duration): TimedEvent = when (this) {
     is DashEvent -> copy(position = position)
     is Scte35Splice -> copy(position = position)
     is PeriodStart -> copy(position = position)
+    is TimedMetadata -> copy(position = position)
 }
 
 /**
  * What makes two readings one event (#702): the `ID` of a date range, which RFC 8216 keeps for the
  * same range across reloads; the scheme, value and id of a DASH event, as ISO/IEC 23009-1, 5.10.4,
- * asks a client to drop the repeats of; the position of a Period start; and the position and bytes
+ * asks a client to drop the repeats of; the position of a Period start; the position and bytes of an
+ * ID3 tag; and the position and bytes
  * of a splice, or the position, event id and direction of a `splice_insert`, whose other bytes may
  * change when it is sent again (#1171).
  */
@@ -28,6 +31,7 @@ private fun TimedEvent.identity(): Any = when (this) {
     is DashEvent -> if (id == null) listOf("dash", schemeIdUri, value, position, messageData.toList()) else listOf("dash", schemeIdUri, value, id)
     is Scte35Splice -> listOf("scte35", position, spliceInsertKey() ?: section.toList())
     is PeriodStart -> listOf("period", position)
+    is TimedMetadata -> listOf("id3", position, id3.toList())
 }
 
 /**

@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `TimedMetadata`, a timed event for each ID3 tag inside an HLS segment or an MPEG transport stream.
+  `texts` has the title and the other text frames, and `id3` has the whole tag (#1416).
 - `kiteplayer-media3`, a new Android module, gives a KitePlayer the `Player` interface of AndroidX
   Media3, for a `PlayerView`, a `MediaSession` or a `Player.Listener` (#1301).
 - Java can attach the media session with `KitePlayerMediaSession.attach`, on Android and the
@@ -659,12 +661,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
-- On Android, a car or a watch that reads the description of the media session shows the artist
-  under the title (#1317).
 - An `AudioDecoder` may refuse a packet with nothing to give yet, and the player offers it again.
   Playback ended there (#1275).
 - An audio output that stops taking sound without an error is opened again after ten seconds. The
   picture and the position stood still for ever (#1147).
+- On Android, a car or a watch that reads the description of the media session shows the artist
+  under the title (#1317).
 - A library load that fails because the app cancelled its own request shows as failed in Android
   Auto and CarPlay, where it stayed at "Loading" for ever (#1469).
 - On Android, an item that ends or is stopped during a navigation prompt no longer leaves the next

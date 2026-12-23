@@ -612,6 +612,8 @@ public class DatedSegment(
     public val events: List<io.github.yuroyami.kiteplayer.TimedEvent> = emptyList(),
     /** The segment's start on the DASH stand-in's plan, which places the events found in segments (#702), or null. */
     public val planMicros: Long? = null,
+    /** Where the segment starts in the file at [address], as its `EXT-X-BYTERANGE` says, and 0 for a whole file. */
+    public val byteOffset: Long = 0L,
 )
 
 /**
@@ -655,6 +657,8 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
     val dateRanges = LinkedHashMap<String, Map<String, String>>()
     var events: MutableList<io.github.yuroyami.kiteplayer.TimedEvent>? = null
     var planMicros: Long? = null
+    var range: String? = null
+    var rangeEnd = 0L
     for (raw in text.lineSequence()) {
         val line = raw.trim()
         if (line.isEmpty()) continue
@@ -671,6 +675,7 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
             line.startsWith("#EXT-X-PROGRAM-DATE-TIME:") -> ownDate = parseProgramDateTimeMicros(line.substringAfter(':'))
             line == "#EXT-X-DISCONTINUITY" -> discontinuity = true
             line == "#EXT-X-ENDLIST" -> ended = true
+            line.startsWith("#EXT-X-BYTERANGE:") -> range = line.substringAfter(':').trim()
             line.startsWith("#EXT-X-DATERANGE:") -> {
                 val attributes = dateRangeAttributes(line.substringAfter(':'), base)
                 attributes["ID"]?.let { id -> dateRanges[id] = dateRanges[id].orEmpty() + attributes }
@@ -684,7 +689,11 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
             else -> {
                 val length = duration ?: 0L
                 val date = ownDate ?: carried.takeIf { !discontinuity }
-                segments += DatedSegment(sequence, Playlists.resolve(base, line), length, date, events.orEmpty(), planMicros)
+                // A range with no offset goes on where the one before it ended.
+                val byteOffset = range?.let { it.substringAfter('@', "").toLongOrNull() ?: rangeEnd } ?: 0L
+                rangeEnd = byteOffset + (range?.substringBefore('@')?.toLongOrNull() ?: 0L)
+                range = null
+                segments += DatedSegment(sequence, Playlists.resolve(base, line), length, date, events.orEmpty(), planMicros, byteOffset)
                 events = null
                 planMicros = null
                 carried = date?.plus(length)

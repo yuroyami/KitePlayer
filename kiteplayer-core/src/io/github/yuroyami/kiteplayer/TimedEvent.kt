@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.id3Texts
 import kotlin.time.Duration
 
 /**
@@ -22,6 +23,7 @@ import kotlin.time.Duration
  * - [HlsDateRange]: an HLS `EXT-X-DATERANGE` tag.
  * - [DashEvent]: a DASH event, from an `EventStream` of the manifest or an `emsg` box of a segment.
  * - [Scte35Splice]: a SCTE-35 splice information section of an MPEG transport stream.
+ * - [TimedMetadata]: an ID3 tag inside an HLS segment or an MPEG transport stream.
  * - [PeriodStart]: the start of a Period of a DASH presentation that plays its Periods as one item.
  *
  * Each kind is a plain class, so that it can gain a property without a binary break. New kinds may
@@ -267,6 +269,49 @@ public class Scte35Splice(
         public const val BANDWIDTH_RESERVATION: Int = 0x07
         public const val PRIVATE_COMMAND: Int = 0xFF
     }
+}
+
+/**
+ * An ID3 tag that a stream carries at a moment of its timeline (#1416). A radio station names the song
+ * with one, and a sports or an advertisement service marks a moment of the programme.
+ *
+ * @property duration how long the tag holds, for the few streams that state it, or null.
+ * @property id3 the whole tag from its `ID3` header, as the stream carried it, for the frames that
+ *   [texts] leaves out, such as `PRIV` and `GEOB`. The array is the event's own, so do not change it.
+ */
+public class TimedMetadata(
+    override val position: Duration,
+    override val duration: Duration?,
+    public val id3: ByteArray,
+) : TimedEvent {
+    /**
+     * The text frames of the tag by their identifier, such as `TIT2` for the title and `TPE1` for the
+     * artist. A `TXXX` frame is under `TXXX:` and its description. Several values of one frame are
+     * joined with a semicolon and a space. Empty when the tag has no text or cannot be read.
+     */
+    public val texts: Map<String, String> by lazy(LazyThreadSafetyMode.PUBLICATION) { id3Texts(id3) }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is TimedMetadata) return false
+        return position == other.position && duration == other.duration && id3.contentEquals(other.id3)
+    }
+
+    override fun hashCode(): Int {
+        var result = position.hashCode()
+        result = 31 * result + duration.hashCode()
+        result = 31 * result + id3.contentHashCode()
+        return result
+    }
+
+    override fun toString(): String = "TimedMetadata(position=$position, duration=$duration, texts=$texts, id3=${id3.size} bytes)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        position: Duration = this.position,
+        duration: Duration? = this.duration,
+        id3: ByteArray = this.id3,
+    ): TimedMetadata = TimedMetadata(position = position, duration = duration, id3 = id3)
 }
 
 /**

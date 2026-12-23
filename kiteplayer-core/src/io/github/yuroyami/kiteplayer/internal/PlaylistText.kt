@@ -4,20 +4,24 @@ package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.MediaClip
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlaylistEntry
 import io.github.yuroyami.kiteplayer.uri.FileUri
 import kotlin.time.Duration.Companion.microseconds
 
 /** The text work of [io.github.yuroyami.kiteplayer.Playlists] (#490), with no I/O. */
 internal object PlaylistText {
 
-    fun parse(text: String, base: String): List<MediaItem>? {
+    fun parse(text: String, base: String): List<MediaItem>? = entries(text, base)?.map { it.item }
+
+    /** [parse] with the attributes an M3U list gives each item (#1258). No other list has any. */
+    fun entries(text: String, base: String): List<PlaylistEntry>? {
         val body = text.removePrefix("\uFEFF")
         val start = body.trimStart()
         return when {
-            start.startsWith("[playlist]", ignoreCase = true) -> pls(body, base)
+            start.startsWith("[playlist]", ignoreCase = true) -> pls(body, base).map { PlaylistEntry(it) }
             // Markup is XSPF or nothing, whatever prefix its elements carry (#490).
-            start.startsWith("<") -> XspfReader.read(body, base)
-            isCueSheet(body) -> cueSheet(body, base)
+            start.startsWith("<") -> XspfReader.read(body, base)?.map { PlaylistEntry(it) }
+            isCueSheet(body) -> cueSheet(body, base).map { PlaylistEntry(it) }
             else -> m3u(body, base)
         }
     }
@@ -26,31 +30,46 @@ internal object PlaylistText {
      * An M3U list, or null for an HLS playlist, which always carries `#EXT-X-` tags, and for text
      * that is no list, such as a page of markup.
      */
-    private fun m3u(text: String, base: String): List<MediaItem>? {
-        val items = mutableListOf<MediaItem>()
+    private fun m3u(text: String, base: String): List<PlaylistEntry>? {
+        val entries = mutableListOf<PlaylistEntry>()
         var title: String? = null
         var artist: String? = null
         var album: String? = null
         val headers = mutableMapOf<String, String>()
+        val attributes = LinkedHashMap<String, String>()
         for (raw in text.lineSequence()) {
             val line = raw.trim()
             when {
                 line.isEmpty() -> Unit
                 line.startsWith("#EXT-X-", ignoreCase = true) -> return null
-                line.startsWith("#EXTINF:", ignoreCase = true) -> title = extinfTitle(line)
+                line.startsWith("#EXTINF:", ignoreCase = true) -> {
+                    title = extinfTitle(line)
+                    extinfAttributes(line, attributes)
+                }
                 line.startsWith("#EXTART:", ignoreCase = true) -> artist = line.substringAfter(':').trim().ifEmpty { null }
                 line.startsWith("#EXTALB:", ignoreCase = true) -> album = line.substringAfter(':').trim().ifEmpty { null }
                 line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> vlcOption(line.substringAfter(':'))?.let { (key, value) -> headers[key] = value }
+                line.startsWith("#EXTGRP:", ignoreCase = true) ->
+                    line.substringAfter(':').trim().takeIf { it.isNotEmpty() && "group-title" !in attributes }?.let { attributes["group-title"] = it }
+                line.startsWith("#KODIPROP:", ignoreCase = true) -> {
+                    val name = line.substringAfter(':').substringBefore('=').trim().lowercase()
+                    if (name.isNotEmpty() && '=' in line) attributes[name] = line.substringAfter('=').trim()
+                }
                 line.startsWith("#") -> Unit
                 line.startsWith("<") -> return null
                 else -> {
-                    items += MediaItem(
-                        uri = playlistAddress(base, line),
-                        title = title,
-                        artist = artist,
-                        album = album,
-                        headers = headers.toMap(),
+                    val (address, barred) = splitAtBar(line, base)
+                    entries += PlaylistEntry(
+                        MediaItem(
+                            uri = playlistAddress(base, address),
+                            title = title,
+                            artist = artist,
+                            album = album,
+                            headers = headers + barred,
+                        ),
+                        attributes.toMap(),
                     )
+                    attributes.clear()
                     title = null
                     artist = null
                     album = null
@@ -58,7 +77,72 @@ internal object PlaylistText {
                 }
             }
         }
-        return items.takeIf { it.isNotEmpty() }
+        return entries.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * [line] as its address and the request headers behind a bar, `address|Name=value&Name=value`
+     * with percent-encoded values, as Kodi writes them (#1258). Only a server's address is split, and
+     * only when what follows the bar has that form, because a file name may hold a bar.
+     */
+    private fun splitAtBar(line: String, base: String): Pair<String, Map<String, String>> {
+        val bar = line.lastIndexOf('|')
+        if (bar <= 0) return line to emptyMap()
+        val address = line.substring(0, bar)
+        val resolved = playlistAddress(base, address)
+        if (!resolved.startsWith("http://", ignoreCase = true) && !resolved.startsWith("https://", ignoreCase = true)) {
+            return line to emptyMap()
+        }
+        val headers = LinkedHashMap<String, String>()
+        for (pair in line.substring(bar + 1).split('&')) {
+            val name = pair.substringBefore('=').trim()
+            if ('=' !in pair || name.isEmpty() || !name.all { it.isLetterOrDigit() || it == '-' || it == '_' }) return line to emptyMap()
+            headers[name] = percentDecoded(pair.substringAfter('=')).filter { it >= ' ' }
+        }
+        return address to headers
+    }
+
+    /** [text] with its percent escapes read as UTF-8. An escape that is none stays as it is. */
+    private fun percentDecoded(text: String): String {
+        if ('%' !in text) return text
+        val bytes = text.encodeToByteArray()
+        val into = ByteArray(bytes.size)
+        var length = 0
+        var at = 0
+        while (at < bytes.size) {
+            val code = if (bytes[at] == '%'.code.toByte() && at + 2 < bytes.size) {
+                val high = bytes[at + 1].toInt().toChar().digitToIntOrNull(16)
+                val low = bytes[at + 2].toInt().toChar().digitToIntOrNull(16)
+                if (high != null && low != null) high * 16 + low else null
+            } else {
+                null
+            }
+            into[length++] = code?.toByte() ?: bytes[at]
+            at += if (code != null) 3 else 1
+        }
+        return into.decodeToString(0, length)
+    }
+
+    /** Adds the `name="value"` attributes of an `#EXTINF` line, before its title, to [into]. */
+    private fun extinfAttributes(line: String, into: MutableMap<String, String>) {
+        var at = line.indexOf(':') + 1
+        while (at < line.length && line[at] != ',') {
+            if (!line[at].isLetter()) {
+                at++
+                continue
+            }
+            val start = at
+            while (at < line.length && (line[at].isLetterOrDigit() || line[at] == '-' || line[at] == '_')) at++
+            val name = line.substring(start, at).lowercase()
+            if (at >= line.length || line[at] != '=') continue
+            at++
+            val quoted = at < line.length && line[at] == '"'
+            if (quoted) at++
+            val from = at
+            while (at < line.length && (if (quoted) line[at] != '"' else line[at] != ' ' && line[at] != ',')) at++
+            into[name] = line.substring(from, at)
+            if (quoted && at < line.length) at++
+        }
     }
 
     /** The title of an `#EXTINF` line: what follows its first comma outside quotes, or null. */

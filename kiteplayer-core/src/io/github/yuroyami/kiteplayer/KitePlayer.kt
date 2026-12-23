@@ -1196,6 +1196,14 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.readPlaylist(uri, headers)
 
     /**
+     * [readPlaylist], with what an IPTV list says about each channel, such as its logo and its
+     * group (#1258). See [Playlists.entries]. It throws what [readPlaylist] throws.
+     */
+    @Throws(Exception::class)
+    public suspend fun readPlaylistEntries(uri: String, headers: Map<String, String> = emptyMap()): List<PlaylistEntry> =
+        core.readPlaylistEntries(uri, headers)
+
+    /**
      * Opens the playlist file at [uri] as the queue, starting at [startIndex]: [readPlaylist] and
      * then [openQueue], with what each throws.
      */

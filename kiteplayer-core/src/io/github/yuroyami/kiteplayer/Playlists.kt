@@ -7,7 +7,9 @@ package io.github.yuroyami.kiteplayer
  * - M3U and M3U8 that are not HLS, which always carries `#EXT-X-` tags: each line that is not a
  *   comment names an item. `#EXTINF` gives the title of the item after it, `#EXTART` and `#EXTALB`
  *   its artist and album, and `#EXTVLCOPT` lines for `http-referrer` and `http-user-agent` its
- *   `Referer` and `User-Agent` headers, as IPTV lists write them.
+ *   `Referer` and `User-Agent` headers, as IPTV lists write them. Headers written behind a bar in
+ *   the address, `https://host/a.m3u8|User-Agent=Box&Referer=...`, are read as headers too.
+ *   [entries] also gives the logo, the group and the other attributes of each channel.
  * - PLS: the `FileN` entries in their number order, with their `TitleN`.
  * - XSPF: each `<track>`'s first `<location>`, with its `<title>`, `<creator>` and `<album>`.
  * - A cue sheet (#456): each audio track as an item of its file with a [MediaClip], from its
@@ -31,6 +33,14 @@ public object Playlists {
         io.github.yuroyami.kiteplayer.internal.PlaylistText.parse(text, base)
 
     /**
+     * [parse], with what an IPTV list says about each channel (#1258): the attributes of its
+     * `#EXTINF` line, such as `tvg-id`, `tvg-logo` and `group-title`, the group of an `#EXTGRP` line
+     * as `group-title`, and each `#KODIPROP` line under its own name.
+     */
+    public fun entries(text: String, base: String): List<PlaylistEntry>? =
+        io.github.yuroyami.kiteplayer.internal.PlaylistText.entries(text, base)
+
+    /**
      * Where [entry], an address a playlist at [base] names, points: an address beside a list on a
      * server resolved as RFC 3986 says, and a path beside a list on disk, as [parse] resolves every
      * entry. An address with a scheme of its own stands, except a `file://` one, which becomes the
@@ -39,6 +49,20 @@ public object Playlists {
      */
     public fun resolve(base: String, entry: String): String =
         io.github.yuroyami.kiteplayer.internal.playlistAddress(base, entry)
+}
+
+/** One item of a playlist, and what the list says about it. See [Playlists.entries]. */
+public class PlaylistEntry(
+    public val item: MediaItem,
+    /** The attributes by their names in lower case, or an empty map for a list that gives none. */
+    public val attributes: Map<String, String> = emptyMap(),
+) {
+    override fun equals(other: Any?): Boolean =
+        this === other || other is PlaylistEntry && item == other.item && attributes == other.attributes
+
+    override fun hashCode(): Int = 31 * item.hashCode() + attributes.hashCode()
+
+    override fun toString(): String = "PlaylistEntry(item=$item, attributes=$attributes)"
 }
 
 /**

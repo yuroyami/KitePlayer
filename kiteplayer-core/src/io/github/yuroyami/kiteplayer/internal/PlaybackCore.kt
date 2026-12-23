@@ -28,6 +28,7 @@ import io.github.yuroyami.kiteplayer.InspectedRun
 import io.github.yuroyami.kiteplayer.MediaInspection
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.MonotonicClock
 import io.github.yuroyami.kiteplayer.MediaProgram
 import io.github.yuroyami.kiteplayer.Marker
 import io.github.yuroyami.kiteplayer.SubtitleConfig
@@ -39,6 +40,7 @@ import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackStats
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlaybackWarning
+import io.github.yuroyami.kiteplayer.PlaylistEntry
 import io.github.yuroyami.kiteplayer.QueueItemFailure
 import io.github.yuroyami.kiteplayer.TimedWarning
 import io.github.yuroyami.kiteplayer.spi.RendererEvent
@@ -2475,26 +2477,31 @@ internal class PlaybackCore(
      * See [io.github.yuroyami.kiteplayer.KitePlayer.readPlaylist] (#490). Off the actor: it is
      * reading, as an external subtitle's bytes are, and touches no player state.
      */
-    suspend fun readPlaylist(uri: String, headers: Map<String, String>): List<MediaItem> {
-        val items = mutableListOf<MediaItem>()
-        for (item in readPlaylistItems(uri, headers)) {
+    suspend fun readPlaylist(uri: String, headers: Map<String, String>): List<MediaItem> =
+        readPlaylistEntries(uri, headers).map { it.item }
+
+    /** [readPlaylist] with what the list says about each item (#1258). */
+    suspend fun readPlaylistEntries(uri: String, headers: Map<String, String>): List<PlaylistEntry> {
+        val entries = mutableListOf<PlaylistEntry>()
+        for (entry in entriesOf(uri, headers)) {
+            val item = entry.item
             if (!namesPlaylist(item.uri)) {
-                items += item
+                entries += entry
                 continue
             }
             if (item.uri == uri) throw playlistRefused(uri, "the playlist names itself")
             // One level deep. A list that cannot be read is kept as an item, which FFmpeg may still open.
             val nested = try {
-                readPlaylistItems(item.uri, item.headers)
+                entriesOf(item.uri, item.headers)
             } catch (refused: PlaybackException) {
                 if (refused.error !is PlaybackError.SourceUnavailable && refused.error !is PlaybackError.NotMedia) throw refused
                 null
             }
             if (nested == null) {
-                items += item
+                entries += entry
                 continue
             }
-            if (nested.any { it.uri == uri || it.uri == item.uri }) {
+            if (nested.any { it.item.uri == uri || it.item.uri == item.uri }) {
                 throw playlistRefused(uri, "the playlist ${redactUri(item.uri)} names a list it is in")
             }
             entries += nested
@@ -2520,16 +2527,19 @@ internal class PlaybackCore(
             )
         }
         val parser = backend.subtitleFileParser()
-        val text = decodeSubtitleBytes(
-            bytes,
-            fallback = config.subtitles.fallbackEncoding,
-            eastAsian = { data, encoding -> parser?.decode(data, encoding) },
-        ).text
-        val parsed = io.github.yuroyami.kiteplayer.Playlists.parse(text, uri)
-            ?: throw playlistRefused(uri, "it is no playlist this player reads; an HLS playlist plays as one item, through open")
-        if (headers.isEmpty()) return parsed
-        return parsed.map { item ->
-            if (sameHttpOrigin(item.uri, uri)) item.copy(headers = headers + item.headers) else item
+        return withContext(dispatchers.parse) {
+            val text = decodeSubtitleBytes(
+                bytes,
+                fallback = config.subtitles.fallbackEncoding,
+                eastAsian = { data, encoding -> parser?.decode(data, encoding) },
+            ).text
+            val parsed = io.github.yuroyami.kiteplayer.Playlists.entries(text, uri)
+                ?: throw playlistRefused(uri, "it is no playlist this player reads; an HLS playlist plays as one item, through open")
+            if (headers.isEmpty()) return@withContext parsed
+            parsed.map { entry ->
+                val item = entry.item
+                if (sameHttpOrigin(item.uri, uri)) PlaylistEntry(item.copy(headers = headers + item.headers), entry.attributes) else entry
+            }
         }
     }
 

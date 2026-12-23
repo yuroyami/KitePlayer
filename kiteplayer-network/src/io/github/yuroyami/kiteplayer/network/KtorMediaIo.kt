@@ -57,7 +57,8 @@ import kotlin.time.TimeSource
  *
  * Seekability is the server's Range support, probed once at [open] with a `bytes=0-` request:
  * a 206 answer means ranged reads work and the total size comes from Content-Range; a 200
- * answer means a forward-only stream sized by Content-Length when present. A seek reopens the
+ * answer that offers `Accept-Ranges: bytes` and states its size is taken at its word and can seek
+ * too (#870); any other 200 means a forward-only stream sized by Content-Length when present. A seek reopens the
  * stream at the target with one ranged request; the engine's byte cache above this reader is
  * what makes small seek-backs free.
  *

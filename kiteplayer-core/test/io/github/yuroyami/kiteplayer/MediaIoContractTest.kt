@@ -1,4 +1,4 @@
-// kiteplayer-io/src/commonTest keeps a copy of both contract classes for the platform doors.
+// kiteplayer-io/test keeps a copy of both contract classes for the platform doors.
 // Change both copies in the same commit.
 package io.github.yuroyami.kiteplayer
 

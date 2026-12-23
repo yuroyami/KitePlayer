@@ -163,6 +163,9 @@ stream when its media playlist has both `EXT-X-PART-INF` and `EXT-X-SERVER-CONTR
   tenth of a second, as it does behind a real-time sender. A backend asks for this through
   `PlayerMediaSource.liveHoldBack`.
 
+A low-latency DASH stream plays as an ordinary live stream, with the ordinary delay. The player
+does not read `availabilityTimeOffset`, `availabilityTimeComplete` or `Latency@target` (#1406).
+
 ### Content steering
 
 A service that sends one stream from several delivery networks can say which one its viewers use,

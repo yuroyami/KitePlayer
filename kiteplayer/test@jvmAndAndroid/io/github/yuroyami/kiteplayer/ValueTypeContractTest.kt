@@ -86,6 +86,7 @@ class ValueTypeContractTest {
         NetworkConfig(),
         NetworkRecovery(),
         PlaybackStats(),
+        TransportStats(),
         PlayerConfig(),
         PlayerMemento(
             listOf(MediaItem("file:///a.mkv")), 0, 1.seconds, 1.0, true, 1f, false, LoopMode.Off, false,
@@ -172,6 +173,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(82, samples.size)
+        assertEquals(83, samples.size)
     }
 }

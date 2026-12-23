@@ -100,7 +100,7 @@ class SrtListenerGuardTest {
             assertContentEquals(first, read[0])
             assertContentEquals(second, read[1], "the clear packet took the place of the encrypted one")
             assertContentEquals(third, read[2], "a packet for another socket was played")
-            assertEquals(1, receiver.stats().undecryptable, "the clear packet was not counted")
+            assertEquals(1L, receiver.stats().undecryptable, "the clear packet was not counted")
         } finally {
             receiver.close()
             caller.connection.close()

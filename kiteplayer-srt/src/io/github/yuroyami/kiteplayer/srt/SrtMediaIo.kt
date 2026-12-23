@@ -4,6 +4,8 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.TransportStats
+import io.github.yuroyami.kiteplayer.io.openOn
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
 import io.github.yuroyami.kiteplayer.spi.OpenContext
 import kotlinx.coroutines.CoroutineScope
@@ -11,7 +13,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * The MPEG-TS bytes of one SRT connection, as a live reader with no size and no seek. A loop on
@@ -55,9 +56,11 @@ internal class SrtMediaIo private constructor(private val receiver: SrtReceiver)
 
     internal fun stats(): SrtStats = receiver.stats()
 
+    override fun transportStats(): TransportStats = receiver.transport()
+
     companion object {
         /** Connects to [address], as a caller or a listener, and starts the receive loop. */
-        suspend fun open(address: SrtAddress): SrtMediaIo = withContext(srtDispatcher) {
+        suspend fun open(address: SrtAddress): SrtMediaIo = openOn(srtDispatcher) {
             val context = currentCoroutineContext()
             val active = { context.isActive }
             SrtMediaIo(if (address.listener) SrtReceiver.listen(address, active) else SrtReceiver.call(address, active))

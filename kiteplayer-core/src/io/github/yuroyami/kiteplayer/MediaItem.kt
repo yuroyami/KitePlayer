@@ -765,6 +765,22 @@ public interface MediaIo : AutoCloseable {
     public fun networkBitsPerSecond(): Long? = null
 
     /**
+     * How good the link of a live stream is, or null when this reader does not count it (#1372). The
+     * default answers null. The player puts the answer in [PlaybackStats.transport]. It calls this
+     * from its own thread, so it must be safe to call while a read runs, and it must not wait.
+     */
+    public fun transportStats(): TransportStats? = null
+
+    /**
+     * Tells the reader that the file is still being written, as [MediaItem.growth] says (#1482). The
+     * player calls it once, before the first read. A reader that keeps the size of the open must then
+     * look at the file again when a read reaches the end, and answer what was added since. [size]
+     * follows. A reader that cannot do that sends [PlaybackWarning.GrowthUnavailable] to the sink of
+     * [setWarningSink]. The default does nothing, for a reader that asks the file at every read.
+     */
+    public fun followGrowth() {}
+
+    /**
      * The tags the bytes of the last [read] brought, or null, the default, when it brought none
      * (#423): above all the song an internet radio station names in a title block between its audio
      * bytes. The backend asks after every read that returned bytes, on the thread that read, and

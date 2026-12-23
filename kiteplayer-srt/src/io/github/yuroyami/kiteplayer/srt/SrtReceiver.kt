@@ -2,14 +2,17 @@
 
 package io.github.yuroyami.kiteplayer.srt
 
+import io.github.yuroyami.kiteplayer.TransportStats
 import io.github.yuroyami.kiteplayer.io.Connection
 import io.github.yuroyami.kiteplayer.io.MediaIoException
+import io.github.yuroyami.kiteplayer.io.hostAddresses
 import io.github.yuroyami.kiteplayer.io.listenUdp
 import io.github.yuroyami.kiteplayer.io.openUdp
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicBoolean
-import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -19,13 +22,13 @@ import kotlin.time.TimeSource
 
 /** What a receiver counted so far, for tests and diagnostics. */
 internal class SrtStats(
-    val received: Int,
-    val retransmitted: Int,
-    val lost: Int,
-    val recovered: Int,
-    val skipped: Int,
-    val undecryptable: Int,
-    val naks: Int,
+    val received: Long,
+    val retransmitted: Long,
+    val lost: Long,
+    val recovered: Long,
+    val skipped: Long,
+    val undecryptable: Long,
+    val naks: Long,
 )
 
 /**
@@ -50,13 +53,17 @@ internal class SrtReceiver(
     private val closed = AtomicBoolean(false)
 
     // Counters that tests read from another thread.
-    private val received = AtomicInt(0)
-    private val retransmitted = AtomicInt(0)
-    private val lost = AtomicInt(0)
-    private val recovered = AtomicInt(0)
-    private val skipped = AtomicInt(0)
-    private val undecryptable = AtomicInt(0)
-    private val naks = AtomicInt(0)
+    private val received = AtomicLong(0L)
+    private val retransmitted = AtomicLong(0L)
+    private val lost = AtomicLong(0L)
+    private val recovered = AtomicLong(0L)
+    private val skipped = AtomicLong(0L)
+    private val undecryptable = AtomicLong(0L)
+    private val naks = AtomicLong(0L)
+
+    /** The loop writes it, and the player reads it for its statistics. */
+    @Volatile
+    private var rtt = 100.milliseconds
 
     // State of the loop. Only the thread in run() touches it.
     private var deliverFrom = firstSequence
@@ -68,8 +75,8 @@ internal class SrtReceiver(
     private var lastAckedSequence = -1
     private var lastAck = Duration.ZERO
     private var lastSend = Duration.ZERO
+    private var lastNakScan = Duration.ZERO
     private var lastReceive = Duration.ZERO
-    private var rtt = 100.milliseconds
     private var rttVariance = 50.milliseconds
     private var rateWindowStart = Duration.ZERO
     private var rateWindowPackets = 0
@@ -90,6 +97,17 @@ internal class SrtReceiver(
 
     fun stats(): SrtStats = SrtStats(
         received.load(), retransmitted.load(), lost.load(), recovered.load(), skipped.load(), undecryptable.load(), naks.load(),
+    )
+
+    /** The same counts as an app reads them (#1372). */
+    fun transport(): TransportStats = TransportStats(
+        receivedPackets = received.load(),
+        retransmittedPackets = retransmitted.load(),
+        lostPackets = lost.load(),
+        recoveredPackets = recovered.load(),
+        skippedPackets = skipped.load(),
+        roundTrip = rtt,
+        latency = latency,
     )
 
     /** Ends the connection. The loop sends a shutdown to the peer and closes the socket. */
@@ -156,8 +174,7 @@ internal class SrtReceiver(
         if (Srt.retransmitted(packet)) retransmitted.bump()
         countRate(length, now)
         val sequence = Srt.sequence(packet)
-        val ahead = Srt.seqDiff(sequence, deliverFrom)
-        if (ahead < 0 || ahead >= MAX_WINDOW || buffer.containsKey(sequence)) return
+        if (Srt.seqDiff(sequence, deliverFrom) < 0 || buffer.containsKey(sequence)) return
 
         // With keys, a clear packet is not from the sender that has the passphrase. It is dropped
         // before it takes a place in the sequence, so the real packet can still arrive (#1039).
@@ -168,6 +185,8 @@ internal class SrtReceiver(
         val payload = packet.copyOfRange(0, length)
         val readable = if (Srt.keyFlags(packet) == 0) true else keys?.decrypt(payload, length) ?: false
         if (!readable) undecryptable.bump()
+        // Asked last, so a clear packet from another sender cannot move the window (#1039).
+        if (Srt.seqDiff(sequence, deliverFrom) >= MAX_WINDOW) startAgainAt(sequence, readable)
 
         val past = Srt.seqDiff(sequence, highest)
         if (past > 0) {
@@ -190,6 +209,29 @@ internal class SrtReceiver(
         deliver()
     }
 
+    /**
+     * After an outage of a fast stream, the first packet lies past the window. The packets that wait
+     * are handed out in order, the gap counts as skipped, and the stream goes on at [sequence] (#1485).
+     */
+    private fun startAgainAt(sequence: Int, readable: Boolean) {
+        // A packet that nobody could decrypt may name any number, so it moves nothing.
+        if (!readable) return
+        val gap = Srt.seqDiff(sequence, deliverFrom)
+        var given = 0
+        for (waiting in buffer.keys.sortedBy { Srt.seqDiff(it, deliverFrom) }) {
+            val payload = buffer[waiting]
+            if (payload != null && payload.isNotEmpty()) output.trySend(payload)
+            given++
+        }
+        buffer.clear()
+        losses.clear()
+        val unseen = Srt.seqDiff(sequence, highest) - 1
+        if (unseen > 0) lost.bump(unseen)
+        skipped.bump(gap - given)
+        deliverFrom = sequence
+        highest = Srt.seqNext(sequence, -1)
+    }
+
     /** Hands every packet that is next in order to [output]. */
     private fun deliver() {
         while (buffer.containsKey(deliverFrom)) {
@@ -201,7 +243,11 @@ internal class SrtReceiver(
 
     private fun timers(now: Duration) {
         giveUpLatePackets(now)
-        repeatNaks(now)
+        // Once a tick, because after a long gap there are thousands of losses to go through (#1485).
+        if (now - lastNakScan >= TICK) {
+            lastNakScan = now
+            repeatNaks(now)
+        }
         if (now - lastAck >= ACK_INTERVAL && deliverFrom != lastAckedSequence) sendAck(now)
         if (now - lastSend >= KEEPALIVE_INTERVAL) send(Srt.KEEPALIVE, 0, 0, ByteArray(4))
         if (now - lastReceive >= PEER_IDLE_TIMEOUT) {
@@ -310,7 +356,14 @@ internal class SrtReceiver(
 
     private fun send(type: Int, subtype: Int, info: Int, body: ByteArray) {
         val packet = Srt.control(type, subtype, info, timestamp(started), peerSocketId, body)
-        connection.write(packet, 0, packet.size)
+        try {
+            connection.write(packet, 0, packet.size)
+        } catch (failure: MediaIoException) {
+            // A packet that the system could not send is a lost packet, as when the device changes its
+            // network. The next one follows by itself, and only the sender's silence ends the stream (#1479).
+            if (closed.load()) throw failure
+            return
+        }
         lastSend = started.elapsedNow()
     }
 
@@ -341,16 +394,31 @@ internal class SrtReceiver(
          * [active] answers false once the caller gave up waiting.
          */
         fun call(address: SrtAddress, active: () -> Boolean): SrtReceiver {
-            val connection = openUdp(address.host, address.port, SOCKET_BUFFER)
+            val started = TimeSource.Monotonic.markNow()
+            val deadline = started + address.connectTimeout
+            val where = "${address.host} port ${address.port}"
+            val socketId = newSocketId()
+            val isn = secureRandomBytes(4).word(0) and Srt.SEQ_MASK
+            val induction = Handshake(4, 0, 2, isn, Srt.HS_INDUCTION, socketId, 0).encode()
+            // Each address of the host gets an equal part of the time that is left, because a UDP
+            // socket cannot say whether anybody is at an address (#1475).
+            val hosts = hostAddresses(address.host)
+            var found: Pair<Connection, Handshake>? = null
+            var refused: MediaIoException? = null
+            for ((index, host) in hosts.withIndex()) {
+                val share = -deadline.elapsedNow() / (hosts.size - index)
+                val candidate = openUdp(host, address.port, SOCKET_BUFFER)
+                try {
+                    found = candidate to exchange(candidate, induction, started, TimeSource.Monotonic.markNow() + share, active, where) { it.type == Srt.HS_INDUCTION }
+                    break
+                } catch (failure: Throwable) {
+                    candidate.close()
+                    if (failure !is MediaIoException || !active()) throw failure
+                    refused = failure
+                }
+            }
+            val (connection, inducted) = found ?: throw refused ?: MediaIoException("No SRT sender answered at $where")
             try {
-                val started = TimeSource.Monotonic.markNow()
-                val socketId = newSocketId()
-                val isn = secureRandomBytes(4).word(0) and Srt.SEQ_MASK
-                val deadline = started + address.connectTimeout
-                val where = "${address.host} port ${address.port}"
-
-                val induction = Handshake(4, 0, 2, isn, Srt.HS_INDUCTION, socketId, 0).encode()
-                val inducted = exchange(connection, induction, started, deadline, active, where) { it.type == Srt.HS_INDUCTION }
                 if (inducted.version < 5 || inducted.extension != Srt.MAGIC) {
                     throw MediaIoException("The sender at $where does not speak SRT handshake version 5")
                 }
@@ -516,6 +584,6 @@ internal class SrtReceiver(
     }
 }
 
-private fun AtomicInt.bump(by: Int = 1) {
-    val _ = addAndFetch(by)
+private fun AtomicLong.bump(by: Int = 1) {
+    val _ = addAndFetch(by.toLong())
 }

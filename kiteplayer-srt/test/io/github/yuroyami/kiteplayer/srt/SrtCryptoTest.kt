@@ -9,6 +9,13 @@ import kotlin.test.assertNull
 /** The platform crypto against the published test vectors, and the key material built on it. */
 class SrtCryptoTest {
 
+    /** The key libsrt makes of a passphrase in UTF-8 with a letter outside ASCII (#1484). */
+    @Test
+    fun aPassphraseWithAnAccentGivesTheKeyOfItsBytes() {
+        val salt = ByteArray(8) { (it + 1).toByte() }
+        assertEquals("417d9612114b1dc5cf7e2ce3d0d6ea16", pbkdf2HmacSha1("cl\u00e9-du-studio".encodeToByteArray(), salt, 2048, 16).hex())
+    }
+
     @Test
     fun pbkdf2MatchesRfc6070() {
         val key = pbkdf2HmacSha1("password".encodeToByteArray(), "salt".encodeToByteArray(), 2, 20)

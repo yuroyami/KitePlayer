@@ -1129,6 +1129,11 @@ public class PlaybackStats(
     public val damagedVideoInputs: Long = 0,
     /** Damaged sound packets the decoders skipped. As [damagedVideoInputs]. */
     public val damagedAudioInputs: Long = 0,
+    /**
+     * How good the link is, for a stream whose reader counts its packets, such as SRT (#1372). Null
+     * for every other source, and with no source open.
+     */
+    public val transport: TransportStats? = null,
 ) {
     /** The constructor from before [lostFrames], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -1199,7 +1204,8 @@ public class PlaybackStats(
             audioLimitedFrames == other.audioLimitedFrames &&
             lostFrames == other.lostFrames &&
             damagedVideoInputs == other.damagedVideoInputs &&
-            damagedAudioInputs == other.damagedAudioInputs
+            damagedAudioInputs == other.damagedAudioInputs &&
+            transport == other.transport
     }
 
     override fun hashCode(): Int {
@@ -1232,6 +1238,7 @@ public class PlaybackStats(
         result = 31 * result + lostFrames.hashCode()
         result = 31 * result + damagedVideoInputs.hashCode()
         result = 31 * result + damagedAudioInputs.hashCode()
+        result = 31 * result + transport.hashCode()
         return result
     }
 
@@ -1248,7 +1255,8 @@ public class PlaybackStats(
             "decodeTimeP95=$decodeTimeP95, presentLatenessP95=$presentLatenessP95, " +
             "containerBitrate=$containerBitrate, syncMode=$syncMode, masterClock=$masterClock, " +
             "audioLimitedFrames=$audioLimitedFrames, lostFrames=$lostFrames, " +
-            "damagedVideoInputs=$damagedVideoInputs, damagedAudioInputs=$damagedAudioInputs)"
+            "damagedVideoInputs=$damagedVideoInputs, damagedAudioInputs=$damagedAudioInputs, " +
+            "transport=$transport)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -1281,6 +1289,7 @@ public class PlaybackStats(
         lostFrames: Long? = this.lostFrames,
         damagedVideoInputs: Long = this.damagedVideoInputs,
         damagedAudioInputs: Long = this.damagedAudioInputs,
+        transport: TransportStats? = this.transport,
     ): PlaybackStats = PlaybackStats(
         decodedVideoFrames = decodedVideoFrames,
         submittedFrames = submittedFrames,
@@ -1311,6 +1320,7 @@ public class PlaybackStats(
         lostFrames = lostFrames,
         damagedVideoInputs = damagedVideoInputs,
         damagedAudioInputs = damagedAudioInputs,
+        transport = transport,
     )
 
     /** The copy from before [lostFrames], kept for compiled callers. */

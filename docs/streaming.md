@@ -396,6 +396,9 @@ player.open(MediaItem("srt://:9000?mode=listener"))
   - `connect_timeout`: how long a caller waits for an answer, in milliseconds. The default is 3 s.
 - A lost packet is asked for again at once and then at intervals. A packet that has not come back
   within the latency is skipped, and the stream plays on.
+- `KitePlayer.stats` says how good the link is in `PlaybackStats.transport`: the packets that
+  arrived, were lost, came back and were skipped, the round trip time, and the latency that both
+  sides agreed on. It is null for every other source.
 - Decryption uses the platform's own crypto: `javax.crypto` on Android and the JVM, and CommonCrypto
   on Apple platforms. A wrong passphrase fails the open with a message that says so.
 - After the connection, a sender that sends nothing for 5 seconds fails the stream with an error.

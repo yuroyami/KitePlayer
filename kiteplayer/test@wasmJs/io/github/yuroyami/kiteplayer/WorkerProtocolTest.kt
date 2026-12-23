@@ -226,6 +226,7 @@ class WorkerProtocolTest {
         lostFrames = 32L,
         damagedVideoInputs = 33L,
         damagedAudioInputs = 34L,
+        transport = TransportStats(1L, 2L, 3L, 4L, 5L, 6.milliseconds, 7.milliseconds),
     )
 
     @Suppress("DEPRECATION")

@@ -14,6 +14,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - `TimedMetadata`, a timed event for each ID3 tag inside an HLS segment or an MPEG transport stream.
   `texts` has the title and the other text frames, and `id3` has the whole tag (#1416).
+- `PlaybackStats.transport` says how good the link of an SRT stream is: the packets that arrived,
+  were lost, came back and were skipped, the round trip time and the agreed latency (#1372).
 - `kiteplayer-media3`, a new Android module, gives a KitePlayer the `Player` interface of AndroidX
   Media3, for a `PlayerView`, a `MediaSession` or a `Player.Listener` (#1301).
 - Java can attach the media session with `KitePlayerMediaSession.attach`, on Android and the

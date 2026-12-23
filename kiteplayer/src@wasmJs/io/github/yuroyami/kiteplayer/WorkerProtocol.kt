@@ -1254,6 +1254,17 @@ private fun encodeStats(stats: PlaybackStats): JsAny = record {
     put("lostFrames", stats.lostFrames)
     put("damagedVideoInputs", stats.damagedVideoInputs)
     put("damagedAudioInputs", stats.damagedAudioInputs)
+    stats.transport?.let { transport ->
+        put("transport", record {
+            put("receivedPackets", transport.receivedPackets)
+            put("retransmittedPackets", transport.retransmittedPackets)
+            put("lostPackets", transport.lostPackets)
+            put("recoveredPackets", transport.recoveredPackets)
+            put("skippedPackets", transport.skippedPackets)
+            put("roundTrip", transport.roundTrip)
+            put("latency", transport.latency)
+        })
+    }
 }
 
 private fun encodeTimedWarning(timed: TimedWarning): JsAny = record {
@@ -2520,6 +2531,17 @@ private fun decodeStats(o: JsAny): PlaybackStats {
         lostFrames = o.long("lostFrames"),
         damagedVideoInputs = o.long("damagedVideoInputs") ?: default.damagedVideoInputs,
         damagedAudioInputs = o.long("damagedAudioInputs") ?: default.damagedAudioInputs,
+        transport = o.child("transport")?.let { transport ->
+            TransportStats(
+                receivedPackets = transport.long("receivedPackets") ?: 0L,
+                retransmittedPackets = transport.long("retransmittedPackets") ?: 0L,
+                lostPackets = transport.long("lostPackets") ?: 0L,
+                recoveredPackets = transport.long("recoveredPackets") ?: 0L,
+                skippedPackets = transport.long("skippedPackets") ?: 0L,
+                roundTrip = transport.micros("roundTrip") ?: Duration.ZERO,
+                latency = transport.micros("latency") ?: Duration.ZERO,
+            )
+        },
     )
 }
 

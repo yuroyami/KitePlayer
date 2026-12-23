@@ -451,8 +451,10 @@ public sealed interface RendererEvent {
  *
  * Subtitles are laid out for the output size, not scaled with the video, so this changes when the
  * viewport changes rather than on every frame. [contentHash] lets a renderer skip re-uploading an
- * unchanged overlay, which is the usual case: subtitles change about once a second and frames arrive
- * sixty times a second.
+ * unchanged overlay, which is the usual case: plain subtitles change about once a second and frames
+ * arrive sixty times a second. A typeset scene changes with each frame while a part of it moves. An
+ * image that did not change then has the same [RgbaBitmap] instance as before, and a renderer keeps
+ * what it made of it (#1378).
  *
  * A renderer maps the rectangle of [viewportWidth] by [viewportHeight] onto its whole output, each
  * axis on its own, and draws it unturned above the picture and its bars: rule 1 of

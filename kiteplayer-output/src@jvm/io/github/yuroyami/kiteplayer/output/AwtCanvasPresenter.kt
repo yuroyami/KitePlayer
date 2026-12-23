@@ -228,8 +228,8 @@ internal class CueImageCache {
         private set
 
     /**
-     * One image for each cue of [overlay], null for an empty one, built again only when the overlay
-     * changes (#839). A paused picture or a long cue paints the same overlay many times, and each
+     * One image for each cue of [overlay], null for one that cannot be drawn, built again only when
+     * its bitmap changes (#839, #1378). A paused picture or a long cue paints the same overlay many times, and each
      * paint converted and allocated every cue again. The same overlay, or one with the same content
      * hash and number of cues, keeps the images.
      */
@@ -239,21 +239,18 @@ internal class CueImageCache {
             cueSource = images
             return cueImages
         }
-        val built = images.map { cue ->
-            val bitmap = cue.bitmap
-            if (bitmap.width <= 0 || bitmap.height <= 0) return@map null
-            // The cue contract is PREMULTIPLIED rgba bytes, so the image is TYPE_INT_ARGB_PRE and
-            // the bytes are reordered, not premultiplied a second time. A short array draws nothing.
-            val premultiplied = runCatching {
-                PixelBuffer.ofBytes(bitmap.pixels, bitmap.width, bitmap.height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied)
-                    .toBufferedImage()
-            }.getOrNull() ?: return@map null
-            cueImagesBuilt++
-            premultiplied
-        }
         cueSource = images
         cueHash = overlay.contentHash
-        cueImages = built
-        return built
+        cueImages = parts.update(images)
+        return cueImages
+    }
+
+    private val parts = OverlayParts<BufferedImage> { bitmap ->
+        // The cue contract is PREMULTIPLIED rgba bytes, so the image is TYPE_INT_ARGB_PRE and
+        // the bytes are reordered, not premultiplied a second time. A short array draws nothing.
+        runCatching {
+            PixelBuffer.ofBytes(bitmap.pixels, bitmap.width, bitmap.height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied)
+                .toBufferedImage()
+        }.getOrNull()?.also { cueImagesBuilt++ }
     }
 }

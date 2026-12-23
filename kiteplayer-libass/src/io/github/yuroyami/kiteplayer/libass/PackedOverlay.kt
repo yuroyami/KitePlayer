@@ -13,11 +13,15 @@ import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
  *   regionCount x { int32 x, y, w, h, pixelByteCount }
  *   the pixel blobs back to back, premultiplied RGBA8888
  *
+ * A negative pixelByteCount means that region number -(count + 1) of the picture before has the same
+ * pixels, and no blob follows. That region's bitmap, out of [previous], is used again, so a renderer
+ * can tell by the bitmap that it holds this picture already (#1378).
+ *
  * The pixel bytes are COPIED out of the packed buffer into one array per region, because
  * [RgbaBitmap] shares its array with every renderer that draws it, and the packed buffer is reused
  * by the next render.
  */
-internal fun unpackOverlay(packed: ByteArray): List<OverlayImage> {
+internal fun unpackOverlay(packed: ByteArray, previous: List<OverlayImage> = emptyList()): List<OverlayImage> {
     if (packed.size < 4) return emptyList()
     val count = packed.int32At(0)
     if (count <= 0) return emptyList()
@@ -32,6 +36,10 @@ internal fun unpackOverlay(packed: ByteArray): List<OverlayImage> {
         val width = packed.int32At(header + 8)
         val height = packed.int32At(header + 12)
         val byteCount = packed.int32At(header + 16)
+        if (byteCount < 0) {
+            images += OverlayImage(x = x, y = y, bitmap = keptBitmap(previous, byteCount, width, height))
+            continue
+        }
         require(byteCount == width * height * 4 && pixelAt + byteCount <= packed.size) {
             "packed region $index is ${width}x$height with $byteCount bytes at $pixelAt of ${packed.size}"
         }
@@ -46,10 +54,19 @@ internal fun unpackOverlay(packed: ByteArray): List<OverlayImage> {
  * The images of what `kite_ass_render` answered: null for an unchanged picture, and a failure for
  * an empty buffer, which means libass could not build it.
  */
-internal fun imagesOf(packed: ByteArray?): List<OverlayImage>? {
+internal fun imagesOf(packed: ByteArray?, previous: List<OverlayImage>): List<OverlayImage>? {
     if (packed == null) return null
     check(packed.isNotEmpty()) { "libass could not build the frame's packed buffer" }
-    return unpackOverlay(packed)
+    return unpackOverlay(packed, previous)
+}
+
+/** The bitmap a negative byte count names in the [previous] picture. */
+internal fun keptBitmap(previous: List<OverlayImage>, byteCount: Int, width: Int, height: Int): RgbaBitmap {
+    val bitmap = previous.getOrNull(-(byteCount + 1))?.bitmap
+    require(bitmap != null && bitmap.width == width && bitmap.height == height) {
+        "packed region points at region ${-(byteCount + 1)} of ${previous.size}, which is not ${width}x$height"
+    }
+    return bitmap
 }
 
 private fun ByteArray.int32At(offset: Int): Int =

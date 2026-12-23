@@ -468,10 +468,19 @@ private external fun glvBeginOverlay(state: JsAny, count: Int)
     """(s, index, pixels, w, h, x, y) => {
       const gl = s.gl;
       s.unpack();
+      // The typesetter hands over the same array for a sign that stands still, so its texture stays,
+      // also when the sign has another place in the list now (#1378).
+      const held = s.overlays.findIndex((o, i) => i >= index && o && o.src === pixels);
+      if (held >= 0) {
+        const same = s.overlays[held];
+        s.overlays[held] = s.overlays[index]; s.overlays[index] = same;
+        same.x = x; same.y = y;
+        return;
+      }
       let o = s.overlays[index];
       if (!o) { o = { t: s.texture() }; s.overlays[index] = o; } else { gl.bindTexture(gl.TEXTURE_2D, o.t); }
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-      o.w = w; o.h = h; o.x = x; o.y = y;
+      o.w = w; o.h = h; o.x = x; o.y = y; o.src = pixels;
     }""",
 )
 private external fun glvOverlayImage(state: JsAny, index: Int, pixels: JsAny, width: Int, height: Int, x: Int, y: Int)

@@ -48,4 +48,14 @@ class OverlayPicturesTest {
         pictures.prepare(moved)
         assertEquals(2, uploaded.size, "nothing is kept once the overlay is gone")
     }
+
+    /** A sign that stands still keeps its picture while a line beside it moves (#1378). */
+    @Test
+    fun aStillSignIsUploadedOnce() {
+        val sign = RgbaBitmap(4, 2, ByteArray(32))
+        val first = assertNotNull(pictures.prepare(overlay(1, sign, RgbaBitmap(1, 1, ByteArray(4)))))
+        val second = assertNotNull(pictures.prepare(overlay(2, RgbaBitmap(2, 1, ByteArray(8)), sign)))
+        assertEquals(listOf("4x2 from 32", "1x1 from 4", "2x1 from 8"), uploaded)
+        assertSame(first.pictures[0], second.pictures[1])
+    }
 }

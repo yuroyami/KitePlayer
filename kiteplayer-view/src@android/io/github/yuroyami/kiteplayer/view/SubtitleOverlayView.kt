@@ -67,7 +67,10 @@ private fun uploadPremultiplied(rgba: ByteArray, width: Int, height: Int): Bitma
 /** An overlay with the finished picture of each of its images, or null for one with no pixels. */
 internal class PreparedOverlay<P : Any>(val overlay: SubtitleOverlay, val pictures: List<P?>)
 
-/** Turns overlays into pictures with [upload], once for each [SubtitleOverlay.contentHash]. Any thread. */
+/**
+ * Turns overlays into pictures with [upload], once for each [SubtitleOverlay.contentHash]. A sign that
+ * stands still keeps its picture while a line beside it moves (#1378). Any thread.
+ */
 internal class OverlayPictures<P : Any>(private val upload: (ByteArray, Int, Int) -> P) {
     private var last: PreparedOverlay<P>? = null
 
@@ -77,7 +80,11 @@ internal class OverlayPictures<P : Any>(private val upload: (ByteArray, Int, Int
         last = when {
             overlay == null -> null
             before != null && before.overlay.contentHash == overlay.contentHash -> PreparedOverlay(overlay, before.pictures)
-            else -> PreparedOverlay(overlay, overlay.images.map(::pictureOf))
+            else -> {
+                // RgbaBitmap compares by identity.
+                val made = before?.run { this.overlay.images.map { it.bitmap }.zip(pictures).toMap() }.orEmpty()
+                PreparedOverlay(overlay, overlay.images.map { image -> made[image.bitmap] ?: pictureOf(image) })
+            }
         }
         return last
     }

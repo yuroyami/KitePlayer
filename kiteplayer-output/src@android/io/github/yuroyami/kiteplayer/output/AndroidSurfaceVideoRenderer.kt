@@ -1765,16 +1765,19 @@ internal class SurfaceCanvasTarget(private val surface: Surface) : CanvasTarget 
     private val destination = RectF()
     private val sourceRect = Rect()
 
-    /** Uploaded overlay images, keyed by the overlay's contentHash, then by image index. */
+    /** Uploaded overlay images with the pixels each came from, for one contentHash, by image index. */
     private var overlayHash: Long = Long.MIN_VALUE
-    private val overlayBitmaps = mutableListOf<Bitmap>()
+    private val overlayBitmaps = mutableListOf<Pair<ByteArray, Bitmap>>()
+
+    /** The images of the overlay before, which the new one takes when it shows the same pixels (#1378). */
+    private val earlierBitmaps = mutableListOf<Pair<ByteArray, Bitmap>>()
 
     /**
      * Cue pixels arrive PREMULTIPLIED (the RgbaBitmap contract since the 2026-08-17 audit) and
      * an ARGB_8888 bitmap stores premultiplied, so the upload is a raw copy. The old path here
      * premultiplied by hand and then let setPixels premultiply AGAIN, which turned every
      * antialiased edge and translucent cue darker with each pass.
-     * Done once per contentHash and image index.
+     * Done once for each array of pixels while an overlay shows it.
      */
     private fun overlayBitmapFor(
         rgba: ByteArray,
@@ -1784,15 +1787,26 @@ internal class SurfaceCanvasTarget(private val surface: Surface) : CanvasTarget 
         imageIndex: Int,
     ): Bitmap {
         if (contentHash != overlayHash) {
-            overlayBitmaps.forEach { it.recycle() }
+            dropEarlierBitmaps()
+            earlierBitmaps += overlayBitmaps
             overlayBitmaps.clear()
             overlayHash = contentHash
         }
-        overlayBitmaps.getOrNull(imageIndex)?.let { return it }
+        overlayBitmaps.getOrNull(imageIndex)?.let { return it.second }
         check(imageIndex == overlayBitmaps.size) { "overlay images must be drawn in index order" }
-        val bitmap = PixelBuffer.ofBytes(rgba, width, height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied).toAndroidBitmap()
-        overlayBitmaps += bitmap
+        val kept = earlierBitmaps.indexOfFirst { it.first === rgba }
+        val bitmap = if (kept >= 0) {
+            earlierBitmaps.removeAt(kept).second
+        } else {
+            PixelBuffer.ofBytes(rgba, width, height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied).toAndroidBitmap()
+        }
+        overlayBitmaps += rgba to bitmap
         return bitmap
+    }
+
+    private fun dropEarlierBitmaps() {
+        earlierBitmaps.forEach { it.second.recycle() }
+        earlierBitmaps.clear()
     }
 
     override fun isValid(): Boolean = surface.isValid
@@ -1805,12 +1819,15 @@ internal class SurfaceCanvasTarget(private val surface: Surface) : CanvasTarget 
 
     override fun post(canvas: TargetCanvas) {
         surface.unlockCanvasAndPost((canvas as SurfaceTargetCanvas).canvas)
+        // The overlay is drawn, so what it did not take is not needed.
+        dropEarlierBitmaps()
     }
 
     override fun release() {
         bitmap?.recycle()
         bitmap = null
-        overlayBitmaps.forEach { it.recycle() }
+        dropEarlierBitmaps()
+        overlayBitmaps.forEach { it.second.recycle() }
         overlayBitmaps.clear()
     }
 

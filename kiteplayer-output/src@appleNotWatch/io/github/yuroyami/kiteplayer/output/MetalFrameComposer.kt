@@ -670,6 +670,7 @@ internal class MetalFrameComposer(
         planeSets.forEach { it.commands = null }
         planeSets.clear()
         overlayTextures = emptyList()
+        overlayParts.clear()
         lightTexture = null
         upscale = null
         textureCache?.let { cache ->
@@ -903,23 +904,29 @@ internal class MetalFrameComposer(
         }
     }
 
+    /** One texture for each overlay bitmap, kept while the overlay shows the same bitmap (#1378). */
+    private val overlayParts = OverlayParts<MTLTextureProtocol> { bitmap ->
+        device.makePlaneTexture(
+            MTLPixelFormatRGBA8Unorm,
+            bitmap.width.coerceAtLeast(1),
+            bitmap.height.coerceAtLeast(1),
+        ).also { texture ->
+            texture.uploadPlane(
+                MetalPicture.SoftwarePlanes.Plane(
+                    bytes = bitmap.pixels,
+                    bytesPerRow = bitmap.width * 4,
+                    rows = bitmap.height,
+                ),
+            )
+        }
+    }
+
     private fun refreshOverlayTextures(overlay: SubtitleOverlay, viewportWidth: Int, viewportHeight: Int) {
         val viewport = viewportWidth to viewportHeight
         if (overlayKey == overlay.contentHash && overlayViewport == viewport) return
-        overlayTextures = overlay.images.map { image ->
-            val texture = device.makePlaneTexture(
-                MTLPixelFormatRGBA8Unorm,
-                image.bitmap.width.coerceAtLeast(1),
-                image.bitmap.height.coerceAtLeast(1),
-            )
-            texture.uploadPlane(
-                MetalPicture.SoftwarePlanes.Plane(
-                    bytes = image.bitmap.pixels,
-                    bytesPerRow = image.bitmap.width * 4,
-                    rows = image.bitmap.height,
-                ),
-            )
-            overlayQuadUniforms(image, overlay, viewportWidth, viewportHeight) to texture
+        val textures = overlayParts.update(overlay.images)
+        overlayTextures = overlay.images.mapIndexedNotNull { index, image ->
+            textures[index]?.let { overlayQuadUniforms(image, overlay, viewportWidth, viewportHeight) to it }
         }
         overlayKey = overlay.contentHash
         overlayViewport = viewport

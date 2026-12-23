@@ -39,6 +39,9 @@ internal actual class LibassEngine private constructor(
     private val self: CPointer<kite_ass>,
 ) : AutoCloseable {
 
+    /** The last picture, whose bitmaps the next one can use again (#1378). */
+    private var previous: List<OverlayImage> = emptyList()
+
     actual fun openTrack(header: ByteArray): Boolean {
         if (header.isEmpty()) return kite_ass_open_track(self, null, 0) != 0
         return header.usePinned { pinned -> kite_ass_open_track(self, pinned.addressOf(0), header.size) != 0 }
@@ -85,7 +88,7 @@ internal actual class LibassEngine private constructor(
         style?.backgroundPaddingPx?.toDouble() ?: 0.0, if (style?.bold == true) 1 else 0, if (style?.italic == true) 1 else 0,
     )
 
-    actual fun renderImages(timeMillis: Long): List<OverlayImage>? = imagesOf(render(timeMillis))
+    actual fun renderImages(timeMillis: Long): List<OverlayImage>? = imagesOf(render(timeMillis), previous)?.also { previous = it }
 
     /** The packed picture when it changed, null when unchanged, empty when it could not be built. */
     private fun render(timeMillis: Long): ByteArray? = memScoped {

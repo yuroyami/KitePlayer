@@ -50,6 +50,7 @@ typedef struct {
     long visible;
     long greenish;
     int premultiplied_ok;
+    int kept;
 } picture_stats;
 
 static picture_stats inspect(const unsigned char *packed, int size) {
@@ -64,6 +65,10 @@ static picture_stats inspect(const unsigned char *packed, int size) {
         int32_t height = read_int(packed + header_at + 12);
         int32_t bytes = read_int(packed + header_at + 16);
         header_at += 20;
+        if (bytes < 0) { /* The pixels of a region of the picture before (#1378). */
+            stats.kept++;
+            continue;
+        }
         if (bytes != width * height * 4) stats.premultiplied_ok = 0;
         for (int32_t px = 0; px < bytes; px += 4) {
             int red = packed[pixel_at + px], green = packed[pixel_at + px + 1], alpha = packed[pixel_at + px + 3];
@@ -294,6 +299,32 @@ int main(void) {
             int plain = inspect(packed, packed_size).visible;
             KT_CHECKF(visible[0] > plain * 3 / 2, "%d pixels with the box and %d without", visible[0], plain);
             kite_ass_close(styled);
+        }
+    }
+
+    kt_case("a still sign beside a moving one is packed once (#1378)");
+    {
+        char moving[4096];
+        snprintf(moving, sizeof(moving), "%s%s%s", HEADER,
+                 "Dialogue: 0,0:00:00.00,0:00:05.00,Default,,0,0,0,,{\\an7\\pos(0,0)\\p1}m 0 0 l 300 0 300 200 0 200\n",
+                 "Dialogue: 1,0:00:00.00,0:00:05.00,Default,,0,0,0,,{\\move(0,300,300,300)\\p1}m 0 0 l 20 0 20 20 0 20\n");
+        kite_ass *scene = kite_ass_open();
+        KT_NOT_NULL(scene);
+        if (scene) {
+            kite_ass_set_frame(scene, 640, 360, 640, 360, 0, 0, 0, 0, 1.0, 1.0);
+            KT_EQ_INT(kite_ass_open_document(scene, moving, strlen(moving)), 1);
+            const unsigned char *packed = NULL;
+            int first = 0, second = 0;
+            KT_EQ_INT(kite_ass_render(scene, 1000, &packed, &first), 1);
+            KT_EQ_INT(inspect(packed, first).kept, 0);
+            KT_EQ_INT(kite_ass_render(scene, 1040, &packed, &second), 1);
+            KT_CHECKF(inspect(packed, second).kept > 0, "the still sign was packed again");
+            KT_CHECKF(second < first / 10, "%d bytes, then %d", first, second);
+            /* A new size draws everything again, so nothing is kept. */
+            kite_ass_set_frame(scene, 640, 360, 640, 360, 0, 0, 0, 0, 1.0, 0.9);
+            KT_EQ_INT(kite_ass_render(scene, 1080, &packed, &second), 1);
+            KT_EQ_INT(inspect(packed, second).kept, 0);
+            kite_ass_close(scene);
         }
     }
 

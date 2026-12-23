@@ -32,6 +32,9 @@ internal actual class LibassEngine private constructor(
     private var self: Int = 0
     private var closed = false
 
+    /** The last picture, whose bitmaps the next one can use again (#1378). */
+    private var previous: List<OverlayImage> = emptyList()
+
     private class PendingOpener(val document: Boolean, val bytes: ByteArray)
 
     private class PendingEvent(val payload: ByteArray, val startMillis: Long, val durationMillis: Long)
@@ -206,7 +209,7 @@ internal actual class LibassEngine private constructor(
         if (!ready()) return null
         return when (kassRender(module!!, self, timeMillis.toDouble())) {
             0 -> null
-            1 -> heapImages(module!!, kassPackedPtr(module!!, self), kassPackedSize(module!!, self))
+            1 -> heapImages(module!!, kassPackedPtr(module!!, self), kassPackedSize(module!!, self), previous).also { previous = it }
             else -> error(PACK_FAILED)
         }
     }
@@ -260,7 +263,7 @@ private fun writeBytes(module: JsAny, pointer: Int, bytes: ByteArray) {
  * the one `unpackOverlay` reads on the other platforms.
  */
 @OptIn(KitePlayerInternalApi::class)
-private fun heapImages(module: JsAny, pointer: Int, size: Int): List<OverlayImage> {
+private fun heapImages(module: JsAny, pointer: Int, size: Int, previous: List<OverlayImage>): List<OverlayImage> {
     check(pointer != 0 && size >= 4) { PACK_FAILED }
     val count = heapInt32(module, pointer)
     if (count <= 0) return emptyList()
@@ -275,6 +278,10 @@ private fun heapImages(module: JsAny, pointer: Int, size: Int): List<OverlayImag
         val width = heapInt32(module, header + 8)
         val height = heapInt32(module, header + 12)
         val byteCount = heapInt32(module, header + 16)
+        if (byteCount < 0) {
+            images += OverlayImage(x = x, y = y, bitmap = keptBitmap(previous, byteCount, width, height))
+            continue
+        }
         require(byteCount == width * height * 4 && pixelAt + byteCount <= size) {
             "packed region $index is ${width}x$height with $byteCount bytes at $pixelAt of $size"
         }

@@ -14,6 +14,9 @@ internal actual class LibassEngine private constructor(
         return handle
     }
 
+    /** The last picture, whose bitmaps the next one can use again (#1378). */
+    private var previous: List<OverlayImage> = emptyList()
+
     actual fun openTrack(header: ByteArray): Boolean = LibassNative.openTrack(live(), header)
 
     actual fun openDocument(script: ByteArray): Boolean = LibassNative.openDocument(live(), script)
@@ -43,7 +46,8 @@ internal actual class LibassEngine private constructor(
         style?.backgroundPaddingPx?.toDouble() ?: 0.0, style?.bold == true, style?.italic == true,
     )
 
-    actual fun renderImages(timeMillis: Long): List<OverlayImage>? = imagesOf(LibassNative.render(live(), timeMillis))
+    actual fun renderImages(timeMillis: Long): List<OverlayImage>? =
+        imagesOf(LibassNative.render(live(), timeMillis), previous)?.also { previous = it }
 
     actual override fun close() {
         val open = handle

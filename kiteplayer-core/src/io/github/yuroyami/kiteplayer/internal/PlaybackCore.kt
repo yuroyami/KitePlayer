@@ -22104,7 +22104,8 @@ private fun pickAudioByLanguage(audio: List<PlayerStreamInfo>, preferredLanguage
 /**
  * The subtitle stream an open picks when nothing was chosen, per [config] and the container's
  * dispositions: an accessibility track in a preferred language wins, then any preferred-language
- * track, closest to the preference and then default-flagged first; then, when the audio is not in a
+ * track, closest to the preference, then one with all the lines before a forced one (#1380), and then
+ * default-flagged first; then, when the audio is not in a
  * preferred language and the config allows it, a forced track in a preferred language, and a forced
  * track in the audio's own language whatever the preferences. Then, when [SubtitleConfig.autoSelect]
  * asks for it, the plain default. Under audio in a preferred language,
@@ -22124,7 +22125,7 @@ internal fun pickSubtitleStream(
     if (subtitles.isEmpty()) return null
     fun best(candidates: List<PlayerStreamInfo>): PlayerStreamInfo? =
         candidates.mapNotNull { stream -> preferences.match(stream.language, stream.title)?.let { stream to it } }
-            .sortedWith(compareBy({ it.second.preference }, { -it.second.closeness }, { !it.first.isDefault }))
+            .sortedWith(compareBy({ it.second.preference }, { -it.second.closeness }, { it.first.isForced }, { !it.first.isDefault }))
             .firstOrNull()?.first
     if (!preferences.isEmpty) {
         best(subtitles.filter { it.isAccessibility })?.let { return it }
@@ -22163,7 +22164,8 @@ private val FORCED_PICTURE_CODECS: Set<String> = setOf("hdmv_pgs_subtitle", "dvd
  * The external subtitle track to select at open over [container], the container's own choice, or
  * null to keep that (#514). An external file wins when it matches the language preferences and the
  * container's choice matches a later one, matches the same one no more closely, or matches none: a
- * file the caller added for this item in the language the viewer prefers was added to be seen. With
+ * file the caller added for this item in the language the viewer prefers was added to be seen. A file
+ * of forced lines alone does not replace a full track that matches as well. With
  * no preferences, the container's choice stands.
  */
 internal fun preferredExternalSubtitle(
@@ -22180,7 +22182,10 @@ internal fun preferredExternalSubtitle(
     val ours = container?.let { preferences.match(it.language, it.title) } ?: return track
     return when {
         match.preference < ours.preference -> track
-        match.preference == ours.preference && match.closeness >= ours.closeness -> track
+        match.preference > ours.preference || match.closeness < ours.closeness -> null
+        match.closeness > ours.closeness -> track
+        // A file with only the forced lines does not take the place of a track with all of them (#1380).
+        !track.isForced || container.isForced -> track
         else -> null
     }
 }

@@ -5716,6 +5716,14 @@ internal class PlaybackCore(
             // very end looks like from here, and the whole budget used to be spent on it before
             // the session could even be told it had ended (owner report 2026-08-23).
             if (atEndOfStream(session)) break
+            // The picture alone can be over, as a cover is after its one packet, or a film whose sound
+            // goes on past its last picture (#1091).
+            val nothingLeft = session.pictureIsOver() ||
+                !session.pictureComes && video.queuedFrames == 0 && session.videoInFlight.value == 0
+            if (nothingLeft && session.pictureArrived.value) {
+                outcome = FirstFrame.NoVideo
+                break
+            }
             // Woken by the schedule's own release ping; the poll bounds the conditions above.
             withTimeoutOrNull(WORKER_POLL) { session.landingArrived.receive() }
         }
@@ -11991,7 +11999,7 @@ internal class PlaybackCore(
         if (!queuesReady(incoming)) return false
         val video = incoming.video
         val videoReady = video == null || video.queuedFrames > 0 ||
-            incoming.videoQueue?.isEndOfStream == true || incoming.videoParked.value ||
+            incoming.videoQueue?.isEndOfStream == true || !incoming.pictureComes ||
             incoming.videoDecoderDeferred
         val audioReady = incoming.audioLane == null || incoming.audioInFlight.value > 0 ||
             incoming.audioQueue?.isEndOfStream == true
@@ -14566,7 +14574,18 @@ internal class PlaybackCore(
             // discard filters, so its first frame is the position that was asked for. Waiting for ever on
             // it is not: a stream whose pictures stopped arriving still has a position, and the sound
             // knows it.
-            if (!pictureOnly && audio != null && (session.videoStream == null || clock.nanos() > videoGrace)) {
+            val progressNow = session.packetsRead.value + session.decodedVideoFrames.value
+            if (progressNow != progress) {
+                progress = progressNow
+                deadline = clock.nanos() + SEEK_DEADLINE.inWholeNanoseconds
+            }
+            if (session.decodedVideoFrames.value != decoded) {
+                decoded = session.decodedVideoFrames.value
+                videoGrace = clock.nanos() + LANDING_GRACE.inWholeNanoseconds
+            }
+            if (!pictureOnly && audio != null &&
+                (!session.pictureComes || session.pictureIsOver() || clock.nanos() > videoGrace)
+            ) {
                 return audio
             }
             if (session.selectedQueues().all { it.isEndOfStream } && session.decodersDrained()) return answer(video, audio)
@@ -15828,7 +15847,7 @@ internal class PlaybackCore(
         // exempt, because no more output can ever arrive for it.
         val video = session.video
         val videoReady = video == null ||
-            session.videoParked.value ||
+            !session.pictureComes ||
             video.queuedFrames > 0 ||
             session.videoQueue?.isEndOfStream == true
         val audio = session.audio
@@ -16903,11 +16922,9 @@ internal class PlaybackCore(
             // A picture at or past the item's clip end is never shown (#456), unless the next item
             // joins on these reads.
             if (frame.pts.micros >= pictureEndUs(session, frame.pts.micros)) return true
-            // The first frame at or after a backward target: the held frame is the landing and goes
-            // out first, and this one waits behind it at the head of the queue for a forward step.
-            if (!handOverHeld(session, worker, video, epoch, held)) return false
             if (offerToSchedule(session, worker, video, frame, epoch)) {
                 ownsFrame = false
+                session.pictureArrived.value = true
                 return true
             }
             // Everything before this point ran once, and placeStashedFrame resumes from here.
@@ -16952,6 +16969,7 @@ internal class PlaybackCore(
         try {
             if (!offerToSchedule(session, worker, video, landing, epoch)) return false
             ownsLanding = false
+            session.pictureArrived.value = true
             return true
         } finally {
             if (ownsLanding) landing.close()
@@ -18605,8 +18623,27 @@ internal class PlaybackCore(
          */
         fun selectedQueues(): List<PacketQueue> {
             val queues = audioRouting.value.selectedQueues
-            val parked = videoQueue?.takeIf { videoParked.value } ?: return queues
-            return queues.filter { it !== parked }
+            val idle = videoQueue?.takeIf { videoParked.value || !pictureComes } ?: return queues
+            return queues.filter { it !== idle }
+        }
+
+        /** True once the video lane has put a picture on the schedule or thrown one away before a target. */
+        val pictureArrived = atomic(false)
+
+        /**
+         * False when no picture is to be waited for: there is no video track, its lane is parked, or
+         * it is the cover of a song whose one picture has already come (#1091). A cover is one
+         * packet at the start of a file, which a seek reads again and discards.
+         */
+        val pictureComes: Boolean
+            get() = videoStream != null && !videoParked.value &&
+                !(videoStream?.isCoverArt == true && audioStream != null && pictureArrived.value)
+
+        /** True when the video track alone has ended and shown everything, while the sound may go on. */
+        fun pictureIsOver(): Boolean {
+            val queue = videoQueue ?: return true
+            return queue.isEndOfStream && queue.count == 0 && videoDecoder?.isDrained != false &&
+                videoInFlight.value == 0 && (video?.queuedFrames ?: 0) == 0
         }
 
         fun decodersDrained(): Boolean =

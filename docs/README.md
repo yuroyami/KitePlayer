@@ -76,6 +76,8 @@ states the goals, and each contract below covers one part of it.
 - [Musical structure and key](audioviz-structure-api.md): section changes and the key estimate.
 - [Song scan and song map](audioviz-song-scan-api.md): the background decode of the whole song.
 - [Drawing mappings](audioviz-mapping-api.md): which audio values move which parts of a drawing.
+- [Writing a drawing of your own](audioviz-custom-drawings.md): a whole drawing, how the director and
+  the browser get it, and the rules it has to follow.
 - [Rendering, motion and flash limits](audioviz-rendering-api.md): trails, the flash policy and
   the viewer's settings.
 

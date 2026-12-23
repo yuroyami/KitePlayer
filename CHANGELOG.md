@@ -113,6 +113,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   draws. Signs that the script places keep their look (#1350).
 - HLS and DASH content steering. The player reads the file with which a service names the delivery
   network its viewers use, starts there, and moves when the service changes it (#1426).
+- `rememberAudioVizState` and `AudioVizState` take the drawings to use, so the director, the browser
+  and further views show an application's own drawings, or fewer of the built-in ones.
+  `AudioVizState.frame` gives the analysis behind the picture, and a new guide shows how to write a
+  drawing (#1299).
 - `AudioVizSettings` and `AudioVizBrowser` take their words from `AudioVizPanelLabels`, so an
   application can translate them. A screen reader reads the same words (#1318).
 - `AudioVizState(player)` makes a visualiser state outside a composition, for example beside the

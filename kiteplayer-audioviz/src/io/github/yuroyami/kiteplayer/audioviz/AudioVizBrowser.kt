@@ -41,8 +41,9 @@ import kotlinx.coroutines.delay
  * Every drawing at once, each live in a small tile, in one flat grid searchable by name.
  * Tapping a tile shows that drawing in [state], then calls [onPick] so the caller can close the panel.
  *
- * The tiles draw their own copies of the drawings, so their trails stay apart from the big one, and
- * redraw at most fifteen times a second, respecting a lower [AudioVizState.framesPerSecond] cap.
+ * The tiles draw copies of their own, made by the function that made the drawings of [state], so
+ * their trails stay apart from the big one, and redraw at most fifteen times a second, respecting a
+ * lower [AudioVizState.framesPerSecond] cap.
  * Parameter values follow the configured drawings. Show it over a [KiteAudioViz] of the same state,
  * which keeps the analysis moving. [labels] are the words, for an application in another language,
  * and the search looks at the names that they give.
@@ -54,7 +55,7 @@ public fun AudioVizBrowser(
     labels: AudioVizPanelLabels = DefaultPanelLabels,
     onPick: (Visualization) -> Unit = {},
 ) {
-    AudioVizBrowserOf(state, modifier, onPick, makeTiles = VizCatalog::create, labels)
+    AudioVizBrowserOf(state, modifier, onPick, makeTiles = state.drawings, labels)
 }
 
 /** [AudioVizBrowser] over the tiles [makeTiles] makes, which a test hands drawings that count what they see (#673). */

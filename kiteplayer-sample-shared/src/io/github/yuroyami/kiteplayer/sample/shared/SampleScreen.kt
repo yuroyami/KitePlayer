@@ -56,6 +56,7 @@ import io.github.yuroyami.kiteplayer.audioviz.KiteAudioViz
 import io.github.yuroyami.kiteplayer.audioviz.SongMapStore
 import io.github.yuroyami.kiteplayer.audioviz.isAudioOnly
 import io.github.yuroyami.kiteplayer.audioviz.rememberAudioVizState
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizCatalog
 import io.github.yuroyami.kiteplayer.compose.KitePlayerVideo
 import io.github.yuroyami.kiteplayer.compose.KiteRenderPath
 import kotlinx.coroutines.delay
@@ -85,7 +86,7 @@ fun SampleScreen(
     songMapStore: SongMapStore = SongMapStore.None,
     extra: @Composable RowScope.() -> Unit = {},
 ) {
-    val viz = rememberAudioVizState(player, songMapStore = songMapStore)
+    val viz = rememberAudioVizState(player, songMapStore = songMapStore, drawings = { VizCatalog.create() + Wreath() })
     val snapshot by player.state.collectAsState()
     var panel by remember { mutableStateOf(Panel.None) }
     val scope = rememberCoroutineScope()

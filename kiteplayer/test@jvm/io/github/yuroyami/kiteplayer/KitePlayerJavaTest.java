@@ -10,6 +10,8 @@ import static org.junit.Assert.fail;
 import java.io.File;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue;
+import java.util.concurrent.CountDownLatch;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -393,5 +395,39 @@ public class KitePlayerJavaTest {
         File file = new File(media != null ? media : "testmedia", name);
         Assume.assumeTrue("no " + name + " to play", file.isFile());
         return new Clip(file, sound ? 10_000 : 12_000);
+    }
+
+    /** The three flows that Java had to ask for again and again (#1334). */
+    @Test
+    public void aJavaAppHearsTheStatsTheCoverAndTheSubtitleLines() throws Exception {
+        CountDownLatch heard = new CountDownLatch(3);
+        KitePlayerJava player = KitePlayerJava.create();
+        try {
+            player.addListener(new KitePlayerListener() {
+                @Override
+                public void onSubtitleCues(List<SubtitleCue> cues) {
+                    if (cues.isEmpty()) heard.countDown();
+                }
+
+                @Override
+                public void onCoverArt(CoverArt cover) {
+                    if (cover == null) heard.countDown();
+                }
+
+                @Override
+                public void onStats(PlaybackStats stats) {
+                    if (stats.getDecodedVideoFrames() == 0) heard.countDown();
+                }
+            }, Runnable::run);
+            assertTrue("a callback never came", heard.await(WAIT_SECONDS, TimeUnit.SECONDS));
+        } finally {
+            player.closeAsync().get(WAIT_SECONDS, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    public void aListenerPaysOnlyForTheMethodsItHas() {
+        assertFalse(KitePlayerJavaKt.overrides(new Heard(), "onStats", PlaybackStats.class));
+        assertTrue(KitePlayerJavaKt.overrides(new Heard(), "onEvent", PlayerEvent.class));
     }
 }

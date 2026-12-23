@@ -22,8 +22,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * The player speaks in coroutines and flows, and a Java app can call neither. This adds what Java
  * lacks, beside the Kotlin API rather than instead of it:
  *
- * - [addListener] and [removeListener], for the state, the progress, the events and the warnings,
- *   called on an [Executor] the app names. An Android app passes its main executor.
+ * - [addListener] and [removeListener], for the state, the progress, the events, the warnings,
+ *   the subtitle lines, the cover art and the stats, called on an [Executor] the app names. An Android app passes its main executor.
  * - A [CompletableFuture] version of every call that suspends, named with `Async`. Cancelling the
  *   future cancels the call, as cancelling the coroutine does in Kotlin.
  * - Millisecond versions of the calls that take or give a [kotlin.time.Duration], which Java cannot
@@ -59,7 +59,7 @@ public class KitePlayerJava(
     // ---- Listeners ------------------------------------------------------------------------------
 
     /**
-     * Calls [listener] on [executor] with the state, the progress, the events and the warnings,
+     * Calls [listener] on [executor] with what [KitePlayerListener] names,
      * until [removeListener]. Adding a listener that is already added does nothing.
      *
      * Each event that happens after this returns reaches the listener, and none from before it,
@@ -89,6 +89,9 @@ public class KitePlayerJava(
         val deliver = CoroutineScope(registration + executor.asCoroutineDispatcher())
         deliver.launch { player.state.collect { listener.onState(it) } }
         deliver.launch { player.progress.collect { listener.onProgress(it) } }
+        if (listener.overrides("onSubtitleCues", List::class.java)) deliver.launch { player.subtitleCues.collect { listener.onSubtitleCues(it) } }
+        if (listener.overrides("onCoverArt", CoverArt::class.java)) deliver.launch { player.coverArt.collect { listener.onCoverArt(it) } }
+        if (listener.overrides("onStats", PlaybackStats::class.java)) deliver.launch { player.stats.collect { listener.onStats(it) } }
         deliver.launch {
             for (event in events) {
                 if (event is PlayerEvent.Warning) listener.onWarning(event.warning) else listener.onEvent(event)
@@ -461,3 +464,10 @@ public class KitePlayerJava(
         public fun marker(positionMillis: Long, id: String): Marker = Marker(positionMillis.milliseconds, id)
     }
 }
+
+/**
+ * Whether this listener has its own version of a method (#1334). True when that cannot be told, as
+ * in an app whose shrinker renamed the method: the call then reaches the empty default.
+ */
+internal fun KitePlayerListener.overrides(method: String, argument: Class<*>): Boolean =
+    runCatching { javaClass.getMethod(method, argument).declaringClass != KitePlayerListener::class.java }.getOrDefault(true)

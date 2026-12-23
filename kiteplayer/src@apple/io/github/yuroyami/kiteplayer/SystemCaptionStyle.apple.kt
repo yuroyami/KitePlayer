@@ -33,7 +33,8 @@ import platform.posix.dlsym
 /**
  * The caption style the viewer set under Accessibility, Subtitles and Captioning, once for every
  * app (#679): the text and background colours with their opacities, and the edge. A value the
- * viewer left to the video is left to the author. The text size is [systemSubtitleScale]. Pass it
+ * viewer gives way to the video is left out, and [followSystemCaptionStyle] shows it where the author
+ * states nothing. The text size is [systemSubtitleScale]. Pass it
  * to [KitePlayer.setSubtitleStyle], or let [followSystemCaptionStyle] do that and follow each
  * change. Null on a system with no caption settings to read.
  *
@@ -56,12 +57,15 @@ public fun systemCaptionsWanted(): SystemCaptions? = AppleCaptionAppearance.want
  * Applies the viewer's system caption settings to this player now, its [systemSubtitleStyle] and
  * [systemSubtitleScale], and again at every change of them, until the handle is closed (#679).
  *
+ * A value that the viewer gives way to the video, such as the outline of the system's "Outline Text"
+ * style, shows where the author states nothing (#1216).
+ *
  * A style or scale the app sets itself is covered for as long as the handle is open, and shows again
  * after the close. A memento keeps the app's own (#1303).
  */
 @OptIn(KitePlayerInternalApi::class)
 public fun KitePlayer.followSystemCaptionStyle(): AutoCloseable {
-    val follower = SystemCaptionFollower(this) { SystemCaptionLook(systemSubtitleStyle(), systemSubtitleScale()) }
+    val follower = SystemCaptionFollower(this) { AppleCaptionAppearance.look() }
     follower.apply()
     val name = AppleCaptionAppearance.changedNotification ?: return follower
     val observer = NSNotificationCenter.defaultCenter.addObserverForName(name, `object` = null, queue = null) { _ -> follower.apply() }
@@ -77,7 +81,8 @@ public fun KitePlayer.followSystemCaptionStyle(): AutoCloseable {
  * and a place for the behaviour: whether the viewer's value is to be used, or the video's own when
  * it has one.
  */
-private object AppleCaptionAppearance {
+@OptIn(KitePlayerInternalApi::class)
+internal object AppleCaptionAppearance {
     private val framework = dlopen("/System/Library/Frameworks/MediaAccessibility.framework/MediaAccessibility", RTLD_LAZY)
 
     private fun symbol(name: String): COpaquePointer? = framework?.let { dlsym(it, name) }
@@ -115,47 +120,44 @@ private object AppleCaptionAppearance {
         ?.reinterpret<CFStringRefVar>()?.pointed?.value
         ?.let { CFBridgingRelease(CFRetain(it)) as String? }
 
-    fun style(): SubtitleStyleOverride? {
-        if (copyForeground == null) return null
-        return systemCaptionOverride(
-            foreground = color(copyForeground, foregroundOpacity),
-            background = color(copyBackground, backgroundOpacity),
-            window = color(copyWindow, windowOpacity),
-            edge = edge(),
-            edgeColor = null,
-            fontFamily = null,
-        )
-    }
+    fun style(): SubtitleStyleOverride? = if (copyForeground == null) null else look().style
 
     fun scale(): Float = memScoped {
-        val behavior = alloc<LongVar>()
-        val size = relativeSize?.invoke(DOMAIN_USER, behavior.ptr) ?: return 1f
-        if (behavior.value != BEHAVIOR_USE_VALUE || !size.isFinite() || size <= 0.0) 1f else size.toFloat()
+        // A size is a factor on the author's own, so it holds under both behaviours (#1216).
+        val size = relativeSize?.invoke(DOMAIN_USER, alloc<LongVar>().ptr) ?: return 1f
+        if (!size.isFinite() || size <= 0.0) 1f else size.toFloat()
     }
 
-    private fun edge(): CaptionEdge = memScoped {
+    /** Everything the viewer set, with what gives way to the author apart from what does not. */
+    fun look(): SystemCaptionLook = systemCaptionLook(
+        foreground = color(copyForeground, foregroundOpacity),
+        background = color(copyBackground, backgroundOpacity),
+        window = color(copyWindow, windowOpacity),
+        edge = edge(),
+        scale = scale(),
+    )
+
+    private fun edge(): CaptionValue<CaptionEdge>? = memScoped {
         val behavior = alloc<LongVar>()
-        val style = textEdgeStyle?.invoke(DOMAIN_USER, behavior.ptr) ?: return CaptionEdge.Unspecified
-        if (behavior.value != BEHAVIOR_USE_VALUE) return CaptionEdge.Unspecified
-        when (style) {
+        val style = when (textEdgeStyle?.invoke(DOMAIN_USER, behavior.ptr)) {
             EDGE_NONE -> CaptionEdge.None
             EDGE_RAISED -> CaptionEdge.Raised
             EDGE_DEPRESSED -> CaptionEdge.Depressed
             EDGE_UNIFORM -> CaptionEdge.Outline
             EDGE_DROP_SHADOW -> CaptionEdge.DropShadow
-            else -> CaptionEdge.Unspecified
+            else -> return null
         }
+        CaptionValue(style, givesWay = behavior.value != BEHAVIOR_USE_VALUE)
     }
 
-    /** One colour with its opacity, as ARGB, or null when the viewer leaves it to the video. */
+    /** One colour with its opacity, as ARGB, or null when the system names none. */
     private fun color(
         copy: CPointer<CFunction<(Long, CPointer<LongVar>?) -> COpaquePointer?>>?,
         opacityOf: CPointer<CFunction<(Long, CPointer<LongVar>?) -> Double>>?,
-    ): Int? = memScoped {
+    ): CaptionValue<Int>? = memScoped {
         val behavior = alloc<LongVar>()
         val color = copy?.invoke(DOMAIN_USER, behavior.ptr) ?: return null
         try {
-            if (behavior.value != BEHAVIOR_USE_VALUE) return null
             val components = CGColorGetComponents(color.reinterpret()) ?: return null
             val count = CGColorGetNumberOfComponents(color.reinterpret()).toInt()
             if (count < 2) return null
@@ -163,11 +165,13 @@ private object AppleCaptionAppearance {
             val red = components[0]
             val green = if (rgb) components[1] else red
             val blue = if (rgb) components[2] else red
-            val opacityBehavior = alloc<LongVar>()
-            val opacity = opacityOf?.invoke(DOMAIN_USER, opacityBehavior.ptr) ?: 1.0
-            val alpha = components[count - 1] * (if (opacityBehavior.value == BEHAVIOR_USE_VALUE) opacity else 1.0)
+            // The opacity has a behaviour of its own. Under either one it holds for this colour,
+            // which shows only where the author names none.
+            val opacity = opacityOf?.invoke(DOMAIN_USER, alloc<LongVar>().ptr) ?: 1.0
+            val alpha = components[count - 1] * opacity
             fun channel(value: Double) = (value.coerceIn(0.0, 1.0) * 255.0 + 0.5).toInt()
-            (channel(alpha) shl 24) or (channel(red) shl 16) or (channel(green) shl 8) or channel(blue)
+            val argb = (channel(alpha) shl 24) or (channel(red) shl 16) or (channel(green) shl 8) or channel(blue)
+            CaptionValue(argb, givesWay = behavior.value != BEHAVIOR_USE_VALUE)
         } finally {
             CGColorRelease(color.reinterpret())
         }

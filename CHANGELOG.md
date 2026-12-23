@@ -980,6 +980,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- On Apple platforms every caption style of the accessibility settings shows. The box of "Classic",
+  the outline and the size of "Outline Text" and the window of "Transparent Background" were
+  dropped, because the system says that they give way to the author. They now show wherever the
+  subtitle names no colour, edge or box of its own, which SubRip never does (#1216).
 - The caption settings of the system, followed with `followSystemCaptionStyle`, stay on the screen
   when an app restores a saved player, and are no longer saved as the app's own style. The app's own
   subtitle style and size come back when the handle closes (#1303).

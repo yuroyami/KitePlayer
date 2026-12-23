@@ -2216,10 +2216,15 @@ internal class PlaybackCore(
         val typesetOthers: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
     )
 
+    /** [cues] over the values of the system's caption look that give way to the author (#1216). */
+    private fun overSystemLook(
+        cues: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
+    ): List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue> = applyUnderAuthor(cues, systemCaptionLook?.underAuthor)
+
     /** The capture state now. The video schedule calls this as it copies a frame, on its own lane. */
     private fun captureMomentNow(): CaptureMoment = CaptureMoment(
         transform = snapshotState.value.videoTransform,
-        cues = subtitleCues.value,
+        cues = overSystemLook(subtitleCues.value),
         colorTarget = assColorTargetOf(session),
         style = subtitleStyle,
         scale = subtitleScale,
@@ -10549,7 +10554,7 @@ internal class PlaybackCore(
             // are still the rasterizer's, drawn beside the typeset images by the same job.
             val others = primaryActive.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Bitmap>() +
                 secondaryActive
-            driveTypesetting(session, live, positionUs, others)
+            driveTypesetting(session, live, positionUs, overSystemLook(others))
         }
 
         // Sleep exactly to the next cue edge instead of polling for it, whichever lane's comes
@@ -10697,7 +10702,7 @@ internal class PlaybackCore(
         // job list: one Job per cue edge appended for a whole film grew that list
         // by thousands of completed coroutines teardown then had to walk. The superseded raster
         // is cancelled outright, and teardown joins the one live slot.
-        val cues = matchAssColors(active.toList(), assColorTargetOf(session))
+        val cues = matchAssColors(overSystemLook(active.toList()), assColorTargetOf(session))
         session.rasterJob?.cancel()
         session.rasterJob = scope.launch(dispatchers.raster) {
             // A rasterizer that failed publishes the empty overlay, so the text it replaced goes.

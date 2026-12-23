@@ -2995,6 +2995,17 @@ final class io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride { // io
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.subtitle/SystemCaptionLook { // io.github.yuroyami.kiteplayer.subtitle/SystemCaptionLook|null[0]
+    constructor <init>(io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride?, kotlin/Float, io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride? = ...) // io.github.yuroyami.kiteplayer.subtitle/SystemCaptionLook.<init>|<init>(io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?;kotlin.Float;io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?){}[0]
+
+    final val scale // io.github.yuroyami.kiteplayer.subtitle/SystemCaptionLook.scale|{}scale[0]
+        final fun <get-scale>(): kotlin/Float // io.github.yuroyami.kiteplayer.subtitle/SystemCaptionLook.scale.<get-scale>|<get-scale>(){}[0]
+    final val style // io.github.yuroyami.kiteplayer.subtitle/SystemCaptionLook.style|{}style[0]
+        final fun <get-style>(): io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride? // io.github.yuroyami.kiteplayer.subtitle/SystemCaptionLook.style.<get-style>|<get-style>(){}[0]
+    final val underAuthor // io.github.yuroyami.kiteplayer.subtitle/SystemCaptionLook.underAuthor|{}underAuthor[0]
+        final fun <get-underAuthor>(): io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride? // io.github.yuroyami.kiteplayer.subtitle/SystemCaptionLook.underAuthor.<get-underAuthor>|<get-underAuthor>(){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.webm/WebmUnsupportedException : kotlin/IllegalArgumentException { // io.github.yuroyami.kiteplayer.webm/WebmUnsupportedException|null[0]
     constructor <init>(kotlin/String) // io.github.yuroyami.kiteplayer.webm/WebmUnsupportedException.<init>|<init>(kotlin.String){}[0]
 }
@@ -3765,6 +3776,7 @@ final class io.github.yuroyami.kiteplayer/KitePlayer : kotlin/AutoCloseable { //
     final fun setSubtitleSafeArea(io.github.yuroyami.kiteplayer.subtitle/SubtitleSafeArea) // io.github.yuroyami.kiteplayer/KitePlayer.setSubtitleSafeArea|setSubtitleSafeArea(io.github.yuroyami.kiteplayer.subtitle.SubtitleSafeArea){}[0]
     final fun setSubtitleScale(kotlin/Float) // io.github.yuroyami.kiteplayer/KitePlayer.setSubtitleScale|setSubtitleScale(kotlin.Float){}[0]
     final fun setSubtitleStyle(io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride?) // io.github.yuroyami.kiteplayer/KitePlayer.setSubtitleStyle|setSubtitleStyle(io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?){}[0]
+    final fun setSystemCaptionLook(io.github.yuroyami.kiteplayer.subtitle/SystemCaptionLook?) // io.github.yuroyami.kiteplayer/KitePlayer.setSystemCaptionLook|setSystemCaptionLook(io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook?){}[0]
     final fun setVideoAdjustments(io.github.yuroyami.kiteplayer/VideoAdjustments) // io.github.yuroyami.kiteplayer/KitePlayer.setVideoAdjustments|setVideoAdjustments(io.github.yuroyami.kiteplayer.VideoAdjustments){}[0]
     final fun setVideoEnabled(kotlin/Boolean) // io.github.yuroyami.kiteplayer/KitePlayer.setVideoEnabled|setVideoEnabled(kotlin.Boolean){}[0]
     final fun setVideoScale(io.github.yuroyami.kiteplayer/VideoScale) // io.github.yuroyami.kiteplayer/KitePlayer.setVideoScale|setVideoScale(io.github.yuroyami.kiteplayer.VideoScale){}[0]

@@ -3,9 +3,11 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.CoreCommand
+import io.github.yuroyami.kiteplayer.subtitle.CueStyle
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
+import io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -64,6 +66,34 @@ class SubtitleStyleSessionTest {
             cleared.none { it.primaryColor == 0xFF123456.toInt() },
             "clearing the override must put the authored style back on screen",
         )
+        harness.close()
+    }
+
+    /** A value of the system's look that gives way shows where the author states nothing, and only there (#1216). */
+    @Test
+    @OptIn(KitePlayerInternalApi::class)
+    fun theSystemsLookThatGivesWayStandsUnderTheAuthor() = runTest {
+        val yellow = 0xFFFFFF00.toInt()
+        val green = 0xFF00FF00.toInt()
+        val black = 0xFF000000.toInt()
+        val two = MediaScript(
+            durationUs = 6_000_000,
+            subtitleCues = listOf(
+                SubtitleCue.Text(200_000, 5_500_000, listOf(StyledSpan("plain"))),
+                SubtitleCue.Text(200_000, 5_500_000, listOf(StyledSpan("green", CueStyle(primaryColor = green)))),
+            ),
+        )
+        val harness = CoreHarness(this, script = two)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(500.milliseconds)
+        val under = SubtitleStyleOverride(primaryColor = yellow, backgroundColor = black)
+        harness.core.post(CoreCommand.SetSystemCaptionLook(SystemCaptionLook(null, 1f, under), CompletableDeferred()))
+        harness.run(300.milliseconds)
+
+        val drawn = harness.output.rasterizedCueStyles.last()
+        assertEquals(setOf(yellow, green), drawn.map { it.primaryColor }.toSet())
+        assertTrue(drawn.all { it.backgroundColor == black }, "neither author states a box")
         harness.close()
     }
 }

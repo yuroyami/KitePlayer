@@ -58,4 +58,28 @@ class SystemCaptionStyleTest {
     fun theTypefaceComesThrough() {
         assertEquals("monospace", systemCaptionOverride(null, null, null, CaptionEdge.Unspecified, null, "monospace").fontFamily)
     }
+
+    /** Apple's four built-in styles, as its framework answered for each of them on macOS 26 (#1216). */
+    @Test
+    @OptIn(KitePlayerInternalApi::class)
+    fun aValueThatGivesWayGoesUnderTheAuthors() {
+        val white = 0xFFFFFFFF.toInt()
+        val half = 0x80000000.toInt()
+        val classic = systemCaptionLook(CaptionValue(white, true), CaptionValue(black, true), CaptionValue(0, true), null, 1f)
+        assertEquals(SubtitleStyleOverride(), classic.style)
+        assertEquals(SubtitleStyleOverride(primaryColor = white, backgroundColor = black), classic.underAuthor)
+
+        val outline = systemCaptionLook(null, null, null, CaptionValue(CaptionEdge.Outline, true), 1.5f)
+        assertEquals(1.5f, outline.scale)
+        assertEquals(SubtitleStyleOverride(), outline.style)
+        assertEquals(SubtitleStyleOverride(outlineColor = black, shadowColor = 0), outline.underAuthor)
+
+        val transparent = systemCaptionLook(null, CaptionValue(0, false), CaptionValue(half, true), null, 1f)
+        assertEquals(SubtitleStyleOverride(), transparent.style, "an unseen line background took the window's place")
+        assertEquals(half, transparent.underAuthor?.backgroundColor)
+
+        val own = systemCaptionLook(CaptionValue(yellow, false), null, null, null, 1f)
+        assertEquals(yellow, own.style?.primaryColor)
+        assertEquals(null, own.underAuthor)
+    }
 }

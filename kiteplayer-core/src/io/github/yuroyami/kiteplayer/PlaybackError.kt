@@ -783,7 +783,7 @@ public sealed class PlaybackWarning {
     /**
      * A recording ended without [KitePlayer.stopRecording], [KitePlayer.stop] or
      * [KitePlayer.close], or its file could not be finished. The file at [path] keeps what was
-     * recorded until then.
+     * recorded until then. For a recording to a [RecordingSink], [path] is the sink's name.
      *
      * [reason] names the cause: a seek, a move to another queue item, a video track switch, or a
      * write that failed. A seek always ends a recording, because a file with a jump in it is not a

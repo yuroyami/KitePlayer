@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `startRecording` takes a `RecordingSink`, for a place that has no path, such as a file the user
+  picked on Android (#1328).
 - `addExternalAudio` opens an audio file, such as a dub, while the media plays, and plays it with
   the picture going on (#1297).
 - The Swift layer covers the tracks, subtitles, chapters, quality, queue, playlists, frame steps,

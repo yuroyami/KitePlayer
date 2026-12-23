@@ -6,12 +6,14 @@ import io.github.yuroyami.kiteffmpeg.CopyStream
 import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
+import io.github.yuroyami.kiteffmpeg.MediaByteSink
 import io.github.yuroyami.kiteffmpeg.MediaSink
 import io.github.yuroyami.kiteffmpeg.MediaSource
 import io.github.yuroyami.kiteffmpeg.MediaType
 import io.github.yuroyami.kiteffmpeg.Packet
 import io.github.yuroyami.kiteffmpeg.StreamInfo
 import io.github.yuroyami.kiteplayer.PlaybackWarning
+import io.github.yuroyami.kiteplayer.RecordingSink
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
@@ -38,19 +40,39 @@ internal class SourceRecorder(
      * when none is: a keyframe of a stream nobody reads never comes (#1150).
      */
     fun start(path: String, streams: List<StreamInfo>, known: Set<Int>, picture: Int?) {
-        synchronized(lock) {
-            recording?.let { error("a recording to ${it.path} already runs; stop it first") }
+        begin(path, streams, known, picture) {
             // The muxer opens its file only at the first packet, so a bad path would otherwise fail
             // later, as a warning, instead of here. A file already there is left whole until then:
             // it may be the file playing, which the sink refuses when the first packet declares the
             // streams, and nothing of it may be lost before that (#471).
             createEmptyFile(path)
+            MediaSink.open(path, format = "matroska")
+        }
+    }
+
+    /** The same recording into [into] (#1328). It is closed when the recording ends, and stays open when this throws. */
+    fun start(into: RecordingSink, streams: List<StreamInfo>, known: Set<Int>, picture: Int?) {
+        val bytes = RecordingBytes(into)
+        begin(into.name, streams, known, picture, bytes) { MediaSink.open(bytes, format = "matroska") }
+    }
+
+    private fun begin(
+        name: String,
+        streams: List<StreamInfo>,
+        known: Set<Int>,
+        picture: Int?,
+        bytes: RecordingBytes? = null,
+        open: () -> MediaSink,
+    ) {
+        synchronized(lock) {
+            recording?.let { error("a recording to ${it.path} already runs; stop it first") }
             val sink = try {
-                MediaSink.open(path, format = "matroska")
+                open()
             } catch (refusal: FFmpegException) {
-                throw refusal.asRecordingRefusal(path)
+                throw refusal.asRecordingRefusal(name)
             }
-            recording = Recording(path, sink, streams.filter(::matroskaHolds), known, picture)
+            bytes?.owned = true
+            recording = Recording(name, sink, streams.filter(::matroskaHolds), known, picture, bytes)
         }
     }
 
@@ -58,7 +80,7 @@ internal class SourceRecorder(
     fun stop() {
         val ended = take() ?: return
         // The file holds a header at most, which no player opens, so the app hears of it (#1150).
-        if (ended.isEmpty) finish(ended, reason = null) else ended.sink.close()
+        if (ended.isEmpty) finish(ended, reason = null) else ended.end()
     }
 
     /** Copies [packet] into the file when a recording runs. Called on the demux thread. */
@@ -73,13 +95,14 @@ internal class SourceRecorder(
                 running to failure
             }
         }
-        val _ = runCatching { ended.sink.close() }
+        val _ = runCatching { ended.end() }
         val why = if (failure is SetupRefused) {
             "the file could not be set up: ${(failure.cause ?: failure).describe()}"
         } else if (failure is LateStream) {
             "stream ${failure.index} appeared after the recording started, and a Matroska file takes no new track once it has begun"
         } else {
-            "a packet could not be written: ${failure.describe()}"
+            // The sink's own words, not the muxer's code for a write that failed.
+            "a packet could not be written: ${(ended.bytes?.failure ?: failure).describe()}"
         }
         warn(PlaybackWarning.RecordingStopped(ended.path, why))
     }
@@ -98,7 +121,7 @@ internal class SourceRecorder(
 
     private fun finish(ended: Recording, reason: String?) {
         val failure = try {
-            ended.sink.close()
+            ended.end()
             null
         } catch (failure: Exception) {
             failure
@@ -106,7 +129,7 @@ internal class SourceRecorder(
         val why = when {
             // The file holds a header at most, which no player opens, so the app hears of it (#1150).
             ended.isEmpty -> "nothing was recorded: it ended before the first picture it could start on"
-            failure != null -> "the file could not be finished: ${failure.describe()}"
+            failure != null -> "the file could not be finished: ${(ended.bytes?.failure ?: failure).describe()}"
             else -> reason ?: return
         }
         warn(PlaybackWarning.RecordingStopped(ended.path, why))
@@ -118,7 +141,17 @@ internal class SourceRecorder(
         private val streams: List<StreamInfo>,
         private val known: Set<Int>,
         private val picture: Int?,
+        val bytes: RecordingBytes?,
     ) {
+        /** Finishes the file, and closes the caller's sink whether or not the muxer reached it. */
+        fun end() {
+            try {
+                sink.close()
+            } finally {
+                bytes?.close()
+            }
+        }
+
         private var copies: Map<Int, CopyStream>? = null
 
         private var startMicros: Long? = null
@@ -164,6 +197,40 @@ internal class SourceRecorder(
 
     /** A stream that appeared after the recording started, which the file cannot take. */
     private class LateStream(val index: Int) : Exception("stream $index appeared after the recording started")
+}
+
+/**
+ * [into] as KiteFFmpeg writes to it. Remembers the first failure, because FFmpeg answers one with a
+ * code of its own, and closes [into] once.
+ */
+private class RecordingBytes(private val into: RecordingSink) : MediaByteSink {
+    var failure: Throwable? = null
+        private set
+
+    /** Set when the recording began. Until then the caller owns [into], and a close leaves it alone. */
+    var owned = false
+    private var closed = false
+
+    override val seekable: Boolean = into.seekable
+
+    override fun write(bytes: ByteArray, offset: Int, length: Int) = noting { into.write(bytes, offset, length) }
+
+    override fun seek(position: Long) = noting { into.seek(position) }
+
+    override fun close() {
+        if (!owned || closed) return
+        closed = true
+        noting { into.close() }
+    }
+
+    private inline fun noting(block: () -> Unit) {
+        try {
+            block()
+        } catch (thrown: Throwable) {
+            if (failure == null) failure = thrown
+            throw thrown
+        }
+    }
 }
 
 /**

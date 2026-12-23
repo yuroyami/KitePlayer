@@ -11,7 +11,10 @@ package io.github.yuroyami.kiteplayer.spi
  * or retires the session, so an implementation never has to put a jump into a file.
  */
 public interface RecordingCapable {
-    /** The file a recording is being written to now, or null when no recording runs. */
+    /**
+     * The file a recording is being written to now, or null when no recording runs. A recording to
+     * a sink answers with [io.github.yuroyami.kiteplayer.RecordingSink.name].
+     */
     public val recordingPath: String?
 
     /**
@@ -26,6 +29,16 @@ public interface RecordingCapable {
      * @throws UnsupportedOperationException when this platform cannot write the file.
      */
     public fun startRecording(path: String)
+
+    /**
+     * Starts copying as the path form does, into [sink], which this source closes when the
+     * recording ends (#1328). When this throws, the caller still owns [sink]. The default refuses.
+     *
+     * @throws IllegalStateException when a recording already runs.
+     * @throws UnsupportedOperationException when this source records to files only, or not at all.
+     */
+    public fun startRecording(sink: io.github.yuroyami.kiteplayer.RecordingSink): Unit =
+        throw UnsupportedOperationException("this backend records to a file path only")
 
     /**
      * Stops the recording and finishes the file. Does nothing when no recording runs. Closing the

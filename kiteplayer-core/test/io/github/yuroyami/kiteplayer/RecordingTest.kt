@@ -114,6 +114,24 @@ class RecordingTest {
         assertEquals(emptyList(), recordingWarnings(harness))
     }
 
+    /** A place with no path is recorded into as a file is, and a warning calls it by its name (#1328). */
+    @Test
+    fun aRecordingCanGoToASink() = runTest {
+        val sink = object : RecordingSink {
+            override val seekable = false
+            override val name = "holiday.mkv"
+            override fun write(from: ByteArray, offset: Int, length: Int) = Unit
+            override fun seek(position: Long) = Unit
+            override fun close() = Unit
+        }
+        val harness = CoreHarness(this)
+        assertFailsWith<IllegalStateException> { harness.core.startRecording(sink) }
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://media"))
+        assertFailsWith<UnsupportedOperationException> { harness.core.startRecording(sink) }
+        harness.close()
+    }
+
     private fun recordingWarnings(harness: CoreHarness): List<PlaybackWarning.RecordingStopped> =
         harness.core.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.RecordingStopped>()
 

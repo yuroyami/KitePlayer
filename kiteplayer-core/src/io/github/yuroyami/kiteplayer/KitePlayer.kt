@@ -1386,6 +1386,24 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.startRecording(path)
     }
 
+    /**
+     * Starts the same recording into [sink], for a place that has no path (#1328): on Android a
+     * document the user picked or a `MediaStore` entry, else an encrypted store or an upload. A sink
+     * that cannot seek gets a file with no index and no length.
+     *
+     * The player closes [sink] when the recording ends, however it ends. When this throws, the
+     * recording never began and the caller still owns [sink]. Nothing checks that [sink] is another
+     * place than the media that plays.
+     *
+     * @throws IllegalStateException when nothing is open, or when a recording already runs.
+     * @throws UnsupportedOperationException when the backend cannot record to a sink. The FFmpeg
+     *         backend can on every platform except the web.
+     */
+    @Throws(Exception::class)
+    public suspend fun startRecording(sink: RecordingSink) {
+        core.startRecording(sink)
+    }
+
     /** Stops the recording and finishes its file. Does nothing when no recording runs. */
     @Throws(Exception::class)
     public suspend fun stopRecording() {

@@ -1,8 +1,10 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Pts
+import io.github.yuroyami.kiteplayer.RecordingSink
 import io.github.yuroyami.kiteplayer.TrackKind
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -48,6 +50,75 @@ class SourceRecordingTest {
         } finally {
             recorded.close()
         }
+    }
+
+    /** Bytes in memory, written at any position when it can seek. */
+    private class MemorySink(override val seekable: Boolean, private val failAfter: Int = Int.MAX_VALUE) : RecordingSink {
+        var bytes = ByteArray(0)
+        var closes = 0
+        private var position = 0
+
+        override fun write(from: ByteArray, offset: Int, length: Int) {
+            if (position + length > failAfter) throw IllegalStateException("the disk of the test is full")
+            if (position + length > bytes.size) bytes = bytes.copyOf(position + length)
+            from.copyInto(bytes, position, offset, offset + length)
+            position += length
+        }
+
+        override fun seek(position: Long) {
+            check(seekable) { "a sink that cannot seek was asked to" }
+            this.position = position.toInt()
+        }
+
+        override fun close() {
+            closes++
+        }
+    }
+
+    private suspend fun recordInto(sink: MemorySink, warnings: MutableList<PlaybackWarning> = mutableListOf()): Boolean {
+        val mediaDir = formatMatrixMediaDir() ?: return false
+        val source = openSource("$mediaDir/sync1080p30.mp4")
+        source.onWarning = { warnings += it }
+        try {
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            source.startRecording(sink)
+            source.readUntil(2_000_000)
+            source.stopRecording()
+        } finally {
+            source.close()
+        }
+        return true
+    }
+
+    /** A recording into memory holds what a file holds, with its length when the place can seek (#1328). */
+    @Test
+    fun aRecordingIntoASinkOpensAgain() = runBlocking {
+        for (seekable in listOf(true, false)) {
+            val sink = MemorySink(seekable)
+            if (!recordInto(sink)) return@runBlocking
+            assertEquals(1, sink.closes, "the sink is closed once")
+            val recorded = KiteFFmpegSourceFactory().open(MediaItem("memory.mkv", io = MediaIo.ofBytes(sink.bytes))) as KiteFFmpegSource
+            try {
+                assertEquals(listOf(TrackKind.Video, TrackKind.Audio), recorded.streams.map { it.kind })
+                if (seekable) assertTrue(assertNotNull(recorded.duration).micros in 1_500_000..2_500_000)
+                recorded.selectStreams(recorded.streams.map { it.index }.toSet())
+                assertNotNull(recorded.readPacket(), "the recording holds no packet").close()
+            } finally {
+                recorded.close()
+            }
+        }
+    }
+
+    /** A sink that throws ends the recording, and the warning has its own words (#1328). */
+    @Test
+    fun aSinkThatFailsEndsTheRecordingWithItsReason() = runBlocking {
+        val warnings = mutableListOf<PlaybackWarning>()
+        val sink = MemorySink(seekable = true, failAfter = 100_000)
+        if (!recordInto(sink, warnings)) return@runBlocking
+        val stopped = warnings.filterIsInstance<PlaybackWarning.RecordingStopped>().single()
+        assertEquals("the recording sink", stopped.path)
+        assertTrue("the disk of the test is full" in stopped.reason, stopped.reason)
+        assertEquals(1, sink.closes)
     }
 
     @Test

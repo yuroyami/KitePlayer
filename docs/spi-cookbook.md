@@ -164,10 +164,12 @@ assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status)
 `UnsupportedOperationException`.
 
 - `startRecording(path)` starts copying the packets your source reads into a file.
+- `startRecording(sink)` does the same into a `RecordingSink`, for a place with no path. Its default
+  throws `UnsupportedOperationException`.
 - `stopRecording()` finishes the file. Closing the source does the same.
 - `recordingPath` is null when no recording runs.
 
-The engine calls these three members from its own thread while the demux worker reads, so guard
+The engine calls these members from its own thread while the demux worker reads, so guard
 the recording state with a lock. The engine ends a recording before it seeks or retires the
 session, so a file never gets a jump in it. `ScriptedRecordingSource` logs the calls and writes
 nothing. `SourceRecorder` in `kiteplayer-ffmpeg` is the real one, and it writes Matroska with no

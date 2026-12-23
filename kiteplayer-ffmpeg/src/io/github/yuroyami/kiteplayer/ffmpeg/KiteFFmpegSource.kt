@@ -571,14 +571,21 @@ public class KiteFFmpegSource internal constructor(
      * announce after the open, ends the recording with a warning that names it (#868).
      */
     override fun startRecording(path: String) {
+        record { streams, known, picture -> start(path, streams, known, picture) }
+    }
+
+    override fun startRecording(sink: io.github.yuroyami.kiteplayer.RecordingSink) {
+        record { streams, known, picture -> start(sink, streams, known, picture) }
+    }
+
+    private fun record(start: SourceRecorder.(streams: List<StreamInfo>, known: Set<Int>, picture: Int?) -> Unit) {
         check(readStreams.isNotEmpty()) { "streams must be selected before a recording starts" }
         // The web reads through the async runtime, and the web has no muxer to record with either.
         val recorder = recorder ?: throw UnsupportedOperationException("this platform cannot record a stream")
         recorder.start(
-            path,
             source.streams.filterNot { it.disposition.attachedPicture },
-            known = source.streams.map { it.index }.toSet(),
-            picture = readStreams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }?.index,
+            source.streams.map { it.index }.toSet(),
+            readStreams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }?.index,
         )
     }
 

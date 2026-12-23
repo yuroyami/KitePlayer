@@ -2252,7 +2252,13 @@ internal class PlaybackCore(
 
     suspend fun startRecording(path: String) {
         val reply = CompletableDeferred<Unit>()
-        send(CoreCommand.StartRecording(path, reply))
+        send(CoreCommand.StartRecording(path, reply) { it.startRecording(path) })
+        awaitReply(reply)
+    }
+
+    suspend fun startRecording(sink: io.github.yuroyami.kiteplayer.RecordingSink) {
+        val reply = CompletableDeferred<Unit>()
+        send(CoreCommand.StartRecording(sink.name, reply) { it.startRecording(sink) })
         awaitReply(reply)
     }
 
@@ -3516,7 +3522,7 @@ internal class PlaybackCore(
             is CoreCommand.StartRecording -> {
                 val recorder = session?.source as RecordingCapable
                 try {
-                    recorder.startRecording(command.path)
+                    command.start(recorder)
                     command.reply.complete(Unit)
                 } catch (refusal: Exception) {
                     // A second start or a file that cannot be created. Playback goes on either way.
@@ -20834,7 +20840,11 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class WithdrawCapture(
         val request: CompletableDeferred<io.github.yuroyami.kiteplayer.CapturedFrame>,
     ) : CoreCommand("withdrawCapture", CompletableDeferred(Unit))
-    class StartRecording(val path: String, val reply: CompletableDeferred<Unit>) : CoreCommand("startRecording", reply)
+    class StartRecording(
+        val path: String,
+        val reply: CompletableDeferred<Unit>,
+        val start: (io.github.yuroyami.kiteplayer.spi.RecordingCapable) -> Unit,
+    ) : CoreCommand("startRecording", reply)
     class StopRecording(val reply: CompletableDeferred<Unit>) : CoreCommand("stopRecording", reply)
     class Play(val reply: CompletableDeferred<Unit>) : CoreCommand("play", reply)
     class Pause(val reply: CompletableDeferred<Unit>) : CoreCommand("pause", reply)

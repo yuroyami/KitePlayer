@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
-"""Fails when a module's tests for a platform are run by no CI job (#637).
+"""Fails when a module's tests for a platform are run by no CI job (#637, #728, #1231).
 
-CI names every test run by hand, module by module, so a test folder that no job names compiles only
-when something else pulls it in and never runs: 83 tests in five folders sat that way, among them
-the Android media session's and the iOS GPU path's. This reads each module's test folders for the
-platforms CI runs, and the jobs of .github/workflows/ci.yml with the web runner's module lists, and
-names every pair no job covers.
+scripts/test-runs.txt names every test run of CI, and ci.yml runs the sets of that table. This
+compares the table with the test folders and the module.yaml files, in both directions:
 
-A test command in a `run:` block of ci.yml covers a module on a platform when its own `-p` and `-m`
-flags name them, with a loop variable read as the list the loop walks; comments count for nothing,
-and a test binary run by hand takes its platform from where it was linked (#730). The web runner's
-module lists count for a platform only when a block calls the runner with it. A folder for an alias, such
-as test@apple or test@native, is covered through the platforms of its own jobs and is not read here.
+  - every test folder that holds a test runs on each platform it is compiled for and CI can run, or
+    EXCUSED names why it cannot. A folder for an alias, such as test@apple or test@appleNotWatch, is
+    read as the platforms of that alias;
+  - a line names a module that exists, on a platform that the module declares;
+  - a class that `without:` leaves out of a run is run by an `only:` line for the same platform;
+  - every set of the table is run by a step of ci.yml, and ci.yml runs no test beside the table.
+
 A platform folder that holds no test, only what the shared tests need to compile, has nothing to run.
-
-A module's common `test/` folder must run on every platform of COMMON_PLATFORMS that its module.yaml
-declares, unless EXCUSED names why it cannot (#728).
 
     python3 scripts/check-test-coverage.py    # prints the gaps and exits 1, or exits 0
 """
@@ -23,29 +19,30 @@ import pathlib
 import re
 import sys
 
+import test_runs
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 # A kotlin.test or JUnit test function, by its annotation.
 TEST_ANNOTATION = re.compile(r"@([\w.]+\.)?Test\b")
 
-# Each test folder, by its platform, and the word a ci.yml block names that platform by.
-FOLDERS = {
-    "test@jvm": "jvm",
-    "test@android": "android",
-    "test@ios": "iosSimulatorArm64",
-    "test@iosSimulatorArm64": "iosSimulatorArm64",
-    "test@macos": "macosArm64",
-    "test@macosArm64": "macosArm64",
-    "test@wasmJs": "wasmJs",
-    "test@js": "js",
-}
-
-# The platforms on which CI can run a module's common `test/` folder. A module that declares one of
-# these has its common tests run there, or names the reason it cannot in EXCUSED (#728).
-COMMON_PLATFORMS = (
-    "jvm", "android", "js", "wasmJs", "mingwX64", "linuxX64", "linuxArm64", "macosArm64", "iosSimulatorArm64",
+# The platforms on which CI can run a module's tests. The others compile only: a runner has no iPhone.
+CI_PLATFORMS = (
+    "jvm", "android", "js", "wasmJs", "mingwX64", "linuxX64", "linuxArm64", "macosArm64",
+    "iosSimulatorArm64", "tvosSimulatorArm64", "watchosSimulatorArm64", "androidNativeX64",
 )
 
-# Common tests a declared platform deliberately does not run, each with its reason.
+# The names that the Kotlin Toolchain gives to groups of platforms, by the start of each platform's name.
+GROUPS = {
+    "apple": ("ios", "macos", "tvos", "watchos"),
+    "ios": ("ios",), "macos": ("macos",), "tvos": ("tvos",), "watchos": ("watchos",),
+    "linux": ("linux",), "mingw": ("mingw",), "androidNative": ("androidNative",),
+    "native": ("ios", "macos", "tvos", "watchos", "linux", "mingw", "androidNative"),
+}
+
+# Tests that a platform deliberately does not run, each with its reason.
+NO_COMPOSE_WEB = "no web job loads Compose and Skia yet; the visualiser's tests run on the JVM, Android and the iOS simulator"
+FOUR_ON_ANDROID_NATIVE = \
+    "the emulator runs the four engine modules; the others hold the same native code that the Linux jobs run"
 EXCUSED = {
     ("kiteplayer-ffmpeg", "iosSimulatorArm64"):
         "the simulator cannot start the CoreAudio output unit or give a VideoToolbox frame (#155)",
@@ -55,218 +52,27 @@ EXCUSED = {
     ("kiteplayer-audioviz", "macosArm64"):
         "the iOS simulator job runs the same tests through the same Kotlin/Native and Skia code, "
         "and a second native run took 16 minutes on an M2 Mac",
-    ("kiteplayer-audioviz", "js"):
-        "no web job loads Compose and Skia yet; the visualiser's tests run on the JVM, Android and the iOS simulator",
-    ("kiteplayer-audioviz", "wasmJs"):
-        "no web job loads Compose and Skia yet; the visualiser's tests run on the JVM, Android and the iOS simulator",
+    ("kiteplayer-audioviz", "js"): NO_COMPOSE_WEB,
+    ("kiteplayer-audioviz", "wasmJs"): NO_COMPOSE_WEB,
+    ("kiteplayer-compose-video", "macosArm64"):
+        "the iOS simulator job runs its Apple tests, and the native macOS app of this repository draws no Compose",
     ("kiteplayer-sample-shared", "iosSimulatorArm64"):
         "the sample's media choice is plain Kotlin, which its JVM and Android host runs already cover",
+    **{(module, "androidNativeX64"): FOUR_ON_ANDROID_NATIVE for module in (
+        "kiteplayer", "kiteplayer-adaptive", "kiteplayer-ffmpeg", "kiteplayer-libass", "kiteplayer-network",
+        "kiteplayer-output", "kiteplayer-view")},
 }
 
-
-def ci_blocks(text=None):
-    """The `run:` blocks of ci.yml, each as its text."""
-    if text is None:
-        text = (ROOT / ".github/workflows/ci.yml").read_text()
-    blocks, current, indent = [], None, None
-    for line in text.splitlines():
-        match = re.match(r"^(\s*)(?:-\s+)?run:\s*(.*)$", line)
-        if match:
-            if current is not None:
-                blocks.append("\n".join(current))
-            indent = len(match.group(1))
-            current = [match.group(2)]
-            continue
-        if current is not None:
-            if line.strip() and len(line) - len(line.lstrip()) <= indent:
-                blocks.append("\n".join(current))
-                current = None
-            else:
-                current.append(line)
-    if current is not None:
-        blocks.append("\n".join(current))
-    return blocks
-
-
-def commands(block):
-    """The shell commands of a block: comments dropped, continued and folded lines joined."""
-    lines = block.splitlines()
-    folded = bool(lines) and lines[0].strip().startswith(">")
-    if lines and lines[0].strip() in ("|", ">", "|-", ">-"):
-        lines = lines[1:]
-    kept = []
-    for line in lines:
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        # A comment after a command starts at a ` #` outside quotes.
-        quote, cut = None, len(stripped)
-        for i, ch in enumerate(stripped):
-            if quote:
-                if ch == quote:
-                    quote = None
-            elif ch in "'\"":
-                quote = ch
-            elif ch == "#" and i > 0 and stripped[i - 1] in " \t":
-                cut = i
-                break
-        kept.append(stripped[:cut].rstrip())
-    text = " ".join(kept) if folded else "\n".join(kept)
-    text = re.sub(r"\\\n", " ", text)
-    out = []
-    for line in text.splitlines():
-        out += [part.strip() for part in re.split(r";|&&|\|\||\|", line) if part.strip()]
-    return out
-
-
-def flags(words, flag, variables):
-    """The values each `flag` takes in `words`, with a loop variable expanded to its values."""
-    found = []
-    for i, word in enumerate(words[:-1]):
-        if word == flag:
-            found += expand(words[i + 1], variables)
-    return found
-
-
-def expand(word, variables):
-    word = word.strip("\"'")
-    match = re.fullmatch(r"\$\{?(\w+)\}?", word)
-    if match:
-        return list(variables.get(match.group(1), []))
-    return [word]
-
-
-def covered_by_ci(text=None, runner=None):
-    """Every (module, platform) a test command in ci.yml runs, read command by command (#730)."""
-    pairs = set()
-    lists = web_runner_lists(runner)
-    for block in ci_blocks(text):
-        loops = []  # (variable, values) of each `for` the command sits in
-        binary_platform = None
-        for command in commands(block):
-            words = command.split()
-            if not words:
-                continue
-            if words[0] == "for" and len(words) >= 3 and words[2] == "in":
-                loops.append((words[1], [w.strip("\"'") for w in words[3:]]))
-                continue
-            if words[0] == "done":
-                if loops:
-                    loops.pop()
-                continue
-            if words[0] == "do":
-                words = words[1:]
-                if not words:
-                    continue
-            variables = dict(loops)
-            tool = words[0]
-            if tool.endswith(("/kotlin", "kotlin.bat")) or tool == "kotlin":
-                if len(words) > 1 and words[1] == "test":
-                    modules = flags(words, "-m", variables)
-                    platforms = flags(words, "-p", variables)
-                    pairs |= {(m, p) for m in modules for p in platforms}
-            elif tool.endswith("run-native-tests.sh"):
-                modules = flags(words, "-m", variables)
-                platforms = flags(words, "-p", variables)
-                pairs |= {(m, p) for m in modules for p in platforms}
-            elif tool.endswith("audioviz-tests.sh") and "gate" in words:
-                # The visualiser's JVM tests run through their own gate script, which leaves out the surveys.
-                pairs.add(("kiteplayer-audioviz", "jvm"))
-            elif tool.endswith("web-tests/run.py") or (tool == "python3" and len(words) > 1
-                                                        and words[1].endswith("web-tests/run.py")):
-                asked = flags(words, "--platform", variables) or list(WEB_PLATFORMS)
-                only = set(flags(words, "--module", variables))
-                for platform in asked:
-                    for module in lists.get(platform, ()):
-                        if not only or module in only:
-                            pairs.add((module, WEB_PLATFORMS[platform]))
-            # A test binary that a loop finds and then runs: the platform comes from the path the
-            # binary is taken from, the modules from the loop.
-            assignment = re.match(r"^(?:binary|path)=(.*)$", command)
-            if assignment:
-                value = assignment.group(1)
-                binary_platform = next((p for key, p in BINARY_PLATFORMS.items() if key in value), None)
-                continue
-            if binary_platform and re.search(r"(?:^|[\s(\"])(?:\"?\$binary\"?|\./test\.kexe)(?:$|[\s)\"])", command) \
-                    and words[0] not in ("cp", "chmod", "adb", "find", "[") or \
-                    (binary_platform and words[0] == "adb" and "./test.kexe" in command):
-                modules = [v for _, values in loops for v in values if v.startswith("kiteplayer")]
-                pairs |= {(m, binary_platform) for m in modules}
-    return pairs
-
-
-# The web runner's platforms, and the platform each one tests.
-WEB_PLATFORMS = {"js": "js", "wasmJs": "wasmJs", "wasmJsBrowser": "wasmJs"}
-
-# Where a test binary that CI runs by hand comes from, and its platform.
-BINARY_PLATFORMS = {"linux-arm64-tests/": "linuxArm64", "linkAndroidNativeX64Test": "androidNativeX64"}
-
-
-def web_runner_lists(source=None):
-    """The module lists of scripts/web-tests/run.py, by the --platform that runs each."""
-    if source is None:
-        source = (ROOT / "scripts/web-tests/run.py").read_text()
-
-    def names(constant):
-        match = re.search(rf"^{constant}\s*=\s*(.*?)\)\n", source, re.S | re.M)
-        if not match:
-            return []
-        found = re.findall(r'"(kiteplayer[a-z0-9-]*)"', match.group(1))
-        base = re.match(r"\s*(\w+)\s*\+", match.group(1))
-        return (names(base.group(1)) if base else []) + found
-
-    return {"js": names("JS_MODULES"), "wasmJs": names("WASM_NODE_MODULES"),
-            "wasmJsBrowser": names("WASM_BROWSER_MODULES")}
-
-
-def self_test():
-    """The reading of ci.yml checked on blocks whose answer is known (#730). Returns the failures."""
-    runner = 'JS_MODULES = (\n    "kiteplayer-a",\n)\nWASM_NODE_MODULES = (\n    "kiteplayer-b",\n)\n' \
-             'WASM_BROWSER_MODULES = WASM_NODE_MODULES + ("kiteplayer-c",)\n'
-    cases = [
-        ("a comment naming another module covers nothing",
-         "      - run: |\n          # kiteplayer-x is left out here\n          ./kotlin test -p jvm -m kiteplayer-a\n",
-         {("kiteplayer-a", "jvm")}),
-        ("each command pairs only its own flags",
-         "      - run: |\n          ./kotlin test -p jvm -m kiteplayer-a\n          ./kotlin test -p js -m kiteplayer-b\n",
-         {("kiteplayer-a", "jvm"), ("kiteplayer-b", "js")}),
-        ("a continued command and a loop",
-         "      - run: |\n          for module in kiteplayer-a kiteplayer-b; do\n"
-         "            ./kotlin test -m \"$module\" \\\n              -p jvm\n          done\n",
-         {("kiteplayer-a", "jvm"), ("kiteplayer-b", "jvm")}),
-        ("a folded Windows command",
-         "      - run: >\n          kotlin.bat test -p mingwX64\n          -m kiteplayer-a\n",
-         {("kiteplayer-a", "mingwX64")}),
-        ("a link task is not a test run",
-         "      - run: |\n          ./kotlin task :kiteplayer-a:linkLinuxArm64TestDebug -p linuxArm64 -m kiteplayer-a\n",
-         set()),
-        ("the web runner credits only the platforms it is called with",
-         "      - run: python3 scripts/web-tests/run.py --platform wasmJsBrowser\n",
-         {("kiteplayer-b", "wasmJs"), ("kiteplayer-c", "wasmJs")}),
-        ("the web runner is credited only when a block calls it",
-         "      - run: |\n          echo the web runner lists kiteplayer-a\n",
-         set()),
-        ("a binary run from a loop",
-         "      - run: |\n          for module in kiteplayer-a; do\n"
-         "            binary=\"$GITHUB_WORKSPACE/linux-arm64-tests/$module.kexe\"\n"
-         "            (cd \"$module\" && \"$binary\") 2>&1 | tee log\n          done\n",
-         {("kiteplayer-a", "linuxArm64")}),
-    ]
-    failures = []
-    for name, text, expected in cases:
-        got = covered_by_ci(text, runner)
-        if got != expected:
-            failures.append(f"self-test: {name}: read {sorted(got)}, expected {sorted(expected)}")
-    # An inline list was once read as no platforms, so those modules escaped the common-test rule.
-    lists = [
-        ("an inline platform list", "product:\n  type: kmp/lib\n  platforms: [ jvm, js ]\n", {"jvm", "js"}),
-        ("a block platform list", "product:\n  type: kmp/lib\n  platforms:\n    - jvm\n    - js\n", {"jvm", "js"}),
-    ]
-    for name, text, expected in lists:
-        got = platforms_in(text)
-        if got != expected:
-            failures.append(f"self-test: {name}: read {sorted(got)}, expected {sorted(expected)}")
-    return failures
+# The JVM tests run on three operating systems, and a line lost from one of them would hide behind
+# the other two. macOS runs every module, so these are the ones that Linux and Windows run as well.
+ALSO_ON = {
+    "linux": ("kiteplayer-core", "kiteplayer-subtitles", "kiteplayer-io", "kiteplayer-output", "kiteplayer-view",
+              "kiteplayer-adaptive", "kiteplayer-network", "kiteplayer-ffmpeg", "kiteplayer", "kiteplayer-libass",
+              "kiteplayer-smb", "kiteplayer-nfs"),
+    "windows": ("kiteplayer-ffmpeg",),
+}
+# These two web modules need a page, so Node does not run them.
+BROWSER_ONLY = ("kiteplayer-web-worker", "kiteplayer-compose-video")
 
 
 def platforms_in(text):
@@ -275,12 +81,30 @@ def platforms_in(text):
     if inline:
         return {p.strip() for p in inline.group(1).split(",") if p.strip()}
     match = re.search(r"^\s+platforms:\s*\n((?:\s+-\s+\w+\s*\n)+)", text, re.M)
-    return set(re.findall(r"-\s+(\w+)", match.group(1))) if match else set()
+    if match:
+        return set(re.findall(r"-\s+(\w+)", match.group(1)))
+    # An app names its one platform in the product type.
+    product = re.search(r"^product:\s*([\w-]+)/", text, re.M)
+    return {"wasm-js": {"wasmJs"}, "jvm": {"jvm"}, "android": {"android"}}.get(product.group(1), set()) if product else set()
 
 
-def declared_platforms(module_dir):
-    """The platforms a module's module.yaml declares under `product.platforms`."""
-    return platforms_in((module_dir / "module.yaml").read_text())
+def aliases_in(text):
+    """The `aliases` of a module.yaml text, each with its platforms."""
+    return {name: {p.strip() for p in values.split(",") if p.strip()}
+            for name, values in re.findall(r"^  - (\w+):\s*\[([^\]]*)\]", text, re.M)}
+
+
+def platforms_of_folder(folder, text):
+    """The declared platforms that a test folder compiles for, or None for a name nobody defines."""
+    declared = platforms_in(text)
+    _, _, name = folder.partition("@")
+    if not name:
+        return declared
+    if name in aliases_in(text):
+        return aliases_in(text)[name] & declared
+    if name in GROUPS:
+        return {p for p in declared if p.startswith(GROUPS[name])}
+    return {name} if name in declared else None
 
 
 def holds_tests(folder):
@@ -288,32 +112,135 @@ def holds_tests(folder):
     return any(TEST_ANNOTATION.search(file.read_text(errors="replace")) for file in folder.rglob("*.kt"))
 
 
+def covered(runs):
+    """Every (module, platform) that a line runs whole, or without classes that another line runs."""
+    return {(run.module, run.platform) for run in runs if "only" not in {kind for kind, _ in test_runs.parts(run)}}
+
+
+def folder_gaps(modules, pairs):
+    """[modules] maps a name to (module.yaml text, its test folders that hold a test)."""
+    gaps = []
+    for module, (text, folders) in sorted(modules.items()):
+        for folder in folders:
+            platforms = platforms_of_folder(folder, text)
+            if platforms is None:
+                gaps.append(f"{module}/{folder}: no platform and no alias of {module} has that name")
+                continue
+            for platform in CI_PLATFORMS:
+                if platform in platforms and (module, platform) not in pairs and (module, platform) not in EXCUSED:
+                    gaps.append(f"{module}/{folder}: no line of test-runs.txt runs {module} on {platform}")
+    return gaps
+
+
+def table_gaps(runs, modules):
+    """What the table says that the modules contradict, or that it says twice."""
+    gaps = []
+    for run in runs:
+        if run.module not in modules:
+            gaps.append(f"test-runs.txt: {run.set}: there is no module {run.module}")
+        elif run.platform not in platforms_in(modules[run.module][0]):
+            gaps.append(f"test-runs.txt: {run.set}: {run.module} does not declare {run.platform}")
+    for run in {run for run in runs if runs.count(run) > 1}:
+        gaps.append(f"test-runs.txt: {run.set}: {run.module} {run.platform} is listed twice")
+    for run in runs:
+        for kind, classes in test_runs.parts(run):
+            if kind not in ("without", "only"):
+                continue
+            other = "only" if kind == "without" else "without"
+            found = {c for r in runs if (r.module, r.platform) == (run.module, run.platform)
+                     for k, values in test_runs.parts(r) if k == other for c in values}
+            for name in classes:
+                if name not in found:
+                    gaps.append(f"test-runs.txt: {run.set}: {run.module} {run.platform} has {kind}:{name}, "
+                                f"and no line has {other}:{name}")
+                if run.module in modules and not list((ROOT / run.module).glob(f"test*/**/{name}.kt")):
+                    gaps.append(f"test-runs.txt: {run.set}: {run.module} has no test class {name}")
+    return gaps
+
+
+def second_host_gaps(runs):
+    gaps = []
+    macos = {run.module for run in runs if run.platform == "jvm" and run.set.startswith("macos")}
+    gaps += [f"test-runs.txt: no macos set runs the JVM tests of {m}"
+             for m in sorted({run.module for run in runs if run.platform == "jvm"} - macos)]
+    for host, modules in ALSO_ON.items():
+        have = {run.module for run in runs if run.platform == "jvm" and run.set.startswith(host)}
+        gaps += [f"test-runs.txt: no {host} set runs the JVM tests of {m}" for m in modules if m not in have]
+    node = {run.module for run in runs if run.set == "web-wasmJs"}
+    browser = {run.module for run in runs if run.set == "web-wasmJsBrowser"}
+    gaps += [f"test-runs.txt: web-wasmJs does not run {m}" for m in sorted(browser - node - set(BROWSER_ONLY))]
+    gaps += [f"test-runs.txt: web-wasmJsBrowser does not run {m}" for m in sorted(node - browser)]
+    return gaps
+
+
+def workflow_gaps(runs, text):
+    """Sets that no step names, names with no set, and tests that ci.yml runs beside the table."""
+    code = "\n".join(line.split(" #")[0] for line in text.splitlines() if not line.lstrip().startswith("#"))
+    sets = {run.set for run in runs}
+    named = set(re.findall(r"test_runs\.py (?:run|modules) ([\w-]+)", code))
+    if re.search(r"web-tests/run\.py", code):
+        named |= {f"web-{p}" for p in re.findall(r"--platform (\w+)", code)}
+    gaps = [f"test-runs.txt: no step of ci.yml runs the set {name}" for name in sorted(sets - named)]
+    gaps += [f"ci.yml names the set {name}, which test-runs.txt does not have" for name in sorted(named - sets)]
+    for line in code.splitlines():
+        if re.search(r"kotlin(?:\.bat)? test\b|run-native-tests\.sh|audioviz-tests\.sh gate", line) \
+                and "-m build-support" not in line:
+            gaps.append(f"ci.yml runs tests beside the table: {line.strip()}")
+    return gaps
+
+
+def self_test():
+    """The rules checked on small inputs whose answer is known. Returns the failures."""
+    yaml = "product:\n  type: kmp/lib\n  platforms: [ jvm, js, iosSimulatorArm64, tvosSimulatorArm64, iosArm64 ]\n\n" \
+           "aliases:\n  - notWeb: [ jvm, iosSimulatorArm64,\n      tvosSimulatorArm64 ]\n"
+    table = "s jvm m all\ns js m all\ns iosSimulatorArm64 m all\ns tvosSimulatorArm64 m all\n"
+    cases = []
+
+    def case(name, got, expected):
+        if got != expected:
+            cases.append(f"self-test: {name}: got {got}, expected {expected}")
+
+    case("an inline platform list", platforms_in("product:\n  platforms: [ jvm, js ]\n"), {"jvm", "js"})
+    case("a block platform list", platforms_in("product:\n  platforms:\n    - jvm\n    - js\n"), {"jvm", "js"})
+    case("an alias over two lines", platforms_of_folder("test@notWeb", yaml), {"jvm", "iosSimulatorArm64", "tvosSimulatorArm64"})
+    case("a toolchain group", platforms_of_folder("test@apple", yaml), {"iosSimulatorArm64", "tvosSimulatorArm64", "iosArm64"})
+    case("a name nobody defines", platforms_of_folder("test@ghost", yaml), None)
+    modules = {"m": (yaml, ["test", "test@apple"])}
+    case("a full table", folder_gaps(modules, covered(test_runs.parse(table))), [])
+    for number, line in enumerate(table.splitlines()):
+        rest = "\n".join(l for i, l in enumerate(table.splitlines()) if i != number)
+        if not folder_gaps(modules, covered(test_runs.parse(rest))):
+            cases.append(f"self-test: the table without {line!r} was accepted")
+    only = test_runs.parse("s jvm m only:ATest\n")
+    case("a run of one class is no run of the module", covered(only), set())
+    if not any("no line has without:ATest" in gap for gap in table_gaps(only, modules)):
+        cases.append("self-test: an only line with no partner was accepted")
+    flow = "      - run: python3 scripts/test_runs.py run s\n"
+    case("a workflow that runs the set", workflow_gaps(test_runs.parse(table), flow), [])
+    if len(workflow_gaps(test_runs.parse(table), "      - run: ./kotlin test -p jvm -m m\n")) != 2:
+        cases.append("self-test: a test command beside the table was accepted")
+    return cases
+
+
 def main() -> int:
     failures = self_test()
-    for failure in failures:
-        print(failure)
     if failures:
+        print("\n".join(failures))
         return 1
-    covered = covered_by_ci()
-    gaps = []
-    for module_dir in sorted(ROOT.glob("kiteplayer*/")):
-        module = module_dir.name
-        for folder, platform in FOLDERS.items():
-            tests = module_dir / folder
-            if tests.is_dir() and holds_tests(tests) and (module, platform) not in covered:
-                gaps.append(f"{module}/{folder}: no CI job runs {module}'s tests on {platform}")
-        common = module_dir / "test"
-        if common.is_dir() and any(common.rglob("*.kt")):
-            for platform in COMMON_PLATFORMS:
-                if platform in declared_platforms(module_dir) and (module, platform) not in covered \
-                        and (module, platform) not in EXCUSED:
-                    gaps.append(f"{module}/test: {module} declares {platform}, and no CI job runs its common tests there")
+    modules = {}
+    for path in sorted(ROOT.glob("kiteplayer*/module.yaml")):
+        folders = [f.name for f in sorted(path.parent.glob("test*")) if f.is_dir()
+                   and re.fullmatch(r"test(@\w+)?", f.name) and holds_tests(f)]
+        modules[path.parent.name] = (path.read_text(), folders)
+    runs = test_runs.table()
+    gaps = folder_gaps(modules, covered(runs)) + table_gaps(runs, modules) + second_host_gaps(runs) \
+        + workflow_gaps(runs, (ROOT / ".github/workflows/ci.yml").read_text())
     for gap in gaps:
         print(gap)
     if gaps:
-        print(f"{len(gaps)} test folder(s) no job runs. Name each in the job for its platform (#637, #728).")
+        print(f"{len(gaps)} gap(s) between scripts/test-runs.txt, the test folders and ci.yml (#637, #728, #1231).")
         return 1
-    print("every test folder for a platform CI runs is named by a job")
+    print(f"every test folder runs on each platform that CI has, in {len(runs)} runs")
     return 0
 
 

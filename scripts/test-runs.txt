@@ -1,0 +1,216 @@
+# Every test run of CI: which module, on which platform, in which step, with which tests left out (#1231).
+#
+# scripts/test_runs.py reads this file. A step of ci.yml runs one set of it:
+#
+#   python3 scripts/test_runs.py run macos-jvm
+#
+# and scripts/check-test-coverage.py compares it with the module.yaml files, so a module whose tests
+# no line runs fails CI. Add a line here for a new test folder; ci.yml does not change for it.
+#
+# The filter is `all`, or parts joined by commas:
+#
+#   no-soaks          leaves out the supervised device soaks (#641)
+#   set:<name>        an exclusion set of scripts/run-native-tests.sh
+#   without:<A>+<B>   leaves out these test classes, and another line must run them
+#   only:<A>+<B>      runs these test classes only, and does not count as a run of the module
+#   gate              scripts/audioviz-tests.sh gate, which leaves out the rendering surveys
+#
+# set              platform               module                       filter
+
+macos-native       macosArm64             kiteplayer-core              no-soaks
+macos-native       macosArm64             kiteplayer-subtitles         no-soaks
+macos-native       macosArm64             kiteplayer-io                no-soaks
+macos-native       macosArm64             kiteplayer-rt                no-soaks
+macos-native       macosArm64             kiteplayer-libass            no-soaks
+macos-native       macosArm64             kiteplayer-adaptive          no-soaks
+macos-native       macosArm64             kiteplayer-network           no-soaks
+macos-native       macosArm64             kiteplayer                   no-soaks
+macos-native       macosArm64             kiteplayer-view              no-soaks
+macos-native       macosArm64             kiteplayer-srt               no-soaks
+macos-native       macosArm64             kiteplayer-smb               no-soaks
+macos-native       macosArm64             kiteplayer-nfs               no-soaks
+macos-native       macosArm64             kiteplayer-output            set:no-audio-hardware,without:CoreAudioSinkTest+MetalSmoothMotionTest
+macos-native       macosArm64             kiteplayer-ffmpeg            set:no-audio-hardware
+
+# The classes that measure milliseconds run in a step of their own, so a busy runner that fails one
+# of them hides no other result (#1108).
+macos-native-timing macosArm64            kiteplayer-output            set:no-audio-hardware,only:CoreAudioSinkTest+MetalSmoothMotionTest
+
+macos-swift        macosArm64             kiteplayer-swift             all
+
+macos-jvm          jvm                    kiteplayer-core              all
+macos-jvm          jvm                    kiteplayer-subtitles         all
+macos-jvm          jvm                    kiteplayer-io                all
+macos-jvm          jvm                    kiteplayer-output            all
+macos-jvm          jvm                    kiteplayer-view              all
+macos-jvm          jvm                    kiteplayer-adaptive          all
+macos-jvm          jvm                    kiteplayer-network           all
+macos-jvm          jvm                    kiteplayer-ffmpeg            without:LivePlaybackTest
+macos-jvm          jvm                    kiteplayer-libass            all
+macos-jvm          jvm                    kiteplayer                   without:VariantChangePlaybackTest+InterstitialPlaybackTest
+macos-jvm          jvm                    kiteplayer-compose-video     all
+macos-jvm          jvm                    kiteplayer-compose-ui        all
+macos-jvm          jvm                    kiteplayer-compose-interop   all
+macos-jvm          jvm                    kiteplayer-compose           all
+macos-jvm          jvm                    kiteplayer-sample-shared     all
+macos-jvm          jvm                    kiteplayer-srt               all
+macos-jvm          jvm                    kiteplayer-smb               all
+macos-jvm          jvm                    kiteplayer-nfs               all
+macos-jvm          jvm                    kiteplayer-audioviz          gate
+
+macos-jvm-timing   jvm                    kiteplayer-ffmpeg            only:LivePlaybackTest
+macos-jvm-timing   jvm                    kiteplayer                   only:VariantChangePlaybackTest+InterstitialPlaybackTest
+
+linux-jvm          jvm                    kiteplayer-core              all
+linux-jvm          jvm                    kiteplayer-subtitles         all
+linux-jvm          jvm                    kiteplayer-io                all
+linux-jvm          jvm                    kiteplayer-output            all
+linux-jvm          jvm                    kiteplayer-view              all
+linux-jvm          jvm                    kiteplayer-adaptive          all
+linux-jvm          jvm                    kiteplayer-network           all
+
+linux-jvm-media    jvm                    kiteplayer-ffmpeg            without:LivePlaybackTest
+linux-jvm-media    jvm                    kiteplayer                   without:VariantChangePlaybackTest+InterstitialPlaybackTest
+linux-jvm-media    jvm                    kiteplayer-libass            all
+linux-jvm-media    jvm                    kiteplayer-smb               all
+linux-jvm-media    jvm                    kiteplayer-nfs               all
+
+linux-jvm-timing   jvm                    kiteplayer-ffmpeg            only:LivePlaybackTest
+linux-jvm-timing   jvm                    kiteplayer                   only:VariantChangePlaybackTest+InterstitialPlaybackTest
+
+android-host       android                kiteplayer-core              all
+android-host       android                kiteplayer-subtitles         all
+android-host       android                kiteplayer-io                all
+android-host       android                kiteplayer-output            all
+android-host       android                kiteplayer-compose-video     all
+android-host       android                kiteplayer-view              all
+android-host       android                kiteplayer-adaptive          all
+android-host       android                kiteplayer-network           all
+android-host       android                kiteplayer-audioviz          all
+android-host       android                kiteplayer-sample-shared     all
+android-host       android                kiteplayer-libass            all
+android-host       android                kiteplayer                   all
+android-host       android                kiteplayer-ffmpeg            all
+android-host       android                kiteplayer-srt               all
+android-host       android                kiteplayer-smb               all
+android-host       android                kiteplayer-nfs               all
+
+ios-simulator      iosSimulatorArm64      kiteplayer-core              all
+ios-simulator      iosSimulatorArm64      kiteplayer-subtitles         all
+ios-simulator      iosSimulatorArm64      kiteplayer-io                all
+ios-simulator      iosSimulatorArm64      kiteplayer-rt                all
+ios-simulator      iosSimulatorArm64      kiteplayer-view              all
+ios-simulator      iosSimulatorArm64      kiteplayer-adaptive          all
+ios-simulator      iosSimulatorArm64      kiteplayer-network           all
+ios-simulator      iosSimulatorArm64      kiteplayer-libass            all
+ios-simulator      iosSimulatorArm64      kiteplayer-audioviz          all
+ios-simulator      iosSimulatorArm64      kiteplayer                   all
+ios-simulator      iosSimulatorArm64      kiteplayer-compose-video     all
+ios-simulator      iosSimulatorArm64      kiteplayer-carplay           all
+ios-simulator      iosSimulatorArm64      kiteplayer-srt               all
+ios-simulator      iosSimulatorArm64      kiteplayer-smb               all
+ios-simulator      iosSimulatorArm64      kiteplayer-nfs               all
+ios-simulator      iosSimulatorArm64      kiteplayer-swift             all
+ios-simulator      iosSimulatorArm64      kiteplayer-output            set:simulator-audio
+
+tvos-watchos       tvosSimulatorArm64     kiteplayer-core              all
+tvos-watchos       tvosSimulatorArm64     kiteplayer-subtitles         all
+tvos-watchos       tvosSimulatorArm64     kiteplayer-io                all
+tvos-watchos       tvosSimulatorArm64     kiteplayer-rt                all
+tvos-watchos       tvosSimulatorArm64     kiteplayer-ffmpeg            set:simulator-player
+tvos-watchos       tvosSimulatorArm64     kiteplayer-view              all
+tvos-watchos       tvosSimulatorArm64     kiteplayer-adaptive          all
+tvos-watchos       tvosSimulatorArm64     kiteplayer-network           all
+tvos-watchos       tvosSimulatorArm64     kiteplayer-libass            all
+tvos-watchos       tvosSimulatorArm64     kiteplayer-output            set:simulator-audio
+tvos-watchos       tvosSimulatorArm64     kiteplayer                   all
+tvos-watchos       watchosSimulatorArm64  kiteplayer-core              all
+tvos-watchos       watchosSimulatorArm64  kiteplayer-subtitles         all
+tvos-watchos       watchosSimulatorArm64  kiteplayer-io                all
+tvos-watchos       watchosSimulatorArm64  kiteplayer-rt                all
+tvos-watchos       watchosSimulatorArm64  kiteplayer-view              all
+tvos-watchos       watchosSimulatorArm64  kiteplayer-adaptive          all
+tvos-watchos       watchosSimulatorArm64  kiteplayer-network           all
+tvos-watchos       watchosSimulatorArm64  kiteplayer-output            all
+
+linux-native       linuxX64               kiteplayer-core              all
+linux-native       linuxX64               kiteplayer-subtitles         all
+linux-native       linuxX64               kiteplayer-io                all
+linux-native       linuxX64               kiteplayer-output            all
+linux-native       linuxX64               kiteplayer-rt                all
+linux-native       linuxX64               kiteplayer-libass            all
+linux-native       linuxX64               kiteplayer                   all
+linux-native       linuxX64               kiteplayer-adaptive          all
+linux-native       linuxX64               kiteplayer-view              all
+linux-native       linuxX64               kiteplayer-network           all
+
+linux-native-media linuxX64               kiteplayer-ffmpeg            all
+
+# Linked on x64 and handed to an arm64 runner, which runs the binaries.
+linux-arm64        linuxArm64             kiteplayer-core              all
+linux-arm64        linuxArm64             kiteplayer-subtitles         all
+linux-arm64        linuxArm64             kiteplayer-io                all
+linux-arm64        linuxArm64             kiteplayer-output            all
+linux-arm64        linuxArm64             kiteplayer-rt                all
+linux-arm64        linuxArm64             kiteplayer-libass            all
+linux-arm64        linuxArm64             kiteplayer                   all
+linux-arm64        linuxArm64             kiteplayer-ffmpeg            all
+linux-arm64        linuxArm64             kiteplayer-adaptive          all
+linux-arm64        linuxArm64             kiteplayer-view              all
+linux-arm64        linuxArm64             kiteplayer-network           all
+
+# Linked while the emulator boots, and run on it through adb.
+android-native     androidNativeX64       kiteplayer-core              all
+android-native     androidNativeX64       kiteplayer-subtitles         all
+android-native     androidNativeX64       kiteplayer-io                all
+android-native     androidNativeX64       kiteplayer-rt                all
+
+windows-native     mingwX64               kiteplayer-core              all
+windows-native     mingwX64               kiteplayer-subtitles         all
+windows-native     mingwX64               kiteplayer-io                all
+windows-native     mingwX64               kiteplayer-output            all
+windows-native     mingwX64               kiteplayer-rt                all
+windows-native     mingwX64               kiteplayer-libass            all
+windows-native     mingwX64               kiteplayer                   all
+windows-native     mingwX64               kiteplayer-adaptive          all
+windows-native     mingwX64               kiteplayer-view              all
+windows-native     mingwX64               kiteplayer-network           all
+
+windows-native-media mingwX64             kiteplayer-ffmpeg            all
+
+windows-jvm        jvm                    kiteplayer-ffmpeg            all
+
+# scripts/web-tests/run.py runs these three, as --platform js, wasmJs and wasmJsBrowser.
+web-js             js                     kiteplayer-core              all
+web-js             js                     kiteplayer-subtitles         all
+web-js             js                     kiteplayer-io                all
+web-js             js                     kiteplayer-output            all
+web-js             js                     kiteplayer-adaptive          all
+web-js             js                     kiteplayer-network           all
+web-js             js                     kiteplayer                   all
+web-js             js                     kiteplayer-libass            all
+web-js             js                     kiteplayer-view              all
+
+web-wasmJs         wasmJs                 kiteplayer-core              all
+web-wasmJs         wasmJs                 kiteplayer-subtitles         all
+web-wasmJs         wasmJs                 kiteplayer-io                all
+web-wasmJs         wasmJs                 kiteplayer-output            all
+web-wasmJs         wasmJs                 kiteplayer-ffmpeg            all
+web-wasmJs         wasmJs                 kiteplayer                   all
+web-wasmJs         wasmJs                 kiteplayer-libass            all
+web-wasmJs         wasmJs                 kiteplayer-adaptive          all
+web-wasmJs         wasmJs                 kiteplayer-network           all
+web-wasmJs         wasmJs                 kiteplayer-view              all
+
+web-wasmJsBrowser  wasmJs                 kiteplayer-core              all
+web-wasmJsBrowser  wasmJs                 kiteplayer-subtitles         all
+web-wasmJsBrowser  wasmJs                 kiteplayer-io                all
+web-wasmJsBrowser  wasmJs                 kiteplayer-output            all
+web-wasmJsBrowser  wasmJs                 kiteplayer-ffmpeg            all
+web-wasmJsBrowser  wasmJs                 kiteplayer                   all
+web-wasmJsBrowser  wasmJs                 kiteplayer-libass            all
+web-wasmJsBrowser  wasmJs                 kiteplayer-adaptive          all
+web-wasmJsBrowser  wasmJs                 kiteplayer-network           all
+web-wasmJsBrowser  wasmJs                 kiteplayer-view              all
+web-wasmJsBrowser  wasmJs                 kiteplayer-web-worker        all
+web-wasmJsBrowser  wasmJs                 kiteplayer-compose-video     all

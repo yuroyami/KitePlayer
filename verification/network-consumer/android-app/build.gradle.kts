@@ -24,7 +24,12 @@ android {
             isMinifyEnabled = true
             // A local install key does not disable R8; debuggable remains false.
             signingConfig = signingConfigs.getByName("debug")
+            // AGP refuses proguard-android.txt, so the build with no optimisation adds the flag itself.
+            // R8 then leaves the ServiceLoader lookup in the code, and the names must be right (#1231).
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            if (providers.gradleProperty("dontOptimize").orElse("false").get().toBoolean()) {
+                proguardFiles("dont-optimize.pro")
+            }
         }
     }
     compileOptions {

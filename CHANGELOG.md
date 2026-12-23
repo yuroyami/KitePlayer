@@ -591,6 +591,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- On Android, an item that ends or is stopped during a navigation prompt no longer leaves the next
+  items at a fifth of their volume (#1455).
 - On Android, picture in picture opens by itself during a stall or a seek too, its transition starts
   from the picture after a turn, the parameters follow `view.player`, and a device without the
   feature gets no call (#1421).

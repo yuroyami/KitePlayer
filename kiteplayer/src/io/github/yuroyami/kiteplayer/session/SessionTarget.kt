@@ -213,6 +213,64 @@ internal class SessionFocusLifecycle {
     }
 }
 
+/**
+ * The right to make sound and what its loss does, together, for a platform that hands it out as focus.
+ *
+ * A lowered volume ends with the focus it came with (#1455). The platform tells only a holder that
+ * the prompt is over, so a player that gives the focus back during one hears no gain. Not thread
+ * safe: a platform guard calls it under one lock.
+ */
+internal class SessionFocus(target: SessionTarget, private val policy: InterruptionPolicy) {
+    private val lifecycle = SessionFocusLifecycle()
+    private val applier = InterruptionApplier(target, policy)
+    private var closed = false
+
+    /** As [SessionFocusLifecycle.on]. A request too starts at the full volume, whatever was held before. */
+    fun on(status: PlaybackStatus, hasSound: Boolean = true): Boolean? {
+        val change = lifecycle.on(status, hasSound)
+        // At the request, not at its grant: a prompt that begins right after the grant can be heard
+        // of before the grant is read here.
+        if (change != null) applier.release()
+        return change
+    }
+
+    /** As [SessionFocusLifecycle.answered], with the pause that a refusal or a wait asks for. */
+    fun answered(result: FocusResult): FocusAnswer = lifecycle.answered(result).also { answer ->
+        when (answer) {
+            FocusAnswer.Held, FocusAnswer.AfterClose -> Unit
+            // "Later", during a call: pause now, and the gain that comes plays (#451).
+            FocusAnswer.Waiting -> applier.focusDelayed()
+            // No focus, no sound: a denied request is a loss, and the policy pauses.
+            FocusAnswer.Denied -> applier.handle(InterruptionEvent.Lost)
+        }
+    }
+
+    /** Something took the sound, or gave it back. A closed one reacts to nothing. */
+    fun handle(event: InterruptionEvent) {
+        if (closed) return
+        when (event) {
+            // A permanent loss ends this hold: the next play asks again (#282).
+            InterruptionEvent.Lost -> lifecycle.lost()
+            // The sound a request was told to wait for has arrived (#451), or a short loss is over.
+            InterruptionEvent.Gained -> lifecycle.gained()
+            // A short loss, such as a call, lends the sound: a play during it asks again, and is
+            // refused or told to wait, instead of sounding over the call. A duckable one does only
+            // when the policy pauses rather than ducks (#835).
+            InterruptionEvent.LostTransient -> lifecycle.suspend()
+            InterruptionEvent.LostTransientCanDuck -> if (!policy.duckOnTransient) lifecycle.suspend()
+            InterruptionEvent.BecameNoisy -> Unit
+        }
+        applier.handle(event)
+    }
+
+    /** Closes it, and says whether something was held or waited for, to give back. */
+    fun release(): Boolean {
+        closed = true
+        applier.release()
+        return lifecycle.release()
+    }
+}
+
 /** What a caller does with the platform's answer to a focus request. */
 internal enum class FocusResult {
     /** The sound is ours now. */

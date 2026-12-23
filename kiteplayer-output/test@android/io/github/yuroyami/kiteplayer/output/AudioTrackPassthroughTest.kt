@@ -116,4 +116,109 @@ class AudioTrackPassthroughTest {
         assertFailsWith<IllegalStateException> { sink.openPassthrough(ac3, Units()) }
         sink.close()
     }
+
+    /**
+     * A track of [capacity] bytes that plays nothing before it is full, as Android starts one, and
+     * then plays at the pace of [now]. Each unit is 100 bytes and 1536 frames.
+     */
+    private class PacedDriver(private val capacity: Int) : EncodedTrackDriver {
+        val taken = java.io.ByteArrayOutputStream()
+        val calls = ConcurrentLinkedQueue<String>()
+        private var paused = true
+        private var playing = false
+        @Volatile var playedBytes = 0
+        @Volatile var dies = false
+        @Volatile var released = false
+        private val room = Object()
+
+        override fun onWriterThreadStart() = Unit
+        override fun play() = synchronized(room) { paused = false }
+        override fun pause() = synchronized(room) { paused = true; calls += "pause"; room.notifyAll() }
+        override fun stop() { calls += "stop" }
+        override fun flush() = synchronized(room) { calls += "flush"; playedBytes = taken.size() }
+        override fun release() { released = true }
+        override fun setVolume(gain: Float) = Unit
+
+        /** Plays [bytes] more of what is held, once the track has started. */
+        fun hear(bytes: Int) = synchronized(room) {
+            if (playing) playedBytes = minOf(playedBytes + bytes, taken.size())
+            room.notifyAll()
+        }
+
+        override fun write(bytes: ByteArray, offset: Int, length: Int): Int = synchronized(room) {
+            var written = 0
+            while (written < length && !paused) {
+                if (dies) return -6
+                val free = capacity - (taken.size() - playedBytes)
+                if (free <= 0) {
+                    playing = true
+                    room.wait(5)
+                    continue
+                }
+                val now = minOf(free, length - written)
+                taken.write(bytes, offset + written, now)
+                written += now
+                if (taken.size() - playedBytes >= capacity) playing = true
+            }
+            written
+        }
+
+        override fun playbackHeadPosition(): Int {
+            check(!released) { "the head of a released track was read" }
+            return playedBytes / 100 * 1536
+        }
+        override fun timestamp(): DriverTimestamp? = null
+    }
+
+    /** Units of 100 bytes, each filled with its own number, and the start time each was given. */
+    private class NumberedUnits(private val last: Int = Int.MAX_VALUE) : EncodedRenderCallback {
+        @Volatile var next = 0
+        val starts = ConcurrentLinkedQueue<Long>()
+        override fun onRender(
+            destination: io.github.yuroyami.kiteplayer.spi.EncodedSinkBuffer,
+            maxUnits: Int,
+            startNanos: Long,
+        ): Int {
+            if (next >= last) return 0
+            starts += startNanos
+            destination.write(ByteArray(100) { next.toByte() }, 0, 100)
+            next++
+            return 1536
+        }
+    }
+
+    private fun paced(driver: PacedDriver, probe: AudioOutputProbe? = null, takes: (EncodedAudioFormat) -> Boolean = { true }) =
+        AudioTrackSink(
+            driverFactory = { _: AudioFormat, _: AudioContent -> error("no PCM track in this test") },
+            clock = Clock,
+            routeGaps = HashMap(),
+            probe = probe,
+            encodedFactory = { _, _ -> driver },
+            passthroughCheck = takes,
+        )
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val until = System.nanoTime() + 5_000_000_000L
+        while (!condition()) {
+            check(System.nanoTime() < until) { "waited in vain for $what" }
+            Thread.sleep(2)
+        }
+    }
+
+    /** The pause meets the write of the third unit half way, and the resume finishes that unit (#1163). */
+    @Test
+    fun aPauseInTheMiddleOfAUnitKeepsTheRestOfIt() = runBlocking {
+        val driver = PacedDriver(capacity = 250)
+        val sink = paced(driver)
+        sink.openPassthrough(ac3, NumberedUnits())
+        sink.start()
+        waitFor("a full track") { driver.taken.size() == 250 }
+        sink.setPaused(true)
+        assertEquals(2L * 1536 * 1_000_000_000L / 48_000, sink.latencyNanos(), "only whole units count")
+        sink.setPaused(false)
+        waitFor("more units") { driver.hear(50); driver.taken.size() >= 600 }
+        sink.close()
+        val bytes = driver.taken.toByteArray()
+        for (i in bytes.indices) assertEquals((i / 100).toByte(), bytes[i], "byte $i is of unit ${i / 100}")
+    }
 }

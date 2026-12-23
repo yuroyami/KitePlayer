@@ -980,6 +980,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- The lines of a subtitle with two or more lines are centred on Apple platforms, or stand on the
+  side that the subtitle names. The shorter line started at the left edge of the longer one (#1353).
 - White subtitles stay white on Apple platforms. The black outline was drawn over the letters and
   covered half of its width inside them, which left small text dark (#1352).
 - Text at the top of the picture no longer covers other text there. Two subtitles that show at the

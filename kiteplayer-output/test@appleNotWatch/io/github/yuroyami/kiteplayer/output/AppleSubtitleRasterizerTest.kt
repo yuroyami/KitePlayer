@@ -545,6 +545,25 @@ class AppleSubtitleRasterizerTest {
         }
     }
 
+    /** Each line follows the side of the cue, not the natural side of its script (#1353). */
+    @Test
+    fun theLinesOfACueAreAlignedToItsSide() {
+        fun columns(alignment: CueAlignment): Pair<IntRange, IntRange> {
+            val style = CueStyle(outlineWidthPx = 0f, shadowOffsetPx = 0f)
+            val image = draw("I have been waiting for you here\nYes", style, 1080, CueLayout(alignment = alignment))
+            fun ink(rows: IntRange): IntRange {
+                val drawn = (0 until image.bitmap.width).filter { x -> rows.any { image.alphaAt(x, it) > 0 } }
+                return drawn.first()..drawn.last()
+            }
+            val half = image.bitmap.height / 2
+            return ink(0 until half) to ink(half until image.bitmap.height)
+        }
+        val (long, short) = columns(CueAlignment.BottomCenter)
+        assertTrue(kotlin.math.abs((long.first + long.last) - (short.first + short.last)) <= 8, "centres of $long and $short")
+        val (longRight, shortRight) = columns(CueAlignment.BottomRight)
+        assertTrue(kotlin.math.abs(longRight.last - shortRight.last) <= 4, "right ends of $longRight and $shortRight")
+    }
+
     // One cue looks the same on every platform (#1354).
 
     private val flat = CueStyle(fontSizePx = 40f, outlineWidthPx = 0f, shadowOffsetPx = 0f)

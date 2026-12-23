@@ -22,6 +22,11 @@ import platform.CoreFoundation.CFArrayGetValueAtIndex
 import platform.CoreGraphics.CGContextFillRect
 import platform.CoreGraphics.CGContextBeginTransparencyLayer
 import platform.CoreGraphics.CGContextEndTransparencyLayer
+import platform.CoreText.CTParagraphStyleCreate
+import platform.CoreText.CTParagraphStyleSetting
+import platform.CoreText.kCTParagraphStyleAttributeName
+import platform.CoreText.kCTParagraphStyleSpecifierAlignment
+import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.convert
 import platform.CoreGraphics.CGContextRef
 import platform.CoreGraphics.CGContextSetFillColorWithColor
@@ -128,7 +133,7 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
         val metrics = CueMetrics(layoutSpec, viewportWidth, viewportHeight, fontScale)
 
         val whole = cue.spans.joinToString("") { it.text }
-        val text = attributed(whole, cue.spans, metrics, outline = false)
+        val text = attributed(whole, cue.spans, layoutSpec.alignment, metrics, outline = false)
         val safeWidth = cueSafeWidth(layoutSpec, viewportWidth)
         if (safeWidth <= 0) return null
 
@@ -205,7 +210,7 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
                     // The outline and the text cast one shadow, that of both together.
                     if (shadow.draws) CGContextBeginTransparencyLayer(context, null)
                     if (cue.spans.any { metrics.outline(it.style) > 0f }) {
-                        val outlined = attributed(whole, cue.spans, metrics, outline = true)
+                        val outlined = attributed(whole, cue.spans, layoutSpec.alignment, metrics, outline = true)
                         val outlineSetter = CTFramesetterCreateWithAttributedString(interpretCPointer(outlined.objcPtr())!!)
                         try {
                             drawFrame(context, outlineSetter, textRect)
@@ -290,17 +295,24 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
     }
 
     /**
-     * The text of [spans] with CoreText's own attributes. With [outline] it is the pass under the text: each span stroked alone in its
+     * The text of [spans] with CoreText's own attributes, its lines aligned to the side [alignment]
+     * names (#1353). With [outline] it is the pass under the text: each span stroked alone in its
      * outline colour, and a span with no outline invisible.
      */
     private fun attributed(
         whole: String,
         spans: List<StyledSpan>,
+        alignment: CueAlignment,
         metrics: CueMetrics,
         outline: Boolean,
     ): NSMutableAttributedString {
         val text = NSMutableAttributedString.create(attributedString = NSAttributedString.create(string = whole))
             .mutableCopy() as NSMutableAttributedString
+        paragraphStyle(alignment)?.let { style ->
+            val all = NSMakeRange(0u.convert(), whole.length.convert())
+            text.addAttribute(cfKey(kCTParagraphStyleAttributeName), objcValue(style), all)
+            CFRelease(style)
+        }
         var cursor = 0
         for (span in spans) {
             if (span.text.isEmpty()) continue
@@ -346,6 +358,23 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
             CFRelease(color)
         }
         return text
+    }
+
+    /** A paragraph style that puts every line on the side [alignment] names, returned retained. */
+    private fun paragraphStyle(alignment: CueAlignment): COpaquePointer? = memScoped {
+        val value = alloc<UByteVar>()
+        // The fixed sides of CTTextAlignment, which is one byte, and never the natural one, which
+        // follows the script.
+        value.value = when (alignment) {
+            CueAlignment.BottomLeft, CueAlignment.MiddleLeft, CueAlignment.TopLeft -> TEXT_ALIGN_LEFT
+            CueAlignment.BottomRight, CueAlignment.MiddleRight, CueAlignment.TopRight -> TEXT_ALIGN_RIGHT
+            else -> TEXT_ALIGN_CENTER
+        }
+        val setting = alloc<CTParagraphStyleSetting>()
+        setting.spec = kCTParagraphStyleSpecifierAlignment
+        setting.valueSize = 1u.convert()
+        setting.value = value.ptr
+        CTParagraphStyleCreate(setting.ptr, 1u.convert())
     }
 
     /**
@@ -427,5 +456,11 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
         val green = ((this ushr 8) and 0xFF) / 255.0
         val blue = (this and 0xFF) / 255.0
         return CGColorCreateGenericRGB(red, green, blue, alpha)
+    }
+
+    private companion object {
+        const val TEXT_ALIGN_LEFT: UByte = 0u
+        const val TEXT_ALIGN_RIGHT: UByte = 1u
+        const val TEXT_ALIGN_CENTER: UByte = 2u
     }
 }

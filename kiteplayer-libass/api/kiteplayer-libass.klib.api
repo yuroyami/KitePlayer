@@ -24,6 +24,7 @@ final class io.github.yuroyami.kiteplayer.libass/LibassTypesetter : io.github.yu
     final fun openDocument(kotlin/ByteArray) // io.github.yuroyami.kiteplayer.libass/LibassTypesetter.openDocument|openDocument(kotlin.ByteArray){}[0]
     final fun openTrack(kotlin/ByteArray) // io.github.yuroyami.kiteplayer.libass/LibassTypesetter.openTrack|openTrack(kotlin.ByteArray){}[0]
     final fun render(kotlin/Long, io.github.yuroyami.kiteplayer.spi/TypesetFrame): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/OverlayImage>? // io.github.yuroyami.kiteplayer.libass/LibassTypesetter.render|render(kotlin.Long;io.github.yuroyami.kiteplayer.spi.TypesetFrame){}[0]
+    final fun setStyleOverride(io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride?) // io.github.yuroyami.kiteplayer.libass/LibassTypesetter.setStyleOverride|setStyleOverride(io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?){}[0]
 
     final object Companion { // io.github.yuroyami.kiteplayer.libass/LibassTypesetter.Companion|null[0]
         final fun createOrNull(): io.github.yuroyami.kiteplayer.libass/LibassTypesetter? // io.github.yuroyami.kiteplayer.libass/LibassTypesetter.Companion.createOrNull|createOrNull(){}[0]

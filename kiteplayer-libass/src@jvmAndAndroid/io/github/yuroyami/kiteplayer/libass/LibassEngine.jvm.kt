@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.libass
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 
 /** The JNI half: identical pixels to the cinterop one, reached through the packaged shared library. */
 internal actual class LibassEngine private constructor(
@@ -34,6 +35,13 @@ internal actual class LibassEngine private constructor(
         )
         LibassNative.setVideoColor(handle, frame.videoMatrixCode, frame.videoFullRange)
     }
+
+    actual fun setStyleOverride(style: SubtitleStyleOverride?) = LibassNative.setStyleOverride(
+        live(), style.overrideFields, style?.fontFamily?.let { it.encodeToByteArray() + 0 }, style?.fontSizePx?.toDouble() ?: 0.0,
+        style?.primaryColor ?: 0, style?.outlineColor ?: 0, style?.shadowColor ?: 0, style?.backgroundColor ?: 0,
+        style?.outlineWidthPx?.toDouble() ?: 0.0, style?.shadowOffsetPx?.toDouble() ?: 0.0,
+        style?.backgroundPaddingPx?.toDouble() ?: 0.0, style?.bold == true, style?.italic == true,
+    )
 
     actual fun renderImages(timeMillis: Long): List<OverlayImage>? = imagesOf(LibassNative.render(live(), timeMillis))
 

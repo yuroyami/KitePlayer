@@ -269,6 +269,34 @@ int main(void) {
         }
     }
 
+    kt_case("the viewer's style draws its box, survives a new track and goes again (#1350)");
+    {
+        kite_ass *styled = kite_ass_open();
+        KT_NOT_NULL(styled);
+        if (styled) {
+            kite_ass_set_frame(styled, 640, 360, 640, 360, 0, 0, 0, 0, 1.0, 1.0);
+            kite_ass_set_style_override(styled, KITE_STYLE_FONT | KITE_STYLE_BACKGROUND, "sans-serif", 0,
+                                        0, 0, 0, 0xFF0000FFu, 0, 0, 8, 0, 0);
+            int visible[2];
+            for (int round = 0; round < 2; round++) {
+                KT_EQ_INT(kite_ass_open_track(styled, NULL, 0), 1);
+                kite_ass_add_event(styled, CHUNK, (int) strlen(CHUNK), 1000, 4000);
+                const unsigned char *packed = NULL;
+                int packed_size = 0;
+                KT_EQ_INT(kite_ass_render(styled, 2000, &packed, &packed_size), 1);
+                visible[round] = inspect(packed, packed_size).visible;
+            }
+            KT_EQ_INT(visible[0], visible[1]);
+            kite_ass_set_style_override(styled, 0, NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            const unsigned char *packed = NULL;
+            int packed_size = 0;
+            KT_EQ_INT(kite_ass_render(styled, 2000, &packed, &packed_size), 1);
+            int plain = inspect(packed, packed_size).visible;
+            KT_CHECKF(visible[0] > plain * 3 / 2, "%d pixels with the box and %d without", visible[0], plain);
+            kite_ass_close(styled);
+        }
+    }
+
     kite_ass_close(document);
     kite_ass_close(streamed);
     kite_ass_close(NULL);

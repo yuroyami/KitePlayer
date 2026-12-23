@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.libass
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
 import io.github.yuroyami.kiteplayer.subtitle.rgbaBitmapFromSource
 import kotlin.js.JsAny
@@ -42,6 +43,7 @@ internal actual class LibassEngine private constructor(
     private val pendingFonts = LinkedHashMap<String, ByteArray>()
     private val pendingEvents = ArrayList<PendingEvent>()
     private var pendingFrame: TypesetFrame? = null
+    private var pendingStyle: SubtitleStyleOverride? = null
 
     /** The bytes held for the module, which [PENDING_BUDGET_BYTES] bounds. */
     internal var pendingBytes: Long = 0
@@ -72,6 +74,7 @@ internal actual class LibassEngine private constructor(
         val cleared = pendingClearAfterOpener
         val events = pendingEvents.toList()
         val frame = pendingFrame
+        val style = pendingStyle
         dropPending()
         fonts.forEach { (name, data) -> addFont(name, data) }
         if (opener != null) {
@@ -81,6 +84,7 @@ internal actual class LibassEngine private constructor(
         }
         events.forEach { addEvent(it.payload, it.startMillis, it.durationMillis) }
         frame?.let(::setFrame)
+        style?.let(::setStyleOverride)
     }
 
     private fun dropPending() {
@@ -89,6 +93,7 @@ internal actual class LibassEngine private constructor(
         pendingFonts.clear()
         pendingEvents.clear()
         pendingFrame = null
+        pendingStyle = null
         pendingBytes = 0
     }
 
@@ -180,6 +185,21 @@ internal actual class LibassEngine private constructor(
             frame.fontScale.toDouble(), frame.linePosition.toDouble(),
         )
         kassSetVideoColor(module!!, self, frame.videoMatrixCode, if (frame.videoFullRange) 1 else 0)
+    }
+
+    actual fun setStyleOverride(style: SubtitleStyleOverride?) {
+        if (!ready()) { pendingStyle = style; return }
+        // A page can host a kiteass.mjs from before this call existed. The author's style stands there.
+        if (!kassHasStyleOverride(module!!)) return
+        val font = style?.fontFamily?.let { it.encodeToByteArray() + 0 } ?: ByteArray(0)
+        withBytes(module!!, font) { p, _ ->
+            kassSetStyleOverride(
+                module!!, self, style.overrideFields, p, style?.fontSizePx?.toDouble() ?: 0.0,
+                style?.primaryColor ?: 0, style?.outlineColor ?: 0, style?.shadowColor ?: 0, style?.backgroundColor ?: 0,
+                style?.outlineWidthPx?.toDouble() ?: 0.0, style?.shadowOffsetPx?.toDouble() ?: 0.0,
+                style?.backgroundPaddingPx?.toDouble() ?: 0.0, if (style?.bold == true) 1 else 0, if (style?.italic == true) 1 else 0,
+            )
+        }
     }
 
     actual fun renderImages(timeMillis: Long): List<OverlayImage>? {
@@ -318,6 +338,19 @@ private external fun kassSetFrame(
 
 @JsFun("(m, s, matrix, full) => m._kass_set_video_color(s, matrix, full)")
 private external fun kassSetVideoColor(module: JsAny, self: Int, matrix: Int, full: Int)
+
+@JsFun("(m) => typeof m._kass_set_style_override === 'function'")
+private external fun kassHasStyleOverride(module: JsAny): Boolean
+
+@JsFun(
+    "(m, s, fields, font, size, primary, outline, shadow, back, width, offset, padding, bold, italic) => " +
+        "m._kass_set_style_override(s, fields, font, size, primary, outline, shadow, back, width, offset, padding, bold, italic)",
+)
+private external fun kassSetStyleOverride(
+    module: JsAny, self: Int, fields: Int, fontPointer: Int, size: Double,
+    primary: Int, outlineColor: Int, shadowColor: Int, backColor: Int,
+    outline: Double, shadow: Double, padding: Double, bold: Int, italic: Int,
+)
 
 @JsFun("(m, s, now) => m._kass_render(s, now)")
 private external fun kassRender(module: JsAny, self: Int, nowMillis: Double): Int

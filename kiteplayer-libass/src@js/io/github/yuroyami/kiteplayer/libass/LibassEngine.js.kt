@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.libass
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 
 /**
  * No engine on this target, by design. The web engine lives in the wasmJs variant; the JavaScript
@@ -15,6 +16,7 @@ internal actual class LibassEngine private constructor() : AutoCloseable {
     actual fun clearEvents() {}
     actual fun addFont(name: String, data: ByteArray) {}
     actual fun setFrame(frame: TypesetFrame) {}
+    actual fun setStyleOverride(style: SubtitleStyleOverride?) {}
     actual fun renderImages(timeMillis: Long): List<OverlayImage>? = null
     actual override fun close() {}
 

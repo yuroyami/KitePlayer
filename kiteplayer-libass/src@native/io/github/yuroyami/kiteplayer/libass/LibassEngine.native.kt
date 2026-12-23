@@ -4,6 +4,7 @@ package io.github.yuroyami.kiteplayer.libass
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -29,6 +30,7 @@ import libass.kite_ass_open_document
 import libass.kite_ass_open_track
 import libass.kite_ass_render
 import libass.kite_ass_set_frame
+import libass.kite_ass_set_style_override
 import libass.kite_ass_set_video_color
 import platform.posix.memcpy
 
@@ -74,6 +76,14 @@ internal actual class LibassEngine private constructor(
         )
         kite_ass_set_video_color(self, frame.videoMatrixCode, if (frame.videoFullRange) 1 else 0)
     }
+
+    actual fun setStyleOverride(style: SubtitleStyleOverride?) = kite_ass_set_style_override(
+        self, style.overrideFields, style?.fontFamily, style?.fontSizePx?.toDouble() ?: 0.0,
+        (style?.primaryColor ?: 0).toUInt(), (style?.outlineColor ?: 0).toUInt(),
+        (style?.shadowColor ?: 0).toUInt(), (style?.backgroundColor ?: 0).toUInt(),
+        style?.outlineWidthPx?.toDouble() ?: 0.0, style?.shadowOffsetPx?.toDouble() ?: 0.0,
+        style?.backgroundPaddingPx?.toDouble() ?: 0.0, if (style?.bold == true) 1 else 0, if (style?.italic == true) 1 else 0,
+    )
 
     actual fun renderImages(timeMillis: Long): List<OverlayImage>? = imagesOf(render(timeMillis))
 

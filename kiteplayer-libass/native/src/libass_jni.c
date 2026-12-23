@@ -122,6 +122,20 @@ JNIEXPORT void JNICALL KITE_JNI(setVideoColor)(
     kite_ass_set_video_color((kite_ass *) (intptr_t) handle, matrix, fullRange == JNI_TRUE);
 }
 
+/* The family arrives as UTF-8 bytes with a zero at the end, because JNI's own strings are not UTF-8. */
+JNIEXPORT void JNICALL KITE_JNI(setStyleOverride)(
+        JNIEnv *env, jclass clazz, jlong handle, jint fields, jbyteArray font, jdouble size,
+        jint primary, jint outlineColor, jint shadowColor, jint backColor,
+        jdouble outline, jdouble shadow, jdouble padding, jboolean bold, jboolean italic) {
+    (void) clazz;
+    kite_borrowed borrowed;
+    if (!kite_borrow(env, font, &borrowed)) return;
+    kite_ass_set_style_override((kite_ass *) (intptr_t) handle, fields, (const char *) borrowed.bytes, size,
+                                (uint32_t) primary, (uint32_t) outlineColor, (uint32_t) shadowColor, (uint32_t) backColor,
+                                outline, shadow, padding, bold == JNI_TRUE, italic == JNI_TRUE);
+    kite_release(env, &borrowed);
+}
+
 JNIEXPORT jbyteArray JNICALL KITE_JNI(render)(JNIEnv *env, jclass clazz, jlong handle, jlong nowMillis) {
     (void) clazz;
     kite_ass *self = (kite_ass *) (intptr_t) handle;

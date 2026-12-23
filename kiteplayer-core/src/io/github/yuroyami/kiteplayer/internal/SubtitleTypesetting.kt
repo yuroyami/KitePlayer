@@ -29,8 +29,8 @@ internal class TypesetRequest(
     val timeMillis: Long,
     val frame: TypesetFrame,
     val otherCues: List<SubtitleCue>,
-    /** The viewer's override for [otherCues]; the typeset track keeps its authored look. */
-    val otherStyle: SubtitleStyleOverride?,
+    /** The viewer's override, for [otherCues] and for the dialogue of the typeset track (#1350). */
+    val style: SubtitleStyleOverride?,
     /** The safe area [otherCues] are laid out in; the typeset track keeps its author's placement. */
     val otherSafeArea: SubtitleSafeArea,
     /** The lane epoch this request belongs to; a withdrawal bumps it and orphans the request. */
@@ -74,6 +74,9 @@ internal class TypesetLane(
     private var captured = false
     private var closed = false
 
+    /** Raster lane only: the viewer's style the typesetter was told last (#1350). */
+    private var styled: SubtitleStyleOverride? = null
+
     /** The images of the last render that changed something, kept so unchanged frames republish them. */
     var lastImages: List<OverlayImage> = emptyList()
 
@@ -110,7 +113,7 @@ internal class TypesetLane(
      * it was; a list is what the glass should show now.
      */
     fun renderNow(request: TypesetRequest): List<OverlayImage>? {
-        val answered = draw(request.timeMillis, request.frame)
+        val answered = draw(request.timeMillis, request.frame, request.style)
         // After a capture "unchanged" speaks of the captured picture, which the glass never showed.
         val shown = if (captured) drawn else answered
         captured = false
@@ -122,18 +125,18 @@ internal class TypesetLane(
      * next render for the screen sets its own frame back. Empty once the lane is closed, or when the
      * typesetter fails: a capture is not worth the track.
      */
-    fun captureNow(timeMillis: Long, frame: TypesetFrame): List<OverlayImage> {
+    fun captureNow(timeMillis: Long, frame: TypesetFrame, style: SubtitleStyleOverride?): List<OverlayImage> {
         if (closed) return emptyList()
         captured = true
         return try {
-            draw(timeMillis, frame)
+            draw(timeMillis, frame, style)
             drawn
         } catch (failure: Exception) {
             emptyList()
         }
     }
 
-    private fun draw(timeMillis: Long, frame: TypesetFrame): List<OverlayImage>? {
+    private fun draw(timeMillis: Long, frame: TypesetFrame, style: SubtitleStyleOverride?): List<OverlayImage>? {
         val ops = synchronized(lock) {
             val taken = staged
             staged = ArrayList()
@@ -147,6 +150,10 @@ internal class TypesetLane(
                 is TypesetOp.Event -> typesetter.addEvent(op.payload, op.startMillis, op.durationMillis)
                 TypesetOp.Clear -> typesetter.clearEvents()
             }
+        }
+        if (style != styled) {
+            styled = style
+            typesetter.setStyleOverride(style)
         }
         return typesetter.render(timeMillis, frame)?.also { drawn = it }
     }

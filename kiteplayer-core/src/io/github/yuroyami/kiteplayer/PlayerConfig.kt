@@ -1658,7 +1658,10 @@ public class SubtitleConfig @Throws(IllegalArgumentException::class) constructor
     public val delay: Duration = Duration.ZERO,
     /** Scale applied to the authored font size. */
     public val fontScale: Float = 1.0f,
-    /** The viewer's style override, applied over every authored style. Null changes nothing. */
+    /**
+     * The viewer's style override, applied over every authored style, except on the signs that an ASS
+     * script places itself when libass draws it. Null changes nothing.
+     */
     public val style: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = null,
     /**
      * Route ASS and SSA tracks through an installed typesetting engine when one is present.

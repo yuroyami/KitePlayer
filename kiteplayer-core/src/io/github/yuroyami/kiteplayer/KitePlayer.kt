@@ -1044,7 +1044,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *
      * Fields set on the override replace the authored value on every span; null fields keep the
      * author's. Applies to the text showing now, not just to the next cue. Bitmap subtitles are
-     * untouched. [PlayerSnapshot.subtitleStyle] reports what is set.
+     * untouched, and so are the signs that an ASS script places itself when libass draws it.
+     * [PlayerSnapshot.subtitleStyle] reports what is set.
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun setSubtitleStyle(override: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?) {

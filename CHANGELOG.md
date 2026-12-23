@@ -105,6 +105,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   buffer (#1156).
 - `AudioSinkEvent.FormatChangeRequested.replace`, with which an audio sink says that it will never
   play again (#1099).
+- `setSubtitleStyle` and `SubtitleConfig.style` change the dialogue of an ASS track that libass
+  draws. Signs that the script places keep their look (#1350).
 - The public shape of passthrough to a receiver (#180): `AudioEncoding` (AC-3, E-AC-3, E-AC-3
   with Atmos, DTS, DTS-HD and TrueHD), `PassthroughConfig` with `Everything` and `Off`,
   `AudioConfig.passthrough`, which says which formats pass when `outputMode` is `Passthrough`, and

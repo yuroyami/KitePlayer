@@ -77,6 +77,12 @@ class SubtitleTypesettingTest {
             order += "font:$name"
         }
 
+        val styles = mutableListOf<io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?>()
+
+        override fun setStyleOverride(style: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?) {
+            styles += style
+        }
+
         override fun render(timeMillis: Long, frame: TypesetFrame): List<OverlayImage>? {
             renders++
             lastFrame = frame
@@ -635,6 +641,29 @@ class SubtitleTypesettingTest {
         harness.run(300.milliseconds)
         assertEquals(1000 to 500, fake.lastFrame!!.let { it.width to it.height }, "the screen was not laid out again")
         assertTrue(harness.renderer!!.overlays.filterNotNull().last().images.isNotEmpty(), "the capture took the line off the screen")
+        harness.close()
+    }
+
+    /** The viewer's style reaches the typesetter with the open, and while paused (#1350). */
+    @Test
+    fun theTypesetterIsToldTheViewersStyle() = runTest {
+        val fake = FakeTypesetter()
+        SubtitleTypesetters.register(FakeProvider { fake })
+        val white = io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride(primaryColor = -1)
+        val harness = CoreHarness(this, script = assScript(), config = config())
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1500.milliseconds)
+        assertEquals(emptyList(), fake.styles)
+        harness.core.pause()
+        harness.run(200.milliseconds)
+        for (style in listOf(white, null)) {
+            harness.core.post(
+                io.github.yuroyami.kiteplayer.internal.CoreCommand.SetSubtitleStyle(style, kotlinx.coroutines.CompletableDeferred()),
+            )
+            harness.run(200.milliseconds)
+        }
+        assertEquals(listOf(white, null), fake.styles)
         harness.close()
     }
 }

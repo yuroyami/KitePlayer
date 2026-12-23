@@ -61,6 +61,13 @@ typedef struct kite_ass {
     /* The video's matrix as kite_ass_color.h names it, and its range, which colours are matched to. */
     int video_matrix, video_full;
 
+    /* The viewer's style, see kite_ass_set_style_override. */
+    int style_fields;
+    char *style_font;
+    double style_size, style_outline, style_shadow, style_padding;
+    uint32_t style_primary, style_outline_color, style_shadow_color, style_back_color;
+    int style_bold, style_italic;
+
     /* Fonts arrived since the font selector was built; the next render rebuilds it. */
     int fonts_dirty;
     /* The family of the first font handed to kite_ass_add_font, read from its own name table.
@@ -119,6 +126,7 @@ static inline void kite_ass_close(kite_ass *self) {
     if (self->renderer) ass_renderer_done(self->renderer);
     if (self->library) ass_library_done(self->library);
     free(self->fallback_family);
+    free(self->style_font);
     free(self->packed);
     free(self);
 }
@@ -128,6 +136,115 @@ static inline void kite_ass_drop_track(kite_ass *self) {
         ass_free_track(self->track);
         self->track = NULL;
     }
+    self->force_next = 1;
+}
+
+/* The fields kite_ass_set_style_override replaces, StyleOverrideCode.kt on the Kotlin side. */
+enum {
+    KITE_STYLE_FONT = 1 << 0,
+    KITE_STYLE_SIZE = 1 << 1,
+    KITE_STYLE_PRIMARY = 1 << 2,
+    KITE_STYLE_OUTLINE_COLOR = 1 << 3,
+    KITE_STYLE_SHADOW_COLOR = 1 << 4,
+    KITE_STYLE_OUTLINE = 1 << 5,
+    KITE_STYLE_SHADOW = 1 << 6,
+    KITE_STYLE_BACKGROUND = 1 << 7,
+    KITE_STYLE_BOLD = 1 << 8,
+    KITE_STYLE_ITALIC = 1 << 9
+};
+
+/* ARGB to libass' RRGGBBTT, whose last byte is transparency. */
+static inline uint32_t kite_ass_style_color(uint32_t argb) {
+    return (argb << 8) | (255u - (argb >> 24));
+}
+
+/*
+ * Gives libass the viewer's style (#1350). libass replaces a group of fields at a time, so the ones
+ * the viewer did not set come from the track's default style. It reads the sizes of this style for a
+ * script 288 lines high. It applies the style to dialogue and leaves the events that place
+ * themselves. Runs again for each track, whose default style and height differ.
+ */
+static inline void kite_ass_apply_style(kite_ass *self) {
+    int fields = self->style_fields;
+    ASS_Track *track = self->track;
+    if (!fields || !track || track->n_styles <= 0) {
+        ass_set_selective_style_override_enabled(self->renderer, ASS_OVERRIDE_DEFAULT);
+        return;
+    }
+    int base = track->default_style >= 0 && track->default_style < track->n_styles ? track->default_style : 0;
+    ASS_Style style = track->styles[base];
+    double unit = track->PlayResY > 0 ? 288.0 / track->PlayResY : 1.0;
+    int bits = 0;
+    style.FontSize *= unit;
+    style.Spacing *= unit;
+    style.Outline *= unit;
+    style.Shadow *= unit;
+    if (fields & KITE_STYLE_FONT) {
+        style.FontName = self->style_font;
+        bits |= ASS_OVERRIDE_BIT_FONT_NAME;
+    }
+    if (fields & KITE_STYLE_SIZE) {
+        style.FontSize = self->style_size * unit;
+        bits |= ASS_OVERRIDE_BIT_FONT_SIZE_FIELDS;
+    }
+    if (fields & (KITE_STYLE_PRIMARY | KITE_STYLE_OUTLINE_COLOR | KITE_STYLE_SHADOW_COLOR | KITE_STYLE_BACKGROUND)) {
+        bits |= ASS_OVERRIDE_BIT_COLORS;
+        if (fields & KITE_STYLE_PRIMARY)
+            style.PrimaryColour = style.SecondaryColour = kite_ass_style_color(self->style_primary);
+        if (fields & KITE_STYLE_OUTLINE_COLOR) style.OutlineColour = kite_ass_style_color(self->style_outline_color);
+        if (fields & KITE_STYLE_SHADOW_COLOR) style.BackColour = kite_ass_style_color(self->style_shadow_color);
+    }
+    if (fields & (KITE_STYLE_OUTLINE | KITE_STYLE_SHADOW | KITE_STYLE_BACKGROUND)) {
+        bits |= ASS_OVERRIDE_BIT_BORDER;
+        if (fields & KITE_STYLE_OUTLINE) style.Outline = self->style_outline * unit;
+        if (fields & KITE_STYLE_SHADOW) style.Shadow = self->style_shadow * unit;
+    }
+    if (fields & KITE_STYLE_BACKGROUND) {
+        /* Style 4 draws one box behind the whole event in BackColour, with Shadow as its padding. */
+        if (self->style_back_color >> 24) {
+            style.BorderStyle = 4;
+            style.BackColour = kite_ass_style_color(self->style_back_color);
+            style.Shadow = self->style_padding * unit;
+        } else if (style.BorderStyle != 1) {
+            style.BorderStyle = 1;
+        }
+    }
+    if (fields & (KITE_STYLE_BOLD | KITE_STYLE_ITALIC)) {
+        bits |= ASS_OVERRIDE_BIT_ATTRIBUTES;
+        if (fields & KITE_STYLE_BOLD) style.Bold = self->style_bold;
+        if (fields & KITE_STYLE_ITALIC) style.Italic = self->style_italic;
+    }
+    ass_set_selective_style_override(self->renderer, &style); /* libass copies it, names too. */
+    ass_set_selective_style_override_enabled(self->renderer, bits);
+}
+
+/* Replaces the KITE_STYLE_ fields named in fields with the viewer's. Colours are ARGB, sizes are
+ * pixels of the script. No fields gives the author's style back. */
+static inline void kite_ass_set_style_override(kite_ass *self, int fields, const char *font, double size,
+                                               uint32_t primary, uint32_t outline_color,
+                                               uint32_t shadow_color, uint32_t back_color,
+                                               double outline, double shadow, double padding,
+                                               int bold, int italic) {
+    if (!self) return;
+    free(self->style_font);
+    self->style_font = NULL;
+    if (font && (fields & KITE_STYLE_FONT)) {
+        self->style_font = (char *) malloc(strlen(font) + 1);
+        if (self->style_font) memcpy(self->style_font, font, strlen(font) + 1);
+    }
+    if (!self->style_font) fields &= ~KITE_STYLE_FONT;
+    self->style_fields = fields;
+    self->style_size = size;
+    self->style_primary = primary;
+    self->style_outline_color = outline_color;
+    self->style_shadow_color = shadow_color;
+    self->style_back_color = back_color;
+    self->style_outline = outline;
+    self->style_shadow = shadow;
+    self->style_padding = padding;
+    self->style_bold = bold != 0;
+    self->style_italic = italic != 0;
+    kite_ass_apply_style(self);
     self->force_next = 1;
 }
 
@@ -149,6 +266,7 @@ static inline int kite_ass_open_track(kite_ass *self, const char *header, int si
      * every event (#1345). It copies size + 1 bytes, so an empty string is safe. */
     ass_process_codec_private(self->track, header && size > 0 ? header : "", header && size > 0 ? size : 0);
     ass_configure_prune(self->track, KITE_ASS_STREAM_PRUNE_MS);
+    kite_ass_apply_style(self);
     return 1;
 }
 
@@ -164,6 +282,7 @@ static inline int kite_ass_open_document(kite_ass *self, const char *script, siz
     self->track = ass_read_memory(self->library, copy, size, NULL);
     free(copy);
     /* No pruning here: a whole script cannot send its events again, and a seek back needs them. */
+    kite_ass_apply_style(self);
     return self->track != NULL;
 }
 
@@ -196,8 +315,9 @@ static inline void kite_ass_add_font(kite_ass *self, const char *name, const cha
 
 /*
  * The geometry of the next render. frame is the whole output surface, storage the size the video
- * stores, from which libass takes the shape of its pixels (#1344), and the margins are the bars between the two; libass places events against the video and
- * answers positions in frame pixels, which is exactly the overlay space the engine composites in.
+ * stores, from which libass takes the shape of its pixels (#1344), and the margins are the bars
+ * between the two; libass places events against the video and answers positions in frame pixels,
+ * which is exactly the overlay space the engine composites in.
  * line_position is the engine's fraction (1.0 = authored bottom, 0.5 = mid-screen); libass takes
  * a percentage upward from the bottom.
  */

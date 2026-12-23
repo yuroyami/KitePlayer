@@ -38,7 +38,12 @@ import kotlin.time.Duration.Companion.nanoseconds
  * drawings the state holds, and each further one shows the same picture.
  */
 @Stable
-public class AudioVizState internal constructor(feed: AudioVizFeed? = null, private val clock: () -> VizClockReading) : AutoCloseable {
+public class AudioVizState internal constructor(
+    feed: AudioVizFeed? = null,
+    /** Makes the drawings, a new instance of each on every call. A browser calls it again for its tiles (#1299). */
+    internal val drawings: () -> List<Visualization> = VizCatalog::create,
+    private val clock: () -> VizClockReading,
+) : AutoCloseable {
     private var analysisFeed by mutableStateOf(feed)
     private var eventCursor = feed?.timeline?.eventCursor()
 
@@ -100,8 +105,11 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
         frame = SILENT
     }
 
-    /** Every drawing, in catalogue order. */
-    public val catalogue: List<Visualization> = VizCatalog.create()
+    /** Every drawing, in the order the state was given them: the built-in catalogue unless it was given others. */
+    public val catalogue: List<Visualization> = drawings().also { all ->
+        val twice = all.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
+        require(twice.isEmpty()) { "every drawing needs a name of its own, found twice: $twice" }
+    }
 
     /** Changes the drawing at supported musical boundaries while [directed] is on. */
     public val director: VizDirector = VizDirector(catalogue)
@@ -252,8 +260,18 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
             }
     }
 
-    /** The analysis the picture draws this frame. */
-    internal var frame: SpectrumFrame by mutableStateOf(SILENT)
+    /**
+     * The analysis the picture draws this frame, for a level meter beside it or a
+     * `VisualizerSurface` of the application's own (#1299). It is snapshot state, so reading it
+     * while drawing redraws with every frame.
+     *
+     * It moves on while a [KiteAudioViz] shows this state and [visible] is true, and it is the
+     * silent frame before that. The levels and the bands are always there. The features that only
+     * some drawings read are filled while a drawing on screen asks for them. Its hits are those
+     * since the last display frame, so a reader that skips frames misses the hits of those.
+     */
+    @AudioVizAuthoringApi
+    public var frame: SpectrumFrame by mutableStateOf(SILENT)
         private set
 
     private var sampledMicros: Long? = null
@@ -432,19 +450,23 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
  * A player that is already closed gives a state that shows the empty picture.
  *
  * Call it on the thread the state is shown on, which is the main thread on a phone.
+ *
+ * [drawings] is as in [rememberAudioVizState].
  */
 public fun AudioVizState(
     player: KitePlayer,
     songScan: SongScanPolicy = SongScanPolicy.Default,
     songMapStore: SongMapStore = SongMapStore.None,
-): AudioVizState = stateFor(player).also { state ->
+    drawings: () -> List<Visualization> = VizCatalog::create,
+): AudioVizState = stateFor(player, drawings).also { state ->
     state.attach(playerAudioVizSessions.acquireOrNull(player) { it.configureScan(songScan, songMapStore) })
 }
 
-private fun stateFor(player: KitePlayer): AudioVizState = AudioVizState {
-    val reading = player.audioClock()
-    VizClockReading(reading.position?.micros, reading.rate, reading.generation)
-}
+private fun stateFor(player: KitePlayer, drawings: () -> List<Visualization>): AudioVizState =
+    AudioVizState(drawings = drawings) {
+        val reading = player.audioClock()
+        VizClockReading(reading.position?.micros, reading.rate, reading.generation)
+    }
 
 /**
  * An [AudioVizState] that listens to [player] for as long as it stays in the composition.
@@ -464,19 +486,26 @@ private fun stateFor(player: KitePlayer): AudioVizState = AudioVizState {
  * the same colours with the same settings (#1460). A palette made by the application is not saved,
  * because only the built-in ones can be found again by name. The analysis starts over; to keep that
  * too, hold a state made with the [AudioVizState] function beside the player.
+ *
+ * [drawings] makes the drawings of this state, for an application that adds its own or leaves some
+ * out: `{ VizCatalog.create() + MyDrawing() }`. The director chooses among them and the browser shows
+ * them. The browser calls it again for its tiles, so it must make new instances on every call, each
+ * with a name of its own. It is read once, when the state is made. docs/audioviz-custom-drawings.md
+ * shows how to write one.
  */
 @Composable
 public fun rememberAudioVizState(
     player: KitePlayer,
     songScan: SongScanPolicy = SongScanPolicy.Default,
     songMapStore: SongMapStore = SongMapStore.None,
+    drawings: () -> List<Visualization> = VizCatalog::create,
 ): AudioVizState {
     val systemCalm = systemReducesMotion()
     val choices = Saver<AudioVizState, ArrayList<String>>(
         save = { it.choices(systemCalm) },
-        restore = { saved -> stateFor(player).also { it.reducedMotion = systemCalm; it.choose(saved) } },
+        restore = { saved -> stateFor(player, drawings).also { it.reducedMotion = systemCalm; it.choose(saved) } },
     )
-    val state = rememberSaveable(player, saver = choices) { stateFor(player).also { it.reducedMotion = systemCalm } }
+    val state = rememberSaveable(player, saver = choices) { stateFor(player, drawings).also { it.reducedMotion = systemCalm } }
     DisposableEffect(player, state) {
         // Configured before a new feed attaches, because attaching starts its scanner (#289).
         // A player that is already closed refuses the tap. The view then shows the empty picture.

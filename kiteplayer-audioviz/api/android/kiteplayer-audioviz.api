@@ -196,6 +196,7 @@ public final class io/github/yuroyami/kiteplayer/audioviz/AudioVizState : java/l
 	public final fun getDuplicateEventDiscards ()J
 	public final fun getEstimatedDisplayDelay-UwyO8pc ()J
 	public final fun getEventStats ()Lio/github/yuroyami/kiteplayer/audioviz/AudioEventHistoryStats;
+	public final fun getFrame ()Lio/github/yuroyami/kiteplayer/audioviz/SpectrumFrame;
 	public final fun getFramesPerSecond ()I
 	public final fun getLateEventDiscards ()J
 	public final fun getPalette ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizPalette;
@@ -217,9 +218,9 @@ public final class io/github/yuroyami/kiteplayer/audioviz/AudioVizState : java/l
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/AudioVizStateKt {
-	public static final fun AudioVizState (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/audioviz/SongScanPolicy;Lio/github/yuroyami/kiteplayer/audioviz/SongMapStore;)Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;
-	public static synthetic fun AudioVizState$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/audioviz/SongScanPolicy;Lio/github/yuroyami/kiteplayer/audioviz/SongMapStore;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;
-	public static final fun rememberAudioVizState (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/audioviz/SongScanPolicy;Lio/github/yuroyami/kiteplayer/audioviz/SongMapStore;Landroidx/compose/runtime/Composer;II)Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;
+	public static final fun AudioVizState (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/audioviz/SongScanPolicy;Lio/github/yuroyami/kiteplayer/audioviz/SongMapStore;Lkotlin/jvm/functions/Function0;)Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;
+	public static synthetic fun AudioVizState$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/audioviz/SongScanPolicy;Lio/github/yuroyami/kiteplayer/audioviz/SongMapStore;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;
+	public static final fun rememberAudioVizState (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/audioviz/SongScanPolicy;Lio/github/yuroyami/kiteplayer/audioviz/SongMapStore;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/DeliveredAudioEvent {

@@ -602,7 +602,8 @@ fun NowPlaying(player: KitePlayer) {
 Create the state next to the player, not inside the audio-only branch, so that it listens from the
 first note of a song. `viz.drawing` and `viz.palette` choose what it draws, and
 `viz.directed = true` lets the drawing change with the music. `AudioVizBrowser` shows every drawing
-in a live grid.
+in a live grid. Both take drawings of your own too, see
+[docs/audioviz-custom-drawings.md](docs/audioviz-custom-drawings.md).
 
 If your player lives in a `ViewModel`, keep the visualizer beside it: `AudioVizState(player)` makes a
 state outside a composition, and you close it in `onCleared`, before the player. The drawing, the

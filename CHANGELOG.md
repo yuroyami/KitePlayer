@@ -1135,6 +1135,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A live DASH stream that numbers its segments by a length that is no whole number of microseconds,
   such as 94 AAC frames, no longer asks for segments that do not exist yet. The count was a hundred
   segments too high for a stream that counts from 1970, and the channel did not play (#1135).
+- A drawing of your own with the tear of a drop no longer freezes when the drop lands (#1461).
 - Alchemy 1 draws both halves of its two-line forms sharp, and no longer stops the picture after
   many changes of form (#1245).
 - Ocean Mist no longer mirrors its whole sea in one frame when its form changes (#1468).

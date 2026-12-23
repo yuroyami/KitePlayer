@@ -162,6 +162,10 @@ internal fun vividLightness(hue: Float, cusp: Float, wanted: Float): Float {
 private const val VIVID_FLOOR = 0.8f
 
 /** Whether every linear channel of this colour is one a screen can show. */
+/**
+ * Near black the whole colour is smaller than [GAMUT_SLACK], and almost any chroma passed: the most
+ * colourful cell of 135 hues came out near black (#1466). So the slack shrinks with the light there.
+ */
 internal fun inGamut(lightness: Float, chroma: Float, hue: Float): Boolean {
     val radians = hue * DEGREES_TO_RADIANS
     val a = chroma * cos(radians)
@@ -175,10 +179,14 @@ internal fun inGamut(lightness: Float, chroma: Float, hue: Float): Boolean {
     val red = 4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s
     val green = -1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s
     val blue = -0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s
-    return red in -GAMUT_SLACK..1f + GAMUT_SLACK && green in -GAMUT_SLACK..1f + GAMUT_SLACK && blue in -GAMUT_SLACK..1f + GAMUT_SLACK
+    val slack = minOf(GAMUT_SLACK, lightness * lightness * lightness * DARK_SLACK)
+    return red in -slack..1f + slack && green in -slack..1f + slack && blue in -slack..1f + slack
 }
 
 private const val GAMUT_SLACK = 0.002f
+
+/** The slack near black, as a share of the light of a grey of the same lightness. */
+private const val DARK_SLACK = 0.02f
 
 private const val CHROMA_LIGHTNESS_STEPS = 65
 

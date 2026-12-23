@@ -204,4 +204,11 @@ class PaletteTest {
         keyHue = keyHue,
         keyConfidence = keyConfidence,
     )
+
+    /** At black every hue passes the gamut test, and the search must not take that for a cusp (#1466). */
+    @Test
+    fun noHueHasItsCuspNearBlack() {
+        val dark = (0 until 360).filter { cuspLightness(it.toFloat()) < 0.35f }
+        assertTrue(dark.isEmpty(), "these hues are most colourful near black: $dark")
+    }
 }

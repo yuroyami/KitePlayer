@@ -33,8 +33,15 @@ internal class ReadRate {
     private val rateBits = atomic(Double.NaN.toRawBits())
     private val newest = atomic(NOT_SEEN)
 
+    // Set by the actor and taken up by the demux lane.
+    private val again = atomic(false)
+
     /** One read that took [nanos]. [ptsUs] is the packet's time when it belongs to the measured stream. */
     fun read(nanos: Long, ptsUs: Long?) {
+        if (again.value) {
+            forgetRate()
+            again.value = false
+        }
         // Reads of the other streams carry no time of their own, so their wait joins the next step.
         pendingNanos += nanos.coerceAtLeast(0L)
         if (ptsUs == null) return
@@ -64,12 +71,24 @@ internal class ReadRate {
     /** Starts the measure again, after a seek moved the reads elsewhere on the timeline. */
     fun restart() {
         newest.value = NOT_SEEN
+        lastUs = NOT_SEEN
+        forgetRate()
+    }
+
+    /**
+     * Has the lane start the rate again at its next read, for a source that moved to another
+     * variant in place (#1168). The reads stay where they are on the timeline. Any thread.
+     */
+    fun measureAgain() {
+        again.value = true
+    }
+
+    private fun forgetRate() {
         spanUs.value = 0L
         rateBits.value = Double.NaN.toRawBits()
         weightedMediaUs = 0.0
         weightedNanos = 0.0
         pendingNanos = 0L
-        lastUs = NOT_SEEN
         countedUs = 0L
     }
 
@@ -78,7 +97,7 @@ internal class ReadRate {
      * [minMediaUs] of media was read. Reads that took no measurable time answer an unbounded rate.
      */
     fun mediaPerReadSecond(minMediaUs: Long): Double? {
-        if (spanUs.value < minMediaUs) return null
+        if (again.value || spanUs.value < minMediaUs) return null
         val rate = Double.fromBits(rateBits.value)
         return if (rate.isNaN()) null else rate
     }

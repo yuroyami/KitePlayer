@@ -134,6 +134,8 @@ jobs:
             echo "::error::CHANGELOG.md has no '## [${expected}]' section; write the notes before publishing (scripts/release-notes.sh drafts them)" >&2
             exit 1
           fi
+          # Nor may the notes name the worker protocol or the KiteFFmpeg version twice (#1261).
+          python3 scripts/check-changelog.py "${expected}"
           echo "Publishing version ${template_version}"
 
   tests:

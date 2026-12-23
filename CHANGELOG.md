@@ -49,8 +49,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   with Atmos, DTS, DTS-HD and TrueHD), `PassthroughConfig` with `Everything` and `Off`,
   `AudioConfig.passthrough`, which says which formats pass when `outputMode` is `Passthrough`, and
   `PlayerStreamInfo.codecProfile`. For output backends: `PassthroughAudioSink`,
-  `EncodedAudioFormat`, `EncodedRenderCallback` and `EncodedSinkBuffer`. The web worker protocol
-  carries the config and is now 16.
+  `EncodedAudioFormat`, `EncodedRenderCallback` and `EncodedSinkBuffer`.
 - Passthrough on Android 10 and later (#180). With `outputMode = Passthrough`, a track whose format
   the route takes, as an HDMI or S/PDIF receiver does, reaches the receiver unchanged, one whole
   frame at a time, and `audioOutput.mode` reads `Passthrough` with the codec. A seek starts the
@@ -65,8 +64,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - tvOS playback (#774). `kiteplayer`, `kiteplayer-ffmpeg`, `kiteplayer-libass` and
   `kiteplayer-output` build for `tvosArm64` and `tvosSimulatorArm64`, and `KitePlayer()` makes a
   player there. The CoreAudio output uses RemoteIO, as on iOS. The Metal and sample buffer renderers,
-  `UIKitVideoRenderer` and the Core Text subtitles draw the picture. tvOS has no player view yet, no
-  picture in picture, and shows HDR as standard range. Not yet checked on an Apple TV.
+  `UIKitVideoRenderer` and the Core Text subtitles draw the picture, and `KitePlayerUIView` shows it with
+  controls for the remote. tvOS has no picture in picture, and shows HDR as standard range. Not yet
+  checked on an Apple TV.
 - A Swift package (#393). An Xcode project adds `https://github.com/yuroyami/KitePlayer` and gets
   the player as the `KitePlayerKit` XCFramework for iOS, the iOS simulator and macOS, with a Swift
   layer: `async throws` calls that cancel the Kotlin call, `AsyncStream`s for the flows, `TimeInterval`
@@ -116,8 +116,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   cross to a worker, so `start` refuses a config that sets `backends`, `network.ioResolver`,
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
-  `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker. The
-  web worker protocol is now 12, so a worker file from an earlier release is refused.
+  `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
+- The web worker protocol is now 17, up from 3 in 0.4.0. The page refuses a worker file of another
+  protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream
   plays in software and the player warns `HardwareDecodeUnavailable` once for each route, naming it.
@@ -129,9 +130,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   spatializes the sound. It is null until an audio output opens. An `AudioSink` gets the mode
   through the new `setOutputMode` before `open`, and reports what it opened through the new
   `outputState`. Both members have defaults, so an existing sink compiles as it is and plays PCM.
-  No sink in this release opens `Passthrough` or `BitPerfect`. When a sink opens PCM instead, the
-  player plays PCM and warns once with `PlaybackWarning.AudioOutputModeRefused`.
-  The web worker protocol is now 9, so a worker file from an earlier release is refused.
+  The Android sink opens `Passthrough` and `BitPerfect` where the route allows. When a sink opens PCM
+  instead, the player plays PCM and warns once with `PlaybackWarning.AudioOutputModeRefused`.
   The `audio { }` block of the configuration builder sets the mode as `outputMode`.
 - `TrackInfo.rotationDegrees` and `TrackInfo.mirrored` give the turn and the mirror of the
   container's display matrix (#936). `PlayerSnapshot.shownAspect` gives the width over height of
@@ -143,7 +143,6 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `KitePlayer.keepPictureInPictureParamsCurrent` for Android apps without a `KitePlayerView`, such
   as Compose screens. A portrait clip now gets a portrait picture-in-picture window there.
   `KitePlayerView.pictureInPictureParams` uses the same parameters.
-  The web worker protocol is now 8, so a worker file from an earlier release is refused.
 - `PlaybackStats.lostFrames` counts the frames that the renderer handed to the display and the
   display never showed (#139). It reads null when the renderer cannot tell, which is not the same
   as 0. On Android 14 and later the native video view counts each MediaCodec frame with no rendered
@@ -151,12 +150,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   because that frame gets no such callback. Below Android 14, in the Compose video, on the web and
   on Apple it reads null. A renderer reports the count through the new `VideoRenderer.lostFrames`,
   which defaults to null.
-  The web worker protocol is now 7, so a worker file from an earlier release is refused.
 - The closed captions inside a video picture list CC2, CC3 and CC4 as tracks beside CC1 (#892).
   Each track appears with the first picture that carries a control code of its channel, and shows
   only that channel. US broadcasts often carry Spanish on CC3. The title of a caption track names
-  its channel, and the FFmpeg backend's decoder reads the channel from it. KiteFFmpeg 0.7.0 gives
-  the decoder for one channel.
+  its channel, and the FFmpeg backend's decoder reads the channel from it.
 - `BufferPolicy.liveDelay` sets how far the player stays behind a live sender (#809). Null, the
   default, keeps `readyDuration` there as before. When set, a stream of a real-time source is
   ready once it holds that much, and `readyPackets` does not end the wait. The catch-up after a
@@ -173,8 +170,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   player registers the supplemental VP9 decoder and then asks, as FFmpeg does. A MacBook Air M2
   answers yes. iOS and the desktop JVM decode VP9 in software.
 - AV1 decodes through Direct3D 11 on Windows, on FFmpeg's own `av1` decoder, with dav1d as the
-  fallback (#643). KiteFFmpeg 0.7.0 builds that hwaccel. No Windows machine with AV1 decode has
-  run it yet.
+  fallback (#643). No Windows machine with AV1 decode has run it yet.
 - `PlayerPacket.copyInto` copies a range of a packet's payload into an array of the caller's (#889).
   A source that can copy part of a packet directly overrides it, as `KiteFFmpegSource` does, and
   the default copies through `copyBytes`. On a hardware decoder of H.264 or HEVC, the caption scan
@@ -278,8 +274,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `username`. In a browser the setting changes nothing, and the player warns
   `ProxyIgnored` once. `NetworkProxy.toString` never prints the credentials.
 - `PlaybackWarning.ProxyIgnored` says that `NetworkConfig.proxy` is set for a player in a browser,
-  where the browser makes every connection and the setting changes nothing (#703). The web
-  worker's protocol is now version 6.
+  where the browser makes every connection and the setting changes nothing (#703).
 - Backends and reader providers get the player's settings at each open through the new
   `OpenContext`: the stall timeout, the proxy and the segment store (#1005). The engine calls the
   new `MediaBackend.open(media, context)` and `MediaIoResolverProvider.createWith(context)`. Both
@@ -294,7 +289,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   before. The other built-in renderers do not mix frames, so each one warns
   `RenderQualityUnavailable` when smooth motion is on. The text of that warning now says the
   renderer does not apply all of the quality, because a renderer that applies the other passes
-  can still lack this one. The web worker's protocol is now version 5.
+  can still lack this one.
   `AndroidGpuImageVideoRenderer`, the Compose renderer on Android, mixes frames the same way where
   the display's refresh is known. It draws each frame into a picture of its own, and gives the
   refresh of a change one mixed image and the next refresh the new picture alone.
@@ -444,7 +439,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   A test with a 2 s stall and a steady 2 Mbit/s server keeps the estimate at or below 1.1 times the
   link and within 20 % of it 5 s after the stall, on OkHttp and on Darwin.
 - A byte range HLS segment that FFmpeg opens through the item's reader asks for its range in the
-  first request (#871). FFmpeg's nested open now hands over the range, through KiteFFmpeg 0.7.0, and
+  first request (#871). FFmpeg's nested open now hands over the range, and
   the reader opens with `openRelated(address, offset, length)`. Before, the first request started at
   byte 0 and was cancelled at FFmpeg's seek. The DASH reader opens the range at its server the same
   way.
@@ -452,9 +447,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   no opt-in (#848). A renderer outside this repository can use the 360 degree view law that the
   built-in renderers use. Breaking: the shared array `SphericalLens.rotation` is gone. Call
   `copyRotationInto(destination, destinationOffset)` to copy the turn into an array of your own.
-- KitePlayer builds on KiteFFmpeg 0.7.0 (#1015). Its web module adds AV1 decoding through dav1d,
+- KitePlayer builds on KiteFFmpeg 0.8.0 (#1015). Its web module adds AV1 decoding through dav1d,
   VP8 and MPEG-4 Part 2 decoding and more small demuxers, which made `kite.wasm` and `kite.mjs`
-  1,976,969 bytes after gzip against 1,616,146 for 0.6.0, so the web size check's budget for them
+  1.98 MB after gzip against 1,616,146 for 0.6.0, so the web size check's budget for them
   rose from 1.55 MiB to 1.89 MiB.
 - Breaking: KitePlayer is now built with Kotlin 2.5.0 (#1003). Its klibs have ABI version 2.5.0, so
   a project that uses KitePlayer on iOS, macOS, tvOS, watchOS, Linux, Windows, Android Native, JS or
@@ -487,8 +482,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   It said `HardwareWithDownload` from the open, which overstated the cost of the Metal and sample
   buffer renderers. They draw the decoder's own pixel buffer.
 - A read that FFmpeg's own protocol timed out, as for tcp, udp or rtsp, ends the session with
-  `PlaybackError.SourceStalled` (#863). It ended with a generic demuxer error. The timeout is still
-  the protocol's own and not `BufferPolicy.stallTimeout`.
+  `PlaybackError.SourceStalled` (#863). It ended with a generic demuxer error.
 - The flash guard of Apple's sample buffer renderer dims a flashing run one frame late, as the
   Metal renderer does (#847). It waited for the GPU on every picture to dim the first one.
 - Apple's sample buffer renderer composes subtitles and dimmed pictures on a worker thread of its

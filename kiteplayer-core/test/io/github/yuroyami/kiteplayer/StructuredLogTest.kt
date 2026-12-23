@@ -2,12 +2,13 @@
 
 package io.github.yuroyami.kiteplayer
 
-import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.test.runTest
 
 /**
  * Logging that a machine can read, and that cannot leak a credential.
@@ -133,4 +134,26 @@ class StructuredLogTest {
         assertEquals(1, plain.lines.size)
     }
 
+    /** A log file on a full disk throws. That costs the line, never the open or the playback (#1218). */
+    @Test
+    fun `a plain sink that throws does not end playback`() = runTest {
+        sinkThatThrows { KiteLog.install { _, _ -> throw IllegalStateException("No space left on device") } }
+    }
+
+    @Test
+    fun `a structured sink that throws does not end playback`() = runTest {
+        sinkThatThrows { KiteLog.installStructured { _, _, _ -> throw IllegalStateException("No space left on device") } }
+    }
+
+    private suspend fun kotlinx.coroutines.test.TestScope.sinkThatThrows(install: () -> Unit) {
+        // A start position on a source that cannot seek is a warning, and the item plays from zero.
+        val harness = CoreHarness(this, script = MediaScript(seekable = false))
+        harness.attachRenderer()
+        install()
+        harness.core.open(MediaItem("scripted://film", startPosition = 2.seconds))
+        harness.core.play()
+        harness.run(1.seconds)
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        harness.close()
+    }
 }

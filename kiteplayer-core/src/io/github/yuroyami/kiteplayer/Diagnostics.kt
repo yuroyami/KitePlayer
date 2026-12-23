@@ -33,7 +33,10 @@ public data class TimedWarning(
  */
 public object KiteLog {
 
-    /** Receives every line the engine says while installed. Called from engine threads. */
+    /**
+     * Receives every line the engine says while installed. Called from engine threads. A sink that
+     * throws loses that one line, and playback goes on.
+     */
     public fun interface Sink {
         public fun log(tag: String, message: String)
     }
@@ -46,7 +49,8 @@ public object KiteLog {
      * with a regular expression. This hands them over instead: `warning` is always present, and
      * whatever else the warning carries is beside it.
      *
-     * Installing either kind of sink replaces the other; there is one seam, not two.
+     * Installing either kind of sink replaces the other; there is one seam, not two. A sink that
+     * throws loses that one line, and playback goes on.
      */
     public fun interface StructuredSink {
         public fun event(tag: String, message: String, fields: Map<String, String>)
@@ -96,6 +100,21 @@ public object KiteLog {
             fields.isEmpty() || !redactUris -> fields
             else -> fields.mapValues { (_, value) -> redactUrisIn(value) }
         }
+        // A sink that throws, as one that writes to a full disk does, loses that one line, not
+        // playback: every warning comes through here on the engine's own coroutines (#1218).
+        try {
+            deliver(structured, plain, tag, safeMessage, safeFields)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun deliver(
+        structured: StructuredSink?,
+        plain: Sink?,
+        tag: String,
+        safeMessage: String,
+        safeFields: Map<String, String>,
+    ) {
         structured?.event(tag, safeMessage, safeFields)
         plain?.let { sink ->
             // A plain sink still gets the fields, appended, rather than losing them: it is the

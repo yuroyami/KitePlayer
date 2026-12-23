@@ -28,8 +28,10 @@ public data class DolbyVisionInfo(
     /**
      * True when the base layer is an HDR10, HLG or SDR picture of its own, which plays as any
      * other stream of that kind does. False for profile 5 and profile 10.0, whose base layer is
-     * coded in Dolby's IPT colour space: the player composes each frame with its RPU into HDR10
-     * before a renderer sees it, which costs processor time on every frame.
+     * coded in Dolby's IPT colour space, so each frame has to be composed with its RPU into HDR10. A
+     * renderer that answers true to `VideoRenderer.composesDolbyVision`, such as the Metal one, does it
+     * on the GPU (#459). For any other the player composes the frame first, which costs processor time
+     * on every frame.
      */
     public val baseLayerPlaysAlone: Boolean get() = baseLayerCompatibility != 0
 

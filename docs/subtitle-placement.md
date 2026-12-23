@@ -50,9 +50,10 @@ Each time the engine lays out subtitles, it reads `VideoRenderer.outputSize`.
 - A renderer that draws bars of its own must report its output size. If it reports null, rule 1
   stretches a picture-shaped overlay across an output of another shape.
 
-The Core Graphics renderers draw the picture into an image of the picture's own size, and a
-platform view fits that image into the window. The output of these renderers is that image. They
-report null, and their subtitles stay on the picture.
+The Core Graphics renderers and the sample buffer renderer draw the picture into an image of the
+picture's own size, and a platform view or a layer fits that image into the window. The output of
+these renderers is that image. They report null, and their subtitles stay on the picture, never in a
+bar.
 
 ## Rule 3: the safe area
 
@@ -130,6 +131,7 @@ When the engine leaves cues out, or when drawing them fails, it warns once with
 | `AndroidSurfaceVideoRenderer`, drawing subtitles itself | the Surface | yes, from its first frame |
 | `KitePlayerView` on Android | the view; a separate layer over the whole view draws the subtitles | yes, the view gives its size to the renderer through `setViewport` |
 | `AppKitVideoRenderer`, `UIKitVideoRenderer` | the picture's own image | no, so subtitles stay on the picture |
+| `SampleBufferVideoRenderer`, which the Swift views use | the picture that it gives the layer, with the text burned in | no, so subtitles stay on the picture |
 
 ## How this is checked
 
@@ -141,8 +143,8 @@ renderer and view runs the contract through a subclass of its own:
 - the AWT renderer, in the JVM tests of `kiteplayer-output` (`test@jvm`)
 - the web canvas renderer, through a canvas that records each draw, in `kiteplayer-output`
   (`test@wasmJs`), in Node and in a browser
-- the Core Graphics renderer and the placement function of the Metal renderer, in
-  `kiteplayer-output` (`test@macosArm64`)
+- the Core Graphics renderer, the sample buffer renderer and the placement function of the Metal
+  renderer, in `kiteplayer-output` (`test@macosArm64`)
 - the Android surface renderer, through a canvas that records each draw, in `kiteplayer-output`
   (`test@android`)
 - the subtitle layer of `KitePlayerView`, in `kiteplayer-view` (`test@android`)

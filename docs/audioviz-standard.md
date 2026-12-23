@@ -462,8 +462,8 @@ audio format and output route. A GPU class alone is not a reproducible test devi
   player with audio, UI and an active scan. Include every built-in drawing that is advertised as
   available on the target. An unavailable preset is not a passing performance sample.
 - Song-scan targets: less than 5 core-seconds for a four-minute fixture and a serialised map below
-  2 MB. *Judgement.* Scan cost is measured on the host only, and a four-minute map is about 10 KB.
-  The phone figure is still open. Report wall time, format, bandwidth, peak working memory
+  2 MB. *Judgement.* A four-minute map is about 10 KB. On a phone the scan of a song of 4:02 took
+  10.4 seconds of processor time (#140), so the first target is missed there. Report wall time, format, bandwidth, peak working memory
   and cache size separately. Decoder cost and network waits prevent a universal five-second
   completion promise.
 - Quality changes must be reported beside performance. A lower-resolution trail is a tradeoff,

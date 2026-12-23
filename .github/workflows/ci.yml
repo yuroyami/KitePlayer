@@ -533,6 +533,10 @@ jobs:
       - name: Every published target has a size line
         run: ./scripts/check-artifact-size.sh --lines
 
+      # The visualiser's guides give the list of VizNeed and the number of drawings (#1264).
+      - name: The visualiser's guides match the code
+        run: python3 scripts/audioviz-docs.py
+
       # The gate's em dash scan, which only the macOS gate ran (#640). The two Kotlin Toolchain
       # wrappers are JetBrains' files, replaced at each toolchain upgrade.
       - name: No em dash in tracked source

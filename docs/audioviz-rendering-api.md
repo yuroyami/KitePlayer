@@ -14,10 +14,9 @@ number as a time, and the surface fades by `2^(-dt / half life)`.
   rate in seconds. Before this, a 120 Hz screen held every trail twice as long as a 60 Hz one.
 - The zoom, spin and drift of the trail were already applied per second rather than per frame.
 - The standard's ordinary range is 50 to 250 ms, as judgement rather than as a limit. Patterns can
-  choose shorter edge smears or longer exposures. Ocean Mist keeps its live waveform outside the
-  feedback buffer and exposes the background trail as a control; it also owns the optional stereo
-  traces previously shown by Scope. `TrailHalfLifeTest` prints the catalogue's half lives and fails
-  only on a trail that cannot survive one frame or that holds the picture for seconds.
+  choose shorter edge smears or longer exposures. No built-in drawing has a trail today.
+  `TrailHalfLifeTest` fails on a trail that cannot survive one frame or that holds the picture for
+  seconds, so it is ready for the next drawing that has one.
 
 ## Odyssey, a ringed planet
 
@@ -67,7 +66,7 @@ sphere and plane tests. Each pixel's line of sight meets the planet, the ring pl
 `AudioVizBrowser` shows that same order as a searchable adaptive preview grid. There are no
 preset categories, category headers or grouped-catalogue entry points.
 
-The catalogue has 16 drawings on desktop, iOS and Android 13 and newer. On older Android it has 12,
+The catalogue has 16 drawings on desktop, iOS, macOS, the web and Android 13 and newer. On older Android it has 12,
 because Alchemy 1, Alchemy 2, Pipe and Odyssey need runtime shaders and have no stand-in. The first
 11 are the library's own: Bars, Ocean Mist, Twin Bloom, Contour, Alchemy 1, Alchemy 2, Pipe, Thin
 Ice, Glitch, Odyssey and Night Drive. The last 5 are ports of browser visualisers, each faithful to
@@ -458,7 +457,7 @@ holds its peak.
   after a new high, then falls at 0.62 of the full height a second, never below the column.
 - One baseline runs under all columns. Nothing moves the composition: there is no camera move,
   trail or glow, and the paper follows only the light the flash guard allows.
-- The forms are Tight and Open. A morph moves the gutter between 0.30 and 0.39 of the column pitch
+- The forms are Tight and Open. A morph moves the gutter between 0.28 and 0.39 of the column pitch
   over several cycles. A birth brings a group of marks into focus. The form is published through
   `Visualization.forms`.
 - Under the Artist palette each section of a song is printed as its own plate: a paper tint, three
@@ -695,17 +694,17 @@ with reduced motion on, which must bring it inside the policy and add at most on
 for minutes, so it runs in `./scripts/audioviz-tests.sh survey` and not in the gate's JVM tests.
 `FlashGuardTest` fixes the runtime guard's own counter against known pass and fail signals.
 
-It counts by area, the way a flash analyser does. Each frame is compared with the picture 0.3
-seconds earlier, which is the time a flash takes at the policy's own rate. Where at least a tenth
-of the picture has moved by at least 0.10 in the same direction, that is a leg, and a pair of
-opposing legs is one flash. A tenth of the picture is well below the quarter of a ten degree field
-that WCAG would excuse, which is what refusing the area exception means in practice.
+It counts by place, the way a flash analyser does. The picture is cut into 16 by 9 cells. Each
+pixel is compared with itself 0.3 seconds earlier, which is the time a flash takes at the policy's
+own rate. A change of at least 0.10 in light is a swing, and two opposing swings are one flash at
+that pixel. A cell flashes as often as a quarter of its pixels do, and the reading is the busiest
+cell. So a small bright patch counts as much as the whole screen, which is what refusing the area
+exception means in practice (#971).
 
-`FlashCounterTest` is what makes that number worth anything. It feeds the counter pictures whose
-answer is known: whole screen alternations at six, three, two and one a second, an alternation
-where both states are too bright to count, one whose step is too small, one over a twentieth of
-the screen and one over a fifth, a fade over four seconds, and a still picture. The counter has to
-report the rate it was given, and nothing at all for the rest.
+`CellFlashClipsTest` is what makes that number worth anything. It feeds the counter clips whose
+answer is known, and every clip that must fail has a twin that must pass: a full-field flash four
+and three times a second, a patch of a twentieth of the picture, a fine checkerboard that inverts
+in place, and patterns that move.
 
 Three earlier versions of this counter each gave a different verdict on the catalogue, and none of
 them had been measured against anything. The first averaged the whole frame, which reads a drawing
@@ -765,8 +764,9 @@ policy of at most three flashes a second. A preferred way that a caller
 sets still wins, except the strobe, which is never used. The camera still wanders slowly, because a
 still picture with a moving spectrum in it reads as broken rather than as calm.
 
-`rememberAudioVizState` starts the setting from the system's own: Reduce Motion on iOS, and Remove
-animations on Android, which sets the animator duration scale to zero. The desktop JVM has no
+`rememberAudioVizState` starts the setting from the system's own: Reduce Motion on iOS and
+macOS, the `prefers-reduced-motion` query in a browser, and Remove animations on Android, which
+sets the animator duration scale to zero. The desktop JVM has no
 setting it can read on every system, so it starts off there. The value is read when the state is
 made; the property stays writable, so an app with a setting of its own sets it.
 

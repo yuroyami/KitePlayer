@@ -29,45 +29,11 @@ reused conversion storage. Feedback canvases are reused and temporary Skia image
 and shader wrappers are released after the native builder retains them. Disabling
 post-processing skips its layer and texture setup.
 
-Equaliser computes each history row's two colours once per frame and reuses them
-across its 48 columns. Its colour-rule endpoints also skip colour-space blending.
-
 ## Measurements
 
-Measured on the development Mac on 2026-09-12. These are observations, not a
-universal speedup or an Android/iPhone device claim. Twist, Flow Field, Cathedral and Equaliser
-were removed from the catalogue later, so those numbers describe drawings that no longer exist.
-
-The CPU benchmark includes Compose rendering and the finishing pass at 640x360.
-Before the change, enabling the default finishing pass increased median frame
-time by 7.20x for Alchemy and 7.07x for Twist. After the change those multipliers
-were 1.25x and 1.35x. Other builds were active, so compare the paired measurements
-within each run rather than treating absolute times across runs as a controlled
-hardware benchmark. The Alchemy benchmark deliberately applies the default
-finishing pass; Alchemy's own preset normally disables it.
-
-The visible Metal window rendered at 1920x1144 with the default finishing pass.
-Each drawing ran for 180 frames, with the first 60 excluded from the statistics:
-
-| Drawing | Median frame interval | 95th percentile | Median CPU scene preparation |
-| --- | ---: | ---: | ---: |
-| Alchemy | 16.67 ms | 18.50 ms | 0.36 ms |
-| Twist | 16.67 ms | 16.83 ms | 8.82 ms |
-| Flow Field | 16.67 ms | 18.19 ms | 8.27 ms |
-| Cathedral | 16.67 ms | 18.56 ms | 0.27 ms |
-
-With feedback fixed at its original resolution, Twist took 103.37 ms of CPU
-scene preparation and a 108.70 ms median frame interval in the same window.
-Adaptive feedback reduced CPU preparation about 12x and sustained roughly 60 fps.
-That gain includes reducing trail resolution. Its final quality multiplier was
-0.45; Flow Field used 0.20. These multiply each drawing's existing buffer scale.
-The unadapted Flow Field run did not finish its 180 frames within 90 seconds.
-
-The existing drawing-cost survey passed every drawing and ground guard with the
-other build work stopped. Equaliser's fastest batch fell from 24.79 ms to 10.88 ms
-per frame, using the same geometry and buffer resolution. These are CPU raster
-measurements with a 1280x720 foreground canvas and the preset's existing feedback
-scale; they are separate from the visible-window measurements above.
+No drawing of today's catalogue has a committed measurement. The numbers of 2026-09-12 described
+drawings that were removed or written again since, so they are gone from this page. The commands
+below measure the drawings of today.
 
 ## Reproduce
 
@@ -111,9 +77,7 @@ exposes at most 100 ms of real lookahead while drawing. Input ends without repla
 These are generated development signals, not held-out recognition clips or physical output.
 The separately prepared drawing-cost states omit a live future reader because their clock would
 otherwise point to the end of preparation when an earlier saved state is drawn. The frame-by-frame
-render harness exercises event anticipation. The 2026-09-12 measurements above predate this
-fixture correction and the subsequent calibrated analysis/event changes; they remain historical
-comparisons, not measurements of the current implementation.
+render harness exercises event anticipation.
 
 Run performance measurements alone with the machine idle. The desktop task opens
 a temporary window; keep it visible. Timing assertions do not run in the ordinary

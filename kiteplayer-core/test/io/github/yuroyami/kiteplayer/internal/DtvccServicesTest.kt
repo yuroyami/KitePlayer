@@ -91,6 +91,22 @@ class DtvccServicesTest {
         assertEquals(setOf(1), services.keys)
     }
 
+    /** A lost packet may have cleared the screen, so each service heard so far starts again (#1357). */
+    @Test
+    fun aMissingSequenceNumberResetsTheServices() {
+        val reader = DtvccServices()
+        fun send(sequence: Int, vararg blocks: Pair<Int, String>, at: Generation = epoch) =
+            reader.read(dtvccTriplets(sequence, *blocks.map { it.first to it.second.encodeToByteArray() }.toTypedArray()), at)
+                .mapValues { (_, bytes) -> bytes.dropWhile { it == 0.toByte() }.map { it.toInt() and 0xFF } }
+        val reset = 0x8F
+        assertEquals(mapOf(1 to listOf('A'.code), 2 to listOf('B'.code)), send(2, 1 to "A", 2 to "B"), "the first packet follows none")
+        assertEquals(mapOf(1 to listOf('C'.code)), send(3, 1 to "C"))
+        assertEquals(mapOf(1 to listOf('D'.code)), send(0, 1 to "D"), "the number wraps after 3")
+        assertEquals(mapOf(1 to listOf(reset, 'E'.code), 2 to listOf(reset)), send(2, 1 to "E"), "packet 1 is missing")
+        assertEquals(mapOf(1 to listOf('F'.code)), send(3, 1 to "F"))
+        assertEquals(mapOf(1 to listOf('G'.code)), send(2, 1 to "G", at = Generation(2L)), "a seek is no loss")
+    }
+
     private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
 
     @Test

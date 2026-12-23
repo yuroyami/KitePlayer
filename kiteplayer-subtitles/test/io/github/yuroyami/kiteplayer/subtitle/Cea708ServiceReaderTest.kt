@@ -265,4 +265,35 @@ class Cea708ServiceReaderTest {
         val cue = Cea708ServiceReader().read(define(0) + bytes(0x10, 0x90, 0x04, 1, 2, 3, 4) + text("OK"), 0).single()
         assertEquals("OK", cue.plainText)
     }
+
+    /** Encoders repeat a definition for viewers who tune in late, and it changes no pen (#1357). */
+    @Test
+    fun aRepeatedDefinitionKeepsThePenOfTheCaption() {
+        val yellow = penColor(0x3C, 0x00)
+        val cue = Cea708ServiceReader().read(define(0) + yellow + text("ONE ") + define(0) + text("TWO"), 0).last()
+        assertEquals("ONE TWO", cue.spans.single().text, "both texts have one pen")
+        assertEquals(0xFFFFFF00.toInt(), cue.spans.single().style.primaryColor)
+        // Another style number still applies.
+        val changed = Cea708ServiceReader().read(define(0) + yellow + text("ONE ") + define(0, penStyle = 2) + text("TWO"), 0).last()
+        assertEquals(listOf(0xFFFFFF00.toInt(), 0xFFFFFFFF.toInt()), changed.spans.map { it.style.primaryColor })
+    }
+
+    /** P16 writes one character of two bytes, KS X 1001 in Korean broadcasts (#1357). */
+    @Test
+    fun aCharacterOfTwoBytesIsRead() {
+        val korean = bytes(0x18, 0xC7, 0xD1, 0x18, 0xB1, 0xDB)
+        assertEquals("한글", Cea708ServiceReader().read(define(0) + korean, 0).single().plainText)
+        val sevenBits = bytes(0x18, 0x47, 0x51, 0x18, 0x31, 0x5B)
+        assertEquals("한글", Cea708ServiceReader().read(define(0) + sevenBits, 0).single().plainText)
+        assertEquals("OK", Cea708ServiceReader().read(define(0) + bytes(0x18, 0xFF, 0xFF) + text("OK"), 0).single().plainText, "one that names nothing is read past")
+    }
+
+    /** The null codes that come before the Reset of a lost packet complete a command it cut (#1357). */
+    @Test
+    fun aResetBehindNullCodesIsReadAfterACutCommand() {
+        val reader = Cea708ServiceReader()
+        reader.read(define(0) + text("OLD") + bytes(0x10, 0x90), 0)
+        val after = reader.read(ByteArray(66) + bytes(0x8F) + define(0) + text("NEW"), 1_000_000)
+        assertEquals("NEW", after.single().plainText)
+    }
 }

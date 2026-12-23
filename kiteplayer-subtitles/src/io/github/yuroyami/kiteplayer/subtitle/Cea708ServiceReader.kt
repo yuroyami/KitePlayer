@@ -169,6 +169,7 @@ internal class Cea708ServiceReader(
         fun parameter(index: Int): Int = bytes[at + 1 + index].toInt() and 0xFF
         when {
             code == EXT1 -> extended(bytes, at + 1)
+            code == P16 -> write(wideCharacter(parameter(0), parameter(1)) ?: return)
             code < 0x20 -> control(code)
             code < 0x80 -> write(if (code == 0x7F) MUSIC_NOTE else code.toChar())
             code < 0xA0 -> command(code, ::parameter)
@@ -259,8 +260,16 @@ internal class Cea708ServiceReader(
         // A new window takes style 1 for style 0; a window that exists keeps its own.
         val windowStyle = (parameter(5) ushr 3) and 0x07
         val penStyle = parameter(5) and 0x07
-        if (window == null || windowStyle != 0) made.applyWindowStyle(windowStyle.coerceAtLeast(1))
-        if (window == null || penStyle != 0) made.pen = PEN_STYLES[penStyle.coerceAtLeast(1) - 1]
+        // Encoders send the same definition again for a viewer who tunes in late, so a style applies
+        // only when its number changed. Applied again, it took back what the caption had set (#1357).
+        if (window == null || windowStyle != 0 && windowStyle != made.windowStyle) {
+            made.windowStyle = windowStyle.coerceAtLeast(1)
+            made.applyWindowStyle(made.windowStyle)
+        }
+        if (window == null || penStyle != 0 && penStyle != made.penStyle) {
+            made.penStyle = penStyle.coerceAtLeast(1)
+            made.pen = PEN_STYLES[made.penStyle - 1]
+        }
         current = made
     }
 
@@ -313,6 +322,10 @@ internal class Cea708ServiceReader(
         var fill = BLACK
         var wordWrap = false
         var pen = Pen()
+
+        /** The predefined styles that were applied last, 1 to 7, or 0 before the first. */
+        var windowStyle = 0
+        var penStyle = 0
 
         private val text = Array(MAX_ROWS) { CharArray(MAX_COLUMNS) }
         private val pens = Array(MAX_ROWS) { arrayOfNulls<Pen>(MAX_COLUMNS) }
@@ -515,6 +528,19 @@ internal class Cea708ServiceReader(
         const val FF = 0x0C
         const val CR = 0x0D
         const val HCR = 0x0E
+
+        const val P16 = 0x18
+
+        /**
+         * The character that P16's two bytes name (#1357). Korean broadcasts write KS X 1001 there, with
+         * the high bits set, as EUC-KR has it, or clear. Null for two bytes that name none, which are
+         * read past.
+         */
+        fun wideCharacter(first: Int, second: Int): Char? {
+            val high = if (first in 0x21..0x7E && second in 0x21..0x7E) 0x80 else 0
+            val text = EastAsianText.decode(byteArrayOf((first or high).toByte(), (second or high).toByte()), "EUC-KR")
+            return text?.singleOrNull()?.takeIf { it != '\uFFFD' }
+        }
 
         // C1.
         const val CLW = 0x88

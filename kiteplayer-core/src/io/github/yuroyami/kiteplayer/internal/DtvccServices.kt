@@ -18,6 +18,9 @@ import io.github.yuroyami.kiteplayer.Generation
  * that track's packets at the time of the picture that completed the packet. The service decoder
  * reads them in order and needs nothing of the transport.
  *
+ * A packet's two bits of sequence number say when one before it was lost (#1357). It may have cleared
+ * or deleted windows, so every service heard so far then gets a Reset before its next bytes.
+ *
  * Video lane, as the caption tracks are.
  */
 internal class DtvccServices {
@@ -29,6 +32,12 @@ internal class DtvccServices {
     private var filled = 0
     private var epoch: Generation? = null
 
+    /** The sequence number of the last packet, or -1 before the first and after a seek. */
+    private var sequence = -1
+
+    /** The services this epoch has carried, each of which has a reader that a lost packet can mislead. */
+    private val heard = LinkedHashSet<Int>()
+
     /**
      * Reads [triplets], one picture's `cc_data`, and gives the bytes of each service that a packet
      * completed in them, by service number, in the order the packets gave them. A new [epoch] drops
@@ -39,6 +48,8 @@ internal class DtvccServices {
             this.epoch = epoch
             expected = 0
             filled = 0
+            sequence = -1
+            heard.clear()
         }
         var out: MutableMap<Int, ByteArray>? = null
         val finish = {
@@ -62,6 +73,11 @@ internal class DtvccServices {
                     if (!valid) continue
                     // A start before the last packet filled ends it with what it holds.
                     finish()
+                    val number = (first.toInt() ushr 6) and 0x03
+                    if (sequence >= 0 && number != (sequence + 1 and 0x03)) {
+                        for (service in heard) out = (out ?: LinkedHashMap<Int, ByteArray>()).also { it[service] = it[service]?.plus(LOST_PACKET) ?: LOST_PACKET }
+                    }
+                    sequence = number
                     val sizeCode = first.toInt() and 0x3F
                     expected = if (sizeCode == 0) MAX_PACKET_BYTES else sizeCode * 2
                     packet[0] = first
@@ -102,6 +118,7 @@ internal class DtvccServices {
                 val block = packet.copyOfRange(at, at + size)
                 val map = out ?: LinkedHashMap<Int, ByteArray>().also { out = it }
                 map[service] = map[service]?.plus(block) ?: block
+                heard += service
             }
             at += size
         }
@@ -114,5 +131,12 @@ internal class DtvccServices {
 
         /** Size code 0 is the largest packet, 64 pairs. */
         const val MAX_PACKET_BYTES = 128
+
+        /**
+         * What a service gets for a lost packet: the Reset command, 0x8F, which deletes its windows,
+         * behind as many null codes as the parameters of one command can take. A command that the
+         * lost packet cut in two takes those, so the Reset is read as the command it is.
+         */
+        val LOST_PACKET: ByteArray = ByteArray(67).also { it[66] = 0x8F.toByte() }
     }
 }

@@ -34,6 +34,9 @@ player.open(lesson)
   the same `DownloadProgress`, and a `DownloadSelection` does not apply to it.
 - A web page is refused, and so is any other document that is not media. A live stream is refused. So is a request that fails.
 
+- It follows the variables of an HLS playlist, `EXT-X-DEFINE`, to the segments that playback would
+  ask for.
+
 ## Pause, resume and remove
 
 Cancelling the collection pauses the download. Collecting again, even in a new process with a

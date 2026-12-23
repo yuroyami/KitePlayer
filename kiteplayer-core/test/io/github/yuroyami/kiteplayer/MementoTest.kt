@@ -69,6 +69,7 @@ class MementoTest {
         assertEquals(LoopMode.All, snapshot.loop)
         val selected = snapshot.tracks.selectedAudio
         assertEquals("jpn", selected?.let { snapshot.tracks.find(it) }?.language, "the audio track was picked by language")
+        assertEquals(12_000_000L, second.renderer!!.timestamps.first().micros, "nothing from before the saved place shows")
         first.close()
         second.close()
     }
@@ -712,5 +713,119 @@ class MementoTest {
         val text = memento().copy(queue = listOf(item)).asProperties(includeSecrets = false)
         assertEquals("https://host.test/a.srt", text["queue.0.externalSubtitle.0.uri"])
         assertEquals("https://host.test/a.vtt", text["queue.0.thumbnails.uri"])
+    }
+
+    /** Saves what [choose] left playing in [film], restores it in a new player and returns its tracks (#1160). */
+    private suspend fun kotlinx.coroutines.test.TestScope.savedAndRestored(
+        film: MediaScript,
+        item: MediaItem = MediaItem("scripted://film"),
+        choose: suspend (KitePlayer) -> Unit = {},
+    ): Pair<Tracks, Pair<Tracks, kotlin.time.Duration>> {
+        val first = CoreHarness(this, script = film)
+        val original = KitePlayer(first.core)
+        first.attachRenderer()
+        original.open(item)
+        choose(original)
+        first.run(100.milliseconds)
+        val before = original.state.value.tracks
+        // Through the text, as an app stores it.
+        val saved = PlayerMemento.fromProperties(original.memento().asProperties())
+        first.close()
+        val second = CoreHarness(this, script = film)
+        val restored = KitePlayer(second.core)
+        second.attachRenderer()
+        restored.restore(saved)
+        second.run(100.milliseconds)
+        val after = restored.state.value.tracks to restored.position()
+        second.close()
+        return before to after
+    }
+
+    private fun twoEnglishDubs() = MediaScript(
+        durationUs = 20_000_000, hasAudio = false,
+        additionalAudioTracks = listOf(
+            ScriptedAudioTrack(index = 1, marker = 1f, language = "eng", title = "Described", isAccessibility = true),
+            ScriptedAudioTrack(index = 2, marker = 2f, language = "eng"),
+            ScriptedAudioTrack(index = 3, marker = 3f, language = "eng", title = "Commentary"),
+        ),
+    )
+
+    @Test
+    fun theSoundTrackThatPlayedComesBackAmongOthersOfItsLanguage() = runTest {
+        val (before, after) = savedAndRestored(twoEnglishDubs())
+        assertEquals(TrackId(2), before.selectedAudio)
+        assertEquals(TrackId(2), after.first.selectedAudio)
+        val (_, chosen) = savedAndRestored(twoEnglishDubs()) { it.selectTrack(TrackKind.Audio, TrackId(3)) }
+        assertEquals(TrackId(3), chosen.first.selectedAudio)
+    }
+
+    @Test
+    fun aMementoWithOnlyALanguageLeavesATrackThatPlaysInIt() = runTest {
+        val harness = CoreHarness(this, script = twoEnglishDubs())
+        val player = KitePlayer(harness.core)
+        harness.attachRenderer()
+        player.open(MediaItem("scripted://film"))
+        player.restore(player.memento().copy(audioTrack = null))
+        harness.run(100.milliseconds)
+        assertEquals(TrackId(2), player.state.value.tracks.selectedAudio)
+        harness.close()
+    }
+
+    @Test
+    fun twoSubtitlesOfOneLanguageComeBackInTheirSlots() = runTest {
+        val film = MediaScript(
+            durationUs = 20_000_000,
+            additionalSubtitleTracks = listOf(
+                ScriptedSubtitleTrack(index = 5, cues = emptyList(), language = "chi", title = "Simplified"),
+                ScriptedSubtitleTrack(index = 6, cues = emptyList(), language = "chi", title = "Traditional"),
+            ),
+        )
+        for ((first, second) in listOf(5 to 6, 6 to 5)) {
+            val (_, after) = savedAndRestored(film) {
+                it.selectSecondarySubtitle(null)
+                it.selectTrack(TrackKind.Subtitle, TrackId(first))
+                it.selectSecondarySubtitle(TrackId(second))
+            }
+            assertEquals(TrackId(first), after.first.selectedSubtitle)
+            assertEquals(TrackId(second), after.first.selectedSecondarySubtitle)
+        }
+    }
+
+    @Test
+    fun aViewerAtTheVeryStartComesBackThereAndNotToTheStartPosition() = runTest {
+        val item = MediaItem("scripted://film", startPosition = 5.seconds)
+        val (_, after) = savedAndRestored(MediaScript(durationUs = 20_000_000), item) {
+            it.seek(kotlin.time.Duration.ZERO)
+        }
+        assertTrue(after.second < 100.milliseconds, "it came back at ${after.second}")
+    }
+
+    /** Reading a queue back walks its keys a few times in all, not once for each item (#1205). */
+    @Test
+    fun aLongQueueIsReadInOneWalkThroughItsKeys() = runTest {
+        class CountedMap(private val of: Map<String, String>) : Map<String, String> by of {
+            var walked = 0L
+            override val entries: Set<Map.Entry<String, String>> get() = of.entries.also { walked += it.size }
+        }
+        val songs = List(500) { MediaItem("/music/$it.flac", headers = mapOf("a.b" to "$it"), openOptions = mapOf("k" to "$it"), title = "Song $it") }
+        val text = CountedMap(memento().copy(queue = songs, queueIndex = 3).asProperties())
+        val read = PlayerMemento.fromProperties(text)
+        assertEquals(songs, read.queue)
+        assertTrue(text.walked <= 10L * text.size, "${text.walked} entries walked for ${text.size} keys")
+    }
+
+    /** The limits of a data saver outlive the player (#1175). */
+    @Test
+    fun theVariantLimitsComeBack() = runTest {
+        val first = CoreHarness(this, script = script())
+        val original = KitePlayer(first.core)
+        original.open(MediaItem("scripted://film"))
+        original.setVariantLimits(maxBitrate = 2_000_000, maxVideoHeight = 480)
+        val second = CoreHarness(this, script = script())
+        val restored = KitePlayer(second.core)
+        restored.restore(PlayerMemento.fromProperties(original.memento().asProperties()))
+        assertEquals(2_000_000L to 480, restored.maxBitrate to restored.maxVideoHeight)
+        first.close()
+        second.close()
     }
 }

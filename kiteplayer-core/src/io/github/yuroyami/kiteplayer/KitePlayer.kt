@@ -1489,6 +1489,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         val tracks = snapshot.tracks
         val queue = snapshot.queue.ifEmpty { listOfNotNull(snapshot.media) }
         val index = if (snapshot.queue.isEmpty()) queue.lastIndex else snapshot.queueIndex
+        fun saved(id: TrackId?, among: List<TrackInfo>) = id?.let { tracks.find(it) }?.let { TrackMemento.of(it, among) }
         return PlayerMemento(
             queue = queue,
             queueIndex = index,
@@ -1528,6 +1529,11 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             abLoopA = snapshot.abLoopA,
             abLoopB = snapshot.abLoopB,
             stereo3dMode = snapshot.stereo3dMode,
+            audioTrack = saved(tracks.selectedAudio, tracks.audio),
+            subtitleTrack = saved(tracks.selectedSubtitle, tracks.subtitles),
+            secondarySubtitleTrack = saved(tracks.selectedSecondarySubtitle, tracks.subtitles),
+            maxBitrate = maxBitrate,
+            maxVideoHeight = maxVideoHeight,
         )
     }
 
@@ -1610,7 +1616,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         setVideoEnabled(memento.videoEnabled)
         // Armed while stopped, as a speed is, so it holds for the open that follows.
         setAbLoop(loopA, loopB)
-        openQueue(memento.queue, memento.queueIndex)
+        // Zero is a place too when the item would start elsewhere (#1160).
+        val resumeAt = memento.position.takeIf { it > Duration.ZERO || memento.queue[memento.queueIndex].startPosition != null }
+        core.openQueue(memento.queue, memento.queueIndex, startAt = resumeAt)
         setLoop(memento.loop)
         // The saved order continues, so the items already heard stay behind (#214).
         if (memento.shuffle && memento.queueOrder.isNotEmpty()) {
@@ -1623,29 +1631,49 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
 
         memento.audioLanguage?.let { language ->
             val opened = state.value.tracks
-            val wanted = opened.audio.firstOrNull { it.language == language } ?: return@let
-            if (opened.selectedAudio != wanted.id) selectTrack(TrackKind.Audio, wanted.id)
+            val wanted = trackToRestore(memento.audioTrack, language, opened.audio, opened.selectedAudio) ?: return@let
+            selectTrack(TrackKind.Audio, wanted)
         }
-        // Read after the audio, because a subtitle the player chose follows the audio (#506). One
-        // already in the memento's language stays: the memento names only a language, and the
-        // player's choice among that language's tracks, a forced one for this audio, is the better
-        // guess at which of them it was.
+        // Read after the audio, because a subtitle the player chose follows the audio (#506).
         val tracks = state.value.tracks
         if (memento.subtitlesOff) {
             if (tracks.selectedSubtitle != null) selectTrack(TrackKind.Subtitle, null)
         } else {
             memento.subtitleLanguage?.let { language ->
-                val wanted = tracks.subtitles.firstOrNull { it.language == language } ?: return@let
-                val selected = tracks.selectedSubtitle?.let { tracks.find(it) }
-                if (selected?.language != language) selectTrack(TrackKind.Subtitle, wanted.id)
+                val wanted = trackToRestore(memento.subtitleTrack, language, tracks.subtitles, tracks.selectedSubtitle) ?: return@let
+                // One track cannot fill both slots, so the second gives way and is chosen again below (#1160).
+                if (tracks.selectedSecondarySubtitle == wanted) selectSecondarySubtitle(null)
+                selectTrack(TrackKind.Subtitle, wanted)
             }
         }
         memento.secondarySubtitleLanguage?.let { language ->
             // Read again: picking the primary track above may have reopened the container.
             val now = state.value.tracks
-            val wanted = now.subtitles.firstOrNull { it.language == language } ?: return@let
-            if (now.selectedSecondarySubtitle != wanted.id) selectSecondarySubtitle(wanted.id)
+            val others = now.subtitles.filter { it.id != now.selectedSubtitle }
+            // Its place counts the track the first slot now holds, when that is one of its language.
+            val saved = memento.secondarySubtitleTrack?.let { track ->
+                val before = now.subtitles.filter { it.language == language }.take(track.place).any { it.id == now.selectedSubtitle }
+                if (before) TrackMemento(track.place - 1, track.title, track.channels) else track
+            }
+            val wanted = trackToRestore(saved, language, others, now.selectedSecondarySubtitle) ?: return@let
+            selectSecondarySubtitle(wanted)
         }
+    }
+
+    /**
+     * The track of [language] among [tracks] that a restore selects, or null when it leaves
+     * [selected] (#1160). With no [saved] description, as in a memento an older version wrote, a
+     * track that already plays in that language stays: the memento names only a language, and the
+     * player's own choice among its tracks is the better guess at which of them it was.
+     */
+    private fun trackToRestore(saved: TrackMemento?, language: String, tracks: List<TrackInfo>, selected: TrackId?): TrackId? {
+        val candidates = tracks.filter { it.language == language }
+        val wanted = when {
+            saved != null -> saved.bestOf(candidates)
+            candidates.any { it.id == selected } -> null
+            else -> candidates.firstOrNull()
+        }
+        return wanted?.id?.takeIf { it != selected }
     }
 
     /**

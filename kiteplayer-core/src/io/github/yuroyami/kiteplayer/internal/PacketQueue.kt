@@ -64,6 +64,9 @@ internal class PacketQueue(
     /** True when the stream is buffered past its soft target. Only informs the buffering state. */
     val isWellBuffered: Boolean get() = synchronized(lock) { endOfStream || durationUs >= softLimitUs }
 
+    /** True when the stream has ended for now, so no more packets come behind those still here. */
+    val hasEnded: Boolean get() = synchronized(lock) { endOfStream }
+
     /**
      * Adds a packet. Never suspends and never rejects.
      *

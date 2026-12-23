@@ -15477,7 +15477,9 @@ internal class PlaybackCore(
         if (session == null) return Duration.ZERO
         val queues = session.selectedQueues()
         if (queues.isEmpty()) return Duration.ZERO
-        return queues.minOf { it.bufferedUs }.microseconds
+        // A stream that ended, as a cover does at its one packet, has nothing left to buffer (#1233).
+        val going = queues.filterNot { it.hasEnded }
+        return (going.minOfOrNull { it.bufferedUs } ?: queues.maxOf { it.bufferedUs }).microseconds
     }
 
     private fun masterClockKind(session: OpenSession?): MasterClock = when {

@@ -3,7 +3,7 @@ package io.github.yuroyami.kiteplayer.network
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
-import kotlin.test.assertNotNull
+import kotlin.test.assertFails
 import kotlin.test.assertNull
 
 /**
@@ -44,7 +44,8 @@ class WebHttpEngineTest {
     fun schemeMatchingIgnoresCase() = runTest {
         KtorMediaIoResolver().use { resolver ->
             assertNull(resolver.resolve("FILE:///tmp/clip.mkv"))
+            // Claimed, so the reader tries it: nothing listens there, and the open fails (#1340).
+            assertFails { resolver.resolve("HTTP://127.0.0.1:9/clip.mkv") }
         }
-        assertNotNull(KtorMediaIoResolver())
     }
 }

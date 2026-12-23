@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.HwdecKind
 import io.github.yuroyami.kiteplayer.HwdecPolicy
 import io.github.yuroyami.kiteplayer.HwdecStatus
+import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.spi.VideoFlashGuard
@@ -15,6 +16,7 @@ import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
 import io.github.yuroyami.kiteplayer.spi.ColorTransfer
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
+import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 import io.github.yuroyami.kiteplayer.spi.RendererEvent
 import io.github.yuroyami.kiteplayer.spi.Vp9BitDepth
@@ -28,6 +30,7 @@ import kotlin.js.JsAny
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -234,6 +237,41 @@ class WebCodecsVideoDecoderTest {
         assertNull(decoder.receive())
     }
 
+    /** The browser closes its decoder at one bad packet. The next keyframe plays in a new one (#1410). */
+    @Test
+    fun aDecoderClosedByOneBadPacketStartsAgainAtTheNextKeyframe() = runTest {
+        val state = revivableState()
+        val decoder = WebCodecsVideoDecoder(state, "avc1.42C028", HwdecStatus.Software, video("h264", AVC_RECORD))
+        assertTrue(decoder.send(Packet(isKeyframe = true)))
+        assertNotNull(decoder.receive()).close()
+        failDecoder(state)
+        assertTrue(decoder.send(Packet(isKeyframe = false)), "a packet before the keyframe is let go")
+        assertNull(decoder.receive())
+        assertTrue(decoder.send(Packet(isKeyframe = true)))
+        assertNotNull(decoder.receive()).close()
+        assertEquals(1L, decoder.damagedInputs)
+        decoder.close()
+    }
+
+    @Test
+    fun aDecoderThatFailsBeforeItsFirstPictureHasFailed() = runTest {
+        val state = revivableState()
+        val decoder = WebCodecsVideoDecoder(state, "avc1.42C028", HwdecStatus.Software, video("h264", AVC_RECORD))
+        failDecoder(state)
+        assertFailsWith<IllegalStateException> { decoder.send(Packet(isKeyframe = true)) }
+        decoder.close()
+    }
+
+    private class Packet(override val isKeyframe: Boolean) : PlayerPacket {
+        override val streamIndex: Int = 0
+        override val pts: Pts = Pts(0)
+        override val dts: Pts? = null
+        override val duration: Pts? = null
+        override val sizeBytes: Int = 4
+        override fun copyBytes(): ByteArray = ByteArray(4)
+        override fun close() = Unit
+    }
+
     private fun video(codec: String, extradata: ByteArray?) = PlayerStreamInfo(
         index = 0,
         kind = TrackKind.Video,
@@ -295,6 +333,26 @@ private external fun isClosed(frame: JsAny): Boolean
     })""",
 )
 private external fun fakeDecoderState(a: JsAny, b: JsAny, c: JsAny): JsAny
+
+/** A state whose stand-in decoder gives one picture for each packet and can be made again. */
+@JsFun(
+    """() => {
+      globalThis.EncodedVideoChunk = globalThis.EncodedVideoChunk || class { constructor(init) { Object.assign(this, init); } };
+      const s = { config: {}, frames: [], error: null, flushing: null, settled: false, decoder: null };
+      s.open = () => {
+        s.decoder = {
+          state: 'configured', decodeQueueSize: 0, reset() {}, configure() {}, close() { this.state = 'closed'; },
+          decode() { s.frames.push({ timestamp: 0, duration: null, displayWidth: 640, displayHeight: 360, close() {} }); },
+        };
+      };
+      s.open();
+      return s;
+    }""",
+)
+private external fun revivableState(): JsAny
+
+@JsFun("(s) => { s.decoder.state = 'closed'; s.error = 'Decoding error'; }")
+private external fun failDecoder(state: JsAny)
 
 @JsFun("(s, f) => { s.frames.push(f); }")
 private external fun pushFrame(state: JsAny, frame: JsAny)

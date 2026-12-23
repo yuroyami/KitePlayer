@@ -10,6 +10,9 @@ public class CodecSpecificData(
     public val nalLengthSize: Int,
 )
 
+/** The units of a packet with start codes. [bytes] is empty when none came before the damage. */
+internal class PacketUnits(val bytes: ByteArray, val damaged: Boolean)
+
 /** Converts AVC and HEVC container records and packets to Annex B start-code framing. */
 public object AnnexB {
     private val startCode = byteArrayOf(0, 0, 0, 1)
@@ -137,6 +140,31 @@ public object AnnexB {
         }
         return output
     }
+
+    /**
+     * [toAnnexB] for a packet that can be damaged. It keeps the units before the damage, as FFmpeg
+     * does, and lets up to three stray bytes after the last unit pass (#1410).
+     */
+    internal fun unitsBeforeDamage(payload: ByteArray, nalLengthSize: Int): PacketUnits {
+        toAnnexB(payload, nalLengthSize)?.let { return PacketUnits(it, damaged = false) }
+        val units = ArrayList<ByteArray>()
+        var read = 0
+        var damaged = false
+        while (read < payload.size) {
+            val length = readLength(payload, read, nalLengthSize)
+            val left = payload.size.toLong() - read - nalLengthSize
+            if (length == null || length > left) {
+                damaged = units.isEmpty() || payload.size - read > STRAY_BYTES
+                break
+            }
+            read += nalLengthSize
+            if (length > 0L) units += payload.copyOfRange(read, read + length.toInt())
+            read += length.toInt()
+        }
+        return PacketUnits(concatWithStartCodes(units) ?: ByteArray(0), damaged)
+    }
+
+    private const val STRAY_BYTES = 3
 
     private fun lengthPrefixedOutputSize(payload: ByteArray, nalLengthSize: Int): Int? {
         var read = 0

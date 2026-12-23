@@ -232,7 +232,8 @@ internal class MediaCodecVideoDecoderFactory(
             )
             try {
                 val decoder = MediaCodecVideoDecoder(
-                    codecName = candidate.name,
+                    openCodec = { PlatformCodec(MediaCodec.createByCodecName(candidate.name)) },
+                    openFallback = { createFallbackOutput(size) },
                     format = format,
                     codecInput = codec,
                     stream = effectiveStream,
@@ -342,7 +343,7 @@ internal class MediaCodecReleaseTimestampSequence {
     }
 }
 
-private data class CodecInput(
+internal data class CodecInput(
     val mime: String,
     val androidProfile: Int,
     /** What a decoder must cover: the declared level, or the lowest one that holds the stream. */
@@ -366,12 +367,11 @@ private data class CodecInput(
             colorSpace = colorSpace,
         )
 
-    fun packetBytes(bytes: ByteArray): ByteArray {
-        if (bytes.isEmpty() || annexB) return bytes
-        return csd?.let {
-            AnnexB.toAnnexB(bytes, it.nalLengthSize)
-                ?: throw IllegalArgumentException("malformed length-prefixed video packet")
-        } ?: bytes
+    /** A packet as MediaCodec takes it. A damaged one keeps the units before the damage (#1410). */
+    fun packetUnits(bytes: ByteArray): PacketUnits {
+        val lengthSize = csd?.nalLengthSize
+        if (bytes.isEmpty() || annexB || lengthSize == null) return PacketUnits(bytes, damaged = false)
+        return AnnexB.unitsBeforeDamage(bytes, lengthSize)
     }
 
     fun configBuffers(): List<ByteArray> = buildList {
@@ -601,13 +601,14 @@ private fun normalizedQuarterTurn(degrees: Int): Int {
     return normalized.takeIf { it == 0 || it == 90 || it == 180 || it == 270 } ?: 0
 }
 
-private data class MediaCodecResources(
-    val reader: ImageReader,
+/** The Surface a codec writes to while there is no display one, and what empties and closes it. */
+internal class FallbackOutput(
     val surface: android.view.Surface,
-    val codec: MediaCodec,
+    val drain: () -> Unit,
+    val close: () -> Unit,
 )
 
-private fun createMediaCodecResources(codecName: String, size: VideoSize): MediaCodecResources {
+private fun createFallbackOutput(size: VideoSize): FallbackOutput {
     val reader = ImageReader.newInstance(
         size.width,
         size.height,
@@ -615,11 +616,65 @@ private fun createMediaCodecResources(codecName: String, size: VideoSize): Media
         3,
         HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE,
     )
-    return try {
-        MediaCodecResources(reader, reader.surface, MediaCodec.createByCodecName(codecName))
-    } catch (failure: Throwable) {
-        reader.close()
-        throw failure
+    return FallbackOutput(
+        surface = reader.surface,
+        drain = {
+            while (true) {
+                val image = runCatching { reader.acquireNextImage() }.getOrNull() ?: break
+                image.close()
+            }
+        },
+        close = reader::close,
+    )
+}
+
+/** The part of [MediaCodec] that [MediaCodecVideoDecoder] drives, so a host test can script it. */
+internal interface CodecPort {
+    val inputFormat: MediaFormat
+    val outputFormat: MediaFormat
+    fun configure(format: MediaFormat, surface: android.view.Surface)
+    fun start()
+    fun flush()
+
+    /** Back to the state before [configure], from any state, a failed one included. */
+    fun reset()
+    fun stop()
+    fun release()
+    fun dequeueInputBuffer(timeoutUs: Long): Int
+    fun getInputBuffer(index: Int): ByteBuffer?
+    fun queueInputBuffer(index: Int, size: Int, ptsUs: Long, flags: Int)
+    fun dequeueOutputBuffer(info: MediaCodec.BufferInfo, timeoutUs: Long): Int
+    fun releaseOutputBuffer(index: Int, render: Boolean)
+    fun releaseOutputBuffer(index: Int, renderNanos: Long)
+    fun setOutputSurface(surface: android.view.Surface)
+    fun scaleToFit()
+
+    /** Calls [report] with the time stamp of each frame that was shown, and when. */
+    fun reportRendered(report: (ptsUs: Long, atNanos: Long) -> Unit)
+}
+
+private class PlatformCodec(private val codec: MediaCodec) : CodecPort {
+    override val inputFormat: MediaFormat get() = codec.inputFormat
+    override val outputFormat: MediaFormat get() = codec.outputFormat
+    override fun configure(format: MediaFormat, surface: android.view.Surface) = codec.configure(format, surface, null, 0)
+    override fun start() = codec.start()
+    override fun flush() = codec.flush()
+    override fun reset() = codec.reset()
+    override fun stop() = codec.stop()
+    override fun release() = codec.release()
+    override fun dequeueInputBuffer(timeoutUs: Long): Int = codec.dequeueInputBuffer(timeoutUs)
+    override fun getInputBuffer(index: Int): ByteBuffer? = codec.getInputBuffer(index)
+    override fun queueInputBuffer(index: Int, size: Int, ptsUs: Long, flags: Int) =
+        codec.queueInputBuffer(index, 0, size, ptsUs, flags)
+    override fun dequeueOutputBuffer(info: MediaCodec.BufferInfo, timeoutUs: Long): Int =
+        codec.dequeueOutputBuffer(info, timeoutUs)
+    override fun releaseOutputBuffer(index: Int, render: Boolean) = codec.releaseOutputBuffer(index, render)
+    override fun releaseOutputBuffer(index: Int, renderNanos: Long) = codec.releaseOutputBuffer(index, renderNanos)
+    override fun setOutputSurface(surface: android.view.Surface) = codec.setOutputSurface(surface)
+    override fun scaleToFit() = codec.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+    override fun reportRendered(report: (ptsUs: Long, atNanos: Long) -> Unit) {
+        // A null handler runs the callback on MediaCodec's own thread; the ledger locks.
+        codec.setOnFrameRenderedListener({ _, ptsUs, atNanos -> report(ptsUs, atNanos) }, null)
     }
 }
 
@@ -628,9 +683,10 @@ private fun createMediaCodecResources(codecName: String, size: VideoSize): Media
  * are the sole cross-thread call and share [codecLock] with every codec operation, so a
  * `surfaceDestroyed` callback can synchronously move the producer before Android disconnects it.
  */
-private class MediaCodecVideoDecoder(
-    codecName: String,
-    format: MediaFormat,
+internal class MediaCodecVideoDecoder(
+    openCodec: () -> CodecPort,
+    openFallback: () -> FallbackOutput,
+    private val format: MediaFormat,
     private val codecInput: CodecInput,
     private val stream: PlayerStreamInfo,
     private val target: MediaCodecSurfaceTarget,
@@ -646,10 +702,14 @@ private class MediaCodecVideoDecoder(
     override val output: FrameShape = FrameShape.Surface(HwSurfaceKind.MediaCodecBuffer, PlayerPixelFormat.Opaque)
 
     private val configuredSize: VideoSize = requireNotNull(stream.videoSize)
-    private val resources = createMediaCodecResources(codecName, configuredSize)
-    private val fallbackReader: ImageReader = resources.reader
-    private val fallbackSurface: android.view.Surface = resources.surface
-    private val codec: MediaCodec = resources.codec
+    private val fallback: FallbackOutput = openFallback()
+    private val fallbackSurface: android.view.Surface = fallback.surface
+    private val codec: CodecPort = try {
+        openCodec()
+    } catch (failure: Throwable) {
+        fallback.close()
+        throw failure
+    }
     private val codecLock = Any()
     private val bufferInfo = MediaCodec.BufferInfo()
     private val readyFrames = ArrayDeque<VideoFrame>()
@@ -694,21 +754,19 @@ private class MediaCodecVideoDecoder(
 
     override val isDrained: Boolean get() = drained
 
+    @Volatile private var damaged: Long = 0L
+    override val damagedInputs: Long get() = damaged
+
+    /** True from a damaged packet the codec got in part until the codec started again after it. */
+    private var damageOffered: Boolean = false
+
+    /** True while the codec, started again, can take only a keyframe. */
+    private var waitingForKeyframe: Boolean = false
+
     init {
         try {
             synchronized(codecLock) {
-                codec.configure(format, fallbackSurface, null, 0)
-                // A null handler runs the callback on MediaCodec's own thread; the ledger locks.
-                displayLedger?.let { ledger ->
-                    codec.setOnFrameRenderedListener({ _, ptsUs, atNanos -> ledger.rendered(ptsUs, atNanos) }, null)
-                }
-                outputContract.requestedColorTransfer?.let { requested ->
-                    val accepted = codec.inputFormat.intOrNull(MediaFormat.KEY_COLOR_TRANSFER_REQUEST)
-                    check(accepted == requested) {
-                        "MediaCodec rejected output transfer request $requested (reported $accepted)"
-                    }
-                }
-                codec.start()
+                configureLocked(fallbackSurface)
             }
             target.bind(this)
         } catch (failure: Throwable) {
@@ -718,40 +776,108 @@ private class MediaCodecVideoDecoder(
                 val _ = runCatching { codec.release() }
                 codecReleased = true
             }
-            val _ = runCatching { fallbackReader.close() }
+            val _ = runCatching { fallback.close() }
             throw failure
         }
+    }
+
+    /** Configures the codec for [surface] and starts it. Caller holds [codecLock]. */
+    private fun configureLocked(surface: android.view.Surface) {
+        codec.configure(format, surface)
+        displayLedger?.let { ledger -> codec.reportRendered(ledger::rendered) }
+        outputContract.requestedColorTransfer?.let { requested ->
+            val accepted = codec.inputFormat.intOrNull(MediaFormat.KEY_COLOR_TRANSFER_REQUEST)
+            check(accepted == requested) {
+                "MediaCodec rejected output transfer request $requested (reported $accepted)"
+            }
+        }
+        codec.start()
+    }
+
+    /**
+     * Starts the codec again on the Surface it has. The pictures it still held are gone, and it can
+     * begin only at a keyframe.
+     */
+    private fun restart() {
+        while (true) readyFrames.pollFirst()?.close() ?: break
+        rejectReleaseCommands()
+        decoderEpoch += 1L
+        outstanding.clear()
+        displayLedger?.clear()
+        drainQueued = false
+        eosOutputSeen = false
+        outputEstablished = false
+        pendingConfig.clear()
+        synchronized(codecLock) {
+            ensureCodecHealthyLocked()
+            try {
+                codec.reset()
+                configureLocked(configuredSurface)
+            } catch (failure: Throwable) {
+                abortCodecLocked(failure)
+                throw failure
+            }
+        }
+    }
+
+    /**
+     * Runs a call into the codec. A codec that fails on a packet that was damaged starts again at
+     * the next keyframe, once for each run of damage, and [otherwise] is the answer (#1410).
+     */
+    private inline fun <T> outlivingDamage(otherwise: T, call: () -> T): T = try {
+        call()
+    } catch (failure: IllegalStateException) {
+        if (!damageOffered || closed || fatalFailure != null) throw failure
+        damageOffered = false
+        val ending = drainQueued || pendingInput?.eos == true
+        waitingForKeyframe = true
+        restart()
+        // The end was offered already and is not offered again, so it stays.
+        pendingInput = if (ending) PendingInput(bytes = EMPTY_INPUT, ptsUs = 0L, eos = true) else null
+        otherwise
     }
 
     override suspend fun send(packet: PlayerPacket?): Boolean {
         check(!closed) { "MediaCodec decoder is closed" }
         fatalFailure?.let { throw IllegalStateException("MediaCodec decoder failed", it) }
-        pumpInput()
+        outlivingDamage(Unit) { pumpInput() }
         if (packet == null && (drainQueued || pendingInput?.eos == true)) return true
         if (pendingInput != null) return false
         check(packet == null || !drainQueued) { "a packet was offered after MediaCodec drain started" }
 
         // Copy once and take ownership immediately. MediaCodec may transiently expose no input slot;
         // retaining the AU here keeps that ordinary state out of the SPI's stricter false-send path.
-        val payload = packet?.let { codecInput.packetBytes(it.copyBytes()) }
+        if (packet != null && waitingForKeyframe && !packet.isKeyframe) return true
+        val units = packet?.let { codecInput.packetUnits(it.copyBytes()) }
+        if (units?.damaged == true) {
+            // One broken packet does not end the decoder. The units before the damage still count (#1410).
+            damaged += 1L
+            if (units.bytes.isNotEmpty()) damageOffered = true
+        }
+        val payload = units?.bytes
         if (payload?.isEmpty() == true) return true
+        if (packet != null) waitingForKeyframe = false
         pendingInput = if (payload == null) {
             PendingInput(bytes = EMPTY_INPUT, ptsUs = 0L, eos = true)
         } else {
             PendingInput(bytes = payload, ptsUs = requireNotNull(packet).let(::packetPts), eos = false)
         }
-        pumpInput()
+        outlivingDamage(Unit) { pumpInput() }
         return true
     }
 
     override suspend fun receive(): VideoFrame? {
         check(!closed) { "MediaCodec decoder is closed" }
         fatalFailure?.let { throw IllegalStateException("MediaCodec decoder failed", it) }
-        maintainCodec()
-        pumpInput()
-        readyFrames.pollFirst()?.let { return it }
-        pumpOutput()
-        readyFrames.pollFirst()?.let { return it }
+        val frame = outlivingDamage(null) {
+            maintainCodec()
+            pumpInput()
+            readyFrames.pollFirst() ?: run {
+                pumpOutput()
+                readyFrames.pollFirst()
+            }
+        }
+        if (frame != null) return frame
         if (eosOutputSeen) drained = true
         return null
     }
@@ -775,6 +901,7 @@ private class MediaCodecVideoDecoder(
         drained = false
         nextSyntheticPtsUs = 0L
         pendingInput = null
+        damageOffered = false
         pendingConfig.clear()
         if (replayCodecConfig) codecInput.configBuffers().forEach { pendingConfig.addLast(it) }
         drainFallbackImages()
@@ -813,7 +940,7 @@ private class MediaCodecVideoDecoder(
         } finally {
             displayLedger?.clear()
             val _ = runCatching { drainFallbackImages() }
-            val _ = runCatching { fallbackReader.close() }
+            val _ = runCatching { fallback.close() }
             target.unbind(this)
         }
     }
@@ -832,12 +959,12 @@ private class MediaCodecVideoDecoder(
             }
             input.put(bytes)
             if (pendingConfig.isNotEmpty()) {
-                codec.queueInputBuffer(index, 0, bytes.size, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
+                codec.queueInputBuffer(index, bytes.size, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
                 pendingConfig.removeFirst()
             } else {
                 val offered = requireNotNull(pendingInput)
                 val flags = if (offered.eos) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0
-                codec.queueInputBuffer(index, 0, bytes.size, offered.ptsUs, flags)
+                codec.queueInputBuffer(index, bytes.size, offered.ptsUs, flags)
                 if (offered.eos) drainQueued = true else commitPacketPts(offered.ptsUs)
                 pendingInput = null
             }
@@ -897,7 +1024,7 @@ private class MediaCodecVideoDecoder(
                 index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     outputEstablished = true
                     updateOutputFormat(codecCall { outputFormat })
-                    codecCall { setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT) }
+                    codecCall { scaleToFit() }
                 }
                 index == MediaCodec.INFO_TRY_AGAIN_LATER -> return false
                 else -> return false
@@ -1009,7 +1136,7 @@ private class MediaCodecVideoDecoder(
         }
     }
 
-    private inline fun <T> codecCall(block: MediaCodec.() -> T): T = synchronized(codecLock) {
+    private inline fun <T> codecCall(block: CodecPort.() -> T): T = synchronized(codecLock) {
         ensureCodecHealthyLocked()
         codec.block()
     }
@@ -1028,12 +1155,7 @@ private class MediaCodecVideoDecoder(
         codecReleased = true
     }
 
-    private fun drainFallbackImages() {
-        while (true) {
-            val image = runCatching { fallbackReader.acquireNextImage() }.getOrNull() ?: return
-            image.close()
-        }
-    }
+    private fun drainFallbackImages() = fallback.drain()
 
     private fun packetPts(packet: PlayerPacket): Long {
         val declared = packet.pts ?: packet.dts

@@ -579,6 +579,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- One damaged packet no longer ends hardware decoding for the whole file on Android and in the
+  browser. The packet counts in `damagedVideoInputs` and the picture recovers (#1410).
 - `HwdecPolicy.Prefer(listOf(HwdecKind.MediaCodec))` uses the direct decoder of the Android view, as
   `Auto` does. It took the route that copies each picture (#1412).
 - On Android, a recording at 60.02 fps, a WebM file that states 1000 fps and a video with an odd

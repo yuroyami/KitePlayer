@@ -225,6 +225,67 @@ class AndroidSurfaceVideoRendererDeviceTest {
         }
     }
 
+    /**
+     * A red, a green and a blue picture come back in their own colours with an alpha of 0 in every byte
+     * quad, and the log gets the time of 300 pictures of 1080p (#1415).
+     */
+    @Test
+    fun eachPrimaryColourComesBackAnd300PicturesAreTimed(): Unit = runBlocking {
+        val scenario = ActivityScenario.launch(RendererTestActivity::class.java)
+        try {
+            var activity: RendererTestActivity? = null
+            scenario.onActivity { activity = it }
+            val host = activity!!
+            assertTrue(host.surfaceCreated.await(10, TimeUnit.SECONDS), "the Surface must be created")
+            val view = host.surfaceView
+            var channel = 0
+            val picture = ByteArray(1920 * 1080 * 4)
+            val renderer = AndroidSurfaceVideoRenderer(
+                surface = view.holder.surface,
+                convert = {
+                    for (at in picture.indices) picture[at] = if (at % 4 == channel) -1 else 0
+                    picture
+                },
+            )
+            var shown = 0L
+            suspend fun show() {
+                assertTrue(renderer.present(DeviceFrame(1920, 1080, rotationDegrees = 0), 0))
+                shown += 1
+                val started = System.nanoTime()
+                while (renderer.presentedFrames < shown && System.nanoTime() - started < 5_000_000_000L) Thread.sleep(1)
+                assertEquals(shown, renderer.presentedFrames)
+            }
+            try {
+                for ((index, colour) in listOf(Color.RED, Color.GREEN, Color.BLUE).withIndex()) {
+                    channel = index
+                    show()
+                    Thread.sleep(100) /* one composition */
+                    val centre = pixelCopy(view).getPixel(view.width / 2, view.height / 2)
+                    assertNear(colour, centre, "the centre of picture $index")
+                }
+            } finally {
+                renderer.close()
+            }
+            /* The converter gives the same array, so the time is the renderer's own. */
+            val timed = AndroidSurfaceVideoRenderer(surface = view.holder.surface, convert = { picture })
+            try {
+                val started = System.nanoTime()
+                repeat(300) { index ->
+                    assertTrue(timed.present(DeviceFrame(1920, 1080, rotationDegrees = 0), 0))
+                    while (timed.presentedFrames < index + 1L) {
+                        assertTrue(System.nanoTime() - started < 60_000_000_000L, "300 pictures took over a minute")
+                        Thread.yield()
+                    }
+                }
+                android.util.Log.i("KiteSurfaceTiming", "300 pictures of 1080p: ${(System.nanoTime() - started) / 1_000_000} ms")
+            } finally {
+                timed.close()
+            }
+        } finally {
+            scenario.close()
+        }
+    }
+
     /** A ramp of 256 greys keeps its steps. On an RGB 565 Surface at most 32 values of red come back (#1397). */
     @Test
     fun aGreyRampKeepsMoreThan200ValuesOfRed(): Unit = runBlocking {

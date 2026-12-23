@@ -13,6 +13,7 @@ import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
 import io.github.yuroyami.kiteplayer.webm.Webm
 import io.github.yuroyami.kiteplayer.webm.WebmUnsupportedException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.microseconds
@@ -94,6 +95,8 @@ internal class DashHlsMediaIo(
     standIn: DashPeriodTiming? = null,
     /** A clock that never goes back, in microseconds, which says when a refresh is due (#1179). */
     private val elapsedMicros: () -> Long = nowMicros,
+    /** A reader of a segment the server may still be writing (#1406), or null for a transport that reads only whole responses. */
+    private val openArriving: (suspend (String) -> MediaIo)? = null,
 ) : MediaIo, MediaIoRuns, io.github.yuroyami.kiteplayer.network.InbandEventSource {
 
     private var master = presentation.master.encodeToByteArray()
@@ -432,7 +435,16 @@ internal class DashHlsMediaIo(
     private class LiveListing(val runs: List<SourceRun>, val playing: Int, val endMicros: Long?)
 
     /** A live segment's track, its start on the plan's timeline, and its start in the presentation's time. */
-    private class SegmentStart(val track: String, val startMicros: Long, val presentationMicros: Long)
+    private class SegmentStart(
+        val track: String,
+        val startMicros: Long,
+        val presentationMicros: Long,
+        /** When a segment listed early may be asked for and when it is complete, on the packager's clock, or null (#1406). */
+        val early: EarlySegment? = null,
+    )
+
+    /** The times of day at which a segment that is listed early may be asked for, and is complete. The two are one for a segment that is not sent before it is whole. */
+    private class EarlySegment(val availableMicros: Long, val completeMicros: Long)
 
     override suspend fun openRelated(uri: String): MediaIo? = openServed(uri, 0L, null)
 
@@ -449,8 +461,10 @@ internal class DashHlsMediaIo(
         if (!planned) choose(null)
         if (uri == presentation.masterAddress) return MemoryMediaIo(master, uri).at(offset)
         presentation.track(uri)?.let { track -> return MemoryMediaIo(playlist(track).encodeToByteArray(), uri).at(offset) }
+        var early: EarlySegment? = null
         lock.withLock {
             segmentStarts[uri]?.let { listed ->
+                early = listed.early
                 if (listed.startMicros > (readFrom[listed.track] ?: Long.MIN_VALUE)) readFrom[listed.track] = listed.startMicros
                 if (listed.track !in firstAsked) {
                     firstAsked[listed.track] = listed
@@ -458,7 +472,7 @@ internal class DashHlsMediaIo(
                 }
             }
             conversions[uri]
-        }?.let { conversion ->
+        }.also { early?.let { awaitAvailable(it) } }?.let { conversion ->
             return MemoryMediaIo(convert(conversion).encodeToByteArray(), uri, WEBVTT_MEDIA_TYPE).at(offset)
         }
         lock.withLock { pieces[uri] }?.let { piece ->
@@ -476,6 +490,12 @@ internal class DashHlsMediaIo(
         // checked again all the same, because FFmpeg is free to ask for anything.
         if (uri.substringAfter("://").substringBefore('/').equals(DashHls.HOST, ignoreCase = true)) return null
         DashManifestParser.requireAllowed(manifestUrl, uri, policy)
+        early?.takeIf { offset == 0L && length == null }?.let { listed ->
+            openEarly(uri, listed)?.let { opened ->
+                opened.setWarningSink(warningSink)
+                return inbandScanner(uri, 0L)?.let { EmsgScanningMediaIo(opened, it) } ?: opened
+            }
+        }
         val segment = openSegment != null && lock.withLock { uri in named }
         // A segment store keeps whole responses, so a segment it may keep opens whole (#547).
         val stored = segment && !manifest.isDynamic
@@ -484,6 +504,44 @@ internal class DashHlsMediaIo(
         opened.setWarningSink(warningSink)
         // The segments of a set that declares events in segments are read for them as they pass (#702).
         return inbandScanner(uri, offset)?.let { EmsgScanningMediaIo(opened, it) } ?: opened
+    }
+
+    /** The packager's time of day, for a caller that does not hold [lock]. */
+    private suspend fun packagerMicros(): Long = lock.withLock { clock.nowMicros() }
+
+    /**
+     * Waits until [listed] may be asked for (#1406). FFmpeg reloads a playlist only once in a
+     * segment's length, so the next segment is in the list before its time, and is waited for here.
+     */
+    private suspend fun awaitAvailable(listed: EarlySegment) {
+        var waited = 0L
+        while (!closed) {
+            val left = listed.availableMicros - packagerMicros()
+            if (left <= 0 || waited >= MAX_AVAILABILITY_WAIT_MICROS) return
+            val step = minOf(left, AVAILABILITY_STEP_MICROS)
+            delay((step + 999) / 1_000)
+            waited += step
+        }
+        throw IllegalStateException("closed while a segment was waited for")
+    }
+
+    /**
+     * The reader of a segment that is not complete yet, or null for one that is, whose bytes measure
+     * the network as any other's do. A server whose clock is a little behind the one the manifest
+     * names refuses the first request, so it is asked again for a second (#1406).
+     */
+    private suspend fun openEarly(uri: String, listed: EarlySegment): MediaIo? {
+        val arriving = openArriving ?: return null
+        while (true) {
+            val now = packagerMicros()
+            if (now >= listed.completeMicros) return null
+            try {
+                return arriving(uri)
+            } catch (failure: Throwable) {
+                if (failure is CancellationException || closed || now > listed.availableMicros + EARLY_RETRY_MICROS) throw failure
+            }
+            delay(EARLY_RETRY_STEP_MILLIS)
+        }
     }
 
     /** This reader at [offset], closed when the seek fails. */
@@ -573,7 +631,17 @@ internal class DashHlsMediaIo(
         // One Period's plan counts in its Period's time, and a joined plan in the presentation's.
         val single = manifest.periods.size == 1 && manifest.periodTimings().first().startMicros == referenceStartMicros
         val base = if (single) referenceStartMicros else 0L
-        for (segment in plan.segments) segmentStarts[segment.url] = SegmentStart(track.address, segment.startMicros, segment.startMicros + base)
+        val origin = dateOrigin(manifest)
+        val listing = listingOf(track, manifest)
+        for (segment in plan.segments) {
+            val early = origin?.takeIf { listing.arriving || listing.ahead > 0 }?.let {
+                val complete = it + segment.startMicros + segment.durationMicros
+                // However early the manifest says, never before it begins.
+                val available = complete - minOf(listing.early, segment.durationMicros)
+                EarlySegment(available, if (listing.arriving) complete else available)
+            }
+            segmentStarts[segment.url] = SegmentStart(track.address, segment.startMicros, segment.startMicros + base, early)
+        }
         noteInband(plan)
         val sequence = sequences.getOrPut(track.address) { LiveSequence() }.first(plan)
         // An event that ended, by an update that made the manifest static or by a stated length the
@@ -590,8 +658,77 @@ internal class DashHlsMediaIo(
             startAtFirstSegment = startAtFirstSegment,
             events = timedEventsOf(manifest),
             planTimes = inbandSchemes(manifest).isNotEmpty(),
+            delay = delayOf(track, listing, plan, now),
         )
     }
+
+    /**
+     * How a live track's segments are listed before their end (#1406): [early] microseconds before
+     * it, and [ahead] more after those, which [awaitAvailable] holds until their time. [arriving]
+     * says that such a segment is still being written.
+     */
+    private class Listing(val early: Long, val ahead: Int, val arriving: Boolean)
+
+    /** How [track]'s segments are listed in the live manifest [from]. */
+    private fun listingOf(track: DashHlsTrack, from: DashManifest): Listing {
+        val single = isSingle(from)
+        val period = if (single) from.periods.single() else tracksPeriod
+        val bound = DashPeriods.bind(track, period) ?: return NOT_EARLY
+        val set = period.adaptationSets[bound.first]
+        val representation = set.representations[bound.second]
+        val early = earlyOf(track, set, representation, single)
+        val ahead = if (single && holdsExactly(from) && isSteady(representation)) 1 else 0
+        return if (early <= 0 && ahead == 0) NOT_EARLY else Listing(early, ahead, representation.arrivesWhileWritten && early > 0)
+    }
+
+    /**
+     * How long before its end a segment of [representation] can be read. One that is still being
+     * written can only as fragmented MP4 that FFmpeg reads as it is, through a transport that hands
+     * bytes on as they come. A subtitle segment that is converted and a segment of joined Periods are
+     * read whole here first, so they wait for their end.
+     */
+    private fun earlyOf(track: DashHlsTrack, set: DashAdaptationSet, representation: DashRepresentation, single: Boolean): Long {
+        if (!representation.arrivesWhileWritten) return representation.availableEarlyMicros
+        val streams = openArriving != null && single && track.subtitleFormat == null &&
+            DashPeriods.containerOf(set, representation) == DashContainer.Mp4
+        return if (streams) representation.availableEarlyMicros else 0L
+    }
+
+    /** Whether the manifest says where the segments after the newest one lie, by one length or by a last `S` that repeats. */
+    private fun isSteady(representation: DashRepresentation): Boolean {
+        if (representation.segmentList?.segments?.isNotEmpty() == true) return false
+        val template = representation.segmentTemplate ?: return false
+        return if (template.timeline.isEmpty()) template.duration != null else template.timeline.last().r < 0
+    }
+
+    /**
+     * Whether `Latency@target` can be held as it is (#1406): the transport can wait for a segment
+     * and read it as it comes, and every picture and sound of the one Period is early and steady.
+     */
+    private fun holdsExactly(from: DashManifest): Boolean {
+        if (from.latencyTargetMicros == null || openArriving == null || !isSingle(from)) return false
+        val period = from.periods.single()
+        return presentation.tracks.filter { it.role == DashHlsRole.Video || it.role == DashHlsRole.Audio }.all { track ->
+            val (setIndex, index) = DashPeriods.bind(track, period) ?: return@all true
+            val set = period.adaptationSets[setIndex]
+            val representation = set.representations[index]
+            earlyOf(track, set, representation, single = true) > 0 && isSteady(representation)
+        }
+    }
+
+    /** What the playlist of [plan] says of its delay, or null when the manifest states none and lists nothing early. */
+    private fun delayOf(track: DashHlsTrack, listing: Listing, plan: DashTimedPlan, now: Long): DashDelay? {
+        val target = manifest.latencyTargetMicros
+        if (target == null && listing === NOT_EARLY || track.role == DashHlsRole.Images) return null
+        val last = plan.segments.lastOrNull() ?: return null
+        val origin = dateOrigin(manifest) ?: return null
+        val ahead = origin + last.startMicros + last.durationMicros - now
+        return DashDelay(target, ahead, listing.early, holdsExactly(manifest), listing.arriving)
+    }
+
+    /** Whether [from] plays as the one Period this reader began with, rather than as Periods joined. */
+    private fun isSingle(from: DashManifest): Boolean =
+        from.periods.size == 1 && from.periodTimings().first().startMicros == referenceStartMicros
 
     /** The schemes of the `emsg` boxes the manifest declares with `InbandEventStream` (#702). */
     private fun inbandSchemes(from: DashManifest): Set<String> =
@@ -725,6 +862,7 @@ internal class DashHlsMediaIo(
                 periodStartMicros = timing.startMicros, periodDurationMicros = timing.durationMicros,
                 // The joined plan counts in the presentation's time, and the Period's in its own.
                 notBeforeMicros = notBefore?.let { it - timing.startMicros },
+                earlyMicros = if (representation.arrivesWhileWritten) 0L else representation.availableEarlyMicros,
             ) ?: filePlan(set, representation, timing.durationMicros)
             // The Period's media time, less its offset, is Period time; the presentation keeps the
             // reference Period's picture where its own media time put it.
@@ -1019,7 +1157,10 @@ internal class DashHlsMediaIo(
         val (setIndex, representationIndex) = DashPeriods.bind(track, period) ?: throw gone(track)
         val set = period.adaptationSets[setIndex]
         val representation = set.representations[representationIndex]
-        DashManifestParser.timedPlan(from, period, representation, policy, now, notBeforeMicros = notBefore)?.let { return it }
+        val listing = if (now == null) NOT_EARLY else listingOf(track, from)
+        DashManifestParser.timedPlan(
+            from, period, representation, policy, now, notBeforeMicros = notBefore, earlyMicros = listing.early, ahead = listing.ahead,
+        )?.let { return it }
         return filePlan(set, representation, from.periodTimings().single().durationMicros)
     }
 
@@ -1372,6 +1513,16 @@ internal class DashHlsMediaIo(
 
         /** The length of a file's last segment when the file does not say how long it lasts. */
         private const val UNKNOWN_LENGTH = -1L
+
+        private val NOT_EARLY = Listing(0L, 0, arriving = false)
+
+        /** The longest one open waits for a segment listed ahead, and how often it looks at the clock meanwhile (#1406). */
+        private const val MAX_AVAILABILITY_WAIT_MICROS = 20_000_000L
+        private const val AVAILABILITY_STEP_MICROS = 100_000L
+
+        /** How long past its time a segment that is refused is asked for again, and how often. */
+        private const val EARLY_RETRY_MICROS = 1_000_000L
+        private const val EARLY_RETRY_STEP_MILLIS = 200L
 
         /** The longest EBML element header: a four byte ID and an eight byte size. */
         private const val EBML_HEADER_BYTES = 12L

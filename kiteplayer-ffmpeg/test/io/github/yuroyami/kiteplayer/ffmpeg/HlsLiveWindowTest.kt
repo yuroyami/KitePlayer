@@ -59,4 +59,29 @@ class HlsLiveWindowTest {
         assertNull(window.eventLength())
         assertFalse(window.eventGrows())
     }
+
+    /** A low-latency DASH list ends past the time of day, and its delay counts from the time of day (#1406). */
+    @Test
+    fun theEdgeOfALowLatencyDashListIsTheTimeOfDay() {
+        var now = 0L
+        val window = HlsLiveWindow { now }
+        fun listed(first: Long, count: Int, said: String?) =
+            playlist(first, count).replace("#EXTINF", "${said?.let { "#EXT-X-KITEPLAYER-LATENCY:$it\n" }.orEmpty()}#EXTINF")
+        window.read(base, listed(10, 5, "HOLD=3000000,AHEAD=2500000,ARRIVING=YES"))
+        window.opened(address(12))
+        assertTrue(window.arriving)
+        assertEquals(3_000_000L, window.holdBack())
+        assertEquals(-4_000_000L..3_500_000L, window.window())
+        now += 1_000_000L
+        assertEquals(-4_000_000L..4_500_000L, window.window())
+        // The next reading ends two seconds later, and one second has passed since the last.
+        window.read(base, listed(11, 5, "HOLD=3000000,AHEAD=3500000,ARRIVING=YES"))
+        assertEquals(4_500_000L, window.window()?.last)
+        // Two seconds behind the clock is four and a half from the end, in the third segment from it.
+        assertEquals(-4, HlsLiveWindow.startIndex(listed(10, 5, "AHEAD=2500000,ARRIVING=YES"), 2_000_000L))
+        assertEquals(-3, HlsLiveWindow.startIndex(listed(10, 5, null), 2_000_000L))
+        window.read(base, listed(12, 5, null))
+        assertFalse(window.arriving)
+        assertNull(window.holdBack())
+    }
 }

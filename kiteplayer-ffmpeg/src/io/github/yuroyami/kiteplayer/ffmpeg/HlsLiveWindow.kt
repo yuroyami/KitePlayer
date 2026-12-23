@@ -1,9 +1,11 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.network.DatedPlaylist
+import io.github.yuroyami.kiteplayer.network.StandInLatency
 import io.github.yuroyami.kiteplayer.network.readDatedPlaylist
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlin.time.TimeSource
 
 /**
  * The window of a sliding live HLS playlist, or of a live DASH stream through its stand-in (#677):
@@ -18,9 +20,15 @@ import kotlinx.atomicfu.locks.synchronized
  * first reading, because the DASH stand-in lists a reload from the segment FFmpeg reads (#969),
  * not from the window's start; a playlist whose window grows widens it.
  *
+ * A live DASH stream whose manifest states a delay has its edge at the packager's time of day
+ * instead (#1406). Its playlist lists segments that end after that, some of them not begun yet, and
+ * says how far, as [StandInLatency] has it. The edge then moves on with [elapsedMicros].
+ *
  * FFmpeg's thread writes while the engine reads, so every member takes the lock.
  */
-internal class HlsLiveWindow {
+internal class HlsLiveWindow(
+    private val elapsedMicros: () -> Long = TimeSource.Monotonic.markNow().let { opened -> { opened.elapsedNow().inWholeMicroseconds } },
+) {
     private val lock = SynchronizedObject()
 
     /** Each live media playlist read before the anchor was found, by its address, oldest first. */
@@ -52,12 +60,22 @@ internal class HlsLiveWindow {
     /** The length of the segments listed before the first one FFmpeg opened. */
     private var joinMicros = 0L
 
+    /** What each live playlist says of its delay, by its address, and when that was read (#1406). */
+    private class Said(val latency: StandInLatency, val atMicros: Long)
+
+    private val latencies = HashMap<String, Said>()
+
+    /** True once a playlist said that its segments may still be written as FFmpeg reads them (#1406). */
+    val arriving: Boolean get() = synchronized(lock) { latencies.values.any { it.latency.arriving } }
+
     /** Takes the media playlist at [address], whose segments resolve against [base]. */
     fun read(address: String, text: String, base: String = address) {
         val playlist = readDatedPlaylist(text, base) ?: return
         val slides = !playlist.ended && !text.contains("#EXT-X-PLAYLIST-TYPE:")
         val grows = !playlist.ended && text.contains("#EXT-X-PLAYLIST-TYPE:EVENT")
+        val latency = StandInLatency.of(text)
         synchronized(lock) {
+            if (latency != null) latencies[address] = Said(latency, elapsedMicros()) else latencies.remove(address)
             val anchored = anchorPlaylist
             when {
                 anchored == null -> {
@@ -110,12 +128,16 @@ internal class HlsLiveWindow {
     fun holdBack(micros: Long) = synchronized(lock) { holdBackMicros = micros }
 
     /** The distance from the edge the stream asks for, while it has a window, or null (#458). */
-    fun holdBack(): Long? = synchronized(lock) { holdBackMicros?.takeIf { sliding && anchorPlaylist != null } }
+    fun holdBack(): Long? = synchronized(lock) {
+        (latencies[anchorPlaylist]?.latency?.holdMicros ?: holdBackMicros)?.takeIf { sliding && anchorPlaylist != null }
+    }
 
     /** The window from its oldest listed moment to its edge, or null for a stream that does not slide. */
     fun window(): LongRange? = synchronized(lock) {
         if (!sliding || anchorPlaylist == null) return@synchronized null
-        minOf(firstStartMicros, lastEndMicros - lengthMicros)..lastEndMicros
+        val edge = latencies[anchorPlaylist]?.let { lastEndMicros - it.latency.aheadMicros + (elapsedMicros() - it.atMicros) } ?: lastEndMicros
+        val start = minOf(firstStartMicros, lastEndMicros - lengthMicros)
+        start..maxOf(edge, start)
     }
 
     /**
@@ -162,6 +184,8 @@ internal class HlsLiveWindow {
             val playlist = readDatedPlaylist(text, "") ?: return null
             if (playlist.ended || playlist.segments.isEmpty()) return null
             val segments = playlist.segments
+            // The edge of a low-latency DASH list is the time of day, not its end (#1406).
+            val behindEnd = behindMicros + (StandInLatency.of(text)?.aheadMicros ?: 0L)
             var fromEnd = 0L
             var count = 0
             for (index in segments.indices.reversed()) {
@@ -169,7 +193,7 @@ internal class HlsLiveWindow {
                 count++
                 // The segment that holds the moment, and one more: the playlist may have grown by a
                 // segment since the window the target was read from.
-                if (fromEnd > behindMicros) {
+                if (fromEnd > behindEnd) {
                     if (index > 0) count++
                     break
                 }

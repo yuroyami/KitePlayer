@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A low-latency DASH stream plays with the delay that its manifest asks for in `Latency@target`. Its
+  segments are read while the server still writes them (#1406).
 - `KitePlayerJava` has `requestSeekBy`, `readPlaylistEntriesAsync` and `reconfigureAsync`, and Java
   can make an `Interstitial` with every setting and a `ProbeDepth.Custom` in milliseconds.
 - `TimedMetadata`, a timed event for each ID3 tag inside an HLS segment or an MPEG transport stream.

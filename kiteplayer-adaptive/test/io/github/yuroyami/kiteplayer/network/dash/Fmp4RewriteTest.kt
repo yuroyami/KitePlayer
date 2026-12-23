@@ -245,6 +245,21 @@ class Fmp4RewriteTest {
         assertEquals(4120L, joined.last().decodeTime + joined.last().duration, "the segment ends where it did")
     }
 
+    /** Fragments written one at a time as they arrive are the bytes the whole segment would give (#1406). */
+    @Test
+    fun fragmentsWrittenAsTheyArriveMakeTheSameSegment() {
+        val init = track(Mp4Bytes.init(1, 1000, "vide", "avc1", entry = avcA))
+        // The first picture shows 100 ticks after it decodes, which a join holds the next ones back for.
+        val first = Mp4Bytes.segment(1, 3900, listOf(Sample(20, byteArrayOf(1), sync, 100), Sample(20, byteArrayOf(2), nonSync, 100)))
+        val second = Mp4Bytes.segment(1, 3940, List(3) { Sample(20, byteArrayOf(3), nonSync, 100) })
+        val plans = listOf(Fmp4Rewrite.Plan(init, init, 0, null, joined = true))
+        val arriving = Fmp4Rewrite.Arriving(plans)
+        val parts = listOf(arriving.rewrite(first), arriving.rewrite(second))
+        val times = parts.flatMap { part -> Fmp4.samples(part, init).map { it.decodeTime } }
+        assertEquals(times.sorted().distinct(), times, "a fragment decodes before the one ahead of it")
+        assertEquals(listOf(4000L, 4020L, 4040L, 4060L, 4080L), parts.flatMap { part -> Fmp4.samples(part, init).map { it.decodeTime + it.compositionOffset } })
+    }
+
     @Test
     fun soundJoinsWhenOnlyItsBitRateDiffers() {
         fun sound(entry: ByteArray) = track(Mp4Bytes.init(2, 48_000, "soun", "mp4a", entry = entry))

@@ -1,0 +1,135 @@
+package io.github.yuroyami.kiteplayer
+
+import io.github.yuroyami.kiteplayer.network.HttpReaderPolicy
+import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A low-latency DASH stream plays with the delay its manifest asks for (#1406).
+ * [LowLatencyDashServer] writes segments of four seconds in parts of half a second, with an
+ * `availabilityTimeOffset` of 3.5 and a `Latency@target` of three seconds. The whole player plays it
+ * over real HTTP with a silent clock-paced sound device, and its position is compared with the time
+ * of day the server encodes at. The open starts at the head of a segment, so the live catch-up
+ * may have four seconds to win back at a tenth of a second each second.
+ */
+class LowLatencyDashPlaybackTest {
+
+    @Test
+    fun aLowLatencyStreamPlaysAtTheDelayItsManifestAsksFor() = playing(PLAYED_SECONDS + 10) { player, server ->
+        val delays = delays(player, server, PLAYED_SECONDS)
+        assertAtTheTarget(delays)
+        assertEquals(emptyList(), server.tooEarly.toList(), "segments were asked for before they existed")
+        val twice = server.asked.groupingBy { it }.eachCount().filterValues { it > 1 }
+        assertTrue(twice.isEmpty(), "segments were read more than once: $twice")
+    }
+
+    /** A segment written again for a change in place is read as it arrives too, or the stream would stop at each one. */
+    @Test
+    fun aChangeOfVariantKeepsTheDelay() = playing(50) { player, server ->
+        delay(5.seconds)
+        val tracks = player.state.value.tracks
+        val other = tracks.variants.first { it.index != tracks.selectedVariant }.index
+        player.selectVariant(other)
+        val delays = delays(player, server, 35)
+        assertEquals(other, player.state.value.tracks.selectedVariant)
+        assertAtTheTarget(delays)
+    }
+
+    /** The last ten seconds of [delays] lie within a second of what the manifest asks for. */
+    private fun assertAtTheTarget(delays: List<Double>) {
+        val last = delays.takeLast(100)
+        println("low-latency DASH delay: first ${delays.first()}, over the last ten seconds from ${last.min()} to ${last.max()}")
+        val target = LowLatencyDashServer.TARGET_MILLIS / 1_000.0
+        assertTrue(last.all { it in target - 1.0..target + 1.0 }, "the delay ran from ${last.min()} to ${last.max()} s, not within a second of $target")
+    }
+
+    /** The delay behind the server's clock every 100 ms for [seconds], in seconds. */
+    private suspend fun delays(player: KitePlayer, server: LowLatencyDashServer, seconds: Int): List<Double> {
+        val delays = ArrayList<Double>()
+        repeat(seconds * 10) {
+            check(player.state.value.error == null) { "the player failed: ${player.state.value.error}" }
+            delays += server.nowSeconds() - player.position().inWholeMicroseconds / 1e6
+            delay(100)
+        }
+        return delays
+    }
+
+    /** Plays the stream from the first picture for [use], and fails when it stopped to wait after that. */
+    private fun playing(limitSeconds: Int, use: suspend (KitePlayer, LowLatencyDashServer) -> Unit) = runBlocking {
+        val dir = File(System.getProperty("java.io.tmpdir"), "kiteplayer-ll-dash-parts")
+        requireTestMedia(LowLatencyDashServer.make(dir, seconds = 100), "no ffmpeg on PATH to make the low-latency segments")
+        val server = LowLatencyDashServer(dir, historySeconds = 18)
+        val client = HttpClient()
+        val resolver = KtorMediaIoResolver(client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0))
+        val backend = ObservedBackend()
+        val output = CapturingOutput()
+        val screen = CapturingScreen()
+        val player = KitePlayer.create(
+            PlayerConfig(
+                backends = Backends(backend, output),
+                network = NetworkConfig(ioResolver = resolver),
+                hardwareDecode = HwdecPolicy.Off,
+                buffer = BufferPolicy(readyDuration = 300.milliseconds, readyPackets = 5, stallTimeout = 20.seconds),
+                progressInterval = 20.milliseconds,
+            ),
+        )
+        val watching = CoroutineScope(Dispatchers.Default)
+        var timedOut = false
+        val watchdog = watching.launch {
+            delay((limitSeconds + 30).seconds)
+            timedOut = true
+            backend.source.get()?.interrupt()
+        }
+        val warnings = CopyOnWriteArrayList<PlaybackWarning>()
+        try {
+            watching.launch { player.events.collect { if (it is PlayerEvent.Warning) warnings += it.warning } }
+            withTimeout(30.seconds) {
+                player.attachRendererAndAwait(screen)
+                player.open(MediaItem("${server.root}/live.mpd"))
+            }
+            player.play()
+            withTimeout(30.seconds) { while (player.state.value.status != PlaybackStatus.Playing) delay(20) }
+            val stops = CopyOnWriteArrayList<PlaybackStatus>()
+            watching.launch { player.state.collect { if (it.status != PlaybackStatus.Playing) stops += it.status } }
+            use(player, server)
+            assertTrue(!timedOut, "the watchdog ended the stream")
+            assertEquals(emptyList(), stops.toList(), "the stream stopped to wait; it warned $warnings")
+            assertEquals(emptyList(), warnings.filter { it is PlaybackWarning.VariantLowered || it is PlaybackWarning.SegmentSkipped })
+            assertTrue(output.nonSilentFrames.get() > 48_000 * 10, "the stream was not heard")
+        } finally {
+            watchdog.cancel()
+            watching.cancel()
+            backend.source.get()?.interrupt()
+            try {
+                withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } }
+            } finally {
+                output.close()
+                screen.close()
+                resolver.close()
+                client.close()
+                server.close()
+            }
+        }
+    }
+
+    private companion object {
+        /** How long the delay is watched: long enough to win four seconds back and hold the rest. */
+        const val PLAYED_SECONDS = 55
+    }
+}

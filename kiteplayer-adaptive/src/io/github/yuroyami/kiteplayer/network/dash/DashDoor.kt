@@ -60,6 +60,12 @@ public class DashTransport(
     public val openRange: (suspend (url: String, offset: Long, length: Long?) -> MediaIo)? = null,
     /** Whether the manifest was downloaded for offline playback, so its content steering is not asked (#1426). */
     public val downloaded: Boolean = false,
+    /**
+     * [open] for a segment that the server may still be writing (#1406): the reader hands on each
+     * byte as it arrives, and the wait for bytes that are not made yet is not taken for a slow
+     * network. Null, the default, for a transport that has nothing before a response is whole.
+     */
+    public val openArriving: (suspend (url: String) -> MediaIo)? = null,
 )
 
 /**
@@ -86,6 +92,9 @@ internal fun DashTransport.failingOver(failover: DashFailover, mpdUrl: String, p
             { url, offset, length -> failover.open(url) { target -> ranged(checked(url, target), offset, length) } }
         },
         downloaded = inner.downloaded,
+        openArriving = inner.openArriving?.let { arriving ->
+            { url -> failover.open(url) { target -> arriving(checked(url, target)) } }
+        },
     )
 }
 
@@ -127,6 +136,7 @@ internal suspend fun DashTransport.steeredBy(
         refusal = routed.refusal,
         openSegment = routed.openSegment,
         openRange = routed.openRange,
+        openArriving = routed.openArriving,
     )
 }
 
@@ -218,7 +228,9 @@ public object DashDoor {
      * [dateOf] reads the `Date` header of a reader that [open] made. The returned reader closes
      * [io] with it. [openSegment] is [open] for a segment the manifest named, when the transport
      * keeps segments in a store (#547). [openRange] is [open] at a byte offset whose first request
-     * carries the range (#619), or null to open and seek.
+     * carries the range (#619), or null to open and seek. [openArriving] is [open] for a segment
+     * the server may still be writing (#1406), or null for a transport that gives nothing before a
+     * response is whole; such a segment is then listed only once it is complete.
      *
      * A Smooth Streaming client manifest plays through the same door (#700). It is recognised by
      * its content type, by a path that ends in `.ism/Manifest` or `.isml/Manifest`, or by its root
@@ -234,6 +246,7 @@ public object DashDoor {
         maxSegmentBytes: Long = MAX_SEGMENT_BYTES,
         openSegment: (suspend (url: String) -> MediaIo?)? = null,
         openRange: (suspend (url: String, offset: Long, length: Long?) -> MediaIo?)? = null,
+        openArriving: (suspend (url: String) -> MediaIo?)? = null,
     ): MediaIo? {
         val location = io.location
         var smooth = SmoothDetection.declared(io.contentType, location)
@@ -287,6 +300,9 @@ public object DashDoor {
                     }
                 },
                 downloaded = (io as? DownloadedMedia)?.isDownloaded == true,
+                openArriving = openArriving?.let { arriving ->
+                    { url -> arriving(url) ?: throw DashUrlRefusedException("${shownUri(url)} is not an http or https address") }
+                },
             ),
         )
     }
@@ -519,6 +535,7 @@ public object DashDoor {
             refusal = transport.refusal,
             openSegment = transport.openSegment,
             openRange = transport.openRange,
+            openArriving = transport.openArriving,
         )
     }
 

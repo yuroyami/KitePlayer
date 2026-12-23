@@ -160,4 +160,34 @@ class DownloadMeterTest {
         val sink = ByteArray(65_536)
         while (pipe.readAvailable(sink, 0, sink.size) >= 0) Unit
     }
+
+    /** A segment that is still being written arrives at the rate of the stream, which is not the link's (#1406). */
+    @Test
+    fun theWaitForBytesThatAreNotMadeYetIsNotTheRate() = runTest {
+        suspend fun rate(arriving: Boolean): Long? {
+            val body = ByteChannel(autoFlush = true)
+            val pipe = ByteChannel(autoFlush = true)
+            val meter = DownloadMeter()
+            // Each half second a part of 256 KiB is made, and the link carries 64 KiB in 10 ms.
+            val writer = launch {
+                repeat(8) {
+                    delay(460)
+                    repeat(4) {
+                        delay(10)
+                        body.writeFully(ByteArray(65_536))
+                    }
+                }
+                body.flushAndClose()
+            }
+            val reader = launch { drain(pipe) }
+            copyMeasured(body, pipe, meter, testTimeSource.markNow(), testTimeSource, arriving = arriving)
+            pipe.flushAndClose()
+            reader.join()
+            writer.join()
+            return meter.bitsPerSecond()
+        }
+        assertTrue(assertNotNull(rate(arriving = false)) < 5_000_000L, "the plain measure takes the making for the link")
+        val link = assertNotNull(rate(arriving = true))
+        assertTrue(link in 45_000_000L..80_000_000L, "$link")
+    }
 }

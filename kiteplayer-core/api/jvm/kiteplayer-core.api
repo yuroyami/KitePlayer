@@ -3873,6 +3873,11 @@ public final class io/github/yuroyami/kiteplayer/mp4/Fmp4Rewrite {
 	public final fun ticks (JJ)J
 }
 
+public final class io/github/yuroyami/kiteplayer/mp4/Fmp4Rewrite$Arriving {
+	public fun <init> (Ljava/util/List;)V
+	public final fun rewrite ([B)[B
+}
+
 public final class io/github/yuroyami/kiteplayer/mp4/Fmp4Rewrite$Plan {
 	public fun <init> (Lio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;Lio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;JLjava/lang/Long;Z)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;Lio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;JLjava/lang/Long;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V

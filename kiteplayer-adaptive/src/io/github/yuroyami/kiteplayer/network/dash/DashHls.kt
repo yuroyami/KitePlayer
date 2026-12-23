@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.network.StandInLatency
+
 /**
  * One media segment with its place in time: [startMicros] and [durationMicros] are Period time,
  * or presentation time in a plan that joins Periods (#403).
@@ -26,6 +28,28 @@ internal class DashTimedSegment(
  * element. Digital rights management is out of scope, so such a set is never played (#404).
  */
 internal val DashAdaptationSet.isProtected: Boolean get() = contentProtectionSchemes.isNotEmpty()
+
+/**
+ * What a live playlist says of its delay (#1406): the manifest's `Latency@target` in [targetMicros],
+ * or null, and how far the end of its list lies past the time of day in [aheadMicros]. With
+ * [exact] the reader has the next segment in the list before it can be asked for, and reads
+ * each one from [earlyMicros] before its end, so the target holds as it is.
+ */
+internal class DashDelay(
+    val targetMicros: Long?,
+    val aheadMicros: Long,
+    val earlyMicros: Long,
+    val exact: Boolean,
+    val arriving: Boolean,
+) {
+    /**
+     * The delay to hold for segments as long as [longestMicros], or null with no target. Unless
+     * [exact], it is two segments at least, as every live start here is (#1298), and no delay can
+     * be shorter than the wait for a segment's first bytes.
+     */
+    fun holdMicros(longestMicros: Long): Long? =
+        targetMicros?.let { maxOf(it, if (exact) longestMicros - earlyMicros else 2 * longestMicros) }
+}
 
 /** A representation's segments in order, after its initialization, if it has one. */
 internal class DashTimedPlan(
@@ -316,6 +340,11 @@ internal object DashHls {
          * with its start on the plan's timeline, in KitePlayer's own tag, which places them.
          */
         planTimes: Boolean = false,
+        /**
+         * For a live presentation that states a delay or lists its segments early, what it says of
+         * them (#1406). The start then counts from the time of day, not from the end of the list.
+         */
+        delay: DashDelay? = null,
     ): String =
         buildString {
             val longest = plan.segments.maxOfOrNull { it.durationMicros } ?: 1_000_000L
@@ -325,8 +354,16 @@ internal object DashHls {
             if (!live) append("#EXT-X-PLAYLIST-TYPE:VOD\n")
             if (live && !ended && startAtFirstSegment) {
                 append("#EXT-X-START:TIME-OFFSET=0\n")
-            } else if (live && !ended && startBehindLiveMicros != null && startBehindLiveMicros > 0) {
-                append("#EXT-X-START:TIME-OFFSET=-").append(seconds(maxOf(startBehindLiveMicros, 2 * longest))).append('\n')
+            } else if (live && !ended) {
+                val hold = delay?.holdMicros(longest)
+                val behind = hold ?: startBehindLiveMicros?.takeIf { it > 0 }?.let { maxOf(it, 2 * longest) }
+                if (behind != null) {
+                    val fromTheEnd = (behind + (delay?.aheadMicros ?: 0L)).coerceAtLeast(1_000L)
+                    append("#EXT-X-START:TIME-OFFSET=-").append(seconds(fromTheEnd)).append('\n')
+                }
+            }
+            if (live && !ended && delay != null) {
+                append(StandInLatency(delay.holdMicros(longest), delay.aheadMicros, delay.arriving).tag()).append('\n')
             }
             // A thumbnail set's playlist is an image playlist: each segment one grid image, whose
             // tiles share its time evenly (#433).

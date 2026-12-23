@@ -10,6 +10,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
@@ -407,6 +408,28 @@ class SelectVariantTest {
         assertEquals(1, harness.core.snapshots.value.tracks.selectedVariant, "no step up without room to spare")
         assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
         harness.close()
+    }
+
+    /** Media that is still being made comes no faster than it plays, over the fastest link (#1406). */
+    @Test
+    fun aLowLatencyStreamStepsDownForItsLinkAndNotForItsPace() = runTest {
+        suspend fun chosen(measured: Long, holdBack: Duration?): Int? {
+            val script = MediaScript(
+                durationUs = 180_000_000,
+                variants = variants,
+                linkBitsPerSecond = { 4_950_000 },
+                measuredBitsPerSecond = measured,
+                liveHoldBack = holdBack,
+            )
+            val harness = CoreHarness(this, script = script)
+            harness.openThroughIo { LinkIo(script, harness.clock) }
+            harness.core.play()
+            harness.run(25.seconds)
+            return harness.core.snapshots.value.tracks.selectedVariant.also { harness.close() }
+        }
+        assertEquals(0, chosen(measured = 7_000_000, holdBack = 3.seconds), "the link carries the variant")
+        assertEquals(1, chosen(measured = 2_000_000, holdBack = 3.seconds), "the link does not")
+        assertEquals(1, chosen(measured = 7_000_000, holdBack = null), "any other stream is judged by what it reads")
     }
 
     @Test

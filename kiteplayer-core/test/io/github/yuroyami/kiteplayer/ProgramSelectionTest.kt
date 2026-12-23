@@ -227,4 +227,26 @@ class ProgramSelectionTest {
         assertEquals(streams, programCandidates(streams, listOf(film), film), "one channel restricts nothing")
         assertEquals(streams, programCandidates(streams, programs, null))
     }
+
+    /** The last call wins, also when it names the programme that plays while another change waits (#1242). */
+    @Test
+    fun choosingTheAutomaticProgrammeCancelsAChangeThatStillWaits() = runTest {
+        val script = MediaScript(
+            durationUs = 30_000_000,
+            additionalAudioTracks = listOf(ScriptedAudioTrack(index = 2, marker = 2f, language = "fre", title = "B sound")),
+            programs = listOf(
+                MediaProgram(101, listOf(TrackId(0), TrackId(1)), name = "A"),
+                MediaProgram(202, listOf(TrackId(0), TrackId(2)), name = "B"),
+            ),
+        )
+        val harness = CoreHarness(this, script = script)
+        harness.openWithRenderer()
+        val first = async { runCatching { harness.core.selectProgram(202) } }
+        val second = async { runCatching { harness.core.selectProgram(null) } }
+        harness.run(500.milliseconds)
+        assertEquals(101, harness.core.snapshots.value.tracks.selectedProgram)
+        assertEquals("a later selectProgram replaced this one before it applied", first.await().exceptionOrNull()?.message)
+        assertEquals(null, second.await().exceptionOrNull())
+        harness.close()
+    }
 }

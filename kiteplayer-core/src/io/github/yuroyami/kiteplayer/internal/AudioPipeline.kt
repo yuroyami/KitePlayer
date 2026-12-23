@@ -95,24 +95,44 @@ internal class AudioPipeline(
 
     private val mixer = ChannelMixer(sourceFormat, targetFormat, onWarning, downmix, upmix)
 
+    /**
+     * The rate the binaural downmix runs at. The measured responses stop at 48 kHz and get longer
+     * with the rate, so its cost grows with the square of it: 5.1 at 192 kHz took a whole core. A
+     * source above 48 kHz is therefore brought down first, to the device's rate when that is no
+     * higher, and otherwise to 48 or 44.1 kHz (#1257).
+     */
+    private val binauralRate: Int = when {
+        sourceFormat.sampleRate <= BINAURAL_MAX_RATE -> sourceFormat.sampleRate
+        targetFormat.sampleRate <= BINAURAL_MAX_RATE -> targetFormat.sampleRate
+        sourceFormat.sampleRate % 44_100 == 0 -> 44_100
+        else -> BINAURAL_MAX_RATE
+    }
+
     /** The binaural downmix in the mixer's place, or null for the mixer (#1013). */
-    private val binauralStage: BinauralStage? =
-        if (binaural && targetFormat.channels == 2) BinauralStage.create(sourceFormat, downmix) else null
+    private val binauralStage: BinauralStage? = if (binaural && targetFormat.channels == 2) {
+        BinauralStage.create(sourceFormat.copy(sampleRate = binauralRate), downmix)
+    } else {
+        null
+    }
 
     /** True when the binaural downmix folds this source (#1013). */
     val isBinaural: Boolean get() = binauralStage != null
 
+    /** How long the responses of the binaural downmix are, or null without it. For tests. */
+    internal val binauralTaps: Int? get() = binauralStage?.taps
+
+    /** The conversion of every source channel down to [binauralRate], or null when none is needed. */
+    private var beforeBinaural: AudioResampler? =
+        if (binauralStage != null) buildResampler(sourceFormat.sampleRate, binauralRate, sourceFormat.channels) else null
+
     /** The rate conversion, or null when the rates match and there is nothing to convert. */
-    private var resampler: AudioResampler? = buildResampler()
+    private var resampler: AudioResampler? = buildResampler(conversionRate(), targetFormat.sampleRate, targetFormat.channels)
 
     /** The rate the resampler converts from. The speed never changes it: the tempo stage owns that. */
-    private fun conversionRate(): Int = sourceFormat.sampleRate
+    private fun conversionRate(): Int = if (binauralStage != null) binauralRate else sourceFormat.sampleRate
 
-    private fun buildResampler(): AudioResampler? {
-        val sourceRate = conversionRate()
-        val targetRate = targetFormat.sampleRate
+    private fun buildResampler(sourceRate: Int, targetRate: Int, channels: Int): AudioResampler? {
         if (sourceRate == targetRate) return null
-        val channels = targetFormat.channels
         val factory = resamplerFactory ?: return SincResampler(sourceRate, targetRate, channels)
         return try {
             factory.create(sourceRate, targetRate, channels)
@@ -148,6 +168,7 @@ internal class AudioPipeline(
     private val targetChannels = targetFormat.channels
 
     private var clean = FloatArray(0)
+    private var lowered = FloatArray(0)
     private var mixed = FloatArray(0)
     private var resampled = FloatArray(0)
 
@@ -422,8 +443,8 @@ internal class AudioPipeline(
     }
 
     /** As [cleaned], in place, for what an app's own resampler wrote into this pipeline's buffer. */
-    private fun cleanInPlace(samples: FloatArray, frames: Int) {
-        val values = frames * targetChannels
+    private fun cleanInPlace(samples: FloatArray, frames: Int, channels: Int = targetChannels) {
+        val values = frames * channels
         if (allFinite(samples, values)) return
         for (i in 0 until values) if (!samples[i].isFinite()) samples[i] = 0f
     }
@@ -442,8 +463,18 @@ internal class AudioPipeline(
         var result: FloatArray
         val placed = binauralStage
         if (placed != null) {
-            mixed = grown(mixed, mixValues(frames))
-            placed.mix(input, mixed, frames)
+            var speakers = input
+            val before = beforeBinaural
+            if (before != null) {
+                val capacity = before.outputCapacity(frames)
+                lowered = grown(lowered, conversionValues(capacity, frames, sourceFormat.channels))
+                produced = before.process(input, frames, lowered)
+                checkWritten(produced, capacity)
+                cleanInPlace(lowered, produced, sourceFormat.channels)
+                speakers = lowered
+            }
+            mixed = grown(mixed, mixValues(produced))
+            placed.mix(speakers, mixed, produced)
             result = mixed
         } else if (mixer.isIdentity) {
             result = input
@@ -453,10 +484,11 @@ internal class AudioPipeline(
             result = mixed
         }
         val conversion = resampler
-        if (conversion != null) {
-            val capacity = conversion.outputCapacity(frames)
-            resampled = grown(resampled, conversionValues(capacity, frames))
-            produced = conversion.process(result, frames, resampled)
+        if (conversion != null && produced > 0) {
+            val given = produced
+            val capacity = conversion.outputCapacity(given)
+            resampled = grown(resampled, conversionValues(capacity, given))
+            produced = conversion.process(result, given, resampled)
             checkWritten(produced, capacity)
             cleanInPlace(resampled, produced)
             result = resampled
@@ -571,25 +603,38 @@ internal class AudioPipeline(
         var total = 0
         // 1. The rate conversion's tail, through the tempo stage like any other buffer.
         val conversion = resampler
+        val before = beforeBinaural
+        val placed = binauralStage
+        if (before != null && placed != null) {
+            // What the conversion before the binaural downmix holds passes everything after it (#1257).
+            var capacity = before.outputCapacity(0)
+            lowered = grown(lowered, conversionValues(capacity, 0, sourceFormat.channels))
+            var drained = before.flush(lowered)
+            checkWritten(drained, capacity)
+            cleanInPlace(lowered, drained, sourceFormat.channels)
+            if (drained > 0) {
+                mixed = grown(mixed, mixValues(drained))
+                placed.mix(lowered, mixed, drained)
+                var tail = mixed
+                if (conversion != null) {
+                    val given = drained
+                    capacity = conversion.outputCapacity(given)
+                    resampled = grown(resampled, conversionValues(capacity, given))
+                    drained = conversion.process(mixed, given, resampled)
+                    checkWritten(drained, capacity)
+                    cleanInPlace(resampled, drained)
+                    tail = resampled
+                }
+                total = finishThroughTempo(tail, drained, total)
+            }
+        }
         if (conversion != null) {
             val capacity = conversion.outputCapacity(0)
             resampled = grown(resampled, conversionValues(capacity, 0))
             val drained = conversion.flush(resampled)
             checkWritten(drained, capacity)
             cleanInPlace(resampled, drained)
-            if (drained > 0) {
-                val tempoBefore = tempo.emittedFrames
-                var made = drained
-                var stretched = resampled
-                if (tempo.isBypassing) {
-                    tempo.passThrough(resampled, drained)
-                } else {
-                    made = tempo.process(resampled, drained)
-                    stretched = tempo.output
-                }
-                val shifted = pitchRun(stretched, made, tempoBefore, total)
-                total = appendFinished(chainOutput, shifted, total)
-            }
+            total = finishThroughTempo(resampled, drained, total)
         }
         // 2. Whatever the tempo stage was still holding, after it, through the pitch stage.
         val tempoBefore = tempo.emittedFrames
@@ -623,7 +668,23 @@ internal class AudioPipeline(
         return total
     }
 
-    /** The end-of-stream tail, which is up to two pieces and has to leave as one buffer. */
+    /** Runs a drained tail of [frames] through the tempo and pitch stages and appends it at [at]. */
+    private fun finishThroughTempo(tail: FloatArray, frames: Int, at: Int): Int {
+        if (frames <= 0) return at
+        val tempoBefore = tempo.emittedFrames
+        var made = frames
+        var stretched = tail
+        if (tempo.isBypassing) {
+            tempo.passThrough(tail, frames)
+        } else {
+            made = tempo.process(tail, frames)
+            stretched = tempo.output
+        }
+        val shifted = pitchRun(stretched, made, tempoBefore, at)
+        return appendFinished(chainOutput, shifted, at)
+    }
+
+    /** The end-of-stream tail, which is a few pieces and has to leave as one buffer. */
     private var finished: FloatArray = FloatArray(0)
 
     private fun appendFinished(source: FloatArray, frames: Int, at: Int): Int {
@@ -643,6 +704,7 @@ internal class AudioPipeline(
     fun reset() {
         clearPieces()
         mixer.reset()
+        beforeBinaural?.reset()
         binauralStage?.reset()
         resampler?.reset()
         tempo.reset()
@@ -660,6 +722,8 @@ internal class AudioPipeline(
 
     /** Releases the rate conversion. The owner calls it when it replaces this pipeline or closes. */
     override fun close() {
+        beforeBinaural?.close()
+        beforeBinaural = null
         resampler?.close()
         resampler = null
     }
@@ -683,12 +747,12 @@ internal class AudioPipeline(
      * The values the rate conversion asks for, room for [capacity] frames, refused before any is
      * allocated when the answer is negative or passes [MAX_STAGE_VALUES]. [frames] is the input.
      */
-    private fun conversionValues(capacity: Int, frames: Int): Int {
-        val values = capacity.toLong() * targetChannels
+    private fun conversionValues(capacity: Int, frames: Int, channels: Int = targetChannels): Int {
+        val values = capacity.toLong() * channels
         if (capacity < 0 || values > MAX_STAGE_VALUES) {
             throw refused(
-                "the rate conversion from ${conversionRate()} Hz to ${targetFormat.sampleRate} Hz asks for room " +
-                    "for $capacity frames of $targetChannels channels for $frames input frames, and the limit " +
+                "the rate conversion from ${sourceFormat.sampleRate} Hz to ${targetFormat.sampleRate} Hz asks for room " +
+                    "for $capacity frames of $channels channels for $frames input frames, and the limit " +
                     "is $MAX_STAGE_VALUES values",
             )
         }
@@ -708,6 +772,9 @@ internal class AudioPipeline(
          * 65,535 frames of 7.1 audio converted from 44.1 kHz to 192 kHz needs about 2.3 Mi.
          */
         const val MAX_STAGE_VALUES: Int = 4 * 1024 * 1024
+
+        /** The highest rate the binaural downmix runs at, that of its measured responses. */
+        private const val BINAURAL_MAX_RATE = 48_000
 
         /** The pitch ratios [pitch] takes: an octave either way. */
         const val MIN_PITCH: Double = 0.5

@@ -205,6 +205,40 @@ class BinauralStageTest {
         assertEquals(0.70710677f, right[0], FLOAT_TOLERANCE)
         assertTrue(left.drop(1).all { it == 0f })
     }
+
+    /** A source above 48 kHz is brought down before the stage, so its cost stays that of 48 kHz (#1257). */
+    @Test
+    fun aHighRateSourceIsConvolvedAtTheRateOfTheMeasuredResponses() {
+        fun taps(sourceRate: Int, targetRate: Int): Int? = AudioPipeline(
+            AudioFormat(sourceRate, 6, SampleFormat.F32, channelLayoutMask = 0x3FL),
+            AudioFormat(targetRate, 2, SampleFormat.F32),
+            binaural = true,
+        ).binauralTaps
+        assertEquals(256, taps(192_000, 48_000))
+        assertEquals(256, taps(192_000, 192_000))
+        assertEquals(256, taps(176_400, 44_100))
+        assertEquals(256, taps(96_000, 44_100))
+        assertEquals(256, taps(48_000, 48_000))
+    }
+
+    /** The two conversions around the stage lose no frame and keep the source's timeline (#1257). */
+    @Test
+    fun theConversionsAroundTheStageKeepEveryFrameAndItsTime() {
+        for (targetRate in listOf(48_000, 192_000, 44_100)) {
+            val source = AudioFormat(192_000, 6, SampleFormat.F32, channelLayoutMask = 0x3FL)
+            val pipeline = AudioPipeline(source, AudioFormat(targetRate, 2, SampleFormat.F32), binaural = true)
+            var made = 0
+            repeat(100) {
+                val input = FloatArray(1_920 * 6) { at -> if (at % 6 == 2) 0.1f else 0f }
+                made += pipeline.process(input, 1_920)
+                if (it > 1) {
+                    assertEquals(192_000.0 / targetRate, pipeline.pieceSlope(0), 1e-9)
+                }
+            }
+            made += pipeline.finish()
+            assertTrue(abs(made - targetRate) <= 2, "$made frames at $targetRate Hz from one second")
+        }
+    }
 }
 
 // Kotlin/JS reads a FloatArray element back as a 64-bit number, so it misses a Float literal by the float's rounding.

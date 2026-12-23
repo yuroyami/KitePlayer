@@ -19,9 +19,13 @@ import kotlin.math.sqrt
  * Positions are centred units: 0,0 is the middle and one unit is half the screen height. y points
  * down the screen, as `centred()` in the shader header does: y = -1 is the top edge and the first
  * row of the picture. The grid covers the whole screen, [rows] cells tall and as many columns as the
- * aspect ratio asks for, so a cell is square on any screen.
+ * aspect ratio asks for, so a cell is square on any screen. A screen so wide that the columns would
+ * pass [MOST_COLUMNS] gets fewer rows instead, so the ink still lands where it was put (#1464).
  */
-internal class MemoryField(val rows: Int = 108, private val withExtra: Boolean = false) {
+internal class MemoryField(rows: Int = 108, private val withExtra: Boolean = false) {
+    private val fullRows = rows
+    var rows: Int = rows
+        private set
     var columns: Int = (rows * 16 / 9)
         private set
     var aspect: Float = 16f / 9f
@@ -46,12 +50,21 @@ internal class MemoryField(val rows: Int = 108, private val withExtra: Boolean =
     private val flowOut = FloatArray(2)
     private var dirty = true
 
-    /** Sets the grid for a screen of this width over height. A change clears the grid. */
+    /**
+     * Sets the grid for a screen of this width over height. A change reads the old grid into the new
+     * one, so a screen whose size animates keeps its ink (#1464).
+     */
     fun size(aspect: Float) {
-        val wanted = (rows * aspect).roundToInt().coerceIn(32, 256)
-        if (wanted == columns && aspect == this.aspect) return
+        if (aspect == this.aspect || !(aspect > 0f)) return
+        val oldRows = rows
+        val oldColumns = columns
+        val oldAspect = this.aspect
+        val oldInk = ink
+        val oldAge = age
+        val oldExtra = extra
+        rows = fullRows.coerceAtMost((MOST_COLUMNS / aspect).toInt()).coerceAtLeast(2)
+        columns = (rows * aspect).roundToInt().coerceIn(LEAST_COLUMNS, MOST_COLUMNS)
         this.aspect = aspect
-        columns = wanted
         ink = FloatArray(columns * rows)
         age = FloatArray(columns * rows)
         spareInk = FloatArray(columns * rows)
@@ -59,6 +72,18 @@ internal class MemoryField(val rows: Int = 108, private val withExtra: Boolean =
         if (withExtra) {
             extra = FloatArray(columns * rows)
             spareExtra = FloatArray(columns * rows)
+        }
+        for (row in 0 until rows) {
+            val fromY = (yOf(row) + 1f) * oldRows * 0.5f
+            for (column in 0 until columns) {
+                val fromX = (xOf(column) + oldAspect) * oldRows * 0.5f
+                // A part of the screen that the old grid did not cover starts empty.
+                if (fromX < 0f || fromX > oldColumns) continue
+                val cell = row * columns + column
+                ink[cell] = sample(oldInk, fromX, fromY, oldColumns, oldRows)
+                age[cell] = sample(oldAge, fromX, fromY, oldColumns, oldRows)
+                extra?.let { new -> oldExtra?.let { new[cell] = sample(it, fromX, fromY, oldColumns, oldRows) } }
+            }
         }
         texture = PixelImage(columns, rows)
         dirty = true
@@ -259,7 +284,7 @@ internal class MemoryField(val rows: Int = 108, private val withExtra: Boolean =
         dirty = true
     }
 
-    private fun sample(field: FloatArray, x: Float, y: Float): Float {
+    private fun sample(field: FloatArray, x: Float, y: Float, columns: Int = this.columns, rows: Int = this.rows): Float {
         val px = (x - 0.5f).coerceIn(0f, columns - 1f)
         val py = (y - 0.5f).coerceIn(0f, rows - 1f)
         val left = px.toInt().coerceAtMost(columns - 2)
@@ -274,5 +299,9 @@ internal class MemoryField(val rows: Int = 108, private val withExtra: Boolean =
     companion object {
         /** Seconds of age the texture can carry. Older ink reads as this. */
         const val MOST_AGE = 8f
+
+        /** The fewest columns, for a sliver of a view, and the most, for a very wide one. */
+        private const val LEAST_COLUMNS = 8
+        private const val MOST_COLUMNS = 256
     }
 }

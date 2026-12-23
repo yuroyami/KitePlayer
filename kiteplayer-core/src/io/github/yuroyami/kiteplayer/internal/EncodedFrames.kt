@@ -10,21 +10,21 @@ import io.github.yuroyami.kiteplayer.AudioEncoding
  * - AC-3: always 1536 (ATSC A/52, six blocks of 256).
  * - E-AC-3: 256 for each audio block, from `numblkscod` (A/52 annex E), summed over the
  *   independent frames of substream 0 in the unit; dependent substreams carry the same time again.
- * - DTS: 32 times (NBLKS + 1), from the core frame header (ETSI TS 102 114).
+ * - DTS: 32 times (NBLKS + 1), from the core frame header (ETSI TS 102 114), at the core's own rate.
+ *   DTS-HD decodes at up to four times that rate, so its frames are counted at the decoded one.
  * - TrueHD: one access unit is 1/1200 of a second: 40 frames at 44.1 and 48 kHz, 80 at 88.2 and
  *   96 kHz and 160 at 176.4 and 192 kHz.
  */
 
 /**
  * The decoded frames the [length] bytes of [unit] from [offset] carry, or null when the unit does
- * not start with the sync word of [encoding]. [sampleRate] is the stream's decoded rate, which only
- * TrueHD needs.
+ * not start with the sync word of [encoding]. [sampleRate] is the rate the receiver is told.
  */
 internal fun encodedFrames(encoding: AudioEncoding, unit: ByteArray, offset: Int, length: Int, sampleRate: Int): Int? =
     when (encoding) {
         AudioEncoding.Ac3 -> if (hasAc3Sync(unit, offset, length)) AC3_FRAMES else null
         AudioEncoding.EAc3, AudioEncoding.EAc3Joc -> eac3Frames(unit, offset, length)
-        AudioEncoding.Dts, AudioEncoding.DtsHd -> dtsFrames(unit, offset, length)
+        AudioEncoding.Dts, AudioEncoding.DtsHd -> dtsFrames(unit, offset, length, sampleRate)
         AudioEncoding.DolbyTrueHd -> if (length > 0 && sampleRate > 0) truehdFrames(sampleRate) else null
     }
 
@@ -64,12 +64,21 @@ private fun hasDtsSync(b: ByteArray, at: Int, length: Int): Boolean =
         b[at].toInt() and 0xFF == 0x7F && b[at + 1].toInt() and 0xFF == 0xFE &&
         b[at + 2].toInt() and 0xFF == 0x80 && b[at + 3].toInt() and 0xFF == 0x01
 
-private fun dtsFrames(b: ByteArray, at: Int, length: Int): Int? {
+private fun dtsFrames(b: ByteArray, at: Int, length: Int, sampleRate: Int): Int? {
     if (!hasDtsSync(b, at, length)) return null
     // After the sync: FTYPE (1 bit), SHORT (5), CPF (1), NBLKS (7).
     val nblks = ((b[at + 4].toInt() and 0x01) shl 6) or ((b[at + 5].toInt() and 0xFC) shr 2)
-    return 32 * (nblks + 1)
+    val frames = 32 * (nblks + 1)
+    // After FSIZE (14 bits) and AMODE (6): SFREQ (4), the rate of the core.
+    val coreRate = DTS_RATES[(b[at + 8].toInt() and 0x3C) shr 2]
+    // The receiver may be told the rate of the extension, and the unit lasts as long as its core (#1169).
+    return if (coreRate > 0 && sampleRate > 0) (frames.toLong() * sampleRate / coreRate).toInt() else frames
 }
+
+/** The core rates of `SFREQ`, zero for a code that is not used (ETSI TS 102 114, table 5-5). */
+private val DTS_RATES = intArrayOf(
+    0, 8_000, 16_000, 32_000, 0, 0, 11_025, 22_050, 44_100, 0, 0, 12_000, 24_000, 48_000, 96_000, 192_000,
+)
 
 private fun truehdFrames(sampleRate: Int): Int = when {
     sampleRate >= 176_400 -> 160

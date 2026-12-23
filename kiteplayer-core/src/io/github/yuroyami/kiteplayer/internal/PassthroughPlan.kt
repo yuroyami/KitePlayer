@@ -62,7 +62,12 @@ internal fun planPassthrough(
         return PassthroughPlan.Decode("PassthroughConfig.encodings does not list $encoding")
     }
     if (speed != 1.0) return PassthroughPlan.Decode("passthrough plays only at speed 1, and the speed is $speed")
-    fun format(e: AudioEncoding) = EncodedAudioFormat(e, sampleRate, channels, codec)
+    // A DTS core holds at most 5.1 channels at 48 kHz, whatever its extensions decode to (#1169).
+    fun format(e: AudioEncoding) = if (e == AudioEncoding.Dts) {
+        EncodedAudioFormat(e, dtsCoreRate(sampleRate), minOf(channels, DTS_CORE_CHANNELS), codec)
+    } else {
+        EncodedAudioFormat(e, sampleRate, channels, codec)
+    }
     val asked = format(encoding)
     if (supports(asked)) return PassthroughPlan.Pass(asked, coreOnly = false)
     if (encoding == AudioEncoding.DtsHd && config.dtsCoreFallback && supports(format(AudioEncoding.Dts))) {
@@ -73,6 +78,15 @@ internal fun planPassthrough(
     }
     return PassthroughPlan.Decode("the output does not take $encoding")
 }
+
+/** The rate of the DTS core inside a track that decodes at [sampleRate]: 44.1 kHz or 48 kHz at most. */
+private fun dtsCoreRate(sampleRate: Int): Int = when {
+    sampleRate <= 48_000 -> sampleRate
+    sampleRate % 44_100 == 0 -> 44_100
+    else -> 48_000
+}
+
+private const val DTS_CORE_CHANNELS = 6
 
 /* FFmpeg's profile numbers (libavcodec/defs.h). */
 private const val FF_PROFILE_EAC3_DDP_ATMOS = 30

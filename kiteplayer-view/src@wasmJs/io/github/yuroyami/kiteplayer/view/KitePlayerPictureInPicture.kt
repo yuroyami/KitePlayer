@@ -3,10 +3,19 @@
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.PlayerEvent
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlin.js.JsAny
 
 /** The browser feature a web [KitePlayerPictureInPicture] opens its window with. */
@@ -34,7 +43,8 @@ public enum class WebPictureInPictureMode {
  *    class `kiteplayer-pip-placeholder`, keeps its place in the page. When the window closes, the
  *    canvas goes back in its place.
  * 2. [WebPictureInPictureMode.VideoElement]. A hidden, muted video element plays a live capture of
- *    the canvas, and the window's play and pause buttons play and pause the player.
+ *    the canvas. The window's play and pause buttons play and pause the player, and the window
+ *    follows a play or a pause that came from the page.
  *
  * A browser opens the window only inside the viewer's own click, so [start] asks at once and never
  * suspends. Call it from the click handler itself, with nothing awaited before it.
@@ -96,6 +106,8 @@ public class KitePlayerPictureInPicture internal constructor(
             setViewport = renderer::setViewport,
             play = player::play,
             pause = player::pause,
+            playRequested = player.state.map { it.playRequested },
+            seeks = player.events.filterIsInstance<PlayerEvent.SeekCompleted>(),
         )
 
         /**
@@ -118,12 +130,32 @@ public class KitePlayerPictureInPicture internal constructor(
             setViewport: (width: Int, height: Int, scale: Float) -> Unit,
             play: () -> Unit,
             pause: () -> Unit,
+        ): KitePlayerPictureInPicture? = createOrNull(canvas, setViewport, play, pause, emptyFlow(), emptyFlow())
+
+        /**
+         * Builds picture in picture as the overload above does, for a window that also follows the
+         * player. Without the two flows, a play or a pause outside the window leaves its button
+         * wrong, and its picture still where the browser pauses the video element with it (#1448).
+         *
+         * @param playRequested whether the player is asked to play: `PlayerSnapshot.playRequested`,
+         *        now and at each change.
+         * @param seeks emits after each seek, so a paused window shows the new picture.
+         */
+        public fun createOrNull(
+            canvas: JsAny,
+            setViewport: (width: Int, height: Int, scale: Float) -> Unit,
+            play: () -> Unit,
+            pause: () -> Unit,
+            playRequested: Flow<Boolean>,
+            seeks: Flow<Any?>,
         ): KitePlayerPictureInPicture? = webPictureInPictureOrNull(
             documentPictureInPicture = webDocumentPictureInPicture(),
             canvas = canvas,
             setViewport = setViewport,
             play = play,
             pause = pause,
+            playRequested = playRequested,
+            seeks = seeks,
         )
     }
 }
@@ -150,6 +182,8 @@ internal fun webPictureInPictureOrNull(
     setViewport: (width: Int, height: Int, scale: Float) -> Unit,
     play: () -> Unit,
     pause: () -> Unit,
+    playRequested: Flow<Boolean> = emptyFlow(),
+    seeks: Flow<Any?> = emptyFlow(),
 ): KitePlayerPictureInPicture? {
     if (!webIsPageElement(canvas)) return null
     if (documentPictureInPicture != null) {
@@ -162,7 +196,7 @@ internal fun webPictureInPictureOrNull(
     val video = webPrepareVideo(canvas) ?: return null
     return KitePlayerPictureInPicture(
         WebPictureInPictureMode.VideoElement,
-        VideoElementPictureInPicture(video, play, pause),
+        VideoElementPictureInPicture(video, play, pause, playRequested, seeks),
     )
 }
 
@@ -195,8 +229,11 @@ internal class DocumentWindowPictureInPicture(
     override val isPossible: Boolean get() = !closed
 
     override fun start() {
-        if (closed || window != null || requested) return
+        if (closed || window != null) return
+        // Before the return below: the last call wins, so a start after a stop keeps the window that
+        // the browser is still opening (#1449).
         wanted = true
+        if (requested) return
         requested = true
         webRequestWindow(
             dpip = documentPictureInPicture,
@@ -274,17 +311,45 @@ internal class DocumentWindowPictureInPicture(
  * idle capture costs almost nothing, where a live one cost about 8 CPU seconds a minute in headless
  * Chrome (#944). [start] adds a live capture track to the same stream, removes the idle one, plays
  * and asks for the window, all inside the click. Leaving the window swaps the idle track back.
+ *
+ * While the window shows, the video follows [playRequested]: a paused video element shows no new
+ * picture of its stream, and its window's button tells the element's state (#1448). A seek while
+ * paused plays the element for one picture. What this class does to the element comes back as an
+ * event too, and [ownPlays] and [ownPauses] keep those from the player.
  */
 internal class VideoElementPictureInPicture(
     private val video: JsAny,
     private val play: () -> Unit,
     private val pause: () -> Unit,
+    playRequested: Flow<Boolean>,
+    seeks: Flow<Any?>,
 ) : WebPictureInPictureWindow() {
 
     private var closed = false
 
+    /** What the player was last asked, or null before the flow said anything. */
+    private var playing: Boolean? = null
+    private var ownPlays = 0
+    private var ownPauses = 0
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
+
     init {
-        webListen(video, "enterpictureinpicture") { if (!closed) active.value = true }
+        scope.launch {
+            playRequested.collect {
+                playing = it
+                follow()
+            }
+        }
+        scope.launch {
+            seeks.collect { if (active.value && playing == false) showOnePicture() }
+        }
+        webListen(video, "enterpictureinpicture") {
+            if (!closed) {
+                active.value = true
+                // The element plays to open its window, and the player may be paused.
+                follow()
+            }
+        }
         webListen(video, "leavepictureinpicture") {
             active.value = false
             // Back to the idle capture, which keeps the frame the next start needs.
@@ -292,8 +357,29 @@ internal class VideoElementPictureInPicture(
         }
         // Forwarded only while the window shows: outside it the video plays and pauses for this
         // class's own reasons, not the viewer's.
-        webListen(video, "play") { if (active.value) play() }
-        webListen(video, "pause") { if (active.value) pause() }
+        webListen(video, "play") { if (ownPlays > 0) ownPlays-- else if (active.value) play() }
+        webListen(video, "pause") { if (ownPauses > 0) ownPauses-- else if (active.value) pause() }
+    }
+
+    /** Plays or pauses the element as the player is asked to, when it is not that way already. */
+    private fun follow() {
+        val wanted = playing ?: return
+        if (!active.value || webVideoPaused(video) != wanted) return
+        if (wanted) {
+            ownPlays++
+            webPlayVideo(video)
+        } else {
+            ownPauses++
+            webPauseVideo(video)
+        }
+    }
+
+    private fun showOnePicture() {
+        if (webVideoPaused(video)) {
+            ownPlays++
+            webPlayVideo(video)
+        }
+        webAfterOnePicture(video) { if (!closed) follow() }
     }
 
     override val isPossible: Boolean get() = !closed && webVideoCanOpen(video)
@@ -310,6 +396,7 @@ internal class VideoElementPictureInPicture(
     override fun close() {
         if (closed) return
         closed = true
+        scope.cancel()
         webExitVideoWindow(video)
         active.value = false
         webReleaseVideo(video)
@@ -489,6 +576,26 @@ private external fun webRequestVideoWindow(video: JsAny)
     }""",
 )
 private external fun webExitVideoWindow(video: JsAny)
+
+@JsFun("(v) => v.paused === true")
+private external fun webVideoPaused(video: JsAny): Boolean
+
+@JsFun("(v) => { const playing = v.play(); if (playing && playing.catch) playing.catch(() => {}); }")
+private external fun webPlayVideo(video: JsAny)
+
+@JsFun("(v) => { v.pause(); }")
+private external fun webPauseVideo(video: JsAny)
+
+/** Calls [done] once the element has shown one more picture, or after half a second without one. */
+@JsFun(
+    """(v, done) => {
+      let called = false;
+      const once = () => { if (!called) { called = true; done(); } };
+      if (typeof v.requestVideoFrameCallback === 'function') v.requestVideoFrameCallback(once);
+      setTimeout(once, 500);
+    }""",
+)
+private external fun webAfterOnePicture(video: JsAny, done: () -> Unit)
 
 /** Puts the idle track back in place of the live one, stops the live one, and pauses. */
 @JsFun(

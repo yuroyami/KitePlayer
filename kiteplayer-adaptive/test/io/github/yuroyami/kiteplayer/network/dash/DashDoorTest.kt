@@ -1,6 +1,8 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackException
 import kotlinx.coroutines.test.runTest
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
@@ -115,6 +117,23 @@ class DashDoorTest {
         assertNull(failure)
         assertTrue(answer !== COROUTINE_SUSPENDED, "the door suspended over a transport that never does")
         assertEquals("a2", answer)
+    }
+
+    /** A film whose every picture is encrypted is refused, clear sound or not, and names the system (#1157). */
+    @Test
+    fun aProtectedPictureWithClearSoundIsRefused() {
+        fun set(kind: String, clear: Boolean) = """<AdaptationSet mimeType="$kind/mp4">""" +
+            (if (clear) "" else """<ContentProtection schemeIdUri="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"/>""") +
+            """<SegmentTemplate media="$kind-${'$'}Number${'$'}.m4s" timescale="1" duration="2"/><Representation id="$kind" bandwidth="1"/></AdaptationSet>"""
+        fun route(vararg sets: String) = DashDoor.route(
+            "https://cdn.test/film.mpd",
+            DashManifestParser.parse("""<MPD type="static" mediaPresentationDuration="PT4S"><Period>${sets.joinToString("")}</Period></MPD>""", "https://cdn.test/film.mpd"),
+            DashUrlPolicy.Default, Long.MAX_VALUE,
+        )
+        val refused = assertFailsWith<PlaybackException> { route(set("video", clear = false), set("audio", clear = true)) }
+        assertEquals("Widevine", (refused.error as PlaybackError.DrmUnsupported).system)
+        route(set("video", clear = false), set("video", clear = true), set("audio", clear = true))
+        route(set("audio", clear = false), set("audio", clear = true))
     }
 
     @Test

@@ -293,10 +293,13 @@ public object DashDoor {
         val manifest = manifest.withoutEmptyPeriods()
         val period = manifest.periods.firstOrNull()
             ?: throw IllegalArgumentException("${shownUri(mpdUrl)} has no Period")
-        // Digital rights management is out of scope by decision (#404). An encrypted set beside
-        // clear ones is left out; a Period with nothing clear to show is refused, not decoded to noise.
+        // Digital rights management is out of scope by decision (#404). An encrypted set beside a
+        // clear one of its kind is left out; a Period with nothing clear to show is refused, not
+        // decoded to noise. A film whose every picture is encrypted is refused too: clear sound
+        // alone played over a black picture, and nothing told the viewer why (#1157).
         for ((index, each) in manifest.periods.withIndex()) {
-            val media = each.adaptationSets.filter { it.isVideo() || it.isAudio() }
+            val pictures = each.adaptationSets.filter { it.isVideo() }
+            val media = pictures.ifEmpty { each.adaptationSets.filter { it.isAudio() } }
             if (media.isNotEmpty() && media.all { it.isProtected }) {
                 // The typed refusal the HLS path gives too, so an app tells protection apart (#624).
                 val schemes = media.flatMap { it.contentProtectionSchemes }.distinct()

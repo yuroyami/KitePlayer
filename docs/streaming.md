@@ -307,6 +307,8 @@ the server sends it as text, XML or bytes, by its root element.
   of the one before it, and the picture holds for a moment. Such a stream, with a codec that
   changes along it, has no length and no seek, and `PlayerEvent.Ended` does not come at the join. An open again after a
   network failure starts at the live edge, in whichever stream run plays there.
+- An encrypted set beside a clear one of the same kind is left out. A film whose every picture is
+  encrypted is refused with `PlaybackError.DrmUnsupported`, also when its sound is clear (#1157).
 - The player does not resolve `xlink:href`, so a remote Period, as an ad slot often is, arrives
   with no adaptation sets. Such a Period, and any other with no picture and no sound, is left out:
   the Periods around it keep their place in time, and the presentation shows nothing for its length.

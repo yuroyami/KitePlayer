@@ -268,4 +268,100 @@ class InterstitialContractTest {
         assertNull(harness.core.interstitial.value)
         harness.close()
     }
+
+    /** An ad near the end of a film resumes it past its end, which ends the film once (#1114). */
+    private suspend fun TestScope.filmEndsAfterAnAdThatOutlastsIt(uri: String, seekToEnd: Boolean = false) {
+        val late = HlsDateRange(
+            7.seconds, "ad-1", InterstitialPlayback.CLASS, 1_791_000_007_000L, null, null, false,
+            mapOf("ID" to "ad-1", "CLASS" to InterstitialPlayback.CLASS, "X-ASSET-URI" to uri),
+        )
+        val harness = harness(this, late)
+        val seen = watch(harness)
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(9.seconds) { harness.core.interstitial.value != null }, "the asset plays")
+        if (seekToEnd) harness.core.seek(Pts(8_000_000), SeekMode.Precise)
+        assertTrue(harness.runUntil(5.seconds) { harness.core.snapshots.value.status == PlaybackStatus.Ended }, "the film ends after the ad")
+        assertTrue(harness.core.position() > 7.5.seconds, "it ended at ${harness.core.position()}")
+        harness.run(2.seconds)
+        assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status, "it does not play again")
+        assertEquals(1, seen.count { it is PlayerEvent.Ended })
+        assertTrue(harness.core.warningHistory().none { it.warning is PlaybackWarning.StartPositionIgnored })
+        harness.close()
+    }
+
+    @Test
+    fun aFilmEndsWhenAJoinedAdWouldResumeItPastItsEnd() = runTest { filmEndsAfterAnAdThatOutlastsIt("scripted://ad") }
+
+    @Test
+    fun aFilmEndsWhenAReopenedAdWouldResumeItPastItsEnd() = runTest { filmEndsAfterAnAdThatOutlastsIt("scripted://ad44") }
+
+    @Test
+    fun aFilmEndsWhenTheViewerSeeksToItsEndDuringAnAd() = runTest { filmEndsAfterAnAdThatOutlastsIt("scripted://ad", seekToEnd = true) }
+
+    /** A reader whose server refuses its address when the test says so. */
+    private class Reader : MediaIo {
+        override val size: Long = 4096
+        override val seekable: Boolean = true
+        var refusal: SourceRefusal? = null
+        override suspend fun read(into: ByteArray, offset: Int, length: Int): Int = -1
+        override suspend fun seek(position: Long) = Unit
+        override fun takeRefusal(): SourceRefusal? = refusal.also { refusal = null }
+        override fun close() {}
+    }
+
+    /** An address that expires during an ad opens the ad again, and not the film in its place (#1116). */
+    @Test
+    fun aRefusedAddressDuringAnAdOpensTheAdAgain() = runTest {
+        val readers = ArrayList<Reader>()
+        val config = PlayerConfig(network = NetworkConfig(ioResolver = MediaIoResolver { Reader().also { readers += it } }))
+        val harness = harness(this, range("X-ASSET-URI" to "scripted://ad", "X-RESUME-OFFSET" to "0"), config)
+        val opened = ArrayList<String>()
+        val scripts = harness.backend.scriptFor
+        harness.backend.scriptFor = { item -> opened += item.uri; scripts?.invoke(item) }
+        val seen = watch(harness)
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null })
+        harness.run(500.milliseconds)
+        opened.clear()
+        readers.forEach { it.refusal = SourceRefusal("https://cdn.test/ad.ts", 403) }
+        assertTrue(harness.runUntil(1.seconds) { opened.isNotEmpty() }, "something opened again")
+        assertEquals("scripted://ad", opened.first(), "the ad opened again")
+        assertTrue(harness.runUntil(4.seconds) { harness.core.interstitial.value == null }, "the ad ended")
+        assertTrue(harness.runUntil(2.seconds) { harness.core.position() > 3.seconds }, "the film goes on")
+        assertTrue(harness.core.position() < 3.6.seconds, "it resumed at ${harness.core.position()}")
+        assertEquals(1, seen.started().size)
+        harness.close()
+    }
+
+    /** A network lost during an ad is waited for with the film, at the place where it resumes (#1116). */
+    @Test
+    fun aNetworkLostDuringAnAdWaitsWithTheFilm() = runTest {
+        val faults = FaultPlan()
+        val config = PlayerConfig(network = NetworkConfig(autoResolve = false, recovery = NetworkRecovery(60.seconds, null)))
+        val film = MediaScript(
+            durationUs = 60_000_000, hasVideo = false,
+            timedEvents = listOf(0L to listOf<TimedEvent>(range("X-ASSET-URI" to "https://cdn.test/ad.m3u8", "X-RESUME-OFFSET" to "0"))),
+        )
+        val harness = CoreHarness(this, script = film, faults = faults, config = config)
+        harness.backend.scriptFor = { item -> if (item.uri.endsWith("ad.m3u8")) MediaScript(durationUs = 40_000_000, hasVideo = false) else null }
+        val seen = watch(harness)
+        harness.core.open(MediaItem("https://cdn.test/film.m3u8"))
+        harness.core.play()
+        assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null })
+        harness.run(500.milliseconds)
+        faults.readsFail = true
+        harness.backend.openFailureFor = { IllegalStateException("no route to host") }
+        assertTrue(harness.runUntil(40.seconds) { harness.core.snapshots.value.reconnecting }, "the player waits, and is ${harness.core.snapshots.value.status}")
+        assertNull(harness.core.interstitial.value, "no ad plays in the wait")
+        assertEquals(InterstitialEnd.Failed, seen.ended().single().reason)
+        assertEquals(3.seconds, harness.core.position(), "the film waits where it stopped")
+        faults.readsFail = false
+        harness.backend.openFailureFor = null
+        assertTrue(harness.runUntil(40.seconds) { harness.core.snapshots.value.status == PlaybackStatus.Playing }, "the film goes on")
+        harness.run(500.milliseconds)
+        assertTrue(harness.core.position() in 3.seconds..5.seconds, "it goes on at ${harness.core.position()}")
+        harness.close()
+    }
 }

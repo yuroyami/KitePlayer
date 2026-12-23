@@ -210,6 +210,19 @@ class HlsPlaylistsTest {
         assertNull(playlist.at(10))
     }
 
+    @Test
+    fun theServedPlaylistFindsAnAdvertisementBesideTheRealOne() {
+        val tag = "#EXT-X-DATERANGE:ID=\"ad\",CLASS=\"com.apple.hls.interstitial\",START-DATE=\"2026-10-07T21:34:04.000Z\","
+        val text = vod("seg").replace(
+            "#EXT-X-PLAYLIST-TYPE:VOD\n",
+            "#EXT-X-PLAYLIST-TYPE:VOD\n${tag}X-ASSET-URI=\"ad-0.m3u8\",X-RESUME-OFFSET=0\n" +
+                "${tag}X-ASSET-LIST=\"https://ads.test/list.json?a=1\"\n",
+        )
+        val served = assertNotNull(readSwitchablePlaylist(text, base)).served
+        assertTrue("${tag}X-ASSET-URI=\"https://cdn.test/hls/low/ad-0.m3u8\",X-RESUME-OFFSET=0\n" in served, served)
+        assertTrue("${tag}X-ASSET-LIST=\"https://ads.test/list.json?a=1\"\n" in served, served)
+    }
+
     /** The three readers of a range gave two answers to the third and the fourth (#1351). */
     @Test
     fun aByteRangeReadsTheSameEverywhere() {

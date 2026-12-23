@@ -84,7 +84,8 @@ class SelectVariantTest {
         assertTrue(harness.core.warningHistory().any { it.warning is PlaybackWarning.Reconnecting })
         val at = harness.core.position()
         online = true
-        harness.run(15.seconds)
+        // The waits between two attempts grow, so the next one may be half a minute away.
+        harness.run(40.seconds)
         assertTrue(harness.core.position() > at, "it plays on from $at, and stands at ${harness.core.position()}")
         assertEquals(null, harness.core.snapshots.value.error)
         harness.close()

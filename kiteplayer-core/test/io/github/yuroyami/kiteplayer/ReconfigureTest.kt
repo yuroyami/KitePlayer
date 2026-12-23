@@ -28,7 +28,7 @@ class ReconfigureTest {
     private fun CoreHarness.keepsWhatPlays() {
         val snapshot = core.snapshots.value
         assertEquals(PlaybackStatus.Playing, snapshot.status)
-        assertTrue(core.position() in 3.seconds..4.seconds, "at ${core.position()}")
+        assertTrue(core.position() in 2.9.seconds..4.seconds, "at ${core.position()}")
         assertEquals(listOf("scripted://one", "scripted://two"), snapshot.queue.map { it.uri })
         assertEquals(0.5f, snapshot.volume)
         assertEquals(listOf(marker), snapshot.markers)

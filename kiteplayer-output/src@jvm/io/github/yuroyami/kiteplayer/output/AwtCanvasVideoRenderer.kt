@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.FlashGuard
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi
@@ -237,7 +238,7 @@ public class AwtCanvasVideoRenderer(
         // than at the next frame, which a paused player never paints (#737).
         if (mode != FlashGuard.On) {
             val wasDimmed = synchronized(lock) { (lastDim < 1f).also { lastDim = 1f } }
-            if (wasDimmed) repaintRetained()
+            if (wasDimmed) repaintChange()
         }
     }
 
@@ -282,14 +283,19 @@ public class AwtCanvasVideoRenderer(
     override val outputSize: VideoSize?
         get() {
             val target = synchronized(lock) { if (closed) null else canvas } ?: return null
-            val width = target.width
-            val height = target.height
-            if (width <= 0 || height <= 0) return null
-            val transform = target.graphicsConfiguration?.defaultTransform
-            val scaleX = transform?.scaleX?.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
-            val scaleY = transform?.scaleY?.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
-            return VideoSize((width * scaleX).roundToInt(), (height * scaleY).roundToInt())
+            return devicePixels(target)
         }
+
+    /** The size of [target] in the pixels of its screen, or null while it has no size. */
+    private fun devicePixels(target: Canvas): VideoSize? {
+        val width = target.width
+        val height = target.height
+        if (width <= 0 || height <= 0) return null
+        val transform = target.graphicsConfiguration?.defaultTransform
+        val scaleX = transform?.scaleX?.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+        val scaleY = transform?.scaleY?.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+        return VideoSize((width * scaleX).roundToInt(), (height * scaleY).roundToInt())
+    }
 
     /** The canvas has no shader, so the engine warns when a render quality is set (#769). */
     override val appliesRenderQuality: Boolean get() = false
@@ -299,7 +305,7 @@ public class AwtCanvasVideoRenderer(
 
     override fun setScaleMode(mode: VideoScale) {
         synchronized(lock) { scaleMode = mode }
-        repaintRetained()
+        repaintChange()
     }
 
     override fun setTransform(transform: VideoTransform) {
@@ -311,7 +317,7 @@ public class AwtCanvasVideoRenderer(
         }
         // A turn changed while a picture is held reshapes the view at once, not with the next frame (#428).
         reshaped?.let { (size, turn) -> onVideoGeometry(size, turn) }
-        repaintRetained()
+        repaintChange()
     }
 
     /** The whole sphere and a tile of it, which this renderer draws a view into on the processor (#587). */
@@ -343,6 +349,48 @@ public class AwtCanvasVideoRenderer(
         lateRepaints ?: java.util.concurrent.Executors.newSingleThreadScheduledExecutor { task ->
             Thread(task, "kiteplayer-awt-repaint").apply { isDaemon = true }
         }.also { lateRepaints = it }
+
+    /**
+     * Redraws for a change of how the picture is shown. With a picture held it goes through
+     * [scheduleRepaint]: a pinch changes the framing up to 120 times a second on the engine's actor,
+     * and a paint of the whole window for each step held up play, pause and seek (#1438).
+     */
+    private fun repaintChange() {
+        val repaints = synchronized(lock) {
+            if (closed) return
+            if (lastImage != null) repaintLane() else null
+        }
+        if (repaints == null) repaintRetained() else scheduleRepaint(repaints)
+    }
+
+    private val sharpenPending = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Draws the view into a 360 degree picture once more when frames stop coming, on a screen with
+     * more pixels than points: at its full detail, which costs too much for each frame (#1439).
+     */
+    private fun sharpenWhenStill() {
+        val repaints = synchronized(lock) {
+            if (closed || sphere == null) return
+            repaintLane()
+        }
+        if (!sharpenPending.compareAndSet(false, true)) return
+        try {
+            repaints.schedule(
+                {
+                    sharpenPending.set(false)
+                    if (framesArrive()) sharpenWhenStill() else repaintRetained()
+                },
+                playingWindowNanos,
+                java.util.concurrent.TimeUnit.NANOSECONDS,
+            )
+        } catch (closedMeanwhile: java.util.concurrent.RejectedExecutionException) {
+            sharpenPending.set(false)
+        }
+    }
+
+    /** Whether the last frame is so recent that the picture plays. */
+    private fun framesArrive(): Boolean = System.nanoTime() - lastPresentNanos.get() < playingWindowNanos
 
     /**
      * Redraws the retained picture with the view and the cues as they now are, off the caller's
@@ -380,8 +428,8 @@ public class AwtCanvasVideoRenderer(
      * returns sees the new canvas, or none. A paint that was already running and outlives the wait,
      * which takes a stall such as a long garbage collection, keeps the previous canvas it read and
      * can still finish drawing into its `BufferStrategy` while the peer goes, where AWT drops the
-     * picture or the paint fails. A picture that never reached the screen this way is lost, and
-     * the next frame paints into the new canvas.
+     * picture or the paint fails. The picture held is painted into the new canvas off the caller's
+     * thread, so a paused player shows it there too (#1502).
      */
     public fun setCanvas(canvas: Canvas?) {
         val previous = fenced {
@@ -394,31 +442,45 @@ public class AwtCanvasVideoRenderer(
         if (previous !== canvas) {
             previous?.removeComponentListener(resizeListener)
             canvas?.addComponentListener(resizeListener)
+            val repaints = synchronized(lock) { if (closed || canvas == null || lastImage == null) null else repaintLane() }
+            if (repaints != null) scheduleRepaint(repaints)
         }
+    }
+
+    /** The reasons already said, so a file that fails on every picture says it once (#1436). */
+    private val saidFailures: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private fun sayOnce(what: String, failure: Throwable) {
+        val reason = "$what: ${failure.message ?: failure::class.simpleName}"
+        if (saidFailures.size < MAX_SAID_FAILURES && saidFailures.add(reason)) KiteLog.log(LOG_TAG, reason)
+    }
+
+    /** Closes a frame that nobody will see, and counts it. */
+    private fun refuse(frame: VideoFrame): Boolean {
+        frame.close()
+        failed.incrementAndGet()
+        return false
     }
 
     override suspend fun present(frame: VideoFrame, targetNanos: Long): Boolean {
         val target = synchronized(lock) { if (closed) null else canvas }
-        if (target == null) {
-            frame.close()
-            failed.incrementAndGet()
-            return false
-        }
+        if (target == null) return refuse(frame)
         val width = frame.size.width
         val height = frame.size.height
-        if (width <= 0 || height <= 0) {
-            frame.close()
-            failed.incrementAndGet()
-            return false
+        if (width <= 0 || height <= 0) return refuse(frame)
+        val image = try {
+            takeSpare(width, height) ?: BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        } catch (full: OutOfMemoryError) {
+            // An 8K picture takes 133 MB. Without them the picture is lost, and not the film.
+            sayOnce("no memory for a ${width}x$height picture", full)
+            return refuse(frame)
         }
-        val image = takeSpare(width, height) ?: BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
         val raster = (image.raster.dataBuffer as java.awt.image.DataBufferInt).data
         val painted = try {
             painter.paintArgb(frame, raster, width, height)
         } catch (t: Throwable) {
-            frame.close()
-            failed.incrementAndGet()
-            return false
+            sayOnce("a ${frame.pixelFormat} picture could not be drawn", t)
+            return refuse(frame)
         }
         val crop = frame.crop?.takeIf { !it.isEmpty && it.fits(width, height) }
         // The crop comes off first and shares the pixels, so everything after it, the fit, the
@@ -432,7 +494,7 @@ public class AwtCanvasVideoRenderer(
         val rotation = frame.rotationDegrees
         val mirrored = frame.mirrored
         val pts = frame.pts
-        if (painted) announceToneMap(frame)
+        if (painted) announceToneMap(frame) else sayOnce("a ${frame.pixelFormat} picture could not be drawn", UnsupportedOperationException("the converter does not take it"))
         frame.close()
         if (!painted) {
             failed.incrementAndGet()
@@ -470,6 +532,7 @@ public class AwtCanvasVideoRenderer(
             return false
         }
         presented.incrementAndGet()
+        if (devicePixels(target)?.let { it.width > target.width } == true) sharpenWhenStill()
         // Best effort by design: the AWT blit returned, which is the closest this path can
         // observe to pixels on glass.
         eventFlow.tryEmit(RendererEvent.FramePresented(pts, atNanos = System.nanoTime(), exact = false))
@@ -556,11 +619,18 @@ public class AwtCanvasVideoRenderer(
         if (open) paintNow()
     }
 
-    /** Paints the retained picture, or the background with none, and answers true only when it reached the screen. */
+    /**
+     * Paints the retained picture, or the background with none, and answers true only when it reached
+     * the screen. A canvas that goes away in the middle of a paint makes AWT throw, and that costs
+     * this one paint and not the playback (#1436).
+     */
     private fun paintNow(): Boolean {
         paintLock.lock()
         try {
             return paintHeld()
+        } catch (gone: RuntimeException) {
+            sayOnce("a paint into the canvas failed", gone)
+            return false
         } finally {
             paintLock.unlock()
         }
@@ -625,6 +695,8 @@ public class AwtCanvasVideoRenderer(
      * Draws the view into the retained picture and hands it to the presenter as a picture that
      * fills the canvas. It is drawn at the canvas's size, or at the picture's own detail when that
      * is less, and the presenter's bilinear scale fills the rest (see [SphereViewRemap.viewSize]).
+     * On a screen with more pixels than points the size counts pixels while the picture stands, and
+     * points while frames arrive, which costs a quarter on a screen with a scale of 2 (#1439).
      * Only with [paintLock] held, which is what keeps [sphereRemap] and [viewImage] to one paint at
      * a time.
      */
@@ -643,7 +715,8 @@ public class AwtCanvasVideoRenderer(
         val canvasWidth = target.width
         val canvasHeight = target.height
         if (canvasWidth <= 0 || canvasHeight <= 0) return false
-        val (width, height) = SphereViewRemap.viewSize(canvasWidth, canvasHeight, size.width, projection, view)
+        val room = devicePixels(target)?.takeIf { !framesArrive() } ?: VideoSize(canvasWidth, canvasHeight)
+        val (width, height) = SphereViewRemap.viewSize(room.width, room.height, size.width, projection, view)
         val drawn = viewImage?.takeIf { it.width == width && it.height == height }
             ?: BufferedImage(width, height, BufferedImage.TYPE_INT_RGB).also { viewImage = it }
         val pixels = (drawn.raster.dataBuffer as java.awt.image.DataBufferInt).data
@@ -682,6 +755,11 @@ public class AwtCanvasVideoRenderer(
 
 /** How long [AwtCanvasVideoRenderer.setCanvas] and its close wait for a paint in flight. */
 private const val CANVAS_FENCE_TIMEOUT_MS = 500L
+
+private const val LOG_TAG = "KitePlayer/awt"
+
+/** Enough different reasons to say; a message that carries a changing number must not fill the log. */
+private const val MAX_SAID_FAILURES = 16
 
 /** A frame within this long means the picture plays, and its next frame will draw a turned view. */
 private const val PLAYING_WINDOW_NANOS = 100_000_000L

@@ -570,6 +570,110 @@ class AwtCanvasVideoRendererTest {
         r.close()
     }
 
+    /** Waits up to five seconds for a paint that another thread makes. */
+    private fun waitUntil(what: String, holds: () -> Boolean) {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (!holds()) {
+            check(System.nanoTime() < deadline) { "no $what" }
+            Thread.sleep(5)
+        }
+    }
+
+    /** Each step of a pinch painted the window on the engine's actor before it returned (#1438). */
+    @Test
+    fun aPinchDoesNotWaitForPaintsAndItsStepsShareThem() = runTest {
+        val r = renderer()
+        val presenter = CountingPresenter(holdMillis = 0)
+        r.presenter = presenter
+        r.playingWindowNanos = 0L
+        r.setCanvas(DisplayableCanvas())
+        assertTrue(r.present(CountingFrame(), 0L))
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val held = java.util.concurrent.atomic.AtomicInteger()
+        r.presenter = object : CanvasPresenter {
+            override fun present(
+                canvas: java.awt.Canvas,
+                image: BufferedImage?,
+                layout: FrameLayout?,
+                overlay: io.github.yuroyami.kiteplayer.spi.SubtitleOverlay?,
+                dim: Float,
+                decoration: AwtCanvasDecoration?,
+            ): Boolean {
+                held.incrementAndGet()
+                return gate.await(20, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+        // Every call returns although no paint can end, or this test ends at its time limit.
+        repeat(20) { r.setTransform(io.github.yuroyami.kiteplayer.VideoTransform(zoom = 1f + it / 20f)) }
+        waitUntil("paint of the pinch") { held.get() > 0 }
+        gate.countDown()
+        Thread.sleep(200)
+        assertTrue(held.get() in 1..2, "${held.get()} paints for one pinch")
+        r.close()
+    }
+
+    /** The floating window took a paused picture and gave the page its canvas back empty (#1502). */
+    @Test
+    fun aHeldPictureIsPaintedIntoTheNextCanvas() = runTest {
+        val r = renderer()
+        val presenter = CountingPresenter(holdMillis = 0)
+        r.presenter = presenter
+        r.playingWindowNanos = 0L
+        r.setCanvas(DisplayableCanvas())
+        assertTrue(r.present(CountingFrame(), 0L))
+        r.setCanvas(DisplayableCanvas())
+        waitUntil("paint into the next canvas") { presenter.paints.get() == 2 }
+        assertEquals(true, presenter.drawn.last().first)
+        r.close()
+    }
+
+    /** A canvas that goes away in the middle of a paint costs one picture (#1436). */
+    @Test
+    fun aPaintThatThrowsLosesOnePictureAndNothingElse() = runTest {
+        val r = renderer()
+        var gone = true
+        val strategy = object : java.awt.image.BufferStrategy() {
+            override fun getCapabilities(): java.awt.BufferCapabilities = error("unused")
+            override fun getDrawGraphics(): java.awt.Graphics =
+                if (gone) throw NullPointerException("the peer went away") else BufferedImage(160, 90, BufferedImage.TYPE_INT_RGB).createGraphics()
+            override fun contentsLost(): Boolean = false
+            override fun contentsRestored(): Boolean = false
+            override fun show() = Unit
+        }
+        r.setCanvas(StrategyCanvas(strategy))
+        val said = mutableListOf<String>()
+        io.github.yuroyami.kiteplayer.KiteLog.install { _, message -> said += message }
+        try {
+            repeat(2) {
+                val lost = CountingFrame()
+                assertFalse(r.present(lost, 0L))
+                assertEquals(1, lost.closes)
+            }
+        } finally {
+            io.github.yuroyami.kiteplayer.KiteLog.install(null)
+        }
+        assertEquals(1, said.count { "the peer went away" in it }, "the reason is said once: $said")
+        gone = false
+        assertTrue(r.present(CountingFrame(), 0L))
+        assertEquals(1L, r.presentedFrames)
+        assertEquals(2L, r.failedFrames)
+        r.close()
+    }
+
+    /** The view leaves out no picture pixel at its centre where the canvas has room (#1439). */
+    @Test
+    fun aViewIsDrawnWithAPixelForEachPicturePixelAtItsCentre() {
+        fun rows(picture: Int, fov: Float) = SphereViewRemap.viewSize(1920, 1080, picture, whole, io.github.yuroyami.kiteplayer.SphericalView(fieldOfView = fov)).second
+        assertEquals(513, rows(1920, 80f))
+        assertEquals(1059, rows(1920, 120f))
+        assertEquals(1080, rows(3840, 120f), "never more than the canvas has")
+        for ((picture, fov) in listOf(1920 to 80f, 1920 to 120f, 3840 to 60f)) {
+            // The angle between the two middle rows, in picture pixels.
+            val angle = 2 * kotlin.math.atan(kotlin.math.tan(Math.toRadians(fov / 2.0)) / rows(picture, fov))
+            assertTrue(angle * picture / (2 * Math.PI) <= 1.0001, "$picture at $fov leaves pixels out")
+        }
+    }
+
     // The view hands the canvas back just before AWT destroys the peer (#225).
     @Test
     fun `handing the canvas back waits for the paint in flight`() = runTest {
@@ -883,7 +987,7 @@ class AwtCanvasVideoRendererTest {
         assertTrue(s.show(strobe(30)).last() < 1f)
         val painted = s.presenter.dims.size
         s.renderer.setFlashGuard(io.github.yuroyami.kiteplayer.FlashGuard.Off)
-        assertTrue(s.presenter.dims.size > painted, "nothing was painted after the guard went off")
+        waitUntil("a paint after the guard went off") { s.presenter.dims.size > painted }
         assertEquals(1f, s.presenter.dims.last(), "the paused picture stayed dimmed")
         s.renderer.playingWindowNanos = 0L
         s.renderer.setOverlay(null)
@@ -1050,10 +1154,10 @@ class AwtCanvasVideoRendererTest {
         presenter.awaitPicture("a quarter turn to the right") { it.centre() == BandPicture.GREEN }
         r.setProjection(whole, io.github.yuroyami.kiteplayer.SphericalView(yaw = 180f))
         presenter.awaitPicture("the view behind, across the seam") { it.centre() == BandPicture.BLUE }
-        // 512 pixels round the sphere put 57 across 40 degrees, fewer than the 90 rows they span.
+        // At the centre 40 degrees of 512 pixels round the sphere fill 60 rows, fewer than the 90 there are.
         r.setProjection(whole, io.github.yuroyami.kiteplayer.SphericalView(fieldOfView = 40f))
         val (narrow, narrowLayout) = presenter.awaitPicture("the narrow view") { it.width != 160 }
-        assertEquals(101 to 57, narrow.width to narrow.height, "a narrow view has only the picture's own detail to draw")
+        assertEquals(106 to 60, narrow.width to narrow.height, "a narrow view has only the picture's own detail to draw")
         assertEquals(160 to 90, narrowLayout.width to narrowLayout.height, "and is scaled to fill the canvas")
         r.close()
     }

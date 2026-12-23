@@ -5,6 +5,7 @@ import java.awt.Insets
 import java.awt.Rectangle
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** The screen corner a floating picture window opens in. */
 public enum class FloatingCorner { TopLeft, TopRight, BottomLeft, BottomRight }
@@ -107,8 +108,11 @@ public class FloatingWindowLabels(
     )
 }
 
-/** The menu entry that plays or pauses: what it does now, so Pause while the player is active. */
-internal fun FloatingWindowLabels.playOrPause(active: Boolean): String = if (active) pause else play
+/**
+ * The menu entry that plays or pauses, for a player whose [playRequested] is this. It asks what the
+ * action asks: a player that opens the next item after a play is paused by it (#1437).
+ */
+internal fun FloatingWindowLabels.playOrPause(playRequested: Boolean): String = if (playRequested) pause else play
 
 /** The aspect a window has before any video has reported one. */
 internal const val DEFAULT_FLOATING_ASPECT: Float = 16f / 9f
@@ -181,6 +185,30 @@ internal fun floatingWindowBounds(
     val size = floatingWindowSize(usable, aspect, options)
     return cornerBounds(usable, size, options.corner, options.margin)
 }
+
+/**
+ * The bounds of a window at [current] once its picture has [aspect] (#1437): as large on the screen
+ * as before, around the corner of [usable] it sits closest to, and inside [usable].
+ */
+internal fun reshapedBounds(current: Rectangle, aspect: Float, usable: Rectangle): Rectangle {
+    val area = current.width.toFloat() * current.height
+    val widest = minOf(usable.width.toFloat(), usable.height * aspect).coerceAtLeast(1f)
+    val width = sqrt(area * aspect).coerceIn(minOf(MIN_FLOATING_WIDTH.toFloat(), widest), widest)
+    val size = Dimension(width.roundToInt(), (width / aspect).roundToInt().coerceAtLeast(1))
+    val atRight = current.centerX > usable.centerX
+    val atBottom = current.centerY > usable.centerY
+    val x = if (atRight) current.x + current.width - size.width else current.x
+    val y = if (atBottom) current.y + current.height - size.height else current.y
+    return Rectangle(
+        x.coerceIn(usable.x, maxOf(usable.x, usable.x + usable.width - size.width)),
+        y.coerceIn(usable.y, maxOf(usable.y, usable.y + usable.height - size.height)),
+        size.width,
+        size.height,
+    )
+}
+
+/** Whether a mouse that moved by ([dx], [dy]) since the press drags, or a hand only shook (#1437). */
+internal fun isDrag(dx: Int, dy: Int, threshold: Int): Boolean = abs(dx) > threshold || abs(dy) > threshold
 
 /** True when a press at ([x], [y]) in a window of [width] by [height] lands on the resize grip. */
 internal fun isOnResizeGrip(x: Int, y: Int, width: Int, height: Int): Boolean =

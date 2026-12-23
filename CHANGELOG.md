@@ -536,6 +536,15 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The desktop floating window takes the shape of each new video, clicks with a shaking hand, says
+  "Pause" while the player opens, and closes when its view is released (#1437).
+- On the desktop, a canvas that goes away in the middle of a paint, or a picture with no room in
+  memory, costs one picture and not the film, and the log says why (#1436).
+- A pinch on the desktop view no longer holds up play, pause and seek (#1438).
+- The desktop view draws a 360 degree video with all the detail the picture has at the centre of the
+  view (#1439).
+- A paused picture in the desktop view stays after a resize, after the window comes back, and in the
+  floating window (#1502).
 - Video that the browser decodes keeps its pixel shape, and VP9 has its right colours in standard
   range and in HDR (#1405, #1503).
 - HDR that the browser decodes is reported as tone mapped, and a picture larger than the texture

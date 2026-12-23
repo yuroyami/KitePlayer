@@ -22,8 +22,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
 /**
  * The texture coordinates of the four corners of the whole-window quad, bottom left, bottom right,
@@ -64,7 +62,7 @@ internal fun windowTexCoords(rotationDegrees: Int, mirrored: Boolean): FloatArra
  * The decoder writes into [codecTarget], whose Surface is this pass's SurfaceTexture. The view's
  * Surface reaches the pass through [viewTarget], which calls [switchTo] from Android's main
  * thread whenever the view's Surface changes. That call never waits on this pass's thread: it
- * takes [windowLock], which the pass holds only from making the window current to swapping it,
+ * takes the lock of [handover], which the pass holds only from making the window current to swapping it,
  * and for one second at most. Destroying the EGL window there lets go of the Surface before
  * `surfaceDestroyed` returns.
  *
@@ -96,17 +94,11 @@ internal class ViewGlWindow(
     /** Set when the history of the flash guard must start afresh: a clear, or a mode change. */
     private val guardForgets = AtomicBoolean(false)
 
-    /** Held from making the window current to its swap, and by [switchTo]. Fair, so a switch goes next. */
-    private val windowLock = ReentrantLock(true)
+    /** The view's Surface. Held from making the window current to its swap, and by [switchTo]. */
+    private val handover = SurfaceHandover(SWITCH_TIMEOUT_MILLIS, letGo = ::destroyWindow)
 
-    /** The view's Surface the window should be on, or null. Under [windowLock]. */
-    private var viewSurface: Surface? = null
-
-    /** The EGL window on [viewSurface], made at the next draw. Under [windowLock]. */
+    /** The EGL window on the view's Surface, made at the next draw. Under [handover]. */
     private var window: EGLSurface = EGL14.EGL_NO_SURFACE
-
-    /** True when a switch could not take [windowLock] in time: the draw lets go of the window first. */
-    private val windowStale = AtomicBoolean(false)
 
     private val gl: Gl
         get() {
@@ -182,30 +174,20 @@ internal class ViewGlWindow(
         handler.post {
             val configuration = lastDrawn ?: return@post
             val state = startup.get()?.getOrNull() ?: return@post
-            runCatching { windowLock.withLock { drawInto(state, configuration, System.nanoTime()) } }.onFailure(::logFailure)
+            runCatching { handover.draw { surface -> drawInto(state, surface, configuration, System.nanoTime()) } }.onFailure(::logFailure)
         }
     }
 
     /** Main thread, under [viewTarget]'s fence. Never waits on this pass's thread. */
     override fun switchTo(snapshot: MediaCodecSurfaceTarget.Snapshot) {
         val next = snapshot.surface?.takeIf { snapshot.isDisplayable }
-        if (!windowLock.tryLock(SWITCH_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-            // A draw is stuck in the driver. It lets go of the old window before its next draw.
-            KiteLog.log(LOG_TAG, "a draw still held the view's Surface $SWITCH_TIMEOUT_MILLIS ms after it changed")
-            windowStale.set(true)
-            return
-        }
-        try {
-            if (next !== viewSurface) {
-                destroyWindow()
-                viewSurface = next
-            }
-        } finally {
-            windowLock.unlock()
-        }
+        if (handover.switchTo(next)) return
+        // A draw is stuck in the driver. The next one lets go of the old window and takes the new Surface.
+        KiteLog.log(LOG_TAG, "a draw still held the view's Surface $SWITCH_TIMEOUT_MILLIS ms after it changed")
+        redraw()
     }
 
-    /** Under [windowLock]. The context is never current on the window outside that lock. */
+    /** Under [handover]. The context is never current on the window outside that lock. */
     private fun destroyWindow() {
         if (window === EGL14.EGL_NO_SURFACE) return
         val state = startup.get()?.getOrNull() ?: return
@@ -234,7 +216,7 @@ internal class ViewGlWindow(
         state.surfaceTexture.getTransformMatrix(state.transform)
         lastDrawn = configuration
         val shown = try {
-            windowLock.withLock { drawInto(state, configuration, timestamp) }
+            handover.draw { surface -> drawInto(state, surface, configuration, timestamp) }
         } catch (failure: Exception) {
             logFailure(failure)
             false
@@ -242,10 +224,9 @@ internal class ViewGlWindow(
         onDrawn(shown)
     }
 
-    /** Under [windowLock]: makes the window, draws the latched picture into it, and swaps. */
-    private fun drawInto(state: Gl, configuration: FrameConfiguration, timestamp: Long): Boolean {
-        if (windowStale.getAndSet(false)) destroyWindow()
-        val target = currentWindow(state) ?: return false
+    /** Under [handover]: makes the window on [surface], draws the latched picture into it, and swaps. */
+    private fun drawInto(state: Gl, surface: Surface?, configuration: FrameConfiguration, timestamp: Long): Boolean {
+        val target = currentWindow(state, surface) ?: return false
         try {
             eglCheck(EGL14.eglMakeCurrent(state.display, target, target, state.context), "make the view's window current")
             val factor = flashFactor(state, configuration.size)
@@ -291,8 +272,8 @@ internal class ViewGlWindow(
         }
     }
 
-    /** Under [windowLock]: the window on the view's Surface, made now if it is not yet. */
-    private fun currentWindow(state: Gl): EGLSurface? {
+    /** Under [handover]: the window on the view's Surface, made now if it is not yet. */
+    private fun currentWindow(state: Gl, viewSurface: Surface?): EGLSurface? {
         if (window !== EGL14.EGL_NO_SURFACE) return window
         val surface = viewSurface?.takeIf { it.isValid } ?: return null
         val made = EGL14.eglCreateWindowSurface(state.display, state.config, surface, intArrayOf(EGL14.EGL_NONE), 0)
@@ -326,8 +307,8 @@ internal class ViewGlWindow(
     private fun drawBlack() {
         if (closed.get()) return
         val state = gl
-        windowLock.withLock {
-            val target = currentWindow(state) ?: return
+        handover.draw { surface ->
+            val target = currentWindow(state, surface) ?: return@draw
             try {
                 eglCheck(EGL14.eglMakeCurrent(state.display, target, target, state.context), "make the view's window current")
                 GLES20.glClearColor(0f, 0f, 0f, 1f)
@@ -350,7 +331,7 @@ internal class ViewGlWindow(
         val finished = CountDownLatch(1)
         val posted = handler.post {
             try {
-                windowLock.withLock { destroyWindow() }
+                handover.draw { destroyWindow() }
                 startup.get()?.getOrNull()?.release()
             } catch (failure: Throwable) {
                 logFailure(failure)

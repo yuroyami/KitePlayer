@@ -581,6 +581,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- In `KitePlayerView` with the flash guard on, a stream that changes its picture size is no longer
+  stretched into the old shape, and a slow draw no longer loses a new Surface. Closing the renderer
+  no longer waits without a limit (#1417).
 - A software-decoded picture in `KitePlayerView` no longer starts a layout of the whole window with
   every frame, only when its shape changes (#1414).
 - On Android 14 and later the reports of shown frames no longer pass through the app's main thread,

@@ -218,7 +218,7 @@ private class FakeTarget(
     @Volatile var onLock: (() -> Unit)? = null
     var throwOnDraw: Throwable? = null
     val posts = AtomicInteger()
-    var released = 0
+    @Volatile var released = 0
     val canvases = mutableListOf<FakeCanvas>()
     val postedAfterDrawThrew = AtomicInteger()
 
@@ -659,6 +659,35 @@ class AndroidSurfaceSetSurfaceTest {
             returned.countDown()
         }
         return returned.await(waitMs, TimeUnit.MILLISECONDS)
+    }
+
+    /** The view closes its renderer on the main thread, which a stuck lock can be waiting for (#1417). */
+    @Test
+    fun aCloseReturnsWhileADrawIsStuckAndTheWorkerCleansUpLater() {
+        val drawing = CountDownLatch(1)
+        val finishDrawing = CountDownLatch(1)
+        val target = FakeTarget()
+        target.onLock = {
+            drawing.countDown()
+            finishDrawing.await(20, TimeUnit.SECONDS)
+        }
+        val renderer = renderer(target)
+        assertTrue(runBlocking { renderer.present(TestFrame(), 0) })
+        assertTrue(drawing.await(5, TimeUnit.SECONDS), "the drawing thread never locked a canvas")
+        val returned = CountDownLatch(1)
+        thread(name = "fake-main-thread") {
+            renderer.close()
+            returned.countDown()
+        }
+        try {
+            assertTrue(returned.await(5, TimeUnit.SECONDS), "close waited for a draw that never ends")
+            assertEquals(0, target.released, "the target is still in use")
+        } finally {
+            finishDrawing.countDown()
+        }
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (target.released == 0 && System.nanoTime() < deadline) Thread.sleep(1)
+        assertEquals(1, target.released)
     }
 
     @Test

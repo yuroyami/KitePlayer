@@ -321,6 +321,12 @@ public class CoreAudioSink private constructor(
     /** A change of spatial audio, until a collector takes it (#1012). Kept like [pendingFormat], which a fitting route clears. */
     private val pendingSpatial = atomic<String?>(null)
 
+    /**
+     * Why this output is dead, until a collector takes it (#837). Apart from [pendingFormat], because
+     * a route that still fits takes that one back, and it does not bring a dead output back (#1099).
+     */
+    private val pendingReplace = atomic<String?>(null)
+
     // The subscription is in place before the kept failure and the kept notice are read, so each
     // reaches a collector at least once. Every event that passes also looks for a kept notice, so
     // a tick the buffer dropped under load costs nothing.
@@ -332,7 +338,8 @@ public class CoreAudioSink private constructor(
         // One reopen answers both notices.
         val format = pendingFormat.getAndSet(null)
         val spatial = pendingSpatial.getAndSet(null)
-        (format ?: spatial)?.let { emit(AudioSinkEvent.FormatChangeRequested(it)) }
+        val replace = pendingReplace.getAndSet(null)
+        (replace ?: format ?: spatial)?.let { emit(AudioSinkEvent.FormatChangeRequested(it, replace = replace != null)) }
         if (event is AudioSinkEvent) emit(event)
     }
 
@@ -436,7 +443,7 @@ public class CoreAudioSink private constructor(
             sessionLease
         }
         lease?.servicesReset()
-        pendingFormat.value = "the system reset its media services, so the output is built again"
+        pendingReplace.value = "the system reset its media services, so the output is built again"
         eventFlow.tryEmit(RouteTick)
     }
 
@@ -735,6 +742,7 @@ public class CoreAudioSink private constructor(
             reportedChannels = 0
             spatialRoute = false
             pendingSpatial.value = null
+            pendingReplace.value = null
             OwnedLifecycle(currentSink, currentLease, currentWatch)
         }
         // The notice goes first, so that no notice reaches a sink whose device is going. A notice

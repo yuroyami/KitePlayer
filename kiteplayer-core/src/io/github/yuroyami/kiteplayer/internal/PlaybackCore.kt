@@ -2484,7 +2484,7 @@ internal class PlaybackCore(
     private val transport = atomic(TransportStamp(0L, Long.MIN_VALUE))
 
     /** An output that asked to be opened again, and why. The sink's lane sets it and the actor takes it (#563). */
-    private class OutputChange(val playback: AudioPlayback, val detail: String)
+    private class OutputChange(val playback: AudioPlayback, val detail: String, val replace: Boolean)
 
     private val outputChangeAsked = atomic<OutputChange?>(null)
 
@@ -8156,8 +8156,11 @@ internal class PlaybackCore(
         }
         // Each of these owns the sound lanes for now. The request waits for a later pass.
         if (seekPhase.isRunning || pendingSeek != null || pendingVideoRecovery != null || reopenPending) return
-        if (TrackKind.Audio in pendingSelections || pendingNext != null || !active.ownsAudio) return
-        if (active.crossfade.value != null) return
+        if (TrackKind.Audio in pendingSelections || !active.ownsAudio) return
+        // The next item takes over once this output has played its first sample. A dead one never
+        // does, so the next item gives way and opens again after the change (#1099).
+        if (asked.replace && pendingNext != null) dropPending(null)
+        if (pendingNext != null || active.crossfade.value != null) return
         outputChangeAsked.compareAndSet(asked, null)
         // The last sound of the item is already in the ring, and a new ring would never get it.
         if (active.audioEosRequested.value || endOfStream.draining) return
@@ -8173,7 +8176,10 @@ internal class PlaybackCore(
             refused("and no new output opened${causeDetail(failure)}")
             return
         }
-        if (prepared.negotiated == active.negotiatedFormat) {
+        // An output that is dead goes even when the new one is just like it, and so does one that
+        // plays in another mode, which the snapshot tells the app (#1099).
+        val sameMode = prepared.sink.outputState?.mode == active.sink?.outputState?.mode
+        if (!asked.replace && sameMode && prepared.negotiated == active.negotiatedFormat) {
             prepared.playback.close()
             return
         }
@@ -17402,7 +17408,11 @@ internal class PlaybackCore(
                     // The actor opens a new output at its next pass, which comes within its wake
                     // floor. This lane may not touch the session (#563).
                     is io.github.yuroyami.kiteplayer.spi.AudioSinkEvent.FormatChangeRequested ->
-                        outputChangeAsked.value = OutputChange(audio, event.detail)
+                        // A request that says the output is dead stays one, whatever comes after it (#1099).
+                        outputChangeAsked.update { waiting ->
+                            val dead = waiting?.playback === audio && waiting.replace
+                            OutputChange(audio, event.detail, replace = event.replace || dead)
+                        }
                     // The actor stops the session, the same way it handles a dead worker. This lane
                     // may not touch the session itself.
                     is io.github.yuroyami.kiteplayer.spi.AudioSinkEvent.Failed -> {

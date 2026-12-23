@@ -1,8 +1,10 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.CoreCommand
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
 import io.github.yuroyami.kiteplayer.spi.AudioSinkEvent
 import io.github.yuroyami.kiteplayer.spi.SampleFormat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -358,6 +360,69 @@ class AudioSinkEventTest {
         assertEquals(listOf(error), harness.events.filterIsInstance<PlayerEvent.Failed>().map { it.error })
         assertTrue(harness.sink.closed, "the session is stopped, and its sink with it")
         assertEquals(emptyList(), harness.deviceWarnings(), "a failure is not also a warning")
+        harness.close()
+    }
+
+    /** A services reset or a DAC that left kills the output, and the new one looks just the same (#1099). */
+    @Test
+    fun aDeadOutputIsReplacedByOneOfTheSameFormat() = runTest {
+        val harness = CoreHarness(this, publishesSinkEvents = true)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(300.milliseconds)
+        val rebuilt = ScriptedSink(publishesEvents = true)
+        harness.output.laterSinks += rebuilt
+        backgroundScope.launch { rebuilt.runDevice(harness.clock) }
+        harness.sink.publish(AudioSinkEvent.FormatChangeRequested("the system reset its media services", replace = true))
+        harness.run(500.milliseconds)
+
+        assertTrue(harness.sink.closed, "the dead output is still in use")
+        assertTrue(rebuilt.isRunning && rebuilt.framesPlayed > 0)
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        harness.close()
+    }
+
+    /** The next item is ready and waits for the dead output's last sample, which never plays (#1099). */
+    @Test
+    fun aDeadOutputIsReplacedWhileTheNextItemWaits() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 4_000_000), publishesSinkEvents = true)
+        harness.openWithRenderer()
+        harness.core.setLoop(LoopMode.One)
+        harness.core.play()
+        harness.run(500.milliseconds)
+        val rebuilt = ScriptedSink(publishesEvents = true)
+        harness.output.laterSinks += rebuilt
+        backgroundScope.launch { rebuilt.runDevice(harness.clock) }
+        harness.sink.publish(AudioSinkEvent.FormatChangeRequested("the system reset its media services", replace = true))
+        harness.run(500.milliseconds)
+
+        assertTrue(harness.sink.closed, "the dead output is still in use")
+        harness.run(5_000.milliseconds)
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status, "and the item still repeats")
+        assertTrue(rebuilt.isRunning)
+        harness.close()
+    }
+
+    /** The bit-perfect DAC left, and the speaker opens the same engine format in plain PCM (#1099). */
+    @Test
+    fun anOutputInAnotherModeIsTakenAndTheSnapshotSaysSo() = runTest {
+        val modes = setOf(AudioOutputMode.BitPerfect)
+        val harness = CoreHarness(
+            this, publishesSinkEvents = true, sinkOutputModes = modes,
+            config = PlayerConfig(audio = AudioConfig(outputMode = AudioOutputMode.BitPerfect)),
+        )
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(300.milliseconds)
+        assertEquals(AudioOutputMode.BitPerfect, harness.core.snapshots.value.audioOutput?.mode)
+        val speaker = ScriptedSink(publishesEvents = true, outputModes = emptySet())
+        harness.output.laterSinks += speaker
+        backgroundScope.launch { speaker.runDevice(harness.clock) }
+        harness.sink.publish(AudioSinkEvent.FormatChangeRequested("the USB audio device is gone"))
+        harness.run(500.milliseconds)
+
+        assertTrue(harness.sink.closed, "the old output is still in use")
+        assertEquals(AudioOutputMode.Pcm, harness.core.snapshots.value.audioOutput?.mode)
         harness.close()
     }
 }

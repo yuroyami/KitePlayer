@@ -1379,12 +1379,15 @@ sealed interface io.github.yuroyami.kiteplayer.spi/AudioSinkEvent { // io.github
 
     final class FormatChangeRequested : io.github.yuroyami.kiteplayer.spi/AudioSinkEvent { // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested|null[0]
         constructor <init>(kotlin/String) // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested.<init>|<init>(kotlin.String){}[0]
+        constructor <init>(kotlin/String, kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested.<init>|<init>(kotlin.String;kotlin.Boolean){}[0]
 
         final val detail // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested.detail|{}detail[0]
             final fun <get-detail>(): kotlin/String // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested.detail.<get-detail>|<get-detail>(){}[0]
+        final val replace // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested.replace|{}replace[0]
+            final fun <get-replace>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested.replace.<get-replace>|<get-replace>(){}[0]
 
-        final fun component1(): kotlin/String // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested.component1|component1(){}[0]
         final fun copy(kotlin/String = ...): io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested.copy|copy(kotlin.String){}[0]
+        final fun copy(kotlin/String = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested.copy|copy(kotlin.String;kotlin.Boolean){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/AudioSinkEvent.FormatChangeRequested.toString|toString(){}[0]

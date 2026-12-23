@@ -406,7 +406,7 @@ public class AudioTrackSink internal constructor(
         if (mixerRoute != null) {
             // A bit-perfect track whose USB output went away plays nowhere useful (#432).
             if (runCatching { probe?.usbRoute() }.getOrNull() == null) {
-                eventFlow.tryEmit(AudioSinkEvent.FormatChangeRequested("the USB audio device of the bit-perfect output is gone"))
+                eventFlow.tryEmit(AudioSinkEvent.FormatChangeRequested("the USB audio device of the bit-perfect output is gone", replace = true))
             }
             return
         }

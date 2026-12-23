@@ -24,7 +24,7 @@ and the player publishes the result on `player.state`, which lets a UI read it b
 | **Sections** | `setAbLoop` repeats between two points. `setMarkers` fires an event when playback crosses a position. `timedEvents` lists the ad breaks and other moments the stream announces, and `PlayerEvent.TimedEventReached` fires as playback reaches each one (see [Timed events](timed-events.md)). `interstitial` reports an HLS interstitial asset as it plays in place of the main content, and `skipInterstitial` ends it (see [HLS interstitials](interstitials.md)) |
 | **Chapters** | `chapterAt`, `seekToChapter`, `nextChapter`, `previousChapter` |
 | **Resume** | `memento()` saves the item, position, tracks and speed. `restore(memento)` puts them back |
-| **Screenshots** | `captureFrame`. `kiteplayer-ffmpeg` encodes the frame to PNG or JPEG, and makes thumbnails and waveforms |
+| **Screenshots** | `captureFrame`. `kiteplayer-ffmpeg` encodes the frame to PNG or JPEG with `encodeImage`, and makes thumbnails and waveforms. On the web, the browser encodes the images |
 | **Recording** | `startRecording` copies what the player reads into a Matroska file, with no re-encode. `stopRecording` finishes the file. A seek ends a recording. The web build cannot record |
 | **Picture-in-picture** | `KitePlayerPictureInPicture.createOrNull` on iOS, macOS, the desktop JVM and the web, then `start` and `stop`. On the desktop JVM it opens a floating window. On Android, call `KitePlayerView.enterPictureInPicture(activity)` |
 | **Rendering** | `attachRenderer`, `detachRenderer`, swappable while media plays. `attachRendererAndAwait` refuses a renderer that cannot show the running decoder's frames, and keeps the renderer that was there before |

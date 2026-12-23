@@ -8,8 +8,12 @@ import io.github.yuroyami.kiteffmpeg.Rational
 import io.github.yuroyami.kiteplayer.spi.ColorMatrix
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteplayer.spi.SoftwareReadableFrame
+import kotlinx.coroutines.withContext
 
-/** The standalone image formats a snapshot can take. Both encoders are in every KiteFFmpeg build. */
+/**
+ * The standalone image formats a snapshot can take. FFmpeg encodes both everywhere but on the web,
+ * where the browser does (#1235).
+ */
 public enum class SnapshotFormat { Png, Jpeg }
 
 /**
@@ -23,10 +27,17 @@ public enum class SnapshotFormat { Png, Jpeg }
  * A hardware frame that is read through a downloaded copy, such as a VideoToolbox frame, encodes
  * that copy.
  *
- * @throws UnsupportedOperationException for a frame whose pixel format has no FFmpeg name
+ * Not on the web, where only the browser encodes an image and it answers later: call [encodeImage]
+ * there.
+ *
+ * @throws UnsupportedOperationException for a frame whose pixel format has no FFmpeg name, and on
+ *         the web
  * @throws io.github.yuroyami.kiteffmpeg.FFmpegException when the encoder refuses the frame
  */
 public fun SoftwareReadableFrame.encode(format: SnapshotFormat = SnapshotFormat.Jpeg): ByteArray {
+    if (browserImages != null) {
+        throw UnsupportedOperationException("encode cannot wait for the browser's image encoder; call encodeImage, which suspends")
+    }
     // FFmpeg's scaler has no Identity matrix: named yuv444p, these planes would be read as YCbCr.
     // Named gbrp, they are the picture.
     val name = if (planeFormat == PlayerPixelFormat.Yuv444p && colorSpace.matrix == ColorMatrix.Identity) {
@@ -74,6 +85,32 @@ public fun SoftwareReadableFrame.encode(format: SnapshotFormat = SnapshotFormat.
         graph.close()
     }
 }
+
+/**
+ * [encode] on every platform, the web included (#1235): the same picture, encoded off the caller's
+ * thread. On the web the browser encodes it through an `OffscreenCanvas`, in a page or a worker.
+ *
+ * @throws UnsupportedOperationException for a frame whose pixel format has no FFmpeg name, and
+ *         outside a browser on the web
+ * @throws io.github.yuroyami.kiteffmpeg.FFmpegException when the encoder refuses the frame
+ */
+@Throws(Exception::class)
+public suspend fun SoftwareReadableFrame.encodeImage(format: SnapshotFormat = SnapshotFormat.Jpeg): ByteArray =
+    withContext(blockingWork) {
+        val browser = browserImages ?: return@withContext encode(format)
+        if (planeFormat == PlayerPixelFormat.Opaque) {
+            throw UnsupportedOperationException("a $planeFormat frame has no pixels an image encoder can take")
+        }
+        browser.encode(
+            rgba = tightlyPackedToRgba(tightlyPackedPlanes(), size.width, size.height, planeFormat, colorSpace),
+            width = size.width,
+            height = size.height,
+            pixelAspectNumerator = size.pixelAspectNumerator,
+            pixelAspectDenominator = size.pixelAspectDenominator,
+            shown = ShownAs(crop, rotationDegrees, mirrored),
+            format = format,
+        )
+    }
 
 /** The FFmpeg name of a readable format, or null for the opaque one. */
 internal fun PlayerPixelFormat.ffmpegName(): String? = when (this) {

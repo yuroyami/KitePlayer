@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The Swift layer covers the tracks, subtitles, chapters, quality, queue, playlists, frame steps,
+  captures and recording, and the guide says what it leaves out (#1085, #1252).
 - On Apple TV, `player.attachMediaSession()` fills the Now Playing card, takes the buttons of the
   remote and follows interruptions (#1339).
 - On Apple TV, `KitePlayerUIView` asks the television for the frame rate and the HDR mode of the
@@ -374,6 +376,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- Swift reads the Kotlin player as `KitePlayerCore` and the Kotlin progress as `PlayerProgress`, so
+  a file that imports both modules can name them (#1090). `KitePlayer.states` and `progress` give
+  their times in seconds (#1106).
 - On the web, AV1 without hardware decodes faster, as the browser may work on several pictures at once
   (#1447).
 - The native controls and the Compose controls share their rules and their words, so an app
@@ -543,6 +548,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- In Swift, `play` and `setSpeed` throw a typed error (#1204).
+- A slow Swift loop over the position gets the newest value and not a growing backlog (#1120).
+- A Swift player that is freed stops playing, and a closed one says idle (#1095).
 - A tap on Now Playing in CarPlay while a song loads no longer ends the app (#1098), and a change of
   the library's top level leaves the driver where they are (#1193).
 - The iPhone lock screen no longer marks each song as live while it opens (#1319).

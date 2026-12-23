@@ -30,29 +30,68 @@ for macOS. It has no x86_64 slice, so two builds need a setting in Xcode:
 - A simulator build on Apple silicon links when `ONLY_ACTIVE_ARCH` is `YES`, the default of a debug
   build. For another configuration, set `EXCLUDED_ARCHS[sdk=iphonesimulator*]` to `x86_64`. The
   simulator of an Intel Mac cannot run the framework.
+The app writes `import KitePlayer` alone. The Kotlin types that the calls take and give, such as
+`TrackInfo` and `MediaItemBuilder`, come with it.
+
+## What the package does not have
+
+- Downloads, waveforms, pictures from a local file for a seek bar, SMB, NFS, SRT and CarPlay. The framework
+  does not hold the modules that have them.
+- tvOS. The framework has no slice for it.
+- Controls that are drawn already. `player.makeControlsModel()` gives the model behind them, and the app
+  draws the buttons.
+- A Swift form of `readPlaylistEntries` and `scanAudio`. `player.kotlin` has them, as the next part says.
+
+## The Kotlin player
+
+`player.kotlin` is the Kotlin player, a `KitePlayerCore` in Swift, with every call it has. Three things
+are different there:
+
+- A failure is an `NSError`, and a cancelled Swift task does not cancel a waiting call.
+- A time is a raw `Int64` in a format of Kotlin's own, not nanoseconds. `TimeInterval(kotlinDuration:)`
+  reads one, and `KiteSwift.shared.duration(seconds:)` makes one.
+- A time or a track id that can be nil has the type `Any?`. Do not pass a number for it: it compiles, and
+  the player reads it wrongly. Use the calls of the Swift layer instead, such as `selectTrack`, `setLoop`,
+  `MediaItemBuilder.startPosition(seconds:)` and `BufferPolicyBuilder.liveDelaySeconds`.
 
 ## What the Swift layer gives
 
 | Kotlin | Swift |
 | --- | --- |
-| `suspend fun open`, `seek`, `stop`, `selectTrack`, `closeAndAwait` | `async throws` calls. Cancelling the Swift task cancels the Kotlin call. |
-| `StateFlow` and `SharedFlow`: `state`, `progress`, `stats`, `subtitleCues`, `events` | `AsyncStream`s with the same names. The watch stops when the loop ends. |
+| The waiting calls: `open`, `seek`, `stop`, the tracks, a second subtitle line, added subtitle files, chapters, quality, programs, editions, the queue, playlists, frame steps, captures, recording, `closeAndAwait` | `async throws` calls. Cancelling the Swift task cancels the Kotlin call. |
+| `state` and `progress` | `states` and `progress`, `AsyncStream`s of `KitePlayerState` and `KitePlayerProgress`, with every time in seconds. |
+| `stats` and `subtitleCues` | `AsyncStream`s with the same names. |
+| `losslessEvents` | `events`, an `AsyncStream` that misses none. The other streams give a slow loop the newest value only. |
 | `PlayerSnapshot` | The published properties `status`, `position`, `duration` and `error`, for SwiftUI. |
-| `kotlin.time.Duration` | `TimeInterval`, in seconds. |
+| `SeekMode` | The Swift enum `KitePlayerSeekMode`: `.keyframe`, `.keyframeThenRefine` and `.precise`. |
 | `PlaybackStatus` | The Swift enum `PlayerStatus`. |
-| `PlaybackError`, `PlaybackWarning`, `PlayerEvent` | The Swift enums `PlayerError`, `PlayerWarning` and `PlayerEvent`. A `switch` over them is exhaustive. Each case carries the Kotlin value with its details. |
-| A failed call | `KitePlayerFailure.playback(PlayerError, message:)` or `KitePlayerFailure.refused(message)`. A cancelled call throws `CancellationError`. |
+| `PlaybackError`, `PlaybackWarning`, `PlayerEvent` | The Swift enums `PlayerError`, `PlayerWarning` and `KitePlayerEvent`. A `switch` over them is exhaustive. Each case carries the Kotlin value with its details. |
+| A failed call | `KitePlayerFailure.playback(PlayerError, message:)` or `KitePlayerFailure.refused(message)`, with the message in `localizedDescription` too. A cancelled call throws `CancellationError`. |
 
-The video views:
+`open(_ url:)` takes the URL of a document picker as it is. The player holds its security scope for as
+long as it reads the file.
 
-- `KitePlayerVideoView(player:)` is the SwiftUI view on both platforms.
-- On iOS, `KitePlayerVideoUIView` is the UIKit view. It draws into a sample buffer layer. Swift
-  cannot import a Kotlin subclass of a UIKit class, so the Kotlin `KitePlayerUIView` is not
-  available from Swift.
-- On macOS, `KitePlayerNSView` is the AppKit view. It draws into a sample buffer layer.
+## Closing
 
-Everything else is on `player.kotlin`, the Kotlin `KitePlayer`, as Kotlin's Objective-C export
-shapes it. A Kotlin call that can fail throws a Swift error there too.
+The player stops and frees everything when Swift frees the `KitePlayer`, for example with the screen that
+keeps it in a `@StateObject`. Call `try await player.close()` to do that earlier or to wait for it, for
+example before you delete the file. After that `status` is `.idle`, and each call throws.
+
+`KitePlayer(kotlin:)` takes a player that the app made in Kotlin's own form. It closes that one in the same
+way, unless `closesKotlinPlayer` is false.
+
+## The video views
+
+- `KitePlayerVideoView(player:)` is the SwiftUI view on both platforms. With
+  `pictureInPicture: $isSmall` it has the small floating window: setting the binding opens or closes the
+  window, and the binding follows a window that the system opened or closed. An iOS app declares the
+  background audio mode for it.
+- `KitePlayerVideoUIView` is the UIKit view, and `KitePlayerVideoNSView` the AppKit view. A storyboard can
+  name them. Their `displayLayer` is the sample buffer layer that a `KitePlayerPictureInPicture` of your own
+  takes.
+
+Swift cannot import a Kotlin subclass of a UIKit or AppKit class, so the Kotlin `KitePlayerUIView` and
+`KitePlayerNSView` are not available from Swift.
 
 ## Licenses
 

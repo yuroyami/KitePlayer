@@ -37,5 +37,11 @@ let package = Package(
             dependencies: ["KitePlayer"],
             path: "swift/Tests/KitePlayerTests"
         ),
+        // It holds no test. It compiles only when a file can name each public type of the package.
+        .testTarget(
+            name: "ImportCheck",
+            dependencies: ["KitePlayer"],
+            path: "swift/Tests/ImportCheck"
+        ),
     ]
 )

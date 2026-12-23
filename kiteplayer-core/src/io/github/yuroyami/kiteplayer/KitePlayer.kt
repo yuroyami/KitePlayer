@@ -18,6 +18,8 @@ import kotlin.jvm.JvmOverloads
 import kotlin.jvm.JvmStatic
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.experimental.ExperimentalObjCName
+import kotlin.native.ObjCName
 
 /**
  * The player.
@@ -68,6 +70,9 @@ import kotlin.time.Duration.Companion.seconds
  * The player plays no media with digital rights management, whose open fails with a typed error. It does
  * not cast to another device, and it has no menus of an optical disc.
  */
+// The Swift package has a class of its own named KitePlayer, so Swift reads this one by another name (#1090).
+@OptIn(ExperimentalObjCName::class)
+@ObjCName(swiftName = "KitePlayerCore")
 public class KitePlayer internal constructor(private val core: PlaybackCore) : AutoCloseable {
 
     /** Everything about the player that changes rarely. Position is deliberately not in it. */

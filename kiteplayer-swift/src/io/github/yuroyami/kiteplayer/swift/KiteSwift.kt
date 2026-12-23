@@ -1,21 +1,34 @@
 package io.github.yuroyami.kiteplayer.swift
 
+import io.github.yuroyami.kiteplayer.CapturedFrame
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.MediaInspection
+import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlayerConfig
+import io.github.yuroyami.kiteplayer.PlayerMemento
+import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
+import io.github.yuroyami.kiteplayer.StepDirection
+import io.github.yuroyami.kiteplayer.StreamThumbnail
+import io.github.yuroyami.kiteplayer.SubtitleSource
 import io.github.yuroyami.kiteplayer.TrackChange
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.from
+import io.github.yuroyami.kiteplayer.io.ofUrl
+import io.github.yuroyami.kiteplayer.view.PlayerControlsModel
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.nanoseconds
+import platform.Foundation.NSURL
 
 /**
  * A running watch or call that Swift can cancel. Cancelling a call cancels the Kotlin coroutine
@@ -43,6 +56,28 @@ public object KiteSwift {
     /** A player with the default configuration. */
     public fun createPlayer(): KitePlayer = KitePlayer(PlayerConfig())
 
+    /**
+     * The controls model of [player], for controls that an app draws itself. The scope it runs in ends
+     * with the model or with the player, whichever comes first.
+     */
+    public fun controlsModel(player: KitePlayer): PlayerControlsModel {
+        val own = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        own.launch(Dispatchers.Default) {
+            player.awaitClose()
+            own.cancel()
+        }
+        return PlayerControlsModel(player, own)
+    }
+
+    /**
+     * Sets the A-B loop in seconds, null for no such end. Swift cannot make the nullable [Duration]
+     * that [KitePlayer.setAbLoop] takes, and a plain number passed for one is read wrongly (#1085).
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setAbLoop(player: KitePlayer, a: Double?, b: Double?) {
+        player.setAbLoop(a?.let(::duration), b?.let(::duration))
+    }
+
     /** Sends each value of [flow] to [onEach], on a background thread, until the task is cancelled. */
     public fun <T> watch(flow: Flow<T>, onEach: (T) -> Unit): KiteTask =
         KiteTask(scope.launch(start = CoroutineStart.UNDISPATCHED) { flow.collect { onEach(it) } })
@@ -53,6 +88,10 @@ public object KiteSwift {
     /** A nullable [Duration], which Swift sees as an opaque object, as seconds, or null. */
     public fun secondsOrNull(value: Any?): Double? = (value as? Duration)?.let(::seconds)
 
+    /** The buffered ranges of [progress] in seconds: a start and its end, then the next start. */
+    public fun bufferedRanges(progress: Progress): List<Double> =
+        progress.bufferedRanges.flatMap { listOf(seconds(it.start), seconds(it.endInclusive)) }
+
     /** Seconds as a [Duration], for Swift. */
     public fun duration(seconds: Double): Duration = (seconds * 1e9).toLong().nanoseconds
 
@@ -62,18 +101,133 @@ public object KiteSwift {
     public fun openUri(player: KitePlayer, uri: String, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.open(MediaItem(uri)) }
 
-    public fun seek(player: KitePlayer, seconds: Double, precise: Boolean, done: (Throwable?) -> Unit): KiteTask =
-        call(done) { player.seek(duration(seconds), if (precise) SeekMode.Precise else SeekMode.KeyframeThenRefine) }
+    /**
+     * Opens a file URL. The URL of a document picker carries a security scope, which is then held for as
+     * long as the player reads the file. Any other file is opened by its path.
+     */
+    public fun openFile(player: KitePlayer, url: NSURL, done: (Throwable?) -> Unit): KiteTask = call(done) {
+        val picked = url.startAccessingSecurityScopedResource()
+        if (picked) url.stopAccessingSecurityScopedResource()
+        player.open(if (picked) MediaItem.from(MediaIo.ofUrl(url), url.lastPathComponent ?: "file") else MediaItem(url.path.orEmpty()))
+    }
+
+    public fun seek(player: KitePlayer, seconds: Double, mode: SeekMode, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.seek(duration(seconds), mode) }
 
     public fun stop(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.stop() }
 
-    public fun selectTrack(
-        player: KitePlayer,
-        kind: TrackKind,
-        track: TrackId?,
-        done: (TrackChange?, Throwable?) -> Unit,
-    ): KiteTask = callFor(done) { player.selectTrack(kind, track) }
+    public fun seekToLiveEdge(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.seekToLiveEdge() }
+
+    public fun seekToTimeOfDay(player: KitePlayer, epochMillis: Long, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.seekToTimeOfDay(epochMillis) }
+
+    public fun seekToChapter(player: KitePlayer, index: Int, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.seekToChapter(index) }
+
+    public fun nextChapter(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.nextChapter() }
+
+    public fun previousChapter(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.previousChapter() }
+
+    public fun reloadExternalSubtitle(player: KitePlayer, track: Int, encoding: String?, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.reloadExternalSubtitle(TrackId(track), encoding) }
+
+    public fun selectVariant(player: KitePlayer, index: Int, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.selectVariant(index) }
+
+    public fun selectVariantAutomatically(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.selectVariant(null) }
+
+    public fun selectProgram(player: KitePlayer, number: Int, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.selectProgram(number) }
+
+    public fun selectProgramAutomatically(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.selectProgram(null) }
+
+    public fun selectEdition(player: KitePlayer, index: Int, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.selectEdition(index) }
+
+    public fun openQueue(player: KitePlayer, items: List<MediaItem>, startIndex: Int, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.openQueue(items, startIndex) }
+
+    public fun openPlaylist(player: KitePlayer, uri: String, startIndex: Int, headers: Map<String, String>, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.openPlaylist(uri, startIndex, headers) }
+
+    public fun next(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.next() }
+
+    public fun previous(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.previous() }
+
+    public fun addToQueue(player: KitePlayer, items: List<MediaItem>, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.addToQueue(items) }
+
+    public fun insertInQueue(player: KitePlayer, items: List<MediaItem>, index: Int, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.addToQueue(items, index) }
+
+    public fun removeFromQueue(player: KitePlayer, index: Int, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.removeFromQueue(index) }
+
+    public fun moveInQueue(player: KitePlayer, from: Int, to: Int, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.moveInQueue(from, to) }
+
+    public fun clearQueue(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.clearQueue() }
+
+    public fun stepFrame(player: KitePlayer, direction: StepDirection, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.stepFrame(direction) }
+
+    public fun startRecording(player: KitePlayer, path: String, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.startRecording(path) }
+
+    public fun stopRecording(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.stopRecording() }
+
+    public fun setItemDetails(player: KitePlayer, title: String?, artist: String?, album: String?, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.setItemDetails(title, artist, album) }
+
+    public fun restore(player: KitePlayer, memento: PlayerMemento, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.restore(memento) }
+
+    public fun selectTrack(player: KitePlayer, kind: TrackKind, track: Int, done: (TrackChange?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.selectTrack(kind, TrackId(track)) }
+
+    public fun deselectTrack(player: KitePlayer, kind: TrackKind, done: (TrackChange?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.selectTrack(kind, null) }
+
+    public fun selectSecondarySubtitle(player: KitePlayer, track: Int, done: (TrackChange?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.selectSecondarySubtitle(TrackId(track)) }
+
+    public fun deselectSecondarySubtitle(player: KitePlayer, done: (TrackChange?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.selectSecondarySubtitle(null) }
+
+    public fun addExternalSubtitle(player: KitePlayer, source: SubtitleSource, done: (Int?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.addExternalSubtitle(source).value }
+
+    public fun seekToSubtitleLine(player: KitePlayer, offset: Int, done: (Double?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { seconds(player.seekToSubtitleLine(offset)) }
+
+    public fun stepSubtitleDelay(player: KitePlayer, offset: Int, done: (Double?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { seconds(player.stepSubtitleDelay(offset)) }
+
+    public fun readPlaylist(player: KitePlayer, uri: String, headers: Map<String, String>, done: (List<MediaItem>?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.readPlaylist(uri, headers) }
+
+    public fun captureFrame(player: KitePlayer, withSubtitles: Boolean, done: (CapturedFrame?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.captureFrame(withSubtitles) }
+
+    public fun inspect(player: KitePlayer, media: MediaItem, cover: Boolean, done: (MediaInspection?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.inspect(media, cover) }
+
+    public fun skipInterstitial(player: KitePlayer, done: (Boolean?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.skipInterstitial() }
+
+    /** A moment with no picture completes with nothing and no error. */
+    public fun thumbnailAt(player: KitePlayer, seconds: Double, done: (StreamThumbnail?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.thumbnailAt(duration(seconds)) }
 
     public fun closeAndAwait(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.closeAndAwait() }

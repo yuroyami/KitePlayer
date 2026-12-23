@@ -10,6 +10,7 @@ apply:
 
 dependencies:
   - //kiteplayer: exported
+  - $libs.kotlinx.atomicfu
 
 test-dependencies:
   - $libs.kotlinx.coroutines.test

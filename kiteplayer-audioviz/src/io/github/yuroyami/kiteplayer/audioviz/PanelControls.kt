@@ -39,6 +39,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -113,17 +114,17 @@ internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-/** A small button for one option of a choice, filled when it is the chosen one. */
+/** A small button for one option of a choice, filled when it is the chosen one. [says] is what a screen reader reads. */
 @Composable
-internal fun Chip(label: String, chosen: Boolean, onPick: () -> Unit) {
+internal fun Chip(label: String, says: String, chosen: Boolean, onPick: () -> Unit) {
     Box(
         Modifier.selectable(selected = chosen, role = Role.RadioButton, onClick = onPick)
-            .sizeIn(TouchSize, TouchSize),
+            .semantics { contentDescription = says }.sizeIn(TouchSize, TouchSize),
         Alignment.Center,
     ) {
         BasicText(
             label,
-            Modifier.clip(RoundedCornerShape(4.dp))
+            Modifier.clearAndSetSemantics {}.clip(RoundedCornerShape(4.dp))
                 .background(if (chosen) PanelColors.Bright else PanelColors.Raised)
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             style = TextStyle(color = if (chosen) PanelColors.Dark else PanelColors.Bright, fontSize = 12.sp),

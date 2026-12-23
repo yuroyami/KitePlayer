@@ -238,7 +238,8 @@ class CaptionsInsideVideoPlaybackTest {
             }
             assertEquals("HOLA", shown.plainText, "service 2's window, not service 1's")
             assertEquals(io.github.yuroyami.kiteplayer.subtitle.CueAlignment.BottomCenter, shown.layout.alignment)
-            assertEquals(50 / 99f, shown.layout.positionX)
+            // The grid of a caption window lies inside the safe title area (#1355).
+            assertEquals(0.05f + 0.9f * 50 / 99f, shown.layout.positionX!!, 1e-4f)
         } finally {
             withTimeout(15.seconds) { player.closeAndAwait() }
         }

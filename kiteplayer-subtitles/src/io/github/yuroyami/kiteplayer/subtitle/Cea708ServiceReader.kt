@@ -28,11 +28,15 @@ package io.github.yuroyami.kiteplayer.subtitle
  * broadcasts do not use; the font style, because no generic family names a face on every platform,
  * so a caption keeps the player's own; flashing, borders, display effects and the pen's text tags
  * and offset; and the justification of a window's lines, which follow the horizontal part of the
- * window's anchor. Anchors in absolute positions are read on the 16:9 grid of 210 columns.
+ * window's anchor. Anchors in absolute positions are read on the grid of 210 columns for a 16:9
+ * picture, or of 160 for a 4:3 one, and both kinds of anchor inside the safe title area (#1355).
  *
  * One reader belongs to one track's decoder and is not safe to share between threads.
  */
-internal class Cea708ServiceReader {
+internal class Cea708ServiceReader(
+    /** Whether the picture is closer to 4:3 than to 16:9, which gives its grid 160 columns. */
+    private val narrowPicture: Boolean = false,
+) {
 
     private val windows = arrayOfNulls<Window>(WINDOW_COUNT)
     private var current: Window? = null
@@ -283,7 +287,7 @@ internal class Cea708ServiceReader {
     private fun render(): List<SubtitleCue.Text> = windows.withIndex()
         .mapNotNull { (id, window) -> window?.takeIf { it.visible }?.let { id to it } }
         .sortedWith(compareByDescending<Pair<Int, Window>> { it.second.priority }.thenBy { it.first })
-        .mapNotNull { (_, window) -> window.cue() }
+        .mapNotNull { (_, window) -> window.cue(if (narrowPicture) NARROW_COLUMNS else WIDE_COLUMNS) }
 
     /** The pen a window writes its next characters with. */
     private data class Pen(
@@ -405,8 +409,8 @@ internal class Cea708ServiceReader {
             column = moved.size
         }
 
-        /** The window as a cue, or null when it holds no text to show. */
-        fun cue(): SubtitleCue.Text? {
+        /** The window as a cue on a grid [gridColumns] wide, or null when it holds no text to show. */
+        fun cue(gridColumns: Int): SubtitleCue.Text? {
             val shownRows = (0 until rows).filter { index -> text[index].any(::isInk) }
             if (shownRows.isEmpty()) return null
             val first = shownRows.first()
@@ -446,8 +450,10 @@ internal class Cea708ServiceReader {
                 spans = spans,
                 layout = CueLayout(
                     alignment = ANCHORS[anchorPoint],
-                    positionX = if (relative) anchorHorizontal.coerceAtMost(99) / 99f else anchorHorizontal.coerceAtMost(209) / 209f,
-                    positionY = if (relative) anchorVertical.coerceAtMost(99) / 99f else anchorVertical.coerceAtMost(74) / 74f,
+                    positionX = safeArea(
+                        if (relative) anchorHorizontal.coerceAtMost(99) / 99f else anchorHorizontal.coerceAtMost(gridColumns) / gridColumns.toFloat(),
+                    ),
+                    positionY = safeArea(if (relative) anchorVertical.coerceAtMost(99) / 99f else anchorVertical.coerceAtMost(74) / 74f),
                 ),
                 layer = MAX_PRIORITY - priority,
             )
@@ -485,6 +491,17 @@ internal class Cea708ServiceReader {
         const val MAX_COLUMNS = 42
         const val MAX_PRIORITY = 7
         const val TENTH_OF_A_SECOND = 100_000L
+
+        /** How many columns the anchor grid has on a 16:9 picture and on a 4:3 one (47 CFR 79.102). */
+        const val WIDE_COLUMNS = 210
+        const val NARROW_COLUMNS = 160
+
+        /**
+         * A place on the anchor grid, 0 to 1, as a fraction of the picture (#1355). The grid covers
+         * the safe title area and not the whole picture, whose edges a television may cut off. The
+         * area leaves 5 percent clear on each side.
+         */
+        fun safeArea(fraction: Float): Float = 0.05f + 0.9f * fraction
 
         /** A cell nothing was written in. */
         const val EMPTY = '\u0000'

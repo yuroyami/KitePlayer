@@ -23,11 +23,11 @@ internal class ShaderInputs(private val seed: Float = 1f) {
         val frame = state.frame
         lastFrame = frame
         cycles.update(state)
-        data.writeBands(frame.bandsRel)
+        data.writeBands(frame.bands)
         data.writeScope(frame.scope, frame.waveformGain)
         data.writePalette(state.palette)
         val rows = clock.rows(state.stepSeconds)
-        data.writeHistory(frame.bandsRel, rows)
+        data.writeHistory(frame.bands, rows)
         data.writeScopeHistory(frame.scope, frame.waveformGain, rows)
     }
 
@@ -39,11 +39,11 @@ internal class ShaderInputs(private val seed: Float = 1f) {
         program.uniform("uMusicTime", state.musicTime)
         program.uniform("uDelta", state.deltaSeconds)
 
-        program.uniform("uLevel", frame.levelRel)
+        program.uniform("uLevel", frame.level)
         program.uniform("uBass", state.bassMotion)
         program.uniform("uMid", state.body)
         program.uniform("uTreble", state.air)
-        program.uniform("uEnergy", frame.energy)
+        program.uniform("uEnergy", frame.level)
         program.uniform("uMood", frame.mood)
         program.uniform("uDrive", state.drive)
         program.uniform("uExposure", state.lift)

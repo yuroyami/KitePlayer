@@ -10,7 +10,7 @@ class RenderClockTest {
 
     private val heard = SpectrumFrame(
         100_000L, FloatArray(4), FloatArray(4), FloatArray(4), 0.3f, 0.3f, 0.3f, 0.3f, 0f, 0f,
-        mood = 0.5f, energy = 0.5f,
+        mood = 0.5f,
     )
 
     @Test

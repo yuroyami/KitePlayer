@@ -56,34 +56,6 @@ final enum class io.github.yuroyami.kiteplayer.audioviz.viz/EchoBlend : kotlin/E
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.audioviz.viz/EchoBlend> // io.github.yuroyami.kiteplayer.audioviz.viz/EchoBlend.values|values#static(){}[0]
 }
 
-final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver : kotlin/Enum<io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver> { // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver|null[0]
-    enum entry Bands // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Bands|null[0]
-    enum entry Bass // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Bass|null[0]
-    enum entry BodyHit // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.BodyHit|null[0]
-    enum entry Breakdown // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Breakdown|null[0]
-    enum entry Drop // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Drop|null[0]
-    enum entry HighHit // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.HighHit|null[0]
-    enum entry Key // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Key|null[0]
-    enum entry Level // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Level|null[0]
-    enum entry LowHit // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.LowHit|null[0]
-    enum entry Mid // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Mid|null[0]
-    enum entry Mood // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Mood|null[0]
-    enum entry Onset // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Onset|null[0]
-    enum entry Pulse // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Pulse|null[0]
-    enum entry Section // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Section|null[0]
-    enum entry SlowLevel // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.SlowLevel|null[0]
-    enum entry Timbre // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Timbre|null[0]
-    enum entry Treble // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Treble|null[0]
-    enum entry Waveform // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Waveform|null[0]
-    enum entry Width // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.Width|null[0]
-
-    final val entries // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver> // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver> // io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver.values|values#static(){}[0]
-}
-
 final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizEnergy : kotlin/Enum<io.github.yuroyami.kiteplayer.audioviz.viz/VizEnergy> { // io.github.yuroyami.kiteplayer.audioviz.viz/VizEnergy|null[0]
     enum entry Calm // io.github.yuroyami.kiteplayer.audioviz.viz/VizEnergy.Calm|null[0]
     enum entry High // io.github.yuroyami.kiteplayer.audioviz.viz/VizEnergy.High|null[0]
@@ -114,24 +86,6 @@ final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed : kotlin/Enu
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed> // io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed.values|values#static(){}[0]
 }
 
-final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty : kotlin/Enum<io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty> { // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty|null[0]
-    enum entry Brightness // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.Brightness|null[0]
-    enum entry Camera // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.Camera|null[0]
-    enum entry Colour // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.Colour|null[0]
-    enum entry Cut // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.Cut|null[0]
-    enum entry Shape // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.Shape|null[0]
-    enum entry Size // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.Size|null[0]
-    enum entry Spawn // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.Spawn|null[0]
-    enum entry Speed // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.Speed|null[0]
-    enum entry Texture // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.Texture|null[0]
-
-    final val entries // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty> // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty> // io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty.values|values#static(){}[0]
-}
-
 final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityControl : kotlin/Enum<io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityControl> { // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityControl|null[0]
     enum entry BoundedPool // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityControl.BoundedPool|null[0]
     enum entry EchoResolution // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityControl.EchoResolution|null[0]
@@ -154,32 +108,6 @@ final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep : kot
 
     final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep> // io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityStep.values|values#static(){}[0]
-}
-
-final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind : kotlin/Enum<io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind> { // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind|null[0]
-    enum entry Direct // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind.Direct|null[0]
-    enum entry Envelope // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind.Envelope|null[0]
-    enum entry Lifetime // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind.Lifetime|null[0]
-    enum entry Rate // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind.Rate|null[0]
-    enum entry Spring // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind.Spring|null[0]
-
-    final val entries // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind> // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind> // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind.values|values#static(){}[0]
-}
-
-final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence : kotlin/Enum<io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence> { // io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence|null[0]
-    enum entry Fade // io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence.Fade|null[0]
-    enum entry Idle // io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence.Idle|null[0]
-    enum entry Still // io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence.Still|null[0]
-
-    final val entries // io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence> // io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence // io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence> // io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence.values|values#static(){}[0]
 }
 
 final enum class io.github.yuroyami.kiteplayer.audioviz.viz/VizTransition : kotlin/Enum<io.github.yuroyami.kiteplayer.audioviz.viz/VizTransition> { // io.github.yuroyami.kiteplayer.audioviz.viz/VizTransition|null[0]
@@ -474,22 +402,8 @@ final class io.github.yuroyami.kiteplayer.audioviz.viz.motion/Genes { // io.gith
 final class io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures { // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures|null[0]
     constructor <init>() // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.<init>|<init>(){}[0]
 
-    final val bar // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.bar|{}bar[0]
-        final fun <get-bar>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.bar.<get-bar>|<get-bar>(){}[0]
-    final val barPhase // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.barPhase|{}barPhase[0]
-        final fun <get-barPhase>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.barPhase.<get-barPhase>|<get-barPhase>(){}[0]
-    final val barSeconds // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.barSeconds|{}barSeconds[0]
-        final fun <get-barSeconds>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.barSeconds.<get-barSeconds>|<get-barSeconds>(){}[0]
-    final val bars // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.bars|{}bars[0]
-        final fun <get-bars>(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.bars.<get-bars>|<get-bars>(){}[0]
     final val beatSeconds // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.beatSeconds|{}beatSeconds[0]
         final fun <get-beatSeconds>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.beatSeconds.<get-beatSeconds>|<get-beatSeconds>(){}[0]
-    final val phrase // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.phrase|{}phrase[0]
-        final fun <get-phrase>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.phrase.<get-phrase>|<get-phrase>(){}[0]
-    final val phrasePhase // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.phrasePhase|{}phrasePhase[0]
-        final fun <get-phrasePhase>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.phrasePhase.<get-phrasePhase>|<get-phrasePhase>(){}[0]
-    final val phrases // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.phrases|{}phrases[0]
-        final fun <get-phrases>(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.phrases.<get-phrases>|<get-phrases>(){}[0]
 
     final var breakdown // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.breakdown|{}breakdown[0]
         final fun <get-breakdown>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gestures.breakdown.<get-breakdown>|<get-breakdown>(){}[0]
@@ -574,7 +488,6 @@ final class io.github.yuroyami.kiteplayer.audioviz.viz.motion/MusicClock { // io
         final fun <get-phase>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz.motion/MusicClock.phase.<get-phase>|<get-phase>(){}[0]
 
     final fun advance(kotlin/Float, io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame, kotlin/Float): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz.motion/MusicClock.advance|advance(kotlin.Float;io.github.yuroyami.kiteplayer.audioviz.SpectrumFrame;kotlin.Float){}[0]
-    final fun advance(kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz.motion/MusicClock.advance|advance(kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float){}[0]
     final fun reset() // io.github.yuroyami.kiteplayer.audioviz.viz.motion/MusicClock.reset|reset(){}[0]
 }
 
@@ -974,8 +887,6 @@ final class io.github.yuroyami.kiteplayer.audioviz.viz/VizDirector { // io.githu
     final var maximumHoldSeconds // io.github.yuroyami.kiteplayer.audioviz.viz/VizDirector.maximumHoldSeconds|{}maximumHoldSeconds[0]
         final fun <get-maximumHoldSeconds>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizDirector.maximumHoldSeconds.<get-maximumHoldSeconds>|<get-maximumHoldSeconds>(){}[0]
         final fun <set-maximumHoldSeconds>(kotlin/Float) // io.github.yuroyami.kiteplayer.audioviz.viz/VizDirector.maximumHoldSeconds.<set-maximumHoldSeconds>|<set-maximumHoldSeconds>(kotlin.Float){}[0]
-    final var nextChangeSeconds // io.github.yuroyami.kiteplayer.audioviz.viz/VizDirector.nextChangeSeconds|{}nextChangeSeconds[0]
-        final fun <get-nextChangeSeconds>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizDirector.nextChangeSeconds.<get-nextChangeSeconds>|<get-nextChangeSeconds>(){}[0]
     final var preferred // io.github.yuroyami.kiteplayer.audioviz.viz/VizDirector.preferred|{}preferred[0]
         final fun <get-preferred>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizTransition? // io.github.yuroyami.kiteplayer.audioviz.viz/VizDirector.preferred.<get-preferred>|<get-preferred>(){}[0]
         final fun <set-preferred>(io.github.yuroyami.kiteplayer.audioviz.viz/VizTransition?) // io.github.yuroyami.kiteplayer.audioviz.viz/VizDirector.preferred.<set-preferred>|<set-preferred>(io.github.yuroyami.kiteplayer.audioviz.viz.VizTransition?){}[0]
@@ -989,38 +900,13 @@ final class io.github.yuroyami.kiteplayer.audioviz.viz/VizDirector { // io.githu
     final fun startWith(kotlin/String) // io.github.yuroyami.kiteplayer.audioviz.viz/VizDirector.startWith|startWith(kotlin.String){}[0]
 }
 
-final class io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive { // io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive|null[0]
-    constructor <init>(io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver, io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty, io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve = ..., io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse = ...) // io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive.<init>|<init>(io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver;io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty;io.github.yuroyami.kiteplayer.audioviz.viz.VizCurve;io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse){}[0]
-
-    final val curve // io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive.curve|{}curve[0]
-        final fun <get-curve>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve // io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive.curve.<get-curve>|<get-curve>(){}[0]
-    final val driver // io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive.driver|{}driver[0]
-        final fun <get-driver>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver // io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive.driver.<get-driver>|<get-driver>(){}[0]
-    final val property // io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive.property|{}property[0]
-        final fun <get-property>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizProperty // io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive.property.<get-property>|<get-property>(){}[0]
-    final val response // io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive.response|{}response[0]
-        final fun <get-response>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse // io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive.response.<get-response>|<get-response>(){}[0]
-
-    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive.toString|toString(){}[0]
-}
-
 final class io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping { // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping|null[0]
-    constructor <init>(kotlin.collections/List<io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive>, kotlin.collections/Set<io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed> = ..., io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityControl> = ..., kotlin/Float = ...) // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.<init>|<init>(kotlin.collections.List<io.github.yuroyami.kiteplayer.audioviz.viz.VizDrive>;kotlin.collections.Set<io.github.yuroyami.kiteplayer.audioviz.viz.VizNeed>;io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence;kotlin.collections.List<io.github.yuroyami.kiteplayer.audioviz.viz.VizQualityControl>;kotlin.Float){}[0]
+    constructor <init>(kotlin.collections/Set<io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityControl> = ...) // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.<init>|<init>(kotlin.collections.Set<io.github.yuroyami.kiteplayer.audioviz.viz.VizNeed>;kotlin.collections.List<io.github.yuroyami.kiteplayer.audioviz.viz.VizQualityControl>){}[0]
 
-    final val drivers // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.drivers|{}drivers[0]
-        final fun <get-drivers>(): kotlin.collections/Set<io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver> // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.drivers.<get-drivers>|<get-drivers>(){}[0]
-    final val drives // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.drives|{}drives[0]
-        final fun <get-drives>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive> // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.drives.<get-drives>|<get-drives>(){}[0]
     final val needs // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.needs|{}needs[0]
         final fun <get-needs>(): kotlin.collections/Set<io.github.yuroyami.kiteplayer.audioviz.viz/VizNeed> // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.needs.<get-needs>|<get-needs>(){}[0]
     final val quality // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.quality|{}quality[0]
         final fun <get-quality>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.audioviz.viz/VizQualityControl> // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.quality.<get-quality>|<get-quality>(){}[0]
-    final val silence // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.silence|{}silence[0]
-        final fun <get-silence>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizSilence // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.silence.<get-silence>|<get-silence>(){}[0]
-    final val silenceSettleSeconds // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.silenceSettleSeconds|{}silenceSettleSeconds[0]
-        final fun <get-silenceSettleSeconds>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.silenceSettleSeconds.<get-silenceSettleSeconds>|<get-silenceSettleSeconds>(){}[0]
-
-    final fun of(io.github.yuroyami.kiteplayer.audioviz.viz/VizDriver): kotlin.collections/List<io.github.yuroyami.kiteplayer.audioviz.viz/VizDrive> // io.github.yuroyami.kiteplayer.audioviz.viz/VizMapping.of|of(io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette { // io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette|null[0]
@@ -1110,8 +996,6 @@ final class io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState { // io.gi
         final fun <get-bassMotion>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.bassMotion.<get-bassMotion>|<get-bassMotion>(){}[0]
     final val body // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.body|{}body[0]
         final fun <get-body>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.body.<get-body>|<get-body>(){}[0]
-    final val calm // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.calm|{}calm[0]
-        final fun <get-calm>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.calm.<get-calm>|<get-calm>(){}[0]
     final val deltaSeconds // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.deltaSeconds|{}deltaSeconds[0]
         final fun <get-deltaSeconds>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.deltaSeconds.<get-deltaSeconds>|<get-deltaSeconds>(){}[0]
     final val drive // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.drive|{}drive[0]
@@ -1126,16 +1010,10 @@ final class io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState { // io.gi
         final fun <get-mood>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.mood.<get-mood>|<get-mood>(){}[0]
     final val musicTime // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.musicTime|{}musicTime[0]
         final fun <get-musicTime>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.musicTime.<get-musicTime>|<get-musicTime>(){}[0]
-    final val nextOnsetIn // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.nextOnsetIn|{}nextOnsetIn[0]
-        final fun <get-nextOnsetIn>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.nextOnsetIn.<get-nextOnsetIn>|<get-nextOnsetIn>(){}[0]
     final val palette // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.palette|{}palette[0]
         final fun <get-palette>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.palette.<get-palette>|<get-palette>(){}[0]
-    final val presence // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.presence|{}presence[0]
-        final fun <get-presence>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.presence.<get-presence>|<get-presence>(){}[0]
     final val stepSeconds // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.stepSeconds|{}stepSeconds[0]
         final fun <get-stepSeconds>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.stepSeconds.<get-stepSeconds>|<get-stepSeconds>(){}[0]
-    final val texture // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.texture|{}texture[0]
-        final fun <get-texture>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.texture.<get-texture>|<get-texture>(){}[0]
     final val timeSeconds // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.timeSeconds|{}timeSeconds[0]
         final fun <get-timeSeconds>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.timeSeconds.<get-timeSeconds>|<get-timeSeconds>(){}[0]
 
@@ -1144,34 +1022,7 @@ final class io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState { // io.gi
     final var motionScale // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.motionScale|{}motionScale[0]
         final fun <get-motionScale>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.motionScale.<get-motionScale>|<get-motionScale>(){}[0]
 
-    final fun ahead(kotlin/Float): io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame? // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.ahead|ahead(kotlin.Float){}[0]
-    final fun anticipation(kotlin/Float = ...): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.anticipation|anticipation(kotlin.Float){}[0]
     final fun paced(kotlin/Float): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.paced|paced(kotlin.Float){}[0]
-    final fun percentile(kotlin/Float): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizRenderState.percentile|percentile(kotlin.Float){}[0]
-}
-
-final class io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse { // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse|null[0]
-    constructor <init>(io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind, kotlin/Float = ..., kotlin/Float = ...) // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.<init>|<init>(io.github.yuroyami.kiteplayer.audioviz.viz.VizResponseKind;kotlin.Float;kotlin.Float){}[0]
-
-    final val delaySeconds // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.delaySeconds|{}delaySeconds[0]
-        final fun <get-delaySeconds>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.delaySeconds.<get-delaySeconds>|<get-delaySeconds>(){}[0]
-    final val kind // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.kind|{}kind[0]
-        final fun <get-kind>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizResponseKind // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.kind.<get-kind>|<get-kind>(){}[0]
-    final val seconds // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.seconds|{}seconds[0]
-        final fun <get-seconds>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.seconds.<get-seconds>|<get-seconds>(){}[0]
-
-    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.toString|toString(){}[0]
-
-    final object Companion { // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.Companion|null[0]
-        final val Direct // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.Companion.Direct|{}Direct[0]
-            final fun <get-Direct>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.Companion.Direct.<get-Direct>|<get-Direct>(){}[0]
-        final val Rate // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.Companion.Rate|{}Rate[0]
-            final fun <get-Rate>(): io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.Companion.Rate.<get-Rate>|<get-Rate>(){}[0]
-
-        final fun envelope(kotlin/Float, kotlin/Float = ...): io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.Companion.envelope|envelope(kotlin.Float;kotlin.Float){}[0]
-        final fun lifetime(kotlin/Float, kotlin/Float = ...): io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.Companion.lifetime|lifetime(kotlin.Float;kotlin.Float){}[0]
-        final fun spring(kotlin/Float, kotlin/Float = ...): io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse // io.github.yuroyami.kiteplayer.audioviz.viz/VizResponse.Companion.spring|spring(kotlin.Float;kotlin.Float){}[0]
-    }
 }
 
 final class io.github.yuroyami.kiteplayer.audioviz/AnalysisWindow { // io.github.yuroyami.kiteplayer.audioviz/AnalysisWindow|null[0]
@@ -1502,19 +1353,6 @@ final class io.github.yuroyami.kiteplayer.audioviz/KeyEstimate { // io.github.yu
         final fun <get-window>(): io.github.yuroyami.kiteplayer.audioviz/AnalysisWindow // io.github.yuroyami.kiteplayer.audioviz/KeyEstimate.window.<get-window>|<get-window>(){}[0]
 }
 
-final class io.github.yuroyami.kiteplayer.audioviz/KeySegment { // io.github.yuroyami.kiteplayer.audioviz/KeySegment|null[0]
-    final val confidence // io.github.yuroyami.kiteplayer.audioviz/KeySegment.confidence|{}confidence[0]
-        final fun <get-confidence>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/KeySegment.confidence.<get-confidence>|<get-confidence>(){}[0]
-    final val endMicros // io.github.yuroyami.kiteplayer.audioviz/KeySegment.endMicros|{}endMicros[0]
-        final fun <get-endMicros>(): kotlin/Long // io.github.yuroyami.kiteplayer.audioviz/KeySegment.endMicros.<get-endMicros>|<get-endMicros>(){}[0]
-    final val mode // io.github.yuroyami.kiteplayer.audioviz/KeySegment.mode|{}mode[0]
-        final fun <get-mode>(): io.github.yuroyami.kiteplayer.audioviz/KeyMode // io.github.yuroyami.kiteplayer.audioviz/KeySegment.mode.<get-mode>|<get-mode>(){}[0]
-    final val startMicros // io.github.yuroyami.kiteplayer.audioviz/KeySegment.startMicros|{}startMicros[0]
-        final fun <get-startMicros>(): kotlin/Long // io.github.yuroyami.kiteplayer.audioviz/KeySegment.startMicros.<get-startMicros>|<get-startMicros>(){}[0]
-    final val tonic // io.github.yuroyami.kiteplayer.audioviz/KeySegment.tonic|{}tonic[0]
-        final fun <get-tonic>(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/KeySegment.tonic.<get-tonic>|<get-tonic>(){}[0]
-}
-
 final class io.github.yuroyami.kiteplayer.audioviz/PowerSpectrum { // io.github.yuroyami.kiteplayer.audioviz/PowerSpectrum|null[0]
     final val analysisRevision // io.github.yuroyami.kiteplayer.audioviz/PowerSpectrum.analysisRevision|{}analysisRevision[0]
         final fun <get-analysisRevision>(): kotlin/Long // io.github.yuroyami.kiteplayer.audioviz/PowerSpectrum.analysisRevision.<get-analysisRevision>|<get-analysisRevision>(){}[0]
@@ -1586,31 +1424,6 @@ final class io.github.yuroyami.kiteplayer.audioviz/RhythmEstimate { // io.github
         final fun <get-validUntilMicros>(): kotlin/Long // io.github.yuroyami.kiteplayer.audioviz/RhythmEstimate.validUntilMicros.<get-validUntilMicros>|<get-validUntilMicros>(){}[0]
 }
 
-final class io.github.yuroyami.kiteplayer.audioviz/SongMap { // io.github.yuroyami.kiteplayer.audioviz/SongMap|null[0]
-    final val complete // io.github.yuroyami.kiteplayer.audioviz/SongMap.complete|{}complete[0]
-        final fun <get-complete>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.audioviz/SongMap.complete.<get-complete>|<get-complete>(){}[0]
-    final val coveredThroughMicros // io.github.yuroyami.kiteplayer.audioviz/SongMap.coveredThroughMicros|{}coveredThroughMicros[0]
-        final fun <get-coveredThroughMicros>(): kotlin/Long // io.github.yuroyami.kiteplayer.audioviz/SongMap.coveredThroughMicros.<get-coveredThroughMicros>|<get-coveredThroughMicros>(){}[0]
-    final val keyCount // io.github.yuroyami.kiteplayer.audioviz/SongMap.keyCount|{}keyCount[0]
-        final fun <get-keyCount>(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/SongMap.keyCount.<get-keyCount>|<get-keyCount>(){}[0]
-    final val referencePower // io.github.yuroyami.kiteplayer.audioviz/SongMap.referencePower|{}referencePower[0]
-        final fun <get-referencePower>(): kotlin/Double? // io.github.yuroyami.kiteplayer.audioviz/SongMap.referencePower.<get-referencePower>|<get-referencePower>(){}[0]
-    final val structureCount // io.github.yuroyami.kiteplayer.audioviz/SongMap.structureCount|{}structureCount[0]
-        final fun <get-structureCount>(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/SongMap.structureCount.<get-structureCount>|<get-structureCount>(){}[0]
-    final val track // io.github.yuroyami.kiteplayer.audioviz/SongMap.track|{}track[0]
-        final fun <get-track>(): io.github.yuroyami.kiteplayer/TrackId // io.github.yuroyami.kiteplayer.audioviz/SongMap.track.<get-track>|<get-track>(){}[0]
-    final val version // io.github.yuroyami.kiteplayer.audioviz/SongMap.version|{}version[0]
-        final fun <get-version>(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/SongMap.version.<get-version>|<get-version>(){}[0]
-
-    final fun key(kotlin/Int): io.github.yuroyami.kiteplayer.audioviz/KeySegment // io.github.yuroyami.kiteplayer.audioviz/SongMap.key|key(kotlin.Int){}[0]
-    final fun structure(kotlin/Int): io.github.yuroyami.kiteplayer.audioviz/AudioDetection // io.github.yuroyami.kiteplayer.audioviz/SongMap.structure|structure(kotlin.Int){}[0]
-
-    final object Companion { // io.github.yuroyami.kiteplayer.audioviz/SongMap.Companion|null[0]
-        final const val VERSION // io.github.yuroyami.kiteplayer.audioviz/SongMap.Companion.VERSION|{}VERSION[0]
-            final fun <get-VERSION>(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/SongMap.Companion.VERSION.<get-VERSION>|<get-VERSION>(){}[0]
-    }
-}
-
 final class io.github.yuroyami.kiteplayer.audioviz/SongScanPolicy { // io.github.yuroyami.kiteplayer.audioviz/SongScanPolicy|null[0]
     constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer.audioviz/SongScanPolicy.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
 
@@ -1667,14 +1480,8 @@ final class io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame { // io.github.
         final fun <get-availability>(): io.github.yuroyami.kiteplayer.audioviz/AnalysisAvailability // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.availability.<get-availability>|<get-availability>(){}[0]
     final val bands // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.bands|{}bands[0]
         final fun <get-bands>(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.bands.<get-bands>|<get-bands>(){}[0]
-    final val bandsRel // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.bandsRel|{}bandsRel[0]
-        final fun <get-bandsRel>(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.bandsRel.<get-bandsRel>|<get-bandsRel>(){}[0]
-    final val barPhase // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.barPhase|{}barPhase[0]
-        final fun <get-barPhase>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.barPhase.<get-barPhase>|<get-barPhase>(){}[0]
     final val bass // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.bass|{}bass[0]
         final fun <get-bass>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.bass.<get-bass>|<get-bass>(){}[0]
-    final val bassRel // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.bassRel|{}bassRel[0]
-        final fun <get-bassRel>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.bassRel.<get-bassRel>|<get-bassRel>(){}[0]
     final val beat // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.beat|{}beat[0]
         final fun <get-beat>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.beat.<get-beat>|<get-beat>(){}[0]
     final val beatConfidence // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.beatConfidence|{}beatConfidence[0]
@@ -1701,8 +1508,6 @@ final class io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame { // io.github.
         final fun <get-drop>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.drop.<get-drop>|<get-drop>(){}[0]
     final val dropPulse // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.dropPulse|{}dropPulse[0]
         final fun <get-dropPulse>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.dropPulse.<get-dropPulse>|<get-dropPulse>(){}[0]
-    final val energy // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.energy|{}energy[0]
-        final fun <get-energy>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.energy.<get-energy>|<get-energy>(){}[0]
     final val events // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.events|{}events[0]
         final fun <get-events>(): io.github.yuroyami.kiteplayer.audioviz/AudioEventDelivery? // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.events.<get-events>|<get-events>(){}[0]
     final val flatness // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.flatness|{}flatness[0]
@@ -1729,16 +1534,10 @@ final class io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame { // io.github.
         final fun <get-kickPulse>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.kickPulse.<get-kickPulse>|<get-kickPulse>(){}[0]
     final val level // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.level|{}level[0]
         final fun <get-level>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.level.<get-level>|<get-level>(){}[0]
-    final val levelRel // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.levelRel|{}levelRel[0]
-        final fun <get-levelRel>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.levelRel.<get-levelRel>|<get-levelRel>(){}[0]
     final val loudLong // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.loudLong|{}loudLong[0]
         final fun <get-loudLong>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.loudLong.<get-loudLong>|<get-loudLong>(){}[0]
-    final val loudShort // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.loudShort|{}loudShort[0]
-        final fun <get-loudShort>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.loudShort.<get-loudShort>|<get-loudShort>(){}[0]
     final val mid // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.mid|{}mid[0]
         final fun <get-mid>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.mid.<get-mid>|<get-mid>(){}[0]
-    final val midRel // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.midRel|{}midRel[0]
-        final fun <get-midRel>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.midRel.<get-midRel>|<get-midRel>(){}[0]
     final val mood // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.mood|{}mood[0]
         final fun <get-mood>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.mood.<get-mood>|<get-mood>(){}[0]
     final val motionRate // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.motionRate|{}motionRate[0]
@@ -1749,8 +1548,6 @@ final class io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame { // io.github.
         final fun <get-onsetStrength>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.onsetStrength.<get-onsetStrength>|<get-onsetStrength>(){}[0]
     final val peaks // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.peaks|{}peaks[0]
         final fun <get-peaks>(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.peaks.<get-peaks>|<get-peaks>(){}[0]
-    final val phrasePhase // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.phrasePhase|{}phrasePhase[0]
-        final fun <get-phrasePhase>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.phrasePhase.<get-phrasePhase>|<get-phrasePhase>(){}[0]
     final val power // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.power|{}power[0]
         final fun <get-power>(): io.github.yuroyami.kiteplayer.audioviz/PowerSpectrum? // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.power.<get-power>|<get-power>(){}[0]
     final val programme // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.programme|{}programme[0]
@@ -1779,16 +1576,12 @@ final class io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame { // io.github.
         final fun <get-structure>(): io.github.yuroyami.kiteplayer.audioviz/AudioDetections? // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.structure.<get-structure>|<get-structure>(){}[0]
     final val treble // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.treble|{}treble[0]
         final fun <get-treble>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.treble.<get-treble>|<get-treble>(){}[0]
-    final val trebleRel // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.trebleRel|{}trebleRel[0]
-        final fun <get-trebleRel>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.trebleRel.<get-trebleRel>|<get-trebleRel>(){}[0]
     final val trend // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.trend|{}trend[0]
         final fun <get-trend>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.trend.<get-trend>|<get-trend>(){}[0]
     final val waveformGain // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.waveformGain|{}waveformGain[0]
         final fun <get-waveformGain>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.waveformGain.<get-waveformGain>|<get-waveformGain>(){}[0]
     final val width // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.width|{}width[0]
         final fun <get-width>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.width.<get-width>|<get-width>(){}[0]
-
-    final fun bandPercentile(kotlin/Float): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.bandPercentile|bandPercentile(kotlin.Float){}[0]
 
     final object Companion { // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.Companion|null[0]
         final fun silent(kotlin/Int, kotlin/Int): io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame // io.github.yuroyami.kiteplayer.audioviz/SpectrumFrame.Companion.silent|silent(kotlin.Int;kotlin.Int){}[0]
@@ -1867,46 +1660,6 @@ sealed class io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gene { // io.gith
         final fun <get-name>(): kotlin/String // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Gene.name.<get-name>|<get-name>(){}[0]
 }
 
-sealed class io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve { // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve|null[0]
-    final class Range : io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve { // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Range|null[0]
-        constructor <init>(kotlin/Float, kotlin/Float) // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Range.<init>|<init>(kotlin.Float;kotlin.Float){}[0]
-
-        final val from // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Range.from|{}from[0]
-            final fun <get-from>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Range.from.<get-from>|<get-from>(){}[0]
-        final val to // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Range.to|{}to[0]
-            final fun <get-to>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Range.to.<get-to>|<get-to>(){}[0]
-
-        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Range.toString|toString(){}[0]
-    }
-
-    final class Threshold : io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve { // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Threshold|null[0]
-        constructor <init>(kotlin/Float) // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Threshold.<init>|<init>(kotlin.Float){}[0]
-
-        final val level // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Threshold.level|{}level[0]
-            final fun <get-level>(): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Threshold.level.<get-level>|<get-level>(){}[0]
-
-        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Threshold.toString|toString(){}[0]
-    }
-
-    final object Discrete : io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve { // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Discrete|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Discrete.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Discrete.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Discrete.toString|toString(){}[0]
-    }
-
-    final object Linear : io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve { // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Linear|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Linear.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Linear.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Linear.toString|toString(){}[0]
-    }
-
-    final object Scaled : io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve { // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Scaled|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Scaled.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Scaled.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.audioviz.viz/VizCurve.Scaled.toString|toString(){}[0]
-    }
-}
-
 final object io.github.yuroyami.kiteplayer.audioviz.viz.motion/Ease { // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Ease|null[0]
     final fun hump(kotlin/Float): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Ease.hump|hump(kotlin.Float){}[0]
     final fun inOut(kotlin/Float): kotlin/Float // io.github.yuroyami.kiteplayer.audioviz.viz.motion/Ease.inOut|inOut(kotlin.Float){}[0]
@@ -1980,19 +1733,16 @@ final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplay
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_RenderStats$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_RenderStats$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_RenderStats$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_Scene3D$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_Scene3D$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_Scene3D$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCatalog$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCatalog$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizCatalog$stableprop[0]
-final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Discrete$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Discrete$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Discrete$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Linear$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Linear$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Linear$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Range$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Range$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Range$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Scaled$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Scaled$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Scaled$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Threshold$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Threshold$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Threshold$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizDirector$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizDirector$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizDirector$stableprop[0]
-final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizDrive$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizDrive$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizDrive$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizMapping$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizMapping$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizMapping$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizPalette$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizPalette$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizPalette$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizParam$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizParam$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizParam$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizRenderState$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizRenderState$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizRenderState$stableprop[0]
-final val io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizResponse$stableprop // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizResponse$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_viz_VizResponse$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_AnalysisWindow$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_AnalysisWindow$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_AnalysisWindow$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_AudioAnalysisStats$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_AudioAnalysisStats$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_AudioAnalysisStats$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_AudioDetection$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_AudioDetection$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_AudioDetection$stableprop[0]
@@ -2009,11 +1759,9 @@ final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_a
 final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_EnergyDriver$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_EnergyDriver$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_EnergyDriver$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_EnergyDrivers$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_EnergyDrivers$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_EnergyDrivers$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_KeyEstimate$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_KeyEstimate$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_KeyEstimate$stableprop[0]
-final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_KeySegment$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_KeySegment$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_KeySegment$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_PowerSpectrum$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_PowerSpectrum$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_PowerSpectrum$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_ProgrammeLoudness$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_ProgrammeLoudness$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_ProgrammeLoudness$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_RhythmEstimate$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_RhythmEstimate$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_RhythmEstimate$stableprop[0]
-final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SongMap$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SongMap$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_SongMap$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SongScanPolicy$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SongScanPolicy$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_SongScanPolicy$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SpectrumAnalyzer$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SpectrumAnalyzer$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_SpectrumAnalyzer$stableprop[0]
 final val io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SpectrumFrame$stableprop // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SpectrumFrame$stableprop|#static{}io_github_yuroyami_kiteplayer_audioviz_SpectrumFrame$stableprop[0]
@@ -2076,19 +1824,16 @@ final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplay
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_RenderStats$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_RenderStats$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_RenderStats$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_Scene3D$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_Scene3D$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_Scene3D$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCatalog$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCatalog$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizCatalog$stableprop_getter(){}[0]
-final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Discrete$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Discrete$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Discrete$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Linear$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Linear$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Linear$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Range$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Range$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Range$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Scaled$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Scaled$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Scaled$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Threshold$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Threshold$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizCurve_Threshold$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizDirector$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizDirector$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizDirector$stableprop_getter(){}[0]
-final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizDrive$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizDrive$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizDrive$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizMapping$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizMapping$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizMapping$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizPalette$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizPalette$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizPalette$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizParam$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizParam$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizParam$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizRenderState$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizRenderState$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizRenderState$stableprop_getter(){}[0]
-final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizResponse$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizResponse$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizResponse$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/AudioVizBrowser(io.github.yuroyami.kiteplayer.audioviz/AudioVizState, androidx.compose.ui/Modifier?, io.github.yuroyami.kiteplayer.audioviz/AudioVizPanelLabels?, kotlin/Function1<io.github.yuroyami.kiteplayer.audioviz.viz/Visualization, kotlin/Unit>?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteplayer.audioviz/AudioVizBrowser|AudioVizBrowser(io.github.yuroyami.kiteplayer.audioviz.AudioVizState;androidx.compose.ui.Modifier?;io.github.yuroyami.kiteplayer.audioviz.AudioVizPanelLabels?;kotlin.Function1<io.github.yuroyami.kiteplayer.audioviz.viz.Visualization,kotlin.Unit>?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/AudioVizSettings(io.github.yuroyami.kiteplayer.audioviz/AudioVizState, androidx.compose.ui/Modifier?, kotlin.collections/List<io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette>?, io.github.yuroyami.kiteplayer.audioviz/AudioVizPanelLabels?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteplayer.audioviz/AudioVizSettings|AudioVizSettings(io.github.yuroyami.kiteplayer.audioviz.AudioVizState;androidx.compose.ui.Modifier?;kotlin.collections.List<io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette>?;io.github.yuroyami.kiteplayer.audioviz.AudioVizPanelLabels?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/AudioVizState(io.github.yuroyami.kiteplayer/KitePlayer, io.github.yuroyami.kiteplayer.audioviz/SongScanPolicy = ..., io.github.yuroyami.kiteplayer.audioviz/SongMapStore = ...): io.github.yuroyami.kiteplayer.audioviz/AudioVizState // io.github.yuroyami.kiteplayer.audioviz/AudioVizState|AudioVizState(io.github.yuroyami.kiteplayer.KitePlayer;io.github.yuroyami.kiteplayer.audioviz.SongScanPolicy;io.github.yuroyami.kiteplayer.audioviz.SongMapStore){}[0]
@@ -2109,11 +1854,9 @@ final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_a
 final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_EnergyDriver$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_EnergyDriver$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_EnergyDriver$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_EnergyDrivers$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_EnergyDrivers$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_EnergyDrivers$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_KeyEstimate$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_KeyEstimate$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_KeyEstimate$stableprop_getter(){}[0]
-final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_KeySegment$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_KeySegment$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_KeySegment$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_PowerSpectrum$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_PowerSpectrum$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_PowerSpectrum$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_ProgrammeLoudness$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_ProgrammeLoudness$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_ProgrammeLoudness$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_RhythmEstimate$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_RhythmEstimate$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_RhythmEstimate$stableprop_getter(){}[0]
-final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SongMap$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SongMap$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_SongMap$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SongScanPolicy$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SongScanPolicy$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_SongScanPolicy$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SpectrumAnalyzer$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SpectrumAnalyzer$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_SpectrumAnalyzer$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SpectrumFrame$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_SpectrumFrame$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_SpectrumFrame$stableprop_getter(){}[0]

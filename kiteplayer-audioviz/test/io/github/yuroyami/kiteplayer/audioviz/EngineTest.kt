@@ -39,14 +39,11 @@ class EngineTest {
             beat = kick,
             pulse = 0f,
             kick = kick,
-            energy = 0.5f,
             mood = mood,
             drop = drop,
             bpm = bpm,
             beatConfidence = confidence,
             beatPhase = beats - kotlin.math.floor(beats),
-            barPhase = (beats / 4f) - kotlin.math.floor(beats / 4f),
-            phrasePhase = (beats / 16f) - kotlin.math.floor(beats / 16f),
             rhythm = RhythmEstimate((seconds * 1_000_000L).toLong(), (seconds * 1_000_000L).toLong(),
                 Long.MAX_VALUE, 0L, bpm, confidence, confidence, confidence > 0.6f,
                 beats - kotlin.math.floor(beats), 0f, 0f),
@@ -62,17 +59,14 @@ class EngineTest {
         VizRenderState(frame, time, 1f / 60f, VizPalette.Classic, time, future)
 
     @Test
-    fun gesturesKeepVisualCyclesSeparateFromUnknownBarsAndPhrases() {
+    fun visualCyclesFollowThePulse() {
         val gestures = Gestures()
         var time = 0f
         repeat(60 * 16 + 30) {
             time += 1f / 60f
             gestures.update(state(frame(time), time))
         }
-        println("sixteen and a half seconds at 120 bpm: ${gestures.bars} bars, ${gestures.phrases} phrases")
-        assertEquals(0, gestures.bars)
         assertTrue(gestures.cycles >= 7, "pulse-locked visual cycles still advance")
-        assertEquals(0, gestures.phrases)
     }
 
     @Test
@@ -83,9 +77,7 @@ class EngineTest {
             time += 1f / 60f
             gestures.update(state(frame(time, bpm = 0f, confidence = 0f, mood = 0f), time))
         }
-        println("21.5 calm seconds with no tempo: ${gestures.bars} bars of ${gestures.barSeconds} s")
         assertEquals(5, gestures.cycles, "calm visual cycles last 4.2 seconds")
-        assertEquals(0, gestures.bars)
     }
 
     private fun recipe(seed: Long): Genes = Genes(seed).apply {

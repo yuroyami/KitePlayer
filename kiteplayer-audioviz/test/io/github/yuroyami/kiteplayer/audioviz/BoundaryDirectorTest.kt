@@ -14,8 +14,8 @@ class BoundaryDirectorTest {
     private fun frame(time: Float, tracked: Boolean = false, rise: Boolean = false): SpectrumFrame =
         SpectrumFrame((time * 1_000_000L).toLong(), FloatArray(4), FloatArray(4), FloatArray(4),
             0.5f, 0.5f, 0.5f, 0.5f, 0f, 0f, mood = 0.8f, bpm = if (tracked) 120f else 0f,
-            beatConfidence = if (tracked) 0.99f else 0f, barPhase = time % 2f / 2f,
-            phrasePhase = time % 8f / 8f, drop = rise, breakdown = rise)
+            beatConfidence = if (tracked) 0.99f else 0f,
+            drop = rise, breakdown = rise)
 
     /** [frame] with one accepted section boundary delivered in it, the [sequence]th of its history. */
     private fun boundary(frame: SpectrumFrame, sequence: Long = 0L): SpectrumFrame {
@@ -88,7 +88,6 @@ class BoundaryDirectorTest {
             assertFalse(director.changing, "a timer started a change at ${index / 60f}")
         }
         assertEquals(initial, director.current)
-        assertEquals(-1f, director.nextChangeSeconds)
     }
 
     @Test

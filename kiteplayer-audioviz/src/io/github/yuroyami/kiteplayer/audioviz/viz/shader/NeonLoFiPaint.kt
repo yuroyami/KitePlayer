@@ -42,7 +42,7 @@ internal class NeonLoFiPaint {
     fun prepare(state: VizRenderState, world: NeonLoFiWorld) {
         // Light follows the level; a parked car's share holds only in silence, and a pause keeps it.
         if (!state.frame.held) quiet = 1f - state.frame.audible.coerceIn(0f, 1f)
-        val wanted = max(IDLE_LIGHT * quiet, lightFor(state.frame.energy))
+        val wanted = max(IDLE_LIGHT * quiet, lightFor(state.frame.level))
         val step = if (state.frame.held) 0f else state.deltaSeconds
         light = if (light.isNaN()) wanted else light + (wanted - light) * (1f - exp(-step / LIGHT_EASE_SECONDS))
         val relative = light / LIGHT_REFERENCE

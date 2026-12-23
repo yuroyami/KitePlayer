@@ -97,21 +97,6 @@ public class Gestures {
         private set
     public val beatSeconds: Float get() = cycleSeconds / 4f
 
-    @Deprecated("Pulse tracking does not establish downbeats. Use section for structural changes.")
-    public val bar: Boolean get() = false
-    @Deprecated("Pulse tracking does not establish phrases. Use section for structural changes.")
-    public val phrase: Boolean get() = false
-    @Deprecated("No bars are inferred. Use cycles for artistic cycle counts.")
-    public val bars: Int get() = 0
-    @Deprecated("No phrases are inferred. Use sections for structural events or slowCycles for motion.")
-    public val phrases: Int get() = 0
-    @Deprecated("No bar phase is inferred. Use cyclePhase for continuous artistic motion.")
-    public val barPhase: Float get() = 0f
-    @Deprecated("No phrase phase is inferred. Use slowCyclePhase for continuous artistic motion.")
-    public val phrasePhase: Float get() = 0f
-    @Deprecated("Use cycleSeconds. A visual cycle is not necessarily a musical bar.")
-    public val barSeconds: Float get() = cycleSeconds
-
     /**
      * How much this frame's hits of one kind ask the picture for, added up and capped.
      *
@@ -188,11 +173,11 @@ public class Gestures {
         }
         // The slow energy lags a rise by seconds, so a stretch that was quiet still reads as quiet
         // for the first moments of the rise, which is when the rise is seen.
-        energySlow += (frame.energy - energySlow) * (dt / SLOW_ENERGY_SECONDS).coerceAtMost(1f)
+        energySlow += (frame.level - energySlow) * (dt / SLOW_ENERGY_SECONDS).coerceAtMost(1f)
         // These count heard time, so a long pause cannot arm a surge for the first loud hit after it.
         quietStretch = if (energySlow < QUIET_ENERGY) quietStretch + heardDt else 0f
         sinceSurge += heardDt
-        val rise = quietStretch >= QUIET_SECONDS && frame.energy > energySlow + SURGE_RISE && sinceSurge >= SURGE_SPACING
+        val rise = quietStretch >= QUIET_SECONDS && frame.level > energySlow + SURGE_RISE && sinceSurge >= SURGE_SPACING
         surge = drop || rise
         if (surge) {
             surges++

@@ -289,7 +289,6 @@ public class SpectrumAnalyzer(
         )
         val smoothed = FloatArray(bandCount) { drivers.band(it).fast }
         val peaks = FloatArray(bandCount) { drivers.band(it).peak }
-        val sorted = smoothed.copyOf().also { it.sort() }
 
         val detectedBeat = if (ready) beatDetector.feed(magnitudes, usableBins) else 0f
         // The strength a detection carries, whatever its confidence. The records keep this.
@@ -453,12 +452,6 @@ public class SpectrumAnalyzer(
             treble = drivers.treble.fast,
             beat = beat,
             pulse = pulse,
-            bandsRel = smoothed,
-            bandsSorted = sorted,
-            levelRel = drivers.overall.fast,
-            bassRel = drivers.bass.fast,
-            midRel = drivers.mid.fast,
-            trebleRel = drivers.treble.fast,
             kick = kick,
             snare = snare,
             hat = hat,
@@ -467,10 +460,8 @@ public class SpectrumAnalyzer(
             hatPulse = hatPulse,
             onsetStrength = beat,
             novelty = beatDetector.novelty,
-            energy = moodTracker.energy,
             density = moodTracker.density,
             mood = moodTracker.mood,
-            loudShort = moodTracker.loudShort,
             loudLong = moodTracker.loudLong,
             trend = moodTracker.trend,
             drop = moodTracker.drop,
@@ -479,8 +470,6 @@ public class SpectrumAnalyzer(
             bpm = tempo.bpm,
             beatConfidence = if (tempo.usable) tempo.confidence else 0f,
             beatPhase = beatPhase,
-            barPhase = 0f,
-            phrasePhase = 0f,
             beatInSeconds = rhythm?.beatInSeconds ?: -1f,
             rhythm = rhythm,
             chroma = keyTracker.chroma.copyOf(),

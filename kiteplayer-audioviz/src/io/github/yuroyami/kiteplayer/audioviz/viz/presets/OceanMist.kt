@@ -247,11 +247,11 @@ internal class OceanMist : Layered(
         motion = state.motionScale.coerceIn(0f, 1f)
 
         mood += (frame.mood - mood) * settle(own, MOOD_SECONDS)
-        bass += (frame.bassRel - bass) * settle(own, if (frame.bassRel > bass) BASS_RISE else BASS_FALL)
-        energy += (frame.energy - energy) * settle(own, if (frame.energy > energy) LIGHT_RISE else LIGHT_FALL)
-        slowEnergy += (frame.energy - slowEnergy) * settle(own, SLOW_LIGHT_SECONDS)
+        bass += (frame.bass - bass) * settle(own, if (frame.bass > bass) BASS_RISE else BASS_FALL)
+        energy += (frame.level - energy) * settle(own, if (frame.level > energy) LIGHT_RISE else LIGHT_FALL)
+        slowEnergy += (frame.level - slowEnergy) * settle(own, SLOW_LIGHT_SECONDS)
         width += (frame.width - width) * settle(own, WIDTH_SECONDS)
-        treble += (frame.trebleRel - treble) * settle(own, TREBLE_SECONDS)
+        treble += (frame.treble - treble) * settle(own, TREBLE_SECONDS)
 
         readRows(frame, own)
         findCrest()
@@ -283,7 +283,7 @@ internal class OceanMist : Layered(
         haze += (hazeTarget - haze) * settle(step, if (hazeTarget > haze) HAZE_RISE else HAZE_SECONDS / 3f)
         cross += (crossTarget - cross) * settle(step, HAZE_SECONDS / 3f)
 
-        projector.project(frame.bandsRel, bandsNow)
+        projector.project(frame.bands, bandsNow)
         liveLeft.copyInto(now, LEFT)
         liveRight.copyInto(now, RIGHT)
         bandsNow.copyInto(now, BAND)

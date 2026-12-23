@@ -16,7 +16,7 @@ import kotlin.math.sqrt
  *
  * [power] contains raw unweighted measurements, [programme] contains independently timed
  * momentary K-weighted loudness, and [drivers] contains display heights under one shared gain.
- * Legacy relative level names alias those same heights; no band or drawing has a private gain.
+ * No band or drawing has a private gain.
  */
 @AudioVizAuthoringApi
 public class SpectrumFrame internal constructor(
@@ -46,21 +46,6 @@ public class SpectrumFrame internal constructor(
     /** Jumps to [beat] when one lands, then falls away. This is what a flash or a kick reads. */
     public val pulse: Float,
 
-    // Compatibility aliases of the same shared-gain drivers.
-
-    /** Compatibility alias of [bands], with the same gain and smoothing. */
-    public val bandsRel: FloatArray = bands,
-    /** [bandsRel] sorted low to high, so a drawing can ask for the top part of the frame cheaply. */
-    private val bandsSorted: FloatArray = bandsRel,
-    /** Compatibility alias of [level]. */
-    public val levelRel: Float = level,
-    /** Compatibility alias of [bass]. */
-    public val bassRel: Float = bass,
-    /** Compatibility alias of [mid]. */
-    public val midRel: Float = mid,
-    /** Compatibility alias of [treble]. */
-    public val trebleRel: Float = treble,
-
     // What kind of hit it was.
 
     /** Strength of the strongest low-transient hit, 0..1. Does not identify a kick drum. */
@@ -87,17 +72,13 @@ public class SpectrumFrame internal constructor(
 
     // Mood.
 
-    /** Compatibility alias of the shared-gain fast overall energy height. */
-    public val energy: Float = 0f,
     /** How busy it is. 0 is nothing happening, 1 is eight or more onsets a second. */
     public val density: Float = 0f,
     /** Calm at 0, lively at 1. Moves over bars, not frames. */
     public val mood: Float = 0f,
-    /** Shared-gain fast overall energy height, used for short-versus-slow section contrast. */
-    public val loudShort: Float = 0f,
     /** Shared-gain slow overall energy height (100 ms rise and 2 s fall). */
     public val loudLong: Float = 0f,
-    /** [loudShort] against [loudLong]. Above 1 the music is arriving, below 1 it is leaving. */
+    /** [level] against [loudLong]. Above 1 the music is arriving, below 1 it is leaving. */
     public val trend: Float = 1f,
     /** True on the one analysis where the music comes back after having gone away. */
     public val drop: Boolean = false,
@@ -114,10 +95,6 @@ public class SpectrumFrame internal constructor(
     public val beatConfidence: Float = 0f,
     /** Where we are between one beat and the next, 0 to 1. */
     public val beatPhase: Float = 0f,
-    /** Legacy bar phase. The live pulse tracker does not establish meter and publishes zero. */
-    public val barPhase: Float = 0f,
-    /** Legacy phrase phase. The live pulse tracker does not establish phrases and publishes zero. */
-    public val phrasePhase: Float = 0f,
     /** Seconds until the next beat is expected, or -1 with no tempo. */
     public val beatInSeconds: Float = -1f,
 
@@ -181,10 +158,10 @@ public class SpectrumFrame internal constructor(
      */
     internal val unfilled: Int = 0,
 ) {
-    /** Conservative primitive payload charge; shared legacy array aliases are charged once. */
+    /** Conservative primitive payload charge; an array that two properties share is charged once. */
     internal val retainedPayloadBytes: Long
         get() {
-            val arrays = arrayOf(bands, peaks, scope, bandsRel, bandsSorted, scopeLeft, scopeRight, chroma)
+            val arrays = arrayOf(bands, peaks, scope, scopeLeft, scopeRight, chroma)
             // The shared zeros are one set of arrays for the analyser, so no frame is charged for them.
             val shared = arrayOf(
                 if (unfilled and AnalyserOutputs.MONO_SCOPE != 0) scope else null,
@@ -228,21 +205,7 @@ public class SpectrumFrame internal constructor(
      * asks that a quiet passage produce at most a fifth of the change music produces. It runs only
      * while something is [audible]: a paused player and a silence hold the picture still.
      */
-    public val motionRate: Float get() = audible * (0.03f + 0.57f * mood + 0.25f * energy + 0.15f * kickPulse)
-
-    /**
-     * The bar value that [fraction] of the bars are below, using the relative bars.
-     *
-     * A rank inside one frame keeps the same share of the picture whatever plays, so a quiet
-     * passage lights as many bars as a loud one. Every bar is already a height under one shared
-     * gain, so compare it with a fixed level instead.
-     */
-    @Deprecated("A rank inside one frame hides how loud the music is. Compare the height with a fixed level.")
-    public fun bandPercentile(fraction: Float): Float {
-        if (bandsSorted.isEmpty()) return 0f
-        val at = (fraction.coerceIn(0f, 1f) * (bandsSorted.size - 1)).toInt()
-        return bandsSorted[at]
-    }
+    public val motionRate: Float get() = audible * (0.03f + 0.57f * mood + 0.25f * level + 0.15f * kickPulse)
 
     /**
      * This reading moved [mix] of the way towards [other], for a moment that falls between the two.
@@ -264,7 +227,6 @@ public class SpectrumFrame internal constructor(
             val landed = from + step * t
             return landed - kotlin.math.floor(landed)
         }
-        val relative = mixed(bandsRel, other.bandsRel)
         val targetMicros = ptsMicros + ((other.ptsMicros - ptsMicros) * t).toLong()
         val pulseEstimate = if (t >= 1f) other.rhythm else rhythm?.at(targetMicros)
         return SpectrumFrame(
@@ -278,12 +240,6 @@ public class SpectrumFrame internal constructor(
             treble = mixed(treble, other.treble),
             beat = beat,
             pulse = mixed(pulse, other.pulse),
-            bandsRel = relative,
-            bandsSorted = relative.copyOf().also { it.sort() },
-            levelRel = mixed(levelRel, other.levelRel),
-            bassRel = mixed(bassRel, other.bassRel),
-            midRel = mixed(midRel, other.midRel),
-            trebleRel = mixed(trebleRel, other.trebleRel),
             kick = kick,
             snare = snare,
             hat = hat,
@@ -292,10 +248,8 @@ public class SpectrumFrame internal constructor(
             hatPulse = mixed(hatPulse, other.hatPulse),
             onsetStrength = onsetStrength,
             novelty = mixed(novelty, other.novelty),
-            energy = mixed(energy, other.energy),
             density = mixed(density, other.density),
             mood = mixed(mood, other.mood),
-            loudShort = mixed(loudShort, other.loudShort),
             loudLong = mixed(loudLong, other.loudLong),
             trend = mixed(trend, other.trend),
             drop = drop,
@@ -304,8 +258,6 @@ public class SpectrumFrame internal constructor(
             bpm = pulseEstimate?.bpm ?: bpm,
             beatConfidence = pulseEstimate?.let { if (it.usable) it.beatSupport else 0f } ?: beatConfidence,
             beatPhase = pulseEstimate?.beatPhase ?: turned(beatPhase, other.beatPhase),
-            barPhase = turned(barPhase, other.barPhase),
-            phrasePhase = turned(phrasePhase, other.phrasePhase),
             beatInSeconds = pulseEstimate?.beatInSeconds ?: beatInSeconds,
             chroma = mixed(chroma, other.chroma),
             keyHue = keyHue,
@@ -361,12 +313,6 @@ public class SpectrumFrame internal constructor(
         treble = treble,
         beat = beat,
         pulse = pulse,
-        bandsRel = bandsRel,
-        bandsSorted = bandsSorted,
-        levelRel = levelRel,
-        bassRel = bassRel,
-        midRel = midRel,
-        trebleRel = trebleRel,
         kick = kick,
         snare = snare,
         hat = hat,
@@ -375,10 +321,8 @@ public class SpectrumFrame internal constructor(
         kickPulse = kickPulse,
         snarePulse = snarePulse,
         hatPulse = hatPulse,
-        energy = energy,
         density = density,
         mood = mood,
-        loudShort = loudShort,
         loudLong = loudLong,
         trend = trend,
         drop = drop,
@@ -387,8 +331,6 @@ public class SpectrumFrame internal constructor(
         bpm = bpm,
         beatConfidence = beatConfidence,
         beatPhase = beatPhase,
-        barPhase = barPhase,
-        phrasePhase = phrasePhase,
         beatInSeconds = beatInSeconds,
         chroma = chroma,
         keyHue = keyHue,
@@ -452,10 +394,9 @@ public class SpectrumFrame internal constructor(
 
         /** What a visualiser draws before any audio has arrived. */
         public fun silent(bandCount: Int, scopePoints: Int): SpectrumFrame {
-            val empty = FloatArray(bandCount)
             return SpectrumFrame(
                 ptsMicros = -1L,
-                bands = empty,
+                bands = FloatArray(bandCount),
                 peaks = FloatArray(bandCount),
                 scope = FloatArray(scopePoints),
                 level = 0f,
@@ -464,8 +405,6 @@ public class SpectrumFrame internal constructor(
                 treble = 0f,
                 beat = 0f,
                 pulse = 0f,
-                bandsRel = empty,
-                bandsSorted = empty,
                 hasTimestamp = false,
             )
         }

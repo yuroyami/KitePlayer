@@ -248,15 +248,15 @@ internal class Alchemy1 : ShaderPreset(
     private fun draw(which: Int, state: VizRenderState) {
         val frame = state.frame
         val gain = frame.waveformGain
-        val light = 0.55f + 0.45f * frame.energy
+        val light = 0.55f + 0.45f * frame.level
         when (DRAWERS[which]) {
             "Ring" -> {
                 for (i in 0 until POINTS) {
                     val a = i / (POINTS - 1f) * TAU
                     val t = i / (POINTS - 1f)
                     // The waveform and the spectrum, folded so the ring has no seam where the ends meet.
-                    val r = 0.55f + 0.12f * frame.scope.sampleAt(t) * gain + 0.15f * frame.bandsRel.sampleAt(folded(t)) +
-                        0.08f * frame.bassRel
+                    val r = 0.55f + 0.12f * frame.scope.sampleAt(t) * gain + 0.15f * frame.bands.sampleAt(folded(t)) +
+                        0.08f * frame.bass
                     lineXs[i] = cos(a) * r; lineYs[i] = sin(a) * r
                 }
                 write(1.6f, light)
@@ -271,7 +271,7 @@ internal class Alchemy1 : ShaderPreset(
                 write(1.6f, light)
             }
             "Dots" -> {
-                val bands = frame.bandsRel
+                val bands = frame.bands
                 for (b in bands.indices) {
                     val x = (b / (bands.size - 1f) - 0.5f) * 1.8f * kit.aspect
                     // y points down, so a louder band sits higher on the screen.
@@ -286,7 +286,7 @@ internal class Alchemy1 : ShaderPreset(
                     val corner = floor(t * sides) / sides * TAU
                     val next = corner + TAU / sides
                     val along = (t * sides) - floor(t * sides)
-                    val r = 0.55f + 0.1f * frame.scope.sampleAt(t) * gain + 0.1f * frame.bandsRel.sampleAt(folded(t))
+                    val r = 0.55f + 0.1f * frame.scope.sampleAt(t) * gain + 0.1f * frame.bands.sampleAt(folded(t))
                     lineXs[i] = (cos(corner) * (1f - along) + cos(next) * along) * r
                     lineYs[i] = (sin(corner) * (1f - along) + sin(next) * along) * r
                 }
@@ -306,7 +306,7 @@ internal class Alchemy1 : ShaderPreset(
             }
             "Edge" -> {
                 // The bottom edge (y 0.95) rises with the bands, the top edge (y -0.95) falls with them.
-                val bands = frame.bandsRel
+                val bands = frame.bands
                 val half = POINTS / 2
                 for (i in 0 until half) {
                     val t = i / (half - 1f)

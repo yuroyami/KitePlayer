@@ -3,36 +3,34 @@ package io.github.yuroyami.kiteplayer.audioviz
 import io.github.yuroyami.kiteplayer.TrackId
 
 /** One stretch of a song map with one supported key. */
-@AudioVizAuthoringApi
-public class KeySegment internal constructor(
-    public val startMicros: Long,
-    public val endMicros: Long,
+internal class KeySegment(
+    val startMicros: Long,
+    val endMicros: Long,
     /** Tonic pitch class, 0 for C. */
-    public val tonic: Int,
-    public val mode: KeyMode,
+    val tonic: Int,
+    val mode: KeyMode,
     /** The highest key confidence reached inside the segment. */
-    public val confidence: Float,
+    val confidence: Float,
 )
 
 /**
  * What a background scan of one audio track found. Every field may be absent, and a partial map
  * describes only its covered range. See docs/audioviz-song-scan-api.md.
  */
-@AudioVizAuthoringApi
-public class SongMap internal constructor(
+internal class SongMap(
     /** The analysis version that produced this map; another version is never reused. */
-    public val version: Int,
+    val version: Int,
     /** The audio track that was scanned. */
-    public val track: TrackId,
+    val track: TrackId,
     /** Media time analysed, from the start of the stream. */
-    public val coveredThroughMicros: Long,
+    val coveredThroughMicros: Long,
     /** Whether the scan reached the end of the stream. */
-    public val complete: Boolean,
+    val complete: Boolean,
     /**
      * The 95th percentile of valid ungated 400 ms K-weighted programme powers, in the causal
      * reference's linear convention. Null for a partial or all-silent map.
      */
-    public val referencePower: Double?,
+    val referencePower: Double?,
     private val structure: Array<AudioDetection>,
     private val keys: Array<KeySegment>,
     /** Programme level in dB, one value per [CURVE_STEP_MICROS] from [curveStartMicros]. */
@@ -40,12 +38,12 @@ public class SongMap internal constructor(
     internal val curveStartMicros: Long,
 ) {
     /** Section boundaries, drops and breakdowns, in time order. */
-    public val structureCount: Int get() = structure.size
-    public fun structure(index: Int): AudioDetection = structure[index]
+    val structureCount: Int get() = structure.size
+    fun structure(index: Int): AudioDetection = structure[index]
 
     /** Key segments, in time order. Gaps are stretches with no supported key. */
-    public val keyCount: Int get() = keys.size
-    public fun key(index: Int): KeySegment = keys[index]
+    val keyCount: Int get() = keys.size
+    fun key(index: Int): KeySegment = keys[index]
 
     internal fun structureList(): List<AudioDetection> = structure.asList()
 
@@ -60,7 +58,7 @@ public class SongMap internal constructor(
         return levelCurve[index] + (levelCurve[index + 1] - levelCurve[index]) * mix
     }
 
-    public companion object {
+    companion object {
         /**
          * The analysis version of maps built by this release. It rises with every change to what a
          * map holds, so a map stored by an older analysis is a miss and is scanned again.
@@ -71,7 +69,7 @@ public class SongMap internal constructor(
          * and 0.0.27 were trusted (#659). `SongMapGoldenTest` holds the bytes of one map, and turns
          * red when they change, until this and its hash both change.
          */
-        public const val VERSION: Int = 2
+        const val VERSION: Int = 2
         internal const val CURVE_STEP_MICROS: Long = 100_000L
     }
 }

@@ -17,7 +17,7 @@ class NeonLoFiWorldTest {
         }
     }
     private fun bandsFrame(t: Float, bands: FloatArray, held: Boolean = false) = SpectrumFrame(
-        (t * 1e6).toLong(), bands, bands, FloatArray(0), 0.5f, 0f, 0f, 0f, 0f, 0f, energy = 0.5f, held = held)
+        (t * 1e6).toLong(), bands, bands, FloatArray(0), 0.5f, 0f, 0f, 0f, 0f, 0f, held = held)
 
     /** A world fed [bands] for [seconds], with the car stopped. */
     private fun fed(bands: FloatArray, seconds: Float, w: NeonLoFiWorld = NeonLoFiWorld(), start: Float = 0f): NeonLoFiWorld {
@@ -48,7 +48,7 @@ class NeonLoFiWorldTest {
             val w = NeonLoFiWorld(); val bands = FloatArray(48) { 0.4f }
             for (i in 1..600) {
                 val t = i / 60f
-                val frame = SpectrumFrame((t * 1e6).toLong(), bands, bands, FloatArray(0), 0.5f, 0f, 0f, 0f, 0f, 0f, energy = energy)
+                val frame = SpectrumFrame((t * 1e6).toLong(), bands, bands, FloatArray(0), energy, 0f, 0f, 0f, 0f, 0f)
                 w.advance(state(frame, t), w.controls, 0.37f)
             }
             return w.flight.travel

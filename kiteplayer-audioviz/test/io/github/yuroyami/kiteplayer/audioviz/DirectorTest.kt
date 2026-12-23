@@ -187,7 +187,7 @@ class DirectorTest {
     }
 
     @Test
-    fun changesBeginOnlyAtTheAcceptedBoundaryIncludingNonDownbeatPositions() {
+    fun changesBeginOnlyAtTheAcceptedBoundary() {
         val director = VizDirector(catalogue, seed = 11L)
         var starts = 0
         repeat(60 * 120) { index ->
@@ -195,7 +195,7 @@ class DirectorTest {
             val at = index / 60f
             val plain = SpectrumFrame((at * 1_000_000L).toLong(), FloatArray(8), FloatArray(8),
                 FloatArray(8), 0.5f, 0.5f, 0.5f, 0.5f, 0f, 0f,
-                mood = 0.75f, bpm = 120f, beatConfidence = 0.9f, barPhase = 0.37f)
+                mood = 0.75f, bpm = 120f, beatConfidence = 0.9f)
             val accepted = index > 0 && index % 720 == 0
             val frame = if (accepted) boundary(plain, index.toLong()) else plain
             val wasChanging = director.changing
@@ -203,7 +203,6 @@ class DirectorTest {
             if (director.changing && !wasChanging) {
                 starts++
                 assertTrue(accepted, "scene change without a boundary at $at")
-                assertEquals(0.37f, frame.barPhase, "a boundary need not be a counted downbeat")
             }
         }
         assertTrue(starts >= 3, "injected boundaries must actually change scenes")
@@ -223,7 +222,7 @@ class DirectorTest {
         repeat(60 * 60) { index ->
             val plain = SpectrumFrame((index / 60f * 1_000_000L).toLong(), FloatArray(8), FloatArray(8),
                 FloatArray(8), 0.5f, 0.5f, 0.5f, 0.5f, 0f, 0f,
-                mood = 0.75f, bpm = 120f, beatConfidence = 0.9f, barPhase = 0.37f)
+                mood = 0.75f, bpm = 120f, beatConfidence = 0.9f)
             val accepted = index > 0 && index % 360 == 0
             val wasChanging = director.changing
             director.advance(if (accepted) boundary(plain, index.toLong(), kind) else plain, 1f / 60f)

@@ -372,9 +372,9 @@ class ContourTest {
         return SpectrumFrame(
             ptsMicros = base.ptsMicros, bands = bands, peaks = bands, scope = base.scope,
             level = base.level, bass = base.bass, mid = base.mid, treble = base.treble, beat = base.beat, pulse = base.pulse,
-            bandsRel = bands, kick = base.kick, snare = base.snare, hat = base.hat, onsetStrength = base.onsetStrength, levelRel = base.levelRel, bassRel = base.bassRel, midRel = base.midRel,
-            trebleRel = base.trebleRel, energy = base.energy, density = base.density, mood = base.mood,
-            loudShort = base.loudShort, loudLong = base.loudLong, trend = base.trend,
+            kick = base.kick, snare = base.snare, hat = base.hat, onsetStrength = base.onsetStrength,
+            density = base.density, mood = base.mood,
+            loudLong = base.loudLong, trend = base.trend,
             generation = base.generation, hasTimestamp = true, events = base.events,
         )
     }
@@ -524,8 +524,7 @@ class ContourTest {
         return SpectrumFrame(
             ptsMicros = base.ptsMicros, bands = base.bands, peaks = base.peaks, scope = base.scope,
             level = 0.8f, bass = 0.7f, mid = 0.6f, treble = 0.4f, beat = 0f, pulse = 0f,
-            bandsRel = base.bands, levelRel = 0.8f, bassRel = 0.7f, midRel = 0.6f, trebleRel = 0.4f,
-            energy = 0.8f, density = 0.6f, mood = 0.7f, loudShort = 0.8f, loudLong = 0.8f, trend = 1f,
+            density = 0.6f, mood = 0.7f, loudLong = 0.8f, trend = 1f,
             generation = base.generation, hasTimestamp = true, events = base.events,
         )
     }

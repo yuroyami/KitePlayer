@@ -125,8 +125,7 @@ back (*judgement*).
 
 ## Meter and downbeats
 
-No meter or downbeat is estimated. `barPhase` and `phrasePhase` stay zero and the gestures report
-no bars or phrases. Counting pulses is not structure. A future estimator needs its own
+No meter or downbeat is estimated, so no frame has a bar or a phrase. Counting pulses is not structure. A future estimator needs its own
 confidence, timestamps, fixtures and metrics, separate from tempo.
 
 ## Development evidence on 2026-09-19

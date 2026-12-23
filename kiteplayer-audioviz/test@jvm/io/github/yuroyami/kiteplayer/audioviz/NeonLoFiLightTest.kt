@@ -84,7 +84,7 @@ class NeonLoFiLightTest {
             // The silence floor fades as the music becomes audible, so light rises with the level from
             // there, once the eased light has come down from the floor to the level (#972).
             val floor = NeonLoFiPaint.IDLE_LIGHT * (1f - frame.audible.coerceIn(0f, 1f))
-            val wanted = max(floor, lightFor(frame.energy))
+            val wanted = max(floor, lightFor(frame.level))
             if (frame.audible >= 1f && easedBefore <= wanted) { assertTrue(c.red >= previous, "light fell at step $i"); checked++ }
             if (i == 0) assertEquals(world.controls[3] * exposureOf(NeonLoFiPaint.IDLE_LIGHT), paint.exposure, 0.000001f)
             assertEquals(c.red, c.green, 0.015f); assertEquals(c.green, c.blue, 0.015f)

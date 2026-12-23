@@ -367,7 +367,7 @@ internal class Iris : Layered(
                 loudness = VissonanceBins.loudness(bytes)
                 bins.visualBins(bytes, visual)
             } else {
-                repeat(reads) { barsFromBands(frame.bandsRel) }
+                repeat(reads) { barsFromBands(frame.bands) }
             }
         }
     }
@@ -393,7 +393,7 @@ internal class Iris : Layered(
 
     /** Follows where the weight of the spectrum sits, so the petals and the rings can take the register's colour. */
     private fun followRegister(frame: SpectrumFrame, heard: Float) {
-        val bands = frame.bandsRel
+        val bands = frame.bands
         if (bands.size < 2) return
         var total = 0f
         var weighted = 0f
@@ -487,7 +487,7 @@ internal class Iris : Layered(
 
     /** How far the lids open for this frame: a slit in a silence, wide open from a moderate level up. */
     private fun openFor(frame: SpectrumFrame): Float {
-        val t = ((frame.energy - QUIET_ENERGY) / (LOUD_ENERGY - QUIET_ENERGY)).coerceIn(0f, 1f)
+        val t = ((frame.level - QUIET_ENERGY) / (LOUD_ENERGY - QUIET_ENERGY)).coerceIn(0f, 1f)
         val open = OPEN_SLIT + (1f - OPEN_SLIT) * t * t * (3f - 2f * t)
         return OPEN_SLIT + (open - OPEN_SLIT) * frame.audible
     }
@@ -584,7 +584,7 @@ internal class Iris : Layered(
      */
     private fun paintFibres(palette: VizPalette, frame: SpectrumFrame) {
         val span = spanOf(palette)
-        val bands = frame.bandsRel
+        val bands = frame.bands
         val last = NUM_BARS / 2 - 1f
         for (bar in 0 until NUM_BARS / 2) {
             val share = bar / last

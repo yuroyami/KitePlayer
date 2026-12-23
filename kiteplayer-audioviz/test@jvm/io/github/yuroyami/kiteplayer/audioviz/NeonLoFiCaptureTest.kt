@@ -43,7 +43,7 @@ class NeonLoFiCaptureTest {
                             drawComposedFrame(viz, state, null)
                         }
                         ImageIO.write(with(RenderHarness) { image.toBufferedImage() }, "png", File(directory, "%04d.png".format(frame)))
-                        log.appendLine("$frame,${audio.ptsMicros},${audio.energy},${audio.density},${audio.bass},${audio.mid},${audio.treble},${audio.events?.size ?: 0},${viz.world.eventCount},${viz.world.compoundCount},${viz.world.flight.travel},${viz.world.lanes.min()},${viz.world.lanes.max()},${viz.world.history.count}")
+                        log.appendLine("$frame,${audio.ptsMicros},${audio.level},${audio.density},${audio.bass},${audio.mid},${audio.treble},${audio.events?.size ?: 0},${viz.world.eventCount},${viz.world.compoundCount},${viz.world.flight.travel},${viz.world.lanes.min()},${viz.world.lanes.max()},${viz.world.history.count}")
                     }
                 }
                 if (!moving) assertEquals(0.0, viz.world.flight.travel)

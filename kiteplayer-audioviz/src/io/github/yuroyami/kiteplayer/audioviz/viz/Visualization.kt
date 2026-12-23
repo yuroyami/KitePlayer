@@ -203,11 +203,8 @@ public class VizRenderState(
     /** Calm at 0, lively at 1. */
     public val mood: Float get() = frame.mood
 
-    /** The other way round, because half the uses want it that way. */
-    public val calm: Float get() = 1f - frame.mood
-
     /** How loud this moment is for this song, 0 to 1. */
-    public val energy: Float get() = frame.energy
+    public val energy: Float get() = frame.level
 
     /**
      * How hard the music is pushing: loud for this song AND busy.
@@ -222,24 +219,17 @@ public class VizRenderState(
      * screen, and a song's silent opening carries the section's mood, so the parts alone would
      * keep pushing; the music pushes only while it is heard.
      */
-    public val drive: Float get() = frame.audible * (0.30f * frame.energy + 0.35f * frame.mood +
+    public val drive: Float get() = frame.audible * (0.30f * frame.level + 0.35f * frame.mood +
         0.20f * frame.density + 0.15f * frame.kickPulse).coerceIn(0f, 1f)
 
     /** Weight and attack are separate from section mood: a kick moves the picture NOW. */
-    public val bassMotion: Float get() = (0.68f * frame.bassRel + 0.32f * frame.kickPulse).coerceIn(0f, 1f)
+    public val bassMotion: Float get() = (0.68f * frame.bass + 0.32f * frame.kickPulse).coerceIn(0f, 1f)
 
     /** Sustained voices/instruments bend surfaces instead of triggering a drum flash. */
-    public val body: Float get() = (0.7f * frame.midRel + 0.3f * frame.loudShort).coerceIn(0f, 1f)
+    public val body: Float get() = (0.7f * frame.mid + 0.3f * frame.level).coerceIn(0f, 1f)
 
     /** Fine detail follows high frequencies and short cymbal envelopes. */
-    public val air: Float get() = (0.65f * frame.trebleRel + 0.35f * frame.hatPulse).coerceIn(0f, 1f)
-
-    /** Texture density, independent of how loud the track was mastered. */
-    public val texture: Float get() = (0.35f * frame.density + 0.35f * frame.flatness +
-        0.20f * frame.energy + 0.10f * frame.width).coerceIn(0f, 1f)
-
-    /** Audible presence; quiet sustained music should still occupy a scene. */
-    public val presence: Float get() = ((frame.level - 0.08f) / 0.32f).coerceIn(0f, 1f)
+    public val air: Float get() = (0.65f * frame.treble + 0.35f * frame.hatPulse).coerceIn(0f, 1f)
 
     /**
      * A speed, scaled by how lively the music is.
@@ -250,40 +240,6 @@ public class VizRenderState(
      * energy and kick envelopes respond immediately while section mood changes more gradually.
      */
     public fun paced(base: Float): Float = base * frame.motionRate
-
-    /**
-     * Continuous features [seconds] from now, or null when unavailable. For a future hit and its
-     * strength, use [VizFuture.nextEvent]; feature-window times are separate from event times.
-     */
-    public fun ahead(seconds: Float): SpectrumFrame? = future?.at(seconds)
-
-    /** Seconds until the next onset that is already in the queue, or -1 when it is not known. */
-    public val nextOnsetIn: Float get() = future?.nextOnsetSeconds ?: -1f
-
-    /**
-     * How close the next onset is, 1 right on it and 0 further away than [window].
-     *
-     * A drawing that swells over this is already moving when the beat arrives, the way a dancer
-     * is. Falls back to the beat the tempo tracker predicts when no queue is attached, and to
-     * nothing at all when there is no tempo either.
-     */
-    public fun anticipation(window: Float = 0.15f): Float {
-        val queued = nextOnsetIn
-        val seconds = if (queued >= 0f) queued else frame.beatInSeconds
-        if (seconds < 0f || seconds > window) return 0f
-        return 1f - seconds / window
-    }
-
-    /**
-     * The value that [fraction] of this frame's bars sit below.
-     *
-     * A rank inside one frame makes a quiet passage as busy as a loud one. Compare a bar's height
-     * with a fixed level instead: heights already share one gain, so a level means the same thing
-     * in every song.
-     */
-    @Suppress("DEPRECATION")
-    @Deprecated("A rank inside one frame hides how loud the music is. Compare the height with a fixed level.")
-    public fun percentile(fraction: Float): Float = frame.bandPercentile(fraction)
 }
 
 /** A window onto audio that has been analysed but not yet played. */
@@ -432,7 +388,7 @@ public interface Visualization {
      */
     public fun echo(state: VizRenderState): EchoFrame {
         val mood = state.frame.mood
-        val pace = (0.08f + 1.6f * state.frame.energy).coerceIn(0f, 1f) * state.motionScale * state.frame.audible
+        val pace = (0.08f + 1.6f * state.frame.level).coerceIn(0f, 1f) * state.motionScale * state.frame.audible
         return EchoFrame(
             zoomX = 1f + (feedbackZoomAt(mood) - 1f) * pace,
             spin = feedbackSpinAt(mood) * pace,

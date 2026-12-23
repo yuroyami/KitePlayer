@@ -43,7 +43,7 @@ class NeonLoFiMusicTest {
                     val h = world.lanes[lane]
                     movement[kind] += abs(h - before[lane]); before[lane] = h; height += h
                 }
-                energy += sound.energy
+                energy += sound.level
             }
             report.appendText("$kind,${energy / 420},${movement[kind]},${world.eventCount},${height / (359 * 16)}\n")
             assertEquals(0.0, world.flight.travel)

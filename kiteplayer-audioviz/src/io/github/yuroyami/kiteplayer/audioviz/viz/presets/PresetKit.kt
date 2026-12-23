@@ -176,7 +176,7 @@ internal const val LIT_BAND: Float = 0.1f
  *
  * The floor is what the picture shows when nothing is playing, so it stays small.
  */
-internal val VizRenderState.lift: Float get() = lightFor(frame.energy) * lightScale
+internal val VizRenderState.lift: Float get() = lightFor(frame.level) * lightScale
 
 /**
  * A speed factor that keeps a calm passage moving, at about a third of the speed of a busy one.

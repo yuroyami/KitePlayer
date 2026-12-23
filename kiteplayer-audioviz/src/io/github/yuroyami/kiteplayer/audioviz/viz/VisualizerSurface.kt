@@ -791,7 +791,7 @@ private fun SurfaceCanvas(
         val deltaSeconds = if (fresh) tick?.deltaSeconds ?: 0f else 0f
         val heard = tick?.frame ?: Snapshot.withoutReadObservation { frame() }
         val current = memory.calmReading.of(heard, motionScale, deltaSeconds)
-        val light = memory.guardOf(flashesPerSecond).allowance(lightFor(current.energy), deltaSeconds)
+        val light = memory.guardOf(flashesPerSecond).allowance(lightFor(current.level), deltaSeconds)
         memory.allowance[0] = light
         director?.let(memory::follow)
         val stage = memory.stage

@@ -35,8 +35,8 @@ class FixtureLevelTest {
 
         fun add(state: VizRenderState) {
             frames++
-            level += state.frame.levelRel
-            energy += state.frame.energy
+            level += state.frame.level
+            energy += state.frame.level
             mood += state.frame.mood
             drive += state.drive
             lift += state.lift

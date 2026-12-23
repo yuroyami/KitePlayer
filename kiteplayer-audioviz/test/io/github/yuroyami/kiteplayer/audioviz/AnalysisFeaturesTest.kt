@@ -63,11 +63,11 @@ class AnalysisFeaturesTest {
 
         println(
             "calm:   mood ${calm.mean { it.mood }} density ${calm.mean { it.density }} " +
-                "drive ${calm.mean { 0.45f * it.energy + 0.55f * it.mood }} level ${calm.mean { it.level }}",
+                "drive ${calm.mean { 0.45f * it.level + 0.55f * it.mood }} level ${calm.mean { it.level }}",
         )
         println(
             "lively: mood ${lively.mean { it.mood }} density ${lively.mean { it.density }} " +
-                "drive ${lively.mean { 0.45f * it.energy + 0.55f * it.mood }} level ${lively.mean { it.level }}",
+                "drive ${lively.mean { 0.45f * it.level + 0.55f * it.mood }} level ${lively.mean { it.level }}",
         )
 
         assertTrue(calm.mean { it.mood } < 0.4f, "a pad should read calm, mood was ${calm.mean { it.mood }}")
@@ -93,23 +93,9 @@ class AnalysisFeaturesTest {
     }
 
     @Test
-    fun compatibilityLevelsNeverApplyASecondAutomaticGain() {
-        for (run in listOf(play(SyntheticSong.calmPad(4f, rate)), play(SyntheticSong.drumLoop(4f, sampleRate = rate)))) {
-            for (frame in run.frames) {
-                assertEquals(frame.bands.toList(), frame.bandsRel.toList())
-                assertEquals(frame.level, frame.levelRel)
-                assertEquals(frame.bass, frame.bassRel)
-                assertEquals(frame.mid, frame.midRel)
-                assertEquals(frame.treble, frame.trebleRel)
-                assertEquals(frame.level, frame.energy)
-            }
-        }
-    }
-
-    @Test
     fun silenceReadsAsSilence() {
         val quiet = play(SyntheticSong.silence(6f, rate))
-        assertTrue(quiet.max { it.energy } <= 0.001f, "silence must not be stretched into a light show")
+        assertTrue(quiet.max { it.level } <= 0.001f, "silence must not be stretched into a light show")
         assertTrue(quiet.max { it.mood } < 0.1f, "silence is not lively")
     }
 
@@ -122,8 +108,6 @@ class AnalysisFeaturesTest {
         println("tempo: $bpm bpm, confidence $confidence")
         assertTrue(abs(bpm - 130f) < 4f || abs(bpm - 65f) < 3f, "expected about 130 bpm, found $bpm")
         assertTrue(confidence > 0.35f, "a plain drum loop should be tracked confidently, was $confidence")
-        assertEquals(0f, settled.max { it.barPhase }, "a pulse grid does not establish a downbeat")
-        assertEquals(0f, settled.max { it.phrasePhase }, "a pulse grid does not establish a phrase")
     }
 
     @Test

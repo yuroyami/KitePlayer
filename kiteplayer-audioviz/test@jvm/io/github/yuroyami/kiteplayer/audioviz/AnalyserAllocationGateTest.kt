@@ -35,6 +35,26 @@ class AnalyserAllocationGateTest {
         assertTrue(perHop <= NONE_BOUND, "none of the three outputs allocate $perHop bytes a hop, the bound is $NONE_BOUND")
     }
 
+    /** The surface blends two readings for every display frame, so a blend copies the bands and the peaks once each (#1316). */
+    @Test
+    fun aBlendMakesOneArrayOfBandsAndOneOfPeaks() {
+        fun bytesPerBlend(bands: Int): Long {
+            fun frame(ptsMicros: Long) = SpectrumFrame(ptsMicros = ptsMicros, bands = FloatArray(bands), peaks = FloatArray(bands), scope = FloatArray(0),
+                level = 0f, bass = 0f, mid = 0f, treble = 0f, beat = 0f, pulse = 0f, hasTimestamp = true)
+            val from = frame(0L)
+            val to = frame(10_000L)
+            repeat(200) { from.blend(to, 0.5f) }
+            val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+            val id = Thread.currentThread().threadId()
+            val before = threads.getThreadAllocatedBytes(id)
+            repeat(100) { from.blend(to, 0.5f) }
+            return (threads.getThreadAllocatedBytes(id) - before) / 100
+        }
+        val extra = 4_000
+        val arrays = (bytesPerBlend(40 + extra) - bytesPerBlend(40)) / (4f * extra)
+        assertTrue(arrays < 2.5f, "a blend makes $arrays arrays of the bands, one for the bands and one for the peaks are enough")
+    }
+
     private fun bytesPerHop(outputs: Int): Long {
         val analyser = SpectrumAnalyzer(bandCount = 40, scopePoints = 256, sampleRate = RATE)
         analyser.outputs = outputs

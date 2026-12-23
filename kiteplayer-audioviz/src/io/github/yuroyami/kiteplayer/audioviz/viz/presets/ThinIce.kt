@@ -646,7 +646,7 @@ internal class ThinIce : Layered(
         val right = energyOf(frame.scopeRight)
         val leaning = if (left + right > 1e-9f) (right - left) / (right + left) else 0f
         balanceSlew.advance(leaning, step)
-        val bands = frame.bandsRel
+        val bands = frame.bands
         val ease = 1f - exp(-step / GROUP_SECONDS)
         for (group in 0 until GROUPS) {
             val from = group * bands.size / GROUPS

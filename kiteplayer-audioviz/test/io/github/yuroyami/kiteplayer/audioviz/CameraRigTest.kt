@@ -24,7 +24,6 @@ class CameraRigTest {
         pulse = 0f,
         kick = kick,
         snare = snare,
-        energy = 0.5f,
         mood = 0.5f,
         drop = drop,
         dropPulse = if (drop) 1f else 0f,

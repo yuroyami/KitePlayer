@@ -134,7 +134,7 @@ public class CameraRig(
         travelled += moved
 
         drift += state.stepSeconds * state.paced(1f)
-        banking += state.stepSeconds * (0.15f + 0.6f * frame.midRel)
+        banking += state.stepSeconds * (0.15f + 0.6f * frame.mid)
         nudgeX = sideways.value * sway
         eyeX = wander.at(drift * 0.35f) * sway + laneX + nudgeX
         eyeY = wander.at(drift * 0.29f + 40f) * swayUp + laneY

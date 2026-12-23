@@ -179,7 +179,7 @@ internal class Alchemy2 : ShaderPreset(
             strataHeard = strataGene.value
             foldHeard = foldGene.value
             hit *= exp(-heard / HIT_SECONDS)
-            lift += (lightFor(frame.energy) - lift) * (1f - exp(-heard / LIFT_SECONDS))
+            lift += (lightFor(frame.level) - lift) * (1f - exp(-heard / LIFT_SECONDS))
             treble += (pace(frame.treble) - treble) * (1f - exp(-heard / TREBLE_SECONDS))
             if (gestures.kick > 0f) hit = max(hit, gestures.kick.coerceIn(0f, 1f))
             swell += (hit * SWELL_GAIN - swell) * (1f - exp(-heard / SWELL_SECONDS))
@@ -217,7 +217,7 @@ internal class Alchemy2 : ShaderPreset(
         }
         val audible = frame.audible
         if (audible > 0f) {
-            val wash = (0.15f + 0.3f * f(frame.energy)) * audible
+            val wash = (0.15f + 0.3f * f(frame.level)) * audible
             val offset = WASH_OFFSET_CELLS / (memory.rows * 0.5f)
             for (i in 0..InkRim.SAMPLES) {
                 washX[i] = rim.xs[i] + rim.normalX[i] * offset
@@ -229,7 +229,7 @@ internal class Alchemy2 : ShaderPreset(
             // Under reduced motion only the steady crests arrive, not one on every hit.
             val kicked = gestures.kick > 0f && sinceCrest >= LEAST_CREST_GAP && motion >= 0.5f
             if (sinceCrest >= gap || kicked) {
-                val ink = ((0.45f + 0.3f * f(frame.energy)) * audible).coerceAtMost(0.75f)
+                val ink = ((0.45f + 0.3f * f(frame.level)) * audible).coerceAtMost(0.75f)
                 // 0.8 cells of full ink plus a cell of falloff: a crest about 1.8 cells wide.
                 memory.line(rim.xs, rim.ys, InkRim.SAMPLES + 1, 0.8f, ink)
                 sinceCrest = 0f

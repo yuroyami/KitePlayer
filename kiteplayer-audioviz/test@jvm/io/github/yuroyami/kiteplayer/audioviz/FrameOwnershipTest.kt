@@ -33,5 +33,5 @@ class FrameOwnershipTest {
     }
 
     private fun SpectrumFrame.arrays(): List<FloatArray> =
-        listOf(bands, peaks, scope, bandsRel, scopeLeft, scopeRight, chroma)
+        listOf(bands, peaks, scope, scopeLeft, scopeRight, chroma)
 }

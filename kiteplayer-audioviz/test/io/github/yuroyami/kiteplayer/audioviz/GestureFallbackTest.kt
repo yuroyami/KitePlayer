@@ -17,7 +17,7 @@ class GestureFallbackTest {
 
     private fun frame(index: Int, energy: Float, level: Float = 0.3f): SpectrumFrame = SpectrumFrame(
         index * 1_000_000L / 60, FloatArray(1), FloatArray(1), FloatArray(1),
-        level, level, level, level, 0f, 0f, energy = energy,
+        energy, level, level, level, 0f, 0f,
     )
 
     @Test
@@ -109,7 +109,7 @@ class GestureFallbackTest {
         val camera = Camera2D(wander = 0f, shake = 0.02f, seed = 5)
         val hatty = SpectrumFrame(
             0L, FloatArray(1), FloatArray(1), FloatArray(1), 0.3f, 0.3f, 0.3f, 0.3f, 0f, 0f,
-            energy = 0.5f, hatPulse = 1f,
+            hatPulse = 1f,
         ).withEvents(held = true)
         var restX = Float.NaN
         var restY = Float.NaN

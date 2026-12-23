@@ -7,7 +7,7 @@ internal fun neonFrame(t: Long, value: Float = 0.5f, held: Boolean = false,
     available: Boolean = true, revision: Long = 0): SpectrumFrame {
     val bands = FloatArray(64) { value }
     return SpectrumFrame(t, bands, bands, FloatArray(0), value, value, value, value, 0f, 0f,
-        energy = value, loudLong = value, held = held, analysisRevision = revision,
+        loudLong = value, held = held, analysisRevision = revision,
         availability = if (available) AnalysisAvailability.Ready else AnalysisAvailability.Unavailable)
 }
 

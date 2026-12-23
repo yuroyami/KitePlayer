@@ -226,7 +226,7 @@ class GlitchSceneTest {
             if (structure != null) events += delivered(structure, pts, 0.7f, AudioEventSource.LiveStructure)
             val analysis = SpectrumFrame(
                 pts, bands, bands, scope, level, level, level, level, 0f, 0f,
-                energy = level, mood = 0.5f, density = 0.4f, held = held,
+                mood = 0.5f, density = 0.4f, held = held,
                 events = AudioEventDelivery(Generation.Initial, 0L, pts, events.toTypedArray()),
             )
             val state = VizRenderState(analysis, frame * delta, delta, VizPalette.Prism)

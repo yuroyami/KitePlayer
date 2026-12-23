@@ -22,10 +22,6 @@ internal class MoodTracker(private val analysesPerSecond: Float) {
     var mood: Float = 0f
         private set
 
-    /** Shared-gain fast energy height. */
-    var loudShort: Float = 0f
-        private set
-
     /** Shared-gain slow energy height. */
     var loudLong: Float = 0f
         private set
@@ -57,7 +53,6 @@ internal class MoodTracker(private val analysesPerSecond: Float) {
         deltaSeconds: Float,
     ) {
         energy = fastEnergy
-        loudShort = fastEnergy
         loudLong = slowEnergy
 
         onsetWindow[onsetIndex] = if (onsetStrength > 0f) 1f else 0f
@@ -68,7 +63,7 @@ internal class MoodTracker(private val analysesPerSecond: Float) {
         val seconds = onsetFilled / analysesPerSecond
         density = if (seconds <= 0f) 0f else (onsets / seconds / BUSY_ONSETS_PER_SECOND).coerceIn(0f, 1f)
 
-        trend = if (loudLong < 0.02f) 1f else (loudShort / loudLong).coerceIn(0f, 3f)
+        trend = if (loudLong < 0.02f) 1f else (energy / loudLong).coerceIn(0f, 3f)
 
         val target = (0.5f * energy + 0.3f * density + 0.2f * beatConfidence).coerceIn(0f, 1f)
         val step = MOOD_PER_SECOND * deltaSeconds
@@ -108,7 +103,6 @@ internal class MoodTracker(private val analysesPerSecond: Float) {
         energy = 0f
         density = 0f
         mood = 0f
-        loudShort = 0f
         loudLong = 0f
         trend = 1f
         drop = false

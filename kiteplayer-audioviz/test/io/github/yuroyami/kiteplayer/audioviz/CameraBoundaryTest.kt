@@ -12,7 +12,7 @@ class CameraBoundaryTest {
         val time = index / 60f
         val frame = SpectrumFrame(index * 1_000_000L / 60, FloatArray(1), FloatArray(1), FloatArray(1),
             0.3f, 0.3f, 0.3f, 0.3f, 0f, 0f, bpm = 120f, beatConfidence = 1f,
-            barPhase = time % 2f / 2f, drop = rise, dropPulse = if (rise) 1f else 0f)
+            drop = rise, dropPulse = if (rise) 1f else 0f)
         return VizRenderState(frame, time, 1f / 60f, VizPalette.Classic)
     }
 

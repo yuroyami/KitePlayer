@@ -353,8 +353,8 @@ internal fun PostProcessedBox(
                 }
                 // The glow is the first thing the governor gives up: soft light, and the dearest pass.
                 val bloom = if (quality?.glows == false) 0f else pass.bloom
-                val split = pass.aberration * (0.25f + 0.75f * current.trebleRel + flare)
-                val strength = (bloom * (0.6f + 0.6f * current.energy + 0.5f * kickGlow.value)).coerceIn(0f, 1f)
+                val split = pass.aberration * (0.25f + 0.75f * current.treble + flare)
+                val strength = (bloom * (0.6f + 0.6f * current.level + 0.5f * kickGlow.value)).coerceIn(0f, 1f)
                 val tearing = pass.glitch && current.dropPulse > 0.02f
                 val combined = if (!tearing && (bloom > 0f || split > MIN_SPLIT)) {
                     layers.effect.value.prepare(pass, size.width, size.height, strength, if (split > MIN_SPLIT) split else 0f)

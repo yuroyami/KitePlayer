@@ -270,15 +270,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/KeyMode : java/lang/En
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/audioviz/KeyMode;
 }
 
-public final class io/github/yuroyami/kiteplayer/audioviz/KeySegment {
-	public static final field $stable I
-	public final fun getConfidence ()F
-	public final fun getEndMicros ()J
-	public final fun getMode ()Lio/github/yuroyami/kiteplayer/audioviz/KeyMode;
-	public final fun getStartMicros ()J
-	public final fun getTonic ()I
-}
-
 public final class io/github/yuroyami/kiteplayer/audioviz/KiteAudioVizKt {
 	public static final fun KiteAudioViz (Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;Landroidx/compose/ui/Modifier;ZLandroidx/compose/runtime/Composer;II)V
 }
@@ -327,24 +318,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/RhythmEstimate {
 	public final fun getTempoSupport ()F
 	public final fun getUsable ()Z
 	public final fun getValidUntilMicros ()J
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/SongMap {
-	public static final field $stable I
-	public static final field Companion Lio/github/yuroyami/kiteplayer/audioviz/SongMap$Companion;
-	public static final field VERSION I
-	public final fun getComplete ()Z
-	public final fun getCoveredThroughMicros ()J
-	public final fun getKeyCount ()I
-	public final fun getReferencePower ()Ljava/lang/Double;
-	public final fun getStructureCount ()I
-	public final fun getTrack-fQpssaM ()I
-	public final fun getVersion ()I
-	public final fun key (I)Lio/github/yuroyami/kiteplayer/audioviz/KeySegment;
-	public final fun structure (I)Lio/github/yuroyami/kiteplayer/audioviz/AudioDetection;
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/SongMap$Companion {
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/audioviz/SongMapStore {
@@ -402,16 +375,12 @@ public final class io/github/yuroyami/kiteplayer/audioviz/SpectrumAnalyzer {
 public final class io/github/yuroyami/kiteplayer/audioviz/SpectrumFrame {
 	public static final field $stable I
 	public static final field Companion Lio/github/yuroyami/kiteplayer/audioviz/SpectrumFrame$Companion;
-	public synthetic fun <init> (J[F[F[FFFFFFF[F[FFFFFFFFFFFFFFFFFFFZFZFFFFFF[FFFFFF[F[FJZJLio/github/yuroyami/kiteplayer/audioviz/AnalysisAvailability;Lio/github/yuroyami/kiteplayer/audioviz/PowerSpectrum;Lio/github/yuroyami/kiteplayer/audioviz/ProgrammeLoudness;Lio/github/yuroyami/kiteplayer/audioviz/EnergyDrivers;ZLio/github/yuroyami/kiteplayer/audioviz/WaveformMetadata;Lio/github/yuroyami/kiteplayer/audioviz/WaveformMetadata;Lio/github/yuroyami/kiteplayer/audioviz/AudioDetections;Lio/github/yuroyami/kiteplayer/audioviz/AudioEventDelivery;Lio/github/yuroyami/kiteplayer/audioviz/RhythmEstimate;Lio/github/yuroyami/kiteplayer/audioviz/AudioDetections;Lio/github/yuroyami/kiteplayer/audioviz/KeyEstimate;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun bandPercentile (F)F
+	public synthetic fun <init> (J[F[F[FFFFFFFFFFFFFFFFFFFZFZFFFF[FFFFFF[F[FJZJLio/github/yuroyami/kiteplayer/audioviz/AnalysisAvailability;Lio/github/yuroyami/kiteplayer/audioviz/PowerSpectrum;Lio/github/yuroyami/kiteplayer/audioviz/ProgrammeLoudness;Lio/github/yuroyami/kiteplayer/audioviz/EnergyDrivers;ZLio/github/yuroyami/kiteplayer/audioviz/WaveformMetadata;Lio/github/yuroyami/kiteplayer/audioviz/WaveformMetadata;Lio/github/yuroyami/kiteplayer/audioviz/AudioDetections;Lio/github/yuroyami/kiteplayer/audioviz/AudioEventDelivery;Lio/github/yuroyami/kiteplayer/audioviz/RhythmEstimate;Lio/github/yuroyami/kiteplayer/audioviz/AudioDetections;Lio/github/yuroyami/kiteplayer/audioviz/KeyEstimate;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAnalysisRevision ()J
 	public final fun getAudible ()F
 	public final fun getAvailability ()Lio/github/yuroyami/kiteplayer/audioviz/AnalysisAvailability;
 	public final fun getBands ()[F
-	public final fun getBandsRel ()[F
-	public final fun getBarPhase ()F
 	public final fun getBass ()F
-	public final fun getBassRel ()F
 	public final fun getBeat ()F
 	public final fun getBeatConfidence ()F
 	public final fun getBeatInSeconds ()F
@@ -425,7 +394,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/SpectrumFrame {
 	public final fun getDrivers ()Lio/github/yuroyami/kiteplayer/audioviz/EnergyDrivers;
 	public final fun getDrop ()Z
 	public final fun getDropPulse ()F
-	public final fun getEnergy ()F
 	public final fun getEvents ()Lio/github/yuroyami/kiteplayer/audioviz/AudioEventDelivery;
 	public final fun getFlatness ()F
 	public final fun getGeneration-exH1Oj8 ()J
@@ -439,17 +407,13 @@ public final class io/github/yuroyami/kiteplayer/audioviz/SpectrumFrame {
 	public final fun getKick ()F
 	public final fun getKickPulse ()F
 	public final fun getLevel ()F
-	public final fun getLevelRel ()F
 	public final fun getLoudLong ()F
-	public final fun getLoudShort ()F
 	public final fun getMid ()F
-	public final fun getMidRel ()F
 	public final fun getMood ()F
 	public final fun getMotionRate ()F
 	public final fun getNovelty ()F
 	public final fun getOnsetStrength ()F
 	public final fun getPeaks ()[F
-	public final fun getPhrasePhase ()F
 	public final fun getPower ()Lio/github/yuroyami/kiteplayer/audioviz/PowerSpectrum;
 	public final fun getProgramme ()Lio/github/yuroyami/kiteplayer/audioviz/ProgrammeLoudness;
 	public final fun getPtsMicros ()J
@@ -464,7 +428,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/SpectrumFrame {
 	public final fun getStereoScopeMetadata ()Lio/github/yuroyami/kiteplayer/audioviz/WaveformMetadata;
 	public final fun getStructure ()Lio/github/yuroyami/kiteplayer/audioviz/AudioDetections;
 	public final fun getTreble ()F
-	public final fun getTrebleRel ()F
 	public final fun getTrend ()F
 	public final fun getWaveformGain ()F
 	public final fun getWidth ()F
@@ -837,49 +800,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizCatalog {
 	public final fun create ()Ljava/util/List;
 }
 
-public abstract class io/github/yuroyami/kiteplayer/audioviz/viz/VizCurve {
-	public static final field $stable I
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizCurve$Discrete : io/github/yuroyami/kiteplayer/audioviz/viz/VizCurve {
-	public static final field $stable I
-	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/audioviz/viz/VizCurve$Discrete;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizCurve$Linear : io/github/yuroyami/kiteplayer/audioviz/viz/VizCurve {
-	public static final field $stable I
-	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/audioviz/viz/VizCurve$Linear;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizCurve$Range : io/github/yuroyami/kiteplayer/audioviz/viz/VizCurve {
-	public static final field $stable I
-	public fun <init> (FF)V
-	public final fun getFrom ()F
-	public final fun getTo ()F
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizCurve$Scaled : io/github/yuroyami/kiteplayer/audioviz/viz/VizCurve {
-	public static final field $stable I
-	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/audioviz/viz/VizCurve$Scaled;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizCurve$Threshold : io/github/yuroyami/kiteplayer/audioviz/viz/VizCurve {
-	public static final field $stable I
-	public fun <init> (F)V
-	public final fun getLevel ()F
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizDirector {
 	public static final field $stable I
 	public fun <init> (Ljava/util/List;JF)V
@@ -890,7 +810,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizDirector {
 	public final fun getCurrent ()Lio/github/yuroyami/kiteplayer/audioviz/viz/Visualization;
 	public final fun getIncoming ()Lio/github/yuroyami/kiteplayer/audioviz/viz/Visualization;
 	public final fun getMaximumHoldSeconds ()F
-	public final fun getNextChangeSeconds ()F
 	public final fun getPreferred ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizTransition;
 	public final fun getProgress ()F
 	public final fun getTransition ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizTransition;
@@ -899,42 +818,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizDirector {
 	public final fun setPreferred (Lio/github/yuroyami/kiteplayer/audioviz/viz/VizTransition;)V
 	public final fun show (Lio/github/yuroyami/kiteplayer/audioviz/viz/Visualization;)V
 	public final fun startWith (Ljava/lang/String;)V
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizDrive {
-	public static final field $stable I
-	public fun <init> (Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;Lio/github/yuroyami/kiteplayer/audioviz/viz/VizCurve;Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;Lio/github/yuroyami/kiteplayer/audioviz/viz/VizCurve;Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getCurve ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizCurve;
-	public final fun getDriver ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public final fun getProperty ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;
-	public final fun getResponse ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizDriver : java/lang/Enum {
-	public static final field Bands Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Bass Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field BodyHit Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Breakdown Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Drop Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field HighHit Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Key Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Level Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field LowHit Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Mid Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Mood Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Onset Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Pulse Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Section Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field SlowLevel Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Timbre Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Treble Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Waveform Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static final field Width Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
-	public static fun values ()[Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizEnergy : java/lang/Enum {
@@ -958,15 +841,10 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizFuture$DefaultI
 
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizMapping {
 	public static final field $stable I
-	public fun <init> (Ljava/util/List;Ljava/util/Set;Lio/github/yuroyami/kiteplayer/audioviz/viz/VizSilence;Ljava/util/List;F)V
-	public synthetic fun <init> (Ljava/util/List;Ljava/util/Set;Lio/github/yuroyami/kiteplayer/audioviz/viz/VizSilence;Ljava/util/List;FILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getDrivers ()Ljava/util/Set;
-	public final fun getDrives ()Ljava/util/List;
+	public fun <init> (Ljava/util/Set;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/Set;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getNeeds ()Ljava/util/Set;
 	public final fun getQuality ()Ljava/util/List;
-	public final fun getSilence ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizSilence;
-	public final fun getSilenceSettleSeconds ()F
-	public final fun of (Lio/github/yuroyami/kiteplayer/audioviz/viz/VizDriver;)Ljava/util/List;
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizNeed : java/lang/Enum {
@@ -1033,21 +911,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizParam {
 	public final fun setValue (F)V
 }
 
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizProperty : java/lang/Enum {
-	public static final field Brightness Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;
-	public static final field Camera Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;
-	public static final field Colour Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;
-	public static final field Cut Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;
-	public static final field Shape Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;
-	public static final field Size Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;
-	public static final field Spawn Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;
-	public static final field Speed Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;
-	public static final field Texture Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;
-	public static fun values ()[Lio/github/yuroyami/kiteplayer/audioviz/viz/VizProperty;
-}
-
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizQualityControl : java/lang/Enum {
 	public static final field BoundedPool Lio/github/yuroyami/kiteplayer/audioviz/viz/VizQualityControl;
 	public static final field EchoResolution Lio/github/yuroyami/kiteplayer/audioviz/viz/VizQualityControl;
@@ -1070,13 +933,9 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizRenderState {
 	public static final field $stable I
 	public fun <init> (Lio/github/yuroyami/kiteplayer/audioviz/SpectrumFrame;FFLio/github/yuroyami/kiteplayer/audioviz/viz/VizPalette;FLio/github/yuroyami/kiteplayer/audioviz/viz/VizFuture;)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/audioviz/SpectrumFrame;FFLio/github/yuroyami/kiteplayer/audioviz/viz/VizPalette;FLio/github/yuroyami/kiteplayer/audioviz/viz/VizFuture;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun ahead (F)Lio/github/yuroyami/kiteplayer/audioviz/SpectrumFrame;
-	public final fun anticipation (F)F
-	public static synthetic fun anticipation$default (Lio/github/yuroyami/kiteplayer/audioviz/viz/VizRenderState;FILjava/lang/Object;)F
 	public final fun getAir ()F
 	public final fun getBassMotion ()F
 	public final fun getBody ()F
-	public final fun getCalm ()F
 	public final fun getDeltaSeconds ()F
 	public final fun getDrive ()F
 	public final fun getEnergy ()F
@@ -1086,56 +945,10 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizRenderState {
 	public final fun getMood ()F
 	public final fun getMotionScale ()F
 	public final fun getMusicTime ()F
-	public final fun getNextOnsetIn ()F
 	public final fun getPalette ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizPalette;
-	public final fun getPresence ()F
 	public final fun getStepSeconds ()F
-	public final fun getTexture ()F
 	public final fun getTimeSeconds ()F
 	public final fun paced (F)F
-	public final fun percentile (F)F
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizResponse {
-	public static final field $stable I
-	public static final field Companion Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse$Companion;
-	public fun <init> (Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponseKind;FF)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponseKind;FFILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getDelaySeconds ()F
-	public final fun getKind ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponseKind;
-	public final fun getSeconds ()F
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizResponse$Companion {
-	public final fun envelope (FF)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse;
-	public static synthetic fun envelope$default (Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse$Companion;FFILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse;
-	public final fun getDirect ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse;
-	public final fun getRate ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse;
-	public final fun lifetime (FF)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse;
-	public static synthetic fun lifetime$default (Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse$Companion;FFILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse;
-	public final fun spring (FF)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse;
-	public static synthetic fun spring$default (Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse$Companion;FFILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponse;
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizResponseKind : java/lang/Enum {
-	public static final field Direct Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponseKind;
-	public static final field Envelope Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponseKind;
-	public static final field Lifetime Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponseKind;
-	public static final field Rate Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponseKind;
-	public static final field Spring Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponseKind;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponseKind;
-	public static fun values ()[Lio/github/yuroyami/kiteplayer/audioviz/viz/VizResponseKind;
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizSilence : java/lang/Enum {
-	public static final field Fade Lio/github/yuroyami/kiteplayer/audioviz/viz/VizSilence;
-	public static final field Idle Lio/github/yuroyami/kiteplayer/audioviz/viz/VizSilence;
-	public static final field Still Lio/github/yuroyami/kiteplayer/audioviz/viz/VizSilence;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/audioviz/viz/VizSilence;
-	public static fun values ()[Lio/github/yuroyami/kiteplayer/audioviz/viz/VizSilence;
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/VizTransition : java/lang/Enum {
@@ -1331,10 +1144,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/motion/Genes {
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/motion/Gestures {
 	public static final field $stable I
 	public fun <init> ()V
-	public final fun getBar ()Z
-	public final fun getBarPhase ()F
-	public final fun getBarSeconds ()F
-	public final fun getBars ()I
 	public final fun getBeatSeconds ()F
 	public final fun getBreakdown ()Z
 	public final fun getCyclePhase ()F
@@ -1345,9 +1154,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/motion/Gestures {
 	public final fun getHats ()I
 	public final fun getKick ()F
 	public final fun getKicks ()I
-	public final fun getPhrase ()Z
-	public final fun getPhrasePhase ()F
-	public final fun getPhrases ()I
 	public final fun getPulseUsable ()Z
 	public final fun getSection ()Z
 	public final fun getSections ()I
@@ -1395,7 +1201,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/motion/MusicClock 
 	public fun <init> ()V
 	public fun <init> (FF)V
 	public synthetic fun <init> (FFILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun advance (FFFFF)F
 	public final fun advance (FLio/github/yuroyami/kiteplayer/audioviz/SpectrumFrame;F)F
 	public final fun getPhase ()F
 	public final fun reset ()V

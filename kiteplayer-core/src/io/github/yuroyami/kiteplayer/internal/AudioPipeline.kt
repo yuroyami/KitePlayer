@@ -147,6 +147,7 @@ internal class AudioPipeline(
 
     private val targetChannels = targetFormat.channels
 
+    private var clean = FloatArray(0)
     private var mixed = FloatArray(0)
     private var resampled = FloatArray(0)
 
@@ -397,6 +398,37 @@ internal class AudioPipeline(
     fun process(input: FloatArray, frames: Int): Int {
         clearPieces()
         if (frames <= 0) return 0
+        return processClean(cleaned(input, frames), frames)
+    }
+
+    /**
+     * [samples] with a silent sample for each one that is not a number (#1243), or the same array
+     * when there is none. The filters and followers after it remember what they are given, so one
+     * bad sample would silence everything after it. The caller's array is never written to.
+     */
+    private fun cleaned(samples: FloatArray, frames: Int): FloatArray {
+        val values = frames * sourceFormat.channels
+        if (allFinite(samples, values)) return samples
+        clean = grown(clean, values)
+        for (i in 0 until values) clean[i] = if (samples[i].isFinite()) samples[i] else 0f
+        return clean
+    }
+
+    /** Whether the first [values] of [samples] are all numbers. A product with zero is one only then. */
+    private fun allFinite(samples: FloatArray, values: Int): Boolean {
+        var sum = 0f
+        for (i in 0 until values) sum += samples[i] * 0f
+        return sum == 0f
+    }
+
+    /** As [cleaned], in place, for what an app's own resampler wrote into this pipeline's buffer. */
+    private fun cleanInPlace(samples: FloatArray, frames: Int) {
+        val values = frames * targetChannels
+        if (allFinite(samples, values)) return
+        for (i in 0 until values) if (!samples[i].isFinite()) samples[i] = 0f
+    }
+
+    private fun processClean(input: FloatArray, frames: Int): Int {
 
         /* An identity mixer used to copy the whole buffer anyway. Skipping it means
          * plain stereo-to-stereo playback runs zero pipeline copies until the ring write: the
@@ -426,6 +458,7 @@ internal class AudioPipeline(
             resampled = grown(resampled, conversionValues(capacity, frames))
             produced = conversion.process(result, frames, resampled)
             checkWritten(produced, capacity)
+            cleanInPlace(resampled, produced)
             result = resampled
         }
 
@@ -543,6 +576,7 @@ internal class AudioPipeline(
             resampled = grown(resampled, conversionValues(capacity, 0))
             val drained = conversion.flush(resampled)
             checkWritten(drained, capacity)
+            cleanInPlace(resampled, drained)
             if (drained > 0) {
                 val tempoBefore = tempo.emittedFrames
                 var made = drained

@@ -892,6 +892,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- One sample that is no number, from a damaged file or an app's own resampler, no longer silences
+  the sound until the next seek. It plays as one sample of silence, and the loudness measurement
+  passes over it (#1243).
 - A still picture is shown for five seconds of playing, so a pause no longer uses its time up. A PNG
   or JPEG file is shown that long too, where it was gone after 0.04 s, and the sound of a song with
   a cover can no longer be turned off, as in a song without one (#1227).

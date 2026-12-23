@@ -5,8 +5,13 @@ import io.github.yuroyami.kiteplayer.internal.ChannelMixer
 import io.github.yuroyami.kiteplayer.internal.MixLayout
 import io.github.yuroyami.kiteplayer.internal.SincResampler
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
+import io.github.yuroyami.kiteplayer.spi.AudioResampler
+import io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory
 import io.github.yuroyami.kiteplayer.spi.SampleFormat
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -274,5 +279,67 @@ class AudioPipelineTest {
             preservedPitch in 396..484,
             "at 2x with pitch correction 440 Hz stays about 440, counted $preservedPitch",
         )
+    }
+
+    /** The output of [settings] over a tone, in 512-frame blocks, with [bad] in place of one sample. */
+    private fun withOneSample(bad: Float, source: AudioFormat, target: AudioFormat, settings: (AudioPipeline) -> Unit): FloatArray {
+        val pipeline = AudioPipeline(source, target).also(settings)
+        val out = ArrayList<Float>()
+        for (block in 0 until 40) {
+            val input = FloatArray(512 * source.channels) {
+                0.3f * sin(2.0 * PI * 440.0 * (block * 512 + it / source.channels) / source.sampleRate).toFloat()
+            }
+            if (block == 5) input[100] = bad
+            val before = input.copyOf()
+            val frames = pipeline.process(input, 512)
+            for (i in 0 until frames * target.channels) out += pipeline.output[i]
+            assertContentEquals(before, input, "the caller's input was written to")
+        }
+        val tail = pipeline.finish()
+        for (i in 0 until tail * target.channels) out += pipeline.output[i]
+        return out.toFloatArray()
+    }
+
+    /** One sample that is not a number costs one sample, whatever stage with a memory is on (#1243). */
+    @Test
+    fun oneBadSampleSoundsLikeOneSampleOfSilence() {
+        val stereo = format(2, 48_000, MixLayout.Stereo.mask)
+        val cases = listOf<Triple<String, AudioFormat, (AudioPipeline) -> Unit>>(
+            Triple("the equaliser", stereo) { it.equalizer.set(EqualizerSettings(List(10) { 6f })) },
+            Triple("the night mode", stereo) { it.night.set(true) },
+            Triple("no stage", stereo) { },
+            Triple("the resampler", format(2, 44_100, MixLayout.Stereo.mask)) { },
+            Triple("the downmix", format(6, 48_000, MixLayout.Surround51.mask)) { },
+        )
+        for ((what, source, settings) in cases) {
+            val expected = withOneSample(0f, source, stereo, settings)
+            for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+                assertContentEquals(expected, withOneSample(bad, source, stereo, settings), "$bad with $what on")
+            }
+        }
+    }
+
+    /** A resampler of the app's own that answers a NaN is cleaned too, before the stages after it (#1243). */
+    @Test
+    fun aBadSampleFromTheAppsOwnResamplerIsSilenceToo() {
+        val bad = object : AudioResampler {
+            override fun outputCapacity(inputFrames: Int): Int = inputFrames
+            override fun process(input: FloatArray, frames: Int, output: FloatArray): Int {
+                input.copyInto(output, 0, 0, frames)
+                output[3] = Float.NaN
+                return frames
+            }
+            override fun flush(output: FloatArray): Int = 0
+            override fun reset() = Unit
+            override fun close() = Unit
+        }
+        val pipeline = AudioPipeline(
+            format(1, 44_100, null), format(1, 48_000, null), resamplerFactory = AudioResamplerFactory { _, _, _ -> bad },
+        )
+        pipeline.equalizer.set(EqualizerSettings(List(10) { 6f }))
+        repeat(3) {
+            val frames = pipeline.process(FloatArray(256) { 0.2f }, 256)
+            assertTrue((0 until frames).all { pipeline.output[it].isFinite() }, "a NaN of the resampler reached the filters")
+        }
     }
 }

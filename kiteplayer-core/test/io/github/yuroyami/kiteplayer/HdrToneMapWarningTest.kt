@@ -23,8 +23,9 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 class HdrToneMapWarningTest {
 
-    private class ScriptedRenderer : VideoRenderer {
-        val published: MutableSharedFlow<RendererEvent> = MutableSharedFlow(extraBufferCapacity = 16)
+    private class ScriptedRenderer(
+        val published: MutableSharedFlow<RendererEvent> = MutableSharedFlow(extraBufferCapacity = 16),
+    ) : VideoRenderer {
         var appliedHdrPolicy: HdrPolicy? = null
         override fun setHdrPolicy(policy: HdrPolicy) {
             appliedHdrPolicy = policy
@@ -178,6 +179,37 @@ class HdrToneMapWarningTest {
         harness.core.stop()
         harness.open()
         harness.run(100.milliseconds)
+        assertEquals(VideoDynamicRange.Standard, harness.core.snapshots.value.videoDynamicRange)
+        harness.close()
+    }
+
+    /** A change to a standard range version leaves no HDR badge on (#1507). */
+    @Test
+    fun standardRangeFramesEndTheHdrReport() = runTest {
+        val renderer = ScriptedRenderer()
+        val harness = CoreHarness(this, renderer = null)
+        harness.core.attachRenderer(renderer)
+        harness.open()
+        harness.core.play()
+        harness.run(100.milliseconds)
+        renderer.published.emit(RendererEvent.HdrShown("PQ", headroom = 2f))
+        harness.run(1.milliseconds)
+        assertEquals(VideoDynamicRange.High, harness.core.snapshots.value.videoDynamicRange)
+        // The scripted frames are standard range, as a variant's are after the change.
+        harness.run(200.milliseconds)
+        assertEquals(VideoDynamicRange.Standard, harness.core.snapshots.value.videoDynamicRange)
+        harness.close()
+    }
+
+    /** A renderer kept across players replays what it said about the last one's film (#1507). */
+    @Test
+    fun aReplayedHdrReportIsNotTheNewPlayers() = runTest {
+        val renderer = ScriptedRenderer(MutableSharedFlow(replay = 4))
+        renderer.published.emit(RendererEvent.HdrShown("PQ", headroom = 2f))
+        val harness = CoreHarness(this, renderer = null)
+        harness.core.attachRenderer(renderer)
+        harness.open()
+        harness.run(200.milliseconds)
         assertEquals(VideoDynamicRange.Standard, harness.core.snapshots.value.videoDynamicRange)
         harness.close()
     }

@@ -203,12 +203,12 @@ public class AwtCanvasVideoRenderer(
 
     /** When the last frame was presented, and when a paint last read the view, on [System.nanoTime]. */
     private val lastPresentNanos = AtomicLong(Long.MIN_VALUE / 2)
-    private val viewReadNanos = AtomicLong(Long.MIN_VALUE / 2)
-    private val viewAskedNanos = AtomicLong(0)
-    private val viewRepaintPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val paintReadNanos = AtomicLong(Long.MIN_VALUE / 2)
+    private val repaintAskedNanos = AtomicLong(0)
+    private val repaintPending = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** The thread a turned view is redrawn on while no frame comes, made at the first turn. */
-    private var viewRepaints: java.util.concurrent.ScheduledExecutorService? = null
+    private var lateRepaints: java.util.concurrent.ScheduledExecutorService? = null
 
     private var overlay: SubtitleOverlay? = null
     private var decoration: AwtCanvasDecoration? = null
@@ -333,35 +333,40 @@ public class AwtCanvasVideoRenderer(
             sphere = drawn
             sphereView = view
             if (!changed) return
-            viewRepaints ?: java.util.concurrent.Executors.newSingleThreadScheduledExecutor { task ->
-                Thread(task, "kiteplayer-awt-sphere-view").apply { isDaemon = true }
-            }.also { viewRepaints = it }
+            repaintLane()
         }
-        scheduleViewRepaint(repaints)
+        scheduleRepaint(repaints)
     }
 
+    /** The thread of the repaints that wait, made with the first one. Only with [lock] held. */
+    private fun repaintLane(): java.util.concurrent.ScheduledExecutorService =
+        lateRepaints ?: java.util.concurrent.Executors.newSingleThreadScheduledExecutor { task ->
+            Thread(task, "kiteplayer-awt-repaint").apply { isDaemon = true }
+        }.also { lateRepaints = it }
+
     /**
-     * Redraws the retained picture with the view as it now is, off the caller's thread, because a
-     * turn builds the view's map again and the engine tells this renderer on its actor. While
-     * frames arrive the next one draws the new view, so the redraw waits a moment and is dropped
-     * when a paint read the view after it was asked for. Turns asked for while one waits share it.
+     * Redraws the retained picture with the view and the cues as they now are, off the caller's
+     * thread, because a turn builds the view's map again and the engine tells this renderer on its
+     * actor. While frames arrive the next one draws the change, so the redraw waits a moment and is
+     * dropped when a paint read the change after it was asked for. Changes made while one waits
+     * share it.
      */
-    private fun scheduleViewRepaint(repaints: java.util.concurrent.ScheduledExecutorService) {
+    private fun scheduleRepaint(repaints: java.util.concurrent.ScheduledExecutorService) {
         val asked = System.nanoTime()
-        viewAskedNanos.set(asked)
-        if (!viewRepaintPending.compareAndSet(false, true)) return
+        repaintAskedNanos.set(asked)
+        if (!repaintPending.compareAndSet(false, true)) return
         val playing = asked - lastPresentNanos.get() < playingWindowNanos
         try {
             repaints.schedule(
                 {
-                    viewRepaintPending.set(false)
-                    if (viewReadNanos.get() < viewAskedNanos.get()) repaintRetained()
+                    repaintPending.set(false)
+                    if (paintReadNanos.get() < repaintAskedNanos.get()) repaintRetained()
                 },
                 if (playing) playingWindowNanos else 0L,
                 java.util.concurrent.TimeUnit.NANOSECONDS,
             )
         } catch (closedMeanwhile: java.util.concurrent.RejectedExecutionException) {
-            viewRepaintPending.set(false)
+            repaintPending.set(false)
         }
     }
 
@@ -460,6 +465,7 @@ public class AwtCanvasVideoRenderer(
         // Counted and reported only once the strategy showed it. A canvas with no peer or no size
         // draws nothing, and the picture stays retained for the next repaint (#290).
         if (!paintNow()) {
+            lastPresentNanos.set(Long.MIN_VALUE / 2)
             failed.incrementAndGet()
             return false
         }
@@ -496,8 +502,10 @@ public class AwtCanvasVideoRenderer(
         synchronized(lock) {
             if (closed) return
             this.overlay = overlay
-        }
-        repaintRetained()
+            // An animated subtitle changes with each picture, and a paint of its own would draw every
+            // picture twice (#1508). While frames arrive the next one carries the change.
+            if (lastImage != null && System.nanoTime() - lastPresentNanos.get() < playingWindowNanos) repaintLane() else null
+        }.let { repaints -> if (repaints == null) repaintRetained() else scheduleRepaint(repaints) }
     }
 
     /**
@@ -585,7 +593,7 @@ public class AwtCanvasVideoRenderer(
             top = lastTop
             projection = sphere
             view = sphereView
-            viewReadNanos.set(System.nanoTime())
+            paintReadNanos.set(System.nanoTime())
             size = lastSize
             rotation = lastRotation
             mirrored = lastMirrored
@@ -654,8 +662,8 @@ public class AwtCanvasVideoRenderer(
         val released = synchronized(lock) {
             if (closed) return
             closed = true
-            viewRepaints?.shutdownNow()
-            viewRepaints = null
+            lateRepaints?.shutdownNow()
+            lateRepaints = null
             val old = canvas
             canvas = null
             lastImage = null

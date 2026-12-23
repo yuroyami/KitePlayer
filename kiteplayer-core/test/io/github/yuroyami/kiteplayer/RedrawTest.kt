@@ -139,6 +139,38 @@ class RedrawTest {
         harness.close()
     }
 
+    /** A player opened paused before its view was ready showed black until play (#1501). */
+    @Test
+    fun aViewThatBecomesReadyBringsThePausedPictureAgain() = runTest {
+        for (keepsPicture in listOf(false, true)) {
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))
+            val renderer = assertNotNull(harness.renderer)
+            renderer.redrawsHeldPictureOverride = keepsPicture
+            harness.openWithRenderer()
+            harness.run(500.milliseconds)
+            val before = renderer.count
+            renderer.emit(io.github.yuroyami.kiteplayer.spi.RendererEvent.SurfaceAvailable)
+            harness.run(1.seconds)
+            assertEquals(keepsPicture, renderer.count == before)
+            assertEquals(PlaybackStatus.Paused, harness.status())
+            harness.close()
+        }
+    }
+
+    /** The last picture of a closed player stayed in the view for as long as the page was open (#1500). */
+    @Test
+    fun closeTakesThePictureOff() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 12_000_000))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1.seconds)
+        val renderer = assertNotNull(harness.renderer)
+        // The open cleared the one before.
+        val before = renderer.clearedAt.toList()
+        harness.close()
+        assertEquals(before + renderer.count, renderer.clearedAt, "the clear comes once, after the last frame")
+    }
+
     @Test
     fun aPlayingPlayerIsNeverRedrawnByDecoding() = runTest {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))

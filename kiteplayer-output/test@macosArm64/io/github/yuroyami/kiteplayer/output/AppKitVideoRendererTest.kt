@@ -502,6 +502,38 @@ class AppKitVideoRendererTest {
         }
     }
 
+    /** A cue that comes while its picture converts is drawn with that picture, once (#1508). */
+    @Test
+    fun aCueThatComesWithAPictureIsDrawnOnce() = runBlocking {
+        val gate = atomic(false)
+        val converting = atomic(false)
+        val images = atomic(0)
+        val renderer = AppKitVideoRenderer(
+            convert = {
+                converting.value = true
+                while (!gate.value) { /* held until the cue is set */ }
+                redPixels(4, 2)
+            },
+            enqueueOnMain = { block -> block() },
+            showImage = { images.incrementAndGet() },
+        )
+        try {
+            assertTrue(renderer.present(FakeVideoFrame(Pts(0), VideoSize(4, 2), 0, LeakLedger()), targetNanos = 0L))
+            awaitTrue("the worker picked the frame up") { converting.value }
+            renderer.setOverlay(null)
+            gate.value = true
+            awaitTrue("the picture was drawn") { images.value > 0 }
+            // The change came after the frame took its changes, so it may be drawn alone once the
+            // picture counts as held, and never sooner.
+            delay(100)
+            assertEquals(1, images.value)
+            assertEquals(1L, renderer.presentedFrames)
+        } finally {
+            gate.value = true
+            renderer.close()
+        }
+    }
+
     /**
      * [close] blocks the caller, which on both platforms is the UI thread, so it
      * must never wait on work it could have refused to start.

@@ -220,6 +220,7 @@ internal fun drawUpscaled(
     debandSeed: Float,
     bicubic: Boolean,
     linearLight: Boolean,
+    inside: Float = 0f,
 ) {
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, upscale.sourceFramebuffer)
     GLES20.glViewport(0, 0, upscale.width, upscale.height)
@@ -238,6 +239,7 @@ internal fun drawUpscaled(
         debandSeed = debandSeed,
         bicubic = false,
         linearLight = false,
+        inside = inside,
     )
     upscale.run()
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, outputFramebuffer)
@@ -487,6 +489,7 @@ internal fun drawDebandedThenScaled(
     debandGrain: Float,
     debandSeed: Float,
     linearLight: Boolean,
+    inside: Float = 0f,
 ) {
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, pass.framebuffer)
     GLES20.glViewport(0, 0, pass.width, pass.height)
@@ -505,6 +508,7 @@ internal fun drawDebandedThenScaled(
         debandSeed = debandSeed,
         bicubic = false,
         linearLight = false,
+        inside = inside,
     )
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, outputFramebuffer)
     GLES20.glViewport(0, 0, outputWidth, outputHeight)
@@ -523,5 +527,102 @@ internal fun drawDebandedThenScaled(
         debandSeed = debandSeed,
         bicubic = true,
         linearLight = linearLight,
+    )
+}
+
+/** Whether a picture drawn at the output's size leaves some of its texels unread by the sampler's four. */
+internal fun drawsSmall(sourceWidth: Int, sourceHeight: Int, outputWidth: Int, outputHeight: Int): Boolean =
+    outputWidth > 0 && outputHeight > 0 && (sourceWidth > 2 * outputWidth || sourceHeight > 2 * outputHeight)
+
+/**
+ * The sizes a picture passes through on its way to an output under half of it, largest first and each
+ * half of the one before, until the output is at least half of the last. One bilinear read at the
+ * corner of four texels is their exact average, so no line of the picture is skipped (#1441).
+ */
+internal fun halfSizesFor(sourceWidth: Int, sourceHeight: Int, outputWidth: Int, outputHeight: Int): List<Pair<Int, Int>> = buildList {
+    var width = sourceWidth
+    var height = sourceHeight
+    while (drawsSmall(width, height, outputWidth, outputHeight)) {
+        // An axis that is small enough already is left alone.
+        if (width > 2 * outputWidth) width = (width + 1) / 2
+        if (height > 2 * outputHeight) height = (height + 1) / 2
+        add(width to height)
+    }
+}
+
+/** Draws a picture through [halfSizesFor] it. The textures are kept between frames of one size. */
+internal class HalfSizesGl : AutoCloseable {
+
+    private val passes = mutableListOf<DebandFirstGl>()
+
+    fun releaseTextures() {
+        passes.forEach { it.close() }
+        passes.clear()
+    }
+
+    override fun close() = releaseTextures()
+
+    /**
+     * [sourceBlit] reads the picture into the first half size, debanding it when asked, and
+     * [plainBlit] carries it on to [outputFramebuffer] with the colour controls and the dither. The
+     * kernel sits out: it enlarges, and at these sizes it would skip texels too.
+     */
+    fun draw(
+        sourceBlit: BlitProgram,
+        sourceTarget: Int,
+        sourceTexture: Int,
+        sourceMatrix: FloatArray,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        plainBlit: BlitProgram,
+        outputCoords: java.nio.ByteBuffer,
+        outputFramebuffer: Int,
+        outputWidth: Int,
+        outputHeight: Int,
+        adjust: FloatArray?,
+        ditherStep: Float,
+        debandThreshold: Float,
+        debandRange: Float,
+        debandGrain: Float,
+        debandSeed: Float,
+        linearLight: Boolean,
+        inside: Float,
+    ) {
+        val sizes = halfSizesFor(sourceWidth, sourceHeight, outputWidth, outputHeight)
+        require(sizes.isNotEmpty()) { "a picture drawn at half its size or more needs no half sizes" }
+        while (passes.size > sizes.size) passes.removeAt(passes.lastIndex).close()
+        while (passes.size < sizes.size) passes += DebandFirstGl.create()
+        sizes.forEachIndexed { index, (width, height) -> passes[index].resize(width, height) }
+        for ((index, pass) in passes.withIndex()) {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, pass.framebuffer)
+            GLES20.glViewport(0, 0, pass.width, pass.height)
+            if (index == 0) {
+                sourceBlit.draw(
+                    sourceTarget, sourceTexture, sourceMatrix, GlState.TEX_COORDS_TOP_FIRST, sourceWidth, sourceHeight,
+                    adjust = null, ditherStep = 0f,
+                    debandThreshold = debandThreshold, debandRange = debandRange, debandGrain = debandGrain, debandSeed = debandSeed,
+                    bicubic = false, linearLight = linearLight, inside = inside,
+                )
+            } else {
+                drawFrom(passes[index - 1], plainBlit, GlState.TEX_COORDS_TOP_FIRST, null, 0f, linearLight)
+            }
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, outputFramebuffer)
+        GLES20.glViewport(0, 0, outputWidth, outputHeight)
+        drawFrom(passes.last(), plainBlit, outputCoords, adjust, ditherStep, linearLight)
+    }
+
+    private fun drawFrom(
+        pass: DebandFirstGl,
+        blit: BlitProgram,
+        coords: java.nio.ByteBuffer,
+        adjust: FloatArray?,
+        ditherStep: Float,
+        linearLight: Boolean,
+    ) = blit.draw(
+        GLES20.GL_TEXTURE_2D, pass.texture, GlState.TOP_FIRST_TEXTURE_MATRIX, coords, pass.width, pass.height,
+        adjust = adjust, ditherStep = ditherStep,
+        debandThreshold = 0f, debandRange = 0f, debandGrain = 0f, debandSeed = 0f,
+        bicubic = false, linearLight = linearLight,
     )
 }

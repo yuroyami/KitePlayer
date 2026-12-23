@@ -90,6 +90,25 @@ class MetalPresentTimeTest {
         assertTrue(abs(mediaTimeSeconds(engine) - media) < 0.001, "an engine time converts to ${mediaTimeSeconds(engine)}, media time is $media")
     }
 
+    /** A layer with no size drops the first picture of a player opened paused, and shows it later (#1501). */
+    @Test
+    fun aPictureThatCameBeforeTheLayerHadASizeIsDrawnWhenItGetsOne() = runBlocking {
+        val layer = CAMetalLayer()
+        val device = MTLCreateSystemDefaultDevice() ?: error("this host has no Metal device")
+        layer.device = device as objcnames.protocols.MTLDeviceProtocol
+        layer.setDrawableSize(CGSizeMake(0.0, 0.0))
+        val renderer = MetalVideoRenderer(
+            layer, MetalPictureResolver { picture }, dimFlashingLights = { false }, headroomSource = null, refreshSource = { null },
+        )
+        try {
+            assertTrue(renderer.present(TestFrame(), 0L))
+            assertNotNull(withTimeoutOrNull(5.seconds) { while (renderer.failedFrames == 0L) delay(5) }, "the layer drew with no size")
+            assertTrue(renderer.holdsPicture, "the only picture was let go")
+        } finally {
+            renderer.close()
+        }
+    }
+
     @Test
     fun aKnownRefreshGivesTheIntervalTheLeadAndAnAnchor() {
         val renderer = renderer(REFRESH)

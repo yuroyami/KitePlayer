@@ -330,23 +330,24 @@ public class MetalVideoRenderer internal constructor(
         try {
             while (!closed.value) {
                 // A frame held for smooth motion wakes the thread at the next refresh edge too.
-                val wake = smoothWakeNanos
-                if (wake == null) {
+                // So does a changed cue that no frame came to carry.
+                val wait = listOfNotNull(
+                    smoothWakeNanos?.let { it - AppleHostClock.nanos() },
+                    redraws.nanosUntilDue(),
+                ).minOrNull()
+                if (wait == null) {
                     signal.receive()
-                } else {
-                    val wait = wake - AppleHostClock.nanos()
-                    if (wait > 0) withTimeoutOrNull(wait.nanoseconds) { signal.receive() }
+                } else if (wait > 0) {
+                    withTimeoutOrNull(wait.nanoseconds) { signal.receive() }
                 }
                 // The clear comes first, so a frame presented after it is drawn over the
                 // background rather than under it.
                 if (clearWanted.getAndSet(false)) takeOffPicture()
                 drawPending()
                 // Overlay and picture-control changes reach a PAUSED frame by
-                // re-encoding the retained picture. A frame drawn above already carried them.
-                // getAndSet(false) is the whole consumption: the old else-arm
-                // blindly wrote false over a request that raced in after the read, and that
-                // request's queued token then found the flag already spent.
-                if (redrawWanted.getAndSet(false) && pending.value == null) drawRetained()
+                // re-encoding the retained picture. A frame drawn above took the ones it carried,
+                // and a frame waiting now carries the rest.
+                if (pending.value == null && redraws.due()) drawRetained()
                 stepSmoothMotion()
             }
         } catch (_: ClosedReceiveChannelException) {
@@ -409,6 +410,8 @@ public class MetalVideoRenderer internal constructor(
      */
     private fun drawFrame(frame: VideoFrame, targetNanos: Long) {
         var resolved: MetalPicture? = null
+        // Taken before the draw reads any of them, so a change that comes later asks for its own.
+        var owed = redraws.take()
         try {
             val picture = resolver.resolve(frame)
             resolved = picture
@@ -430,8 +433,12 @@ public class MetalVideoRenderer internal constructor(
             val drawable = layer.nextDrawable()
             if (drawable == null) {
                 // The layer has no backing store right now (offscreen, zero size, teardown).
-                // Surface loss is an event, not an exception; the schedule counts a drop.
+                // Surface loss is an event, not an exception; the schedule counts a drop. The picture
+                // is kept, and drawn when the layer gets its size: it may be the only one of a player
+                // opened paused (#1501).
                 failed.incrementAndGet()
+                pictureCleared = false
+                retainForRedraw(frame, picture)
                 eventFlow.tryEmit(RendererEvent.SurfaceLost("CAMetalLayer produced no drawable"))
                 return
             }
@@ -483,6 +490,8 @@ public class MetalVideoRenderer internal constructor(
             shownFlashFactor.value = factor
             announceRange(frame, target)
             presented.incrementAndGet()
+            redraws.frameDrawn()
+            owed = false
             pictureCleared = false
             retainForRedraw(frame, picture)
         } catch (failure: Throwable) {
@@ -491,6 +500,7 @@ public class MetalVideoRenderer internal constructor(
         } finally {
             // A picture that did not become the retained one is read no more (#840).
             if (resolved !== retainedPicture) (resolved as? MetalPicture.SoftwarePlanes)?.release()
+            redraws.putBack(owed)
             frame.close()
         }
     }
@@ -690,6 +700,7 @@ public class MetalVideoRenderer internal constructor(
     /** [drawFrame]'s encode for a held picture. Render thread only. */
     private fun drawHeld(held: Held) {
         mixOnScreen = false
+        var owed = redraws.take()
         try {
             configureLayerFor(held.meta)
             val drawable = layer.nextDrawable()
@@ -727,6 +738,8 @@ public class MetalVideoRenderer internal constructor(
             drawnTap?.invoke(target, commands, 1f)
             shownFlashFactor.value = factor
             announceRange(held.meta, target)
+            redraws.frameDrawn()
+            owed = false
             if (!held.drawn) {
                 held.drawn = true
                 presented.incrementAndGet()
@@ -734,6 +747,8 @@ public class MetalVideoRenderer internal constructor(
         } catch (failure: Throwable) {
             failed.incrementAndGet()
             eventFlow.tryEmit(RendererEvent.FrameFailed(failure.message ?: "Metal encode failed"))
+        } finally {
+            redraws.putBack(owed)
         }
     }
 
@@ -744,6 +759,7 @@ public class MetalVideoRenderer internal constructor(
     private fun drawMix(held: Held, weight: Float) {
         val shownPicture = retainedPicture ?: return
         val shownMeta = retainedMeta ?: return
+        var owed = redraws.take()
         try {
             configureLayerFor(held.meta)
             val drawable = layer.nextDrawable() ?: return
@@ -790,12 +806,16 @@ public class MetalVideoRenderer internal constructor(
             drawnTap?.invoke(target, commands, weight)
             mixOnScreen = true
             mixed.incrementAndGet()
+            redraws.frameDrawn()
+            owed = false
             if (!held.drawn) {
                 held.drawn = true
                 presented.incrementAndGet()
             }
         } catch (failure: Throwable) {
             eventFlow.tryEmit(RendererEvent.FrameFailed(failure.message ?: "Metal mix failed"))
+        } finally {
+            redraws.putBack(owed)
         }
     }
 
@@ -818,7 +838,7 @@ public class MetalVideoRenderer internal constructor(
 
     private var retainedPicture: MetalPicture? = null
     private var retainedMeta: RetainedFrameMeta? = null
-    private val redrawWanted = kotlinx.atomicfu.atomic(false)
+    private val redraws = RedrawRequests(AppleHostClock::nanos)
 
     /** True from a clear until the next frame draws, so a redraw draws the background. */
     private var pictureCleared: Boolean = false
@@ -856,6 +876,9 @@ public class MetalVideoRenderer internal constructor(
             frame.dolbyVision,
         )
     }
+
+    /** True while there is a picture for a redraw to draw. Tests only. */
+    internal val holdsPicture: Boolean get() = retainedPicture != null
 
     private fun releaseRetained() {
         (retainedPicture as? MetalPicture.CorePixelBuffer)?.let {
@@ -920,6 +943,7 @@ public class MetalVideoRenderer internal constructor(
         mixOnScreen = false
         releaseRetained()
         pictureCleared = true
+        redraws.pictureGone()
         // Taking the picture off starts the guard's history afresh.
         flashGuard?.reset()
         shownFlashFactor.value = 1f
@@ -1123,12 +1147,14 @@ public class MetalVideoRenderer internal constructor(
         this.overlay.value = overlay
         // A paused picture shows the change too; the render worker re-encodes the
         // retained picture when no fresh frame is on its way.
-        requestRedraw()
+        if (closed.value) return
+        redraws.askWithPicture()
+        signal.trySend(Unit)
     }
 
     private fun requestRedraw() {
         if (closed.value) return
-        redrawWanted.value = true
+        redraws.ask()
         signal.trySend(Unit)
     }
 

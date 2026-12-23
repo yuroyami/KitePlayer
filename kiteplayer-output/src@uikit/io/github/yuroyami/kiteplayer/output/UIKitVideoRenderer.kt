@@ -59,6 +59,8 @@ import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 import platform.posix.memcpy
 import kotlin.math.PI
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * Converts software frames away from the caller and presents the newest finished image in its
@@ -156,17 +158,21 @@ public class UIKitVideoRenderer internal constructor(
     private val workerJob: Job = worker.launch {
         try {
             while (!closed.value) {
-                signal.receive()
+                // A changed cue that no frame came to carry wakes the worker too.
+                val wait = redraws.nanosUntilDue()
+                if (wait == null) {
+                    signal.receive()
+                } else if (wait > 0) {
+                    withTimeoutOrNull(wait.nanoseconds) { signal.receive() }
+                }
                 // The clear comes first, so a frame presented after it is drawn over the
                 // background rather than under it.
                 if (clearWanted.getAndSet(false)) takeOffPicture()
                 convertPending()
                 // An overlay change during a pause re-composites the retained pixels.
                 // When a frame DID convert above, the new overlay is already baked into it and
-                // the flag clears without a second draw.
-                if (redrawWanted.getAndSet(false) && pendingFrame.value == null) redrawRetained()
-                // getAndSet(false) is the whole consumption: the old else-arm
-                // blindly wrote false over a request that raced in after the read.
+                // nothing is owed for it.
+                if (pendingFrame.value == null && redraws.due()) redrawRetained()
             }
         } catch (_: ClosedReceiveChannelException) {
             // close() ends the worker's wait by closing the signal.
@@ -222,6 +228,8 @@ public class UIKitVideoRenderer internal constructor(
         // conversion this worker had not started yet; close() drains the slot after the join.
         if (closed.value) return
         val frame = pendingFrame.getAndSet(null) ?: return
+        // Taken before the draw reads any of them, so a change that comes later asks for its own.
+        val owed = redraws.take()
         val size = frame.size
         val rotation = quarterTurn(frame.rotationDegrees)
         val mirrored = frame.mirrored
@@ -248,9 +256,11 @@ public class UIKitVideoRenderer internal constructor(
             frame.close()
         }
         if (image == null) {
+            redraws.putBack(owed)
             failed.incrementAndGet()
             return
         }
+        redraws.frameDrawn()
         deliver(image, pts = pts)
     }
 
@@ -260,7 +270,7 @@ public class UIKitVideoRenderer internal constructor(
     private var retainedRotation: Int = 0
     private var retainedMirrored: Boolean = false
     private var retainedCrop: PictureCrop? = null
-    private val redrawWanted = kotlinx.atomicfu.atomic(false)
+    private val redraws = RedrawRequests(AppleHostClock::nanos)
 
     /** True from a clear until the next frame converts, so a redraw shows the background. */
     private var pictureCleared: Boolean = false
@@ -294,6 +304,7 @@ public class UIKitVideoRenderer internal constructor(
         retainedSize = null
         retainedCrop = null
         pictureCleared = true
+        redraws.pictureGone()
         flashGuard.forget()
         flashFactor = 1f
         deliverBackground()
@@ -635,7 +646,7 @@ public class UIKitVideoRenderer internal constructor(
 
     private fun requestRedraw() {
         if (closed.value) return
-        redrawWanted.value = true
+        redraws.ask()
         signal.trySend(Unit)
     }
 
@@ -669,7 +680,7 @@ public class UIKitVideoRenderer internal constructor(
         overlaySlot.value = overlay
         // A paused picture shows the change too; the worker re-composites from the
         // retained pixels when no fresh frame is on its way.
-        redrawWanted.value = true
+        redraws.askWithPicture()
         signal.trySend(Unit)
     }
 

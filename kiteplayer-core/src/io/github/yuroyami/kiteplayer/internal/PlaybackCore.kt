@@ -4246,6 +4246,8 @@ internal class PlaybackCore(
                 var received = 0
                 attached.events.collect { event ->
                     val fromBefore = received++ < replayed
+                    // A picture this renderer drew for an earlier player says nothing about this one.
+                    val stale = fromBefore && framesHandedSinceAttach.value == 0L
                     when (event) {
                         is RendererEvent.SurfaceLost ->
                             warn(PlaybackWarning.NoRenderSurface(event.detail))
@@ -4257,7 +4259,7 @@ internal class PlaybackCore(
                         // continues headless, which is a state it already supports completely, the
                         // frames are counted as headless instead of refused, and the application
                         // is free to attach a working renderer whenever it has one.
-                        is RendererEvent.Failed -> if (!fromBefore || framesHandedSinceAttach.value > 0L) {
+                        is RendererEvent.Failed -> if (!stale) {
                             warn(
                                 PlaybackWarning.RendererFailed(
                                     "${event.detail}; the renderer was detached and playback " +
@@ -4273,7 +4275,7 @@ internal class PlaybackCore(
                         // when a session opens, and the open's first frame must have come out, so
                         // an announcement about the previous item's last frames is not taken for
                         // this one; the renderer repeats it a second later.
-                        is RendererEvent.ToneMapEngaged -> {
+                        is RendererEvent.ToneMapEngaged -> if (!stale) {
                             reportDynamicRange(io.github.yuroyami.kiteplayer.VideoDynamicRange.ToneMapped)
                             if (!toneMapWarned && firstFrameSeen) {
                                 toneMapWarned = true
@@ -4288,7 +4290,7 @@ internal class PlaybackCore(
                                 )
                             }
                         }
-                        is RendererEvent.HdrShown -> reportDynamicRange(io.github.yuroyami.kiteplayer.VideoDynamicRange.High)
+                        is RendererEvent.HdrShown -> if (!stale) reportDynamicRange(io.github.yuroyami.kiteplayer.VideoDynamicRange.High)
                         is RendererEvent.FramePresented -> if (config.frameEvents) {
                             val target = session?.video?.targetFor(event.pts.micros)
                             emitEvent(
@@ -4311,7 +4313,10 @@ internal class PlaybackCore(
                             if (frameFailuresWarned.size < MAX_FRAME_FAILURES_WARNED && frameFailuresWarned.add(event.detail)) {
                                 warn(PlaybackWarning.FrameNotDrawn(event.detail))
                             }
-                        is RendererEvent.SurfaceAvailable -> Unit
+                        // A player opened paused before its view was ready lost its only picture, and
+                        // a view that grew holds a picture too small for it (#1501). A renderer that
+                        // keeps its picture draws it again by itself.
+                        is RendererEvent.SurfaceAvailable -> if (!fromBefore) requestRedraw(forced = false)
                         is RendererEvent.VsyncChanged ->
                             // A display change reaches the running schedule without a reopen: a
                             // window dragged to another monitor, a phone dropping to 60 Hz.
@@ -4962,7 +4967,12 @@ internal class PlaybackCore(
                 it.delegate = pendingRenderer
                 // Any lane may publish, so the actor hears of it through its mailbox (#463).
                 it.onOverlay = { commands.trySend(CoreCommand.OverlayReached()) }
-                it.onHanded = { framesHandedSinceAttach.incrementAndGet() }
+                it.onHanded = { frame ->
+                    framesHandedSinceAttach.incrementAndGet()
+                    // A renderer reports HDR and says nothing when it ends, as after a change to a
+                    // standard range variant, so the frames tell that half (#1507).
+                    if (!frame.sourceIsHdr) reportDynamicRange(io.github.yuroyami.kiteplayer.VideoDynamicRange.Standard)
+                }
             }
             val videoPlayback = videoStream?.let {
                 VideoPlayback(
@@ -15398,6 +15408,7 @@ internal class PlaybackCore(
         looseWork.cancel()
         rendererEventsJob?.cancel()
         rendererEventsJob = null
+        val screen = pendingRenderer
         pendingRenderer = null
         externalSubtitleTracks = emptyList()
         val release = ClosingGraph(
@@ -15429,6 +15440,10 @@ internal class PlaybackCore(
             else -> awaitRelease(release)
         }
         settleOutstandingForClose()
+        // Nothing presents any more, so the last picture leaves the screen, as after a stop: a view
+        // that stays on the page showed it like a video that froze (#1500). A renderer that throws
+        // here has no player left to be reported to.
+        val _ = runCatching { screen?.clearPicture() }
         val failure = when (outcome) {
             ReleaseOutcome.Released -> null
             ReleaseOutcome.Overran -> PlaybackException(

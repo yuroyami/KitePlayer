@@ -176,6 +176,9 @@ public open class KitePlayerView @JvmOverloads constructor(
             // the state watch and told a screen reader the state again (#937).
             if (field === value) return
             field = value
+            // A view with no player shows its background, and not the last frame for as long as the
+            // page is open (#1500).
+            if (value == null) binding.activeSession?.clearPicture()
             binding.setOwner(value)
             updateAccessibilityState()
             watchPlayer()
@@ -412,8 +415,8 @@ public open class KitePlayerView @JvmOverloads constructor(
         }
     }
 
-    /** True from the loss of a surface until the next one arrives. */
-    private var surfaceLost = false
+    /** True until a surface arrives, the first one included: a picture given before it reached nobody (#1501). */
+    private var surfaceLost = true
 
     /**
      * Draws the held picture again on a new surface. The frames that made it went to the old

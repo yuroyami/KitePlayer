@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `VideoFrame.sourceIsHdr` says whether the source picture of a frame is HDR, also when its decoder
+  already tone mapped it (#1507).
 - HLS interstitials: requests for an ad carry `_HLS_primary_id` and `_HLS_start_offset`, so a server
   can decide for each session (#1481).
 - `PlaybackStats` counts the damaged packets each decoder skipped, so holes in a file look different
@@ -520,6 +522,18 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A subtitle change no longer draws the picture a second time while video plays on Apple and the
+  desktop (#1508).
+- `videoDynamicRange` and the tone map warning follow the picture back to standard range when an HDR
+  item, or an HDR part of one, ends (#1507).
+- A video opened paused before its view is ready shows its first picture when the view becomes
+  ready, and does not wait for play (#1501).
+- The last picture leaves the screen when the player is closed or taken off its view (#1500).
+- Video drawn at less than half its size, as in a list or a small window, no longer flickers in fine
+  lines. Metal and Android average the texels that were skipped before, and the web canvas asks the
+  browser to (#1441).
+- The hidden rows and columns of a cropped picture no longer tint its edge when it is enlarged on
+  Apple and Android (#1440).
 - Standard range video in BT.2020, as many 4K broadcasts are, no longer looks pale on the desktop,
   on the web and in `KiteVideo` on Apple. Its colours are converted to the range of the display, as
   the Metal view already did (#1404).

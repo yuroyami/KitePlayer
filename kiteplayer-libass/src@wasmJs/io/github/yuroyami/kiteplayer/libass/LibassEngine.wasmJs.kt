@@ -3,8 +3,10 @@
 package io.github.yuroyami.kiteplayer.libass
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
+import io.github.yuroyami.kiteplayer.spi.TypesetTrackRefused
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
 import io.github.yuroyami.kiteplayer.subtitle.rgbaBitmapFromSource
@@ -51,6 +53,9 @@ internal actual class LibassEngine private constructor(
     /** The bytes held for the module, which [PENDING_BUDGET_BYTES] bounds. */
     internal var pendingBytes: Long = 0
         private set
+
+    /** A browser gives libass no font, so until one is added nothing can be drawn (#1363). */
+    private var fontAdded = false
 
     private var overflow: IllegalStateException? = null
 
@@ -137,12 +142,22 @@ internal actual class LibassEngine private constructor(
         }
     }
 
+    @OptIn(KitePlayerLowLevelApi::class)
+    private fun refuseWithoutFont(script: ByteArray) {
+        if (fontAdded || FONTS_SECTION in script.decodeToString()) return
+        throw TypesetTrackRefused(
+            "the track has no font of its own and a browser gives libass none; add one through SubtitleConfig.fonts",
+        )
+    }
+
     actual fun openTrack(header: ByteArray): Boolean {
+        refuseWithoutFont(header)
         if (!ready()) { pendOpener(PendingOpener(document = false, header.copyOf())); return true }
         return withBytes(module!!, header) { p, n -> kassOpenTrack(module!!, self, p, n) != 0 }
     }
 
     actual fun openDocument(script: ByteArray): Boolean {
+        refuseWithoutFont(script)
         if (!ready()) { pendOpener(PendingOpener(document = true, script.copyOf())); return true }
         return withBytes(module!!, script) { p, n -> kassOpenDocument(module!!, self, p, n) != 0 }
     }
@@ -168,6 +183,7 @@ internal actual class LibassEngine private constructor(
     }
 
     actual fun addFont(name: String, data: ByteArray) {
+        fontAdded = true
         if (!ready()) {
             pendingFonts.put(name, data.copyOf())?.let { replaced -> pendingBytes -= replaced.size }
             holdPending(data.size)
@@ -291,6 +307,9 @@ private fun heapImages(module: JsAny, pointer: Int, size: Int, previous: List<Ov
     }
     return images
 }
+
+/** The section of a script that carries fonts, which libass reads by itself. */
+private const val FONTS_SECTION = "[Fonts]"
 
 private const val PACK_FAILED = "libass could not build the frame's packed buffer"
 

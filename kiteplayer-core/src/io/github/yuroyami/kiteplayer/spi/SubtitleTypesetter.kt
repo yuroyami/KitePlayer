@@ -253,6 +253,15 @@ public class TypesetFrame(
 }
 
 /**
+ * Thrown from any member of a [SubtitleTypesetter] that cannot draw the track it holds and could
+ * draw another one, for example because there is no font (#1363). The engine then draws this one track
+ * with the built-in styling, and warns with the message. Any other exception ends typesetting for the
+ * player.
+ */
+@KitePlayerLowLevelApi
+public class TypesetTrackRefused(message: String) : Exception(message)
+
+/**
  * An optional typesetting module's discovery entry. Construction must do no work: providers are
  * instantiated on every player that meets an ASS track, and only [create] may load a library or
  * scan fonts. Returning null from [create] means this build cannot typeset here, for example a

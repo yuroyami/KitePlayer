@@ -10813,6 +10813,10 @@ internal class PlaybackCore(
         }
         val (key, opener) = target
         if (session.typeset?.key == key) return
+        if (key in session.typesetRefusedKeys) {
+            stopTypesetting(session)
+            return
+        }
         stopTypesetting(session)
         val provider = io.github.yuroyami.kiteplayer.spi.SubtitleTypesetters.select() ?: return
         val typesetter = try {
@@ -10849,6 +10853,13 @@ internal class PlaybackCore(
 
     /** The lane threw on its own thread: fall back to the Kotlin tier for the rest of this player. */
     private suspend fun abandonTypesetting(session: OpenSession, lane: TypesetLane, failure: Throwable) {
+        if (failure is io.github.yuroyami.kiteplayer.spi.TypesetTrackRefused) {
+            // Only this track: the next one may bring what this one lacks (#1363).
+            session.typesetRefusedKeys += lane.key
+            warn(PlaybackWarning.TypesetterUnavailable(lane.providerId, failure.message.orEmpty()))
+            stopTypesetting(session)
+            return
+        }
         refuseTypesetting(lane.providerId, failure.message ?: failure::class.simpleName ?: "render failed")
         stopTypesetting(session)
     }
@@ -20723,6 +20734,9 @@ internal class PlaybackCore(
 
         /** The typesetting lane drawing the selected ASS track, or null when the Kotlin tier does. */
         var typeset: TypesetLane? = null
+
+        /** The [TypesetLane.key] of each track the typesetter gave back (#1363). */
+        val typesetRefusedKeys = HashSet<String>()
 
         var videoStatus: StreamStatus = StreamStatus.Syncing
         var audioStatus: StreamStatus = StreamStatus.Syncing

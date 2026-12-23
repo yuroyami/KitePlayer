@@ -978,6 +978,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- Norwegian matches Norwegian: a `nb-NO` or `nn-NO` preference finds tracks tagged `nor`, and `fil`
+  finds `tgl` (#1347).
 - A screenshot with subtitles carries the lines of a styled ASS track as they look on the screen,
   where it drew them in a plain style (#1349).
 - A new subtitle style reaches the second track at once when it shows beside a styled ASS track,

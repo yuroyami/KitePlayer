@@ -17,8 +17,11 @@ import kotlin.native.HiddenFromObjC
  * [script] is a four letter script subtag in title case, such as `Hant`, and [region] a two letter
  * region in upper case or a three digit area such as `419`. Extensions and private-use subtags are
  * not kept.
+ *
+ * [variant] is `nb` or `nn` for Bokmål and Nynorsk, the two written forms of Norwegian, whose
+ * [language] is `no` (#1347).
  */
-internal class LanguageTag(val language: String, val script: String?, val region: String?) {
+internal class LanguageTag(val language: String, val script: String?, val region: String?, val variant: String? = null) {
 
     /**
      * The script this tag's text is written in: the one it names, or for Chinese the one its region
@@ -28,11 +31,13 @@ internal class LanguageTag(val language: String, val script: String?, val region
         get() = script ?: if (language == "zh") CHINESE_SCRIPT_BY_REGION[region] else null
 
     override fun equals(other: Any?): Boolean =
-        other is LanguageTag && language == other.language && script == other.script && region == other.region
+        other is LanguageTag && language == other.language && script == other.script && region == other.region &&
+            variant == other.variant
 
-    override fun hashCode(): Int = (language.hashCode() * 31 + script.hashCode()) * 31 + region.hashCode()
+    override fun hashCode(): Int =
+        ((language.hashCode() * 31 + script.hashCode()) * 31 + region.hashCode()) * 31 + variant.hashCode()
 
-    override fun toString(): String = listOfNotNull(language, script, region).joinToString("-")
+    override fun toString(): String = listOfNotNull(variant ?: language, script, region).joinToString("-")
 
     companion object {
         /**
@@ -53,6 +58,7 @@ internal class LanguageTag(val language: String, val script: String?, val region
                 language = parts[next].lowercase()
                 next++
             }
+            val variant = NORWEGIAN[language]
             language = canonicalLanguage(language) ?: return null
             var script: String? = null
             var region: String? = null
@@ -65,7 +71,7 @@ internal class LanguageTag(val language: String, val script: String?, val region
                 if (subtag.length == 2 && subtag.all { it.isLetter() }) region = subtag.uppercase()
                 if (subtag.length == 3 && subtag.all { it.isDigit() }) region = subtag
             }
-            return LanguageTag(language, script, region)
+            return LanguageTag(language, script, region, variant)
         }
 
         /**
@@ -96,7 +102,11 @@ internal class LanguageTag(val language: String, val script: String?, val region
             "scc" to "sr", "scr" to "hr",
             "cmn" to "zh", "arb" to "ar", "pes" to "fa", "zsm" to "ms", "swh" to "sw", "ekk" to "et",
             "lvs" to "lv", "khk" to "mn", "uzn" to "uz", "azj" to "az", "ydd" to "yi",
+            "nb" to "no", "nob" to "no", "nn" to "no", "nno" to "no", "fil" to "tl",
         )
+
+        /** The two written forms of Norwegian, by their codes. */
+        private val NORWEGIAN = mapOf("nb" to "nb", "nob" to "nb", "nn" to "nn", "nno" to "nn")
 
         /**
          * ISO 639-1 with the ISO 639-2 codes for each language: the terminology code, then the
@@ -196,6 +206,8 @@ internal class LanguagePreferences(tags: List<String>) {
         val script = wanted.impliedScript
         if (script != null && script == (track.impliedScript ?: titleScript(track, title))) closeness += 2
         if (wanted.region != null && wanted.region == track.region) closeness += 1
+        // The same written form of Norwegian, then a track that does not say which, then the other form.
+        if (wanted.variant != null) closeness += if (track.variant == wanted.variant) 4 else if (track.variant == null) 2 else 0
         return closeness
     }
 

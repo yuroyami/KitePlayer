@@ -40,6 +40,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -214,7 +216,8 @@ public class KtorMediaIo private constructor(
                 currentCoroutineContext().ensureActive()
                 failure
             }
-            if (closed || !policy.mayReconnect(reconnects, lastBytes.elapsedNow()) || !canResumeAfter(failure)) {
+            // A closed client answers no request, so a wait for it helps nobody (#1336).
+            if (closed || !client.isActive || !policy.mayReconnect(reconnects, lastBytes.elapsedNow()) || !canResumeAfter(failure)) {
                 // A station still gone once the reconnects are spent has ended.
                 if (failure is KtorMediaIoException && failure.streamEnded) return -1
                 throw failure
@@ -319,7 +322,7 @@ public class KtorMediaIo private constructor(
                 currentCoroutineContext().ensureActive()
                 failure
             }
-            if (closed || !policy.mayReconnect(attempts, started.elapsedNow()) || !mayOpenAgainAfter(failure, rule)) throw failure
+            if (closed || !client.isActive || !policy.mayReconnect(attempts, started.elapsedNow()) || !mayOpenAgainAfter(failure, rule)) throw failure
             val wait = policy.waitBefore(attempts + 1, started.elapsedNow(), failure)
             attempts++
             warningSink(PlaybackWarning.SourceReconnecting(0, attempts, failure.message ?: failure.toString()))
@@ -1360,26 +1363,67 @@ public class KtorMediaIoResolver(
     private val segmentStore: SegmentStore? = null,
 ) : MediaIoResolver, AutoCloseable {
 
-    private var created: HttpClient? = null
-
-    private val shared: HttpClient by lazy { client ?: playerHttpClient().also { created = it } }
+    private val owned = OwnedClient(client) { playerHttpClient() }
 
     override suspend fun resolve(uri: String): MediaIo? = resolve(uri, emptyMap())
 
     /** Per-item headers override this resolver's defaults, with case-insensitive HTTP names. */
     override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? {
         if (!uri.isHttpUri()) return null
+        val shared = owned.get()
         val itemNames = headers.keys.map { it.lowercase() }.toSet()
         val merged = this.headers.filterKeys { it.lowercase() !in itemNames } + headers
-        return playableReader(
-            KtorMediaIo.open(uri, shared, merged, policy, redirects = null, defaultHeaders = this.headers, reuse = segmentStore?.let { SegmentReuse(it) }),
-        )
+        return try {
+            playableReader(
+                KtorMediaIo.open(uri, shared, merged, policy, redirects = null, defaultHeaders = this.headers, reuse = segmentStore?.let { SegmentReuse(it) }),
+            )
+        } catch (failure: Throwable) {
+            if (failure is CancellationException) currentCoroutineContext().ensureActive()
+            // A close in the middle of the open fails it with an error of the client's own.
+            if (owned.closed) throw closedResolver(failure)
+            throw failure
+        }
     }
 
-    /** Closes the client this resolver created, if it ever created one. Idempotent. */
+    /**
+     * Closes the client this resolver created, if it ever created one, and never the caller's own.
+     * Idempotent. A [resolve] of an http or https address after it, or one that it interrupts,
+     * throws an [IllegalStateException].
+     */
     override fun close() {
-        created?.close()
-        created = null
+        owned.close()
+    }
+}
+
+private fun closedResolver(cause: Throwable? = null) = IllegalStateException("this KtorMediaIoResolver is closed, so it opens nothing", cause)
+
+/**
+ * The client of a resolver: [given], which the caller closes, or one that [make] makes at the first
+ * use and [close] closes. The client and the closed flag change in one step, so no client is made
+ * after a close and left open (#1336).
+ */
+@OptIn(ExperimentalAtomicApi::class)
+internal class OwnedClient(private val given: HttpClient?, private val make: () -> HttpClient) {
+    private class State(val made: HttpClient?, val closed: Boolean)
+
+    private val state = AtomicReference(State(null, closed = false))
+
+    val closed: Boolean get() = state.load().closed
+
+    fun get(): HttpClient {
+        while (true) {
+            val now = state.load()
+            if (now.closed) throw closedResolver()
+            (given ?: now.made)?.let { return it }
+            val made = make()
+            if (state.compareAndSet(now, State(made, closed = false))) return made
+            // Another resolve made one first, or a close came between.
+            made.close()
+        }
+    }
+
+    fun close() {
+        state.exchange(State(null, closed = true)).made?.close()
     }
 }
 

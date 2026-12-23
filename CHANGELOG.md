@@ -1089,6 +1089,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - TTML files that count time in frames, as Final Cut Pro and Compressor write them
   (`ttp:timeBase="smpte"`), no longer drift 3.6 seconds an hour at 23.976 frames a second. Dropped
   frames and a frame rate multiplier written with a colon are read too (#1358).
+- `KtorMediaIoResolver` says that it is closed when it is used after `close`, and a client that it
+  makes while another thread closes it is closed too (#1336).
 - A server that answers 429 or 408 is asked again, like one that answers 503, and the reader waits
   as long as `Retry-After` says. When the server asks for more time than the reader has left, the
   read fails at once and its message says so (#1170).

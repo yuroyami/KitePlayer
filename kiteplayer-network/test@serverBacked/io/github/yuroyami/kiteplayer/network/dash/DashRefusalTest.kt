@@ -1,7 +1,9 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
+import io.github.yuroyami.kiteplayer.network.OwnedClient
 import io.ktor.client.HttpClient
+import io.ktor.client.request.get
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.cio.CIO
@@ -12,12 +14,20 @@ import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** The doors that must refuse rather than truncate or leak (2026-08-17 audit). */
@@ -262,16 +272,68 @@ class DashRefusalTest {
 
     // The resolver owns the client it lazily created, so it must be closeable.
     @Test
-    fun theResolverClosesItsOwnClientAndOnlyItsOwn() {
+    fun theResolverClosesItsOwnClientAndOnlyItsOwn() = runBlocking {
+        val file = "http://127.0.0.1:${serveMpd("", ByteArray(8) { 1 })}/movie.mp4"
         val own = KtorMediaIoResolver()
+        val open = checkNotNull(own.resolve(file))
+        open.close()
         own.close()
         own.close() // idempotent
+        assertFailsWith<Throwable> { own.resolve(file) }
 
         val callers = HttpClient()
-        val borrowing = KtorMediaIoResolver(client = callers)
-        borrowing.close()
-        // The caller's client survives the resolver's close; closing it ourselves must be the
-        // FIRST close it sees, which throwing here would disprove.
-        callers.close()
+        try {
+            val borrowing = KtorMediaIoResolver(client = callers)
+            checkNotNull(borrowing.resolve(file)).close()
+            borrowing.close()
+            // A closed client cannot send anything, so an answer proves that the caller's is open (#1340).
+            assertEquals(HttpStatusCode.OK, callers.get(file).status)
+        } finally {
+            callers.close()
+        }
+    }
+
+    // A closed resolver used to fail with an error of Ktor, or to make a client nobody closed (#1336).
+    @Test
+    fun aClosedResolverSaysThatItIsClosed() = runBlocking {
+        val file = "http://127.0.0.1:${serveMpd("", ByteArray(8) { 1 })}/movie.mp4"
+        val unused = KtorMediaIoResolver()
+        unused.close()
+        val first = assertFailsWith<IllegalStateException> { unused.resolve(file) }
+        assertTrue("KtorMediaIoResolver" in first.message.orEmpty(), "the failure names the resolver: ${first.message}")
+
+        val used = KtorMediaIoResolver()
+        checkNotNull(used.resolve(file)).close()
+        used.close()
+        val second = assertFailsWith<IllegalStateException> { used.resolve(file) }
+        assertTrue("KtorMediaIoResolver" in second.message.orEmpty(), "the failure names the resolver: ${second.message}")
+    }
+
+    @Test
+    fun aClientMadeWhileTheResolverClosesIsClosedToo() {
+        val made = HttpClient()
+        lateinit var owned: OwnedClient
+        owned = OwnedClient(null) {
+            owned.close()
+            made
+        }
+        assertFailsWith<IllegalStateException> { owned.get() }
+        assertFalse(made.isActive, "the client is left open")
+    }
+
+    @Test
+    fun aCloseDuringAResolveEndsItOrLetsItFinish() = runBlocking {
+        val file = "http://127.0.0.1:${serveMpd("", ByteArray(8) { 1 })}/movie.mp4"
+        repeat(20) { round ->
+            val resolver = KtorMediaIoResolver()
+            val opening = async(Dispatchers.Default) { runCatching { resolver.resolve(file) } }
+            delay(round.toLong())
+            // An open that failed before the close keeps its own error.
+            val ended = opening.isCompleted
+            resolver.close()
+            val outcome = assertNotNull(withTimeoutOrNull(5_000) { opening.await() }, "it does not try the closed client again")
+            outcome.getOrNull()?.close()
+            if (!ended) outcome.exceptionOrNull()?.let { assertIs<IllegalStateException>(it) }
+        }
     }
 }

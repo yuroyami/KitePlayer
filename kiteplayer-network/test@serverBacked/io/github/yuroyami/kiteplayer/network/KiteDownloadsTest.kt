@@ -12,6 +12,7 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
@@ -376,6 +377,41 @@ class KiteDownloadsTest {
         assertTrue(most.value in 3..8, "${most.value} requests at a time, of two runs of four")
         assertTrue(took < 2.seconds, "40 waits of 100 ms took $took")
         for (name in names) assertEquals(1_000, offline("/$name", item("/film.m3u8")).size)
+    }
+
+    @Test
+    fun aDownloadGoesThroughABusyServerAndACutConnection() = runBlocking {
+        server.put("/film.m3u8", playlist("1.ts", "2.ts"))
+        for (part in 1..2) server.put("/$part.ts", bytes(300_000, seed = part), tag = "\"$part\"")
+        val busy = MutableStateFlow(1)
+        server.refusal = { request ->
+            HttpStatusCode.TooManyRequests.takeIf { _ -> request.path == "/1.ts" && busy.getAndUpdate { maxOf(0, it - 1) } > 0 }
+        }
+        val cuts = MutableStateFlow(1)
+        server.pace = { path, sent ->
+            if (path == "/2.ts" && sent > 100_000 && cuts.getAndUpdate { maxOf(0, it - 1) } > 0) throw IllegalStateException("cut")
+        }
+        assertTrue(download(item("/film.m3u8")).finished)
+        for (part in 1..2) assertContentEquals(bytes(300_000, seed = part), offline("/$part.ts", item("/film.m3u8")))
+        assertEquals(listOf(0, 0), listOf(busy.value, cuts.value))
+    }
+
+    /** What was stored before the failure stays, and the next run asks only for the rest. */
+    @Test
+    fun aDownloadThatFailsInTheMiddleGoesOnLater() = runBlocking {
+        val names = List(10) { "$it.ts" }
+        server.put("/film.m3u8", playlist(*names.toTypedArray()))
+        for (name in names) server.put("/$name", ByteArray(1_000))
+        server.refusal = { HttpStatusCode.NotFound.takeIf { _ -> it.path == "/9.ts" } }
+        assertFailsWith<PlaybackException> { download(item("/film.m3u8")) }
+        val status = assertNotNull(KiteDownloads.status(item("/film.m3u8"), store))
+        assertFalse(status.finished)
+        assertFailsWith<PlaybackException> { offline("/9.ts", item("/film.m3u8")) }
+        server.refusal = { null }
+        server.take()
+        assertTrue(download(item("/film.m3u8")).finished)
+        val again = server.take()
+        assertTrue("/9.ts" in again && again.size <= 5, "asked again for $again")
     }
 
     /** A master playlist with one picture and the sound in English and in French. */

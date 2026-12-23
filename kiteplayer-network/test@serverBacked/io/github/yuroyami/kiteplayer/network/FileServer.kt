@@ -32,7 +32,7 @@ internal class FileServer : AutoCloseable {
     /** Runs before each answer. A status other than null is the whole answer. */
     var refusal: suspend (Request) -> HttpStatusCode? = { null }
 
-    /** Runs after each part of a body, with the bytes sent so far of the path. */
+    /** Runs after each part of a body, with the bytes sent so far of the path. One that throws cuts the connection there. */
     var pace: suspend (path: String, sent: Int) -> Unit = { _, _ -> }
 
     private val server = embeddedServer(CIO, port = 0) {

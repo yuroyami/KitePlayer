@@ -584,6 +584,11 @@ sync_bytes=$(wc -c < sync1080p30.mp4)
 head -c $((sync_bytes * 2 / 5)) sync1080p30.mp4 > torture-truncated.mp4
 # Not media at all: a repeating deterministic pattern behind a media extension.
 "$python" -c "import sys; sys.stdout.buffer.write(bytes(range(256)) * 4096)" > torture-garbage.mp4
+# A slide show with one picture each five seconds (#1158).
+ffmpeg -v error -y -f lavfi -i "testsrc2=size=320x180:rate=1/5:duration=20" -c:v libx264 -pix_fmt yuv420p slides.mp4
+# One minute of sound with 200 KB of zeros in the middle, as an unfinished download has (#1137).
+ffmpeg -v error -y -f lavfi -i "anoisesrc=d=60:c=pink:r=48000:seed=1" "${vorbis_options[@]}" damaged.ogg
+"$python" -c "f = open('damaged.ogg', 'r+b'); size = f.seek(0, 2); f.seek(size // 2); f.write(bytes(200000))"
 
 ls -la
 

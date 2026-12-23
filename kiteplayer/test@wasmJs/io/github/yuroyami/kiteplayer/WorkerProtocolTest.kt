@@ -306,6 +306,7 @@ class WorkerProtocolTest {
             videoFrameQueue = 6,
             stallTimeout = 12.seconds,
             liveDelay = 7.seconds,
+            decoderTimeout = 9.seconds,
         ),
         audio = AudioConfig(
             preferredLanguages = listOf("de", "fr"),
@@ -392,7 +393,7 @@ class WorkerProtocolTest {
             "linearLight", "animationUpscaler", "smoothMotion",
             "syncMode", "hardwareDecode", "order", "frameDrop",
             "buffer", "readyDuration", "readyPackets", "softTarget", "totalBytes", "totalDuration",
-            "videoFrameQueue", "stallTimeout", "liveDelay",
+            "videoFrameQueue", "stallTimeout", "liveDelay", "decoderTimeout",
             "audio", "preferredLanguages", "preservePitch", "downmix", "normalize", "includeLfe", "volumeCeiling",
             "equalizer", "gainsDb", "preampDb", "replayGain", "replayGainPreampDb", "replayGainFallbackDb", "upmix",
             "matchOutputChannels", "outputMode", "binauralDownmix", "passthrough", "encodings", "dtsCoreFallback",

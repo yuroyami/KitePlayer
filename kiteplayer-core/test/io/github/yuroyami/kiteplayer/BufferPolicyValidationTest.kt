@@ -60,4 +60,13 @@ class BufferPolicyValidationTest {
         // Legal: a delay the read-ahead cannot hold starts once the read-ahead is full.
         BufferPolicy(liveDelay = 40.seconds, totalDuration = 30.seconds)
     }
+
+    @Test
+    fun decoderTimeoutIsPositiveAndCopied() {
+        assertEquals(5.seconds, BufferPolicy().decoderTimeout)
+        val policy = BufferPolicy(decoderTimeout = 9.seconds)
+        assertEquals(policy, BufferPolicy().copy(decoderTimeout = 9.seconds))
+        assertTrue("decoderTimeout=9s" in policy.toString())
+        assertFailsWith<IllegalArgumentException> { BufferPolicy(decoderTimeout = 0.seconds) }
+    }
 }

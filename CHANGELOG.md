@@ -577,6 +577,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- On Android, a recording at 60.02 fps, a WebM file that states 1000 fps and a video with an odd
+  width or height take the direct decoder of `KitePlayerView` instead of the route that copies each
+  picture (#1407).
 - On Android, H.264 and HEVC from transport streams, HLS with `.ts` segments, AVI and raw files
   decode straight to the screen in `KitePlayerView`, as the same video in MP4 does. HEVC in MP4
   files with an old or an incomplete record does too (#1506).

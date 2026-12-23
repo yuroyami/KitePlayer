@@ -31,9 +31,10 @@ class FrameAllocationGateTest {
             }
             val perFrame = (threads.getThreadAllocatedBytes(id) - before) / MEASURED
             println("${drawing.name}: $perFrame bytes a composed frame")
-            if (perFrame > BOUND) over += "${drawing.name} $perFrame"
+            val bound = BOUNDS[drawing.name]
+            if (bound == null) over += "${drawing.name} has no bound here" else if (perFrame > bound) over += "${drawing.name} $perFrame of $bound"
         }
-        assertTrue(over.isEmpty(), "over the bound of $BOUND bytes a composed frame: ${over.joinToString()}")
+        assertTrue(over.isEmpty(), "over the bound in bytes a composed frame: ${over.joinToString()}")
     }
 
     private companion object {
@@ -43,10 +44,27 @@ class FrameAllocationGateTest {
         const val MEASURED = 40
 
         /**
-         * Set from the first measured result, on a Linux container on 2026-12-10: Bars allocated
-         * 13,402 bytes a composed frame and Honeycomb 12,679, the rest between 1,083 and 8,501. The
-         * bound leaves half again for another JIT.
+         * The bytes each drawing may allocate for one composed frame. Each bound is about one and a half
+         * times the reading on a Linux container on 2026-12-23, and at least 500 bytes over it, for
+         * another JIT (#1259).
          */
-        const val BOUND = 20_000L
+        val BOUNDS = mapOf(
+            "Bars" to 1_000L,
+            "Ocean Mist" to 1_000L,
+            "Twin Bloom" to 2_700L,
+            "Contour" to 4_000L,
+            "Alchemy 1" to 3_900L,
+            "Alchemy 2" to 3_400L,
+            "Pipe" to 3_500L,
+            "Thin Ice" to 2_000L,
+            "Glitch" to 1_700L,
+            "Odyssey" to 4_100L,
+            "Night Drive" to 9_500L,
+            "Silk" to 1_100L,
+            "Lines" to 5_000L,
+            "Honeycomb" to 1_000L,
+            "Fracture" to 1_400L,
+            "Iris" to 2_600L,
+        )
     }
 }

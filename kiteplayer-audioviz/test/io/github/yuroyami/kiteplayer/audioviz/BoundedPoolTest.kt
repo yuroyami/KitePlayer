@@ -27,11 +27,11 @@ class BoundedPoolTest {
         useSkiaGraphics() // the kit's impulse image is a Compose ImageBitmap
         val kit = Kit(1L)
         val pool = Particles(400).also { kit.pools += it }
-        val state = VizRenderState(SpectrumFrame.silent(48, 64), 1f / 60f, 1f / 60f, VizPalette.Prism)
+        val state = VizRenderState(SpectrumFrame.silent(BAND_COUNT, 64), 1f / 60f, 1f / 60f, VizPalette.Prism)
         state.poolShare = 0.5f
         kit.advance(state, Size(160f, 90f))
         assertEquals(200, pool.limit)
-        val next = VizRenderState(SpectrumFrame.silent(48, 64), 2f / 60f, 1f / 60f, VizPalette.Prism)
+        val next = VizRenderState(SpectrumFrame.silent(BAND_COUNT, 64), 2f / 60f, 1f / 60f, VizPalette.Prism)
         next.instant = 2.0 / 60.0
         kit.advance(next, Size(160f, 90f))
         assertEquals(400, pool.limit, "a full share gives the pool its whole cap back")

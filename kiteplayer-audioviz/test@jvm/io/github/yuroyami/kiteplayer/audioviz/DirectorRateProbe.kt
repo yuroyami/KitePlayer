@@ -83,8 +83,9 @@ class DirectorRateProbe {
                     analyzer.feed(interleaved, frames, format, pts.micros)
                 }
                 val length = decoded.toDouble() / rate
-                val line = "%-26s %5.0f s  structure %-46s  confident(>=0.6) %-22s  best %.2f".format(
+                val line = "%-26s %5.0f s  structure %-46s  confident(>=0.6) %-22s  best %.2f  changes %d, seconds between %s".format(
                     file.name, length, kinds.toSortedMap().toString(), confident.toSortedMap().toString(), best,
+                    changes, gaps.map { it.toInt() },
                 )
                 println(line)
                 out.appendLine(line)
@@ -94,9 +95,5 @@ class DirectorRateProbe {
         }
         File("build/reports").mkdirs()
         File("build/reports/director-rate.txt").writeText(out.toString())
-    }
-
-    private companion object {
-        val STRUCTURE = setOf("SectionBoundary", "Drop", "Breakdown")
     }
 }

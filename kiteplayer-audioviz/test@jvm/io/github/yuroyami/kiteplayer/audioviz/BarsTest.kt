@@ -53,7 +53,7 @@ class BarsTest {
     @Test
     fun oneBandLandsInOneColumnInPitchOrder() {
         var last = -1
-        for (band in listOf(0, 10, 23, 36, 47)) {
+        for (band in listOf(0, 8, 19, 30, BANDS - 1)) {
             val bars = Bars()
             RenderHarness.forEachFrameOf(bars, 160, 90, 10, VizPalette.Prism, source = { step -> frameOf(step, oneBand(band, 0.9f)) }) { _, _ -> }
             val lit = (0 until bars.columns).filter { bars.bodyOf(it) > 0.01f }
@@ -546,7 +546,7 @@ class BarsTest {
         (0.2126f * (pixel shr 16 and 0xFF) + 0.7152f * (pixel shr 8 and 0xFF) + 0.0722f * (pixel and 0xFF)) / 255f
 
     private companion object {
-        const val BANDS = 48
+        const val BANDS = BAND_COUNT
 
         /** How far from the paper, in Oklab, a pixel has to be to count as ink. */
         const val INK_APART = 0.12f

@@ -64,7 +64,7 @@ class GlitchRenderTest {
 
     @Test
     fun aQuietSignalLeavesThinOliveTracesOnBlack() {
-        val quiet = FloatArray(48) { 0.09f + 0.02f * sin(it * 0.7f) }
+        val quiet = FloatArray(BAND_COUNT) { 0.09f + 0.02f * sin(it * 0.7f) }
         val image = render(Glitch(), WIDTH, HEIGHT, 150, keep = { it == 149 }) { GlitchFrames.frame(it, quiet, WAVE) }.getValue(149)
         val loud = render(Glitch(), WIDTH, HEIGHT, 150, keep = { it == 149 }) { GlitchFrames.frame(it, DENSE, WAVE) }.getValue(149)
         ImageIO.write(image, "png", File(directory, "quiet.png"))
@@ -78,8 +78,8 @@ class GlitchRenderTest {
 
     @Test
     fun aLowToneAndAHighToneLightDifferentColumns() {
-        val low = FloatArray(48) { if (it < 10) 0.6f else 0f }
-        val high = FloatArray(48) { if (it > 37) 0.6f else 0f }
+        val low = FloatArray(BAND_COUNT) { if (it < BAND_COUNT / 5) 0.6f else 0f }
+        val high = FloatArray(BAND_COUNT) { if (it >= BAND_COUNT * 4 / 5) 0.6f else 0f }
         val a = render(Glitch(), WIDTH, HEIGHT, 120, keep = { it == 119 }) { GlitchFrames.frame(it, low, WAVE) }.getValue(119)
         val b = render(Glitch(), WIDTH, HEIGHT, 120, keep = { it == 119 }) { GlitchFrames.frame(it, high, WAVE) }.getValue(119)
         assertTrue(litShare(a, 0, WIDTH / 4) > litShare(a, WIDTH * 3 / 4, WIDTH), "a low tone lights the left")
@@ -320,9 +320,9 @@ private const val WIDTH = 416
 private const val HEIGHT = 234
 
 /** A broad dense signal with a few dark bands, as the scripted capture plays it. */
-private val DENSE = FloatArray(48) { if (it == 9 || it == 22 || it == 35) 0.04f else 0.5f + 0.08f * sin(it * 0.9f) }
-private val LOUD = FloatArray(48) { 0.6f }
-private val ZERO = FloatArray(48)
+private val DENSE = FloatArray(BAND_COUNT) { if (it == 7 || it == 18 || it == 29) 0.04f else 0.5f + 0.08f * sin(it * 0.9f) }
+private val LOUD = FloatArray(BAND_COUNT) { 0.6f }
+private val ZERO = FloatArray(BAND_COUNT)
 private val WAVE = FloatArray(256) { 0.4f * sin(2f * PI.toFloat() * 9f * it / 256f) }
 private val ZERO_WAVE = FloatArray(256)
 

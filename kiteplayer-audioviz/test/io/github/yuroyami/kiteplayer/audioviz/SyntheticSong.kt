@@ -173,7 +173,7 @@ internal object SyntheticSong {
 internal class SongPlayer(
     mono: FloatArray,
     private val sampleRate: Int = 48_000,
-    bandCount: Int = 48,
+    bandCount: Int = BAND_COUNT,
     /** Audio skipped at attachment, after feeding it to settle analysis history. */
     warmupSeconds: Float = 3f,
     /** Left is mono plus side; right is mono minus side. Channel power remains independent. */

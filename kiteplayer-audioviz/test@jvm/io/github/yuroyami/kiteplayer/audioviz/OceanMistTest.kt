@@ -337,7 +337,7 @@ class OceanMistTest {
 
     private fun frontRowChange(samples: FloatArray): Float {
         val drawing = OceanMist()
-        val player = SongPlayer(samples, bandCount = 48)
+        val player = SongPlayer(samples)
         var previous: FloatArray? = null
         var most = 0f
         RenderHarness.forEachFrameOf(drawing, SMALL_WIDTH, SMALL_HEIGHT, 240, VizPalette.Prism, source = { player.next(1f / 60f) }) { _, step ->
@@ -355,7 +355,7 @@ class OceanMistTest {
 
     /** How far the silver slivers spread either side of their middle, across the width. */
     private fun silverSpread(side: FloatArray?): Float {
-        val player = SongPlayer(SyntheticSong.drumLoop(8f), bandCount = 48, side = side)
+        val player = SongPlayer(SyntheticSong.drumLoop(8f), side = side)
         val xs = ArrayList<Float>()
         var widest = 0f
         val source = { _: Int -> player.next(1f / 60f).also { widest = maxOf(widest, it.width) } }

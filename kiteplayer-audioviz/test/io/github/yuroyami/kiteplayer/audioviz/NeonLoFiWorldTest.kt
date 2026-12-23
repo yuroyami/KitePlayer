@@ -30,8 +30,8 @@ class NeonLoFiWorldTest {
     }
 
     @Test fun theHillsRiseWithTheHeardSongAndAPauseLeavesThem() {
-        val quiet = fed(FloatArray(48) { 0.05f }, 6f)
-        val loud = fed(FloatArray(48) { 0.9f }, 6f)
+        val quiet = fed(FloatArray(BAND_COUNT) { 0.05f }, 6f)
+        val loud = fed(FloatArray(BAND_COUNT) { 0.9f }, 6f)
         // The left third holds the hills; the newest history stands in the middle of the table.
         val column = NeonLoFiWorld.RIDGE_COLUMNS / 5
         assertTrue(loud.profile[column] > quiet.profile[column] * 1.3f,
@@ -39,13 +39,13 @@ class NeonLoFiWorldTest {
         // The sea side stays level.
         assertTrue(loud.profile[NeonLoFiWorld.RIDGE_COLUMNS - 1] < 0.02f)
         val before = loud.profile.copyOf()
-        repeat(120) { loud.advance(state(bandsFrame(6f, FloatArray(48) { 0.1f }, held = true), 6f + it / 60f), loud.controls, 0.37f) }
+        repeat(120) { loud.advance(state(bandsFrame(6f, FloatArray(BAND_COUNT) { 0.1f }, held = true), 6f + it / 60f), loud.controls, 0.37f) }
         assertContentEquals(before, loud.profile)
     }
 
     @Test fun louderMusicDrivesTheCarFaster() {
         fun travelled(energy: Float): Double {
-            val w = NeonLoFiWorld(); val bands = FloatArray(48) { 0.4f }
+            val w = NeonLoFiWorld(); val bands = FloatArray(BAND_COUNT) { 0.4f }
             for (i in 1..600) {
                 val t = i / 60f
                 val frame = SpectrumFrame((t * 1e6).toLong(), bands, bands, FloatArray(0), energy, 0f, 0f, 0f, 0f, 0f)
@@ -59,23 +59,23 @@ class NeonLoFiWorldTest {
     }
 
     @Test fun theBandsStainTheirOwnLanesOfTheRoad() {
-        val left = fed(FloatArray(48) { if (it < 6) 0.9f else 0.02f }, 2f)
-        val right = fed(FloatArray(48) { if (it >= 42) 0.9f else 0.02f }, 2f)
+        val left = fed(FloatArray(BAND_COUNT) { if (it < BAND_COUNT / 8) 0.9f else 0.02f }, 2f)
+        val right = fed(FloatArray(BAND_COUNT) { if (it >= BAND_COUNT * 7 / 8) 0.9f else 0.02f }, 2f)
         assertTrue(NeonLoFiFallback.stainOf(left, 0) > NeonLoFiFallback.stainOf(left, 7) + 0.3f)
         assertTrue(NeonLoFiFallback.stainOf(right, 7) > NeonLoFiFallback.stainOf(right, 0) + 0.3f)
     }
 
     @Test fun theFormIsTheRegionAndAutoStartsOnTheCoast() {
-        val w = fed(FloatArray(48) { 0.5f }, 2f)
+        val w = fed(FloatArray(BAND_COUNT) { 0.5f }, 2f)
         assertEquals("Coast", NeonLoFiWorld.FORMS[w.form])
         assertEquals((0 until 4).maxBy { w.regions.weights[it] }, w.form)
     }
 
     @Test fun aMorphTurnsTheBendAndABirthBringsANewHeadlandPast() {
-        val w = fed(FloatArray(48) { 0.5f }, 1f)
+        val w = fed(FloatArray(BAND_COUNT) { 0.5f }, 1f)
         val bend = w.flight.curvature(50f)
         w.flight.morph(0)
-        fed(FloatArray(48) { 0.5f }, 8f, w, 1f)
+        fed(FloatArray(BAND_COUNT) { 0.5f }, 8f, w, 1f)
         assertTrue(w.flight.curvature(50f) > bend + 0.0004f, "the bend tightened from $bend to ${w.flight.curvature(50f)}")
         assertTrue(w.headlandAge < 0f)
         val rest = w.headlandTip
@@ -84,10 +84,10 @@ class NeonLoFiWorldTest {
         assertEquals(0f, w.headlandAge)
         assertTrue(w.headlandSeed != seed, "a birth seeds a new headland")
         var most = rest
-        fed(FloatArray(48) { 0.5f }, NeonLoFiWorld.HEADLAND_SECONDS * 0.5f, w, 9f)
+        fed(FloatArray(BAND_COUNT) { 0.5f }, NeonLoFiWorld.HEADLAND_SECONDS * 0.5f, w, 9f)
         most = max(most, w.headlandTip)
         assertTrue(most > rest + 0.3f, "halfway the tip stands at $most, from $rest")
-        fed(FloatArray(48) { 0.5f }, NeonLoFiWorld.HEADLAND_SECONDS * 0.6f, w, 9f + NeonLoFiWorld.HEADLAND_SECONDS * 0.5f)
+        fed(FloatArray(BAND_COUNT) { 0.5f }, NeonLoFiWorld.HEADLAND_SECONDS * 0.6f, w, 9f + NeonLoFiWorld.HEADLAND_SECONDS * 0.5f)
         assertTrue(w.headlandAge < 0f)
         assertEquals(rest, w.headlandTip, 0.001f)
     }

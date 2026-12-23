@@ -19,7 +19,7 @@ internal data class Cue(
     val keyFrame: Int = 480,
     /** The lobes of the band bed at a time from H. */
     val lobes: (Float) -> List<Lobe> = { DEFAULT_LOBES },
-    /** Changes the 48 bands after the bed is drawn, at a time from H. Positions are x from 0 to 1. */
+    /** Changes the bands after the bed is drawn, at a time from H. Positions are x from 0 to 1. */
     val shape: ((Float, FloatArray) -> Unit)? = null,
     /** The continuous readings at a time from H. */
     val readings: (Float) -> Readings = { Readings() },

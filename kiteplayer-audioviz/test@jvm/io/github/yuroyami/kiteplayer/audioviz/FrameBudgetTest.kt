@@ -82,7 +82,7 @@ class FrameBudgetTest {
             maximumHoldSeconds = 0.05f
             preferred = VizTransition.Crossfade
         }
-        val silence = SpectrumFrame.silent(48, 64)
+        val silence = SpectrumFrame.silent(BAND_COUNT, 64)
         val scene = ImageComposeScene(WIDTH.toInt(), HEIGHT, Density(1f)) {
             DirectedVisualizerSurface(director, { silence }, VizPalette.Prism, Modifier.fillMaxSize(), stats = stats, quality = quality)
         }

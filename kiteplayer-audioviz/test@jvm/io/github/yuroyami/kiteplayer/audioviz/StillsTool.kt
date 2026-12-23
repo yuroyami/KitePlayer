@@ -110,7 +110,7 @@ class StillsTool {
         warm: Int,
         palette: VizPalette,
     ): List<Still> {
-        val player = SongPlayer(samples, bandCount = 48, side = side)
+        val player = SongPlayer(samples, side = side)
         val delta = 1f / 60f
         val scale = if (drawing.bloom > 0) SOFT_BUFFER_SCALE else 1f
         val echoWidth = (width * scale).toInt().coerceAtLeast(1)

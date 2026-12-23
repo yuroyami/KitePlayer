@@ -18,7 +18,7 @@ class WebAudioAnalyserTest {
 
     @Test
     fun bytesFollowTheBrowserLayoutAndRange() {
-        val player = SongPlayer(SyntheticSong.drumLoop(8f), bandCount = 48)
+        val player = SongPlayer(SyntheticSong.drumLoop(8f))
         val analyser = WebAudioAnalyser()
         assertEquals(1024, analyser.binCount)
         var bassSum = 0L
@@ -41,8 +41,8 @@ class WebAudioAnalyserTest {
         val samples = SyntheticSong.drumLoop(8f)
         val jumpy = WebAudioAnalyser(smoothing = 0f)
         val smooth = WebAudioAnalyser(smoothing = 0.8f)
-        val playerA = SongPlayer(samples, bandCount = 48)
-        val playerB = SongPlayer(samples, bandCount = 48)
+        val playerA = SongPlayer(samples)
+        val playerB = SongPlayer(samples)
         var jumpyChange = 0L
         var smoothChange = 0L
         val lastJumpy = IntArray(1024)
@@ -65,11 +65,11 @@ class WebAudioAnalyserTest {
     @Test
     fun timeDomainBytesSitAtSilenceForSilenceAndSpanTheRowForSound() {
         val analyser = WebAudioAnalyser()
-        val silent = SongPlayer(SyntheticSong.silence(5f), bandCount = 48)
+        val silent = SongPlayer(SyntheticSong.silence(5f))
         val row = IntArray(512)
         analyser.timeDomainBytes(silent.next(1f / 60f), row)
         assertTrue(row.all { it == 128 }, "silence reads 128 everywhere")
-        val loud = SongPlayer(SyntheticSong.drumLoop(8f), bandCount = 48)
+        val loud = SongPlayer(SyntheticSong.drumLoop(8f))
         var spread = 0
         repeat(120) {
             analyser.timeDomainBytes(loud.next(1f / 60f), row)
@@ -85,7 +85,7 @@ class WebAudioAnalyserTest {
         // Where a page's bins are as narrow as the frame's own spread, a tone is spread wider than Chrome sees it.
         for ((size, lowest) in listOf(256 to -9.0, 2048 to -10.0, 4096 to -11.5)) {
             val analyser = WebAudioAnalyser(fftSize = size, sampleRate = RATE)
-            val player = SongPlayer(samples, bandCount = 48)
+            val player = SongPlayer(samples)
             repeat(120) { analyser.update(player.next(1f / 60f)) }
             val bin = 3_750 * size / RATE
             val peak = analyser.frequencyDecibels[bin].toDouble()
@@ -98,7 +98,7 @@ class WebAudioAnalyserTest {
     fun aSineBetweenTwoBinsSpreadsAsTheWindowSays() {
         // Bin 20.5 of 256 at 48 kHz: the two nearest bins read alike, each down by the window's half-bin loss.
         val samples = FloatArray(RATE * 6) { (0.5 * sin(2.0 * PI * 20.5 * RATE / 256 * it / RATE)).toFloat() }
-        val player = SongPlayer(samples, bandCount = 48)
+        val player = SongPlayer(samples)
         val analyser = WebAudioAnalyser(fftSize = 256, sampleRate = RATE)
         val browser = BrowserAnalyser(256)
         repeat(150) {
@@ -126,7 +126,7 @@ class WebAudioAnalyserTest {
         val levels = ArrayList<Double>()
         for (size in listOf(256, 2048, 4096)) {
             val analyser = WebAudioAnalyser(fftSize = size, sampleRate = RATE)
-            val player = SongPlayer(samples, bandCount = 48)
+            val player = SongPlayer(samples)
             var total = 0.0
             var reads = 0
             repeat(180) { step ->
@@ -147,7 +147,7 @@ class WebAudioAnalyserTest {
     @Test
     fun aShortFftReadsTheDrumLoopAsTheBrowserDoes() {
         val samples = SyntheticSong.drumLoop(10f)
-        val player = SongPlayer(samples, bandCount = 48)
+        val player = SongPlayer(samples)
         val analyser = WebAudioAnalyser(fftSize = 256, sampleRate = RATE)
         val browser = BrowserAnalyser(256)
         var ours = 0L
@@ -175,12 +175,12 @@ class WebAudioAnalyserTest {
 
     @Test
     fun aFrameWithoutASpectrumFadesTheRowToZero() {
-        val player = SongPlayer(SyntheticSong.drumLoop(6f), bandCount = 48)
+        val player = SongPlayer(SyntheticSong.drumLoop(6f))
         val analyser = WebAudioAnalyser(fftSize = 256)
         assertEquals(128, analyser.binCount)
         repeat(50) { analyser.read(player.next(0.02f)) }
         assertTrue(analyser.frequencyBytes.sum() > 0, "the drum loop lights the row")
-        val nothing = SpectrumFrame.silent(48, 256)
+        val nothing = SpectrumFrame.silent(BAND_COUNT, 256)
         repeat(200) { analyser.read(nothing) }
         assertTrue(analyser.frequencyBytes.all { it == 0 }, "the row falls to zero, as the browser's does in silence")
     }
@@ -234,8 +234,8 @@ class WebAudioAnalyserTest {
     /** A display at 30 frames a second owes the page two reads a frame, and settles as fast as one at 60 (#1230). */
     @Test
     fun twoReadsInOneFrameSmoothAsTwoFramesDo() {
-        val quiet = SongPlayer(SyntheticSong.silence(1f), bandCount = 48).next(0.5f)
-        val loud = SongPlayer(SyntheticSong.drumLoop(4f), bandCount = 48).let { player -> repeat(60) { player.next(1f / 60f) }; player.latest }
+        val quiet = SongPlayer(SyntheticSong.silence(1f)).next(0.5f)
+        val loud = SongPlayer(SyntheticSong.drumLoop(4f)).let { player -> repeat(60) { player.next(1f / 60f) }; player.latest }
         fun at(step: Int) = loud.copyFor(step * 1_000_000L / 60)
         val single = WebAudioAnalyser()
         val double = WebAudioAnalyser()

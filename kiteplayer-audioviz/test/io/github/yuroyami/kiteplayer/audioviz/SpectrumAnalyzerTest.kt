@@ -134,9 +134,11 @@ class SpectrumAnalyzerTest {
         feedTone(analyzer, 1_000.0, seconds = 0.5, ptsMicros = 10_000_000L)
 
         val pts = analyzer.latest.ptsMicros
-        assertTrue(pts >= 10_000_000L, "a window cannot start before the audio did, was $pts")
-        // The timestamp describes the centre of the Hann window, before the newest sample.
-        assertTrue(pts <= 10_500_000L, "the window should trail the newest sample, was $pts")
+        // The timestamp describes the centre of the Hann window, half a window before the newest
+        // sample. The window moves on in hops of 10 ms, so the last one may end that much earlier.
+        val half = 512 * 1_000_000L / rate
+        val trails = 10_500_000L - pts
+        assertTrue(trails in half - 100..half + 10_100, "the window trails the newest sample by $trails us, and half a window is $half us")
     }
 
     @Test

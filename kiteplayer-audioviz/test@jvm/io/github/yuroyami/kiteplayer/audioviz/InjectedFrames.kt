@@ -17,7 +17,7 @@ import kotlin.math.sin
  * drivers to confuse the result.
  */
 internal object InjectedFrames {
-    const val BANDS = 48
+    const val BANDS = BAND_COUNT
     const val SCOPE = 256
 
     /** The step a continuous driver steps up on, at 60 steps a second. Before it, nothing differs. */
@@ -32,7 +32,8 @@ internal object InjectedFrames {
     const val HIT_STRENGTH = 0.8f
     const val HIT_CONFIDENCE = 0.9f
 
-    private val baseBands = FloatArray(BANDS) { 0.08f + 0.34f * exp(-it / 12f) }
+    /** Falls over the share of the spectrum, so another number of bands keeps the shape (#1259). */
+    private val baseBands = FloatArray(BANDS) { 0.08f + 0.34f * exp(-it * 4f / BANDS) }
     private val basePeaks = FloatArray(BANDS) { (baseBands[it] * 1.15f).coerceAtMost(1f) }
     private val baseScope = FloatArray(SCOPE) { 0.3f * sin(2f * PI.toFloat() * 3f * it / SCOPE) }
     private val loudScope = FloatArray(SCOPE) { 0.9f * sin(2f * PI.toFloat() * 5f * it / SCOPE) }
@@ -154,7 +155,7 @@ internal object InjectedFrames {
     fun toneFrame(step: Int, lowBand: Boolean): SpectrumFrame {
         val base = frame(null, step)
         if (step < STEP_AT) return base
-        val from = if (lowBand) 0 else 30
+        val from = if (lowBand) 0 else BANDS * 5 / 8
         val bands = base.bands.copyOf().also { for (b in from until from + 8) it[b] = 0.9f }
         val peaks = base.peaks.copyOf().also { for (b in from until from + 8) it[b] = 0.95f }
         return SpectrumFrame(

@@ -46,8 +46,9 @@ class HoneycombTest {
     private fun flat(value: Float) = FloatArray(BANDS) { value }
 
     /** Bands 16 to 35 at 0.32, their neighbours at 0.17 and the rest at 0.035, as in the scripted capture. */
+    // The places are shares of the spectrum, written in 48ths.
     private fun channel() = FloatArray(BANDS) {
-        when (it) {
+        when (it * 48 / BANDS) {
             in 16 until 36 -> 0.32f
             in 12 until 16, in 36 until 40 -> 0.17f
             else -> 0.035f

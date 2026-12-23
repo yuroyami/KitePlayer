@@ -53,7 +53,7 @@ class DeclaredOutputsTest {
         val width = if (shader) DriverProbe.SHADER_WIDTH else DriverProbe.WIDTH
         val height = if (shader) DriverProbe.SHADER_HEIGHT else DriverProbe.HEIGHT
         val player = SongPlayer(
-            SyntheticSong.drumLoop(FRAMES / 60f + 4f), bandCount = 48,
+            SyntheticSong.drumLoop(FRAMES / 60f + 4f),
             side = SyntheticSong.drumLoopSide(FRAMES / 60f + 4f), outputs = outputs,
         )
         val kept = ArrayList<IntArray>()

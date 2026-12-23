@@ -14,7 +14,7 @@ class KitRepeatedInstantTest {
     @Test
     fun aNewFrameAtTheSameInstantAgesNothing() {
         val kit = Kit(seed = 5L)
-        val player = SongPlayer(SyntheticSong.drumLoop(120f), bandCount = 48)
+        val player = SongPlayer(SyntheticSong.drumLoop(120f))
         val size = Size(320f, 180f)
         val step = 1f / 60f
         var elapsed = 0f

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the JVM tests of kiteplayer-audioviz in one of four sets.
+# Runs the JVM tests of kiteplayer-audioviz in one of these sets.
 #
 #   ./scripts/audioviz-tests.sh gate               # every test except the rendering suites
 #   ./scripts/audioviz-tests.sh survey             # the rendering suites, about 25 minutes
@@ -7,6 +7,7 @@
 #   ./scripts/audioviz-tests.sh baseline --from DIR  # the same from a survey's reports, such as CI's artifact
 #   ./scripts/audioviz-tests.sh benchmark          # the pipeline cost at window resolution
 #   ./scripts/audioviz-tests.sh desktop-benchmark  # opens a window and measures its frame cadence
+#   ./scripts/audioviz-tests.sh probes             # prints the probes' readings, which never fail
 #   ./scripts/audioviz-tests.sh corpus             # scores the detectors on the held-out music corpus
 #
 # The corpus is a download (scripts/audioviz-corpus.py fetch), so the gate leaves CorpusScoreTest
@@ -69,18 +70,19 @@ fi
 filters=()
 case "${1:-}" in
     gate)
-        # "*" replaces JUnit's default class name pattern, which would drop the *Probe and *Tool classes.
-        filters+=("--include-classes=*")
+        # The *Probe and *Tool classes only print or draw for a person, so they run by hand (#1259).
+        filters+=("--include-classes=*Test")
         for suite in "${RENDERING_SUITES[@]}"; do filters+=("--exclude-classes=*.$suite"); done
         filters+=("--exclude-classes=*.CorpusScoreTest") ;;
     survey)
         for suite in "${RENDERING_SUITES[@]}"; do
             [ "$suite" = DesktopRenderPerformanceTest ] || filters+=("--include-classes=*.$suite")
         done ;;
+    probes) filters+=("--include-classes=*Probe") ;;
     corpus) filters+=("--include-classes=*.CorpusScoreTest") ;;
     benchmark) filters+=("--include-classes=*.RenderPerformanceTest") ;;
     desktop-benchmark) filters+=("--include-classes=*.DesktopRenderPerformanceTest") ;;
-    *) echo "usage: $0 gate|survey|baseline [--from DIR]|corpus|benchmark|desktop-benchmark" >&2; exit 2 ;;
+    *) echo "usage: $0 gate|survey|baseline [--from DIR]|corpus|probes|benchmark|desktop-benchmark" >&2; exit 2 ;;
 esac
 
 KOTLIN_CLI_NO_WELCOME_BANNER=1 ./kotlin test -m kiteplayer-audioviz -p jvm "${filters[@]}"

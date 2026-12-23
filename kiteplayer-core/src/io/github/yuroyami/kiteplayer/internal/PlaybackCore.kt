@@ -12740,6 +12740,16 @@ internal class PlaybackCore(
     private fun interstitialAt(active: OpenSession, fileUs: Long): io.github.yuroyami.kiteplayer.HlsDateRange? =
         upcomingInterstitial(fileUs - active.originUs - 1)?.takeIf { active.originUs + it.position.inWholeMicroseconds == fileUs }
 
+    /**
+     * Where the main content opens again for a resume at [atItemUs] of its item: a moment before its
+     * end when the resume lies at the end or past it, since an open refuses a start there and would
+     * play the film again from its start (#1114). It then ends at once.
+     */
+    private fun openableResumeUs(playing: Detour, atItemUs: Long): Long {
+        val endUs = playing.mainDuration?.inWholeMicroseconds ?: return atItemUs
+        return if (atItemUs < endUs) atItemUs else (endUs - POST_ROLL_RETURN_US).coerceAtLeast(0L)
+    }
+
     /** The main content's resume point, in its file, after assets that played [playedUs] in all. */
     private fun resumeFileUs(playing: Detour, playedUs: Long): Long =
         playing.heldFileUs - playing.heldItemUs + resumeItemUs(playing, playedUs)
@@ -12774,6 +12784,10 @@ internal class PlaybackCore(
             }
             // After a post-roll the main content ends, which no pass plays.
             if (playing.post) return true
+            // Nor for a resume past the end, where no sound is left to join: the asset's end opens the
+            // main content a moment before its end instead (#1114).
+            val resumeItemUs = resumeItemUs(playing, playedUs)
+            if (openableResumeUs(playing, resumeItemUs) != resumeItemUs) return true
             val resumeFileUs = resumeFileUs(playing, playedUs)
             val build = PendingBuild(nextSessionToken++)
             val job = scope.async(dispatchers.session) {
@@ -13110,7 +13124,7 @@ internal class PlaybackCore(
     private suspend fun reopenMain(playing: Detour, atItemUs: Long) {
         endDetourState()
         // A post-roll leaves the main content at its end, which it reaches again at once.
-        val targetUs = if (playing.post) (playing.heldItemUs - POST_ROLL_RETURN_US).coerceAtLeast(0L) else atItemUs
+        val targetUs = if (playing.post) (playing.heldItemUs - POST_ROLL_RETURN_US).coerceAtLeast(0L) else openableResumeUs(playing, atItemUs)
         timedResumeUs = targetUs
         val wasPlaying = playRequested
         keepingInterstitialRecord {

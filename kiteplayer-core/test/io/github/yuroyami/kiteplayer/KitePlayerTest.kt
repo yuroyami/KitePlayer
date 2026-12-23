@@ -825,4 +825,24 @@ class KitePlayerTest {
         assertFailsWith<IllegalArgumentException> { player.setSleepTimer(SleepTimer.After(1.seconds), fade = Duration.INFINITE) }
         harness.close()
     }
+
+    /** A value outside its range is refused where it is built, so no configuration can carry one (#1260). */
+    @Test
+    fun pictureSettingsCheckTheirValuesWhenTheyAreBuilt() {
+        val refused = listOf(
+            "deband range" to { RenderQuality(deband = true, debandRange = 0f) },
+            "deband threshold" to { RenderQuality(debandThreshold = Float.NaN) },
+            "deband grain" to { RenderQuality(debandGrain = -1f) },
+            "brightness" to { VideoAdjustments(brightness = 1.01f) },
+            "contrast" to { VideoAdjustments(contrast = 2.01f) },
+            "hue" to { VideoAdjustments(hueDegrees = 181f) },
+            "aspect" to { VideoTransform(aspectOverride = 0.05f) },
+            "zoom" to { VideoTransform(zoom = 4.01f) },
+            "turn" to { VideoTransform(rotationDegrees = 45) },
+            "pitch" to { SphericalView(pitch = 91f) },
+            "field of view" to { SphericalView(fieldOfView = 29f) },
+            "yaw" to { SphericalView(yaw = Float.POSITIVE_INFINITY) },
+        )
+        for ((what, build) in refused) assertFailsWith<IllegalArgumentException>(what) { build() }
+    }
 }

@@ -19,7 +19,7 @@ package io.github.yuroyami.kiteplayer
  * then warns [PlaybackWarning.RenderQualityUnavailable] once for it (#769). On Android the shipping interop path decodes straight to a
  * Surface with no shader of its own, so nothing here reaches it.
  */
-public class RenderQuality(
+public class RenderQuality @Throws(IllegalArgumentException::class) constructor(
     /**
      * Adds a tiny ordered pattern before the 8-bit write, so a smooth ramp stops collapsing into
      * visible steps.
@@ -107,7 +107,20 @@ public class RenderQuality(
      */
     public val smoothMotion: Boolean = false,
 ) {
+    init {
+        require(debandThreshold.isFinite() && debandThreshold >= 0f) {
+            "the deband threshold must be finite and not negative, was ${debandThreshold}"
+        }
+        require(debandRange.isFinite() && debandRange > 0f) {
+            "the deband range must be finite and above zero, was ${debandRange}"
+        }
+        require(debandGrain.isFinite() && debandGrain >= 0f) {
+            "the deband grain must be finite and not negative, was ${debandGrain}"
+        }
+    }
+
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
     public constructor(
         dither: Boolean = false,
         deband: Boolean = false,
@@ -171,6 +184,7 @@ public class RenderQuality(
             "linearLight=$linearLight, animationUpscaler=$animationUpscaler, smoothMotion=$smoothMotion)"
 
     /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
     public fun copy(
         dither: Boolean = this.dither,
         deband: Boolean = this.deband,
@@ -194,6 +208,7 @@ public class RenderQuality(
     )
 
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
     public fun copy(
         dither: Boolean = this.dither,
         deband: Boolean = this.deband,

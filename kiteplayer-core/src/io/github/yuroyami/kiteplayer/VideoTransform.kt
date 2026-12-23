@@ -21,7 +21,7 @@ import io.github.yuroyami.kiteplayer.spi.VideoFrame
  * already draws, through [orient], so it costs nothing per frame and keeps hardware decoding, and
  * everything that follows the picture's shape follows it.
  */
-public class VideoTransform(
+public class VideoTransform @Throws(IllegalArgumentException::class) constructor(
     /**
      * The display aspect (width over height) to present the picture at, replacing the
      * container's own, or null to trust the container. The classic use is a DVD rip that
@@ -41,6 +41,21 @@ public class VideoTransform(
     /** Mirrors the picture top to bottom, as the file shows it. */
     public val mirrorVertical: Boolean = false,
 ) {
+    init {
+        val aspect = aspectOverride
+        require(aspect == null || (aspect.isFinite() && aspect in 0.1f..10f)) {
+            "aspectOverride must be within 0.1..10 or null, was $aspect"
+        }
+        require(zoom.isFinite() && zoom in 0.25f..4f) {
+            "zoom must be within 0.25..4, was ${zoom}"
+        }
+        require(panX.isFinite() && panX in -1f..1f) { "panX must be within -1..1, was ${panX}" }
+        require(panY.isFinite() && panY in -1f..1f) { "panY must be within -1..1, was ${panY}" }
+        require(rotationDegrees in setOf(0, 90, 180, 270)) {
+            "rotationDegrees must be 0, 90, 180 or 270, was ${rotationDegrees}"
+        }
+    }
+
     /** True for the neutral value, which keeps every geometry on its untouched fast path. */
     public val isIdentity: Boolean
         get() = aspectOverride == null && zoom == 1f && panX == 0f && panY == 0f && !turnsOrMirrors
@@ -122,6 +137,7 @@ public class VideoTransform(
             "mirrorVertical=$mirrorVertical)"
 
     /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
     public fun copy(
         aspectOverride: Float? = this.aspectOverride,
         zoom: Float = this.zoom,

@@ -35,6 +35,18 @@ public class VideoAdjustments @Throws(IllegalArgumentException::class) construct
     public val gamma: Float = 1f,
 ) {
     init {
+        require(brightness.isFinite() && brightness in -1f..1f) {
+            "brightness must be within -1..1, was ${brightness}"
+        }
+        require(contrast.isFinite() && contrast in 0f..2f) {
+            "contrast must be within 0..2, was ${contrast}"
+        }
+        require(saturation.isFinite() && saturation in 0f..2f) {
+            "saturation must be within 0..2, was ${saturation}"
+        }
+        require(hueDegrees.isFinite() && hueDegrees in -180f..180f) {
+            "hue must be within -180..180 degrees, was ${hueDegrees}"
+        }
         require(gamma.isFinite() && gamma in 0.5f..2f) { "gamma must be within 0.5..2, was $gamma" }
     }
 

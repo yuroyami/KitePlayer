@@ -783,28 +783,12 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * nothing said (#610).
      *
      * @throws IllegalArgumentException outside the documented ranges: brightness -1..1,
-     *         contrast 0..2, saturation 0..2, hue -180..180, all finite. Gamma needs no check
-     *         here, because [VideoAdjustments] refuses a gamma outside 0.5..2 when it is built.
+     *         contrast 0..2, saturation 0..2, hue -180..180, all finite, and gamma
+     *         0.5..2. [VideoAdjustments] refuses them when it is built.
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun setVideoAdjustments(value: VideoAdjustments) {
-        checkVideoAdjustments(value)
         core.post(CoreCommand.SetVideoAdjustments(value, CompletableDeferred()))
-    }
-
-    private fun checkVideoAdjustments(value: VideoAdjustments) {
-        require(value.brightness.isFinite() && value.brightness in -1f..1f) {
-            "brightness must be within -1..1, was ${value.brightness}"
-        }
-        require(value.contrast.isFinite() && value.contrast in 0f..2f) {
-            "contrast must be within 0..2, was ${value.contrast}"
-        }
-        require(value.saturation.isFinite() && value.saturation in 0f..2f) {
-            "saturation must be within 0..2, was ${value.saturation}"
-        }
-        require(value.hueDegrees.isFinite() && value.hueDegrees in -180f..180f) {
-            "hue must be within -180..180 degrees, was ${value.hueDegrees}"
-        }
     }
 
     /**
@@ -823,7 +807,6 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun setRenderQuality(value: RenderQuality) {
-        checkRenderQuality(value)
         core.post(CoreCommand.SetRenderQuality(value, CompletableDeferred()))
     }
 
@@ -885,18 +868,6 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.post(CoreCommand.SetExternalClock(clock, CompletableDeferred()))
     }
 
-    private fun checkRenderQuality(value: RenderQuality) {
-        require(value.debandThreshold.isFinite() && value.debandThreshold >= 0f) {
-            "the deband threshold must be finite and not negative, was ${value.debandThreshold}"
-        }
-        require(value.debandRange.isFinite() && value.debandRange > 0f) {
-            "the deband range must be finite and above zero, was ${value.debandRange}"
-        }
-        require(value.debandGrain.isFinite() && value.debandGrain >= 0f) {
-            "the deband grain must be finite and not negative, was ${value.debandGrain}"
-        }
-    }
-
     /**
      * Sets the framing controls: a forced display aspect, magnification, and pan, mpv's
      * `video-aspect-override`, `video-zoom` and `video-pan-x`/`-y`.
@@ -916,23 +887,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun setVideoTransform(value: VideoTransform) {
-        checkVideoTransform(value)
         core.post(CoreCommand.SetVideoTransform(value, CompletableDeferred()))
-    }
-
-    private fun checkVideoTransform(value: VideoTransform) {
-        val aspect = value.aspectOverride
-        require(aspect == null || (aspect.isFinite() && aspect in 0.1f..10f)) {
-            "aspectOverride must be within 0.1..10 or null, was $aspect"
-        }
-        require(value.zoom.isFinite() && value.zoom in 0.25f..4f) {
-            "zoom must be within 0.25..4, was ${value.zoom}"
-        }
-        require(value.panX.isFinite() && value.panX in -1f..1f) { "panX must be within -1..1, was ${value.panX}" }
-        require(value.panY.isFinite() && value.panY in -1f..1f) { "panY must be within -1..1, was ${value.panY}" }
-        require(value.rotationDegrees in setOf(0, 90, 180, 270)) {
-            "rotationDegrees must be 0, 90, 180 or 270, was ${value.rotationDegrees}"
-        }
     }
 
     /**
@@ -952,7 +907,6 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun setSphericalView(view: SphericalView) {
-        checkSphericalView(view)
         core.post(CoreCommand.SetSphericalView(view, CompletableDeferred()))
     }
 
@@ -972,15 +926,6 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     @Throws(IllegalStateException::class)
     public fun setStereo3dMode(mode: Stereo3dMode) {
         core.post(CoreCommand.SetStereo3dMode(mode, CompletableDeferred()))
-    }
-
-    private fun checkSphericalView(view: SphericalView) {
-        require(view.yaw.isFinite()) { "yaw must be finite, was ${view.yaw}" }
-        require(view.pitch.isFinite() && view.pitch in -90f..90f) { "pitch must be within -90..90, was ${view.pitch}" }
-        require(view.roll.isFinite()) { "roll must be finite, was ${view.roll}" }
-        require(view.fieldOfView.isFinite() && view.fieldOfView in 30f..120f) {
-            "fieldOfView must be within 30..120, was ${view.fieldOfView}"
-        }
     }
 
     /**
@@ -1605,10 +1550,6 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         checkDelay("audio delay", memento.audioDelay)
         checkSubtitleScale(memento.subtitleScale)
         checkSubtitlePosition(memento.subtitlePosition)
-        checkVideoTransform(memento.videoTransform)
-        checkSphericalView(memento.sphericalView)
-        checkVideoAdjustments(memento.videoAdjustments)
-        checkRenderQuality(memento.renderQuality)
         require(memento.queueOrder.isEmpty() || memento.queueOrder.sorted() == memento.queue.indices.toList()) {
             "queueOrder ${memento.queueOrder} is not an order of a queue of ${memento.queue.size}"
         }

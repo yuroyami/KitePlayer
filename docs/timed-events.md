@@ -70,6 +70,12 @@ a date range on every reload announces it once per pass. The identity is the `ID
 the scheme, value and id of a DASH event; the position of a Period start; and the position and
 bytes of a splice.
 
+A live playlist may state the end of a break later, in a second `EXT-X-DATERANGE` tag with the
+same `ID` that carries only what is new, such as `DURATION` or `SCTE35-IN`. All tags with one `ID`
+are one date range (#1201). When more of it is read, the player replaces its event with one that has
+every attribute read so far, so `duration` can change from null to a length. The event does not
+announce itself again for that. `timedEvents` holds the newest one.
+
 ## Where each kind comes from
 
 | Kind | Read from |

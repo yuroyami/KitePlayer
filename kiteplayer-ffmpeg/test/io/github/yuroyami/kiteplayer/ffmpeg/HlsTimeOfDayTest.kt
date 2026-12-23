@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteplayer.HlsDateRange
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -81,5 +82,24 @@ class HlsTimeOfDayTest {
         assertNull(times.timeOfDayAt(0))
         assertNull(times.positionAt(origin))
         assertNull(times.span())
+    }
+
+    /** The tag that ends a break may come after the one that started it left the playlist (#1201). */
+    @Test
+    fun aBreakThatEndsInALaterPlaylistKeepsWhatItsFirstTagSaid() {
+        val times = HlsTimeOfDay()
+        fun read(first: Long, tag: String) = times.read(
+            base,
+            playlist(first, 3, mapOf(first to "2026-10-07T21:34:0${(first - 10) * 2}Z")).replace("#EXTM3U\n", "#EXTM3U\n#EXT-X-DATERANGE:$tag\n"),
+        )
+        read(10, "ID=\"splice\",START-DATE=\"2026-10-07T21:34:01Z\",SCTE35-OUT=0xFC01")
+        times.opened(address(10))
+        val started = times.newEvents().single() as HlsDateRange
+        assertNull(started.duration)
+        read(13, "ID=\"splice\",DURATION=4,SCTE35-IN=0xFC02")
+        val ended = times.newEvents().single() as HlsDateRange
+        assertEquals(started.position, ended.position)
+        assertEquals(4L, ended.duration?.inWholeSeconds)
+        assertEquals(listOf("0xFC01", "0xFC02"), listOf(ended.attributes["SCTE35-OUT"], ended.attributes["SCTE35-IN"]))
     }
 }

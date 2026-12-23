@@ -10,6 +10,7 @@ import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.TimedEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
+import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
 
 /*
@@ -43,16 +44,25 @@ public interface InbandEventSource {
 }
 
 /**
- * The date range of an `EXT-X-DATERANGE` tag's attribute [list] (RFC 8216, section 4.3.2.7), at
- * position zero, which the reader of the stream's timeline replaces. Null for a tag with no `ID` or
- * no `START-DATE` it can read, which RFC 8216 requires of every date range. The addresses of an
- * interstitial's assets are resolved against [base], the playlist's own address, since only here is
- * it known which playlist held the tag (#1141).
+ * The attributes of one `EXT-X-DATERANGE` tag's [list]. The addresses of an interstitial's assets are
+ * resolved against [base], the playlist's own address, since only here is it known which playlist
+ * held the tag (#1141).
  */
-internal fun parseHlsDateRange(list: String, base: String): HlsDateRange? {
-    val attributes = parseHlsAttributes(list).mapValues { (name, value) ->
+internal fun dateRangeAttributes(list: String, base: String): Map<String, String> =
+    parseHlsAttributes(list).mapValues { (name, value) ->
         if (base.isNotEmpty() && (name == "X-ASSET-URI" || name == "X-ASSET-LIST")) Playlists.resolve(base, value) else value
     }
+
+/**
+ * The date range that [attributes] describe, all those of the `EXT-X-DATERANGE` tags with one `ID`
+ * (RFC 8216, section 4.3.2.7), at position zero, which the reader of the stream's timeline
+ * replaces. Null with no `ID` or no `START-DATE` it can read. One tag of the range has the start,
+ * and a later one may state only what it adds, such as the end of a break (#1201).
+ */
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public fun hlsDateRange(attributes: Map<String, String>): HlsDateRange? {
     val id = attributes["ID"] ?: return null
     val start = attributes["START-DATE"]?.let(::parseProgramDateTimeMicros) ?: return null
     fun seconds(name: String): Duration? = attributes[name]?.trim()?.toDoubleOrNull()

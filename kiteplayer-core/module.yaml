@@ -27,6 +27,8 @@ product:
     - wasmJs
 
 aliases:
+  # The search for providers through the services files, which both take from java.util.
+  - jvmAndAndroid: [ jvm, android ]
   # Every native platform but Android's, for the code that reads folders with opendir.
   - nativeButAndroid: [ iosArm64, iosSimulatorArm64, iosX64, macosArm64, tvosArm64, tvosSimulatorArm64, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64, linuxX64, linuxArm64, mingwX64 ]
   # The platforms whose CI jobs run the real-thread tests of the worker park (#721): the JVM and

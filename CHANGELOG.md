@@ -536,6 +536,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- On the JVM and Android, a reader or subtitle module that cannot load is said and left out, instead
+  of stopping every item from opening (#1326).
 - The desktop floating window takes the shape of each new video, clicks with a shaking hand, says
   "Pause" while the player opens, and closes when its view is released (#1437).
 - On the desktop, a canvas that goes away in the middle of a paint, or a picture with no room in

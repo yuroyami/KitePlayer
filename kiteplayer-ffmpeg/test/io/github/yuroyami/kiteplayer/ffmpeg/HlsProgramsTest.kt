@@ -5,11 +5,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
-/** Reading the program map at the start of an MPEG-TS segment, with no FFmpeg (#1020). */
-class HlsProgramsTest {
+/** The first packets of an MPEG-TS segment, for the tests of its program map. */
+internal object TsBytes {
 
     /** One 188 byte packet of [pid] that starts [section], padded with 0xFF. */
-    private fun packet(pid: Int, section: ByteArray): ByteArray {
+    fun packet(pid: Int, section: ByteArray): ByteArray {
         val out = ByteArray(188) { 0xFF.toByte() }
         out[0] = 0x47
         out[1] = (0x40 or (pid ushr 8)).toByte()
@@ -26,10 +26,16 @@ class HlsProgramsTest {
         return (listOf(table, 0xB0 or (length ushr 8), length and 0xFF) + body + listOf(0, 0, 0, 0)).map { it.toByte() }.toByteArray()
     }
 
-    private val pat = section(0x00, listOf(0, 1, 0xC1, 0, 0, 0, 1, 0xF0, 0x00))
+    val pat = section(0x00, listOf(0, 1, 0xC1, 0, 0, 0, 1, 0xF0, 0x00))
 
     /** A program map with a picture of stream [type] on PID 0x100 and AAC on 0x101. */
-    private fun pmt(type: Int) = section(0x02, listOf(0, 1, 0xC1, 0, 0, 0xE1, 0x00, 0xF0, 0, type, 0xE1, 0x00, 0xF0, 0, 0x0F, 0xE1, 0x01, 0xF0, 0))
+    fun pmt(type: Int) = section(0x02, listOf(0, 1, 0xC1, 0, 0, 0xE1, 0x00, 0xF0, 0, type, 0xE1, 0x00, 0xF0, 0, 0x0F, 0xE1, 0x01, 0xF0, 0))
+
+    fun segment(type: Int) = packet(0, pat) + packet(0x1000, pmt(type)) + packet(0x100, ByteArray(0))
+}
+
+/** Reading the program map at the start of an MPEG-TS segment, with no FFmpeg (#1020). */
+class HlsProgramsTest {
 
     private val pat = TsBytes.pat
     private fun packet(pid: Int, section: ByteArray) = TsBytes.packet(pid, section)

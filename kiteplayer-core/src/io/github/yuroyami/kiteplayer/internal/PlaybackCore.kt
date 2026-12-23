@@ -1888,7 +1888,10 @@ internal class PlaybackCore(
         Handler("handleExternalClock") { handleExternalClock() },
         Handler("handleLiveDelay") { handleLiveDelay() },
         Handler("handleSleepTimer") { handleSleepTimer() },
-        Handler("handleQueueAdvance") { handleQueueAdvance() },
+        Handler("handleQueueAdvance") {
+            handleQueueAdvance()
+            settleOutputHold()
+        },
         Handler("handleQueuedSeek") { handleQueuedSeek() },
         Handler("handlePlaybackEnded") { handlePlaybackEnded() },
         Handler("publishSnapshot") { publishSnapshotIfDirty() },
@@ -10786,6 +10789,42 @@ internal class PlaybackCore(
     // ---------------------------------------------------------------------------------------------
 
     /**
+     * What keeps the output claimed between two sinks, from the first sound to the end of the queue
+     * (#1134). The close takes it from another thread, so it is atomic.
+     */
+    private val outputHold = atomic<AutoCloseable?>(null)
+
+    /** The session that asked for [outputHold] last, so an output with nothing to hold is asked once. */
+    private var outputHoldAskedFor = -1L
+
+    /**
+     * Claims the output while an item plays with sound, and gives it back once nothing is left to
+     * play. This runs after the queue moved on, so the end of an item in the middle keeps the claim.
+     */
+    private fun settleOutputHold() {
+        when (status) {
+            PlaybackStatus.Playing -> {
+                val active = session ?: return
+                if (active.audio == null || outputHoldAskedFor == active.token || outputHold.value != null) return
+                outputHoldAskedFor = active.token
+                outputHold.value = runCatching { output.audioSink.holdOutput() }.getOrNull()
+            }
+            PlaybackStatus.Idle, PlaybackStatus.Ended, PlaybackStatus.Failed -> {
+                val held = outputHold.value ?: return
+                outputHoldAskedFor = -1L
+                // The system can take a while to give the output to another application, and the actor
+                // does not wait for it. A close before this runs gives the hold back itself.
+                val _ = scope.launch(dispatchers.audioDecode) { giveBack(held) }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun giveBack(held: AutoCloseable) {
+        if (outputHold.compareAndSet(held, null)) { val _ = runCatching { held.close() } }
+    }
+
+    /**
      * The next queue item, open in the background so that its sound follows the last sample of
      * the current item on the same device. Actor only.
      */
@@ -15679,6 +15718,7 @@ internal class PlaybackCore(
                     "the owned playback dispatchers did not close${causeDetail(failure)}",
                 )
             }
+            outputHold.value?.let(::giveBack)
             val terminalFailure = reportedFailure
             publishTerminalCloseState(terminalFailure)
             if (terminalFailure != null) {

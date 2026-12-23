@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.session
 
+import io.github.yuroyami.kiteplayer.LiveWindow
 import io.github.yuroyami.kiteplayer.LoopMode
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackStatus
@@ -185,6 +186,29 @@ class MediaSessionStateTest {
         val state = live.toMediaSessionState(Progress())
         assertNull(state.duration)
         assertFalse(state.canSeek)
+    }
+
+    /** Only a live stream is live: an item that opens and a file of no stated length are not (#1319). */
+    @Test
+    fun onlyALiveStreamIsLive() {
+        val opening = snapshot(status = PlaybackStatus.Opening).copy(duration = null, seekable = false)
+        assertFalse(opening.toMediaSessionState(Progress()).live, "an item that opens")
+        val cutOff = snapshot(status = PlaybackStatus.Playing).copy(duration = null)
+        assertFalse(cutOff.toMediaSessionState(Progress()).live, "a file that states no length")
+        val radio = cutOff.copy(seekable = false)
+        assertTrue(radio.toMediaSessionState(Progress()).live, "a radio station")
+        val window = Progress(liveWindow = LiveWindow(0.seconds, 60.seconds))
+        assertTrue(cutOff.toMediaSessionState(window).metadata().live, "a stream with a window")
+        assertFalse(snapshot().toMediaSessionState(Progress()).live, "a film")
+    }
+
+    @Test
+    fun anItemThatOpensKeepsTheKindOfTheOneBefore() {
+        val film = snapshot(status = PlaybackStatus.Playing).copy(videoSize = VideoSize(1920, 1080)).toMediaSessionState(Progress())
+        val opening = snapshot(status = PlaybackStatus.Opening)
+        assertTrue(opening.toMediaSessionState(Progress(), film).hasVideo)
+        assertFalse(opening.toMediaSessionState(Progress(), previous = null).hasVideo)
+        assertFalse(opening.copy(status = PlaybackStatus.Paused).toMediaSessionState(Progress(), film).hasVideo, "a song once it is open")
     }
 
     @Test

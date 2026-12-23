@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- On Apple TV, `player.attachMediaSession()` fills the Now Playing card, takes the buttons of the
+  remote and follows interruptions (#1339).
 - On Apple TV, `KitePlayerUIView` asks the television for the frame rate and the HDR mode of the
   video when the viewer allows it. `matchesDisplayMode = false` turns that off (#1446).
 - A macOS app in Kotlin has `KitePlayerNSView`, a view that shows a player (#1268).
@@ -541,6 +543,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The iPhone lock screen no longer marks each song as live while it opens (#1319).
+- On iOS and tvOS, the music of another app stays silent between two items of the queue (#1134).
 - The Compose picture on the phone comes back after an external display is closed (#1435).
 - A dropped set of default controls on iPhone gives its memory back (#1370).
 - The Apple TV controls show each icon once, stay below the subtitles and keep left and right

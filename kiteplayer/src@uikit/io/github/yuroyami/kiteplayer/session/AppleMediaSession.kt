@@ -2,7 +2,6 @@ package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.CoverArt
 import io.github.yuroyami.kiteplayer.KitePlayer
-import io.github.yuroyami.kiteplayer.view.KitePlayerPictureInPicture
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -15,10 +14,11 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Mirrors [player] into the iOS now playing card and routes its buttons back.
+ * Mirrors [player] into the now playing card of iOS and tvOS and routes its buttons back.
  *
  * That card is what the lock screen, the control centre and CarPlay show, and the buttons are what
- * a headset, a steering wheel and a watch send. Both are process-wide on iOS, so one session owns
+ * a headset, a steering wheel and a watch send. On Apple TV the card is in the control centre and the
+ * buttons are those of the remote. Both are process-wide, so one session owns
  * them at a time: build one for the player the listener is hearing. Building another takes the
  * card and the buttons over, and the first player keeps playing. A button press that arrives
  * after the player closed does nothing.
@@ -38,7 +38,7 @@ public actual class KitePlayerMediaSession @Throws(IllegalArgumentException::cla
     skipInterval: Duration,
 ) : AutoCloseable {
 
-    /** The card and the buttons, which iOS shares with macOS. */
+    /** The card and the buttons, which every Apple platform shares. */
     private val card = AppleNowPlaying(player, skipInterval, ::coverArtwork)
 
     /** Apple has no token to hand out; the card is process-wide. Always null. */
@@ -88,32 +88,13 @@ public actual class KitePlayerMediaSession @Throws(IllegalArgumentException::cla
     internal fun closeWithPlayer() {
         card.scope.closeWithPlayer(player, ::close)
     }
-
 }
 
-/**
- * Creates the media session for this player, with what an app needs for the lock screen and for
- * background playback, and returns it.
- *
- * - The now playing card and its buttons follow the player.
- * - [background] says what happens when the app leaves the screen, and [pictureInPicture] keeps
- *   the picture decoding while its small window shows. Null leaves that alone.
- * - [interruptions] pauses for a call and when the headphones come out. Null turns that off.
- *
- * The session owns all of it and closes it with the player, so most apps never close it by hand.
- * Call this on the main thread.
- */
-@Throws(Exception::class)
-public actual fun KitePlayer.attachMediaSession(
-    background: BackgroundPolicy?,
-    interruptions: InterruptionPolicy?,
-    pictureInPicture: KitePlayerPictureInPicture?,
-    skipInterval: Duration,
-): KitePlayerMediaSession {
+/** A session with [parts] in it, that closes with this player. What a part throws closes the session. */
+internal fun KitePlayer.mediaSessionWith(skipInterval: Duration, parts: SessionParts.() -> Unit): KitePlayerMediaSession {
     val session = KitePlayerMediaSession(this, skipInterval)
     try {
-        interruptions?.let { session.parts.add(interruptionHandling(this, it)) }
-        background?.let { session.parts.add(backgroundHandling(this, it, pictureInPicture)) }
+        session.parts.parts()
     } catch (failure: Throwable) {
         session.close()
         throw failure

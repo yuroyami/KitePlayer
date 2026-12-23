@@ -6,33 +6,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Mirrors [player] into the system's now playing card and routes its buttons back, on iOS and on
- * macOS. Code shared between the two builds and closes one through this declaration; setting a
- * picture is `setArtwork` on each platform, with that platform's image type.
- *
- * The card and the buttons are process-wide, so one session owns them at a time. Building another
- * takes them over, and the first player keeps playing.
- *
- * @param skipInterval how far the skip back and skip forward buttons move. Positive.
- * @throws IllegalArgumentException for a [skipInterval] that is not positive, declared so a Swift
- *         app catches it rather than ending (#652).
- */
-public expect class KitePlayerMediaSession @Throws(IllegalArgumentException::class) constructor(
-    player: KitePlayer,
-    skipInterval: Duration = 15.seconds,
-) : AutoCloseable {
-
-    /** Apple has no token to hand out; the card is process-wide. Always null. */
-    public val platformToken: Any?
-
-    /** Always true on Apple platforms. */
-    public val isAvailable: Boolean
-
-    /** Closes what this session owns, then the card. Only the first call does anything. */
-    override fun close()
-}
-
-/**
  * Creates the media session for this player and returns it. The session closes with the player.
  *
  * - [interruptions] pauses when the headphones come out, and on iOS for a call. Null turns that off.

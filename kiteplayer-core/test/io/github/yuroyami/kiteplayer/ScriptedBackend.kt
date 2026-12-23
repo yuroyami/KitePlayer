@@ -2498,10 +2498,17 @@ internal class ScriptedOutput(
     var outputChannels: Int? = null
     var outputChannelQuestions: Int = 0
 
+    /** Each time the engine took the output for itself, and each time it gave it back (#1134). */
+    val holds: MutableList<String> = mutableListOf()
+
     override val audioSink: AudioSinkFactory = object : AudioSinkFactory {
         override val name: String = "scripted"
         override suspend fun create(): AudioSink = laterSinks.removeFirstOrNull() ?: sink
         override fun outputChannelCount(): Int? = outputChannels.also { outputChannelQuestions++ }
+        override fun holdOutput(): AutoCloseable {
+            holds += "held"
+            return AutoCloseable { holds += "given back" }
+        }
     }
 
     /** One 1x1 image per cue: enough to prove the raster call and count what was drawn. */

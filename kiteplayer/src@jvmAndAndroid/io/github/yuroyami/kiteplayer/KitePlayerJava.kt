@@ -172,6 +172,9 @@ public class KitePlayerJava(
     /** `KitePlayer.selectEdition`: edition [index] of the snapshot's editions, such as another cut of a film. */
     public fun selectEditionAsync(index: Int): CompletableFuture<Void?> = launchCall { player.selectEdition(index) }
 
+    /** `KitePlayer.setAudioOutputDevice`: the output device with [id], or the default one for null (#1182). */
+    public fun setAudioOutputDeviceAsync(id: String?): CompletableFuture<Void?> = launchCall { player.setAudioOutputDevice(id) }
+
     /**
      * `KitePlayer.addExternalSubtitle`. Completes once the file's track shows, selected; it is then
      * the subtitle track of `Tracks.selectedTrack`.

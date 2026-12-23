@@ -39,6 +39,8 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.AudioSettings
 import io.github.yuroyami.kiteplayer.PassthroughConfig
+import io.github.yuroyami.kiteplayer.AudioOutputDevice
+import io.github.yuroyami.kiteplayer.spi.AudioSinkFactory
 import io.github.yuroyami.kiteplayer.PlaybackStats
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlaybackWarning
@@ -132,6 +134,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -3961,6 +3964,10 @@ internal class PlaybackCore(
                 }
                 command.reply.complete(Unit)
             }
+            is CoreCommand.SetAudioOutputDevice -> {
+                deviceChange?.reply?.completeExceptionally(CancellationException("a later call chose another output device"))
+                deviceChange = DeviceChange(command.id, command.reply)
+            }
             is CoreCommand.SetOutputMode -> {
                 if (audioSettings.outputMode != command.mode || audioSettings.passthrough != command.passthrough) {
                     audioSettings = audioSettings.copy(outputMode = command.mode, passthrough = command.passthrough)
@@ -5919,7 +5926,7 @@ internal class PlaybackCore(
         val probe = if (encodingOf(stream.codec, stream.codecProfile) == null) {
             null
         } else {
-            probedSink ?: runCatching { output.audioSink.create() }.getOrNull()?.also { probedSink = it }
+            probedSink ?: runCatching { audioSinks.create() }.getOrNull()?.also { probedSink = it }
         }
         val plan = planPassthrough(
             mode = AudioOutputMode.Passthrough,
@@ -5948,6 +5955,45 @@ internal class PlaybackCore(
 
     /** The sink [passthroughDecoderFor] asked, which the next [createAudioSink] hands out (#180). */
     private var probedSink: AudioSink? = null
+
+    /** The device a caller waits for, until an output plays on it or refuses (#1182). Actor only. */
+    private var deviceChange: DeviceChange? = null
+
+    private class DeviceChange(val id: String?, val reply: CompletableDeferred<Unit>)
+
+    /** Makes the sinks of the chosen device, or of the backend's own (#1182). */
+    private val audioSinks: AudioSinkFactory
+        get() = audioSettings.outputDeviceId?.let { id -> output.audioDevices?.sinkFor(id) } ?: output.audioSink
+
+    /** See `KitePlayer.audioOutputDevices`. */
+    val audioOutputDevices: Flow<List<AudioOutputDevice>> get() = output.audioDevices?.changes ?: flowOf(emptyList())
+
+    /** See `KitePlayer.setAudioOutputDevice`. */
+    suspend fun setAudioOutputDevice(id: String?) {
+        if (id != null) {
+            val devices = output.audioDevices
+                ?: throw PlaybackException(PlaybackError.AudioDeviceUnavailable(id, "this platform does not let an app choose the output device"))
+            // Asked before the change, so that a device that is gone changes nothing, open or not.
+            if (withContext(Dispatchers.Default) { devices.list() }.none { it.id == id }) {
+                throw PlaybackException(PlaybackError.AudioDeviceUnavailable(id, "no output device has this id now"))
+            }
+        }
+        val reply = CompletableDeferred<Unit>()
+        post(CoreCommand.SetAudioOutputDevice(id, reply))
+        reply.await()
+    }
+
+    /** Tells the app that a memento's device is gone (#1182). */
+    fun warnDeviceNotRestored(error: PlaybackError) {
+        warn(PlaybackWarning.AudioDeviceChanged("the saved output device is not used: ${error.message}"))
+    }
+
+    /** Ends the wait of a device change, with [failure] when the old device plays on. */
+    private fun endDeviceChange(failure: Throwable? = null) {
+        val change = deviceChange ?: return
+        deviceChange = null
+        if (failure == null) change.reply.complete(Unit) else change.reply.completeExceptionally(failure)
+    }
 
     /**
      * Transfers an acquired resource across a dispatcher boundary without a prompt-cancellation gap.
@@ -6276,7 +6322,7 @@ internal class PlaybackCore(
             streams,
             config.audio.preferredLanguages,
             outputChannels = if (config.audio.matchOutputChannels) {
-                runCatching { output.audioSink.outputChannelCount() }.getOrNull()?.takeIf { it > 0 }
+                runCatching { audioSinks.outputChannelCount() }.getOrNull()?.takeIf { it > 0 }
             } else {
                 null
             },
@@ -6825,7 +6871,7 @@ internal class PlaybackCore(
             live,
             listOfNotNull(lane?.stream?.language) + config.audio.preferredLanguages,
             outputChannels = if (config.audio.matchOutputChannels) {
-                runCatching { output.audioSink.outputChannelCount() }.getOrNull()?.takeIf { it > 0 }
+                runCatching { audioSinks.outputChannelCount() }.getOrNull()?.takeIf { it > 0 }
             } else {
                 null
             },
@@ -7870,7 +7916,10 @@ internal class PlaybackCore(
         downmix = config.audio.downmix,
         resampler = config.audio.resampler.takeUnless { resamplerRefused.value },
         upmix = config.audio.upmix,
-    ).also { it.binauralDownmix = audioSettings.binauralDownmix }
+    ).also {
+        it.binauralDownmix = audioSettings.binauralDownmix
+        it.outputDeviceId = audioSettings.outputDeviceId
+    }
 
     /** Builds a dormant device path; ownership transfers only when the lane transaction commits. */
     private suspend fun prepareAudioPath(decoder: AudioDecoder, stream: PlayerStreamInfo?): PreparedAudioPath {
@@ -8208,6 +8257,7 @@ internal class PlaybackCore(
     private suspend fun handleOutputChange() {
         val active = session
         askForReadableSound(active)
+        takeDeviceChange(active)
         val asked = outputChangeAsked.value ?: return
         val old = active?.audio
         val lane = active?.audioLane
@@ -8237,6 +8287,7 @@ internal class PlaybackCore(
         // The decoder that goes with the new output: the one that plays, or another when the sound
         // starts or stops passing through to a receiver (#1148).
         var decoder = lane.decoder
+        deviceChange?.let { change -> useDevice(change.id) }
         val prepared = try {
             decoder = decoderForNewOutput(active, lane, asked.replace)
             prepareAudioPath(decoder, lane.stream)
@@ -8245,6 +8296,14 @@ internal class PlaybackCore(
             throw cancellation
         } catch (failure: Throwable) {
             if (decoder !== lane.decoder) closePreparedAudioDecoder(decoder)
+            if (deviceChange != null) {
+                // The caller hears of it, and the old device plays on (#1182).
+                useDevice(old.outputDeviceId)
+                endDeviceChange(deviceFailure(deviceChange?.id, failure))
+                return
+            }
+            // One that moves later than its call, as after the end of an item, stays where it is.
+            useDevice(old.outputDeviceId)
             refused("and no new output opened${causeDetail(failure)}")
             // Its units cannot be read and no output takes decoded sound, so there is no sound (#1178).
             if ((lane.decoder as? PassthroughDecoder)?.unreadable == true) loseBrokenSound(active, BrokenSound(lane, failure))
@@ -8265,6 +8324,11 @@ internal class PlaybackCore(
             audioWorkers.forEach { it.release(requestedEpoch) }
             prepared.playback.close()
             if (decoder !== lane.decoder) closePreparedAudioDecoder(decoder)
+            if (deviceChange != null) {
+                useDevice(old.outputDeviceId)
+                endDeviceChange(deviceFailure(deviceChange?.id, IllegalStateException("the sound did not stop within $QUIESCE_DEADLINE")))
+                return
+            }
             refused("and the sound did not reach a safe boundary within $QUIESCE_DEADLINE")
             return
         }
@@ -8311,6 +8375,39 @@ internal class PlaybackCore(
             queueSeek(SeekRequest(SeekTarget.Absolute(commitAt), SeekMode.Precise), null)
         }
         publishSnapshot()
+        endDeviceChange()
+    }
+
+    /**
+     * Takes the device a caller chose (#1182): at once while nothing sounds, and with a new output
+     * otherwise. An item in its last buffer keeps its output, and the output moves when it plays on.
+     */
+    private suspend fun takeDeviceChange(active: OpenSession?) {
+        val sounding = active?.audio?.takeIf {
+            active.audioLane != null && !active.audioEosRequested.value && !endOfStream.draining
+        }
+        val wanted = deviceChange.let { if (it != null) it.id else audioSettings.outputDeviceId }
+        if (sounding != null && sounding.outputDeviceId != wanted) {
+            reopenOutputFor("the app chose another output device")
+            return
+        }
+        if (deviceChange == null) return
+        useDevice(wanted)
+        publishSnapshot()
+        endDeviceChange()
+    }
+
+    /** Makes every later sink on the device [id] names. A sink kept for the old one goes. */
+    private suspend fun useDevice(id: String?) {
+        if (audioSettings.outputDeviceId == id) return
+        audioSettings = audioSettings.copy(outputDeviceId = id)
+        probedSink?.let { kept -> withContext(NonCancellable) { runCatching { kept.close() } } }
+        probedSink = null
+    }
+
+    private fun deviceFailure(id: String?, failure: Throwable): PlaybackException {
+        val error = (failure as? PlaybackException)?.error as? PlaybackError.AudioDeviceUnavailable
+        return PlaybackException(error ?: PlaybackError.AudioDeviceUnavailable(id ?: "default", failure.message ?: "it did not open"))
     }
 
     /**
@@ -13435,7 +13532,7 @@ internal class PlaybackCore(
      * other speed the sink is asked for PCM and [speedRefusal] says why.
      */
     private suspend fun createAudioSink(content: AudioContent): AudioSink {
-        val created = probedSink?.also { probedSink = null } ?: output.audioSink.create()
+        val created = probedSink?.also { probedSink = null } ?: audioSinks.create()
         created.setContent(content)
         val wanted = audioSettings.outputMode
         speedRefusal = if (wanted == AudioOutputMode.BitPerfect && speed != 1.0) {
@@ -16398,6 +16495,7 @@ internal class PlaybackCore(
     private fun settleOutstandingForClose() {
         pendingVideoRecovery = null
         discardPendingSelections("the player was closed before the selection could be applied")
+        endDeviceChange(IllegalStateException("the player was closed before setAudioOutputDevice could finish"))
         pendingSeek = null
         resolveSeekReplies(SeekResult.Superseded(requestedEpoch))
         commands.close()
@@ -21452,6 +21550,7 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class SetReplayGain(val mode: ReplayGainMode, val preampDb: Float, val fallbackDb: Float, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setReplayGain", reply), LatestValueSetting
     class SetBinauralDownmix(val enabled: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setBinauralDownmix", reply), LatestValueSetting
+    class SetAudioOutputDevice(val id: String?, val reply: CompletableDeferred<Unit>) : CoreCommand("setAudioOutputDevice", reply)
     class SetOutputMode(val mode: AudioOutputMode, val passthrough: PassthroughConfig, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setOutputMode", reply), LatestValueSetting
     class SetDialogueLevel(val db: Float, val reply: CompletableDeferred<Unit>) : CoreCommand("setDialogueLevel", reply), LatestValueSetting

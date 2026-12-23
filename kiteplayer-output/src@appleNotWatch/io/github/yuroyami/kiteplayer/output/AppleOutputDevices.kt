@@ -35,6 +35,9 @@ internal interface AppleOutputDevices {
      */
     fun watchDevice(device: UInt, onLost: (detail: String) -> Unit): AutoCloseable?
 
+    /** Whether an application may choose the output device, as on macOS (#1182). */
+    val chosenByTheApp: Boolean get() = false
+
     /** The output devices an application can play through, the system default among them. */
     fun devices(): List<AudioOutputDevice>
 

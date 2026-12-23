@@ -143,6 +143,8 @@ internal object MacOutputDevices : AppleOutputDevices {
     fun deviceName(device: UInt): String? = deviceString(device, kAudioObjectPropertyName)
 
     /** Every device with an output stream. The id is the device's UID, which survives a restart. */
+    override val chosenByTheApp: Boolean get() = true
+
     override fun devices(): List<AudioOutputDevice> {
         val default = defaultOutputDevice()
         return outputDevices().mapNotNull { device ->

@@ -648,6 +648,32 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.post(CoreCommand.SetOutputMode(mode, passthrough, CompletableDeferred()))
     }
 
+    /**
+     * The output devices to choose from with [setAudioOutputDevice], and again each time one comes,
+     * goes or becomes the default (#1182). The devices are watched only while something collects.
+     * Where the operating system owns the route, as on Android, iOS and the web, it gives one empty
+     * list and ends.
+     */
+    public val audioOutputDevices: Flow<List<AudioOutputDevice>> get() = core.audioOutputDevices
+
+    /**
+     * Plays the sound on the output device that [id] names, one of [audioOutputDevices], or on the one of
+     * [PlayerConfig.backends] when [id] is null, which is normally the system default (#1182). The
+     * picture and the position go on, and the change can be heard as a short gap. The choice holds
+     * for every later item and is published as [AudioSettings.outputDeviceId].
+     *
+     * A chosen device is kept: when it goes away during playback, the player fails with
+     * [PlaybackError.AudioDeviceUnavailable] and does not move to another device by itself.
+     *
+     * @throws PlaybackException with [PlaybackError.AudioDeviceUnavailable] when the device is gone or
+     *         does not open, or when this platform does not let an app choose one. The old device
+     *         plays on.
+     */
+    @Throws(Exception::class)
+    public suspend fun setAudioOutputDevice(id: String?) {
+        core.setAudioOutputDevice(id)
+    }
+
     private fun checkDelay(name: String, value: Duration) =
         require(value.isFinite() && value.absoluteValue <= DELAY_MAX) {
             "$name must be finite and at most $DELAY_MAX either way, was $value"
@@ -1606,6 +1632,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             secondarySubtitleTrack = saved(tracks.selectedSecondarySubtitle, tracks.subtitles),
             maxBitrate = maxBitrate,
             maxVideoHeight = maxVideoHeight,
+            audioOutputDevice = snapshot.audioSettings.outputDeviceId,
         )
     }
 
@@ -1621,6 +1648,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * to. The settings reach the player before the queue opens, so a source that cannot seek still
      * gets the saved speed; a session that was playing is stopped first for that reason. On such a
      * source the saved position is skipped and [PlaybackWarning.StartPositionIgnored] says so.
+     * When the saved output device is gone, the default one plays, with one
+     * [PlaybackWarning.AudioDeviceChanged].
      *
      * @throws IllegalArgumentException when the memento's queue is empty, its index is outside it,
      *         or one of its settings is outside the range its setter accepts.
@@ -1659,6 +1688,13 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         if (state.value.status != PlaybackStatus.Idle) stop()
         setSpeed(memento.speed)
         setPreservePitch(memento.preservePitch)
+        try {
+            setAudioOutputDevice(memento.audioOutputDevice)
+        } catch (gone: PlaybackException) {
+            // Another device plays it: the headphones of last night are no reason not to go back (#1182).
+            core.warnDeviceNotRestored(gone.error)
+            setAudioOutputDevice(null)
+        }
         setVolume(memento.volume.coerceAtMost(core.volumeCeiling))
         setMuted(memento.muted)
         setSubtitleDelay(memento.subtitleDelay)

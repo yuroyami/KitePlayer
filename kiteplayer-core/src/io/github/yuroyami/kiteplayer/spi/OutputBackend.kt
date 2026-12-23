@@ -1,6 +1,8 @@
 package io.github.yuroyami.kiteplayer.spi
 
+import io.github.yuroyami.kiteplayer.AudioOutputDevice
 import io.github.yuroyami.kiteplayer.MonotonicClock
+import kotlinx.coroutines.flow.Flow
 
 /**
  * The output half of a platform: one clock, one audio sink factory, and optionally a subtitle
@@ -31,6 +33,31 @@ public interface OutputBackend {
      * still reported. The Android and Apple backends supply real ones.
      */
     public val subtitleRasterizer: SubtitleRasterizer? get() = null
+
+    /**
+     * The output devices an application may choose from while the player runs (#1182), or null where
+     * the operating system owns the route, as on Android, iOS and the web. Null is the default.
+     */
+    public val audioDevices: AudioOutputDevices? get() = null
+}
+
+/**
+ * The output devices of a platform that lets an application choose one (#1182). The engine makes a
+ * sink with [sinkFor] after `KitePlayer.setAudioOutputDevice`, and with [OutputBackend.audioSink]
+ * for the system default.
+ */
+public interface AudioOutputDevices {
+    /** The devices there are now. The engine calls it off the calling thread, and it may take a moment. */
+    public fun list(): List<AudioOutputDevice>
+
+    /** The devices there are, and again each time one comes, goes or becomes the default. */
+    public val changes: Flow<List<AudioOutputDevice>>
+
+    /**
+     * A factory whose sinks play on the device that [id] names and on no other. A sink of it refuses to
+     * open with `PlaybackError.AudioDeviceUnavailable` when the device is gone.
+     */
+    public fun sinkFor(id: String): AudioSinkFactory
 }
 
 /**

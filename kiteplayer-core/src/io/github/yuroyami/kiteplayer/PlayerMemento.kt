@@ -102,8 +102,10 @@ public class PlayerMemento(
     public val maxBitrate: Long? = null,
     /** The picture height limit of [KitePlayer.setVariantLimits], or null for none. */
     public val maxVideoHeight: Int? = null,
+    /** The id of the output device the app chose, or null for the default one (#1182). */
+    public val audioOutputDevice: String? = null,
 ) {
-    /** The constructor from before [stereo3dMode], kept for compiled callers. */
+    /** The constructor from before [stereo3dMode] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
         queue: List<MediaItem>,
@@ -168,7 +170,8 @@ public class PlayerMemento(
      * `.skippable`, `.once`, `.resumeOffset` and `.playoutLimit`, with the keys of each asset after
      * `queue.N.interstitial.M.asset.K.`; then `queueOrder` as space-separated
      * positions when there is one, one key per setting, durations in microseconds, and
-     * `audioLanguage` and `subtitleLanguage` only when known, and for each of the three tracks
+     * `audioLanguage`, `subtitleLanguage` and `audioOutputDevice` only when known, and for each of
+     * the three tracks
      * that was selected its `.place`, `.title` and `.channels`, as `audioTrack.place`.
      *
      * The text carries credentials by default (#915): each address whole, its query string and any
@@ -250,6 +253,7 @@ public class PlayerMemento(
         put("stereo3dMode", stereo3dMode.name)
         abLoopA?.let { put("abLoopA", it.inWholeMicroseconds.toString()) }
         abLoopB?.let { put("abLoopB", it.inWholeMicroseconds.toString()) }
+        audioOutputDevice?.let { put("audioOutputDevice", it) }
         subtitleStyle?.let { style ->
             put("subtitleStyle.present", "true")
             put("subtitleStyle.backgroundPaddingPx", style.backgroundPaddingPx.toString())
@@ -468,6 +472,7 @@ public class PlayerMemento(
                 maxVideoHeight = properties["maxVideoHeight"]?.toInt(),
                 abLoopA = properties["abLoopA"]?.toLong()?.microseconds,
                 abLoopB = properties["abLoopB"]?.toLong()?.microseconds,
+                audioOutputDevice = properties["audioOutputDevice"],
                 videoEnabled = properties["videoEnabled"]?.toBooleanStrict() ?: true,
                 queueOrder = properties["queueOrder"]
                     ?.split(" ")?.filter { it.isNotBlank() }?.map { it.toInt() }
@@ -541,7 +546,8 @@ public class PlayerMemento(
             abLoopB == other.abLoopB &&
             stereo3dMode == other.stereo3dMode &&
             maxBitrate == other.maxBitrate &&
-            maxVideoHeight == other.maxVideoHeight
+            maxVideoHeight == other.maxVideoHeight &&
+            audioOutputDevice == other.audioOutputDevice
     }
 
     override fun hashCode(): Int {
@@ -588,6 +594,7 @@ public class PlayerMemento(
         result = 31 * result + stereo3dMode.hashCode()
         result = 31 * result + maxBitrate.hashCode()
         result = 31 * result + maxVideoHeight.hashCode()
+        result = 31 * result + audioOutputDevice.hashCode()
         return result
     }
 
@@ -606,7 +613,8 @@ public class PlayerMemento(
             "stereoMode=$stereoMode, nightMode=$nightMode, dialogueLevelDb=$dialogueLevelDb, " +
             "pitchSemitones=$pitchSemitones, skipSilence=$skipSilence, sphericalView=$sphericalView, " +
             "flashGuard=$flashGuard, abLoopA=$abLoopA, abLoopB=$abLoopB, " +
-            "stereo3dMode=$stereo3dMode, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight)"
+            "stereo3dMode=$stereo3dMode, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
+            "audioOutputDevice=$audioOutputDevice)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -653,6 +661,7 @@ public class PlayerMemento(
         secondarySubtitleTrack: TrackMemento? = this.secondarySubtitleTrack,
         maxBitrate: Long? = this.maxBitrate,
         maxVideoHeight: Int? = this.maxVideoHeight,
+        audioOutputDevice: String? = this.audioOutputDevice,
     ): PlayerMemento = PlayerMemento(
         queue = queue,
         queueIndex = queueIndex,
@@ -697,6 +706,7 @@ public class PlayerMemento(
         secondarySubtitleTrack = secondarySubtitleTrack,
         maxBitrate = maxBitrate,
         maxVideoHeight = maxVideoHeight,
+        audioOutputDevice = audioOutputDevice,
     )
 
     /** The copy from before [stereo3dMode], kept for compiled callers. */
@@ -752,6 +762,7 @@ public class PlayerMemento(
         secondarySubtitleTrack = this.secondarySubtitleTrack,
         maxBitrate = this.maxBitrate,
         maxVideoHeight = this.maxVideoHeight,
+        audioOutputDevice = this.audioOutputDevice,
     )
 }
 

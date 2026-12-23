@@ -210,6 +210,7 @@ class WorkerProtocolTest {
         audioSettings = AudioSettings(
             ReplayGainMode.Album, -3f, 1.5f, binauralDownmix = true, AudioOutputMode.Passthrough,
             PassthroughConfig(setOf(AudioEncoding.Ac3), dtsCoreFallback = false),
+            outputDeviceId = "headphones",
         ),
     )
 

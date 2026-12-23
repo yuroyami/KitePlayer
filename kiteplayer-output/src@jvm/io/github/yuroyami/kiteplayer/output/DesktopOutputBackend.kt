@@ -3,9 +3,11 @@ package io.github.yuroyami.kiteplayer.output
 import io.github.yuroyami.kiteplayer.AudioOutputDevice
 import io.github.yuroyami.kiteplayer.MonotonicClock
 import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.spi.AudioOutputDevices
 import io.github.yuroyami.kiteplayer.spi.AudioSinkFactory
 import io.github.yuroyami.kiteplayer.spi.OutputBackend
 import io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer
+import kotlinx.coroutines.flow.Flow
 
 /**
  * The desktop JVM output half: [DesktopMonotonicClock] paired with
@@ -28,6 +30,13 @@ public object DesktopOutputBackend : OutputBackend {
     /** AWT does the line breaking, bidi and shaping; see the rasteriser's own KDoc. */
     override val subtitleRasterizer: SubtitleRasterizer = DesktopSubtitleRasterizer()
 
+    /** What `KitePlayer.setAudioOutputDevice` chooses from: the devices of [audioOutputDevices] (#1182). */
+    override val audioDevices: AudioOutputDevices = object : AudioOutputDevices {
+        override fun list(): List<AudioOutputDevice> = desktopAudioOutputDevices()
+        override val changes: Flow<List<AudioOutputDevice>> = polledDevices(::list)
+        override fun sinkFor(id: String): AudioSinkFactory = DesktopAudioSinkFactory(id)
+    }
+
     /**
      * The output devices this JVM can play through: every `javax.sound` mixer that offers a line for
      * playback. Each [AudioOutputDevice.id] is the mixer name. Empty on a machine with no audio
@@ -45,5 +54,6 @@ public object DesktopOutputBackend : OutputBackend {
         override val clock: MonotonicClock get() = DesktopMonotonicClock
         override val audioSink: AudioSinkFactory = DesktopAudioSinkFactory(id)
         override val subtitleRasterizer: SubtitleRasterizer = this@DesktopOutputBackend.subtitleRasterizer
+        override val audioDevices: AudioOutputDevices get() = this@DesktopOutputBackend.audioDevices
     }
 }

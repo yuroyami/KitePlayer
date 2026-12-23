@@ -94,6 +94,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `maxVideoHeight`, `variant`, `program`, `fit`, `edition`, `orderedEditions`, `liveStart` and
   `liveStartMillis`. A Java app had to call a constructor with all of them to cap the quality of one
   stream.
+- `KitePlayer.setAudioOutputDevice` moves the sound to another device while media plays, on the
+  desktop JVM and on macOS, and `KitePlayer.audioOutputDevices` keeps a menu of them up to date
+  (#1182).
 - `KitePlayer.setReplayGain`, `setBinauralDownmix` and `setOutputMode` change these settings while
   media plays. `PlayerSnapshot.audioSettings` shows them, and `MediaItem.replayGainDb` gives an item
   without tags its gain (#1267).

@@ -3,8 +3,10 @@ package io.github.yuroyami.kiteplayer.output
 import io.github.yuroyami.kiteplayer.AudioOutputDevice
 import io.github.yuroyami.kiteplayer.MonotonicClock
 import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.spi.AudioOutputDevices
 import io.github.yuroyami.kiteplayer.spi.AudioSinkFactory
 import io.github.yuroyami.kiteplayer.spi.OutputBackend
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Apple output: CoreAudio, on CoreAudio's own clock.
@@ -31,6 +33,20 @@ public object AppleOutputBackend : OutputBackend {
         AppleSubtitleRasterizer()
 
     /**
+     * What `KitePlayer.setAudioOutputDevice` chooses from: the devices of [audioOutputDevices] on macOS
+     * (#1182). Null on iOS and tvOS, where the audio session owns the route.
+     */
+    override val audioDevices: AudioOutputDevices? = if (platformAppleOutputDevices().chosenByTheApp) {
+        object : AudioOutputDevices {
+            override fun list(): List<AudioOutputDevice> = this@AppleOutputBackend.audioOutputDevices()
+            override val changes: Flow<List<AudioOutputDevice>> = polledDevices(::list)
+            override fun sinkFor(id: String): AudioSinkFactory = CoreAudioSinkFactory(id)
+        }
+    } else {
+        null
+    }
+
+    /**
      * The output devices this machine can play through.
      *
      * On macOS these are CoreAudio's devices with an output, and each [AudioOutputDevice.id] is the
@@ -53,5 +69,6 @@ public object AppleOutputBackend : OutputBackend {
         override val audioSink: AudioSinkFactory = CoreAudioSinkFactory(id)
         override val subtitleRasterizer: io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer =
             this@AppleOutputBackend.subtitleRasterizer
+        override val audioDevices: AudioOutputDevices? get() = this@AppleOutputBackend.audioDevices
     }
 }

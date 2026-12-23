@@ -95,6 +95,9 @@ public class AudioPlayback(
     private val upmix: UpmixMode = UpmixMode.Off,
 ) : AutoCloseable {
 
+    /** The output device its sink is bound to, or null for the default one (#1182). */
+    internal var outputDeviceId: String? = null
+
     /**
      * Whether a surround source folds into stereo binaurally (#1013), from
      * `AudioConfig.binauralDownmix`. Read when a pipeline is made, which a new format also does.

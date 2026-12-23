@@ -91,12 +91,24 @@ A live HLS or DASH stream seeks inside the window of recent segments it lists,
 
 ## Audio devices
 
-On the desktop JVM and on macOS, you choose the audio output device when you build the player.
-`audioOutputDevices()` on `DesktopOutputBackend` or `AppleOutputBackend` lists the devices, and
-`withAudioOutputDevice(id)` returns the backend bound to one, for `PlayerConfig.backends`. A bound
-player never moves to another device. When its device is gone, the open fails with
-`PlaybackError.AudioDeviceUnavailable`, and so does playback when the device disappears. On Android
-and iOS, the operating system owns the route.
+On the desktop JVM and on macOS, the app can choose the audio output device, also while media plays:
+
+```kotlin
+player.audioOutputDevices.collect { devices -> menu.show(devices) }
+player.setAudioOutputDevice(device.id)   // null for the default one
+```
+
+`audioOutputDevices` gives a new list each time a device comes or goes. After `setAudioOutputDevice`
+the picture and the position go on, and the sound moves to the new device with a short gap. A device
+that is gone or does not open throws `PlaybackError.AudioDeviceUnavailable`, and the old one plays on.
+A memento keeps the choice.
+
+To start on a device, pass `DesktopOutputBackend.withAudioOutputDevice(id)`, or the same call of
+`AppleOutputBackend`, in `PlayerConfig.backends`.
+
+A player on a chosen device never moves to another one by itself. When the device disappears,
+playback fails with `PlaybackError.AudioDeviceUnavailable`. On Android and iOS, the operating system
+owns the route, and `audioOutputDevices` gives one empty list.
 
 ## The display
 

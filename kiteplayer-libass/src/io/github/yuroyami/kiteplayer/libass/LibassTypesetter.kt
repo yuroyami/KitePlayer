@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.libass
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.SubtitleTypesetter
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 
 /**
  * libass as the engine's [SubtitleTypesetter]: a container header or a whole script goes in, one
@@ -71,6 +72,15 @@ public class LibassTypesetter internal constructor(
         engine.addFont(name, data)
     }
 
+    /**
+     * The viewer's [style] on dialogue. libass leaves the events that a script places itself, by a
+     * rule of thumb, and changes a whole group of fields at once (#1350).
+     */
+    override fun setStyleOverride(style: SubtitleStyleOverride?) {
+        checkOpen()
+        engine.setStyleOverride(style)
+    }
+
     override fun render(timeMillis: Long, frame: TypesetFrame): List<OverlayImage>? {
         checkOpen()
         engine.setFrame(frame)
@@ -116,6 +126,7 @@ internal expect class LibassEngine : AutoCloseable {
     fun clearEvents()
     fun addFont(name: String, data: ByteArray)
     fun setFrame(frame: TypesetFrame)
+    fun setStyleOverride(style: SubtitleStyleOverride?)
 
     /**
      * The picture's images when it changed, null when unchanged. Throws when libass could not

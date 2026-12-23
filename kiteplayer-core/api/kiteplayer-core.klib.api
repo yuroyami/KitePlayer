@@ -1130,6 +1130,7 @@ abstract interface io.github.yuroyami.kiteplayer.spi/SubtitleTypesetter : kotlin
     abstract fun openDocument(kotlin/ByteArray) // io.github.yuroyami.kiteplayer.spi/SubtitleTypesetter.openDocument|openDocument(kotlin.ByteArray){}[0]
     abstract fun openTrack(kotlin/ByteArray) // io.github.yuroyami.kiteplayer.spi/SubtitleTypesetter.openTrack|openTrack(kotlin.ByteArray){}[0]
     abstract fun render(kotlin/Long, io.github.yuroyami.kiteplayer.spi/TypesetFrame): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/OverlayImage>? // io.github.yuroyami.kiteplayer.spi/SubtitleTypesetter.render|render(kotlin.Long;io.github.yuroyami.kiteplayer.spi.TypesetFrame){}[0]
+    open fun setStyleOverride(io.github.yuroyami.kiteplayer.subtitle/SubtitleStyleOverride?) // io.github.yuroyami.kiteplayer.spi/SubtitleTypesetter.setStyleOverride|setStyleOverride(io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?){}[0]
 }
 
 abstract interface io.github.yuroyami.kiteplayer.spi/SubtitleTypesetterProvider { // io.github.yuroyami.kiteplayer.spi/SubtitleTypesetterProvider|null[0]

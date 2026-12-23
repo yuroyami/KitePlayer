@@ -42,6 +42,11 @@ internal object LibassNative {
         fontScale: Double, linePosition: Double,
     )
     @JvmStatic external fun setVideoColor(handle: Long, matrix: Int, fullRange: Boolean)
+    @JvmStatic external fun setStyleOverride(
+        handle: Long, fields: Int, font: ByteArray?, size: Double,
+        primary: Int, outlineColor: Int, shadowColor: Int, backColor: Int,
+        outline: Double, shadow: Double, padding: Double, bold: Boolean, italic: Boolean,
+    )
     @JvmStatic external fun render(handle: Long, nowMillis: Long): ByteArray?
     @JvmStatic external fun libraryVersion(): Int
 }

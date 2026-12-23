@@ -2170,6 +2170,7 @@ internal class PlaybackCore(
                     storageWidth = if (quarterTurned) shown.height else shown.width,
                     storageHeight = if (quarterTurned) shown.width else shown.height,
                 ),
+                style = moment.style,
             ).orEmpty()
             val drawn = if (cues.isEmpty()) null else output.subtitleRasterizer?.rasterizeWithinLimits(
                 io.github.yuroyami.kiteplayer.subtitle.SubtitleSafeArea.None,
@@ -10988,12 +10989,12 @@ internal class PlaybackCore(
             // lane has one there: after a withdrawal it republishes the last images (#884).
             if (
                 images == null && lane.published.value && request.otherCues == lane.publishedOthers &&
-                request.otherSafeArea == lane.publishedSafeArea && request.otherStyle == lane.publishedStyle
+                request.otherSafeArea == lane.publishedSafeArea && request.style == lane.publishedStyle
             ) continue
             if (images != null) lane.lastImages = images
             lane.publishedOthers = request.otherCues
             lane.publishedSafeArea = request.otherSafeArea
-            lane.publishedStyle = request.otherStyle
+            lane.publishedStyle = request.style
             val frame = request.frame
             val rasterized = if (request.otherCues.isEmpty()) {
                 emptyList()
@@ -11002,7 +11003,7 @@ internal class PlaybackCore(
                 // safe area, rule 3 of docs/subtitle-placement.md.
                 output.subtitleRasterizer?.rasterizeWithinLimits(
                     request.otherSafeArea,
-                    applyOverride(matchAssColors(request.otherCues, frame.videoColor), request.otherStyle),
+                    applyOverride(matchAssColors(request.otherCues, frame.videoColor), request.style),
                     frame.width,
                     frame.height,
                     frame.fontScale,

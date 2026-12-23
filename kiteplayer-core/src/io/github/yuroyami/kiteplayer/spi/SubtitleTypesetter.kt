@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.spi
 import io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi
 import io.github.yuroyami.kiteplayer.internal.SubtitleTypesetterRegistry
 import io.github.yuroyami.kiteplayer.internal.platformSubtitleTypesetterProviders
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 
 /**
  * A typesetting engine for ASS and SSA subtitles, libass in practice.
@@ -56,6 +57,14 @@ public interface SubtitleTypesetter : AutoCloseable {
      * attaches and fonts an application configures both arrive here.
      */
     public fun addFont(name: String, data: ByteArray)
+
+    /**
+     * Replaces parts of the author's style with the viewer's from the next [render] on, or gives the
+     * author's back for null. The fields that are null keep the author's value. It is the engine's
+     * choice which events it leaves alone: libass leaves the ones that a script places itself, which
+     * are signs. The default does nothing (#1350).
+     */
+    public fun setStyleOverride(style: SubtitleStyleOverride?) {}
 
     /**
      * Renders the open track at [timeMillis] for [frame].

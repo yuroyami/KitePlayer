@@ -106,8 +106,9 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
 
 - `SubtitleConfig.typesetting = false` keeps the built-in Kotlin styling instead of libass.
   `PlayerSnapshot.subtitleTypesetter` says which engine draws.
-- A typeset ASS track ignores `SubtitleStyleOverride`, while scale and position still apply. Only
-  the primary track is typeset. A secondary track uses the built-in styling at the top of the
+- A `SubtitleStyleOverride` changes the dialogue of a typeset ASS track and leaves the signs that the
+  script places itself. libass changes a whole group at once: with one color set, the other colors
+  come from the default style of the script. Scale and position apply too. Only the primary track is typeset. A secondary track uses the built-in styling at the top of the
   picture.
 - On the web, libass is a separate module (see the [web setup](../README.md#web-setup)). A browser
   has no system font, so supply fonts as attachments or through `SubtitleConfig.fonts`.

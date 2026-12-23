@@ -7,6 +7,12 @@ package io.github.yuroyami.kiteplayer.subtitle
  *
  * ASS scripts keep their authored look unless a field is named. That is by design: the person
  * who cannot read yellow-on-white outranks the person who typeset it.
+ *
+ * libass draws an ASS track when `kiteplayer-libass` is present, and there the override reaches the
+ * dialogue and leaves the signs that the script places itself (#1350). libass replaces a whole group
+ * at once: with one of the colours set, the other colours come from the script's default style, and
+ * so do the outline and the shadow with one of those set. Its box takes the colour of the shadow, so
+ * a [backgroundColor] replaces [shadowColor].
  */
 public class SubtitleStyleOverride(
     public val fontFamily: String? = null,

@@ -70,6 +70,15 @@ EMSCRIPTEN_KEEPALIVE void kass_set_video_color(kite_ass *self, int matrix, int f
     kite_ass_set_video_color(self, matrix, full);
 }
 
+EMSCRIPTEN_KEEPALIVE void kass_set_style_override(kite_ass *self, int fields, const char *font, double size,
+                                                  unsigned int primary, unsigned int outline_color,
+                                                  unsigned int shadow_color, unsigned int back_color,
+                                                  double outline, double shadow, double padding,
+                                                  int bold, int italic) {
+    kite_ass_set_style_override(self, fields, font, size, primary, outline_color, shadow_color, back_color,
+                                outline, shadow, padding, bold, italic);
+}
+
 /* 1 changed (read kass_packed_ptr/size), 0 unchanged, -1 the buffer could not be built. */
 EMSCRIPTEN_KEEPALIVE int kass_render(kite_ass *self, double now_ms) {
     const unsigned char *packed = NULL;

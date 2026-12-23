@@ -4997,6 +4997,11 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/SubtitleTypese
 	public abstract fun openDocument ([B)V
 	public abstract fun openTrack ([B)V
 	public abstract fun render (JLio/github/yuroyami/kiteplayer/spi/TypesetFrame;)Ljava/util/List;
+	public fun setStyleOverride (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;)V
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/SubtitleTypesetter$DefaultImpls {
+	public static fun setStyleOverride (Lio/github/yuroyami/kiteplayer/spi/SubtitleTypesetter;Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;)V
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/SubtitleTypesetterProvider {

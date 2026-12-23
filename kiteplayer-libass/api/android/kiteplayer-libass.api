@@ -27,6 +27,7 @@ public final class io/github/yuroyami/kiteplayer/libass/LibassTypesetter : io/gi
 	public fun openDocument ([B)V
 	public fun openTrack ([B)V
 	public fun render (JLio/github/yuroyami/kiteplayer/spi/TypesetFrame;)Ljava/util/List;
+	public fun setStyleOverride (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;)V
 }
 
 public final class io/github/yuroyami/kiteplayer/libass/LibassTypesetter$Companion {

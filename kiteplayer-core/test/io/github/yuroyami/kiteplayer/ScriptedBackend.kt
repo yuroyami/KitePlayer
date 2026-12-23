@@ -202,6 +202,8 @@ internal class MediaScript(
     /** What the session answers for BackendSession.ownVideoDecodersReason (#609). */
     val ownVideoDecodersReason: String? = null,
     val seekable: Boolean = true,
+    /** The part of a live stream that can be sought into, for a source that is not [seekable] (#677). */
+    val liveWindow: LiveWindow? = null,
     /** Extra container tags, for the suites that read them. Merged over the harness's own three. */
     val containerTags: Map<String, String> = emptyMap(),
     /**
@@ -1401,6 +1403,8 @@ internal class ScriptedSource(
     override val durationIsEstimate: Boolean get() = script.durationIsEstimate
     override val separateAudioRenditions: Boolean get() = script.separateAudioRenditions
     override val seekable: Boolean = script.seekable
+
+    override val liveWindow: LiveWindow? get() = script.liveWindow
 
     override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns? get() = script.streamRuns?.invoke()
     override val realTime: Boolean = script.live

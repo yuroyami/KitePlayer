@@ -23,11 +23,20 @@ class InterstitialAssetListTest {
     fun textThatIsNoListGivesNothing() {
         assertNull(parseInterstitialAssetList(""))
         assertNull(parseInterstitialAssetList("[]"))
-        assertNull(parseInterstitialAssetList("""{"ASSETS": []}"""))
+        assertNull(parseInterstitialAssetList("""{"ASSETS": [{"DURATION": 1.0}]}"""))
+        assertEquals(0, parseInterstitialAssetList("""{"ASSETS": []}""")?.size, "an empty list is a list")
         assertNull(parseInterstitialAssetList("""{"ASSETS": [{"URI": "a"}"""))
         assertNull(parseInterstitialAssetList("""{"ASSETS": [{"URI": "a"}]} trailing"""))
         assertNull(parseInterstitialAssetList("""{"ASSETS": [{"URI": "\q"}]}"""))
     }
 
     private fun assertNotNullList(list: List<ListedAsset>?): List<ListedAsset> = kotlin.test.assertNotNull(list)
+
+    @Test
+    fun aParameterJoinsTheQueryOfAnAddressOnce() {
+        assertEquals("https://a.test/l.json?id=1", "https://a.test/l.json".withQuery("id", "1"))
+        assertEquals("https://a.test/l.json?b=2&id=1#x", "https://a.test/l.json?b=2#x".withQuery("id", "1"))
+        assertEquals("https://a.test/l.json?id=7", "https://a.test/l.json?id=7".withQuery("id", "1"))
+        assertEquals("file:///ad.mp4", "file:///ad.mp4".withQuery("id", "1"))
+    }
 }

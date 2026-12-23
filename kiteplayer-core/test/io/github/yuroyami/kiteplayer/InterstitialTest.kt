@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -163,7 +164,17 @@ class InterstitialTest {
         harness.core.play()
         assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null }, "the asset started")
         harness.run(500.milliseconds)
+        // The main content opens again after a skip, and the position never reads that open's zero.
+        val lowest = async {
+            var least = harness.core.position()
+            repeat(200) {
+                least = minOf(least, harness.core.position())
+                kotlinx.coroutines.delay(5)
+            }
+            least
+        }
         assertTrue(harness.core.skipInterstitial(), "the asset may be skipped")
+        assertTrue(lowest.await() > 1.seconds, "the position went back to ${lowest.await()}")
         assertNull(harness.core.interstitial.value)
         assertTrue(harness.runUntil(2.seconds) { harness.core.position() > 3.seconds && harness.core.snapshots.value.status == PlaybackStatus.Playing }, "the main content plays on")
         val skipped = seen.map { it.event }.filterIsInstance<PlayerEvent.InterstitialEnded>().single()

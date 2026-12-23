@@ -88,6 +88,15 @@ class SimulationCampaignTest {
         assertEquals(emptyList(), report.violations, "seed 44 is the campaign's named regression")
     }
 
+    /**
+     * Seed 60 refuses the last sound packet while the queue has already ended. The drain signal went
+     * in before the kept packet, and the item never came to its end (#1275).
+     */
+    @Test
+    fun `seed 60 keeps every invariant`() = runTest(timeout = 2.minutes) {
+        assertEquals(emptyList(), runSeed(this, 60).violations)
+    }
+
     // ---------------------------------------------------------------------------------------------
 
     private class SeedReport(

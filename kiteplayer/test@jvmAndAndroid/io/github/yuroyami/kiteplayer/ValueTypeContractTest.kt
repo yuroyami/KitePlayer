@@ -106,7 +106,6 @@ class ValueTypeContractTest {
         ThumbnailSet(),
         ThumbnailSource("file:///a.vtt"),
         TrackInfo(TrackId(1), TrackKind.Audio, "aac"),
-        TrackMemento(1, "Commentary", 2),
         Tracks(),
         VariantFit(),
         VideoAdjustments(),
@@ -161,6 +160,7 @@ class ValueTypeContractTest {
         PlaybackError.Internal("x"), DolbyVisionInfo(8, 6, 1), DashTiles(2, 2),
         Vp9CodecConfiguration(null, null, null, null), HdrStaticMetadata(maxContentLightNits = 1000),
         PictureCrop(top = 2), NetworkProxy("http://proxy.test:8080"), CoverArt(byteArrayOf(1), "image/png"),
+        TrackMemento(1, "Commentary", 2),
     )
 
     @Test
@@ -176,6 +176,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(83, samples.size)
+        assertEquals(84, samples.size)
     }
 }

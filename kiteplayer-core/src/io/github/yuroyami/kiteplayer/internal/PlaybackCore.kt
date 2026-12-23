@@ -8559,6 +8559,9 @@ internal class PlaybackCore(
         // the old output still held. A seek reads the sound again from here (#1267).
         if (decoder.passing != null && !wasPassing && active.source.seekable && pendingSeek == null) {
             queueSeek(SeekRequest(SeekTarget.Absolute(commitAt), SeekMode.Precise), null)
+        } else if (outputStood === active) {
+            // The picture went on at half speed while the sound stood (#1147).
+            rejoinAt(active, commitAt)
         }
         publishSnapshot()
         endDeviceChange()
@@ -8645,8 +8648,26 @@ internal class PlaybackCore(
             return
         }
         val watch = outputWatch?.takeIf { it.playback === playback } ?: OutputWatch(playback).also { outputWatch = it }
-        if (!watch.standsFor(playback.position()?.micros ?: return, clock.nanos(), OUTPUT_STANDS)) return
+        val soundUs = playback.position()?.micros ?: return
+        if (outputStood === active && watch.moves(soundUs)) {
+            // The new output took its time, and the picture went on without it. They go on together
+            // from the picture, which is the position the viewer saw meanwhile.
+            outputStood = null
+            val pictureUs = active?.lastVideoPtsUs?.value ?: NO_POSITION
+            if (pictureUs != NO_POSITION && pictureUs - soundUs > STOOD_LEAD_US) rejoinAt(active, Pts(pictureUs))
+        }
+        if (!watch.standsFor(soundUs, clock.nanos(), OUTPUT_STANDS)) return
+        outputStood = active
         outputChangeAsked.value = OutputChange(playback, "the output took no sound for $OUTPUT_STANDS", replace = true)
+    }
+
+    /** The session whose output stood still, until the new one plays. Actor only. */
+    private var outputStood: OpenSession? = null
+
+    /** Reads the sound and the picture of [active] again from [position], where one of them had run ahead. */
+    private fun rejoinAt(active: OpenSession?, position: Pts) {
+        if (active?.source?.seekable != true || pendingSeek != null || seekPhase.isRunning) return
+        queueSeek(SeekRequest(SeekTarget.Absolute(position), SeekMode.Precise), null)
     }
 
     /** Asks for an output that decodes when the units of the sound cannot be read for a receiver (#1178). */
@@ -8682,10 +8703,14 @@ internal class PlaybackCore(
             SelectionRequest(TrackKind.Audio, TrackId(gap.index), CompletableDeferred(), returned = true)
     }
 
+    /** [SOUND_REPAIR_WINDOW] after the time a decoder that hangs is given first (#1275). */
+    private fun soundRepairWindow(): Duration =
+        SOUND_REPAIR_WINDOW + (config.buffer.decoderTimeout.takeIf { it.isFinite() } ?: Duration.ZERO)
+
     /**
      * Gives the sound a new decoder after its own threw (#1139). The queue, the output and the picture
      * go on, and the sound skips what the broken decoder held. When the new one throws within
-     * [SOUND_REPAIR_WINDOW] the sound goes, and an item with no picture fails, because sound was all it had.
+     * [soundRepairWindow] the sound goes, and an item with no picture fails, because sound was all it had.
      */
     private suspend fun replaceBrokenSound(session: OpenSession) {
         val broken = session.brokenSound.value ?: return
@@ -8700,7 +8725,7 @@ internal class PlaybackCore(
         session.brokenSound.compareAndSet(broken, null)
         val lane = broken.lane
         val again = session.soundRepairedNanos != Long.MIN_VALUE &&
-            clock.nanos() - session.soundRepairedNanos < SOUND_REPAIR_WINDOW.inWholeNanoseconds
+            clock.nanos() - session.soundRepairedNanos < soundRepairWindow().inWholeNanoseconds
         val fresh = if (again) {
             null
         } else {
@@ -14784,6 +14809,8 @@ internal class PlaybackCore(
         // A player paused in the break stays paused through the assets that follow (#1232).
         val wasPlaying = playRequested
         var refused: PlaybackError? = null
+        // An open starts at zero, and the main content stays where it stopped meanwhile.
+        heldPositionMicros.value = playing.heldItemUs
         keepingInterstitialRecord {
             openQuietly = true
             openCarriesPlay = wasPlaying
@@ -14862,6 +14889,8 @@ internal class PlaybackCore(
         val targetUs = if (playing.post) (playing.heldItemUs - POST_ROLL_RETURN_US).coerceAtLeast(0L) else openableResumeUs(playing, atItemUs)
         timedResumeUs = targetUs
         val wasPlaying = playRequested
+        // The position is the one it resumes at until it has opened, and not zero.
+        heldPositionMicros.value = if (playing.mainSeekable) targetUs else playing.heldItemUs
         keepingInterstitialRecord {
             openCarriesPlay = wasPlaying
             try {
@@ -14869,6 +14898,7 @@ internal class PlaybackCore(
                 val item = if (playing.mainSeekable) playing.mainItem.copy(startPosition = targetUs.microseconds) else playing.mainItem
                 runOpen(CoreCommand.Open(item, CompletableDeferred()), returning = playing)
             } finally {
+                heldPositionMicros.value = NO_POSITION
                 openCarriesPlay = false
             }
         }
@@ -19268,7 +19298,7 @@ internal class PlaybackCore(
         val watch = DecoderWatch(config.buffer.decoderTimeout, clock)
         suspend fun waitForDecoder() {
             check(!watch.hangs()) { "it took no packet and gave no sound for ${config.buffer.decoderTimeout}" }
-            worker.nap(WORKER_POLL)
+            worker.nap(HANDOFF_POLL)
         }
         val keep: (AudioBuffer) -> Unit = { buffer ->
             heldBuffer?.close()
@@ -19323,7 +19353,8 @@ internal class PlaybackCore(
                         worker.nap(WORKER_POLL)
                         continue
                     }
-                    if (queue.isEndOfStream && queue.count == 0) {
+                    // The packet the decoder refused goes in before the drain signal, or the end never comes.
+                    if (heldPacket == null && queue.isEndOfStream && queue.count == 0) {
                         // Same rule as the video worker: the drain signal counts only when accepted.
                         if (decoder.send(null)) {
                             ending = true
@@ -21175,6 +21206,9 @@ internal class PlaybackCore(
         /** How long the sound stands still with sound waiting before its output is opened again (#1147). */
         val OUTPUT_STANDS: Duration = 10.seconds
 
+        /** How far the picture may be ahead of a sound that comes back before both start again together (#1147). */
+        const val STOOD_LEAD_US: Long = 1_000_000
+
         /** How long the device is given to play out what it holds. */
         val DRAIN_DEADLINE: Duration = 5.seconds
 
@@ -21565,6 +21599,9 @@ private class OutputWatch(val playback: AudioPlayback) {
     private var moved = false
     private var stoodNanos = 0L
     private var lastNanos = 0L
+
+    /** True when [position] is not the one of the last look, nor the first that was looked at. */
+    fun moves(position: Long): Boolean = positionUs != Long.MIN_VALUE && position != positionUs
 
     /** One look at the sound's [position]. True once, when it stood for [limit] after it had moved. */
     fun standsFor(position: Long, now: Long, limit: Duration): Boolean {

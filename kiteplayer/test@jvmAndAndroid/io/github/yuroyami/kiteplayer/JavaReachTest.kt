@@ -64,8 +64,8 @@ class JavaReachTest {
                     made.parameterTypes.last().simpleName == "DefaultConstructorMarker" &&
                     constructors.any { Modifier.isPrivate(it.modifiers) && it.parameterCount == made.parameterCount - 1 }
             }
-            // Nobody makes an abstract or a sealed class itself.
-            marked && !visible && !Modifier.isAbstract(type.modifiers)
+            // Nobody makes an abstract or a sealed class itself, or a companion.
+            marked && !visible && !Modifier.isAbstract(type.modifiers) && type.simpleName != "Companion"
         }
         assertTrue(MediaItem::class.java in hidden, "the reflection found only $hidden")
         val missing = hidden.filterNot(::hasFactory).map { it.name.substringAfterLast('.').replace('$', '.') }.toSortedSet()
@@ -73,7 +73,21 @@ class JavaReachTest {
     }
 
     private companion object {
-        /** Values that the player or a media backend hands out. An app reads them and makes none. */
-        val NOT_MADE_BY_AN_APP = sortedSetOf<String>()
+        /**
+         * Values that the player or a media backend hands out. An app reads them and makes none. A
+         * sleep timer is the exception, and `KitePlayerJava.sleepAfter` and `sleepAt` make one.
+         */
+        val NOT_MADE_BY_AN_APP = sortedSetOf(
+            "AudioClockSnapshot", "AudioPlayback", "AudioScanResult", "DashEvent", "HlsDateRange", "InspectedRun",
+            "InterstitialPlayback", "LibraryBrowser", "MediaEdition", "MediaInspection", "MediaNotificationDecision",
+            "MediaNotificationMachine", "PeriodStart", "PlaybackError.SourceStalled",
+            "PlaybackWarning.PathologicalInterleaving", "PlaybackWarning.SourceDamaged",
+            "PlaybackWarning.StartPositionIgnored", "PlaybackWarning.StreamRunSkipped",
+            "PlaybackWarning.TrackDeselected", "PlayerEvent.FirstFrameRendered", "PlayerEvent.FramePresented",
+            "PlayerEvent.SeekCompleted", "PlayerEvent.TrackChosenByPlayer", "PlayerStreamInfo",
+            "RendererEvent.FramePresented", "Scte35Splice", "SleepTimer.After", "SleepTimer.At", "SourceEditionPart",
+            "SourceRun", "StreamThumbnail", "TimedMetadata", "TrackChange.Applied", "TrackChange.Superseded",
+            "TrackInfo",
+        )
     }
 }

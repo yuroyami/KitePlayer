@@ -9,6 +9,10 @@ The Swift package lets an iOS or macOS app use KitePlayer from Swift alone. It h
 
 ## Add the package
 
+The package is not released yet. No release holds the framework, so Xcode finds no version to add.
+Until the next release, [build the framework](#build-the-framework) and use the package from a
+checkout, with `KITEPLAYER_LOCAL_XCFRAMEWORK=1` set.
+
 In Xcode, choose **File > Add Package Dependencies** and enter
 `https://github.com/yuroyami/KitePlayer`. The package needs iOS 15 or macOS 12.
 

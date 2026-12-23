@@ -47,7 +47,7 @@ device has one) a hardware decoder. Here is what each platform gives you today:
 | **Hardware decoding** | H.264, HEVC, VP9, AV1 | H.264, HEVC, AV1 | H.264, HEVC, VP9, AV1 | On a Mac, Direct3D 11 on Windows, NVDEC or VA-API on Linux | |
 | **HDR on an HDR screen** | In `KitePlayerView` | In the native view | In the native view | | |
 | **HLS and DASH** | ✓ | ✓ | ✓ | ✓ | In a web worker |
-| **`PlayerConfig`** | ✓ | ✓ | ✓ | ✓ | In a web worker, all but the parts that hold code |
+| **`PlayerConfig`** | ✓ | ✓ | ✓ | ✓ | In a web worker, all but the parts that hold code *(not released yet)* |
 | **Video in** | Compose, `View` | Compose, `UIView` | AppKit | Compose, AWT | `<canvas>` |
 | **Background playback** | ✓ | ✓ | ✓ | ✓ | While the tab is open |
 | **Picture-in-picture** | ✓ | ✓ | ✓ | A floating window | ✓ |
@@ -61,8 +61,9 @@ when VideoToolbox reports that it can, which a MacBook Air M2 does. iOS and the 
 Windows and macOS decode VP9 in software. The Direct3D 11 route on Windows, AV1 included, is on by
 default but has not yet run on a real Windows GPU, which #101 tracks. On Linux the desktop JVM tries
 NVDEC first and VA-API second, and plays in software with a warning when neither opens. Neither
-Linux route has run on a real GPU yet, which #695 tracks. `KitePlayer()` also plays on tvOS, through
-the same Metal renderers and CoreAudio output as iOS, but nothing has played on an Apple TV yet. The
+Linux route has run on a real GPU yet, which #695 tracks. The Linux routes and VP9 in hardware on
+macOS are *not released yet*. `KitePlayer()` also plays on tvOS *(not released yet)*, through the
+same Metal renderers and CoreAudio output as iOS, but nothing has played on an Apple TV yet. The
 engine alone also builds for Linux and Windows native, watchOS and Android Native, where your app
 supplies the missing parts ([Platforms](#platforms) lists them).
 
@@ -71,6 +72,9 @@ supplies the missing parts ([Platforms](#platforms) lists them).
 > change between versions.
 
 ## Install
+
+This page describes the `main` branch. The latest release is 0.4.0. A part marked *(not released
+yet)* is in `main` only, and the next release brings it.
 
 ```kotlin
 commonMain.dependencies {
@@ -83,12 +87,10 @@ commonMain.dependencies {
     // Optional: a visualizer for media with no picture
     implementation("io.github.yuroyami:kiteplayer-audioviz:0.4.0")
 }
-
-iosMain.dependencies {
-    // Optional: your media library in CarPlay
-    implementation("io.github.yuroyami:kiteplayer-carplay:0.4.0")
-}
 ```
+
+`kiteplayer-carplay` shows your media library in CarPlay. It is an `iosMain` dependency *(not
+released yet)*.
 
 You don't install FFmpeg (it comes inside the artifacts), and there is no Gradle plugin to apply.
 On Android, every artifact needs `minSdk` 26. KitePlayer's own artifacts set no `compileSdk` floor.
@@ -99,8 +101,11 @@ build a smaller stack of your own, the
 
 ### Swift, without Kotlin
 
-A Swift app on iOS or macOS adds the Swift package instead. In Xcode, choose **File > Add Package
-Dependencies** and enter `https://github.com/yuroyami/KitePlayer`. The package carries the player as a
+The Swift package is *not released yet*: no release holds its framework, so Xcode cannot add it
+until the next one. To use it now, build the framework yourself, as [Swift](docs/swift.md) shows.
+
+With a release that holds it, a Swift app on iOS or macOS adds the package. In Xcode, choose **File >
+Add Package Dependencies** and enter `https://github.com/yuroyami/KitePlayer`. The package carries the player as a
 prebuilt framework, so the app needs no Gradle, no JDK and no linker flags.
 
 ```swift
@@ -195,17 +200,17 @@ Central. KitePlayer's web zips are assets of the KitePlayer release on GitHub:
 
 1. Download `kiteffmpeg-web-<version>.jar` (`io.github.yuroyami:kiteffmpeg-web`) from Maven Central
    and unpack it next to `index.html`. A jar is a zip file. Use the KiteFFmpeg version that
-   KitePlayer depends on (0.8.0 for KitePlayer 0.5.0).
+   KitePlayer depends on: 0.6.0 for KitePlayer 0.4.0, and 0.8.0 for `main`.
 2. Download `kiteffmpeg-web-async-<version>.jar` (`io.github.yuroyami:kiteffmpeg-web-async`) of the
    same version and unpack `kite-jspi.*` and `kite-asyncify.*` next to it. These two async codec
-   modules let a player read network media without blocking.
+   modules let a player read network media without blocking. KitePlayer 0.4.0 does not use them.
 3. Unpack `kiteplayer-libass-wasm-js-<version>-web.zip` next to it. Without this module, KitePlayer
    draws ASS subtitles with its built-in styling.
 4. Call `KiteFFmpegWeb.load()` before you create a player. Under a bundler, instantiate the module
    from a plain `<script type="module">` and pass it to `KiteFFmpegWeb.attach()` instead.
 5. Call `KiteWebModules.loadAsyncCodec()` after it, so that a player on the page can play network
    media. The browser loads `kite-jspi` when it has JavaScript Promise Integration, and
-   `kite-asyncify` otherwise.
+   `kite-asyncify` otherwise. This call is *not released yet*.
 
 Serve `.mjs` as `text/javascript` and `.wasm` as `application/wasm`. All these modules are
 single-threaded, so the page needs no cross-origin isolation headers. A browser starts audio only
@@ -224,7 +229,8 @@ KDoc lists, such as recording. It takes an address, not an item with its own rea
 recovery, the queue and the decode policies all reach it. The parts of a config that hold code
 cannot cross to a worker, so `start` refuses a config that sets one: `backends`,
 `network.ioResolver`, `network.segmentStore`, `network.recovery.status` and `audio.resampler`.
-`memento()` and `restore()` work there too.
+`memento()` and `restore()` work there too. `WorkerOptions` and these two calls are *not released
+yet*.
 
 </details>
 
@@ -456,23 +462,23 @@ fonts.
 
 ### Streams
 
-HTTP, HTTPS, HLS, DASH and Smooth Streaming URLs play directly, because every standard entry
-point includes `kiteplayer-network` (OkHttp on Android and the JVM, NSURLSession on Apple). An adaptive stream
-picks the quality that fits the screen. It steps down when the network slows, steps back up when
+HTTP, HTTPS, HLS, DASH and Smooth Streaming *(not released yet)* URLs play directly, because every
+standard entry point includes `kiteplayer-network` (OkHttp on Android and the JVM, NSURLSession on
+Apple). An adaptive stream picks the quality that fits the screen. It steps down when the network slows, steps back up when
 the network recovers, and only downloads the audio language that you are listening to. A radio
 station's PLS or M3U link also plays directly, and shows each song's title as the station
 announces it.
 
-An `srt://` stream plays through the optional `kiteplayer-srt` module, on Android, iOS, macOS and
-the desktop JVM. It calls a sender or waits for one, asks again for lost packets, and decrypts a
+An `srt://` stream plays through the optional `kiteplayer-srt` module *(not released yet)*, on Android,
+iOS, macOS and the desktop JVM. It calls a sender or waits for one, asks again for lost packets, and decrypts a
 stream that has a passphrase.
 
 A file on an SMB share, such as a Windows share or a NAS, plays from an `smb://` address through
-the optional `kiteplayer-smb` module, on the same platforms. It signs in with a user name and
-password or as a guest, and reads with seeking from SMB 2.1 to 3.1.1, signed or encrypted.
+the optional `kiteplayer-smb` module *(not released yet)*, on the same platforms. It signs in with a
+user name and password or as a guest, and reads with seeking from SMB 2.1 to 3.1.1, signed or encrypted.
 A file on an NFS version 3 export plays from an `nfs://` address through the optional
-`kiteplayer-nfs` module, on the same platforms. The export needs the `insecure` option, because an
-app cannot send from the low ports a Linux server expects by default.
+`kiteplayer-nfs` module *(not released yet)*, on the same platforms. The export needs the `insecure`
+option, because an app cannot send from the low ports a Linux server expects by default.
 
 By default, every open downloads the segments of an HLS or DASH stream again. A segment store keeps
 them on disk for the next time:
@@ -535,7 +541,8 @@ player in Now Playing and connect it to the media keys. [Background playback](do
 covers the notification's buttons, artwork, wake locks and timeouts.
 
 To show your music in Android Auto and Android Automotive, subclass `MediaLibrary` and
-`KitePlayerLibraryService`. The car browses your tree and plays what the driver picks.
+`KitePlayerLibraryService` *(not released yet)*. The car browses your tree and plays what the driver
+picks.
 [Media library for cars](docs/media-library.md) shows the setup and lists what is proven on
 hardware so far.
 
@@ -590,7 +597,8 @@ capabilities, built from the code, are in [docs/capabilities.md](docs/capabiliti
 | **Web** (`wasmJs`) | ✓ | ✓ | ✓ |
 | **Linux, Windows and Android Native** | No audio output | | |
 
-- On iOS, `kiteplayer` targets `iosArm64`, `iosSimulatorArm64` and `iosX64`. `kiteplayer-compose`
+- On iOS, `kiteplayer` targets `iosArm64`, `iosSimulatorArm64` and `iosX64`, the last one *not
+  released yet*. `kiteplayer-compose`
   and `kiteplayer-audioviz` have no `iosX64`, because Compose Multiplatform publishes none. The
   other modules without Compose also build for `iosX64`.
 - The desktop JVM build carries FFmpeg and libass for macOS on Apple silicon, Linux (x64 and
@@ -615,6 +623,7 @@ capabilities, built from the code, are in [docs/capabilities.md](docs/capabiliti
   draws controls that the focus engine and the remote drive: Play/Pause plays or pauses, and left
   and right seek by 10 seconds while the bar is hidden. tvOS has no Compose module. There is no
   picture in picture, and HDR shows as standard range. Nothing has played on an Apple TV yet.
+  `KitePlayer()` on tvOS is *not released yet*.
 - The engine modules (`kiteplayer-core`, `kiteplayer-io` and `kiteplayer-subtitles`) also build
   for watchOS and Android Native. So do `kiteplayer-output`, `kiteplayer-view`,
   `kiteplayer-adaptive` and `kiteplayer-network`. Where a platform has no audio output, video view or

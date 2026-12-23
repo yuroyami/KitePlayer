@@ -785,6 +785,17 @@ jobs:
           ./scripts/check-libass-jars.sh --falsify
 
   # ---------------------------------------------------------------------------------------------
+  # The README's install lines, one request each to Maven Central (#1088).
+  # ---------------------------------------------------------------------------------------------
+  install-lines:
+    name: README install lines exist on Maven Central
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/readme-install-lines.py --check
+
+  # ---------------------------------------------------------------------------------------------
   # Android on an x86_64 emulator: the device tests and the Android native test binaries.
   # ---------------------------------------------------------------------------------------------
   android-emulator:

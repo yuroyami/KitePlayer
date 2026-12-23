@@ -346,6 +346,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- `Thumbnails.at` takes all its pictures with one decoder (#1202).
 - The web artifacts end in `-wasm-js` again, for example `kiteplayer-wasm-js`. Kotlin Toolchain
   0.15.0 builds this release and uses the names that the Kotlin Gradle plugin uses. Releases
   0.3.0 and 0.4.0 published them with `-wasmjs`. A dependency on the module itself, such as

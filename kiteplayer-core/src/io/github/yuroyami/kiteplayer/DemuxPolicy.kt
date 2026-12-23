@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer
 
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /** How far the demuxer reads into a container before playback starts, to find its streams. */
 public sealed interface ProbeDepth {
@@ -19,6 +20,15 @@ public sealed interface ProbeDepth {
             require(bytes > 0 && duration > Duration.ZERO) {
                 "A custom probe depth needs positive bytes and a positive duration, got $bytes and $duration"
             }
+        }
+
+        /** [duration] in milliseconds. For Java, which cannot read a [Duration]. */
+        public val durationMillis: Long get() = duration.inWholeMilliseconds
+
+        public companion object {
+            /** Reads up to [bytes] bytes and [durationMillis] of media. For Java, which cannot make a [Duration]. */
+            @kotlin.jvm.JvmStatic
+            public fun ofMillis(bytes: Long, durationMillis: Long): Custom = Custom(bytes, durationMillis.milliseconds)
         }
     }
 }

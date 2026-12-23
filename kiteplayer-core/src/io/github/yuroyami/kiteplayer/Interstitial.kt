@@ -58,6 +58,12 @@ public class Interstitial @Throws(IllegalArgumentException::class) constructor(
     /** [at] in milliseconds, or [Long.MAX_VALUE] for one that plays at the end. For Java, which cannot read a [Duration]. */
     public val atMillis: Long get() = at.inWholeMilliseconds
 
+    /** [resumeOffset] in milliseconds. For Java, which cannot read a [Duration]. */
+    public val resumeOffsetMillis: Long? get() = resumeOffset?.inWholeMilliseconds
+
+    /** [playoutLimit] in milliseconds. For Java, which cannot read a [Duration]. */
+    public val playoutLimitMillis: Long? get() = playoutLimit?.inWholeMilliseconds
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is Interstitial) return false
@@ -107,8 +113,11 @@ public class Interstitial @Throws(IllegalArgumentException::class) constructor(
             assets: List<MediaItem>,
             skippable: Boolean = true,
             once: Boolean = false,
+            resumeOffsetMillis: Long? = 0L,
+            playoutLimitMillis: Long? = null,
         ): Interstitial = Interstitial(
             if (atMillis == Long.MAX_VALUE) Duration.INFINITE else atMillis.milliseconds, assets, skippable, once,
+            resumeOffsetMillis?.milliseconds, playoutLimitMillis?.milliseconds,
         )
     }
 }

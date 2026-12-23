@@ -10,6 +10,7 @@ import io.github.yuroyami.kiteplayer.network.HttpReaderPolicy
 import io.github.yuroyami.kiteplayer.network.dash.DashAdaptationSet
 import io.github.yuroyami.kiteplayer.network.dash.DashBaseUrl
 import io.github.yuroyami.kiteplayer.network.dash.DashBaseUrls
+import io.github.yuroyami.kiteplayer.network.dash.DashContentSteering
 import io.github.yuroyami.kiteplayer.network.dash.DashManifest
 import io.github.yuroyami.kiteplayer.network.dash.DashPeriod
 import io.github.yuroyami.kiteplayer.network.dash.DashRepresentation
@@ -105,6 +106,7 @@ class ValueTypeContractTest {
         ThumbnailSet(),
         ThumbnailSource("file:///a.vtt"),
         TrackInfo(TrackId(1), TrackKind.Audio, "aac"),
+        TrackMemento(1, "Commentary", 2),
         Tracks(),
         VariantFit(),
         VideoAdjustments(),
@@ -121,6 +123,7 @@ class ValueTypeContractTest {
         DashBaseUrl("https://example.com/"),
         DashBaseUrls("https://example.com/", listOf(DashBaseUrl("https://example.com/"))),
         DashManifest(false, 1_000_000, listOf(period), "https://example.com/"),
+        DashContentSteering("https://example.com/steering", listOf("a")),
         period,
         representation,
         DashSegmentBase(1000, 0L..99L, "init.mp4", 0L..9L),

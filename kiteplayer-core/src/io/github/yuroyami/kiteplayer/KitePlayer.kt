@@ -682,9 +682,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * Flat is not just neutral, it is free: the filters are skipped entirely rather than run with
      * coefficients that happen to be the identity, so a player nobody has equalised pays nothing.
      *
-     * A change swaps coefficients at the next buffer. The one buffer of transient that costs is
-     * inaudible, and interpolating twenty coefficients per sample to avoid it would cost more than
-     * the filter does.
+     * A change crossfades from the old sound to the new one over ten milliseconds, so it never
+     * clicks.
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun setEqualizer(settings: EqualizerSettings) {

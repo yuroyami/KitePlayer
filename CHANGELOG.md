@@ -491,6 +491,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- `selectProgram(null)` cancels a programme change that still waits (#1242). The last call wins now,
+  as for a variant and an edition.
 - A marker or a timed event at the start of an item fires after a gapless move and on each turn of a
   repeat (#1238).
 - The sound comes back to its full level when a seek back, the next item or an ad leaves the fade of

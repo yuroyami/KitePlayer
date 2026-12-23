@@ -3292,7 +3292,9 @@ internal class PlaybackCore(
             }
             is CoreCommand.SelectProgram -> {
                 val asked = media?.demux?.program
-                if (command.number == asked && (command.number == null || command.number == tracks.selectedProgram)) {
+                if (pendingProgram == null && command.number == asked &&
+                    (command.number == null || command.number == tracks.selectedProgram)
+                ) {
                     command.reply.complete(Unit)
                 } else {
                     pendingProgram?.reply?.completeExceptionally(

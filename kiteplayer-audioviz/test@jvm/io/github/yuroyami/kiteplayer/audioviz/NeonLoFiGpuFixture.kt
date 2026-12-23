@@ -15,7 +15,7 @@ internal object NeonLoFiGpuFixture {
         File(folder, "neonlofi.sksl").writeText(ShaderLibrary.HEADER + NeonLoFiSky.SOURCE)
         // The same values the drawing hands its shader, by name.
         val uniforms = linkedMapOf<String, FloatArray>("uResolution" to floatArrayOf(view.width, view.height))
-        uniforms.putAll(viz.shaderUniforms())
+        viz.shaderUniforms { name, values, from, count -> uniforms[name] = values.copyOfRange(from, from + count) }
         File(folder, "neon-$mode.properties").writeText(uniforms.entries.joinToString("\n") { (name, data) -> "$name=${data.joinToString(",")}" })
         // The ridge table as the drawing uploads it: the near ridge, then the far one, at twice their height.
         val columns = NeonLoFiWorld.RIDGE_COLUMNS

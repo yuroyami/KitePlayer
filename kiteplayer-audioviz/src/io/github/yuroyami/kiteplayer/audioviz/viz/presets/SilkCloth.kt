@@ -252,6 +252,9 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
     private val wy = FloatArray(size)
     private val wz = FloatArray(size)
 
+    /** The crests' summed height at each sample across the width. */
+    private val crestLift = FloatArray(mostAcross)
+
     /** Each sample's screen position after the last [build]. */
     val sx = FloatArray(size)
     val sy = FloatArray(size)
@@ -289,6 +292,8 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
         shortSide = d
         guide(width, height, pose.tension)
         val midWidth = 0.16f + 0.13f * pose.mid
+        // The crests run across the cloth, so one row of lifts serves its whole length.
+        for (j in 0 until across) crestLift[j] = crests.lift(t(j), pose.reach)
         for (i in 0 until along) {
             val s = s(i)
             // The guide curve and its tangent, in pixels.
@@ -325,7 +330,7 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
                 val age = (t + 1f) * 0.5f * SilkRows.SPAN
                 val band = rows.sample(s, age)
                 var push = BAND * d * (2f * f(band, 0.45f) - 1f)
-                push += CREST * d * pose.crestScale * crests.lift(t, pose.reach)
+                push += CREST * d * pose.crestScale * crestLift[j]
                 push += PLEAT * d * pose.pleatDepth * sin(TWO_PI * (7f * t + 1.4f * s) + pose.pleatPhase)
                 val bend = fold * (1f - 0.35f * t * t) +
                     NOISE * d * AshimaNoise.simplex3(s * 2.2f + seed, t * 0.7f, pose.drift)

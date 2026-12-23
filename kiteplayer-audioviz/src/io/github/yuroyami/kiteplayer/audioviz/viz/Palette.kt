@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.audioviz.viz
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.floor
@@ -58,12 +59,18 @@ public class VizPalette internal constructor(
     /**
      * The ramp read at [position], 0 at [low] and 1 at [high].
      *
-     * Baked once into a table rather than mixed on every call, because the drawings that use it
-     * ask for a colour per bar, per ring or per row, and the conversion is not free.
+     * Each step is mixed once and kept, because the drawings that use it ask for a colour per bar,
+     * per ring or per row, and the conversion is not free. A step that nobody asks for is not mixed:
+     * a change of palette makes a new one on every frame (#1308).
      */
     public fun ramp(position: Float): Color {
-        val at = position.coerceIn(0f, 1f) * (RAMP_STEPS - 1)
-        return table[at.toInt().coerceIn(0, RAMP_STEPS - 1)]
+        val step = (position.coerceIn(0f, 1f) * (RAMP_STEPS - 1)).toInt().coerceIn(0, RAMP_STEPS - 1)
+        var argb = table[step]
+        if (argb == 0) {
+            argb = rampStep(step).toArgb()
+            table[step] = argb
+        }
+        return Color(argb)
     }
 
     /**
@@ -138,9 +145,13 @@ public class VizPalette internal constructor(
         return colourOf(stop.lightness, (mostChroma(stop.lightness, stop.hue) - headroom).coerceAtLeast(0f), stop.hue, alpha)
     }
 
-    private val table: Array<Color> = Array(RAMP_STEPS) { step ->
+    // Every ramp colour is opaque, so 0 stands for a step not mixed yet. Two threads that meet here
+    // write the same colour.
+    private val table = IntArray(RAMP_STEPS)
+
+    private fun rampStep(step: Int): Color {
         val at = step.toFloat() / (RAMP_STEPS - 1)
-        if (at < 0.5f) {
+        return if (at < 0.5f) {
             lowStop.blend(midStop, at * 2f).toColor()
         } else {
             midStop.blend(highStop, (at - 0.5f) * 2f).toColor()

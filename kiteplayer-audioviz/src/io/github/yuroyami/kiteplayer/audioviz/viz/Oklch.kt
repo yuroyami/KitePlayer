@@ -111,8 +111,8 @@ internal fun mostChroma(lightness: Float, hue: Float): Float {
     // The least of the four neighbours rather than a blend of them: the limit bends between cells,
     // and a blend can land a little outside the screen, which is exactly the clipping this avoids.
     return minOf(
-        minOf(CHROMA_LIMIT[l0 * CHROMA_HUE_STEPS + h0], CHROMA_LIMIT[l0 * CHROMA_HUE_STEPS + h1]),
-        minOf(CHROMA_LIMIT[(l0 + 1) * CHROMA_HUE_STEPS + h0], CHROMA_LIMIT[(l0 + 1) * CHROMA_HUE_STEPS + h1]),
+        minOf(chromaLimit(l0 * CHROMA_HUE_STEPS + h0), chromaLimit(l0 * CHROMA_HUE_STEPS + h1)),
+        minOf(chromaLimit((l0 + 1) * CHROMA_HUE_STEPS + h0), chromaLimit((l0 + 1) * CHROMA_HUE_STEPS + h1)),
     )
 }
 
@@ -130,7 +130,7 @@ internal fun cuspLightness(hue: Float): Float {
     val h0 = hIndex.toInt().coerceIn(0, CHROMA_HUE_STEPS - 1)
     val h1 = (h0 + 1) % CHROMA_HUE_STEPS
     val mix = hIndex - h0
-    return CUSP[h0] * (1f - mix) + CUSP[h1] * mix
+    return cuspOf(h0) * (1f - mix) + cuspOf(h1) * mix
 }
 
 /**
@@ -192,29 +192,38 @@ private const val CHROMA_LIGHTNESS_STEPS = 65
 
 private const val CHROMA_HUE_STEPS = 360
 
-/** The lightness of the most colourful cell of every hue column, read from the table below. */
-private val CUSP: FloatArray by lazy {
-    FloatArray(CHROMA_HUE_STEPS) { hueStep ->
-        var best = 0
-        for (lightStep in 0 until CHROMA_LIGHTNESS_STEPS) {
-            if (CHROMA_LIMIT[lightStep * CHROMA_HUE_STEPS + hueStep] > CHROMA_LIMIT[best * CHROMA_HUE_STEPS + hueStep]) best = lightStep
-        }
-        best.toFloat() / (CHROMA_LIGHTNESS_STEPS - 1)
+/** The lightness of the most colourful cell of each hue column, NaN until that hue is asked for. */
+private val CUSP = FloatArray(CHROMA_HUE_STEPS) { Float.NaN }
+
+private fun cuspOf(hueStep: Int): Float {
+    val known = CUSP[hueStep]
+    if (!known.isNaN()) return known
+    var best = 0
+    for (lightStep in 0 until CHROMA_LIGHTNESS_STEPS) {
+        if (chromaLimit(lightStep * CHROMA_HUE_STEPS + hueStep) > chromaLimit(best * CHROMA_HUE_STEPS + hueStep)) best = lightStep
     }
+    return (best.toFloat() / (CHROMA_LIGHTNESS_STEPS - 1)).also { CUSP[hueStep] = it }
 }
 
-/** The limit for every cell, found by halving the interval a dozen times. Built once, on first use, in a few milliseconds. */
-private val CHROMA_LIMIT: FloatArray by lazy {
-    FloatArray(CHROMA_LIGHTNESS_STEPS * CHROMA_HUE_STEPS) { cell ->
-        val lightness = (cell / CHROMA_HUE_STEPS).toFloat() / (CHROMA_LIGHTNESS_STEPS - 1)
-        val hue = (cell % CHROMA_HUE_STEPS).toFloat() / CHROMA_HUE_STEPS * 360f
-        var lower = 0f
-        var upper = 0.4f
-        repeat(14) {
-            val middle = (lower + upper) * 0.5f
-            if (inGamut(lightness, middle, hue)) lower = middle else upper = middle
-        }
-        lower
-    }
-}
+/**
+ * The limit of each cell, NaN until that cell is asked for. The whole table is 327,600 checks, and it
+ * was made inside the first frame that drew a colour (#1308). Two threads that meet here write the
+ * same number.
+ */
+private val CHROMA_LIMIT = FloatArray(CHROMA_LIGHTNESS_STEPS * CHROMA_HUE_STEPS) { Float.NaN }
 
+/** The limit of [cell], found by halving the interval a dozen times the first time it is asked for. */
+private fun chromaLimit(cell: Int): Float {
+    val known = CHROMA_LIMIT[cell]
+    if (!known.isNaN()) return known
+    val lightness = (cell / CHROMA_HUE_STEPS).toFloat() / (CHROMA_LIGHTNESS_STEPS - 1)
+    val hue = (cell % CHROMA_HUE_STEPS).toFloat() / CHROMA_HUE_STEPS * 360f
+    var lower = 0f
+    var upper = 0.4f
+    repeat(14) {
+        val middle = (lower + upper) * 0.5f
+        if (inGamut(lightness, middle, hue)) lower = middle else upper = middle
+    }
+    CHROMA_LIMIT[cell] = lower
+    return lower
+}

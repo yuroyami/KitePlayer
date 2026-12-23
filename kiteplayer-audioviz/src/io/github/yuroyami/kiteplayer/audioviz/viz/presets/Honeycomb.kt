@@ -405,7 +405,6 @@ internal class Honeycomb : Layered(
             ink.phase[cell] = along * SPREAD - flow + kicked + SCATTER * roughness[cell]
             ink.turn[cell] = smooth(0f, 1f, (front - frontDistance[cell]) / FRONT_WIDTH)
             sparkle[cell] = max(recent[cell], STEADY_SPARKLE * shown)
-            heightPx[cell] = layout.radius * (IDLE * relief[cell] + HiveMesh.RELIEF * depth.value * raise[cell])
         }
         paint.treble = treble
     }

@@ -70,8 +70,8 @@ public class SpectrumAnalyzer(
 
     // The newest fftSize mono samples, oldest overwritten first.
     private val ring = FloatArray(this.fftSize)
-    private val ringLeft = FloatArray(this.fftSize)
-    private val ringRight = FloatArray(this.fftSize)
+    private val ringLeft: FloatArray get() = channelRings[0]
+    private val ringRight: FloatArray get() = channelRings[if (channelRings.size > 1) 1 else 0]
     private var writeIndex = 0
     private var samplesSinceAnalysis = 0
     private var samplesSeen = 0L
@@ -173,11 +173,9 @@ public class SpectrumAnalyzer(
                 mono += safe
             }
             programmePower?.endFrame()
-            keyTracker.push(channelRings[0][writeIndex], channelRings[if (channels > 1) 1 else 0][writeIndex])
+            keyTracker.push(ringLeft[writeIndex], ringRight[writeIndex])
             mono /= channels
             ring[writeIndex] = mono
-            ringLeft[writeIndex] = channelRings[0][writeIndex]
-            ringRight[writeIndex] = channelRings[if (channels > 1) 1 else 0][writeIndex]
             writeIndex = (writeIndex + 1) % fftSize
             samplesSeen++
             if (++samplesSinceAnalysis >= hop) {
@@ -219,8 +217,6 @@ public class SpectrumAnalyzer(
         trebleEnvelope.reset()
         channelRings.forEach { it.fill(0f) }
         ring.fill(0f)
-        ringLeft.fill(0f)
-        ringRight.fill(0f)
         pulse = 0f
         kickPulse = 0f
         snarePulse = 0f

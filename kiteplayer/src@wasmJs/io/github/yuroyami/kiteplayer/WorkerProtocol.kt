@@ -147,6 +147,9 @@ internal sealed class Control(val member: String) {
     data class SetStereoMode(val mode: StereoMode) : Control("setStereoMode")
     data class SetNightMode(val on: Boolean) : Control("setNightMode")
     data class SetDialogueLevel(val db: Float) : Control("setDialogueLevel")
+    data class SetReplayGain(val mode: ReplayGainMode, val preampDb: Float, val fallbackDb: Float) : Control("setReplayGain")
+    data class SetBinauralDownmix(val enabled: Boolean) : Control("setBinauralDownmix")
+    data class SetOutputMode(val mode: AudioOutputMode, val passthrough: PassthroughConfig) : Control("setOutputMode")
     data class SetPitch(val semitones: Double) : Control("setPitch")
     data class SetSkipSilence(val on: Boolean) : Control("setSkipSilence")
     data class SetMuted(val value: Boolean) : Control("setMuted")
@@ -486,6 +489,16 @@ private fun encodeControl(control: Control): JsAny = record {
         is Control.SetStereoMode -> put("value", control.mode)
         is Control.SetNightMode -> put("value", control.on)
         is Control.SetDialogueLevel -> put("value", control.db)
+        is Control.SetReplayGain -> {
+            put("value", control.mode)
+            put("preampDb", control.preampDb)
+            put("fallbackDb", control.fallbackDb)
+        }
+        is Control.SetBinauralDownmix -> put("value", control.enabled)
+        is Control.SetOutputMode -> {
+            put("value", control.mode)
+            put("passthrough", encodePassthrough(control.passthrough))
+        }
         is Control.SetPitch -> put("value", control.semitones)
         is Control.SetSkipSilence -> put("value", control.on)
         is Control.SetMuted -> put("value", control.value)
@@ -623,6 +636,7 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     item.growth?.let { growth -> put("growthEndsAfter", growth.endsAfter) }
     item.thumbnails?.let { put("thumbnails", it.uri) }
     if (item.runsIntoNext) put("runsIntoNext", true)
+    item.replayGainDb?.let { put("replayGainDb", it) }
     put("audio", item.externalAudio.encodeEach(::encodeAudio))
     put("linked", item.linkedFiles.encodeEach { file -> record { put("uri", file.uri) } })
     put("interstitials", item.interstitials.encodeEach(::encodeBreak))
@@ -762,6 +776,7 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
         })
     }
     put("stereo3dMode", snapshot.stereo3dMode)
+    put("audioSettings", encodeAudioSettings(snapshot.audioSettings))
 }
 
 private fun encodeVideoSize(size: VideoSize): JsAny = record {
@@ -1091,13 +1106,21 @@ private fun encodeAudioConfig(value: AudioConfig): JsAny = record {
     put("matchOutputChannels", value.matchOutputChannels)
     put("outputMode", value.outputMode)
     put("binauralDownmix", value.binauralDownmix)
-    put(
-        "passthrough",
-        record {
-            put("encodings", strings(value.passthrough.encodings.map { it.name }))
-            put("dtsCoreFallback", value.passthrough.dtsCoreFallback)
-        },
-    )
+    put("passthrough", encodePassthrough(value.passthrough))
+}
+
+private fun encodePassthrough(value: PassthroughConfig): JsAny = record {
+    put("encodings", strings(value.encodings.map { it.name }))
+    put("dtsCoreFallback", value.dtsCoreFallback)
+}
+
+private fun encodeAudioSettings(value: AudioSettings): JsAny = record {
+    put("replayGain", value.replayGain)
+    put("replayGainPreampDb", value.replayGainPreampDb)
+    put("replayGainFallbackDb", value.replayGainFallbackDb)
+    put("binauralDownmix", value.binauralDownmix)
+    put("outputMode", value.outputMode)
+    put("passthrough", encodePassthrough(value.passthrough))
 }
 
 private fun encodeSubtitleConfig(value: SubtitleConfig): JsAny = record {
@@ -1821,6 +1844,16 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
     "setStereoMode" -> Control.SetStereoMode(o.enum<StereoMode>("value") ?: missing("value"))
     "setNightMode" -> Control.SetNightMode(o.bool("value") ?: missing("value"))
     "setDialogueLevel" -> Control.SetDialogueLevel(o.float("value") ?: missing("value"))
+    "setReplayGain" -> Control.SetReplayGain(
+        o.enum<ReplayGainMode>("value") ?: missing("value"),
+        o.float("preampDb") ?: missing("preampDb"),
+        o.float("fallbackDb") ?: missing("fallbackDb"),
+    )
+    "setBinauralDownmix" -> Control.SetBinauralDownmix(o.bool("value") ?: missing("value"))
+    "setOutputMode" -> Control.SetOutputMode(
+        o.enum<AudioOutputMode>("value") ?: missing("value"),
+        decodePassthrough(o.child("passthrough") ?: missing("passthrough")),
+    )
     "setPitch" -> Control.SetPitch(o.num("value") ?: missing("value"))
     "setSkipSilence" -> Control.SetSkipSilence(o.bool("value") ?: missing("value"))
     "setMuted" -> Control.SetMuted(o.flag("value"))
@@ -1898,6 +1931,7 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     growth = o.micros("growthEndsAfter")?.let(::FileGrowth),
     thumbnails = o.str("thumbnails")?.let { ThumbnailSource(it) },
     runsIntoNext = o.flag("runsIntoNext"),
+    replayGainDb = o.float("replayGainDb"),
     externalAudio = o.list("audio", ::decodeAudio).orEmpty(),
     linkedFiles = o.list("linked") { LinkedFile(it.str("uri") ?: missing("uri")) }.orEmpty(),
     interstitials = o.list("interstitials", ::decodeBreak).orEmpty(),
@@ -2024,6 +2058,7 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
             )
         },
         stereo3dMode = o.enum<Stereo3dMode>("stereo3dMode") ?: default.stereo3dMode,
+        audioSettings = o.child("audioSettings")?.let(::decodeAudioSettings) ?: default.audioSettings,
     )
 }
 
@@ -2342,14 +2377,26 @@ private fun decodeAudioConfig(o: JsAny): AudioConfig {
         matchOutputChannels = o.bool("matchOutputChannels") ?: default.matchOutputChannels,
         outputMode = o.enum<AudioOutputMode>("outputMode") ?: default.outputMode,
         binauralDownmix = o.bool("binauralDownmix") ?: default.binauralDownmix,
-        passthrough = o.child("passthrough")?.let { p ->
-            PassthroughConfig(
-                encodings = p.strings("encodings")?.map { name ->
-                    enumValues<AudioEncoding>().firstOrNull { it.name == name } ?: missing("passthrough.encodings")
-                }?.toSet() ?: default.passthrough.encodings,
-                dtsCoreFallback = p.bool("dtsCoreFallback") ?: default.passthrough.dtsCoreFallback,
-            )
-        } ?: default.passthrough,
+        passthrough = o.child("passthrough")?.let(::decodePassthrough) ?: default.passthrough,
+    )
+}
+
+private fun decodePassthrough(o: JsAny): PassthroughConfig = PassthroughConfig(
+    encodings = o.strings("encodings")?.map { name ->
+        enumValues<AudioEncoding>().firstOrNull { it.name == name } ?: missing("passthrough.encodings")
+    }?.toSet() ?: PassthroughConfig.Everything.encodings,
+    dtsCoreFallback = o.bool("dtsCoreFallback") ?: PassthroughConfig.Everything.dtsCoreFallback,
+)
+
+private fun decodeAudioSettings(o: JsAny): AudioSettings {
+    val default = AudioSettings()
+    return AudioSettings(
+        replayGain = o.enum<ReplayGainMode>("replayGain") ?: default.replayGain,
+        replayGainPreampDb = o.float("replayGainPreampDb") ?: default.replayGainPreampDb,
+        replayGainFallbackDb = o.float("replayGainFallbackDb") ?: default.replayGainFallbackDb,
+        binauralDownmix = o.flag("binauralDownmix"),
+        outputMode = o.enum<AudioOutputMode>("outputMode") ?: default.outputMode,
+        passthrough = o.child("passthrough")?.let(::decodePassthrough) ?: default.passthrough,
     )
 }
 

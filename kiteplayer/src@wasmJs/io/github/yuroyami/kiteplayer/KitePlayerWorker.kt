@@ -459,6 +459,17 @@ public class KitePlayerWorker private constructor(
     /** Raises or lowers the dialogue in a downmix, in decibels (#442). */
     public fun setDialogueLevel(db: Float): Unit = send(Control.SetDialogueLevel(db))
 
+    /** See `KitePlayer.setReplayGain`. */
+    public fun setReplayGain(mode: ReplayGainMode, preampDb: Float = 0f, fallbackDb: Float = 0f): Unit =
+        send(Control.SetReplayGain(mode, preampDb, fallbackDb))
+
+    /** See `KitePlayer.setBinauralDownmix`. */
+    public fun setBinauralDownmix(enabled: Boolean): Unit = send(Control.SetBinauralDownmix(enabled))
+
+    /** See `KitePlayer.setOutputMode`. */
+    public fun setOutputMode(mode: AudioOutputMode, passthrough: PassthroughConfig = PassthroughConfig.Everything): Unit =
+        send(Control.SetOutputMode(mode, passthrough))
+
     /** Moves the pitch by semitones without changing the speed (#465). */
     public fun setPitch(semitones: Double): Unit = send(Control.SetPitch(semitones))
 

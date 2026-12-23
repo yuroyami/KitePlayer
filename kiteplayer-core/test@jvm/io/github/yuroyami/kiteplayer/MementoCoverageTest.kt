@@ -11,6 +11,7 @@ class MementoCoverageTest {
     /** The setters that the page of [PlayerMemento] names as staying behind. Keep the two in step. */
     private val staysBehind = setOf(
         "Markers", "ExternalClock", "KeyframeChoice", "DuckLevel", "SubtitleSafeArea", "ControlsInset", "SleepTimer",
+        "ReplayGain", "BinauralDownmix", "OutputMode",
         // Writes into the queue's own item, which the memento holds.
         "ItemDetails",
     )

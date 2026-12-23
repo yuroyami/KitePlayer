@@ -40,6 +40,7 @@ public class MediaItemBuilder(private val uri: String) {
     private var runsIntoNext = false
     private val interstitials = ArrayList<Interstitial>()
     private var thumbnailsFromVideo: Boolean? = null
+    private var replayGainDb: Float? = null
 
     /** Adds one request header. See [MediaItem.headers]. */
     public fun header(name: String, value: String): MediaItemBuilder = apply {
@@ -265,6 +266,11 @@ public class MediaItemBuilder(private val uri: String) {
         thumbnailsFromVideo = make
     }
 
+    /** See [MediaItem.replayGainDb]. */
+    public fun replayGainDb(db: Float?): MediaItemBuilder = apply {
+        replayGainDb = db
+    }
+
     /** The item these settings describe, checked as its constructor checks it. */
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
@@ -291,6 +297,7 @@ public class MediaItemBuilder(private val uri: String) {
         linkedFiles = linkedFiles.toList(),
         interstitials = interstitials.toList(),
         thumbnailsFromVideo = thumbnailsFromVideo,
+        replayGainDb = replayGainDb,
     )
 }
 

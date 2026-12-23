@@ -241,7 +241,7 @@ server answers. Each platform's status has a test where its platform can run one
 | A backend open over http or tcp through the URL fallback | FFmpeg's 5 s connect limit, and a 10 s read timeout on each read | FFmpeg fails the open. |
 | A packet read during playback | No progress for the stall timeout | `SourceStalled` |
 | A read of an external subtitle file | No bytes for the stall timeout | The file is skipped with a warning. |
-| A container seek | 10 s, then the interrupt and a 2 s grace | Unchanged. The session fails with `SourceUnavailable`. |
+| A container seek | A stop or a close: at once. A newer seek: at once, when the source can read again after a cut. 10 s otherwise, and a 2 s grace. | A newer seek takes over. At 10 s, a source that can read again refuses the seek and playback goes on from where it was, and any other one fails the session with `SourceUnavailable`. |
 | The first fill after an open | 10 s | Unchanged. `StartupIncomplete` |
 | One HTTP request: connection and headers | `connectTimeout` | A reconnect during a read. A failure at open. |
 | One HTTP response: the next bytes | `readTimeout` | A reconnect |

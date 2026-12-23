@@ -182,4 +182,64 @@ class InterruptSeamTest {
         assertEquals(0, harness.ledger.liveCount)
         assertEquals(0, harness.ledger.doubleCloseCount)
     }
+
+    /** A stop does not wait behind a user's slow seek (#1152). */
+    @Test
+    fun aWedgedSeekGivesWayToAStop() = runTest(timeout = 20.seconds) {
+        val faults = FaultPlan()
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 120_000_000), faults = faults)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1.seconds)
+        faults.seekWedges = true
+        val seeking = async { harness.core.seek(Pts(60_000_000), SeekMode.Precise) }
+        harness.run(1.seconds)
+        val stopping = async { runCatching { harness.core.stop() } }
+        harness.run(1.seconds)
+        assertTrue(stopping.isCompleted, "the stop waits behind the container seek")
+        assertIs<SeekResult.Rejected>(seeking.await())
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
+
+    /** A newer seek takes the place of a slow one, on a source that reads again after a cut (#1152). */
+    @Test
+    fun aNewerSeekTakesOverFromAWedgedOne() = runTest(timeout = 20.seconds) {
+        val faults = FaultPlan().apply { recoversFromCancel = true }
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 120_000_000), faults = faults)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1.seconds)
+        faults.seekWedges = true
+        val slow = async { harness.core.seek(Pts(60_000_000), SeekMode.Precise) }
+        harness.run(1.seconds)
+        val newer = async { harness.core.seek(Pts(20_000_000), SeekMode.Precise) }
+        harness.run(2.seconds)
+        assertTrue(newer.isCompleted, "the newer seek waits behind the slow one")
+        assertIs<SeekResult.Superseded>(slow.await())
+        assertEquals(20_000_000L, assertIs<SeekResult.Applied>(newer.await()).landedAt.micros)
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
+
+    /** At the limit the seek is refused, and playback goes on from where it was (#1152). */
+    @Test
+    fun aSeekPastItsLimitIsRefusedAndPlaybackGoesOn() = runTest(timeout = 20.seconds) {
+        val faults = FaultPlan().apply { recoversFromCancel = true }
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 120_000_000), faults = faults)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(2.seconds)
+        faults.seekWedges = true
+        val before = harness.core.position()
+        val slow = async { harness.core.seek(Pts(60_000_000), SeekMode.Precise) }
+        harness.run(12.seconds)
+        assertIs<SeekResult.Rejected>(slow.await())
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        val after = harness.core.position()
+        assertTrue(after - before in 500.milliseconds..3.seconds, "it was at $before and is at $after")
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
 }

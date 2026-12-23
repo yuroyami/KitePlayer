@@ -152,10 +152,10 @@ public interface AudioDecoder : AutoCloseable {
      * Offers a packet, or null to start the drain.
      *
      * @return false when the decoder did not accept the packet and the caller must [receive] before
-     *         offering it again. Refuse a packet only while a decoded buffer waits, because the player
-     *         ends playback when that [receive] gives null. This is stricter than [VideoDecoder.send],
-     *         whose caller offers the packet again. A decoder with a worker of its own waits in here,
-     *         until it can take the packet or has a buffer to give.
+     *         offering it again, as for [VideoDecoder.send]. The player offers the packet again after
+     *         a short wait when that [receive] gives null, so a decoder with a worker of its own may
+     *         refuse a packet at any time. One that takes no packet and gives no buffer for
+     *         [io.github.yuroyami.kiteplayer.BufferPolicy.decoderTimeout] counts as failed.
      */
     public suspend fun send(packet: PlayerPacket?): Boolean
     /** The next decoded buffer, or null when more input is needed. The caller closes it. */

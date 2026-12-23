@@ -731,7 +731,8 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
      * shown, before the player takes it as broken (#1147). A hardware decoder then gives way to the
      * software one, once for each item and as after an error it reports itself; with none to give
      * way to, the item fails with [PlaybackError.DecoderFailed]. A slow decoder is not broken, so
-     * keep this above what one picture takes. [Duration.INFINITE] waits for ever.
+     * keep this above what one picture takes. The sound decoder has the same limit (#1275).
+     * [Duration.INFINITE] waits for ever.
      */
     public val decoderTimeout: Duration = 5.seconds,
 ) {

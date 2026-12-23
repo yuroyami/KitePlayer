@@ -645,6 +645,9 @@ internal class FaultPlan(
     /** True makes the video decoder refuse every packet, as a full codec does, until set back. */
     var videoSendsRefused: Boolean = false
 
+    /** True makes the audio decoder refuse every packet and give nothing, until set back. */
+    var audioSendsRefused: Boolean = false
+
     /**
      * How long every video `send` takes: a decoder that cannot keep up with real time.
      *
@@ -1997,7 +2000,7 @@ internal class ScriptedAudioDecoder(
         private set
 
     override suspend fun send(packet: PlayerPacket?): Boolean {
-        if (pending.size >= CAPACITY) return false
+        if (pending.size >= CAPACITY || faults.audioSendsRefused) return false
         if (packet == null) {
             ending = true
             return true

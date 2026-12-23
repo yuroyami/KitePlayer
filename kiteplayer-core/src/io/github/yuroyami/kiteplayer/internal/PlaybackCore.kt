@@ -8442,6 +8442,7 @@ internal class PlaybackCore(
         val active = session
         askForReadableSound(active)
         takeDeviceChange(active)
+        askForLivingOutput(active)
         val asked = outputChangeAsked.value ?: return
         val old = active?.audio
         val lane = active?.audioLane
@@ -8622,6 +8623,29 @@ internal class PlaybackCore(
         outputChangeAsked.update { waiting ->
             OutputChange(playback, what, replace = waiting?.playback === playback && waiting.replace, setting = true)
         }
+    }
+
+    /** Watches the output that plays for a stop it says nothing about. Actor only (#1147). */
+    private var outputWatch: OutputWatch? = null
+
+    /**
+     * Opens the output again once the sound stood still for [OUTPUT_STANDS] with sound waiting (#1147).
+     * An output that played and then takes nothing says nothing, and the clock and the picture stop
+     * with it. The new output is watched from its first sample on, so a device that never starts is
+     * opened once and not for ever. The item does not fail, because a phone call looks the same from
+     * here. A page's output waits for its viewer, so nothing is asked there.
+     */
+    private fun askForLivingOutput(active: OpenSession?) {
+        val playback = active?.audio?.takeIf {
+            status == PlaybackStatus.Playing && active.audioLane != null && !browserOwnsSockets && it.buffered > Duration.ZERO
+        }
+        if (playback == null) {
+            outputWatch = null
+            return
+        }
+        val watch = outputWatch?.takeIf { it.playback === playback } ?: OutputWatch(playback).also { outputWatch = it }
+        if (!watch.standsFor(playback.position()?.micros ?: return, clock.nanos(), OUTPUT_STANDS)) return
+        outputChangeAsked.value = OutputChange(playback, "the output took no sound for $OUTPUT_STANDS", replace = true)
     }
 
     /** Asks for an output that decodes when the units of the sound cannot be read for a receiver (#1178). */
@@ -19238,6 +19262,12 @@ internal class PlaybackCore(
         var heldPacket: io.github.yuroyami.kiteplayer.spi.PlayerPacket? = null
         var heldPacketEpoch: Generation? = null
         var heldFor: AudioLane? = null
+        // A decoder with a worker of its own may refuse a packet and have nothing to give yet (#1275).
+        val watch = DecoderWatch(config.buffer.decoderTimeout, clock)
+        suspend fun waitForDecoder() {
+            check(!watch.hangs()) { "it took no packet and gave no sound for ${config.buffer.decoderTimeout}" }
+            worker.nap(WORKER_POLL)
+        }
         val keep: (AudioBuffer) -> Unit = { buffer ->
             heldBuffer?.close()
             heldBuffer = buffer
@@ -19252,6 +19282,7 @@ internal class PlaybackCore(
                     lane = session.audioLane
                     ending = false
                     broken = false
+                    watch.worked()
                     if (heldFor !== lane || heldBuffer?.let { it.generation != epoch } == true || (heldPacket != null && heldPacketEpoch != epoch)) {
                         heldBuffer?.close()
                         heldPacket?.close()
@@ -19280,7 +19311,10 @@ internal class PlaybackCore(
                         heldBuffer = null
                         if (!offerBuffer(session, worker, pending, epoch, keep)) continue
                     }
-                    if (heldPacket == null && passBuffer(session, worker, decoder, epoch, keep)) continue
+                    if (heldPacket == null && passBuffer(session, worker, decoder, epoch, keep)) {
+                        watch.worked()
+                        continue
+                    }
                     // A drained decoder takes nothing more. A sound that was over only for now and gives
                     // packets again gets a new decoder from the actor, and this lane then starts over (#570).
                     if (ending) {
@@ -19289,7 +19323,13 @@ internal class PlaybackCore(
                     }
                     if (queue.isEndOfStream && queue.count == 0) {
                         // Same rule as the video worker: the drain signal counts only when accepted.
-                        if (decoder.send(null)) ending = true
+                        if (decoder.send(null)) {
+                            ending = true
+                        } else if (passBuffer(session, worker, decoder, epoch, keep)) {
+                            watch.worked()
+                        } else {
+                            waitForDecoder()
+                        }
                         continue
                     }
                     val packet = heldPacket?.also { heldPacket = null } ?: queue.poll()
@@ -19298,13 +19338,15 @@ internal class PlaybackCore(
                         continue
                     }
                     var kept = false
+                    var refused = false
                     try {
                         while (!decoder.send(packet)) {
-                            val buffer = decoder.receive() ?: error(
-                                "decoder refused a packet and produced nothing; this violates the codec contract",
-                            )
-                            if (!offerBuffer(session, worker, buffer, epoch, keep)) {
-                                // The decoder has not taken the packet yet, so it is sent after the release.
+                            val buffer = decoder.receive()
+                            if (buffer != null) watch.worked()
+                            refused = buffer == null
+                            if (buffer == null || !offerBuffer(session, worker, buffer, epoch, keep)) {
+                                // The decoder has not taken the packet yet, so it is sent again, after
+                                // the release when the worker parks.
                                 kept = true
                                 heldPacket = packet
                                 heldPacketEpoch = epoch
@@ -19315,6 +19357,7 @@ internal class PlaybackCore(
                     } finally {
                         if (!kept) packet.close()
                     }
+                    if (refused) waitForDecoder() else if (!kept) watch.worked()
                 } catch (failure: Throwable) {
                     throwIfOwnCancellation(failure)
                     // The next item is not heard yet, so its failure drops the preload.
@@ -21127,6 +21170,9 @@ internal class PlaybackCore(
          */
         const val KEPT_PICTURE_GAP_US: Long = 100_000
 
+        /** How long the sound stands still with sound waiting before its output is opened again (#1147). */
+        val OUTPUT_STANDS: Duration = 10.seconds
+
         /** How long the device is given to play out what it holds. */
         val DRAIN_DEADLINE: Duration = 5.seconds
 
@@ -21511,11 +21557,36 @@ internal sealed interface SeekResult {
     data class Rejected(val reason: String) : SeekResult
 }
 
+/** How long the sound of [playback] has stood still since it last moved (#1147). */
+private class OutputWatch(val playback: AudioPlayback) {
+    private var positionUs = Long.MIN_VALUE
+    private var moved = false
+    private var stoodNanos = 0L
+    private var lastNanos = 0L
+
+    /** One look at the sound's [position]. True once, when it stood for [limit] after it had moved. */
+    fun standsFor(position: Long, now: Long, limit: Duration): Boolean {
+        if (position != positionUs) {
+            moved = positionUs != Long.MIN_VALUE
+            positionUs = position
+            stoodNanos = 0L
+        } else {
+            // A device that slept in between did not play, so one step counts for little.
+            stoodNanos += (now - lastNanos).coerceIn(0L, 500_000_000L)
+        }
+        lastNanos = now
+        if (!moved || stoodNanos < limit.inWholeNanoseconds) return false
+        moved = false
+        return true
+    }
+}
+
 /**
  * How long a video decoder has neither taken a packet nor given a picture (#1147). A codec that hangs
  * says nothing, so the picture stood still for ever while the player said it was playing. The time
  * counts only while no picture waits to be shown, because a decoder with a few output buffers takes
- * nothing until one of them leaves. Used by the video decode lane alone.
+ * nothing until one of them leaves. The sound decode lane has one too, for a decoder that refuses a
+ * packet and gives nothing (#1275). Each lane uses its own alone.
  */
 private class DecoderWatch(private val limit: Duration, private val clock: MonotonicClock) {
     private var idleNanos = 0L
@@ -21528,14 +21599,22 @@ private class DecoderWatch(private val limit: Duration, private val clock: Monot
 
     /** One more look at a decoder that did nothing. Throws once it did nothing for [limit]. */
     fun idle(pictureWaits: Boolean) {
-        if (pictureWaits || limit.isInfinite()) return worked()
+        if (hangs(pictureWaits)) throw VideoDecoderRuntimeFailure("wait", IllegalStateException("it took no packet and gave no picture for $limit"))
+    }
+
+    /** One more look at a decoder that did nothing. True once it did nothing for [limit]. */
+    fun hangs(outputWaits: Boolean = false): Boolean {
+        if (outputWaits || limit.isInfinite()) {
+            worked()
+            return false
+        }
         val now = clock.nanos()
         // A device that slept in between was not a decoder that hung, so one step counts for little.
         if (lastNanos != NEVER) idleNanos += (now - lastNanos).coerceIn(0L, MAX_STEP_NANOS)
         lastNanos = now
-        if (idleNanos < limit.inWholeNanoseconds) return
+        if (idleNanos < limit.inWholeNanoseconds) return false
         worked()
-        throw VideoDecoderRuntimeFailure("wait", IllegalStateException("it took no packet and gave no picture for $limit"))
+        return true
     }
 
     private companion object {

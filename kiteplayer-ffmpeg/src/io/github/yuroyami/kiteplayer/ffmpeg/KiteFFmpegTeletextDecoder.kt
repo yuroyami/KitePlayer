@@ -48,6 +48,7 @@ internal fun teletextPages(stream: PlayerStreamInfo): List<PlayerStreamInfo> {
             language = languages?.getOrNull(page.entry)?.trim()?.takeIf { it.isNotEmpty() },
             isDefault = stream.isDefault && order == 0,
             isAccessibility = stream.isAccessibility || page.type == HEARING_IMPAIRED_PAGE,
+            isHearingImpaired = stream.isHearingImpaired || page.type == HEARING_IMPAIRED_PAGE,
             codecExtradata = page.bytes,
         )
     }

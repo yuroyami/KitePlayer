@@ -500,6 +500,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A preferred language no longer picks a commentary over the film's own sound, and `TrackInfo` has
+  `isCommentary`, `isHearingImpaired` and `isVisualImpaired` for a track menu (#1109).
 - A gapless queue goes on past an item whose sound track holds nothing, where it stood still for
   ever (#1107).
 - A new title or an automatic quality step no longer makes the position of a live stream jump

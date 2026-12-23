@@ -832,6 +832,7 @@ internal class PlaybackCore(
                     title = sourceFile.title ?: sourceFile.uri.substringAfterLast('/'),
                     isForced = hints.forced,
                     isAccessibility = hints.hearingImpaired,
+                    isHearingImpaired = hints.hearingImpaired,
                 ),
                 cues = cues.sortedBy { cue -> cue.startMicros },
                 script = if (isAss) trimmed else null,
@@ -19908,6 +19909,9 @@ private fun List<PlayerStreamInfo>.toTracks(): Tracks = Tracks(
             isDefault = stream.isDefault,
             isForced = stream.isForced,
             isAccessibility = stream.isAccessibility,
+            isCommentary = stream.isCommentary,
+            isHearingImpaired = stream.isHearingImpaired,
+            isVisualImpaired = stream.isVisualImpaired,
             bitrate = stream.bitrate,
             videoSize = stream.visibleVideoSize,
             frameRate = stream.frameRate,
@@ -19930,7 +19934,10 @@ private fun List<PlayerStreamInfo>.toTracks(): Tracks = Tracks(
  * Ordinary tracks outrank descriptive/accessibility ones at every tier: a described track is
  * opt-in listening, not the default face of the media. The sort is stable, so container order
  * still decides inside each rank, and an accessibility track remains reachable when it is the only
- * candidate. A language preference still outranks everything, ordinary-first within the language.
+ * candidate. A language preference still outranks everything, ordinary-first within the language,
+ * and then the track the container marks as the default. A commentary is never picked while the
+ * media has another sound, whatever its language: a viewer who asked for English wants the film
+ * (#1109).
  */
 internal fun pickAudioStream(
     streams: List<PlayerStreamInfo>,
@@ -19952,8 +19959,6 @@ internal fun pickAudioStream(
 private fun closerMixOf(chosen: PlayerStreamInfo, audio: List<PlayerStreamInfo>, outputChannels: Int): PlayerStreamInfo {
     val chosenChannels = chosen.channels ?: return chosen
     fun distance(channels: Int) = kotlin.math.abs(channels - outputChannels)
-    fun isCommentary(stream: PlayerStreamInfo) =
-        stream.isCommentary || stream.title?.contains("comment", ignoreCase = true) == true
     if (isCommentary(chosen)) return chosen
     val sameLanguage: (PlayerStreamInfo) -> Boolean = if (chosen.language.isNullOrBlank()) {
         { it.language.isNullOrBlank() }
@@ -19968,15 +19973,19 @@ private fun closerMixOf(chosen: PlayerStreamInfo, audio: List<PlayerStreamInfo>,
         ?.first ?: chosen
 }
 
+/** Marked as commentary by the container, or by its name, as many files that set no flag do. */
+private fun isCommentary(stream: PlayerStreamInfo): Boolean =
+    stream.isCommentary || stream.title?.contains("comment", ignoreCase = true) == true
+
 private fun pickAudioByLanguage(audio: List<PlayerStreamInfo>, preferredLanguages: List<String>): PlayerStreamInfo {
-    val ranked = audio.sortedBy { it.isAccessibility }
+    val ranked = audio.filterNot(::isCommentary).ifEmpty { audio }.sortedBy { it.isAccessibility }
     // Codes are compared as languages, not as spellings, so `ja` finds a `jpn` track (#435). The
     // first preference that any track matches decides; ordinary tracks still come first inside it,
-    // and then the track whose script and region agree with the preference.
+    // and then the track whose script and region agree with the preference, and the default one.
     val preferences = LanguagePreferences(preferredLanguages)
     if (!preferences.isEmpty) {
         ranked.mapNotNull { stream -> preferences.match(stream.language, stream.title)?.let { stream to it } }
-            .sortedWith(compareBy({ it.second.preference }, { it.first.isAccessibility }, { -it.second.closeness }))
+            .sortedWith(compareBy({ it.second.preference }, { it.first.isAccessibility }, { -it.second.closeness }, { !it.first.isDefault }))
             .firstOrNull()?.let { return it.first }
     }
     return ranked.firstOrNull { it.isDefault && !it.isAccessibility }

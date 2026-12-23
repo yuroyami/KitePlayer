@@ -484,6 +484,16 @@ public class PlayerStreamInfo(
      * Audio. Passthrough reads it to tell those from plain E-AC-3 and core DTS.
      */
     public val codecProfile: Int? = null,
+    /**
+     * The container marks this stream as made for hearing impaired viewers, such as subtitles that
+     * name each sound. [isAccessibility] is true for it too.
+     */
+    public val isHearingImpaired: Boolean = false,
+    /**
+     * The container marks this stream as made for visually impaired viewers, such as a sound with
+     * audio description. [isAccessibility] is true for it too.
+     */
+    public val isVisualImpaired: Boolean = false,
 ) {
     /** The constructor from before [codecProfile], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -608,7 +618,9 @@ public class PlayerStreamInfo(
             projection == other.projection &&
             stereo3d == other.stereo3d &&
             codecProfile == other.codecProfile &&
-            (codecExtradata?.contentEquals(other.codecExtradata) ?: (other.codecExtradata == null))
+            (codecExtradata?.contentEquals(other.codecExtradata) ?: (other.codecExtradata == null)) &&
+            isHearingImpaired == other.isHearingImpaired &&
+            isVisualImpaired == other.isVisualImpaired
     }
 
     override fun hashCode(): Int {
@@ -642,6 +654,8 @@ public class PlayerStreamInfo(
         result = 31 * result + (stereo3d?.hashCode() ?: 0)
         result = 31 * result + (codecProfile ?: 0)
         result = 31 * result + (codecExtradata?.contentHashCode() ?: 0)
+        result = 31 * result + isHearingImpaired.hashCode()
+        result = 31 * result + isVisualImpaired.hashCode()
         return result
     }
 
@@ -655,7 +669,8 @@ public class PlayerStreamInfo(
             "codecExtradata=${codecExtradata.contentToString()}, metadata=$metadata, " +
             "fieldOrder=$fieldOrder, hdr=$hdr, mirrored=$mirrored, dolbyVision=$dolbyVision, " +
             "isCommentary=$isCommentary, crop=$crop, projection=$projection, stereo3d=$stereo3d, " +
-            "codecProfile=$codecProfile)"
+            "codecProfile=$codecProfile, isHearingImpaired=$isHearingImpaired, " +
+            "isVisualImpaired=$isVisualImpaired)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -689,6 +704,8 @@ public class PlayerStreamInfo(
         projection: VideoProjection? = this.projection,
         stereo3d: io.github.yuroyami.kiteplayer.Stereo3dLayout? = this.stereo3d,
         codecProfile: Int? = this.codecProfile,
+        isHearingImpaired: Boolean = this.isHearingImpaired,
+        isVisualImpaired: Boolean = this.isVisualImpaired,
     ): PlayerStreamInfo = PlayerStreamInfo(
         index = index,
         kind = kind,
@@ -720,6 +737,8 @@ public class PlayerStreamInfo(
         projection = projection,
         stereo3d = stereo3d,
         codecProfile = codecProfile,
+        isHearingImpaired = isHearingImpaired,
+        isVisualImpaired = isVisualImpaired,
     )
 
     /** The copy from before [codecProfile], kept for compiled callers. */

@@ -96,6 +96,7 @@ class WorkerProtocolTest {
             ),
             TrackInfo(
                 TrackId(1), TrackKind.Audio, "aac", language = "jpn", isForced = true, isAccessibility = true,
+                isCommentary = true, isHearingImpaired = true, isVisualImpaired = true,
                 sampleRate = 48_000, channels = 6,
             ),
             TrackInfo(

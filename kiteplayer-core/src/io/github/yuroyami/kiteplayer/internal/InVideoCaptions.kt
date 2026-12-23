@@ -56,6 +56,7 @@ internal fun cea708StreamOf(video: PlayerStreamInfo, service: Int): PlayerStream
     language = video.language.takeIf { service == 1 },
     title = "Service $service",
     isAccessibility = true,
+    isHearingImpaired = true,
     isSparse = true,
 )
 
@@ -87,6 +88,7 @@ internal fun captionStreamOf(video: PlayerStreamInfo, channel: Int = 1): PlayerS
     language = video.language.takeIf { channel == 1 },
     title = "CC$channel",
     isAccessibility = true,
+    isHearingImpaired = true,
     isSparse = true,
 )
 

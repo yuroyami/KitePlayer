@@ -89,6 +89,21 @@ public class TrackInfo(
      * [KitePlayer.setStereo3dMode].
      */
     public val stereo3d: Stereo3dLayout? = null,
+    /**
+     * The container marks this track as commentary, such as a director talking over the film. The
+     * player never picks one for its language while the film has another sound (#1109).
+     */
+    public val isCommentary: Boolean = false,
+    /**
+     * The track is made for hearing impaired viewers, such as subtitles that name each sound.
+     * [isAccessibility] is true for it too.
+     */
+    public val isHearingImpaired: Boolean = false,
+    /**
+     * The track is made for visually impaired viewers, such as a sound with audio description.
+     * [isAccessibility] is true for it too.
+     */
+    public val isVisualImpaired: Boolean = false,
 ) {
     /** The constructor from before [stereo3d], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -157,6 +172,9 @@ public class TrackInfo(
             }
             if (isEmpty()) append(codec)
             if (isForced) append(" [forced]")
+            if (isCommentary && title?.contains("comment", ignoreCase = true) != true) append(" [commentary]")
+            if (isHearingImpaired) append(" [hearing impaired]")
+            if (isVisualImpaired) append(" [audio description]")
         }
 
     /**
@@ -192,7 +210,10 @@ public class TrackInfo(
             projection == other.projection &&
             rotationDegrees == other.rotationDegrees &&
             mirrored == other.mirrored &&
-            stereo3d == other.stereo3d
+            stereo3d == other.stereo3d &&
+            isCommentary == other.isCommentary &&
+            isHearingImpaired == other.isHearingImpaired &&
+            isVisualImpaired == other.isVisualImpaired
     }
 
     override fun hashCode(): Int {
@@ -216,6 +237,9 @@ public class TrackInfo(
         result = 31 * result + rotationDegrees
         result = 31 * result + mirrored.hashCode()
         result = 31 * result + stereo3d.hashCode()
+        result = 31 * result + isCommentary.hashCode()
+        result = 31 * result + isHearingImpaired.hashCode()
+        result = 31 * result + isVisualImpaired.hashCode()
         return result
     }
 
@@ -225,7 +249,8 @@ public class TrackInfo(
             "bitrate=$bitrate, videoSize=$videoSize, frameRate=$frameRate, sampleRate=$sampleRate, " +
             "channels=$channels, isCoverArt=$isCoverArt, metadata=$metadata, " +
             "dolbyVision=$dolbyVision, projection=$projection, rotationDegrees=$rotationDegrees, " +
-            "mirrored=$mirrored, stereo3d=$stereo3d)"
+            "mirrored=$mirrored, stereo3d=$stereo3d, isCommentary=$isCommentary, " +
+            "isHearingImpaired=$isHearingImpaired, isVisualImpaired=$isVisualImpaired)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -249,6 +274,9 @@ public class TrackInfo(
         rotationDegrees: Int = this.rotationDegrees,
         mirrored: Boolean = this.mirrored,
         stereo3d: Stereo3dLayout? = this.stereo3d,
+        isCommentary: Boolean = this.isCommentary,
+        isHearingImpaired: Boolean = this.isHearingImpaired,
+        isVisualImpaired: Boolean = this.isVisualImpaired,
     ): TrackInfo = TrackInfo(
         id = id,
         kind = kind,
@@ -270,6 +298,9 @@ public class TrackInfo(
         rotationDegrees = rotationDegrees,
         mirrored = mirrored,
         stereo3d = stereo3d,
+        isCommentary = isCommentary,
+        isHearingImpaired = isHearingImpaired,
+        isVisualImpaired = isVisualImpaired,
     )
 
     /** The copy from before [stereo3d], kept for compiled callers. */

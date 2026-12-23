@@ -3,6 +3,8 @@
 package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.VariantFit
 import io.github.yuroyami.kiteplayer.VideoSize
@@ -727,4 +729,46 @@ public fun hlsSuggestedStartUs(text: String, master: String? = null): Long? {
         .sumOf { it.removePrefix("#EXTINF:").substringBefore(',').toDoubleOrNull() ?: 0.0 }
     val seconds = (if (offset < 0) totalSeconds + offset else offset).coerceIn(0.0, totalSeconds)
     return (seconds * 1_000_000).toLong()
+}
+
+/**
+ * The refusal of an HLS playlist protected by digital rights management, or null for one this
+ * player plays (#624). A key line refuses when its method is `SAMPLE-AES-CTR`, which FFmpeg reads
+ * as no encryption at all, when its `KEYFORMAT` is not `identity`, as Widevine, PlayReady and
+ * FairPlay write theirs, or when its key is at an address of another kind than http, https or
+ * data, as FairPlay's `skd:` is. FFmpeg keeps the last key line of a segment whatever its format, so
+ * one protected line is enough to refuse, even beside one it could read.
+ *
+ * Not for Java callers. The JVM shows this function, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public fun hlsDrmRefusal(text: String, label: String): PlaybackException? {
+    for (raw in text.lineSequence()) {
+        val line = raw.trim()
+        if (!line.startsWith("#EXT-X-KEY:") && !line.startsWith("#EXT-X-SESSION-KEY:")) continue
+        val attributes = parseHlsAttributes(line.substringAfter(':'))
+        val method = attributes["METHOD"]?.uppercase() ?: continue
+        if (method == "NONE") continue
+        val format = attributes["KEYFORMAT"]?.trim()?.takeIf { it.isNotEmpty() } ?: "identity"
+        val uri = attributes["URI"].orEmpty()
+        val scheme = uri.substringBefore(':', "").lowercase().takeIf { ':' in uri && it.all { c -> c.isLetterOrDigit() || c in "+-." } }
+        val system = when {
+            !format.equals("identity", ignoreCase = true) -> drmSystemOf(format)
+            scheme != null && scheme !in setOf("http", "https", "data") -> if (scheme == "skd") "FairPlay" else "a key at a $scheme: address"
+            method == "SAMPLE-AES-CTR" -> "SAMPLE-AES-CTR"
+            else -> null
+        } ?: continue
+        return PlaybackException(PlaybackError.DrmUnsupported(label, system))
+    }
+    return null
+}
+
+/** The protection a `KEYFORMAT` names, by its common name where it has one. */
+private fun drmSystemOf(format: String): String = when (format.lowercase()) {
+    "urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed" -> "Widevine"
+    "com.apple.streamingkeydelivery" -> "FairPlay"
+    "com.microsoft.playready", "urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95" -> "PlayReady"
+    else -> format
 }

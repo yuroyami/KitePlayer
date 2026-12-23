@@ -38,6 +38,11 @@ player.open(lesson)
 - It follows the variables of an HLS playlist, `EXT-X-DEFINE`, to the segments that playback would
   ask for.
 
+- It takes the highest quality within the limits whatever its codec is, unless
+  `DownloadSelection.playsCodec` refuses it. Give it `::playsCodec` of `kiteplayer-ffmpeg`, the rule
+  of the default player, so the stored quality is one that this device decodes.
+- A stream protected by digital rights management is refused before its first segment.
+
 ## Pause, resume and remove
 
 Cancelling the collection pauses the download. Collecting again, even in a new process with a

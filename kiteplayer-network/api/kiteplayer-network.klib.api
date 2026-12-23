@@ -47,7 +47,7 @@ final class io.github.yuroyami.kiteplayer.network/DownloadProgress { // io.githu
 }
 
 final class io.github.yuroyami.kiteplayer.network/DownloadSelection { // io.github.yuroyami.kiteplayer.network/DownloadSelection|null[0]
-    constructor <init>(kotlin/Int? = ..., kotlin/Long? = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ...) // io.github.yuroyami.kiteplayer.network/DownloadSelection.<init>|<init>(kotlin.Int?;kotlin.Long?;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
+    constructor <init>(kotlin/Int? = ..., kotlin/Long? = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Function1<kotlin/String, kotlin/Boolean>? = ...) // io.github.yuroyami.kiteplayer.network/DownloadSelection.<init>|<init>(kotlin.Int?;kotlin.Long?;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.Function1<kotlin.String,kotlin.Boolean>?){}[0]
 
     final val audioLanguages // io.github.yuroyami.kiteplayer.network/DownloadSelection.audioLanguages|{}audioLanguages[0]
         final fun <get-audioLanguages>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.network/DownloadSelection.audioLanguages.<get-audioLanguages>|<get-audioLanguages>(){}[0]
@@ -55,10 +55,12 @@ final class io.github.yuroyami.kiteplayer.network/DownloadSelection { // io.gith
         final fun <get-maxBitrate>(): kotlin/Long? // io.github.yuroyami.kiteplayer.network/DownloadSelection.maxBitrate.<get-maxBitrate>|<get-maxBitrate>(){}[0]
     final val maxVideoHeight // io.github.yuroyami.kiteplayer.network/DownloadSelection.maxVideoHeight|{}maxVideoHeight[0]
         final fun <get-maxVideoHeight>(): kotlin/Int? // io.github.yuroyami.kiteplayer.network/DownloadSelection.maxVideoHeight.<get-maxVideoHeight>|<get-maxVideoHeight>(){}[0]
+    final val playsCodec // io.github.yuroyami.kiteplayer.network/DownloadSelection.playsCodec|{}playsCodec[0]
+        final fun <get-playsCodec>(): kotlin/Function1<kotlin/String, kotlin/Boolean>? // io.github.yuroyami.kiteplayer.network/DownloadSelection.playsCodec.<get-playsCodec>|<get-playsCodec>(){}[0]
     final val subtitleLanguages // io.github.yuroyami.kiteplayer.network/DownloadSelection.subtitleLanguages|{}subtitleLanguages[0]
         final fun <get-subtitleLanguages>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.network/DownloadSelection.subtitleLanguages.<get-subtitleLanguages>|<get-subtitleLanguages>(){}[0]
 
-    final fun copy(kotlin/Int? = ..., kotlin/Long? = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ...): io.github.yuroyami.kiteplayer.network/DownloadSelection // io.github.yuroyami.kiteplayer.network/DownloadSelection.copy|copy(kotlin.Int?;kotlin.Long?;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
+    final fun copy(kotlin/Int? = ..., kotlin/Long? = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Function1<kotlin/String, kotlin/Boolean>? = ...): io.github.yuroyami.kiteplayer.network/DownloadSelection // io.github.yuroyami.kiteplayer.network/DownloadSelection.copy|copy(kotlin.Int?;kotlin.Long?;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.Function1<kotlin.String,kotlin.Boolean>?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/DownloadSelection.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.network/DownloadSelection.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.network/DownloadSelection.toString|toString(){}[0]

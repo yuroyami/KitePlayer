@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.VariantFit
 import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.network.HlsVariant
 import io.github.yuroyami.kiteplayer.network.chooseHlsVariant
+import io.github.yuroyami.kiteplayer.network.hlsDrmRefusal
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 
 import kotlin.test.Test

@@ -207,10 +207,7 @@ internal class AppleNowPlaying(
     }
 
     private fun skipBy(by: Duration) {
-        scope.launch {
-            val target = (player.position() + by).coerceAtLeast(Duration.ZERO)
-            val _ = runCatching { player.seek(target) }
-        }
+        val _ = runCatching { player.requestSeekBy(by) }
     }
 
     /** Withdraws the buttons and stops writing. The card is left to whoever owns it next. */

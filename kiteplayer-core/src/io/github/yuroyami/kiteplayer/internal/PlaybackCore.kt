@@ -2379,15 +2379,6 @@ internal class PlaybackCore(
         post(CoreCommand.SeekLater(SeekRequest(SeekTarget.Relative(offset), mode, keyframe = keyframeChoice.value)))
     }
 
-    /** Seeks to a fraction of the duration. What dragging a seek bar produces. */
-    fun seekToFractionLater(fraction: Double, mode: SeekMode) {
-        require(fraction.isFinite() && fraction >= 0.0 && fraction <= 1.0) {
-            "a seek bar position must be between 0 and 1, was $fraction"
-        }
-        checkOpenFor("requestSeek")
-        post(CoreCommand.SeekLater(SeekRequest(SeekTarget.Factor(fraction), mode, keyframe = keyframeChoice.value)))
-    }
-
     suspend fun stop() {
         val reply = CompletableDeferred<Unit>()
         send(CoreCommand.Stop(reply))
@@ -6995,7 +6986,6 @@ internal class PlaybackCore(
         val target = when (val to = request.target) {
             is SeekTarget.Absolute -> to.position.micros
             is SeekTarget.Relative -> from + to.offset.inWholeMicroseconds
-            is SeekTarget.Factor -> wait.duration?.let { origin + (it.inWholeMicroseconds * to.fraction).toLong() } ?: from
         }
         val endUs = wait.duration?.let { origin + it.inWholeMicroseconds }
         val at = target.coerceAtLeast(origin).let { if (endUs != null) it.coerceAtMost(endUs) else it }
@@ -11589,7 +11579,6 @@ internal class PlaybackCore(
             is SeekTarget.Absolute -> target.itemUs ?: (target.position.micros - originUs)
             is SeekTarget.Relative -> basisUs - originUs + target.offset.inWholeMicroseconds
             // A timeline whose length is not known yet (#1019) stays where it is, as plain media does.
-            is SeekTarget.Factor -> if (timeline.lengthUs == NO_RUN_END) basisUs - originUs else (timeline.lengthUs * target.fraction).toLong()
         }
         return itemUs.coerceIn(0L, timeline.lengthUs)
     }
@@ -13545,7 +13534,6 @@ internal class PlaybackCore(
         val targetUs = when (val target = request.target) {
             is SeekTarget.Absolute -> target.itemUs ?: (target.position.micros - itemOriginMicros.value)
             is SeekTarget.Relative -> fromUs + target.offset.inWholeMicroseconds
-            is SeekTarget.Factor -> publishedDuration(active)?.let { (it.inWholeMicroseconds * target.fraction).toLong() } ?: return false
         }
         if (targetUs <= fromUs) return false
         val jumped = timedEventsState.value.asSequence()
@@ -13583,7 +13571,6 @@ internal class PlaybackCore(
         val targetUs = when (val target = request.target) {
             is SeekTarget.Absolute -> target.itemUs ?: (target.position.micros - itemOriginMicros.value)
             is SeekTarget.Relative -> playing.heldItemUs + target.offset.inWholeMicroseconds
-            is SeekTarget.Factor -> playing.mainDuration?.let { (it.inWholeMicroseconds * target.fraction).toLong() } ?: playing.heldItemUs
         }.coerceAtLeast(0L)
         dropPending(null)
         emitEvent(PlayerEvent.InterstitialEnded(playing.playback.copy(position = assetPlayedUs(playing).microseconds), io.github.yuroyami.kiteplayer.InterstitialEnd.Sought))

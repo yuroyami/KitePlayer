@@ -245,7 +245,7 @@ class SeekMachineTest {
         harness.openWithRenderer()
 
         harness.core.seekByLater(500.milliseconds, SeekMode.Keyframe)
-        harness.core.seekToFractionLater(0.5, SeekMode.Keyframe)
+        harness.core.seekLater(Pts(2_000_000), SeekMode.Keyframe)
         harness.run(2.seconds)
 
         assertEquals(1, harness.core.seekFlushCycles)

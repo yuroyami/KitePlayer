@@ -296,6 +296,21 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Asks for a seek by [offset] from where playback is, negative for back, and returns at once
+     * (#1279). What a skip button or a held arrow key calls: calls that arrive faster than the
+     * pipeline can serve add up, so three calls of ten seconds move by thirty. A target outside the
+     * item lands on its start or its end. A source that cannot seek ignores it, as [requestSeek] says.
+     *
+     * @throws IllegalArgumentException when [offset] is infinite.
+     * @throws IllegalStateException after terminal close has been requested.
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun requestSeekBy(offset: Duration, mode: SeekMode = SeekMode.KeyframeThenRefine) {
+        require(offset.isFinite()) { "requestSeekBy needs a finite offset, was $offset" }
+        core.seekByLater(offset, mode)
+    }
+
+    /**
      * The time of day at which [position] of the current item was broadcast, in milliseconds since
      * 1970 UTC, for a stream that states it: HLS with `EXT-X-PROGRAM-DATE-TIME` on its segments,
      * and DASH with the manifest's `availabilityStartTime` (#444). Null for a stream that states

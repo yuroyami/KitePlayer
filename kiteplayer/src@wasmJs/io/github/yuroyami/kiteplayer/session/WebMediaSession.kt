@@ -91,10 +91,7 @@ public class KitePlayerMediaSession(
     }
 
     private fun skipBy(by: Duration) {
-        scope.launch {
-            val target = (player.position() + by).coerceAtLeast(Duration.ZERO)
-            val _ = runCatching { player.seek(target) }
-        }
+        val _ = runCatching { player.requestSeekBy(by) }
     }
 
     override fun close() {

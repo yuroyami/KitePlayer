@@ -33,7 +33,7 @@ internal data class SeekRequest(
      *   the last press.
      * - An absolute target absorbs any pending relative offsets, because dragging a seek bar
      *   supersedes whatever key presses came before it.
-     * - A frame step or a factor overwrites, because both are exact requests about a specific place.
+     * - A frame step overwrites, because it is an exact request about a specific place.
      * - The stricter of the two modes wins, so a precise request is never silently downgraded to a
      *   keyframe seek by a later coarse one.
      * - The landing follows the newer request, because it describes the newer target: a backward
@@ -52,19 +52,14 @@ internal data class SeekRequest(
     }
 
     /**
-     * Resolves this request against the current position and duration. A fraction is taken of
-     * the span from [floor] to [duration]; the target is cut at [floor], where the item starts in
-     * its file (#456), and at [ceiling], which is the duration unless the duration is only an
-     * estimate, which cuts nothing (#422).
+     * Resolves this request against the current position. The target is cut at [floor], where the
+     * item starts in its file (#456), and at [ceiling], which is the [duration] unless the duration
+     * is only an estimate, which cuts nothing (#422).
      */
     fun resolve(position: Pts, duration: Pts?, ceiling: Pts? = duration, floor: Pts = Pts.Zero): Pts {
         val raw = when (target) {
             is SeekTarget.Absolute -> target.position
             is SeekTarget.Relative -> Pts(position.micros + target.offset.inWholeMicroseconds)
-            is SeekTarget.Factor -> {
-                val end = duration?.micros ?: return position
-                Pts(floor.micros + ((end - floor.micros) * target.fraction).toLong())
-            }
         }
         val clampedLow = if (raw < floor) floor else raw
         val total = ceiling ?: return clampedLow
@@ -101,8 +96,6 @@ internal sealed interface SeekTarget {
      */
     data class Absolute(val position: Pts, val itemUs: Long? = null) : SeekTarget
     data class Relative(val offset: Duration) : SeekTarget
-    /** A fraction of the total duration, from 0.0 to 1.0. What a seek bar produces. */
-    data class Factor(val fraction: Double) : SeekTarget
 }
 
 /**

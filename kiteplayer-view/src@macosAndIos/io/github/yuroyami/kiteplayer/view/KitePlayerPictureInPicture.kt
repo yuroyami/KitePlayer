@@ -248,12 +248,9 @@ internal class PlaybackDelegate(
         val seconds = CMTimeGetSeconds(interval)
         // The system sends its own interval, but a zero or unreadable one still has to move.
         val by = if (seconds.isFinite() && seconds != 0.0) seconds.seconds else skipInterval
-        scope.launch {
-            val target = (player.position() + by).coerceAtLeast(Duration.ZERO)
-            val _ = runCatching { player.seek(target) }
-            // The window waits for this before it draws again.
-            done()
-        }
+        val _ = runCatching { player.requestSeekBy(by) }
+        // The window waits for this before it draws again.
+        done()
     }
 
     override fun pictureInPictureController(

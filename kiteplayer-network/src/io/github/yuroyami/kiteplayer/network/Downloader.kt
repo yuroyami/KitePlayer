@@ -38,7 +38,7 @@ internal class Downloader(
         val root = KtorMediaIo.open(item.uri, client, item.headers, HttpReaderPolicy(), redirects = null, downloads = downloads)
         root.use {
             val plan = plan(root)
-            store.open(downloads.listName).use { it.putRecord(Downloads.encodeList(plan.bodies.map { body -> body.name } + plan.addresses.keys)) }
+            downloads.list(plan.bodies.map { it.name } + plan.addresses.keys)
             total = plan.bodies.size + plan.addresses.size
             for (body in plan.bodies) {
                 if (!holds(body.name)) put(body)

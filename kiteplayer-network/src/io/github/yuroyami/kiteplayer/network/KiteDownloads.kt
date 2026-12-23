@@ -80,15 +80,20 @@ public object KiteDownloads {
     }
 
     /**
+     * The addresses of the items that [store] holds a download of, finished or not, in the order
+     * in which they were started (#1277). It reads one small file.
+     */
+    public fun items(store: SegmentStore): List<String> = Downloads.items(store)
+
+    /**
      * Removes from [store] everything that was downloaded for [item]. Does nothing when there is
-     * none. It deletes a file for every resource, so call it off the main thread.
+     * none. A resource that another download needs too, such as the opening segments that the
+     * episodes of a show share, stays until the last download that needs it is removed (#1277).
+     * Cancel a running download of [item] first. This deletes a file for every resource, so call it
+     * off the main thread.
      */
     public fun remove(item: MediaItem, store: SegmentStore) {
-        val downloads = Downloads(store, offline = false, item.uri)
-        val names = store.open(downloads.listName).use { entry -> entry.record?.let(Downloads::decodeList) }
-        names?.forEach(store::remove)
-        store.remove(downloads.listName)
-        store.remove(downloads.stateName)
+        Downloads(store, offline = false, item.uri).remove()
     }
 }
 

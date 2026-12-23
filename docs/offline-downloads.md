@@ -35,7 +35,8 @@ player.open(lesson)
 Cancelling the collection pauses the download. Collecting again, even in a new process with a
 new store over the same directory, resumes it: a resource that is stored is not fetched again.
 `KiteDownloads.status` reads how far a download came with no request, and `KiteDownloads.remove`
-takes it out of the store.
+takes it out of the store. A segment that two downloads share stays until the last of them is
+removed. `KiteDownloads.items` lists the addresses of the items that a store holds.
 
 ## The login and the address
 

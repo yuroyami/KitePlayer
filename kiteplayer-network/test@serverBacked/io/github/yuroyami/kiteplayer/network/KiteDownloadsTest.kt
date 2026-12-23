@@ -70,4 +70,22 @@ class KiteDownloadsTest {
         KiteDownloads.remove(film(), store)
         assertEquals(emptySet(), kept(), "files stayed after the removal")
     }
+
+    @Test
+    fun anEpisodeStillPlaysAfterTheOneBeforeItWasRemoved() = runBlocking {
+        for (episode in 1..2) {
+            server.put("/$episode.m3u8", playlist("intro.ts", "$episode.ts"))
+            server.put("/$episode.ts", ByteArray(10 * episode))
+        }
+        server.put("/intro.ts", ByteArray(5))
+        assertTrue(download(item("/1.m3u8")).finished)
+        assertTrue(download(item("/2.m3u8")).finished)
+        assertEquals(1, server.take().count { it == "/intro.ts" }, "the shared segment was fetched twice")
+        KiteDownloads.remove(item("/1.m3u8"), store)
+        assertEquals(listOf(item("/2.m3u8").uri), KiteDownloads.items(store))
+        assertEquals(true, KiteDownloads.status(item("/2.m3u8"), store)?.finished)
+        assertEquals(null, KiteDownloads.status(item("/1.m3u8"), store))
+        assertEquals(5, offline("/intro.ts", item("/2.m3u8")).size)
+        assertEquals(20, offline("/2.ts", item("/2.m3u8")).size)
+    }
 }

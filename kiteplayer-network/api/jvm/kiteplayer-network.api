@@ -81,6 +81,7 @@ public final class io/github/yuroyami/kiteplayer/network/KiteDownloads {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/network/KiteDownloads;
 	public final fun download (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/network/DownloadSelection;Lio/github/yuroyami/kiteplayer/SegmentStore;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun download$default (Lio/github/yuroyami/kiteplayer/network/KiteDownloads;Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/network/DownloadSelection;Lio/github/yuroyami/kiteplayer/SegmentStore;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public final fun items (Lio/github/yuroyami/kiteplayer/SegmentStore;)Ljava/util/List;
 	public final fun remove (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/SegmentStore;)V
 	public final fun status (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/SegmentStore;)Lio/github/yuroyami/kiteplayer/network/DownloadProgress;
 }

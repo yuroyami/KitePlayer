@@ -482,7 +482,8 @@ internal fun HwdecPolicy.allowsMediaCodec(): Boolean = when (this) {
     HwdecPolicy.Auto -> true
     HwdecPolicy.Require -> true
     HwdecPolicy.Off -> false
-    is HwdecPolicy.Prefer -> false
+    // Android has one hardware kind, and the view's own decoder is its first route (#1412).
+    is HwdecPolicy.Prefer -> HwdecKind.MediaCodec in order
 }
 
 private data class MediaCodecDecoderCandidate(

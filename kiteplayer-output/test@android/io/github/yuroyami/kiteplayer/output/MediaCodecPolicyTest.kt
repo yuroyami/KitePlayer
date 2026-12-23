@@ -23,9 +23,9 @@ class MediaCodecPolicyTest {
     }
 
     @Test
-    fun `prefer stays disabled until cross-factory ordering is globally known`() {
-        assertFalse(HwdecPolicy.Prefer(listOf(HwdecKind.MediaCodec)).allowsMediaCodec())
-        assertFalse(
+    fun `prefer allows MediaCodec when its list names it`() {
+        assertTrue(HwdecPolicy.Prefer(listOf(HwdecKind.MediaCodec)).allowsMediaCodec())
+        assertTrue(
             HwdecPolicy.Prefer(listOf(HwdecKind.VideoToolbox, HwdecKind.MediaCodec))
                 .allowsMediaCodec(),
         )

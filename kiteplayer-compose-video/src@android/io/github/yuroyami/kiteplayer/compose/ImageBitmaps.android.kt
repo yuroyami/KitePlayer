@@ -103,6 +103,7 @@ private class AndroidKiteVideoHardwareRenderer(
             ),
         )
     }
+    private val displayRate = displayRateWatch(delegate::setDisplayRefreshRate)
     private val guardedFactories = delegate.videoDecoderFactories().map { factory ->
         ConsumerGuardedDecoderFactory(factory, consumer)
     }
@@ -118,7 +119,7 @@ private class AndroidKiteVideoHardwareRenderer(
         }
         val binding = tracker.bind(view)
         // The bridge paces and mixes against the refresh of the display that shows this view (#738, #696).
-        delegate.setDisplayRefreshRate(view.display?.refreshRate ?: 0f)
+        displayRate.follow(view, binding)
         if (binding != null || tracker.hasUsableConsumer) {
             consumer.activate()
         } else {
@@ -129,6 +130,7 @@ private class AndroidKiteVideoHardwareRenderer(
 
     @RequiresApi(Build.VERSION_CODES.S)
     fun unbindConsumer(binding: Long?, owner: Any, detail: String) {
+        displayRate.leave(binding)
         val tracker = completionTracker ?: return
         if (!tracker.unbind(binding, owner)) consumer.pause(detail)
     }
@@ -215,6 +217,7 @@ private class AndroidKiteVideoHardwareRenderer(
 
     private fun closeCompletionTrackerOnMain() {
         val close = {
+            displayRate.close()
             completionTracker?.close()
             completionTracker = null
         }

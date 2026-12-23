@@ -55,10 +55,11 @@ public object Waveforms {
      * [stream] names a stream of the first run. Reads the whole stream; seconds on a long
      * album, which it runs on the blocking-work dispatcher by itself, as [Thumbnails.at] does, so a
      * caller on the main thread may call it as it is (#923). Samples are placed by counting them from the start
-     * at the stream's rate, so a file with gaps in its timeline draws them closed up.
+     * at the stream's rate, so a file with gaps in its timeline draws them closed up. The buckets
+     * cover the sound that was read, not the length the file states or FFmpeg guesses (#1208).
      *
      * @throws IllegalArgumentException for [buckets] below one, an item with no such audio
-     *         stream, or a stream whose duration is unknown and so cannot be divided
+     *         stream, or a stream that holds no sound and states no length
      * @throws io.github.yuroyami.kiteffmpeg.FFmpegException when the open or the decode fails
      */
     @Throws(Exception::class)
@@ -67,10 +68,9 @@ public object Waveforms {
 
     private suspend fun waveformOf(item: MediaItem, buckets: Int, stream: TrackId?): Waveform {
         require(buckets > 0) { "buckets must be positive, was $buckets" }
-        val peaks = FloatArray(buckets)
-        val squares = DoubleArray(buckets)
-        val counts = IntArray(buckets)
-        var durationMicros = 0L
+        val slices = SoundSlices(buckets)
+        var totalMicros = 0L
+        var statedMicros: Long? = null
         var language: String? = null
         // The buckets span every stream run, and each run's samples count from where it starts (#706).
         eachRun(item) { place, source ->
@@ -87,8 +87,9 @@ public object Waveforms {
             }
             if (place.first) {
                 language = chosen.language
-                durationMicros = place.totalUs ?: chosen.durationMicros?.takeIf { it > 0 } ?: source.durationMicros?.takeIf { it > 0 }
-                    ?: throw IllegalArgumentException("${item.label} has no known duration to divide into buckets")
+                // The runs are listed with their lengths, and one may have no sound.
+                totalMicros = place.totalUs ?: 0L
+                statedMicros = chosen.durationMicros?.takeIf { it > 0 } ?: source.durationMicros?.takeIf { it > 0 }
             }
             var samplesSoFar = 0L
             source.decodedFrames(chosen).collect { frame ->
@@ -100,20 +101,81 @@ public object Waveforms {
                     for (sample in 0 until info.sampleCount) {
                         var mono = 0f
                         for (channel in 0 until channels) mono += floats[sample * channels + channel]
-                        mono /= channels
-                        val micros = place.atUs + (samplesSoFar + sample) * 1_000_000L / info.sampleRate
-                        val bucket = (micros * buckets / durationMicros).toInt().coerceIn(0, buckets - 1)
-                        val magnitude = abs(mono)
-                        if (magnitude > peaks[bucket]) peaks[bucket] = magnitude
-                        squares[bucket] += mono.toDouble() * mono
-                        counts[bucket]++
+                        slices.add(place.atUs + (samplesSoFar + sample) * 1_000_000L / info.sampleRate, mono / channels)
                     }
                     samplesSoFar += info.sampleCount
+                    totalMicros = maxOf(totalMicros, place.atUs + samplesSoFar * 1_000_000L / info.sampleRate)
                 }
             }
         }
-        val rms = FloatArray(buckets) { if (counts[it] == 0) 0f else sqrt(squares[it] / counts[it]).toFloat() }
-        return Waveform((durationMicros / buckets).microseconds, peaks, rms)
+        // A stream that held no sound at all is drawn silent, for as long as it says it is.
+        if (totalMicros == 0L) {
+            totalMicros = statedMicros ?: throw IllegalArgumentException("${item.label} holds no sound to divide into buckets")
+        }
+        return slices.waveform(totalMicros)
+    }
+}
+
+/**
+ * The peaks and squares of a sound whose length is known only at its end (#1208), in slices of time
+ * short enough that a fold into [buckets] places each to within a sixteenth of a bucket. The slices
+ * start at a microsecond, and double whenever the sound outgrows them.
+ */
+internal class SoundSlices(private val buckets: Int) {
+    private val capacity = (buckets.toLong() * SLICES_PER_BUCKET * 2).coerceAtMost(MAX_SLICES).toInt().coerceAtLeast(buckets)
+    private val peaks = FloatArray(capacity)
+    private val squares = DoubleArray(capacity)
+    private val counts = LongArray(capacity)
+    private var widthMicros = 1L
+
+    /** Takes the sample [mono] heard at [atMicros]. */
+    fun add(atMicros: Long, mono: Float) {
+        while (atMicros / widthMicros >= capacity) halve()
+        val slice = (atMicros / widthMicros).toInt()
+        peaks[slice] = maxOf(peaks[slice], abs(mono))
+        squares[slice] += mono.toDouble() * mono
+        counts[slice]++
+    }
+
+    /** Joins each two slices into one of twice the length. */
+    private fun halve() {
+        for (into in 0 until (capacity + 1) / 2) {
+            val left = into * 2
+            val right = left + 1
+            val paired = right < capacity
+            peaks[into] = if (paired) maxOf(peaks[left], peaks[right]) else peaks[left]
+            squares[into] = squares[left] + if (paired) squares[right] else 0.0
+            counts[into] = counts[left] + if (paired) counts[right] else 0L
+        }
+        for (rest in (capacity + 1) / 2 until capacity) {
+            peaks[rest] = 0f
+            squares[rest] = 0.0
+            counts[rest] = 0L
+        }
+        widthMicros *= 2
+    }
+
+    /** The slices folded into the buckets of a sound of [totalMicros]. */
+    fun waveform(totalMicros: Long): Waveform {
+        val bucketPeaks = FloatArray(buckets)
+        val bucketSquares = DoubleArray(buckets)
+        val bucketCounts = LongArray(buckets)
+        for (slice in 0 until capacity) {
+            if (counts[slice] == 0L) continue
+            val bucket = (slice * widthMicros * buckets / totalMicros).coerceIn(0L, buckets - 1L).toInt()
+            bucketPeaks[bucket] = maxOf(bucketPeaks[bucket], peaks[slice])
+            bucketSquares[bucket] += squares[slice]
+            bucketCounts[bucket] += counts[slice]
+        }
+        val rms = FloatArray(buckets) { if (bucketCounts[it] == 0L) 0f else sqrt(bucketSquares[it] / bucketCounts[it]).toFloat() }
+        return Waveform(totalMicros.microseconds / buckets, bucketPeaks, rms)
+    }
+
+    private companion object {
+        const val SLICES_PER_BUCKET = 16
+
+        /** The most slices kept, about 20 MB of them. */
+        const val MAX_SLICES = 1_000_000L
     }
 }
 

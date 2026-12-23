@@ -214,7 +214,7 @@ half4 main(float2 position) {
     private const val HATCH = """
 half4 main(float2 position) {
     float2 uv = groundUv(position);
-    float angle = 0.6 + uBarPhase * 1.5708;
+    float angle = 0.6;
     float2 across = float2(cos(angle), sin(angle));
     float lines = smoothstep(0.7, 1.0, sin(dot(uv, across) * 60.0 + uPhase * 5.0));
     float2 g = fract(uv * 16.0 + float2(uPhase * 0.3, uPhase * 0.1)) - 0.5;

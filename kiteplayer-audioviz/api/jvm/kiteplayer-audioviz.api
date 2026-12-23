@@ -529,23 +529,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/Camera2DKt {
 	public static synthetic fun withCamera$default (Landroidx/compose/ui/graphics/drawscope/DrawScope;Lio/github/yuroyami/kiteplayer/audioviz/viz/Camera2D;FLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/CameraRig {
-	public static final field $stable I
-	public fun <init> (FFFFFFFZI)V
-	public synthetic fun <init> (FFFFFFFZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun advance (Lio/github/yuroyami/kiteplayer/audioviz/viz/VizRenderState;FF)F
-	public static synthetic fun advance$default (Lio/github/yuroyami/kiteplayer/audioviz/viz/CameraRig;Lio/github/yuroyami/kiteplayer/audioviz/viz/VizRenderState;FFILjava/lang/Object;)F
-	public final fun getEyeX ()F
-	public final fun getEyeY ()F
-	public final fun getFov ()F
-	public final fun getLookX ()F
-	public final fun getLookY ()F
-	public final fun getNudgeX ()F
-	public final fun getRoll ()F
-	public final fun getTravelled ()F
-	public final fun reset ()V
-}
-
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/EchoBlend : java/lang/Enum {
 	public static final field Add Lio/github/yuroyami/kiteplayer/audioviz/viz/EchoBlend;
 	public static final field Over Lio/github/yuroyami/kiteplayer/audioviz/viz/EchoBlend;
@@ -704,20 +687,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/RenderStats {
 	public final fun getScale ()F
 	public final fun getScene ()F
 	public final fun getWarp ()F
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/Scene3D {
-	public static final field $stable I
-	public fun <init> ()V
-	public final fun camera (FFFFFFF)V
-	public static synthetic fun camera$default (Lio/github/yuroyami/kiteplayer/audioviz/viz/Scene3D;FFFFFFFILjava/lang/Object;)V
-	public final fun fog (F)F
-	public final fun getDepth ()F
-	public final fun getScreenX ()F
-	public final fun getScreenY ()F
-	public final fun lens-Cqks5Fs (JFFF)V
-	public static synthetic fun lens-Cqks5Fs$default (Lio/github/yuroyami/kiteplayer/audioviz/viz/Scene3D;JFFFILjava/lang/Object;)V
-	public final fun project (FFF)Z
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/TimelineFutureKt {
@@ -1045,7 +1014,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/mesh/TriangleMeshK
 	public static final fun glow (Lio/github/yuroyami/kiteplayer/audioviz/viz/mesh/TriangleMesh;FFFII)V
 	public static synthetic fun glow$default (Lio/github/yuroyami/kiteplayer/audioviz/viz/mesh/TriangleMesh;FFFIIILjava/lang/Object;)V
 	public static final fun glyph (Lio/github/yuroyami/kiteplayer/audioviz/viz/mesh/TriangleMesh;IFFFFI)V
-	public static final fun headlight (FF)F
 	public static final fun polygon (Lio/github/yuroyami/kiteplayer/audioviz/viz/mesh/TriangleMesh;FFFIFII)V
 	public static synthetic fun polygon$default (Lio/github/yuroyami/kiteplayer/audioviz/viz/mesh/TriangleMesh;FFFIFIIILjava/lang/Object;)V
 	public static final fun ring (Lio/github/yuroyami/kiteplayer/audioviz/viz/mesh/TriangleMesh;FFFFII)V
@@ -1054,13 +1022,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/mesh/TriangleMeshK
 	public static final fun spark (Lio/github/yuroyami/kiteplayer/audioviz/viz/mesh/TriangleMesh;FFFFI)V
 	public static final fun streak (Lio/github/yuroyami/kiteplayer/audioviz/viz/mesh/TriangleMesh;FFFFFI)V
 	public static final fun strip (Lio/github/yuroyami/kiteplayer/audioviz/viz/mesh/TriangleMesh;[F[FIFI)V
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/motion/Anticipator {
-	public static final field $stable I
-	public fun <init> (Lio/github/yuroyami/kiteplayer/audioviz/viz/motion/Spring;)V
-	public final fun due (F)Z
-	public final fun reset ()V
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/motion/ChoiceGene : io/github/yuroyami/kiteplayer/audioviz/viz/motion/Gene {
@@ -1252,42 +1213,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/motion/Spring {
 	public final fun setTarget (F)V
 }
 
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/shader/LiveShader : io/github/yuroyami/kiteplayer/audioviz/viz/Visualization {
-	public static final field $stable I
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
-	public fun bloomShareAt (F)F
-	public fun draw (Landroidx/compose/ui/graphics/drawscope/DrawScope;Lio/github/yuroyami/kiteplayer/audioviz/viz/VizRenderState;)V
-	public fun drawFront (Landroidx/compose/ui/graphics/drawscope/DrawScope;Lio/github/yuroyami/kiteplayer/audioviz/viz/VizRenderState;)V
-	public fun echo (Lio/github/yuroyami/kiteplayer/audioviz/viz/VizRenderState;)Lio/github/yuroyami/kiteplayer/audioviz/viz/EchoFrame;
-	public fun feedbackSpinAt (F)F
-	public fun feedbackZoomAt (F)F
-	public fun getAnchors ()Ljava/util/List;
-	public fun getBloom ()I
-	public fun getBucket ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizEnergy;
-	public fun getDetail ()Lio/github/yuroyami/kiteplayer/audioviz/viz/ground/Detail;
-	public fun getEchoBlend ()Lio/github/yuroyami/kiteplayer/audioviz/viz/EchoBlend;
-	public final fun getError ()Ljava/lang/String;
-	public fun getFeedbackSpin ()F
-	public fun getFeedbackZoom ()F
-	public fun getForms ()Lio/github/yuroyami/kiteplayer/audioviz/viz/FormReadout;
-	public fun getGenes ()Lio/github/yuroyami/kiteplayer/audioviz/viz/motion/Genes;
-	public fun getGround ()Lio/github/yuroyami/kiteplayer/audioviz/viz/ground/Ground;
-	public fun getMapping ()Lio/github/yuroyami/kiteplayer/audioviz/viz/VizMapping;
-	public fun getMoodSpec ()Lio/github/yuroyami/kiteplayer/audioviz/viz/MoodSpec;
-	public fun getName ()Ljava/lang/String;
-	public fun getPaintsWholeScreen ()Z
-	public fun getParams ()Ljava/util/List;
-	public fun getPost ()Lio/github/yuroyami/kiteplayer/audioviz/viz/PostSpec;
-	public fun getTrail ()F
-	public fun getTransitions ()Ljava/util/List;
-	public fun getWarp ()Lio/github/yuroyami/kiteplayer/audioviz/viz/shader/WarpSpec;
-	public fun onPreviousFrame (Landroidx/compose/ui/graphics/ImageBitmap;)V
-	public final fun replace (Ljava/lang/String;)Ljava/lang/String;
-	public fun reset ()V
-	public fun trailAt (F)F
-	public fun trailHalfLifeAt (F)F
-}
-
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/shader/ShaderProgram {
 	public static final field $stable I
 	public fun <init> (Ljava/lang/String;)V
@@ -1301,21 +1226,6 @@ public final class io/github/yuroyami/kiteplayer/audioviz/viz/shader/ShaderProgr
 	public final fun uniform (Ljava/lang/String;FFF)V
 	public final fun uniform (Ljava/lang/String;FFFF)V
 	public final fun uniforms (Ljava/lang/String;[F)V
-}
-
-public final class io/github/yuroyami/kiteplayer/audioviz/viz/shader/WarpFields {
-	public static final field $stable I
-	public static final field FALLING_LENSES Ljava/lang/String;
-	public static final field FLOW Ljava/lang/String;
-	public static final field FOLD Ljava/lang/String;
-	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/audioviz/viz/shader/WarpFields;
-	public static final field JULIA Ljava/lang/String;
-	public static final field JULIA_WALK Ljava/lang/String;
-	public static final field LENS Ljava/lang/String;
-	public static final field RIPPLE Ljava/lang/String;
-	public static final field SPECTRO Ljava/lang/String;
-	public static final field TWIST Ljava/lang/String;
-	public static final field WELLS Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/viz/shader/WarpSpec {

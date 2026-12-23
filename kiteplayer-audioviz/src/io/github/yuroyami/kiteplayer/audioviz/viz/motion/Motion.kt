@@ -175,34 +175,6 @@ public class Spring(
 }
 
 /**
- * Kicks a spring early enough that its peak lands on the next onset instead of just after it.
- *
- * Hand it the seconds until the next onset every frame. It says yes once, when that time drops to
- * the spring's own [Spring.peakDelay]. The queued audio knows exactly when the onset is, which is
- * what makes this possible; with nothing queued, kick on the onset as usual.
- */
-@AudioVizAuthoringApi
-public class Anticipator(private val spring: Spring) {
-    private var armed = true
-
-    /** True on the one frame the spring should be kicked. */
-    public fun due(secondsToOnset: Float): Boolean {
-        if (secondsToOnset < 0f) return false
-        if (secondsToOnset > spring.peakDelay) {
-            armed = true
-            return false
-        }
-        if (!armed) return false
-        armed = false
-        return true
-    }
-
-    public fun reset() {
-        armed = true
-    }
-}
-
-/**
  * Rises fast and falls slowly, which is what the bars in every music player do.
  *
  * Both rates are in units per second rather than per frame, so it looks the same at 60 Hz and at

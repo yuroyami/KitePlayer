@@ -13,7 +13,6 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizMapping
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
-import io.github.yuroyami.kiteplayer.audioviz.viz.shader.WarpFields
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.WarpSpec
 import kotlin.math.abs
 import kotlin.test.Test
@@ -56,11 +55,30 @@ class WarpDeterminismTest {
         assertTrue(worst <= 1, "the warp did not replay: a channel differed by $worst")
     }
 
+    private companion object {
+        /**
+         * Rings travelling out from two wells. The second well sits at uWarpParams.xy from the first,
+         * as much as uWarpParams.z of it, and uWarpParams.w sets how close the rings are.
+         */
+        const val WELLS = """
+float2 ringsFrom(float2 uv, float count) {
+    float reach = max(length(uv), 0.001);
+    return uv / reach * sin(reach * count - uCyclePhase * 25.1327 - uMusicTime * 2.0);
+}
+
+float2 warpField(float2 uv) {
+    float count = 14.0 * max(uWarpParams.w, 0.3);
+    float2 push = ringsFrom(uv, count) + ringsFrom(uv - uWarpParams.xy, count) * uWarpParams.z;
+    return push * (0.25 + 0.9 * uKick + 0.4 * uEnergy);
+}
+"""
+    }
+
     /** A ring of light the level sizes, left to echo under the wells warp. */
     private class WarpedRing : Layered(name = "Warped Ring", bucket = VizEnergy.Mid, kit = Kit(seed = 9L)) {
         override val mapping: VizMapping by mappingOf(VizDrive(VizDriver.Level, VizProperty.Size))
         override val moodSpec: MoodSpec = MoodSpec(calmTrail = 0.9f, livelyTrail = 0.86f)
-        override val warp: WarpSpec = WarpSpec(WarpFields.WELLS, calmAmount = 0.015f, livelyAmount = 0.05f)
+        override val warp: WarpSpec = WarpSpec(WELLS, calmAmount = 0.015f, livelyAmount = 0.05f)
 
         override fun advance(state: VizRenderState) {
             // A second well to the right, fully present, one ripple.

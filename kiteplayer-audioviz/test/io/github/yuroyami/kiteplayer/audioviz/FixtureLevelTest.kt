@@ -2,9 +2,7 @@ package io.github.yuroyami.kiteplayer.audioviz
 
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
-import io.github.yuroyami.kiteplayer.audioviz.viz.presets.idle
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.lift
-import io.github.yuroyami.kiteplayer.audioviz.viz.presets.tempo
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.test.Test
@@ -29,8 +27,6 @@ class FixtureLevelTest {
         var drive = 0f
         var lift = 0f
         var motionRate = 0f
-        var idle = 0f
-        var tempo = 0f
         var gain = 0.0
 
         fun add(state: VizRenderState) {
@@ -41,15 +37,13 @@ class FixtureLevelTest {
             drive += state.drive
             lift += state.lift
             motionRate += state.frame.motionRate
-            idle += state.idle
-            tempo += state.tempo
             state.frame.drivers?.let { gain += it.powerGain }
         }
 
         private fun mean(sum: Float) = if (frames == 0) 0f else sum / frames
         val meanDrive get() = mean(drive)
         val meanLift get() = mean(lift)
-        val meanIdle get() = mean(idle)
+        val meanMotion get() = mean(motionRate)
         val meanGain get() = if (frames == 0) 0.0 else gain / frames
         val meanLevel get() = mean(level)
 
@@ -57,7 +51,7 @@ class FixtureLevelTest {
             append(name.padEnd(12))
             for (value in listOf(
                 mean(level), mean(energy), mean(mood), mean(drive), mean(lift),
-                mean(motionRate), mean(idle), mean(tempo),
+                mean(motionRate),
             )) {
                 append(((value * 100).toInt() / 100f).toString().padStart(7))
             }
@@ -108,7 +102,7 @@ class FixtureLevelTest {
         val held = read("held tone", tone(8f))
         val still = read("silence", SyntheticSong.silence(8f))
 
-        println("       level energy   mood  drive   lift motion   idle  tempo")
+        println("       level energy   mood  drive   lift motion")
         for (reading in listOf(loud, quiet, pad, held, still)) println(reading)
 
         val sameGain = loud.meanGain == quiet.meanGain
@@ -121,8 +115,8 @@ class FixtureLevelTest {
         val fall = (loud.meanLift - quiet.meanLift) / loud.meanLift
         assertTrue(fall >= 0.15f, "12 dB down gives only ${fall * 100} percent less light to work with")
         assertTrue(pad.meanLift >= 0.2f, "a calm pad is drawn at ${pad.meanLift} of full light, too dark to read")
-        val settled = still.meanIdle / loud.meanIdle
-        assertTrue(settled <= 0.15f, "silence runs a drawing's own paths at $settled of the speed of drums")
+        val settled = still.meanMotion / loud.meanMotion
+        assertTrue(settled <= 0.15f, "silence moves the picture at $settled of the speed of drums")
         assertTrue(still.meanDrive <= 0.05f, "silence reads a drive of ${still.meanDrive}")
     }
 

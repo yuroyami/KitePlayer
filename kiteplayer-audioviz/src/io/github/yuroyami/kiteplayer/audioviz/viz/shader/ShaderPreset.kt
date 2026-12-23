@@ -32,7 +32,7 @@ internal abstract class ShaderPreset(
     private val program: ShaderProgram by lazy {
         ShaderProgram(ShaderLibrary.HEADER + (if (field != null) FieldShader.SOURCE else "") + source)
     }
-    private val inputs = ShaderInputs(seed)
+    private val inputs = ShaderInputs(seed, source)
 
     /**
      * A narrower glow than the other drawings get.

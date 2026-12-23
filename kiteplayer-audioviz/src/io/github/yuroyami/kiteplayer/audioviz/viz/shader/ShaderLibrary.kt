@@ -6,8 +6,7 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.shader
  *
  * Two jobs. It declares the values the library hands to every program, so a shader can read the
  * bass or the beat position without arranging anything. And it carries the handful of functions
- * that almost every one of them needs: noise, a palette lookup, a couple of distance functions
- * and a tone map. Without it each drawing would open with sixty lines of the same maths.
+ * that almost every one of them needs: noise, a palette lookup and a tone map. Without it each drawing would open with sixty lines of the same maths.
  *
  * The language is SkSL. It reads like GLSL with two differences worth knowing: the entry point is
  * `half4 main(float2 position)` where the position is in pixels, and loops need bounds the
@@ -27,30 +26,18 @@ internal object ShaderLibrary {
     /** How many past spectra the history picture keeps. About four seconds, at sixty rows for each heard second. */
     const val HISTORY = 256
 
-    /** How many past waveforms the waveform history keeps, at sixty rows for each heard second. */
-    const val SCOPE_HISTORY = 256
-
     val HEADER: String = """
 uniform float2 uResolution;
-uniform float uTime;
 uniform float uMusicTime;
-uniform float uDelta;
 
-uniform float uLevel;
 uniform float uBass;
 uniform float uMid;
 uniform float uTreble;
 uniform float uEnergy;
-uniform float uMood;
-uniform float uDrive;
-uniform float uDensity;
 // How much light the picture gives: a floor when nothing plays, all of it under loud music.
 uniform float uExposure;
 
-uniform float uBeat;
-uniform float uPulse;
 uniform float uKick;
-uniform float uSnare;
 uniform float uHat;
 
 uniform float uBpm;
@@ -58,14 +45,8 @@ uniform float uBeatPhase;
 uniform float uBeatUsable;
 uniform float uCyclePhase;
 uniform float uSlowCyclePhase;
-// Legacy musical structure fields remain unknown. Use the visual cycles above for animation.
-uniform float uBarPhase;
-uniform float uPhrasePhase;
 uniform float uBeatIn;
 
-uniform float uCentroid;
-uniform float uFlatness;
-uniform float uWidth;
 uniform float uKeyHue;
 uniform float uSeed;
 
@@ -82,8 +63,6 @@ uniform shader uScopeTex;
 uniform shader uPaletteTex;
 uniform shader uHistoryTex;
 uniform float uHistoryRow;
-uniform shader uScopeHistoryTex;
-uniform float uScopeHistoryRow;
 uniform shader uImpulseTex;
 uniform float uImpulseCount;
 
@@ -91,13 +70,6 @@ uniform float uImpulseCount;
 // Working in these keeps a drawing the same shape on any window.
 float2 centred(float2 position) {
     return (position - uResolution * 0.5) / (uResolution.y * 0.5);
-}
-
-// The same with y pointing up the screen, for anything seen through a camera. Skia counts rows
-// downward, so a scene built on the plain version comes out upside down.
-float2 view(float2 position) {
-    float2 uv = centred(position);
-    return float2(uv.x, -uv.y);
 }
 
 // The pixel moved back through the camera, so a scene slides, zooms and turns with the drawing.
@@ -155,12 +127,6 @@ float band(float where) {
     return uBandsTex.eval(float2(0.5 + clamp(where, 0.0, 1.0) * float($BANDS - 1), 0.5)).r;
 }
 
-// The same, folded in half, so a shape drawn round a circle has no seam where the ends meet.
-float bandFolded(float where) {
-    float wrapped = fract(clamp(where, 0.0, 1.0));
-    return band(wrapped <= 0.5 ? wrapped * 2.0 : (1.0 - wrapped) * 2.0);
-}
-
 // The waveform, back in the range it started in: zero sits at half brightness in the strip.
 float scopeAt(float where) {
     float stored = uScopeTex.eval(float2(0.5 + clamp(where, 0.0, 1.0) * float($SCOPE - 1), 0.5)).r;
@@ -179,17 +145,6 @@ float history(float where, float age) {
     float older = uHistoryTex.eval(float2(x, mod(lower, float($HISTORY)) + 0.5)).r;
     float newer = uHistoryTex.eval(float2(x, mod(lower + 1.0, float($HISTORY)) + 0.5)).r;
     return mix(older, newer, row - lower);
-}
-
-// The waveform as it was a moment ago, back in the range it started in. An age of 0 is now and 1
-// is about four seconds back. Rows are written round and round like the spectrum history.
-float scopeHistory(float where, float age) {
-    float row = uScopeHistoryRow - 1.0 - clamp(age, 0.0, 1.0) * float($SCOPE_HISTORY - 2);
-    float lower = floor(row);
-    float x = 0.5 + clamp(where, 0.0, 1.0) * float($SCOPE - 1);
-    float older = uScopeHistoryTex.eval(float2(x, mod(lower, float($SCOPE_HISTORY)) + 0.5)).r;
-    float newer = uScopeHistoryTex.eval(float2(x, mod(lower + 1.0, float($SCOPE_HISTORY)) + 0.5)).r;
-    return mix(older, newer, row - lower) * 2.0 - 1.0;
 }
 
 // The last hits with a place: x and y in 0..1 (centred units mapped by (v + 2) / 4), strength.
@@ -230,30 +185,5 @@ float3 toneMap(float3 colour) {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
-// Distance from a point to the surface of a sphere, which is all a raymarcher needs to draw one.
-float sdSphere(float3 point, float radius) {
-    return length(point) - radius;
-}
-
-float sdBox(float3 point, float3 bounds) {
-    float3 outside = abs(point) - bounds;
-    return length(max(outside, float3(0.0))) + min(max(outside.x, max(outside.y, outside.z)), 0.0);
-}
-
-float sdTorus(float3 point, float ring, float tube) {
-    float2 onRing = float2(length(point.xz) - ring, point.y);
-    return length(onRing) - tube;
-}
-
-// Joins two shapes with a soft weld rather than a crease, which is what makes blobs merge.
-float smoothMin(float a, float b, float amount) {
-    float blend = clamp(0.5 + 0.5 * (b - a) / amount, 0.0, 1.0);
-    return mix(b, a, blend) - amount * blend * (1.0 - blend);
-}
-
-// Fades a colour into the background with distance.
-float3 fogged(float3 colour, float3 ground, float distance, float density) {
-    return mix(colour, ground, clamp(1.0 - exp(-distance * density), 0.0, 1.0));
-}
 """
 }

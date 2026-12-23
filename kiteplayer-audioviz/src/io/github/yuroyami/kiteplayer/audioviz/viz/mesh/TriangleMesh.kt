@@ -339,13 +339,6 @@ public fun TriangleMesh.strip(xs: FloatArray, ys: FloatArray, count: Int, width:
 }
 
 /**
- * How much of a lamp at the camera reaches a wall [radius] from the axis and [distance] ahead: nearly
- * all of it up close, less and less further down. Seen from inside a tube, no normals are needed.
- */
-@AudioVizAuthoringApi
-public fun headlight(radius: Float, distance: Float): Float = radius / sqrt(radius * radius + distance * distance)
-
-/**
  * The mean of three corner colours, channel by channel and alpha included, rounded to the nearest.
  *
  * A canvas that cannot blend colours across a face fills the face with this. A fade from a colour to

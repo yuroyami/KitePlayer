@@ -3,7 +3,6 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.shader
 import androidx.compose.ui.graphics.ImageBitmap
 import io.github.yuroyami.kiteplayer.audioviz.AudioVizAuthoringApi
 import io.github.yuroyami.kiteplayer.audioviz.viz.EchoCopy
-import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 
 /**
@@ -72,7 +71,7 @@ public class WarpSpec(
 internal class WarpRunner(field: String, private val drift: Float = 0f, private val params: FloatArray = FloatArray(4)) {
 
     private val program = ShaderProgram(ShaderLibrary.HEADER + PARAMS + field + MAIN)
-    private val inputs = ShaderInputs()
+    private val inputs = ShaderInputs(source = field)
 
     val available: Boolean get() = program.available
 
@@ -216,175 +215,4 @@ half4 main(float2 position) {
 }
 """
     }
-}
-
-/** Warp fields worth having. Each is one function, and each folds the picture a different way. */
-@AudioVizAuthoringApi
-public object WarpFields {
-
-    /** Turns more the further out you go, so straight marks become spirals that tighten. */
-    public const val TWIST: String = """
-float2 warpField(float2 uv) {
-    float reach = length(uv);
-    float turn = (0.5 + 1.5 * uBass + uWarpParams.x) * reach;
-    float2 turned = rotate(uv, turn);
-    return (turned - uv) * 1.2;
-}
-"""
-
-    /**
-     * Rings travelling out from two wells, one ring a beat. The second well sits at uWarpParams.xy
-     * from the first, as much as uWarpParams.z of it, and uWarpParams.w sets how close the rings
-     * are. Where the two sets of rings cross they interfere.
-     */
-    public const val WELLS: String = """
-float2 ringsFrom(float2 uv, float count) {
-    float reach = max(length(uv), 0.001);
-    return uv / reach * sin(reach * count - uCyclePhase * 25.1327 - uMusicTime * 2.0);
-}
-
-float2 warpField(float2 uv) {
-    float count = 14.0 * max(uWarpParams.w, 0.3);
-    float2 push = ringsFrom(uv, count) + ringsFrom(uv - uWarpParams.xy, count) * uWarpParams.z;
-    return push * (0.25 + 0.9 * uKick + 0.4 * uEnergy);
-}
-"""
-
-    /**
-     * Up to four lenses falling down the screen, each bending whatever passes behind it.
-     * uWarpParams.x is how many, uWarpParams.y the fall clock and uWarpParams.z how strong.
-     */
-    public const val FALLING_LENSES: String = """
-float2 lensAt(int index, float clock) {
-    float along = float(index) / 4.0;
-    float fall = fract(clock * (1.1 - along * 0.5) + along * 0.37);
-    float aspect = uResolution.x / uResolution.y;
-    return float2(sin(float(index) * 2.4 + clock * 0.7) * 0.8 * aspect, fall * 2.6 - 1.3);
-}
-
-float2 warpField(float2 uv) {
-    float2 push = float2(0.0);
-    for (int index = 0; index < 4; index++) {
-        float on = clamp(uWarpParams.x - float(index), 0.0, 1.0);
-        float2 away = uv - lensAt(index, uWarpParams.y);
-        float reach = length(away);
-        push += away * exp(-reach * reach * 6.0) * (0.4 + band(float(index) / 4.0)) * on;
-    }
-    return push * uWarpParams.z;
-}
-"""
-
-    /** Rings travelling outward from the middle, pushed harder on every kick. */
-    public const val RIPPLE: String = """
-float2 warpField(float2 uv) {
-    float reach = max(length(uv), 0.001);
-    float wave = sin(reach * 14.0 - uMusicTime * 4.0 - uCyclePhase * 6.2831);
-    return uv / reach * wave * (0.25 + 0.9 * uKick + 0.4 * uEnergy);
-}
-"""
-
-    /** A handful of lenses drifting about, each bending whatever passes behind it. */
-    public const val LENS: String = """
-float2 warpField(float2 uv) {
-    float2 push = float2(0.0);
-    for (int index = 0; index < 4; index++) {
-        float along = float(index) / 4.0;
-        float phase = uMusicTime * (0.3 + along * 0.4) + float(index) * 2.4;
-        float2 at = float2(sin(phase) * 0.7, cos(phase * 0.8 + float(index)) * 0.55);
-        float2 away = uv - at;
-        float reach = length(away);
-        float strength = exp(-reach * reach * 6.0) * (0.4 + band(along));
-        push += away * strength;
-    }
-    return push;
-}
-"""
-
-    /** The field read from noise, so the picture is dragged the way ink is dragged through water. */
-    public const val FLOW: String = """
-float2 warpField(float2 uv) {
-    float2 at = uv * 1.4 + float2(uMusicTime * 0.05, uMusicTime * 0.03);
-    float here = fbm(at);
-    float across = fbm(at + float2(0.03, 0.0));
-    float down = fbm(at + float2(0.0, 0.03));
-    // Turned side on, which makes the flow circle rather than run straight downhill.
-    return float2(-(down - here), across - here) * (14.0 + 30.0 * uEnergy);
-}
-"""
-
-    /**
-     * Folds the picture round the middle into six mirrored wedges, the way a kaleidoscope does.
-     *
-     * Each pixel reads from the matching point in the first wedge, so whatever is drawn anywhere is
-     * repeated six times round the centre and refolded frame after frame. It keeps its distance from
-     * the middle while it does it, so a centred drawing stays centred. Mirroring into one quarter
-     * of the screen instead would drag any figure into a corner.
-     */
-    public const val FOLD: String = """
-float2 warpField(float2 uv) {
-    float reach = length(uv);
-    float wedge = 6.2831 / 6.0;
-    // One wedge per slow visual cycle, so the turn wraps round with the cycle without a visible jump.
-    float angle = atan(uv.y, uv.x) + uSlowCyclePhase * wedge + uKeyHue;
-    angle = abs(mod(angle, wedge) - wedge * 0.5);
-    float2 folded = reach * float2(cos(angle), sin(angle));
-    return (folded - uv) * (0.3 + 0.4 * uBass);
-}
-"""
-
-    /**
-     * The Julia set's own rule: square the position and add a constant.
-     *
-     * Fed back into itself every frame, it folds whatever is drawn into the shape of that Julia set,
-     * and the shape into smaller copies of itself. The constant walks round the edge of the main body
-     * of the Mandelbrot set, one place per key, so every key gives a set that holds together, and a
-     * change of key changes the shape.
-     */
-    public const val JULIA: String = """
-float2 warpField(float2 uv) {
-    float turn = 6.2831 * uKeyHue + 0.25 * sin(uMusicTime * 0.07);
-    float2 onEdge = 0.5 * float2(cos(turn), sin(turn)) - 0.25 * float2(cos(2.0 * turn), sin(2.0 * turn));
-    float2 z = uv * 1.1;
-    float2 folded = float2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + onEdge * 0.99;
-    return folded / 1.1 - uv;
-}
-"""
-
-    /**
-     * The Julia rule with the constant handed in as uWarpParams.xy, so the drawing can walk it round
-     * the edge of the Mandelbrot set and jump it from one bulb to another.
-     */
-    public const val JULIA_WALK: String = """
-float2 warpField(float2 uv) {
-    float2 z = uv * 1.1;
-    float2 folded = float2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + uWarpParams.xy;
-    return folded / 1.1 - uv;
-}
-"""
-
-    /**
-     * A swirling flow shaped partly by the spectrogram, so the music's own past steers the picture.
-     *
-     * The flow runs along the contours of a smooth landscape, which is what makes it swirl without
-     * ever gathering into one place or leaving an empty patch. The landscape is slow noise with the
-     * spectrogram laid over it: across the screen is the spectrum, low on the left, and distance from
-     * the middle line is how long ago. Loud moments of the last few seconds become hills the flow
-     * circles round.
-     */
-    public const val SPECTRO: String = """
-float landscape(float2 uv) {
-    float2 turned = rotate(uv, 0.6 + uWarpParams.x) * 1.1 + float2(0.0, uMusicTime * 0.03 + uWarpParams.y);
-    float where = clamp(uv.x * 0.28 + 0.5, 0.0, 1.0);
-    float age = clamp(abs(uv.y) * 0.9, 0.0, 1.0);
-    return fbm(turned) + 0.35 * history(where, age);
-}
-
-float2 warpField(float2 uv) {
-    float nudge = 0.03;
-    float here = landscape(uv);
-    float2 slope = float2(landscape(uv + float2(nudge, 0.0)) - here, landscape(uv + float2(0.0, nudge)) - here) / nudge;
-    // Along the contours rather than down them.
-    return float2(slope.y, -slope.x) * 0.8;
-}
-"""
 }

@@ -5,14 +5,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** The middle of the canvas. Half the drawings here are radial. */
 internal val DrawScope.centre: Offset get() = Offset(size.width / 2f, size.height / 2f)
-
-/** A scene extends towards the corners, rather than fitting in a small inscribed circle. */
-internal val DrawScope.sceneRadius: Float
-    get() = sqrt(size.width * size.width + size.height * size.height) * 0.5f
 
 /** A point [radius] away from [from] at [angle] radians, measured clockwise from straight up. */
 internal fun polar(from: Offset, angle: Float, radius: Float): Offset = Offset(

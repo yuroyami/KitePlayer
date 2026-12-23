@@ -4,7 +4,6 @@
 kiteffmpeg = "0.8.0"
 ktor = "3.6.2"
 # 3D maths for the audio visualiser's perspective camera. A sibling Kite library.
-kite3d = "0.2.0"
 # Pixel buffers and their hand-off to platform images: frames, subtitle overlays and visualiser textures.
 # A sibling Kite library, Kotlin only.
 kitecanvas = "0.3.0"
@@ -24,7 +23,6 @@ robolectric = "4.16"
 kotlinAbiTools = "2.5.0"
 
 [libraries]
-kite3d = { module = "io.github.yuroyami:kite3d", version.ref = "kite3d" }
 kitecanvas-pixels = { module = "io.github.yuroyami:kitecanvas-pixels", version.ref = "kitecanvas" }
 kitecanvas-pixels-compose = { module = "io.github.yuroyami:kitecanvas-pixels-compose", version.ref = "kitecanvas" }
 kitecanvas-surface = { module = "io.github.yuroyami:kitecanvas-surface", version.ref = "kitecanvas" }

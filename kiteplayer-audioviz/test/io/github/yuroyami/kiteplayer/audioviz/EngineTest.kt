@@ -4,7 +4,6 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizFuture
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
-import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Travellers
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Genes
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gestures
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.NumberGene
@@ -174,21 +173,5 @@ class EngineTest {
         val error = highestAt - onset
         println("the camera's punch peaked ${error * 1000} ms from the kick, at zoom $highest")
         assertTrue(abs(error) < 0.01f, "timed by the queue the punch should land on the kick, was ${error * 1000} ms out")
-    }
-
-    @Test
-    fun aTravellerArrivesOnTime() {
-        val travellers = Travellers(4)
-        val slot = travellers.spawn(0f, 0.5f, 1f, 0.5f, seconds = 0.5f)
-        var time = 0f
-        var halfway = -1f
-        while (travellers.alive[slot]) {
-            travellers.advance(1f / 60f)
-            time += 1f / 60f
-            if (halfway < 0f && travellers.x[slot] >= 0.5f) halfway = time
-        }
-        println("a half second traveller was half way at $halfway s and gone at $time s")
-        assertTrue(abs(time - 0.5f) < 1f / 30f, "it should arrive after half a second, took $time")
-        assertTrue(abs(halfway - 0.25f) < 1f / 30f, "and be half way at a quarter second, was $halfway")
     }
 }

@@ -145,9 +145,6 @@ internal class Fracture : Visualization, HasArtistLook {
         fftSize = FFT_SIZE, smoothing = 0.8f, minDecibels = -100f, maxDecibels = -30f, sampleRate = PAGE_SAMPLE_RATE,
     )
 
-    /** `spectrum.GetVisualBins(dataArray, 128, -200, 1300)`. */
-    internal val bins = VissonanceBins(NUM_BARS, SPECTRUM_START, SPECTRUM_END)
-
     /**
      * The engine's bands at the last read, on the page's byte scale, 0 to 255. The newest strip shows
      * it, and each strip further away shows it as it was further back. Before the first read the strips
@@ -995,9 +992,6 @@ internal class Fracture : Visualization, HasArtistLook {
 
         /** `(loudness / 8192 + 1)^2 - 1`, the page's rate for the roll and the flight. Zero at a loudness of 1 or less. */
         fun rate(loudness: Float): Double = if (loudness <= 1f) 0.0 else (loudness / 8192.0 + 1.0).pow(2) - 1.0
-
-        /** Radians the page's camera turned per page frame. The roll here is [ROLL_RATE] instead, so nothing calls it. */
-        fun rollStep(loudness: Float): Double = rate(loudness) / 2.0
 
         /** Units every strip flies toward the camera per page frame: `rate * loudness * 1.7`. */
         fun flightStep(loudness: Float): Double = rate(loudness) * loudness * 1.7

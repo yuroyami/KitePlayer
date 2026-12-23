@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
 import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
-import io.github.yuroyami.kiteplayer.audioviz.viz.CameraRig
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import kotlin.test.Test
@@ -17,29 +16,23 @@ class CameraBoundaryTest {
     }
 
     @Test
-    fun countedBarsDoNotCutEitherCamera() {
+    fun countedBarsDoNotCutTheCamera() {
         val flat = Camera2D(cuts = true, shake = 0f)
         val flatReference = Camera2D(cuts = false, shake = 0f)
-        val flying = CameraRig(topSpeed = 1f, cuts = true)
-        val flyingReference = CameraRig(topSpeed = 1f, cuts = false)
         repeat(60 * 30) { index ->
             val state = state(index)
             flat.advance(state); flatReference.advance(state)
-            flying.advance(state); flyingReference.advance(state)
             assertEquals(flatReference.panX, flat.panX, "counted flat cut at $index")
-            assertEquals(flyingReference.eyeX, flying.eyeX, "counted flying cut at $index")
         }
     }
 
     @Test
-    fun anEnergyOnlyRecoveryDoesNotWhipOrWidenEitherCamera() {
+    fun anEnergyOnlyRecoveryDoesNotTurnTheCamera() {
         val flat = Camera2D(wander = 0f, roll = 0f, cuts = false, shake = 0f)
-        val flying = CameraRig(topSpeed = 1f, cuts = false)
         repeat(120) { index ->
             val state = state(index, rise = index == 1)
-            flat.advance(state); flying.advance(state)
+            flat.advance(state)
             assertEquals(0f, flat.angle)
-            assertEquals(70f, flying.fov)
         }
     }
 }

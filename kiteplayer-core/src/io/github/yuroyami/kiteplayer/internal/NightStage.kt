@@ -13,9 +13,9 @@ import kotlin.math.pow
  * [THRESHOLD_DB] the level grows a third as fast, with a soft knee [KNEE_DB] wide, and [MAKEUP_DB]
  * brings the whole back up, which is what lifts the speech. The make-up fades out below
  * [FLOOR_DB], so the hiss of a quiet passage is not raised with it. The gain falls in [ATTACK_SECONDS]
- * and rises again in [RELEASE_SECONDS], gently enough that it is not heard pumping, and a sample the
- * gain would push past [CEILING] in the moment before it falls is held at it, so the stage never
- * makes the output clip.
+ * and rises again in [RELEASE_SECONDS], gently enough that it is not heard pumping. In the moment
+ * before it falls it can push the start of a loud sound past full scale, which the ring's limiter
+ * after this stage turns down smoothly. A cut here put harsh tones into that start (#1249).
  *
  * The gain is worked out every [BLOCK] frames and ramped between, so the stage spends two powers and
  * a logarithm per 16 frames. Off, the gain glides back to unity at the release rate, so turning the
@@ -89,16 +89,7 @@ internal class NightStage(val channels: Int, sampleRate: Int) {
             if (inBlock == 0) nextBlock()
             inBlock = (inBlock + 1) % BLOCK
             gain += step
-            for (channel in 0 until channels) {
-                val sample = samples[base + channel]
-                val out = sample * gain
-                // Only what the gain itself raised past the ceiling is held; a louder input stays.
-                samples[base + channel] = if (abs(out) > CEILING && abs(out) > abs(sample)) {
-                    if (out > 0f) maxOf(CEILING, sample) else minOf(-CEILING, sample)
-                } else {
-                    out
-                }
-            }
+            for (channel in 0 until channels) samples[base + channel] *= gain
             base += channels
         }
     }
@@ -151,9 +142,6 @@ internal class NightStage(val channels: Int, sampleRate: Int) {
 
         const val ATTACK_SECONDS: Double = 0.010
         const val RELEASE_SECONDS: Double = 0.300
-
-        /** The largest sample the stage hands on, a little under full scale. */
-        const val CEILING: Float = 0.98f
 
         /** How close to unity an off gain counts as there. */
         const val SETTLED_DB: Double = 0.01

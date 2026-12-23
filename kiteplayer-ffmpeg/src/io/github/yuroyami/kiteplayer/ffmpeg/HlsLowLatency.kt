@@ -1,7 +1,10 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.PlaybackWarning
+import io.github.yuroyami.kiteplayer.SourceRefusal
 import io.github.yuroyami.kiteplayer.network.HlsLowLatencyPlaylist
+import io.github.yuroyami.kiteplayer.network.HlsSegmentRest
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -29,6 +32,8 @@ import kotlinx.coroutines.sync.withLock
  * - The part a playlist hints at is opened at once, in [lifetime], and that reader is what the
  *   switch gets when it asks for the part. Hinted parts nobody asked for are closed as newer ones
  *   come, and when [lifetime] ends.
+ * - The rest of a segment whose last parts the player missed, in a pause or on a slow network, is
+ *   read out of the whole segment, from the byte its known parts end at (#1196).
  * - [window] is told the distance from the edge the playlist asks for, which the engine's live
  *   catch-up holds.
  */
@@ -52,13 +57,19 @@ internal class HlsLowLatencyReads(
     /** The parts opened early, by address, oldest first. Under [lock]. */
     private val hinted = LinkedHashMap<String, Deferred<MediaIo?>>()
 
+    /** The length of each part read, by address, oldest first, which says where the rest of a segment begins. Under [lock]. */
+    private val sizes = LinkedHashMap<String, Long>()
+
     init {
         lifetime.invokeOnCompletion { dropHints() }
     }
 
     /** Opens [address] for the switch: a playlist as FFmpeg is to read it, a hinted part as it was opened early. */
     suspend fun open(address: String): MediaIo? {
-        if (address !in playlists) return hintedPart(address) ?: upstream(address)
+        if (address !in playlists) {
+            restOf(address)?.let { return openRest(it) }
+            return (hintedPart(address) ?: upstream(address))?.also { noteSize(address, it) }
+        }
         if (lock.withLock { address in plain }) return upstream(address)
         val once = lock.withLock { reading.getOrPut(address) { Mutex() } }
         return once.withLock {
@@ -92,6 +103,54 @@ internal class HlsLowLatencyReads(
         holdBackOf(bytes.decodeToString())?.let { window?.holdBack(it) }
         feed.playlist.hint?.let { hint(it) }
         return served.encodeToByteArray()
+    }
+
+    /** Whether [address] is one that only [open] knows how to read (#1196). */
+    suspend fun owns(address: String): Boolean = restOf(address) != null
+
+    private suspend fun restOf(address: String): HlsSegmentRest? =
+        if (REST_MARK !in address) null else lock.withLock { feeds.values.toList() }.firstNotNullOfOrNull { it.playlist.rest(address) }
+
+    /** A reader of [rest], which begins after as many bytes as the segment's known parts have (#1196). */
+    private suspend fun openRest(rest: HlsSegmentRest): MediaIo? {
+        var read = 0L
+        for ((address, stated) in rest.parts) {
+            read += stated ?: lock.withLock { sizes[address] } ?: run {
+                val part = upstream(address) ?: return null
+                try {
+                    part.size ?: throw IllegalStateException("a part states no length, so the rest of its segment cannot be found")
+                } finally {
+                    part.close()
+                }
+            }
+        }
+        val whole = upstream(rest.segment) ?: return null
+        try {
+            if (whole.seekable) whole.seek(rest.offset + read) else skip(whole, rest.offset + read)
+        } catch (failure: Throwable) {
+            whole.close()
+            throw failure
+        }
+        return RestMediaIo(whole, rest.offset + read, rest.length?.let { (it - read).coerceAtLeast(0) })
+    }
+
+    /** Reads past the first [bytes] of [io], whose server gives no part of a file. */
+    private suspend fun skip(io: MediaIo, bytes: Long) {
+        val dropped = ByteArray(16 * 1024)
+        var left = bytes
+        while (left > 0) {
+            val count = io.read(dropped, 0, minOf(left, dropped.size.toLong()).toInt())
+            check(count >= 0) { "a segment ended before the parts it is made of" }
+            left -= count
+        }
+    }
+
+    private suspend fun noteSize(address: String, part: MediaIo) {
+        val size = part.size ?: return
+        lock.withLock {
+            sizes[address] = size
+            if (sizes.size > MAX_SIZES) sizes.remove(sizes.keys.first())
+        }
     }
 
     /** Opens the hinted part at [address] now, once. */
@@ -163,6 +222,12 @@ internal class HlsLowLatencyReads(
             return (seconds * 1_000_000).toLong()
         }
 
+        /** What the address of a rest holds, which `HlsLowLatencyPlaylist` writes. */
+        const val REST_MARK = "#kite-rest-"
+
+        /** The lengths kept: more than the parts of any segment. */
+        const val MAX_SIZES = 256
+
         /** Parts opened early and not asked for yet: a few, as a playlist hints at one part at a time. */
         const val MAX_HINTS = 4
 
@@ -180,4 +245,31 @@ internal class HlsLowLatencyReads(
             return address.substring(0, at) + if (kept.isEmpty()) "" else "?" + kept.joinToString("&")
         }
     }
+}
+
+/** [whole] from byte [start] on, [length] bytes of it or to its end, as a reader of its own. */
+private class RestMediaIo(private val whole: MediaIo, private val start: Long, private val length: Long?) : MediaIo {
+    private var position = 0L
+    override val size: Long? get() = length ?: whole.size?.let { (it - start).coerceAtLeast(0) }
+    override val seekable: Boolean get() = whole.seekable
+    override val location: String? get() = whole.location
+    override val contentType: String? get() = whole.contentType
+
+    override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
+        val left = this.length?.let { it - position } ?: Long.MAX_VALUE
+        if (left <= 0) return -1
+        val count = whole.read(into, offset, minOf(length.toLong(), left).toInt())
+        if (count > 0) position += count
+        return count
+    }
+
+    override suspend fun seek(position: Long) {
+        whole.seek(start + position)
+        this.position = position
+    }
+
+    override fun setWarningSink(sink: (PlaybackWarning) -> Unit) = whole.setWarningSink(sink)
+    override fun networkBitsPerSecond(): Long? = whole.networkBitsPerSecond()
+    override fun takeRefusal(): SourceRefusal? = whole.takeRefusal()
+    override fun close() = whole.close()
 }

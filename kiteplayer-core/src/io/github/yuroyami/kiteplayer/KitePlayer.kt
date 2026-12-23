@@ -854,6 +854,28 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Limits the variant the player chooses from an adaptive stream, for the item that plays and for
+     * every item after it, or lifts a limit with null: a data saver, or the limit of a subscription
+     * (#1175). [maxBitrate] is in bits per second and [maxVideoHeight] in pixels.
+     *
+     * The automatic choice stays on, inside the limits. When the variant that plays is past them,
+     * the player moves to the largest one inside them, or to the lowest one when none is; while
+     * paused, with the next play. An item that states its own limits in [DemuxPolicy] keeps the
+     * stricter of the two. A variant pinned with [selectVariant] is not moved.
+     */
+    @Throws(IllegalArgumentException::class)
+    public fun setVariantLimits(maxBitrate: Long?, maxVideoHeight: Int?) {
+        checkVariantLimits(maxBitrate, maxVideoHeight)
+        core.setVariantLimits(maxBitrate, maxVideoHeight)
+    }
+
+    /** The bitrate limit [setVariantLimits] set, seeded from [PlayerConfig.maxBitrate]. Null for none. */
+    public val maxBitrate: Long? get() = core.variantLimits.maxBitrate
+
+    /** The picture height limit [setVariantLimits] set, seeded from [PlayerConfig.maxVideoHeight]. Null for none. */
+    public val maxVideoHeight: Int? get() = core.variantLimits.maxVideoHeight
+
+    /**
      * Makes playback follow [clock], or nothing when it is null. Legal at any time, and it lasts
      * across items until it is replaced. See [ExternalClock] for how each answer is followed, and
      * [PlayerConfig.externalClock] for the largest speed change it may use.
@@ -1584,6 +1606,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         val loopA = memento.abLoopA
         val loopB = memento.abLoopB
         checkAbLoop(loopA, loopB)
+        checkVariantLimits(memento.maxBitrate, memento.maxVideoHeight)
 
         // The queue opens only from a stopped player. Stopped, the player keeps each setting for
         // the open that follows.
@@ -1613,6 +1636,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         setHdrPolicy(memento.hdrPolicy)
         setFlashGuard(memento.flashGuard)
         setStereo3dMode(memento.stereo3dMode)
+        setVariantLimits(memento.maxBitrate, memento.maxVideoHeight)
         setVideoEnabled(memento.videoEnabled)
         // Armed while stopped, as a speed is, so it holds for the open that follows.
         setAbLoop(loopA, loopB)

@@ -112,6 +112,12 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
     /** See [PlayerConfig.interstitials]. */
     public var interstitials: Boolean = from.interstitials
 
+    /** See [PlayerConfig.maxBitrate]. */
+    public var maxBitrate: Long? = from.maxBitrate
+
+    /** See [PlayerConfig.maxVideoHeight]. */
+    public var maxVideoHeight: Int? = from.maxVideoHeight
+
     /** Changes [audio] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun audio(build: AudioConfigBuilder.() -> Unit) {
@@ -165,6 +171,8 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
         keyframeChoice = keyframeChoice,
         flashGuard = flashGuard,
         interstitials = interstitials,
+        maxBitrate = maxBitrate,
+        maxVideoHeight = maxVideoHeight,
     )
 }
 

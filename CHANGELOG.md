@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KitePlayer.setVariantLimits` caps the bit rate and the height of the player's own quality choice
+  while a stream plays, for a phone that leaves the Wi-Fi (#1175).
 - `supportBundle()` names the version of KitePlayer, of FFmpeg and of the system, and
   `MediaBackend.version` lets a backend tell its own (#1131).
 - Times in milliseconds for Java and Swift apps on every builder and published value that had only a

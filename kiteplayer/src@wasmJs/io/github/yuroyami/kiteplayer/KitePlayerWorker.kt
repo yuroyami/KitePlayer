@@ -71,7 +71,8 @@ import kotlin.time.Duration
  *   its own picture.
  * - `losslessEvents`: [events] is the one flow, and it counts what a slow collector drops in
  *   [PlaybackStats.droppedEvents].
- * - `keyframeChoice` as a value to read: set it with [setKeyframeChoice].
+ * - `keyframeChoice`, `maxBitrate` and `maxVideoHeight` as values to read: set them with
+ *   [setKeyframeChoice] and [setVariantLimits].
  *
  * The page's own `KitePlayer` is unchanged and stays the web default.
  */
@@ -465,6 +466,16 @@ public class KitePlayerWorker private constructor(
 
     /** Sets how HDR video reaches the screen. */
     public fun setHdrPolicy(value: HdrPolicy): Unit = send(Control.SetHdrPolicy(value))
+
+    /**
+     * Limits the variant the player chooses from an adaptive stream, for this item and every later
+     * one, or lifts a limit with null. See `KitePlayer.setVariantLimits`.
+     */
+    public fun setVariantLimits(maxBitrate: Long?, maxVideoHeight: Int?) {
+        require(maxBitrate == null || maxBitrate > 0) { "maxBitrate must be positive, was $maxBitrate" }
+        require(maxVideoHeight == null || maxVideoHeight > 0) { "maxVideoHeight must be positive, was $maxVideoHeight" }
+        send(Control.SetVariantLimits(maxBitrate, maxVideoHeight))
+    }
 
     /** See `KitePlayer.setFlashGuard`. The worker's canvas has no guard yet, so it changes nothing drawn. */
     public fun setFlashGuard(mode: FlashGuard): Unit = send(Control.SetFlashGuard(mode))

@@ -20,6 +20,8 @@ class MementoCoverageTest {
         val setters = KitePlayer::class.java.declaredMethods
             .filter { Modifier.isPublic(it.modifiers) && it.name.startsWith("set") && !it.name.endsWith("\$default") }
             .map { it.name.removePrefix("set").substringBefore('-') }
+            // One setter for two fields, maxBitrate and maxVideoHeight (#1175).
+            .map { if (it == "VariantLimits") "MaxBitrate" else it }
             .toSortedSet()
         assertTrue("Volume" in setters && "SubtitleDelay" in setters, "the reflection found only $setters")
         val fields = PlayerMemento::class.java.declaredFields

@@ -272,6 +272,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Control.SetSphericalView -> setSphericalView(control.value)
             is Control.SetStereo3dMode -> setStereo3dMode(control.mode)
             is Control.SetHdrPolicy -> setHdrPolicy(control.value)
+            is Control.SetVariantLimits -> setVariantLimits(control.maxBitrate, control.maxVideoHeight)
             is Control.SetFlashGuard -> setFlashGuard(control.value)
             is Control.SetSubtitleDelay -> setSubtitleDelay(control.value)
             is Control.SetSubtitleScale -> setSubtitleScale(control.value)

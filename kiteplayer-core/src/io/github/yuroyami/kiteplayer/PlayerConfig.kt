@@ -106,8 +106,18 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
      * and the interstitial's date range is only reported, in [KitePlayer.timedEvents].
      */
     public val interstitials: Boolean = true,
+    /**
+     * The highest bitrate, in bits per second, of the variant the player chooses from an adaptive
+     * stream, for every item, or null for no limit. An item that sets [DemuxPolicy.maxBitrate] too
+     * keeps the stricter one. Change it live with [KitePlayer.setVariantLimits]; this is only the
+     * value a fresh player starts at (#1175).
+     */
+    public val maxBitrate: Long? = null,
+    /** The tallest picture, in pixels, of the variant the player chooses. As [maxBitrate], beside [DemuxPolicy.maxVideoHeight]. */
+    public val maxVideoHeight: Int? = null,
 ) {
     init {
+        checkVariantLimits(maxBitrate, maxVideoHeight)
         // Validated at construction, before a player exists to be wedged by it: a nonpositive
         // interval is a hot publication loop, and each nested policy carries its own checks.
         require(progressInterval > Duration.ZERO) { "progressInterval must be positive, was $progressInterval" }
@@ -136,7 +146,9 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             externalClock == other.externalClock &&
             keyframeChoice == other.keyframeChoice &&
             flashGuard == other.flashGuard &&
-            interstitials == other.interstitials
+            interstitials == other.interstitials &&
+            maxBitrate == other.maxBitrate &&
+            maxVideoHeight == other.maxVideoHeight
     }
 
     override fun hashCode(): Int {
@@ -160,6 +172,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + keyframeChoice.hashCode()
         result = 31 * result + flashGuard.hashCode()
         result = 31 * result + interstitials.hashCode()
+        result = 31 * result + maxBitrate.hashCode()
+        result = 31 * result + maxVideoHeight.hashCode()
         return result
     }
 
@@ -170,7 +184,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             "frameEvents=$frameEvents, backends=$backends, network=$network, " +
             "videoEnabled=$videoEnabled, deinterlace=$deinterlace, queue=$queue, " +
             "hdrPolicy=$hdrPolicy, externalClock=$externalClock, keyframeChoice=$keyframeChoice, " +
-            "flashGuard=$flashGuard, interstitials=$interstitials)"
+            "flashGuard=$flashGuard, interstitials=$interstitials, " +
+            "maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight)"
 
     /** The constructor from before [interstitials], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -241,6 +256,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         keyframeChoice: KeyframeChoice = this.keyframeChoice,
         flashGuard: FlashGuard = this.flashGuard,
         interstitials: Boolean = this.interstitials,
+        maxBitrate: Long? = this.maxBitrate,
+        maxVideoHeight: Int? = this.maxVideoHeight,
     ): PlayerConfig = PlayerConfig(
         renderQuality = renderQuality,
         syncMode = syncMode,
@@ -262,6 +279,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         keyframeChoice = keyframeChoice,
         flashGuard = flashGuard,
         interstitials = interstitials,
+        maxBitrate = maxBitrate,
+        maxVideoHeight = maxVideoHeight,
     )
 
     /** The copy from before [interstitials], kept for compiled callers. */
@@ -308,6 +327,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         keyframeChoice = keyframeChoice,
         flashGuard = flashGuard,
         interstitials = interstitials,
+        maxBitrate = maxBitrate,
+        maxVideoHeight = maxVideoHeight,
     )
 }
 
@@ -1870,4 +1891,10 @@ public enum class HearingImpairedNotes {
 
     /** As [Hide], and every parenthesis within a line goes too. */
     HideStrict,
+}
+
+/** The range check that [PlayerConfig] and [KitePlayer.setVariantLimits] share. */
+internal fun checkVariantLimits(maxBitrate: Long?, maxVideoHeight: Int?) {
+    require(maxBitrate == null || maxBitrate > 0) { "maxBitrate must be positive, was $maxBitrate" }
+    require(maxVideoHeight == null || maxVideoHeight > 0) { "maxVideoHeight must be positive, was $maxVideoHeight" }
 }

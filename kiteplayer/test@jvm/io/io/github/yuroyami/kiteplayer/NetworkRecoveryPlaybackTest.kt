@@ -189,7 +189,7 @@ class NetworkRecoveryPlaybackTest {
     }
 
     /** A device whose callback is paced on the real clock, with no sound card, counting what it heard. */
-    private class SilentOutput : OutputBackend, AutoCloseable {
+    internal class SilentOutput : OutputBackend, AutoCloseable {
         override val clock: MonotonicClock = MonotonicClock.System
         val nonSilentFrames = AtomicLong()
         private val sinks = CopyOnWriteArrayList<PacedSink>()

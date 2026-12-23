@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteffmpeg.FFmpegError
@@ -8,6 +10,7 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.spi.StreamListFound
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
@@ -42,8 +45,6 @@ internal data class OpenedItem(
      * when a reader serves an item of one of [realTimeReaderSchemes].
      */
     val realTimeScheme: Boolean = false,
-    /** The title a list of streams gave the stream it opened, for an item that named the list (#450). */
-    val listedTitle: String? = null,
     /** The reader of a file still being written, which the source tells when to wait at its end (#430). */
     val growing: GrowingMediaIo? = null,
     /** The seek bar pictures an HLS stream names (#433). */
@@ -59,13 +60,6 @@ internal data class OpenedItem(
     /** The window of a sliding live HLS playlist, or of live DASH through its stand-in (#677). */
     val window: HlsLiveWindow? = null,
 ) {
-    /**
-     * This item under the title a list of streams gave it. A copy, so that no field can fall out:
-     * the hand-written constructor call this replaced lost the variant switch, and an HLS stream
-     * opened from a station list opened again at every quality change (#669).
-     */
-    fun withListedTitle(title: String?): OpenedItem = copy(listedTitle = title ?: listedTitle)
-
     /** The blocking source, for the callers that read one: thumbnails, waveforms, loudness and the tests. */
     val source: MediaSource
         get() = input.blocking ?: error("this item was opened through the async runtime, which has no blocking source")
@@ -97,6 +91,8 @@ internal fun interface ReaderOpener {
  * network protocols and during stream discovery, and it interrupts the bridge of an item's own
  * reader. A wait anywhere else inside FFmpeg finishes before the cancel is seen.
  *
+ * An item that is a list of streams throws [StreamListFound], with its reader closed (#1312).
+ *
  * An HLS playlist read through the item's reader opens through [openHls]: the playlist is read
  * here, a master playlist keeps one variant, and the reader opens the addresses the playlist names.
  *
@@ -105,7 +101,6 @@ internal fun interface ReaderOpener {
  */
 internal suspend fun openItem(
     item: MediaItem,
-    listDepth: Int = 0,
     readTimeout: Duration? = URL_FALLBACK_READ_TIMEOUT,
     readerOpener: ReaderOpener? = null,
 ): OpenedItem {
@@ -146,8 +141,9 @@ internal suspend fun openItem(
     val descriptor = if (io == null && item.uri == "fd:") options["fd"]?.toIntOrNull()?.let(::descriptorByteSource) else null
     // It stays with the source the open returns, as MediaSource.interrupt() does.
     val cancel = OpenInterrupt()
-    // A list of stream addresses is not media: the streams it names are (#450). A PLS file, and an
-    // M3U list with no HLS tags, play their first entry that opens.
+    // A list of stream addresses is not media: the streams it names are (#450). The player opens
+    // those, each as an item of its own, so the open only says that this is a PLS file, or an M3U
+    // list with no HLS tags (#1312).
     var playlistText: String? = null
     if (io != null) {
         val address = io.location ?: item.uri
@@ -161,13 +157,10 @@ internal suspend fun openItem(
                 throw failure
             }
             val text = bytes.decodeToString()
-            // The text decides over its label: a PLS file sent as M3U is still a PLS file.
-            val entries = when {
-                startsLikePls(bytes) -> parsePls(text, address)
-                startsLikeHls(bytes) || !pls -> plainStreamList(text, address)
-                else -> parsePls(text, address)
+            streamListIn(bytes, text, pls, address)?.let { list ->
+                io.close()
+                throw StreamListFound(list, address)
             }
-            if (entries != null) return openStreamList(item, io, entries, listDepth, readerOpener)
             // An HLS playlist after all: its text is read, and the HLS path takes it as it is.
             playlistText = text
         }
@@ -277,52 +270,6 @@ private suspend inline fun <T> interruptedWhenCancelled(noinline interrupt: () -
 }
 
 /**
- * Opens the first of [entries] that opens, each as an item of its own through [list]'s related
- * reader, which a list's later entries usually need, since they are backups of the same station
- * (#450). The stream that opens keeps [list] open and carries its entry's title. When none opens,
- * the last failure is thrown. A list that names a list is followed, a few levels deep at most.
- */
-private suspend fun openStreamList(item: MediaItem, list: MediaIo, entries: List<StreamEntry>, depth: Int, readerOpener: ReaderOpener?): OpenedItem {
-    if (entries.isEmpty() || depth >= MAX_STREAM_LIST_DEPTH) {
-        list.close()
-        val why = if (entries.isEmpty()) "the playlist names no stream" else "the playlist names playlists $MAX_STREAM_LIST_DEPTH levels deep"
-        throw PlaybackException(PlaybackError.NotMedia(item.label, why))
-    }
-    var last: Throwable? = null
-    for (entry in entries) {
-        val stream = try {
-            list.openRelated(entry.address)
-        } catch (failure: Throwable) {
-            if (failure is CancellationException) {
-                list.close()
-                throw failure
-            }
-            last = failure
-            null
-        } ?: continue
-        val reader = ListedStreamIo(stream)
-        try {
-            val opened = openItem(item.copy(uri = entry.address, io = { reader }, formatHint = null), depth + 1, readerOpener = readerOpener)
-            reader.list = list
-            return opened.withListedTitle(entry.title)
-        } catch (failure: Throwable) {
-            val _ = runCatching { reader.close() }
-            if (failure is CancellationException) {
-                list.close()
-                throw failure
-            }
-            last = failure
-        }
-    }
-    list.close()
-    throw last ?: PlaybackException(
-        PlaybackError.NotMedia(item.label, "no stream the playlist names could be opened"),
-    )
-}
-
-private const val MAX_STREAM_LIST_DEPTH = 3
-
-/**
  * Runs [open], one of the player's two doors into [openItem], and types what FFmpeg refused, which
  * the engine would otherwise report as `SourceUnavailable`, saying the bytes could not be reached.
  * The FFmpeg runtime rejection becomes `ConfigurationInvalid`, as [mappingFFmpegRuntimeRejection]
@@ -386,7 +333,11 @@ internal suspend fun eachRun(
     wanted: (RunPlace) -> Boolean = { true },
     read: suspend (RunPlace, MediaSource) -> Unit,
 ) {
-    val opened = openItem(item)
+    val opened = try {
+        openItem(item)
+    } catch (found: StreamListFound) {
+        throw PlaybackException(PlaybackError.NotMedia(item.label, found.message))
+    }
     val listed = (opened.runs?.runs() ?: opened.switch?.runs())?.takeIf { !it.live }
     val lengths = listed?.runs?.map { run -> run.duration?.micros?.takeIf { it > 0L } }
     if (listed == null || lengths == null || null in lengths) {

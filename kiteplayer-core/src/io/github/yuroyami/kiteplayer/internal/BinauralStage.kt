@@ -32,8 +32,8 @@ internal class BinauralStage private constructor(
     private val channels: Int,
     /** For each source channel, its left response then its right, reversed, or null for none. */
     private val filters: Array<FloatArray?>,
-    private val taps: Int,
-    /** For each source channel, a gain sent to both ears with no filter: the LFE's, or 0. */
+    val taps: Int,
+    /** For each source channel, a gain sent to both ears with no filter, or 0. */
     private val direct: FloatArray,
     /** The source channel of the centre, which the dialogue level scales, or -1. */
     private val center: Int,
@@ -143,22 +143,37 @@ internal class BinauralStage private constructor(
         private const val SIDE_LEFT = 9
         private const val SIDE_RIGHT = 10
 
-        /** -3 dB, the LFE's level into each ear when it is folded in. */
-        private const val LFE_GAIN = 0.70710677f
+        private const val FRONT_LEFT_OF_CENTER = 6
+        private const val FRONT_RIGHT_OF_CENTER = 7
+        private const val TOP_FRONT_LEFT = 12
+        private const val TOP_FRONT_CENTER = 13
+        private const val TOP_FRONT_RIGHT = 14
+        private const val TOP_BACK_LEFT = 15
+        private const val TOP_BACK_CENTER = 16
+        private const val TOP_BACK_RIGHT = 17
+        private const val WIDE_LEFT = 31
+        private const val WIDE_RIGHT = 32
+        private const val SURROUND_DIRECT_LEFT = 33
+        private const val SURROUND_DIRECT_RIGHT = 34
+        private const val LFE_2 = 35
+        private const val TOP_SIDE_LEFT = 36
+        private const val TOP_SIDE_RIGHT = 37
+
+        /** -3 dB, the level into each ear of a channel that has no direction. */
+        private const val DIRECT_GAIN = 0.70710677f
 
         /**
-         * The stage for [source], or null when its layout is not one the stage places: fewer than
-         * three channels, or a layout other than 2.1, 4.0, quad, 5.0, 5.1, 6.1 and 7.1.
+         * The stage for [source], or null when it has fewer than three channels, or a count of
+         * channels that its mask does not name.
          */
         fun create(source: AudioFormat, policy: DownmixConfig): BinauralStage? {
             val mask = when (val declared = source.channelLayoutMask) {
                 null -> MixLayout.forUnmaskedSource(source.channels)?.mask
                 else -> declared.takeIf { it.countOneBits() == source.channels }
             } ?: return null
-            val layout = MixLayout.forMask(mask) ?: return null
-            if (layout.channels < 3) return null
             val speakers = (0 until 64).filter { bit -> (mask shr bit) and 1L == 1L }
-            val azimuths = azimuthsOf(speakers) ?: return null
+            if (speakers.size < 3) return null
+            val azimuths = azimuthsOf(speakers)
             val responses = responsesAt(source.sampleRate)
             val taps = responses.taps
             val filters = arrayOfNulls<FloatArray>(speakers.size)
@@ -166,7 +181,7 @@ internal class BinauralStage private constructor(
             speakers.forEachIndexed { channel, speaker ->
                 val azimuth = azimuths[channel]
                 if (azimuth == null) {
-                    if (speaker == LFE && policy.includeLfe) direct[channel] = LFE_GAIN
+                    if ((speaker != LFE && speaker != LFE_2) || policy.includeLfe) direct[channel] = DIRECT_GAIN
                 } else {
                     val (left, right) = responses.at(azimuth)
                     filters[channel] = FloatArray(2 * taps).also { reversed ->
@@ -180,24 +195,29 @@ internal class BinauralStage private constructor(
             return BinauralStage(speakers.size, filters, taps, direct, speakers.indexOf(FRONT_CENTER), source.sampleRate)
         }
 
-        /** The azimuth of each speaker, null for the LFE, or null when a speaker has no place here. */
-        private fun azimuthsOf(speakers: List<Int>): List<Int?>? {
+        /**
+         * The azimuth of each speaker, or null for one that goes to both ears with no filter: the
+         * LFE, and a speaker with no direction of its own such as the top centre. The table holds
+         * directions at ear level only, so a height speaker takes the one below it (#1253).
+         */
+        private fun azimuthsOf(speakers: List<Int>): List<Int?> {
             val sides = SIDE_LEFT in speakers
             val backs = BACK_LEFT in speakers
             return speakers.map { speaker ->
                 when (speaker) {
-                    FRONT_LEFT -> 30
-                    FRONT_RIGHT -> 330
-                    FRONT_CENTER -> 0
-                    LFE -> null
+                    FRONT_LEFT, FRONT_LEFT_OF_CENTER, TOP_FRONT_LEFT -> 30
+                    FRONT_RIGHT, FRONT_RIGHT_OF_CENTER, TOP_FRONT_RIGHT -> 330
+                    FRONT_CENTER, TOP_FRONT_CENTER -> 0
                     // The surrounds of 5.1 and quad sit at 110 degrees, ITU-R BS.775. With sides
                     // as well, as in 7.1, the backs move to 150 and the sides to 90.
-                    BACK_LEFT -> if (sides) 150 else 110
-                    BACK_RIGHT -> if (sides) 210 else 250
+                    BACK_LEFT, TOP_BACK_LEFT -> if (sides) 150 else 110
+                    BACK_RIGHT, TOP_BACK_RIGHT -> if (sides) 210 else 250
                     SIDE_LEFT -> if (backs) 90 else 110
                     SIDE_RIGHT -> if (backs) 270 else 250
-                    BACK_CENTER -> 180
-                    else -> return null
+                    WIDE_LEFT, SURROUND_DIRECT_LEFT, TOP_SIDE_LEFT -> 90
+                    WIDE_RIGHT, SURROUND_DIRECT_RIGHT, TOP_SIDE_RIGHT -> 270
+                    BACK_CENTER, TOP_BACK_CENTER -> 180
+                    else -> null
                 }
             }
         }

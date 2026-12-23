@@ -1111,14 +1111,15 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
      * Fold surround into stereo for headphones by placing each speaker around the listener (#1013).
      * Off by default, which keeps the plain [downmix] matrix.
      *
-     * When on, a source of three or more channels in a known layout, played on two channels,
+     * When on, a source of three or more channels that names its speakers, played on two channels,
      * passes each speaker through the head-related impulse responses measured from its direction,
      * one for each ear, and sums them: 30 degrees for the front pair, 0 for the centre, 110 for the
      * surrounds of 5.1 and quad, 90 and 150 for the side and back pairs of 7.1, and 180 for a back
-     * centre. The responses are those of a dummy head in the SADIE II database; `NOTICE` names it
-     * and its licence. The low-frequency channel follows [DownmixConfig.includeLfe], and the
-     * dialogue level still scales the centre. Meant for headphones: on speakers it colours the
-     * sound.
+     * centre. A height speaker takes the direction below it. A source above 48 kHz is brought down
+     * to that rate first, because the measured responses hold nothing above it. The responses are
+     * those of a dummy head in the SADIE II database; `NOTICE` names it and its licence. The
+     * low-frequency channel follows [DownmixConfig.includeLfe], and the dialogue level still scales
+     * the centre. Meant for headphones: on speakers it colours the sound.
      *
      * It does not run when the output already places the sound itself, which
      * [AudioOutputState.spatialized] reports, so the sound is never placed twice. Nor for stereo or

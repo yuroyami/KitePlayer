@@ -25,6 +25,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerAvailability$Unavaila
 public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/KitePlayerJava$Companion;
 	public fun <init> (Lio/github/yuroyami/kiteplayer/KitePlayer;)V
+	public final fun addExternalAudioAsync (Lio/github/yuroyami/kiteplayer/AudioSource;)Ljava/util/concurrent/CompletableFuture;
 	public final fun addExternalSubtitleAsync (Lio/github/yuroyami/kiteplayer/SubtitleSource;)Ljava/util/concurrent/CompletableFuture;
 	public final fun addListener (Lio/github/yuroyami/kiteplayer/KitePlayerListener;Ljava/util/concurrent/Executor;)V
 	public final fun addToQueueAsync (Lio/github/yuroyami/kiteplayer/MediaItem;)Ljava/util/concurrent/CompletableFuture;
@@ -69,6 +70,10 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun readPlaylistAsync (Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public final fun readPlaylistAsync (Ljava/lang/String;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun readPlaylistAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+	public final fun readPlaylistEntriesAsync (Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
+	public final fun readPlaylistEntriesAsync (Ljava/lang/String;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;
+	public static synthetic fun readPlaylistEntriesAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+	public final fun reconfigureAsync (Ljava/util/function/Consumer;)Ljava/util/concurrent/CompletableFuture;
 	public final fun reloadExternalSubtitleAsync (Lio/github/yuroyami/kiteplayer/TrackInfo;)Ljava/util/concurrent/CompletableFuture;
 	public final fun reloadExternalSubtitleAsync (Lio/github/yuroyami/kiteplayer/TrackInfo;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun reloadExternalSubtitleAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/TrackInfo;Ljava/lang/String;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
@@ -77,6 +82,9 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun requestSeek (J)V
 	public final fun requestSeek (JLio/github/yuroyami/kiteplayer/SeekMode;)V
 	public static synthetic fun requestSeek$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;JLio/github/yuroyami/kiteplayer/SeekMode;ILjava/lang/Object;)V
+	public final fun requestSeekBy (J)V
+	public final fun requestSeekBy (JLio/github/yuroyami/kiteplayer/SeekMode;)V
+	public static synthetic fun requestSeekBy$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;JLio/github/yuroyami/kiteplayer/SeekMode;ILjava/lang/Object;)V
 	public final fun restoreAsync (Lio/github/yuroyami/kiteplayer/PlayerMemento;)Ljava/util/concurrent/CompletableFuture;
 	public final fun scanAudioAsync (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/KitePlayerJava$AudioBlockSink;)Ljava/util/concurrent/CompletableFuture;
 	public final fun scanAudioAsync (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/KitePlayerJava$AudioBlockSink;Ljava/lang/Long;)Ljava/util/concurrent/CompletableFuture;
@@ -112,6 +120,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun skipInterstitialAsync ()Ljava/util/concurrent/CompletableFuture;
 	public static final fun sleepAfter (J)Lio/github/yuroyami/kiteplayer/SleepTimer;
 	public static final fun sleepAt (J)Lio/github/yuroyami/kiteplayer/SleepTimer;
+	public final fun startRecordingAsync (Lio/github/yuroyami/kiteplayer/RecordingSink;)Ljava/util/concurrent/CompletableFuture;
 	public final fun startRecordingAsync (Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public final fun stepFrameAsync ()Ljava/util/concurrent/CompletableFuture;
 	public final fun stepFrameAsync (Lio/github/yuroyami/kiteplayer/StepDirection;)Ljava/util/concurrent/CompletableFuture;
@@ -152,16 +161,22 @@ public abstract interface class io/github/yuroyami/kiteplayer/KitePlayerJava$Ext
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/KitePlayerListener {
+	public fun onCoverArt (Lio/github/yuroyami/kiteplayer/CoverArt;)V
 	public fun onEvent (Lio/github/yuroyami/kiteplayer/PlayerEvent;)V
 	public fun onProgress (Lio/github/yuroyami/kiteplayer/Progress;)V
 	public fun onState (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;)V
+	public fun onStats (Lio/github/yuroyami/kiteplayer/PlaybackStats;)V
+	public fun onSubtitleCues (Ljava/util/List;)V
 	public fun onWarning (Lio/github/yuroyami/kiteplayer/PlaybackWarning;)V
 }
 
 public final class io/github/yuroyami/kiteplayer/KitePlayerListener$DefaultImpls {
+	public static fun onCoverArt (Lio/github/yuroyami/kiteplayer/KitePlayerListener;Lio/github/yuroyami/kiteplayer/CoverArt;)V
 	public static fun onEvent (Lio/github/yuroyami/kiteplayer/KitePlayerListener;Lio/github/yuroyami/kiteplayer/PlayerEvent;)V
 	public static fun onProgress (Lio/github/yuroyami/kiteplayer/KitePlayerListener;Lio/github/yuroyami/kiteplayer/Progress;)V
 	public static fun onState (Lio/github/yuroyami/kiteplayer/KitePlayerListener;Lio/github/yuroyami/kiteplayer/PlayerSnapshot;)V
+	public static fun onStats (Lio/github/yuroyami/kiteplayer/KitePlayerListener;Lio/github/yuroyami/kiteplayer/PlaybackStats;)V
+	public static fun onSubtitleCues (Lio/github/yuroyami/kiteplayer/KitePlayerListener;Ljava/util/List;)V
 	public static fun onWarning (Lio/github/yuroyami/kiteplayer/KitePlayerListener;Lio/github/yuroyami/kiteplayer/PlaybackWarning;)V
 }
 
@@ -191,6 +206,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayers {
 
 public final class io/github/yuroyami/kiteplayer/SystemCaptionStyle_androidKt {
 	public static final fun followSystemCaptionStyle (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;)Ljava/lang/AutoCloseable;
+	public static final fun systemCaptionsWanted (Landroid/content/Context;)Lio/github/yuroyami/kiteplayer/SystemCaptions;
 	public static final fun systemSubtitleScale (Landroid/content/Context;)F
 	public static final fun systemSubtitleStyle (Landroid/content/Context;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;
 }
@@ -273,6 +289,11 @@ public abstract class io/github/yuroyami/kiteplayer/session/KitePlayerLibrarySer
 	public abstract fun player ()Lio/github/yuroyami/kiteplayer/KitePlayer;
 }
 
+public final class io/github/yuroyami/kiteplayer/session/KitePlayerMediaButtonReceiver : android/content/BroadcastReceiver {
+	public fun <init> ()V
+	public fun onReceive (Landroid/content/Context;Landroid/content/Intent;)V
+}
+
 public final class io/github/yuroyami/kiteplayer/session/KitePlayerMediaService : android/app/Service {
 	public fun <init> ()V
 	public fun onBind (Landroid/content/Intent;)Landroid/os/IBinder;
@@ -283,8 +304,14 @@ public final class io/github/yuroyami/kiteplayer/session/KitePlayerMediaService 
 }
 
 public final class io/github/yuroyami/kiteplayer/session/KitePlayerMediaSession : java/lang/AutoCloseable {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession$Companion;
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;Ljava/lang/String;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final fun attach (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;)Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession;
+	public static final fun attach (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptions;)Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession;
+	public static final fun attach (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptions;Lio/github/yuroyami/kiteplayer/session/BackgroundPolicy;)Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession;
+	public static final fun attach (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptions;Lio/github/yuroyami/kiteplayer/session/BackgroundPolicy;Lio/github/yuroyami/kiteplayer/session/InterruptionPolicy;)Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession;
+	public static final fun attach (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptions;Lio/github/yuroyami/kiteplayer/session/BackgroundPolicy;Lio/github/yuroyami/kiteplayer/session/InterruptionPolicy;J)Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession;
 	public fun close ()V
 	public final fun getPlatformToken ()Landroid/media/session/MediaSession$Token;
 	public final fun isAvailable ()Z
@@ -294,6 +321,15 @@ public final class io/github/yuroyami/kiteplayer/session/KitePlayerMediaSession 
 	public final fun setMediaButtonHandler (Lkotlin/jvm/functions/Function1;)V
 	public final fun setMediaRequestHandler (Ljava/util/Set;Lkotlin/jvm/functions/Function1;)V
 	public final fun setSessionActivity (Landroid/app/PendingIntent;)V
+}
+
+public final class io/github/yuroyami/kiteplayer/session/KitePlayerMediaSession$Companion {
+	public final fun attach (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;)Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession;
+	public final fun attach (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptions;)Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession;
+	public final fun attach (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptions;Lio/github/yuroyami/kiteplayer/session/BackgroundPolicy;)Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession;
+	public final fun attach (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptions;Lio/github/yuroyami/kiteplayer/session/BackgroundPolicy;Lio/github/yuroyami/kiteplayer/session/InterruptionPolicy;)Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession;
+	public final fun attach (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptions;Lio/github/yuroyami/kiteplayer/session/BackgroundPolicy;Lio/github/yuroyami/kiteplayer/session/InterruptionPolicy;J)Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession;
+	public static synthetic fun attach$default (Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession$Companion;Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/content/Context;Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptions;Lio/github/yuroyami/kiteplayer/session/BackgroundPolicy;Lio/github/yuroyami/kiteplayer/session/InterruptionPolicy;JILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/session/KitePlayerMediaSession;
 }
 
 public final class io/github/yuroyami/kiteplayer/session/KitePlayerResumption {
@@ -310,6 +346,7 @@ public abstract class io/github/yuroyami/kiteplayer/session/KitePlayerResumption
 	public fun onGetRoot (Ljava/lang/String;ILandroid/os/Bundle;)Landroid/service/media/MediaBrowserService$BrowserRoot;
 	public fun onLoadChildren (Ljava/lang/String;Landroid/service/media/MediaBrowserService$Result;)V
 	public abstract fun onResume (Lio/github/yuroyami/kiteplayer/PlayerMemento;)V
+	public fun onStartCommand (Landroid/content/Intent;II)I
 }
 
 public final class io/github/yuroyami/kiteplayer/session/LibraryBrowser : java/lang/AutoCloseable {
@@ -572,6 +609,28 @@ public final class io/github/yuroyami/kiteplayer/session/MediaNotificationOption
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder {
+	public fun <init> (I)V
+	public final fun build ()Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptions;
+	public final fun channelId (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder;
+	public final fun channelName (Ljava/lang/CharSequence;)Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder;
+	public final fun contentIntent (Landroid/app/PendingIntent;)Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder;
+	public final fun labels (Lio/github/yuroyami/kiteplayer/session/MediaNotificationLabels;)Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder;
+	public final fun notificationId (I)Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder;
+	public final fun onDismissed (Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder$DismissedListener;)Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder;
+	public final fun onForegroundRefused (Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder$ForegroundRefusedListener;)Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder;
+	public final fun pausedForegroundTimeoutMillis (J)Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder;
+	public final fun wakeLocks (Lio/github/yuroyami/kiteplayer/session/WakeLockPolicy;)Lio/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder;
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder$DismissedListener {
+	public abstract fun onDismissed (Lio/github/yuroyami/kiteplayer/session/MediaNotificationDismissal;)V
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/session/MediaNotificationOptionsBuilder$ForegroundRefusedListener {
+	public abstract fun onForegroundRefused (Ljava/lang/Throwable;)V
+}
+
 public abstract class io/github/yuroyami/kiteplayer/session/MediaRequest {
 	public abstract fun getExtras ()Landroid/os/Bundle;
 	public abstract fun getPlay ()Z
@@ -626,7 +685,11 @@ public final class io/github/yuroyami/kiteplayer/session/MediaSessionPhase : jav
 
 public final class io/github/yuroyami/kiteplayer/session/MediaSessionState {
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/session/MediaSessionPhase;JLkotlin/time/Duration;DZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-vGr4R4o (Lio/github/yuroyami/kiteplayer/session/MediaSessionPhase;JLkotlin/time/Duration;DZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)Lio/github/yuroyami/kiteplayer/session/MediaSessionState;
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/session/MediaSessionPhase;JLkotlin/time/Duration;DZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/session/MediaSessionPhase;JLkotlin/time/Duration;DZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-ObHwu7I (Lio/github/yuroyami/kiteplayer/session/MediaSessionPhase;JLkotlin/time/Duration;DZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZ)Lio/github/yuroyami/kiteplayer/session/MediaSessionState;
+	public static synthetic fun copy-ObHwu7I$default (Lio/github/yuroyami/kiteplayer/session/MediaSessionState;Lio/github/yuroyami/kiteplayer/session/MediaSessionPhase;JLkotlin/time/Duration;DZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/session/MediaSessionState;
+	public final synthetic fun copy-vGr4R4o (Lio/github/yuroyami/kiteplayer/session/MediaSessionPhase;JLkotlin/time/Duration;DZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)Lio/github/yuroyami/kiteplayer/session/MediaSessionState;
 	public static synthetic fun copy-vGr4R4o$default (Lio/github/yuroyami/kiteplayer/session/MediaSessionState;Lio/github/yuroyami/kiteplayer/session/MediaSessionPhase;JLkotlin/time/Duration;DZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/session/MediaSessionState;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAlbum ()Ljava/lang/String;
@@ -636,6 +699,7 @@ public final class io/github/yuroyami/kiteplayer/session/MediaSessionState {
 	public final fun getHasNext ()Z
 	public final fun getHasPrevious ()Z
 	public final fun getHasVideo ()Z
+	public final fun getLive ()Z
 	public final fun getPhase ()Lio/github/yuroyami/kiteplayer/session/MediaSessionPhase;
 	public final fun getPlaying ()Z
 	public final fun getPosition-UwyO8pc ()J

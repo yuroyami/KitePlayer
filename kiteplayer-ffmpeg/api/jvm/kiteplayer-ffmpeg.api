@@ -17,6 +17,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegMediaBackend :
 	public fun <init> (Lkotlin/jvm/functions/Function1;Ljava/util/Map;Z)V
 	public synthetic fun <init> (Lkotlin/jvm/functions/Function1;Ljava/util/Map;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun describeForDiagnostics ()Ljava/lang/String;
+	public fun getVersion ()Ljava/lang/String;
 	public fun open (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/spi/OpenContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun open (Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun subtitleFileParser ()Lio/github/yuroyami/kiteplayer/spi/SubtitleFileParser;
@@ -72,16 +73,12 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/gi
 	public fun seekToKeyframe-h5-aQVI (JLio/github/yuroyami/kiteplayer/KeyframeChoice;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun selectStreams (Ljava/util/Set;)V
 	public final fun setOnWarning (Lkotlin/jvm/functions/Function1;)V
+	public fun startRecording (Lio/github/yuroyami/kiteplayer/RecordingSink;)V
 	public fun startRecording (Ljava/lang/String;)V
 	public fun stopRecording ()V
 	public fun switchVariant (Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun timeOfDayAt-gzNCz5I (J)Ljava/lang/Long;
 	public final fun videoDecoderFactories ()Ljava/util/List;
-}
-
-public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSourceFactory : io/github/yuroyami/kiteplayer/spi/MediaSourceFactory {
-	public fun <init> ()V
-	public fun open (Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSourceKt {
@@ -115,8 +112,14 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegVideoFrame : i
 	public fun getRotationDegrees ()I
 	public fun getSceneMaxNits ()Ljava/lang/Float;
 	public fun getSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
+	public fun getSourceIsHdr ()Z
 	public fun planeHeight (I)I
 	public fun planeStride (I)I
+}
+
+public final class io/github/yuroyami/kiteplayer/ffmpeg/ShownPictureKt {
+	public static final fun toRgba (Lio/github/yuroyami/kiteplayer/CapturedFrame;Z)Lio/github/yuroyami/kiteplayer/subtitle/RgbaBitmap;
+	public static synthetic fun toRgba$default (Lio/github/yuroyami/kiteplayer/CapturedFrame;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/subtitle/RgbaBitmap;
 }
 
 public final class io/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat : java/lang/Enum {
@@ -128,8 +131,12 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat : java/la
 }
 
 public final class io/github/yuroyami/kiteplayer/ffmpeg/SnapshotsKt {
-	public static final fun encode (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;Lio/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat;)[B
+	public static final synthetic fun encode (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;Lio/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat;)[B
+	public static final fun encode (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;Lio/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat;Z)[B
 	public static synthetic fun encode$default (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;Lio/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat;ILjava/lang/Object;)[B
+	public static synthetic fun encode$default (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;Lio/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat;ZILjava/lang/Object;)[B
+	public static final fun encodeImage (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;Lio/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun encodeImage$default (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;Lio/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteplayer/ffmpeg/SoftwareConverter {
@@ -160,8 +167,10 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/Thumbnail {
 
 public final class io/github/yuroyami/kiteplayer/ffmpeg/Thumbnails {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/ffmpeg/Thumbnails;
-	public final fun at (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/List;ILio/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final synthetic fun at (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/List;ILio/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun at (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/List;ILio/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun at$default (Lio/github/yuroyami/kiteplayer/ffmpeg/Thumbnails;Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/List;ILio/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun at$default (Lio/github/yuroyami/kiteplayer/ffmpeg/Thumbnails;Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/List;ILio/github/yuroyami/kiteplayer/ffmpeg/SnapshotFormat;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteplayer/ffmpeg/TypedFiltersKt {

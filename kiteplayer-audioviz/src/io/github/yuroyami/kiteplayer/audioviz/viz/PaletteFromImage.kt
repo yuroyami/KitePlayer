@@ -49,17 +49,20 @@ internal fun Color.toOklab(): Oklab {
  * result the same every time for the same picture.
  */
 internal fun dominantColors(image: ImageBitmap, count: Int = 5): List<Color> {
-    val stepX = (image.width / GRID).coerceAtLeast(1)
-    val stepY = (image.height / GRID).coerceAtLeast(1)
+    // Rounded up, so the grid never has more than GRID rows and as many reads.
+    val stepX = ((image.width + GRID - 1) / GRID).coerceAtLeast(1)
+    val stepY = ((image.height + GRID - 1) / GRID).coerceAtLeast(1)
     val samples = ArrayList<Oklab>()
-    // One pixel at a time: reading the whole picture would allocate an array of every pixel of a cover.
-    val pixel = IntArray(1)
+    val readable = readableCopyOf(image)
+    // One row at a time: reading the whole picture would allocate an array of every pixel of a cover,
+    // and a read for each pixel copied an Android hardware bitmap thousands of times (#1462).
+    val pixels = IntArray(image.width)
     var y = 0
     while (y < image.height) {
+        readable.readPixels(pixels, 0, y, image.width, 1)
         var x = 0
         while (x < image.width) {
-            image.readPixels(pixel, x, y, 1, 1)
-            val colour = Color(pixel[0])
+            val colour = Color(pixels[x])
             if (colour.alpha > 0.5f) samples += colour.toOklab()
             x += stepX
         }
@@ -147,7 +150,10 @@ private fun hueArc(hues: List<Float>): Pair<Float, Float> {
     return gapEnd to (360f - widestGap)
 }
 
-/** How many pixels a side of the reading grid has. A few thousand pixels is plenty. */
+/** [image], or a copy of it in ordinary memory when each read of [image] itself would copy it whole. */
+internal expect fun readableCopyOf(image: ImageBitmap): ImageBitmap
+
+/** The most pixels a side of the reading grid has. A few thousand pixels is plenty. */
 private const val GRID = 64
 
 /** How many times the groups are refined. They settle well before this. */

@@ -37,4 +37,20 @@ class PaletteMemoryTest {
         // A copy of every pixel would be 23 MB. The 64 by 64 grid needs far less.
         assertTrue(allocated < 4_000_000, "the palette allocated $allocated bytes")
     }
+
+    /** One read for each pixel costs one copy of a hardware bitmap each on Android (#1462). */
+    @Test
+    fun aCoverIsReadInAFewCalls() {
+        var reads = 0
+        val picture = ImageBitmap(1_000, 1_000)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(picture), Size(1_000f, 1_000f)) { drawRect(Color(0xFF204080)) }
+        val counted = object : ImageBitmap by picture {
+            override fun readPixels(buffer: IntArray, startX: Int, startY: Int, width: Int, height: Int, bufferOffset: Int, stride: Int) {
+                reads++
+                picture.readPixels(buffer, startX, startY, width, height, bufferOffset, stride)
+            }
+        }
+        dominantColors(counted, 2)
+        assertTrue(reads in 1..64, "the palette read the picture in $reads calls")
+    }
 }

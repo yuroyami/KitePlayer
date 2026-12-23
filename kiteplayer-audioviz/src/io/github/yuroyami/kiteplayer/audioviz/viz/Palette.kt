@@ -334,7 +334,8 @@ public class VizPalette internal constructor(
          * A palette taken from a picture: its main colours, found by grouping similar pixels.
          *
          * Meant for album covers. The picture can be any size: only a grid of a few thousand
-         * pixels is read.
+         * pixels is read. The call reads and groups pixels, and copies a hardware bitmap once, so
+         * make it on a background thread.
          */
         public fun fromImage(name: String, image: ImageBitmap): VizPalette =
             paletteFromColors(name, dominantColors(image))

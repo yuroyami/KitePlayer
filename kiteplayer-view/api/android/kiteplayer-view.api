@@ -57,6 +57,8 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/
 	public fun <init> (Landroid/content/Context;Landroid/util/AttributeSet;)V
 	public fun <init> (Landroid/content/Context;Landroid/util/AttributeSet;I)V
 	public synthetic fun <init> (Landroid/content/Context;Landroid/util/AttributeSet;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroid/content/Context;Landroid/util/AttributeSet;ILio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;)V
+	public fun <init> (Landroid/content/Context;Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;)V
 	public final fun getAccessibilityStateFormat ()Lkotlin/jvm/functions/Function3;
 	public final fun getAccessibilityVideoLabel ()Ljava/lang/String;
 	public final fun getControls ()Lio/github/yuroyami/kiteplayer/view/PlayerControlsModel;
@@ -72,6 +74,7 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/
 	public final fun getSecure ()Z
 	public final fun getShowsControls ()Z
 	public final fun getSupersededFrames ()J
+	public final fun getSurfaceKind ()Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
 	protected fun onAttachedToWindow ()V
 	protected fun onDetachedFromWindow ()V
 	protected fun onLayout (ZIIII)V
@@ -275,5 +278,13 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun setTransform (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoTransform;)V
 	public static fun videoDecoderFactories (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Ljava/util/List;
 	public static fun vsyncAnchorNanos (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Ljava/lang/Long;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/VideoSurfaceKind : java/lang/Enum {
+	public static final field Overlay Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
+	public static final field Texture Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
 }
 

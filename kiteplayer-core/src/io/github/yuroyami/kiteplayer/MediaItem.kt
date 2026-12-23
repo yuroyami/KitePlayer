@@ -193,7 +193,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
     /**
      * Audio files or streams that play beside the media, such as a dub or a commentary (#392).
      * Each audio track of each one is listed in [Tracks] beside the media's own, and
-     * [KitePlayer.selectTrack] plays one in step with the picture. See [AudioSource].
+     * [KitePlayer.selectTrack] plays one in step with the picture. See [AudioSource]. The list is
+     * read at the open; [KitePlayer.addExternalAudio] adds one while the item plays.
      */
     public val externalAudio: List<AudioSource> = emptyList(),
     /**
@@ -504,8 +505,10 @@ public fun interface MediaIoFactory {
  * Android `content://` URI, from KiteTorrent, from an encrypted store, or from a byte array it
  * already holds.
  *
- * Threading: called from the demux worker only, one call at a time, never concurrently.
- * Implementations do not need to be thread safe. They may suspend.
+ * Threading: [read] and [seek] of one reader are called one at a time, never concurrently, so a
+ * reader needs no lock for its own position. They may suspend. [openRelated] can be called while
+ * another call to it, or a read of another reader, still runs, and on another thread: the backend
+ * reads ahead, and the pictures of the seek bar are read on a lane of their own (#1365).
  *
  * Implemented by the FFmpeg backend since the custom AVIO bridge, and accepted at both
  * [MediaItem.io] and [SubtitleSource.io]. The demux worker waits on [read]. When no byte arrives

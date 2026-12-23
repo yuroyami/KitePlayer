@@ -335,6 +335,16 @@ public class KitePlayerWorker private constructor(
     }
 
     /**
+     * Opens an audio file to play beside the media, selects its first track, and returns its id once
+     * it plays, as `KitePlayer.addExternalAudio` does. [source] needs an address: one with its own
+     * reader is refused with [PlaybackError.ConfigurationInvalid].
+     */
+    public suspend fun addExternalAudio(source: AudioSource): TrackId {
+        crossingRefusal(source)?.let { throw it }
+        return ask<Answer.Track>(Command.AddExternalAudio(source.copy(uri = pageAddress(source.uri)))).id
+    }
+
+    /**
      * Reads an external subtitle track's file again in [encoding], or decided from its bytes for
      * null, as `KitePlayer.reloadExternalSubtitle` does, and returns once the new reading shows.
      */

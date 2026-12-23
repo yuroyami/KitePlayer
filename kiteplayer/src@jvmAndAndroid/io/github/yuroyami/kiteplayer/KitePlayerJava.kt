@@ -180,6 +180,13 @@ public class KitePlayerJava(
         launchCall { player.addExternalSubtitle(source) }
 
     /**
+     * `KitePlayer.addExternalAudio`. Completes once the file's first track plays, selected; it is then
+     * the audio track of `Tracks.selectedTrack`.
+     */
+    public fun addExternalAudioAsync(source: AudioSource): CompletableFuture<Void?> =
+        launchCall { player.addExternalAudio(source) }
+
+    /**
      * `KitePlayer.reloadExternalSubtitle`: reads the file of [track] again, in [encoding], or by the
      * guess for null. Completes once the track holds the new reading, in the same place and with the
      * same selection.

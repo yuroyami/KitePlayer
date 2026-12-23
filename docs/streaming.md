@@ -281,7 +281,8 @@ the server sends it as text, XML or bytes, by its root element.
   it, and ends where the clip ends. A live stream in runs with a clip still plays only the run its
   open plays, and once it lists a run after that one the player says so with
   `PlaybackWarning.StreamRunSkipped`.
-- An external audio file (`MediaItem.externalAudio`) is timed on the item's timeline in every
+- An external audio file (`MediaItem.externalAudio`, or one added while the item plays with
+  `addExternalAudio`) is timed on the item's timeline in every
   stream run of a finished stream (#1019): each run's open reads the file from the run's place on
   the timeline to the run's end. A live stream in runs with external audio still plays only the
   run its open plays, and says so as a clip does.

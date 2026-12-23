@@ -950,6 +950,181 @@ internal class PlaybackCore(
     /** The external subtitle reads in flight. Actor-confined. */
     private val subtitleAcquisitions = mutableListOf<SubtitleAcquisition<*>>()
 
+    /**
+     * Opens an audio file or stream to play beside the media that plays (#1297), as a task this
+     * request owns, so the actor keeps reading its mailbox. The demux lane then joins it to the
+     * source between two reads, because it is the lane that talks to the source, and the ordinary
+     * change of track selects its first sound.
+     */
+    private fun addExternalAudio(command: CoreCommand.AddExternalAudio) {
+        val active = session
+        val item = media
+        if (active == null || item == null) {
+            command.reply.completeExceptionally(IllegalStateException("addExternalAudio needs an open media item"))
+            return
+        }
+        audioAddRefusal(active, item)?.let {
+            command.reply.completeExceptionally(it)
+            return
+        }
+        val acquisition = AudioAcquisition(command.source, command.reply, active)
+        acquisition.job = scope.launch(dispatchers.pictures, start = CoroutineStart.LAZY) {
+            val opened = try {
+                Result.success(
+                    openExternalAudio(backend, item, command.source, openContext()) { input ->
+                        resolveMediaIo(input, config.network, openContext())?.let { ProgressReportingMediaIo(it, active.stallWatch) }
+                    },
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Throwable) {
+                Result.failure(failure)
+            }
+            acquisition.opened.value = opened.getOrNull()
+            // A cancel that came during the open found nothing to close yet.
+            if (!currentCoroutineContext().isActive) {
+                acquisition.closeOpened()
+                return@launch
+            }
+            commands.trySend(CoreCommand.ExternalAudioOpened { adoptExternalAudio(acquisition, opened.exceptionOrNull()) })
+        }
+        audioAcquisitions += acquisition
+        command.reply.invokeOnCompletion { cause -> if (cause is CancellationException) acquisition.job?.cancel() }
+        acquisition.job?.start()
+    }
+
+    /** Why the media that plays takes no separate sound now, or null when it does. */
+    private fun audioAddRefusal(active: OpenSession, item: MediaItem): Throwable? = when {
+        item.externalAudio.size >= EXTERNAL_AUDIO_INPUT_LIMIT ->
+            IllegalStateException("an item plays at most $EXTERNAL_AUDIO_INPUT_LIMIT separate audio files")
+        (active.source as? io.github.yuroyami.kiteplayer.spi.RecordingCapable)?.recordingPath != null ->
+            IllegalStateException("a recording copies one source, so stop it before adding an audio file")
+        active.timeline?.let { it.edition != null || it.growing } == true ->
+            UnsupportedOperationException("an item that plays an ordered edition or a live stream in runs plays no separate audio file")
+        else -> null
+    }
+
+    /** One [addExternalAudio] whose file is still being opened or joined. */
+    private class AudioAcquisition(
+        val source: io.github.yuroyami.kiteplayer.AudioSource,
+        val reply: CompletableDeferred<TrackId>,
+        val session: OpenSession,
+    ) {
+        var job: Job? = null
+
+        /** The file once it opened, until the session's source takes it or it is closed. */
+        val opened = atomic<OpenedExternalAudio?>(null)
+
+        fun closeOpened() {
+            val _ = opened.getAndSet(null)?.let { runCatching { it.close() } }
+        }
+    }
+
+    /** The external audio opens in flight. Actor-confined. */
+    private val audioAcquisitions = mutableListOf<AudioAcquisition>()
+
+    /** Cancels every external audio open in flight and answers its caller with [failure]. */
+    private fun cancelAudioAcquisitions(failure: () -> Throwable) {
+        if (audioAcquisitions.isEmpty()) return
+        val cancelled = audioAcquisitions.toList()
+        audioAcquisitions.clear()
+        for (acquisition in cancelled) {
+            acquisition.job?.cancel()
+            acquisition.closeOpened()
+            acquisition.reply.completeExceptionally(failure())
+        }
+    }
+
+    /** Hands a file that opened to the demux lane, on the actor, if it is still wanted. */
+    private suspend fun adoptExternalAudio(acquisition: AudioAcquisition, failure: Throwable?) {
+        // Gone means a stop, a close or a later choice of sound cancelled it and answered its caller.
+        if (!audioAcquisitions.remove(acquisition)) return
+        val active = session
+        val item = media
+        val refusal = when {
+            acquisition.reply.isCompleted -> CancellationException("the caller left")
+            failure != null -> IllegalArgumentException("the audio file ${redactUri(acquisition.source.uri)} cannot be added: ${failure.message}", failure)
+            active == null || item == null || active !== acquisition.session ->
+                IllegalStateException("the media changed before the audio file finished opening")
+            else -> audioAddRefusal(active, item)
+        }
+        if (refusal != null || active == null || item == null) {
+            acquisition.closeOpened()
+            acquisition.reply.completeExceptionally(refusal ?: IllegalStateException("nothing is open"))
+            return
+        }
+        val number = item.externalAudio.size
+        val input = acquisition.opened.getAndSet(null)?.inputAt(number) ?: return
+        // A pass of the item prepared for a repeat was opened without the file.
+        dropPending(null)
+        // The item holds the file from here on, so every later open of it, and the memento, has it too.
+        val changed = item.copy(externalAudio = item.externalAudio + acquisition.source)
+        media = changed
+        if (queueIndex in queueItems.indices && queueItems[queueIndex] == item) {
+            queueItems = queueItems.toMutableList().also { it[queueIndex] = changed }
+        }
+        // Set before the source lists them, so the demux lane does not take them for streams to read.
+        active.unreadSounds.update { it + input.streams.map { stream -> stream.index } }
+        val place = active.externalAudioPlace()
+        active.inputsToJoin.update { it + JoiningAudio(input, place?.first, place?.second) }
+        // Another add may be waiting on the same pass; each has its own answer below.
+        joiningAudio += JoinedAudioReply(active, input, acquisition.reply)
+    }
+
+    /** An added audio file on its way into the source, and the caller it answers. */
+    private class JoinedAudioReply(val session: OpenSession, val input: ExternalAudioInput, val reply: CompletableDeferred<TrackId>)
+
+    /** The added files the demux lane has not joined yet. Actor-confined. */
+    private val joiningAudio = mutableListOf<JoinedAudioReply>()
+
+    /** Lists the tracks of the files the demux lane has joined, and selects the first of each (#1297). */
+    private fun adoptJoinedAudio() {
+        if (joiningAudio.isEmpty()) return
+        for (joining in joiningAudio.toList()) {
+            val active = session
+            val first = TrackId(joining.input.streams.first().index)
+            if (active !== joining.session) {
+                joiningAudio -= joining
+                // Opened again meanwhile, with the file among the item's own.
+                if (active != null && tracks.find(first) != null) selectAdded(first, joining.reply) else {
+                    joining.reply.completeExceptionally(IllegalStateException("the media changed before the audio file was added"))
+                }
+                continue
+            }
+            // The lane has not joined this one yet, and says so when it has.
+            if (active.source.streams.none { it.index == first.value }) continue
+            joiningAudio -= joining
+            adoptLayout(active, active.source.streams, null, joining.input.streams.map { it.index })
+            selectAdded(first, joining.reply)
+        }
+    }
+
+    /** Selects [track] of a file just added, and answers [reply] once it plays. */
+    private fun selectAdded(track: TrackId, reply: CompletableDeferred<TrackId>) {
+        soundOffByViewer = false
+        rememberWantedStream(TrackKind.Audio, track)
+        val selection = CompletableDeferred<TrackChange>()
+        queueSelection(TrackKind.Audio, track, selection)
+        scope.launch(looseWork) {
+            val outcome = try {
+                selection.await()
+            } catch (failure: Throwable) {
+                reply.completeExceptionally(failure)
+                if (failure is CancellationException) throw failure
+                return@launch
+            }
+            when (outcome) {
+                is TrackChange.Applied -> reply.complete(track)
+                is TrackChange.Superseded -> reply.completeExceptionally(
+                    IllegalStateException("the audio file was added as $track, and a later track selection replaced it"),
+                )
+                is TrackChange.Discarded -> reply.completeExceptionally(
+                    IllegalStateException("the audio file was added as $track, and its selection did not apply: ${outcome.reason}"),
+                )
+            }
+        }
+    }
+
     /** Cancels every external subtitle read in flight and answers its caller with [failure] (#412). */
     private fun cancelSubtitleAcquisitions(failure: () -> Throwable) {
         if (subtitleAcquisitions.isEmpty()) return
@@ -2515,6 +2690,18 @@ internal class PlaybackCore(
         }
     }
 
+    /** See [io.github.yuroyami.kiteplayer.KitePlayer.addExternalAudio] (#1297). */
+    suspend fun addExternalAudio(source: io.github.yuroyami.kiteplayer.AudioSource): TrackId {
+        val reply = CompletableDeferred<TrackId>()
+        send(CoreCommand.AddExternalAudio(source, reply))
+        return try {
+            awaitReply(reply)
+        } catch (cancellation: CancellationException) {
+            reply.cancel(cancellation)
+            throw cancellation
+        }
+    }
+
     /** See [io.github.yuroyami.kiteplayer.KitePlayer.setItemDetails] (#423). */
     suspend fun setItemDetails(title: String?, artist: String?, album: String?) {
         val reply = CompletableDeferred<Unit>()
@@ -3469,7 +3656,12 @@ internal class PlaybackCore(
                     subtitleChosenByPlayer = false
                 }
                 // A sound that appears after the open never overrides a viewer who turned it off (#509).
-                if (command.kind == TrackKind.Audio) soundOffByViewer = command.track == null
+                if (command.kind == TrackKind.Audio) {
+                    soundOffByViewer = command.track == null
+                    cancelAudioAcquisitions {
+                        IllegalStateException("a later track selection replaced it before the audio file finished opening")
+                    }
+                }
                 // Nor does a picture override one who turned the picture off (#527).
                 if (command.kind == TrackKind.Video) pictureOffByViewer = command.track == null
                 rememberWantedStream(command.kind, command.track)
@@ -3829,6 +4021,8 @@ internal class PlaybackCore(
             is CoreCommand.AddExternalSubtitle -> addExternalSubtitle(command)
             is CoreCommand.ReloadExternalSubtitle -> reloadExternalSubtitle(command)
             is CoreCommand.ExternalSubtitleRead -> command.adopt()
+            is CoreCommand.AddExternalAudio -> addExternalAudio(command)
+            is CoreCommand.ExternalAudioOpened -> command.adopt()
             is CoreCommand.WithdrawExternalSubtitle -> {
                 withdrawExternalSubtitle(command.id)
                 command.reply.completeExceptionally(command.failure)
@@ -5148,6 +5342,7 @@ internal class PlaybackCore(
                 audioContent = audioContent,
                 token = pending?.token ?: nextSessionToken++,
                 backendSession = backendSession,
+                reportsTo = report,
                 source = source,
                 videoFilter = itemVideoFilter,
                 videoStream = videoStream,
@@ -15446,6 +15641,7 @@ internal class PlaybackCore(
         interstitialStopped()
         sessionOwner = null
         endReconnect()
+        cancelAudioAcquisitions { IllegalStateException("stop() ended the audio file's open before it finished") }
         cancelSubtitleAcquisitions { IllegalStateException("stop() ended the subtitle file's load before it finished") }
         playRequested = false
         pendingVideoRecovery = null
@@ -15487,6 +15683,9 @@ internal class PlaybackCore(
         pendingVideoRecovery = null
         pendingSeek = null
         endReconnect()
+        cancelAudioAcquisitions { IllegalStateException("close() ended the audio file's open before it finished") }
+        joiningAudio.forEach { it.reply.completeExceptionally(IllegalStateException("close() ended the player before the audio file was added")) }
+        joiningAudio.clear()
         cancelSubtitleAcquisitions { IllegalStateException("close() ended the subtitle file's load before it finished") }
         // Nothing here may block before the release below starts, because the close deadline is
         // the release's: finishing a recording, releasing the preload and waiting for preload
@@ -16100,6 +16299,10 @@ internal class PlaybackCore(
             // gave both to the next item, which closes them.
             if (session.ownsAudio) release("audio playback") { session.audio?.close() }
             joinSourceCalls()
+            val unjoined = session.inputsToJoin.getAndSet(emptyList())
+            unjoined.forEach { joining -> release("added audio file") { joining.input.close() } }
+            // Their callers are answered on the actor, once whatever takes this session's place is there.
+            if (unjoined.isNotEmpty()) commands.trySend(CoreCommand.StreamsChanged { adoptJoinedAudio() })
             release("backend session") { session.backendSession.close() }
             if (releaseFailures.isNotEmpty()) {
                 warn(PlaybackWarning.ResourcesNotReleased(releaseFailures.joinToString("; ")))
@@ -17018,6 +17221,7 @@ internal class PlaybackCore(
                 late.dropHeld()
                 session.readsEndedAtUs.value = NO_CLIP_END
             }
+            joinAddedAudio(session, late, lastRead)
             session.readChange.getAndSet(null)?.let { change ->
                 overForNow -= change.add + change.remove
                 if (changeReading(session, late, change, epoch, queueOf, lastRead, readAgainUpTo, ended)) ended = false
@@ -17149,6 +17353,19 @@ internal class PlaybackCore(
                 session.readsEndedAtUs.value = clipEndUs
             }
         }
+    }
+
+    /**
+     * The demux lane's half of [addExternalAudio] (#1297): joins each waiting file to the source,
+     * which goes on reading what it read. The actor then lists the file's tracks.
+     */
+    private fun joinAddedAudio(session: OpenSession, late: LateStreams, lastRead: Map<Int, Long>) {
+        if (session.inputsToJoin.value.isEmpty()) return
+        for (joining in session.inputsToJoin.getAndSet(emptyList())) {
+            session.backendSession = withInputAdded(session.backendSession, joining.input, late.selection, lastRead.values.maxOrNull(), session.reportsTo)
+            if (joining.originUs != null) (session.source as? ExternalAudioSource)?.placeOnItem(joining.originUs, joining.untilUs)
+        }
+        commands.trySend(CoreCommand.StreamsChanged { adoptJoinedAudio() })
     }
 
     /**
@@ -18892,8 +19109,10 @@ internal class PlaybackCore(
      */
     private class OpenSession(
         val token: Long,
-        val backendSession: BackendSession,
-        val source: PlayerMediaSource,
+        backendSession: BackendSession,
+        source: PlayerMediaSource,
+        /** Where the warnings of [backendSession] go, for one that takes its place (#1297). */
+        val reportsTo: (PlaybackWarning) -> Unit,
         /** The item's own video filter, which keeps the stream off a renderer's decoder (#609). */
         val videoFilter: String?,
         videoStream: PlayerStreamInfo?,
@@ -18951,6 +19170,19 @@ internal class PlaybackCore(
         /** The player's one overlay counter, which every session shares (#891). */
         val overlayGeneration: AtomicLong,
     ) {
+        private val opened = atomic(backendSession)
+
+        /** Replaced by the demux lane alone, between two reads, when an audio file is added (#1297). */
+        var backendSession: BackendSession
+            get() = opened.value
+            set(value) {
+                opened.value = value
+            }
+        val source: PlayerMediaSource get() = opened.value.source
+
+        /** The audio files the actor added, which the demux lane joins to the source before its next read (#1297). */
+        val inputsToJoin = atomic<List<JoiningAudio>>(emptyList())
+
         /**
          * The sounds the source does not read, because each is a download of its own and nobody
          * hears it (#455). The actor changes it and the demux lane reads it, so a stream that
@@ -19121,11 +19353,16 @@ internal class PlaybackCore(
             lanesEndUs.value = endUs
             // The item's external audio is timed on the item's timeline, so it moves into this open
             // and stops where the run ends, unless the run is the last and plays to its open's end.
-            if (target.key != null) {
-                val last = index == checkNotNull(timeline).runs.lastIndex
-                val untilUs = if (target.endUs == NO_RUN_END || last && !target.cut) null else target.endUs - target.originUs
-                (source as? ExternalAudioSource)?.placeOnItem(target.originUs, untilUs)
-            }
+            externalAudioPlace()?.let { (originUs, untilUs) -> (source as? ExternalAudioSource)?.placeOnItem(originUs, untilUs) }
+        }
+
+        /** Where the item's external audio starts in this open of one stream run, and where it stops, or null outside a run. */
+        fun externalAudioPlace(): Pair<Long, Long?>? {
+            val runs = timeline?.runs ?: return null
+            val target = runs[run]
+            if (target.key == null) return null
+            val untilUs = if (target.endUs == NO_RUN_END || run == runs.lastIndex && !target.cut) null else target.endUs - target.originUs
+            return target.originUs to untilUs
         }
 
         /**
@@ -20404,6 +20641,9 @@ internal class ReadChange(val add: Set<Int>, val remove: Set<Int>, val readFromU
     )
 }
 
+/** An audio file on its way into a session's source (#1297), and its place in an open of one stream run. */
+internal class JoiningAudio(val input: ExternalAudioInput, val originUs: Long?, val untilUs: Long?)
+
 /** A sound a switch is fetching, which must cover the position by [deadlineNanos] on the player's clock (#455). */
 internal class ArrivingSound(val index: Int, val deadlineNanos: Long)
 
@@ -20686,6 +20926,13 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         CoreCommand("addExternalSubtitle", reply)
     class ReloadExternalSubtitle(val track: TrackId, val encoding: String?, val reply: CompletableDeferred<Unit>) :
         CoreCommand("reloadExternalSubtitle", reply)
+
+    class AddExternalAudio(val source: io.github.yuroyami.kiteplayer.AudioSource, val reply: CompletableDeferred<TrackId>) :
+        CoreCommand("addExternalAudio", reply)
+
+    /** An [AddExternalAudio]'s file has opened, or not, and [adopt] goes on with it on the actor (#1297). */
+    class ExternalAudioOpened(val adopt: suspend () -> Unit) :
+        CoreCommand("addExternalAudio", CompletableDeferred(Unit))
 
     /**
      * The answer of an [AddExternalSubtitle]'s or a [ReloadExternalSubtitle]'s read, back on the

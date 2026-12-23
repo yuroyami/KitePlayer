@@ -492,6 +492,7 @@ class WorkerProtocolTest {
             Command.SelectProgram(202),
             Command.SelectProgram(null),
             Command.AddExternalSubtitle(SubtitleSource("https://example.com/c.srt", "Commentary", "en", true)),
+            Command.AddExternalAudio(AudioSource("https://example.com/dub.ac3", "Dub", "fr")),
             Command.AddExternalSubtitle(SubtitleSource("https://example.com/d.srt", encoding = "windows-1250")),
             Command.ReloadExternalSubtitle(TrackId(-2), "windows-874"),
             Command.ReloadExternalSubtitle(TrackId(-1), null),

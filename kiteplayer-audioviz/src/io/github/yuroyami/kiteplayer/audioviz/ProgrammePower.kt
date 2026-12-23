@@ -73,7 +73,8 @@ internal fun programmeWeights(format: AudioFormat): DoubleArray? {
         weights[channel++] = when (bit) {
             3 -> 0.0 // LFE
             9, 10 -> 1.41 // Side +/-90 or +/-110 degrees.
-            4, 5 -> if (mask == 0x33L || mask == 0x3fL) 1.41 else 1.0
+            // The back pair is the surround pair of quad, 5.0 and 5.1. In 7.1 the side pair is.
+            4, 5 -> if (mask == 0x33L || mask == 0x37L || mask == 0x3fL) 1.41 else 1.0
             else -> 1.0 // Front, rear centre and elevated speakers, BS.1770-5 Annex 3.
         }
     }

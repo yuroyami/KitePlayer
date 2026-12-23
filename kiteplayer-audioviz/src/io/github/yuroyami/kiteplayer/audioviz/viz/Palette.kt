@@ -359,7 +359,10 @@ public class VizPalette internal constructor(
          * ground is a very dark version of the darkest and the marker a near white version of the
          * lightest. The cycling span covers the hues actually present, so a palette built from a
          * blue and orange cover cycles between blue and orange rather than round the whole circle.
+         *
+         * @throws IllegalArgumentException when [colors] is empty.
          */
+        @Throws(IllegalArgumentException::class)
         public fun fromColors(name: String, colors: List<Color>): VizPalette = paletteFromColors(name, colors)
 
         /**

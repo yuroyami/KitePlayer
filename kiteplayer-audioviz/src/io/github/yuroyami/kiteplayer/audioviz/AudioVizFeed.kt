@@ -3,7 +3,7 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import io.github.yuroyami.kiteplayer.AudioTap
@@ -337,13 +337,19 @@ internal class AudioVizFeed(
  * What one surface's drawings read of the analyser, as [AnalyserOutputs] bits (#949). The surface
  * writes it on every drawn frame, and the feed reads it before each block of audio.
  */
-internal class AnalyserDemand(private val feed: AudioVizFeed) {
+internal class AnalyserDemand(private val feed: AudioVizFeed) : RememberObserver {
     @Volatile
     var outputs: Int = AnalyserOutputs.ALL
 
     fun release() {
         feed.release(this)
     }
+
+    // Released by Compose, also for a composition that it started and never applied, for which a
+    // disposal does not run (#1251).
+    override fun onRemembered() = Unit
+    override fun onForgotten() = release()
+    override fun onAbandoned() = release()
 }
 
 /** The feed that the surfaces below report their drawings' needs to (#949). */
@@ -353,11 +359,7 @@ internal val LocalAnalyserFeed = compositionLocalOf<AudioVizFeed?> { null }
 @Composable
 internal fun rememberAnalyserDemand(): AnalyserDemand? {
     val feed = LocalAnalyserFeed.current
-    val demand = remember(feed) { feed?.demand() }
-    DisposableEffect(demand) {
-        onDispose { demand?.release() }
-    }
-    return demand
+    return remember(feed) { feed?.demand() }
 }
 
 internal const val BAND_COUNT = 40

@@ -134,4 +134,24 @@ class AnalyserDemandTest {
             0f, 0f, mood = 0.5f, generation = Generation.Initial,
             events = AudioEventDelivery(Generation.Initial, 0L, 1_000_000L, events))
     }
+
+    /** A composition that never applies leaves no demand behind (#1251). */
+    @Test
+    fun anAbandonedCompositionAsksForNothing() {
+        val asked = runCatching {
+            val scene = ImageComposeScene(16, 16, Density(1f), content = {
+                CompositionLocalProvider(LocalAnalyserFeed provides feed) {
+                    checkNotNull(rememberAnalyserDemand()).outputs = AnalyserOutputs.BINS
+                    error("this composition is given up")
+                }
+            })
+            try {
+                scene.render(0L).close()
+            } finally {
+                scene.close()
+            }
+        }
+        assertTrue(asked.isFailure)
+        assertEquals(AnalyserOutputs.ALL, feed.wantedOutputs(), "the given up composition still asks for the bins alone")
+    }
 }

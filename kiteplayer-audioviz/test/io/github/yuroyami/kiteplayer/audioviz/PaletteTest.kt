@@ -19,6 +19,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.PaletteFade
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /** The colours drawings work in, and building new ones from a picture. */
@@ -249,5 +250,10 @@ class PaletteTest {
             if (most > 2f) wrong += "${palette.name} from $from to $to: $most degrees"
         }
         assertTrue(wrong.isEmpty(), "${wrong.size} changes of key jump: ${wrong.take(5)}")
+    }
+
+    @Test
+    fun aPaletteOfNoColoursIsRefused() {
+        assertFailsWith<IllegalArgumentException> { VizPalette.fromColors("empty", emptyList()) }
     }
 }

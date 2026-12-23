@@ -31,7 +31,7 @@ class DesktopVideoToolboxTest {
     }
 
     private suspend fun firstFrame(path: String, policy: HwdecPolicy): Decoded {
-        val source = KiteFFmpegSourceFactory().open(MediaItem(path)) as KiteFFmpegSource
+        val source = openSource(MediaItem(path))
         val stream = assertNotNull(source.firstVideo, "no video stream in $path")
         source.selectStreams(setOf(stream.index))
         val decoder = assertNotNull(source.videoDecoderFactories().first().create(stream, policy))

@@ -2,8 +2,8 @@ package io.github.yuroyami.kiteplayer
 
 import com.sun.net.httpserver.HttpServer
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
-import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSourceFactory
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueLayout
@@ -121,7 +121,7 @@ class HlsTtmlThroughFFmpegTest {
 
     private fun withAutomaticSource(path: String, test: suspend (PlayerMediaSource) -> Unit) = runBlocking {
         val reader = KtorMediaIoResolver(client).resolve("$root/$path")
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$root/$path", io = { checkNotNull(reader) }))
+        val source = KiteFFmpegMediaBackend().open(MediaItem("$root/$path", io = { checkNotNull(reader) }), OpenContext()).source
         try {
             source.selectStreams(source.streams.map { it.index }.toSet())
             test(source)

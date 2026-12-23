@@ -5,7 +5,7 @@ import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlayerConfig
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
-import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSourceFactory
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -33,7 +33,7 @@ class LibassPlaybackEndToEndTest {
 
     @Test
     fun theContainerAttachesTheFontAndTheSourceReportsIt() = runBlocking {
-        val source = KiteFFmpegSourceFactory().open(MediaItem(fixture))
+        val source = KiteFFmpegMediaBackend().open(MediaItem(fixture), OpenContext()).source
         try {
             val fonts = source.attachments.filter { it.isFont }
             assertEquals(1, fonts.size, "expected one attached font, got ${source.attachments}")

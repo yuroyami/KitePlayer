@@ -6,8 +6,9 @@ import io.github.yuroyami.kiteplayer.HwdecPolicy
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSource
-import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSourceFactory
+import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
 import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.runBlocking
@@ -28,7 +29,7 @@ class KiteVideoGpuPathSimTest {
     @Test
     fun theCpuPathOnThisSimulatorForComparison() = runBlocking {
         val mediaDir = platform.posix.getenv("KITEPLAYER_TESTMEDIA")?.toKString() ?: "testmedia"
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/sync1080p30.mp4")) as KiteFFmpegSource
+        val source = KiteFFmpegMediaBackend().open(MediaItem("$mediaDir/sync1080p30.mp4"), OpenContext()).source as KiteFFmpegSource
         try {
             val stream = assertNotNull(
                 source.streams.firstOrNull { it.kind == TrackKind.Video && !it.isCoverArt },
@@ -89,7 +90,7 @@ class KiteVideoGpuPathSimTest {
     @Test
     fun kiteVideoPlaysRealMediaThroughTheGpuPathAndTheCostIsMeasured() = runBlocking {
         val mediaDir = platform.posix.getenv("KITEPLAYER_TESTMEDIA")?.toKString() ?: "testmedia"
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/sync1080p30.mp4")) as KiteFFmpegSource
+        val source = KiteFFmpegMediaBackend().open(MediaItem("$mediaDir/sync1080p30.mp4"), OpenContext()).source as KiteFFmpegSource
         try {
             val stream = assertNotNull(
                 source.streams.firstOrNull { it.kind == TrackKind.Video && !it.isCoverArt },

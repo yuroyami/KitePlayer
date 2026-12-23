@@ -46,7 +46,7 @@ class StreamTagsTest {
         val mp3 = assertNotNull(readTestFile("$dir/audio-mp3.mp3"), "testmedia is missing; run scripts/testmedia.sh")
         val songAt = mp3.size / 2
         val item = MediaItem("http://radio.test/live", io = { Station(mp3, songAt) })
-        val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val source = openSource(item)
         try {
             assertEquals("Test FM", source.metadata["icy-name"], "the station's own tags are not there at the open")
             assertNull(source.metadata["StreamTitle"])

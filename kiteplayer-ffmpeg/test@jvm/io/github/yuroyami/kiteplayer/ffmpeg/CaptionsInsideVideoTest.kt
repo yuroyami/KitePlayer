@@ -88,7 +88,7 @@ class CaptionsInsideVideoTest {
 
     /** The pictures of [file] in the order the decoder gives them, which is the order they show. */
     private fun decodeAll(file: File): List<Picture> = runBlocking {
-        val source = KiteFFmpegSourceFactory().open(MediaItem(file.absolutePath, formatHint = "h264")) as KiteFFmpegSource
+        val source = openSource(MediaItem(file.absolutePath, formatHint = "h264"))
         try {
             val video = assertNotNull(source.firstVideo)
             source.selectStreams(setOf(video.index))
@@ -144,7 +144,7 @@ class CaptionsInsideVideoTest {
     @Test
     fun theCaptionCodecsDecoderShowsEachScreenFromThePictureThatChangedIt() = runBlocking {
         val pictures = decodeAll(writeCaptioned())
-        val source = KiteFFmpegSourceFactory().open(MediaItem(base.absolutePath, formatHint = "h264")) as KiteFFmpegSource
+        val source = openSource(MediaItem(base.absolutePath, formatHint = "h264"))
         val stream = PlayerStreamInfo(CAPTION_INDEX, TrackKind.Subtitle, CLOSED_CAPTIONS_CODEC, title = "CC1")
         val cues = ArrayList<SubtitleCue>()
         try {
@@ -184,7 +184,7 @@ class CaptionsInsideVideoTest {
     /** The texts the decoder of the track titled [title] shows for [given], one picture each. */
     private fun textsOf(title: String, given: List<ByteArray>): List<String> = runBlocking {
         requireTestMedia(base.isFile, "no $MEDIA; run scripts/testmedia.sh")
-        val source = KiteFFmpegSourceFactory().open(MediaItem(base.absolutePath, formatHint = "h264")) as KiteFFmpegSource
+        val source = openSource(MediaItem(base.absolutePath, formatHint = "h264"))
         try {
             val stream = PlayerStreamInfo(CAPTION_INDEX, TrackKind.Subtitle, CLOSED_CAPTIONS_CODEC, title = title)
             val decoder = assertNotNull(KiteFFmpegCaptionDecoderFactory(source).create(stream))

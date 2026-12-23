@@ -21,8 +21,7 @@ internal suspend fun backendContractTranscript(mediaDirectory: String): String {
         lines += "identity.${library.name}=${library.headerVersion}/${library.runtimeVersion}/${library.verdict}"
     }
 
-    val source = KiteFFmpegSourceFactory()
-        .open(MediaItem("${mediaDirectory.trimEnd('/')}/sync1080p30.mp4")) as KiteFFmpegSource
+    val source = openSource(MediaItem("${mediaDirectory.trimEnd('/')}/sync1080p30.mp4"))
     try {
         val stream = requireNotNull(source.firstVideo) { "sync fixture has no video stream" }
         val extradata = requireNotNull(stream.codecExtradata) { "sync fixture has no codec extradata" }
@@ -74,8 +73,7 @@ internal suspend fun backendContractTranscript(mediaDirectory: String): String {
 
 /** Exercises the PlayerPacket boundary against a real KiteFFmpeg-owned packet. */
 internal suspend fun assertOwnedPacketPayload(mediaDirectory: String) {
-    val source = KiteFFmpegSourceFactory()
-        .open(MediaItem("${mediaDirectory.trimEnd('/')}/sync1080p30.mp4")) as KiteFFmpegSource
+    val source = openSource(MediaItem("${mediaDirectory.trimEnd('/')}/sync1080p30.mp4"))
     try {
         val stream = requireNotNull(source.firstVideo) { "sync fixture has no video stream" }
         source.selectStreams(setOf(stream.index))

@@ -46,7 +46,7 @@ class AudioFilterTest {
     /** Every sample the backend decodes from the tone, through [chain] when it is not null. */
     private fun decodeTone(chain: String?): FloatArray = runBlocking {
         val item = MediaItem.from(MediaIo.ofBytes(toneWav()), label = "tone.wav").copy(audioFilter = chain)
-        val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val source = openSource(item)
         try {
             val stream = assertNotNull(source.streams.firstOrNull { it.kind == TrackKind.Audio })
             source.selectStreams(setOf(stream.index))

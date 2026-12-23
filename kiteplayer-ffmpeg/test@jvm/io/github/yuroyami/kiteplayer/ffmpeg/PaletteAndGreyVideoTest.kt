@@ -31,7 +31,7 @@ class PaletteAndGreyVideoTest {
         val mediaDir = requireTestMedia(formatMatrixMediaDir(), "testmedia missing; run scripts/testmedia.sh")
         val file = File(mediaDir, clip)
         requireTestMedia(file.exists(), "$clip missing; run scripts/testmedia.sh")
-        val source = KiteFFmpegSourceFactory().open(MediaItem(file.path)) as KiteFFmpegSource
+        val source = openSource(MediaItem(file.path))
         val warnings = mutableListOf<PlaybackWarning>()
         source.onWarning = { warnings += it }
         val frames = mutableListOf<VideoFrame>()

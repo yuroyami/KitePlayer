@@ -36,7 +36,6 @@ import io.github.yuroyami.kiteplayer.spi.ColorMatrix
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
 import io.github.yuroyami.kiteplayer.spi.DisplayPrimaries
 import io.github.yuroyami.kiteplayer.spi.HdrStaticMetadata
-import io.github.yuroyami.kiteplayer.spi.MediaSourceFactory
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.MediaAttachment
@@ -93,29 +92,8 @@ import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
 
 /**
- * The engine's source and decoders, over KiteFFmpeg.
- *
- * This is the only module that knows FFmpeg exists. Everything above it works against the interfaces
- * in `kiteplayer-core`, which is what lets a different backend take its place: a browser's WebCodecs,
- * a platform decoder, or a scripted fake in a test.
- */
-public class KiteFFmpegSourceFactory : MediaSourceFactory {
-    override suspend fun open(media: MediaItem): PlayerMediaSource {
-        // The same open KiteFFmpegMediaBackend.open runs. This factory once dropped headers,
-        // openOptions, formatHint and videoFilter and skipped the FFmpeg identity mapping, so the
-        // documented SPI door behaved differently from the backend door for the same MediaItem.
-        val source = typingOpenFailures(media) {
-            stallingOpen(media, URL_FALLBACK_READ_TIMEOUT) { openItem(media).toSource() }
-        }
-        source.attachItemFilters(media)
-        return source
-    }
-}
-
-/**
- * The source of this opened item, with everything the open learned. The backend's open and the
- * source factory both build it here, so neither can leave a part out: the backend once built its
- * own and left out the variants, so the player listed no quality to choose or step to (#543).
+ * The source of this opened item, with everything the open learned. A part left out here is a part
+ * the player never hears of: without the variants it lists no quality to choose or step to (#543).
  */
 internal fun OpenedItem.toSource(): KiteFFmpegSource =
     KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window)

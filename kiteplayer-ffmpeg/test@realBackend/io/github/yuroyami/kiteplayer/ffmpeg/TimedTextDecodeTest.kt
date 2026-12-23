@@ -20,7 +20,7 @@ class TimedTextDecodeTest {
         val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
         val path = "$mediaDir/movtext-styled.mp4"
         checkNotNull(readTestFile(path)) { "$path is missing; run scripts/testmedia.sh" }
-        val source = KiteFFmpegSourceFactory().open(MediaItem(path)) as KiteFFmpegSource
+        val source = openSource(MediaItem(path))
         val cues = mutableListOf<SubtitleCue.Text>()
         try {
             val stream = assertNotNull(source.streams.firstOrNull { it.kind == TrackKind.Subtitle })

@@ -62,7 +62,7 @@ class FilterReconfigurationTest {
 
     /** How many sample frames the backend decodes from [file] through [chain], by their rate. */
     private fun sampleFramesByRate(file: File, chain: String): Map<Int, Int> = runBlocking {
-        val source = KiteFFmpegSourceFactory().open(MediaItem(file.absolutePath).copy(audioFilter = chain)) as KiteFFmpegSource
+        val source = openSource(MediaItem(file.absolutePath).copy(audioFilter = chain))
         try {
             val stream = assertNotNull(source.streams.firstOrNull { it.kind == TrackKind.Audio }, "${file.name} has no sound")
             source.selectStreams(setOf(stream.index))
@@ -101,7 +101,7 @@ class FilterReconfigurationTest {
 
     /** The width and height of every picture the backend decodes from [file] through [chain], in order. */
     private fun pictureSizes(file: File, chain: String): List<Pair<Int, Int>> = runBlocking {
-        val source = KiteFFmpegSourceFactory().open(MediaItem(file.absolutePath, videoFilter = chain)) as KiteFFmpegSource
+        val source = openSource(MediaItem(file.absolutePath, videoFilter = chain))
         try {
             val stream = assertNotNull(source.firstVideo, "${file.name} has no picture")
             source.selectStreams(setOf(stream.index))

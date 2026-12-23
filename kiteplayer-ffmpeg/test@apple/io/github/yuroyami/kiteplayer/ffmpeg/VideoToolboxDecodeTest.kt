@@ -142,7 +142,7 @@ class VideoToolboxDecodeTest {
 
     /** Decodes the first frame with the platform's own hwdec policy, for the hardware decode arm. */
     private suspend fun firstVideoFrameAuto(file: String): Triple<KiteFFmpegSource, VideoDecoder, KiteFFmpegVideoFrame> {
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/$file")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/$file"))
         val stream = assertNotNull(source.firstVideo, "no video stream in $file")
         source.selectStreams(setOf(stream.index))
         val decoder = assertNotNull(

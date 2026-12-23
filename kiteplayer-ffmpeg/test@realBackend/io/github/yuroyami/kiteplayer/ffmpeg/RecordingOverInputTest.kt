@@ -47,7 +47,7 @@ class RecordingOverInputTest {
     }
 
     private suspend fun openSource(path: String): KiteFFmpegSource =
-        KiteFFmpegSourceFactory().open(MediaItem(path)) as KiteFFmpegSource
+        openSource(MediaItem(path))
 
     private suspend fun KiteFFmpegSource.readAll() {
         while (true) readPacket()?.close() ?: return

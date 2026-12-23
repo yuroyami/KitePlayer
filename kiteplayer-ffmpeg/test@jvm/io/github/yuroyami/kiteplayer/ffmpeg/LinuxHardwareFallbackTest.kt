@@ -55,7 +55,7 @@ class LinuxHardwareFallbackTest {
     fun bothRoutesRefuseWithANamedWarningAndTheStreamDecodesInSoftware() = runBlocking {
         assumeNoHardwareRoute()
         val clip = requireTestMedia(File(MEDIA_DIR, CLIP).takeIf { it.isFile }, "no $CLIP in $MEDIA_DIR")
-        val source = KiteFFmpegSourceFactory().open(MediaItem(clip.absolutePath)) as KiteFFmpegSource
+        val source = openSource(MediaItem(clip.absolutePath))
         val warnings = Collections.synchronizedList(ArrayList<PlaybackWarning>())
         source.onWarning = { warnings += it }
         try {

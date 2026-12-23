@@ -42,7 +42,7 @@ class DolbyVisionTest {
         check: (index: Int, frame: KiteFFmpegVideoFrame) -> Unit,
     ): Int = runBlocking {
         val item = MediaItem.from(MediaIo.ofBytes(PROFILE_5), label = "profile5.mp4")
-        val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val source = openSource(item)
         var count = 0
         try {
             val stream = assertNotNull(source.streams.firstOrNull { it.kind == TrackKind.Video })

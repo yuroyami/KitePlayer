@@ -61,7 +61,7 @@ class StalledReadTest {
             "tcp://127.0.0.1:${server.localPort}",
             openOptions = mapOf("rw_timeout" to "1000000"),
         )
-        val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val source = openSource(item)
         try {
             source.selectStreams(source.streams.map { it.index }.toSet())
             val failure = try {

@@ -23,7 +23,7 @@ class CaptionTrackTest {
     @Test
     fun anEia608TrackShowsEachScreenFromThePacketThatChangedIt() = runBlocking {
         val item = MediaItem.from(MediaIo.ofBytes(CAPTION_TRACK), label = "captions.mov")
-        val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val source = openSource(item)
         try {
             val stream = assertNotNull(source.streams.firstOrNull { it.kind == TrackKind.Subtitle }, "no caption stream")
             assertEquals("eia_608", stream.codec)
@@ -59,7 +59,7 @@ class CaptionTrackTest {
         // HELLO pops up at one second and nothing erases it. Buffered, only the drain at the end
         // of the stream gave it (#480); in real time its packet does, and the drain adds nothing.
         val item = MediaItem.from(MediaIo.ofBytes(HELD_CAPTION.encodeToByteArray()), label = "held.scc")
-        val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val source = openSource(item)
         try {
             val stream = assertNotNull(source.streams.firstOrNull { it.kind == TrackKind.Subtitle }, "no caption stream")
             assertEquals("eia_608", stream.codec)

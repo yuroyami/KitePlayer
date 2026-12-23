@@ -29,7 +29,7 @@ class FilterBuildFailureLeakTest {
         val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
         val before = liveHandles()
         repeat(3) {
-            val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/sync1080p30.mp4")) as KiteFFmpegSource
+            val source = openSource(MediaItem("$mediaDir/sync1080p30.mp4"))
             source.videoFilterDescription = "kiteplayer_no_such_filter"
             try {
                 val video = source.streams.first { it.kind == TrackKind.Video }

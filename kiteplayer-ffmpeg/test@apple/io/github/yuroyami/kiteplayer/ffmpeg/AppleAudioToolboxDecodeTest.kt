@@ -37,7 +37,7 @@ class AppleAudioToolboxDecodeTest {
     )
 
     private suspend fun open(clip: String, platformPreferred: Boolean): Opened {
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/$clip")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/$clip"))
         val warnings = mutableListOf<PlaybackWarning>()
         source.onWarning = { warnings += it }
         source.preferPlatformAudioDecoder = platformPreferred

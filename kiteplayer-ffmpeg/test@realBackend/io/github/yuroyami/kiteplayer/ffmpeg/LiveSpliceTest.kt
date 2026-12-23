@@ -44,7 +44,7 @@ class LiveSpliceTest {
     /** Every audio packet and decoded sample frame of [bytes], read as a stream with no length and no seeking. */
     private suspend fun decode(bytes: ByteArray): Decoded {
         val item = MediaItem("http://radio.test/live", io = { Stream(bytes) })
-        val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val source = openSource(item)
         try {
             val stream = assertNotNull(source.streams.firstOrNull { it.kind == TrackKind.Audio })
             source.selectStreams(setOf(stream.index))

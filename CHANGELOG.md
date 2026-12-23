@@ -439,6 +439,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
+  `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works
   only with the screen on there (#1190).
 - A software-decoded picture in `KitePlayerView` reaches its bitmap with one copy, without the pass
@@ -648,6 +650,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Removed
 
+- `KiteFFmpegSourceFactory`. `KiteFFmpegMediaBackend().open(item, context)` answers a session with
+  the same source, and it applies the stall timeout and the proxy (#1287).
 - Breaking: the `watchosArm32` platform (#1003). Kotlin 2.5.0 no longer builds it. `kiteplayer-core`,
   `kiteplayer-rt`, `kiteplayer-io`, `kiteplayer-subtitles`, `kiteplayer-output`, `kiteplayer-view`,
   `kiteplayer-adaptive` and `kiteplayer-network` keep `watchosArm64`, `watchosDeviceArm64` and

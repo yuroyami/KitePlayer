@@ -230,7 +230,7 @@ class RelativeTimelineTest {
     }
 
     private suspend fun open(file: String): KiteFFmpegSource =
-        KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/$file")) as KiteFFmpegSource
+        openSource(MediaItem("$mediaDir/$file"))
 
     private suspend fun videoDecoder(source: KiteFFmpegSource, index: Int): VideoDecoder =
         assertNotNull(

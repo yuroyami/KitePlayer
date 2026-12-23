@@ -305,7 +305,7 @@ public class SourceEditionPart(
 
 The FFmpeg backend fills them from `MediaSource.matroska` and its own timestamp mapper. A backend
 only reports what a file says: it never searches for or opens a linked file. The engine does that
-through the same `MediaSourceFactory.open` it opens every item with, so a custom backend gets linked
+through the same `MediaBackend.open` it opens every item with, so a custom backend gets linked
 files for free by reporting these three members.
 
 ## How the engine plays it

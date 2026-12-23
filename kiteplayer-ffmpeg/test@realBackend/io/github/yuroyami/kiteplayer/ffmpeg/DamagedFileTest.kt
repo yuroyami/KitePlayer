@@ -13,7 +13,7 @@ class DamagedFileTest {
     @Test
     fun theReadsGoOnPastAHole() = runBlocking {
         val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/damaged.ogg")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/damaged.ogg"))
         val warnings = mutableListOf<PlaybackWarning>()
         source.onWarning = { warnings += it }
         try {

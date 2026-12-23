@@ -234,7 +234,7 @@ internal object FormatMatrixRunner {
      * is the call returning and decoding resuming, never a non-null landing.
      */
     private suspend fun playRow(item: MediaItem, row: MatrixRow, decoder: DecoderNote): String {
-        val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val source = openSource(item)
         try {
             val streams = source.streams
             val video = streams.firstOrNull { it.kind == TrackKind.Video && !it.isCoverArt }

@@ -2,9 +2,10 @@ package io.github.yuroyami.kiteplayer
 
 import com.sun.net.httpserver.HttpServer
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSource
-import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSourceFactory
+import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
 import io.github.yuroyami.kiteplayer.network.dash.Dash
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.github.yuroyami.kiteplayer.spi.VideoDecoder
 import io.ktor.client.HttpClient
@@ -261,7 +262,7 @@ class DashThroughHlsTest {
         // Thirty seconds in: segments up to the fifteenth have ended, and later ones arrive every 2 s.
         liveManifest = liveManifest(availabilityStart = openedAt.minusSeconds(30))
         val item = Dash.mediaItemFor("$root/live.mpd", client)
-        val source = KiteFFmpegSourceFactory().open(item)
+        val source = KiteFFmpegMediaBackend().open(item, OpenContext()).source
         try {
             assertNull(source.duration, "a live presentation has no duration")
             source.selectStreams(source.streams.map { it.index }.toSet())
@@ -288,7 +289,7 @@ class DashThroughHlsTest {
         // By this machine's clock the presentation starts in thirty seconds; by the time server's,
         // a minute ahead, it started thirty seconds ago, so segments up to the fifteenth have ended.
         liveManifest = liveManifest(availabilityStart = Instant.now().plusSeconds(30), clock = true)
-        val source = KiteFFmpegSourceFactory().open(Dash.mediaItemFor("$root/live.mpd", client))
+        val source = KiteFFmpegMediaBackend().open(Dash.mediaItemFor("$root/live.mpd", client), OpenContext()).source
         try {
             source.selectStreams(source.streams.map { it.index }.toSet())
             var timedOut = false
@@ -605,7 +606,7 @@ class DashThroughHlsTest {
             periodsManifest(listOf("a"), PeriodLayout.Mp4, availabilityStart = start),
             periodsManifest(listOf("a", "b"), PeriodLayout.Mp4, availabilityStart = start),
         )
-        val source = KiteFFmpegSourceFactory().open(Dash.mediaItemFor("$root/live-periods.mpd", client))
+        val source = KiteFFmpegMediaBackend().open(Dash.mediaItemFor("$root/live-periods.mpd", client), OpenContext()).source
         try {
             source.selectStreams(source.streams.map { it.index }.toSet())
             val kinds = source.streams.associate { it.index to it.kind }
@@ -715,7 +716,7 @@ class DashThroughHlsTest {
     fun aLiveManifestWithNoExtensionPlaysThroughTheAutomaticTransport() = runBlocking {
         liveManifest = liveManifest(availabilityStart = Instant.now().minusSeconds(30))
         val reader = KtorMediaIoResolver(client).resolve("$root/edge")
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$root/edge", io = { checkNotNull(reader) }))
+        val source = KiteFFmpegMediaBackend().open(MediaItem("$root/edge", io = { checkNotNull(reader) }), OpenContext()).source
         try {
             assertNull(source.duration, "a live presentation has no duration")
             source.selectStreams(source.streams.map { it.index }.toSet())
@@ -932,7 +933,7 @@ class DashThroughHlsTest {
     /** [path] played as the default player stack plays an address: through the automatic transport's resolver. */
     private fun withAutomaticSource(path: String, test: suspend (PlayerMediaSource) -> Unit) = runBlocking {
         val reader = KtorMediaIoResolver(client).resolve("$root/$path")
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$root/$path", io = { checkNotNull(reader) }))
+        val source = KiteFFmpegMediaBackend().open(MediaItem("$root/$path", io = { checkNotNull(reader) }), OpenContext()).source
         try {
             source.selectStreams(source.streams.map { it.index }.toSet())
             test(source)
@@ -950,7 +951,7 @@ class DashThroughHlsTest {
         test: suspend (PlayerMediaSource) -> Unit,
     ) = runBlocking {
         if (needs != null) assumeMade(needs)
-        val source = KiteFFmpegSourceFactory().open(Dash.mediaItemFor("$root/$manifest", client))
+        val source = KiteFFmpegMediaBackend().open(Dash.mediaItemFor("$root/$manifest", client), OpenContext()).source
         try {
             source.selectStreams(source.streams.map { it.index }.toSet())
             test(source)

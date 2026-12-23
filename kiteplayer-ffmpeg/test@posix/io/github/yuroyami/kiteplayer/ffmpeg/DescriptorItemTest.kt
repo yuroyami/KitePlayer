@@ -74,7 +74,7 @@ class DescriptorItemTest {
         // A track change rebuilds the container from the same item, which is exactly this shape.
         val item = descriptorItem(openFixture("sync1080p30.mp4"))
 
-        val first = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val first = openSource(item)
         try {
             assertTrue(first.streams.any { it.kind == TrackKind.Video }, "the first open sees the video stream")
             first.selectStreams(setOf(first.streams.first { it.kind == TrackKind.Video }.index))
@@ -83,7 +83,7 @@ class DescriptorItemTest {
             first.close()
         }
 
-        val second = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val second = openSource(item)
         try {
             assertTrue(
                 second.streams.any { it.kind == TrackKind.Video },
@@ -101,7 +101,7 @@ class DescriptorItemTest {
         val item = descriptorItem(descriptor)
 
         repeat(2) { round ->
-            val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+            val source = openSource(item)
             try {
                 assertTrue(source.seekable, "a regular file seeks")
                 source.selectStreams(setOf(source.streams.first { it.kind == TrackKind.Video }.index))
@@ -140,7 +140,7 @@ class DescriptorItemTest {
             close(writeEnd)
         }
         try {
-            val source = KiteFFmpegSourceFactory().open(descriptorItem(readEnd)) as KiteFFmpegSource
+            val source = openSource(descriptorItem(readEnd))
             try {
                 assertFalse(source.seekable, "a pipe cannot seek")
                 source.selectStreams(setOf(source.streams.first { it.kind == TrackKind.Video }.index))

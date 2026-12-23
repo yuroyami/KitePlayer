@@ -23,7 +23,7 @@ class RgbCodedVideoTest {
     fun anRgbCodedH264FrameConvertsToExactlyItsSourcePicture() = runBlocking {
         val mediaDir = formatMatrixMediaDir() ?: error("testmedia missing; run scripts/testmedia.sh")
         val expected = File(mediaDir, "colors-gbr.rgba").readBytes()
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/colors-rgb-h264.mp4")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/colors-rgb-h264.mp4"))
         try {
             val video = source.streams.first { it.kind == TrackKind.Video }
             source.selectStreams(setOf(video.index))

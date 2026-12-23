@@ -65,7 +65,7 @@ class GrowingFileThroughFFmpegTest {
     }
 
     private fun open(growth: FileGrowth?): PlayerMediaSource = runBlocking {
-        KiteFFmpegSourceFactory().open(MediaItem(written.path, io = { FileReader(written) }, growth = growth)).also { source ->
+        openSource(MediaItem(written.path, io = { FileReader(written) }, growth = growth)).also { source ->
             source.selectStreams(source.streams.map { it.index }.toSet())
         }
     }

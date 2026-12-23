@@ -48,7 +48,7 @@ class RotationTest {
 
     @Test
     fun `the display matrix reaches the stream and leaves the stored size alone`() = runBlocking {
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/rotated90ccw.mp4")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/rotated90ccw.mp4"))
         try {
             val video = assertNotNull(source.firstVideo, "the fixture has a video stream")
             assertEquals(
@@ -77,7 +77,7 @@ class RotationTest {
     fun `a clip with no display matrix reports no rotation`() = runBlocking {
         // The clip the fixture was remuxed from, so the same pictures with no matrix over them. Without
         // this the assertion above would pass just as well on a source that reported 270 for everything.
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/colors-bt709.mp4")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/colors-bt709.mp4"))
         try {
             assertEquals(0, assertNotNull(source.firstVideo).rotationDegrees)
         } finally {
@@ -90,7 +90,7 @@ class RotationTest {
         // mirrored.mp4 is the same remux with -display_hflip, and mirrored-vflip.mp4 with -display_vflip.
         // A renderer mirrors first and turns after, so an upside-down mirror is a mirror and a half turn.
         for ((clip, expected) in listOf("mirrored.mp4" to (0 to true), "mirrored-vflip.mp4" to (180 to true))) {
-            val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/$clip")) as KiteFFmpegSource
+            val source = openSource(MediaItem("$mediaDir/$clip"))
             try {
                 val video = assertNotNull(source.firstVideo, "$clip has a video stream")
                 assertEquals(expected, video.rotationDegrees to video.mirrored, "$clip as a turn and a mirror")
@@ -119,7 +119,7 @@ class RotationTest {
             }
         }
         // The unmirrored control: a turn alone is no mirror.
-        val turned = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/rotated90ccw.mp4")) as KiteFFmpegSource
+        val turned = openSource(MediaItem("$mediaDir/rotated90ccw.mp4"))
         try {
             assertEquals(false, assertNotNull(turned.firstVideo).mirrored, "a turn alone is no mirror")
         } finally {
@@ -129,7 +129,7 @@ class RotationTest {
 
     @Test
     fun `every decoded frame carries the rotation and none of them is turned before the renderer`() = runBlocking {
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/rotated90ccw.mp4")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/rotated90ccw.mp4"))
         val stream = assertNotNull(source.firstVideo)
         source.selectStreams(setOf(stream.index))
         val decoder = assertNotNull(source.videoDecoderFactories().first().create(stream, HwdecPolicy.Auto))

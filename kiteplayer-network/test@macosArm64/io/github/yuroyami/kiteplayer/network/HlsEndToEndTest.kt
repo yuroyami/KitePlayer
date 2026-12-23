@@ -6,7 +6,8 @@ import io.github.yuroyami.kiteplayer.DemuxPolicy
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSource
-import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSourceFactory
+import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -108,9 +109,10 @@ class HlsEndToEndTest {
     private suspend fun play(url: String, seekTo: Long? = null): Pair<Int, Int> {
         val resolver = KtorMediaIoResolver()
         try {
-            val source = KiteFFmpegSourceFactory().open(
+            val source = KiteFFmpegMediaBackend().open(
                 MediaItem(url, io = { checkNotNull(resolver.resolve(url)) }),
-            ) as KiteFFmpegSource
+                OpenContext(),
+            ).source as KiteFFmpegSource
             try {
                 source.selectStreams(source.streams.map { it.index }.toSet())
                 seekTo?.let { source.seekToKeyframe(io.github.yuroyami.kiteplayer.Pts(it)) }
@@ -166,7 +168,7 @@ class HlsEndToEndTest {
         val resolver = KtorMediaIoResolver()
         try {
             val item = MediaItem(url, io = { checkNotNull(resolver.resolve(url)) }, demux = DemuxPolicy(variant = 0))
-            val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+            val source = KiteFFmpegMediaBackend().open(item, OpenContext()).source as KiteFFmpegSource
             try {
                 assertEquals(listOf(320 to 180, 640 to 360), source.variants.map { it.width to it.height })
                 // The encoder sets each BANDWIDTH, so its numbers change with the FFmpeg that made the

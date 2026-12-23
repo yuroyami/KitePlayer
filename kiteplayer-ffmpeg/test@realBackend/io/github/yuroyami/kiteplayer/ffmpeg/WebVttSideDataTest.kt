@@ -45,7 +45,7 @@ class WebVttSideDataTest {
 
     private fun decode(bytes: ByteArray): List<SubtitleCue.Text> = runBlocking {
         val item = MediaItem.from(MediaIo.ofBytes(bytes), label = "subtitles.vtt")
-        val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val source = openSource(item)
         try {
             val stream = assertNotNull(source.streams.firstOrNull { it.kind == TrackKind.Subtitle }, "no subtitle stream")
             assertEquals("webvtt", stream.codec)

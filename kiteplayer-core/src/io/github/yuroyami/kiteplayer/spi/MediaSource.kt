@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.spi
 import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.DolbyVisionInfo
 import io.github.yuroyami.kiteplayer.KeyframeChoice
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PictureCrop
 import io.github.yuroyami.kiteplayer.Pts
@@ -1090,4 +1091,22 @@ public interface PlayerThumbnails {
      * timeline too, or null where no picture stands for it.
      */
     public suspend fun at(position: io.github.yuroyami.kiteplayer.Pts): io.github.yuroyami.kiteplayer.StreamThumbnail?
+}
+
+/** The kind of image [bytes] are, read from their first bytes, else guessed from [uri]. */
+@KitePlayerInternalApi
+public fun thumbnailMimeType(uri: String, bytes: ByteArray): String? {
+    fun at(index: Int) = bytes.getOrNull(index)?.toInt()?.and(0xFF)
+    return when {
+        at(0) == 0xFF && at(1) == 0xD8 -> "image/jpeg"
+        at(0) == 0x89 && at(1) == 0x50 && at(2) == 0x4E && at(3) == 0x47 -> "image/png"
+        bytes.size >= 12 && bytes.copyOfRange(0, 4).decodeToString() == "RIFF" &&
+            bytes.copyOfRange(8, 12).decodeToString() == "WEBP" -> "image/webp"
+        else -> when (uri.substringBefore('?').substringAfterLast('.', "").lowercase()) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            else -> null
+        }
+    }
 }

@@ -1,10 +1,12 @@
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.ThumbnailSet
 import io.github.yuroyami.kiteplayer.spi.PlayerThumbnails
+import io.github.yuroyami.kiteplayer.spi.thumbnailMimeType
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.microseconds
@@ -78,6 +80,7 @@ private fun vttTime(text: String): Long? {
  * The seek bar pictures of an item's WebVTT thumbnail file (#433), its [cues], whose images
  * [fetch] reads when a position on them is asked for. The [KEPT] newest images are kept.
  */
+@OptIn(KitePlayerInternalApi::class)
 internal class FileThumbnails(
     private val cues: List<ThumbnailCue>,
     private val fetch: suspend (String) -> ByteArray?,
@@ -125,23 +128,6 @@ internal class FileThumbnails(
     companion object {
         /** How many images are kept: enough for a finger that scrubs back and forth. */
         const val KEPT: Int = 4
-    }
-}
-
-/** The kind of image [bytes] are, read from their first bytes, else guessed from [uri]. */
-internal fun thumbnailMimeType(uri: String, bytes: ByteArray): String? {
-    fun at(index: Int) = bytes.getOrNull(index)?.toInt()?.and(0xFF)
-    return when {
-        at(0) == 0xFF && at(1) == 0xD8 -> "image/jpeg"
-        at(0) == 0x89 && at(1) == 0x50 && at(2) == 0x4E && at(3) == 0x47 -> "image/png"
-        bytes.size >= 12 && bytes.copyOfRange(0, 4).decodeToString() == "RIFF" &&
-            bytes.copyOfRange(8, 12).decodeToString() == "WEBP" -> "image/webp"
-        else -> when (uri.substringBefore('?').substringAfterLast('.', "").lowercase()) {
-            "jpg", "jpeg" -> "image/jpeg"
-            "png" -> "image/png"
-            "webp" -> "image/webp"
-            else -> null
-        }
     }
 }
 

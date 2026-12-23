@@ -7,10 +7,11 @@ import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.ThumbnailSet
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import io.github.yuroyami.kiteplayer.spi.PlayerThumbnails
+import io.github.yuroyami.kiteplayer.spi.thumbnailMimeType
+import kotlin.time.Duration.Companion.microseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.time.Duration.Companion.microseconds
 
 /*
  * The seek bar pictures of an HLS stream (#433), as the image media playlists that Roku and Apple's
@@ -172,7 +173,7 @@ internal class HlsThumbnails(
         val bytes = image(tile.uri) ?: return@withLock null
         StreamThumbnail(
             image = bytes,
-            mimeType = imageMimeType(tile.uri, bytes),
+            mimeType = thumbnailMimeType(tile.uri, bytes),
             x = tile.x,
             y = tile.y,
             width = tile.width,
@@ -190,11 +191,12 @@ internal class HlsThumbnails(
     private suspend fun playlist(): List<HlsImage>? {
         if (playlistRead) return images
         val address = Playlists.resolve(base, stream.uri)
-        // Published only when the read returned, so a cancellation leaves nothing decided.
-        val read = readRelated(address)?.let { parseHlsImagePlaylist(it.decodeToString(), address) }
-        images = read
+        // Published only when the read returned, so a cancellation leaves nothing decided. Set before
+        // the parse, so a playlist that cannot be parsed is not downloaded for each ask (#1310).
+        val text = readRelated(address)
         playlistRead = true
-        return read
+        images = text?.let { parseHlsImagePlaylist(it.decodeToString(), address) }
+        return images
     }
 
     private suspend fun image(uri: String): ByteArray? {
@@ -235,23 +237,6 @@ internal class HlsThumbnails(
         /** The image stream a seek bar shows: the one with the largest tiles. */
         fun choose(streams: List<HlsImageStream>): HlsImageStream? =
             streams.maxWithOrNull(compareBy<HlsImageStream>({ (it.tileWidth ?: 0) * (it.tileHeight ?: 0) }, { it.bandwidth }))
-    }
-}
-
-/** The kind of image [bytes] are, read from their first bytes, else guessed from [uri]. */
-internal fun imageMimeType(uri: String, bytes: ByteArray): String? {
-    fun at(index: Int) = bytes.getOrNull(index)?.toInt()?.and(0xFF)
-    return when {
-        at(0) == 0xFF && at(1) == 0xD8 -> "image/jpeg"
-        at(0) == 0x89 && at(1) == 0x50 && at(2) == 0x4E && at(3) == 0x47 -> "image/png"
-        bytes.size >= 12 && bytes.copyOfRange(0, 4).decodeToString() == "RIFF" &&
-            bytes.copyOfRange(8, 12).decodeToString() == "WEBP" -> "image/webp"
-        else -> when (uri.substringBefore('?').substringAfterLast('.', "").lowercase()) {
-            "jpg", "jpeg" -> "image/jpeg"
-            "png" -> "image/png"
-            "webp" -> "image/webp"
-            else -> null
-        }
     }
 }
 

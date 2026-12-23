@@ -12,6 +12,9 @@ a separate Apache-2.0 project, consumed as a dependency and not vendored into
 this repository. KiteFFmpeg in turn links against FFmpeg's libav* libraries
 (https://ffmpeg.org), licensed under the LGPL-2.1-or-later. FFmpeg is NOT covered by this NOTICE or by
 KitePlayer's Apache-2.0 license, and neither is KiteFFmpeg's own NOTICE.
+KitePlayer contains no FFmpeg code of its own. The FFmpeg that KiteFFmpeg
+publishes is LGPL-2.1-or-later. An FFmpeg tree that you build yourself with
+--enable-gpl carries the GPL instead.
 
 The published KiteFFmpeg artifacts that KitePlayer depends on bundle, statically
 linked into their native libraries:
@@ -130,7 +133,9 @@ of redistribution. The primary pages of ARI (Austrian Academy of Sciences,
 which refused the request) and CIPIC (UC Davis, which no longer serves it)
 could not be read on 2026-12-10, so neither was chosen on a summary of its
 terms. The database's own LICENSE.txt, on its page and in its Zenodo record,
-is the Apache License 2.0 text.
+is the Apache License 2.0 text. That text ships inside the JVM and Android
+artifacts under META-INF/licenses/kiteplayer-core/. For the native klibs it is
+in this repository, as LICENSE.
 
 Known car callers
 -----------------
@@ -140,6 +145,8 @@ the Universal Android Music Player sample lists them on 2022-12-12
 (https://github.com/android/uamp, Copyright (C) 2018 The Android Open Source
 Project, Apache License 2.0). The hashes of Google and Google Assistant on
 Android Automotive come from https://developer.android.com/media/implement/assistant.
+The license text ships inside the Android artifact, the only one with the list,
+under META-INF/licenses/kiteplayer/.
 
 Sample media
 ------------

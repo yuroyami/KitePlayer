@@ -640,9 +640,10 @@ KitePlayer puts FFmpeg and libass into your app as native code:
 - On the web, the page downloads about 1.5 MB for the codec module and 0.9 MB for the worker
   player, with gzip.
 
-KitePlayer itself is Apache-2.0. Three of the libraries that the artifacts link statically use the
-LGPL: FFmpeg and FriBidi (LGPL-2.1-or-later), and GNU libiconv in the Windows JVM build of
-`kiteplayer-libass` (LGPL-2.0-or-later). An app that ships them has three duties:
+KitePlayer itself is Apache-2.0. FFmpeg, LAME, FriBidi and, on Windows, GNU libiconv use the LGPL,
+and the artifacts link them statically. LAME, the MP3 encoder, is in every build except the web
+one. The FFmpeg of the Windows build also compiles a part of mingw-w64's `dxva.h`, under the LGPL
+too. An app that ships them has three duties:
 
 | Duty | How to meet it |
 | --- | --- |
@@ -650,8 +651,9 @@ LGPL: FFmpeg and FriBidi (LGPL-2.1-or-later), and GNU libiconv in the Windows JV
 | Make their source available to your users | Point to the source listed in KiteFFmpeg's `NOTICE` and in this repository's [NOTICE](NOTICE). |
 | Let users relink against a modified copy | Publish your object files, or give a written offer for them. |
 
-The other components (dav1d, libass, HarfBuzz and FreeType) use permissive licenses that only ask
-for their notices, which [NOTICE](NOTICE) lists. KiteFFmpeg's
+The other components (dav1d, libopus, libvpx, zlib, libass, HarfBuzz and FreeType) use permissive
+licenses that only ask for their notices. [NOTICE](NOTICE) has the full list, with the license of
+each component. KiteFFmpeg's
 [licensing guide](https://yuroyami.github.io/KiteFFmpeg/licensing/) explains the static linking
 case in detail.
 

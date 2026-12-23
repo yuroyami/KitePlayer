@@ -1,4 +1,4 @@
-# The Kotlin half of the Swift package (#393). scripts/build-xcframework.sh links it, with the
+# The Kotlin half of the Swift package (#393). scripts/build-xcframework.py links it, with the
 # player it exports, into KitePlayerKit.xcframework. It holds the calls that Swift can cancel and the
 # flow watchers that Swift cannot write itself. Not published to Maven Central.
 product:

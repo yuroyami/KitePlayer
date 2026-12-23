@@ -555,8 +555,9 @@ class GaplessQueueTest {
                 if (continued == 0) last = generation
             }
 
-            override fun onContinuation(generation: Generation) {
+            override fun onContinuation(generation: Generation, sameItem: Boolean) {
                 continued++
+                assertFalse(sameItem, "the next song is another item")
                 clockAtJoin = harness.core.audioClock()
                 assertTrue(generation > last, "the next item has a generation of its own")
             }

@@ -60,8 +60,11 @@ public interface AudioTap {
      * [KitePlayer.audioClock] stays on the old generation until the new sound is heard. A tap that
      * draws what is heard keeps what it holds until then. The default treats it as any other
      * discontinuity.
+     *
+     * With [sameItem] the new blocks are of the item that plays, as at a repeat. Without it they are
+     * of the next one, so what a tap learned about the item, such as its loudness, ends with it.
      */
-    public fun onContinuation(generation: Generation) {
+    public fun onContinuation(generation: Generation, sameItem: Boolean) {
         onDiscontinuity(generation)
     }
 }

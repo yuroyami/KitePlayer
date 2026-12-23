@@ -93,4 +93,29 @@ class MarkersTest {
         assertEquals(emptyList(), harness.reached(), "a cleared marker must not fire")
         harness.close()
     }
+
+    /** Every item starts with its markers armed, one that follows without a gap too (#1238). */
+    @Test
+    fun `a marker at the start fires for an item that follows without a gap`() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 3_000_000, hasVideo = false))
+        harness.core.openQueue(listOf(MediaItem("scripted://first"), MediaItem("scripted://second")), 0)
+        harness.core.setMarkers(listOf(Marker(0.seconds, "start")))
+        harness.core.play()
+        harness.run(5.seconds)
+        assertEquals(1, harness.core.snapshots.value.queueIndex)
+        assertEquals(listOf("start", "start"), harness.reached())
+        harness.close()
+    }
+
+    @Test
+    fun `a marker at the start fires on each turn of a repeat`() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 3_000_000, hasVideo = false))
+        harness.core.open(MediaItem("scripted://one"))
+        harness.core.setLoop(LoopMode.One)
+        harness.core.setMarkers(listOf(Marker(0.seconds, "start")))
+        harness.core.play()
+        harness.run(5.seconds)
+        assertEquals(listOf("start", "start"), harness.reached())
+        harness.close()
+    }
 }

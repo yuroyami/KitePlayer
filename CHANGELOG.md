@@ -491,6 +491,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A marker or a timed event at the start of an item fires after a gapless move and on each turn of a
+  repeat (#1238).
 - The sound comes back to its full level when a seek back, the next item or an ad leaves the fade of
   a sleep timer (#1237). A timer at a position also stands still during an ad.
 - `Progress.bufferedAhead` leaves out a stream that has ended (#1233). It read zero for a song with

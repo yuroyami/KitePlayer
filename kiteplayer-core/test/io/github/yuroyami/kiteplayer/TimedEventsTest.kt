@@ -94,4 +94,21 @@ class TimedEventsTest {
         val merged = io.github.yuroyami.kiteplayer.internal.mergeTimedEvents(listOf(range, period), listOf(later, period))
         assertEquals(listOf<TimedEvent>(later, period), merged)
     }
+
+    /** As for a marker at 0: an item that follows without a gap announces what lies at its start (#1238). */
+    @Test
+    fun anEventAtTheStartFiresForAnItemThatFollowsWithoutAGap() = runTest {
+        val start = PeriodStart(0.seconds, "film", 0.seconds, 3.seconds)
+        val harness = CoreHarness(
+            this,
+            script = MediaScript(durationUs = 3_000_000, hasVideo = false, timedEvents = listOf(0L to listOf<TimedEvent>(start))),
+        )
+        val reached = watch(harness)
+        harness.core.openQueue(listOf(MediaItem("scripted://first"), MediaItem("scripted://second")), 0)
+        harness.core.play()
+        harness.run(5.seconds)
+        assertEquals(1, harness.core.snapshots.value.queueIndex)
+        assertEquals(2, reached.size, "$reached")
+        harness.close()
+    }
 }

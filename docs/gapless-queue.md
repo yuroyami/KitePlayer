@@ -142,6 +142,12 @@ The status does not change: a playing player stays Playing, and the play request
 position after the swap is the position of the new item, within one audio buffer of its start.
 Video frames of the old item that were still queued at the crossing are dropped.
 
+A picture can outlast its sound, or start before it. The feeder then writes silence for the part
+that is missing, so both items play in full on the same clock (#1162): after the last sample of the
+current item up to the end of its picture, and before the first sample of the next item from its
+first picture. A part of a tenth of a second or less is left out, so that two songs with a picture
+meet with no pause.
+
 ## Repeat
 
 `LoopMode.One` repeats the current item, and so does `LoopMode.All` with a queue of one item or

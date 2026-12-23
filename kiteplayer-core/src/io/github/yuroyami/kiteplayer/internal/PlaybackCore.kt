@@ -7219,6 +7219,8 @@ internal class PlaybackCore(
         session.firstAudio.clear()
         session.audioEosRequested.value = false
         session.audioTailFlushed.value = false
+        session.padSoundToUs.value = Long.MIN_VALUE
+        session.soundPaddedToUs.value = Long.MIN_VALUE
         endOfStream.audioDecoderDrained = !selected
         endOfStream.tailRequestedNanos = 0
         endOfStream.tailAbandoned = false
@@ -10909,6 +10911,8 @@ internal class PlaybackCore(
             dropPending(null)
             return
         }
+        val soundEnded = active.audioLane != null && currentAudioFinished(active)
+        val padded = !soundEnded || soundCoversPicture(active)
         val prepared = next.prepared ?: adoptPreload(next, active) ?: return
         // The old path owns the end of the current item; handleQueueAdvance opens this one.
         if (next.coldOnly) return
@@ -10951,6 +10955,22 @@ internal class PlaybackCore(
         } else {
             wakeIn(HANDOFF_POLL)
         }
+    }
+
+    /**
+     * Has the feeder follow the sound of [active], which came to its end, with silence up to where
+     * the picture ends (#1162), so the join plays a silent end in full on the same clock. True once
+     * the sound reaches there, and for an item with no moving picture.
+     */
+    private fun soundCoversPicture(active: OpenSession): Boolean {
+        val picture = active.videoStream
+        if (active.video == null || picture == null || picture.isCoverArt || picture.isSparse || active.videoParked.value) return true
+        val pass = active.passEnd.value
+        if (pass?.reached?.value == true) return true
+        val queue = active.videoQueue ?: return true
+        val picturesEnd = minOf(queue.newestEndUs ?: return true, active.lanesEndUs.value, pass?.us ?: Long.MAX_VALUE)
+        active.padSoundToUs.value = picturesEnd
+        return queue.isEndOfStream && active.soundPaddedToUs.value >= picturesEnd
     }
 
     /**
@@ -14677,6 +14697,8 @@ internal class PlaybackCore(
         // and skip the tail it was supposed to push.
         session.audioEosRequested.value = false
         session.audioTailFlushed.value = false
+        session.padSoundToUs.value = Long.MIN_VALUE
+        session.soundPaddedToUs.value = Long.MIN_VALUE
         session.audioSwitchDiscardBeforeUs.value = Long.MIN_VALUE
         session.pictureSwitchDiscardBeforeUs.value = Long.MIN_VALUE
         session.latePictureTargetUs.value = Long.MIN_VALUE
@@ -17551,14 +17573,16 @@ internal class PlaybackCore(
     /**
      * The picture [epoch] starts on, for a sound that may start after it (#526), or null when the
      * session shows no moving picture, as with none, one turned off, cover art or a sparse stream,
-     * whose sound carries the timeline, when it is a preload, which joins the ring where the item
-     * before it ends, or when its picture has not come within [LANDING_GRACE]. The decoder that
+     * whose sound carries the timeline, or when its picture has not come within [LANDING_GRACE]. The decoder that
      * records it never waits on this worker, and a quiesce ends the wait at once.
      */
     private suspend fun pictureStartUs(session: OpenSession, worker: Worker, epoch: Generation): Long? {
         val picture = session.videoStream
         if (session.video == null || picture == null || picture.isCoverArt || picture.isSparse) return null
-        if (session.videoParked.value || session.preloading.value) return null
+        if (session.videoParked.value) return null
+        // A preload takes the ring with its first picture decoded, and never waits, because the
+        // ring runs dry meanwhile (#1162).
+        if (session.preloading.value) return session.firstVideo.of(epoch)?.micros
         val deadline = clock.nanos() + LANDING_GRACE.inWholeNanoseconds
         while (true) {
             session.firstVideo.of(epoch)?.let { return it.micros }
@@ -17616,6 +17640,10 @@ internal class PlaybackCore(
         // How far this epoch's sound is written, which decides whether an A-B loop's end came in
         // time to be taken (#467).
         var fedUntilUs = Long.MIN_VALUE
+        // The format of the last decoded sound, which silence after it is written in (#1162).
+        var fedFormat: AudioFormat? = null
+        // True once that silence has begun, so its last step is written too.
+        var padding = false
         // The buffer that reaches past a taken pass end, kept unwritten from the end on.
         var held: AudioBuffer? = null
         var heldAt: PassEnd? = null
@@ -17701,6 +17729,23 @@ internal class PlaybackCore(
                     // provably empty, push the DSP tail into the ring and answer. This worker owns the
                     // pipeline, so it is the only place that may.
                     val audio = session.audio
+                    // The picture outlasts the sound, and the next item follows the picture (#1162).
+                    val padTo = session.padSoundToUs.value
+                    if (padTo == Long.MIN_VALUE) padding = false
+                    if (padTo != Long.MIN_VALUE && session.audioInFlight.value == 0) {
+                        val format = fedFormat
+                        // A shorter difference is how files are cut, but one that began is filled to its end.
+                        val least = if (padding) 0L else JOIN_SILENCE_MIN_US
+                        if (audio == null || format == null || fedUntilUs == Long.MIN_VALUE || padTo - fedUntilUs <= least) {
+                            session.soundPaddedToUs.value = padTo
+                        } else {
+                            padding = true
+                            // In steps, so that a park in between costs one step and not the whole.
+                            val until = minOf(padTo, fedUntilUs + JOIN_SILENCE_MIN_US)
+                            if (feedSilence(session, worker, audio, fedUntilUs, until, format, epoch)) fedUntilUs = until
+                            continue
+                        }
+                    }
                     if (session.audioLane != null && audio != null && session.audioEosRequested.value &&
                         !session.audioTailFlushed.value &&
                         session.audioInFlight.value == 0
@@ -17747,7 +17792,10 @@ internal class PlaybackCore(
                     if (resumeFromUs == Long.MIN_VALUE && (switchDiscard != Long.MIN_VALUE || fedUntilUs == Long.MIN_VALUE)) {
                         val from = if (switchDiscard != Long.MIN_VALUE) switchDiscard else pictureStartUs(session, worker, epoch)
                         if (worker.quiesceRequested) continue
-                        if (from != null && buffer.pts.micros > from) {
+                        // A join leaves out a start of a few pictures, which a pause between two
+                        // songs would be heard for.
+                        val least = if (session.preloading.value && switchDiscard == Long.MIN_VALUE) JOIN_SILENCE_MIN_US else 0L
+                        if (from != null && buffer.pts.micros - from > least) {
                             if (!feedSilence(session, worker, audio, from, buffer.pts.micros, buffer.format, epoch)) continue
                             fedUntilUs = buffer.pts.micros
                         }
@@ -17830,6 +17878,7 @@ internal class PlaybackCore(
                     // the worker's nap, so the same request also ends that wait at once.
                     audio.submitDecoded(pts, interleaved, frames, buffer.format, { worker.quiesceRequested }, worker::nap)
                     fedUntilUs = maxOf(fedUntilUs, pts.micros + buffer.format.durationOf(frames).micros)
+                    fedFormat = buffer.format
                     // Only once the samples before the end are in the ring, because the handoff that
                     // this answer starts parks this worker, and a park abandons what is unwritten.
                     if (keep) end?.reached?.value = true
@@ -18652,6 +18701,13 @@ internal class PlaybackCore(
         val audioTailFlushed = atomic(false)
 
         /**
+         * Where the picture of an item ends whose sound ended before it, for the feeder to write
+         * silence up to, or Long.MIN_VALUE; and how far the feeder answered (#1162).
+         */
+        val padSoundToUs = atomic(Long.MIN_VALUE)
+        val soundPaddedToUs = atomic(Long.MIN_VALUE)
+
+        /**
          * Where this turn of the item stops, so that the next pass of an A-B loop follows its last
          * sample before B in the ring (#467), or null. Given and lifted by the actor; the feeder
          * and the video lane hold everything at or after it. See [PassEnd].
@@ -19317,6 +19373,12 @@ private const val MAX_WAITING_REQUESTS: Int = 1024
 
 /** The most commands one pass of the actor runs before the rest of the pass, so nothing starves (#483). */
 private const val MAX_COMMANDS_PER_PASS: Int = 64
+
+/**
+ * The shortest silence a gapless join writes where a picture outlasts its sound or starts before it
+ * (#1162). Below it a few pictures are left out, so that two songs with a picture meet with no pause.
+ */
+private const val JOIN_SILENCE_MIN_US: Long = 100_000L
 
 /** How far playback must move past a renewal of the item's address before another may run (#453). */
 private const val RENEWAL_PROGRESS_US: Long = 2_000_000L

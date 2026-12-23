@@ -502,6 +502,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A gapless join shows the whole picture of a video whose sound ends first, and starts the next one
+  at its first picture (#1162).
 - A restored state plays the same sound and subtitle track among several of one language (#1160).
 - `Thumbnails.at` answers the last picture for a position at the end of a film, where one such
   position threw and lost the others (#1158).

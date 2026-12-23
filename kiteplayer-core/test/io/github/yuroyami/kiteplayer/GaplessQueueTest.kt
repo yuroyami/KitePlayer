@@ -5,9 +5,6 @@ package io.github.yuroyami.kiteplayer
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 import io.github.yuroyami.kiteplayer.spi.VideoDecoder
 import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,6 +14,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 /**
  * The gapless handoff between queue items: the next item opens in the background, its sound
@@ -563,5 +564,92 @@ class GaplessQueueTest {
     private fun framesOf(script: MediaScript): Long {
         val buffers = (script.durationUs + script.audioBufferDurationUs - 1) / script.audioBufferDurationUs
         return buffers * script.audioBufferFrames
+    }
+
+    /** A voice memo that was stopped at once has a sound track and no sound: the queue goes on past it (#1107). */
+    private suspend fun TestScope.queueWith(middle: MediaScript, item: MediaItem = MediaItem("scripted://empty")): Int {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 3_000_000, hasVideo = false))
+        harness.backend.scriptFor = { if (it.uri == "scripted://empty") middle else null }
+        harness.core.openQueue(listOf(MediaItem("scripted://one"), item, MediaItem("scripted://three")), 0)
+        harness.core.play()
+        harness.run(20.seconds)
+        return harness.core.snapshots.value.queueIndex.also { harness.close() }
+    }
+
+    @Test
+    fun anItemWhoseSoundTrackIsEmptyDoesNotStopTheQueue() = runTest {
+        val empty = MediaScript(
+            durationUs = 1_000_000, hasVideo = false, hasAudio = false,
+            additionalAudioTracks = listOf(ScriptedAudioTrack(index = 0, marker = 1f, isDefault = true, packetEndUs = 0)),
+        )
+        assertEquals(2, queueWith(empty))
+    }
+
+    @Test
+    fun aClipThatStartsAfterTheEndOfItsSoundDoesNotStopTheQueue() = runTest {
+        val short = MediaScript(
+            durationUs = 5_000_000, hasVideo = false, hasAudio = false,
+            additionalAudioTracks = listOf(ScriptedAudioTrack(index = 0, marker = 1f, isDefault = true, packetEndUs = 1_000_000)),
+        )
+        assertEquals(2, queueWith(short, MediaItem("scripted://empty", clip = MediaClip(start = 3.seconds))))
+    }
+
+    /** A silent video in the background plays nothing, so it stands still and the queue stays (#1155). */
+    @Test
+    fun aSilentVideoWithItsPictureOffDoesNotRaceToItsEnd() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 600_000_000, hasAudio = false))
+        harness.attachRenderer()
+        harness.core.openQueue(List(3) { MediaItem("scripted://$it") }, 0)
+        harness.core.play()
+        harness.run(2.seconds)
+        val off = kotlinx.coroutines.CompletableDeferred<Unit>()
+        harness.core.post(io.github.yuroyami.kiteplayer.internal.CoreCommand.SetVideoEnabled(false, off))
+        off.await()
+        harness.run(20.seconds)
+        assertTrue(harness.events.none { it is PlayerEvent.Ended })
+        assertEquals(0, harness.core.snapshots.value.queueIndex)
+        assertTrue(harness.core.position() < 5.seconds, "the position is ${harness.core.position()}")
+        harness.close()
+    }
+
+    private fun soundOnly(packetEndUs: Long? = null, packetHoleUs: LongRange? = null) =
+        listOf(ScriptedAudioTrack(index = 1, marker = 1f, isDefault = true, packetEndUs = packetEndUs, packetHoleUs = packetHoleUs))
+
+    /** A video whose sound ends first plays its silent end too, on the same device (#1162). */
+    @Test
+    fun aPictureThatOutlastsItsSoundIsShownInFull() = runTest {
+        val soundEndsFirst = MediaScript(durationUs = 4_000_000, hasAudio = false, additionalAudioTracks = soundOnly(packetEndUs = 2_000_000))
+        val harness = CoreHarness(this, script = soundEndsFirst)
+        harness.openWithRenderer()
+        harness.core.setLoop(LoopMode.One)
+        harness.core.play()
+        harness.run(6.seconds)
+        val lastOfFirstPass = harness.renderer!!.timestamps.zipWithNext().first { (a, b) -> b < a }.first
+        assertTrue(lastOfFirstPass.micros >= 3_900_000, "the first pass stopped at ${lastOfFirstPass.micros}")
+        assertEquals(emptyList(), harness.fallbacks())
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
+
+    /** A next video whose sound starts late plays its first pictures at their own pace (#1162). */
+    @Test
+    fun aNextItemWhoseSoundStartsLateStartsAtItsFirstPicture() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 3_000_000))
+        harness.backend.scriptFor = { item ->
+            if (item.uri != "scripted://second") null
+            else MediaScript(durationUs = 6_000_000, hasAudio = false, additionalAudioTracks = soundOnly(packetHoleUs = 0L..2_000_000L))
+        }
+        harness.attachRenderer()
+        harness.core.openQueue(items, 0)
+        harness.core.play()
+        assertTrue(harness.runUntil(5.seconds) { harness.core.snapshots.value.queueIndex == 1 }, "the queue moved on")
+        val before = harness.renderer!!.timestamps.size
+        harness.run(1.seconds)
+        val shown = harness.renderer!!.timestamps.drop(before)
+        assertTrue(shown.first().micros < 100_000, "the first picture was the one of ${shown.first().micros}")
+        assertTrue(shown.last().micros in 800_000..1_100_000, "after a second the picture is at ${shown.last().micros}")
+        assertEquals(emptyList(), harness.fallbacks())
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
     }
 }

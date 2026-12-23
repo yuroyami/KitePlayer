@@ -23,7 +23,7 @@ class DownloadsTest {
         assertNotNull(directorySegmentStore(files, "/downloads", Long.MAX_VALUE), "the directory gave no store")
 
     private fun keep(store: SegmentStore, uri: String = this.uri): String {
-        val name = Downloads(store, offline = false, uri).name(uri, emptyMap())
+        val name = Downloads(store, offline = false, uri).name(uri)
         store.open(name).use { entry ->
             entry.write(0).use { writer ->
                 writer.write(body, 0, body.size)
@@ -62,7 +62,7 @@ class DownloadsTest {
         val downloads = Downloads(store, offline = true, uri)
         val warnings = ArrayList<PlaybackWarning>()
         val into = ByteArray(100)
-        val first = assertNotNull(downloads.find(uri, emptyMap())).second
+        val first = assertNotNull(downloads.find(uri)).second
         first.reportTo { warnings += it }
         store.failing = true
         assertEquals(0, first.read(0, into, 0, 100))
@@ -71,7 +71,7 @@ class DownloadsTest {
         assertIs<PlaybackWarning.SegmentStoreFailed>(warnings.single())
 
         store.failing = false
-        val again = assertNotNull(downloads.find(uri, emptyMap()), "one failed read deleted the downloaded segment").second
+        val again = assertNotNull(downloads.find(uri), "one failed read deleted the downloaded segment").second
         assertEquals(100, again.read(0, into, 0, 100))
         assertContentEquals(body, into)
         again.close()
@@ -83,11 +83,11 @@ class DownloadsTest {
         open().use { keep(it) }
         files.unreadable = { it.endsWith(".span") }
         val locked = open()
-        val _ = runCatching { Downloads(locked, offline = true, uri).find(uri, emptyMap())?.second?.close() }
+        val _ = runCatching { Downloads(locked, offline = true, uri).find(uri)?.second?.close() }
         locked.close()
         files.unreadable = { false }
         open().use { store ->
-            val spans = assertNotNull(Downloads(store, offline = true, uri).find(uri, emptyMap()), "the downloaded part was deleted").second
+            val spans = assertNotNull(Downloads(store, offline = true, uri).find(uri), "the downloaded part was deleted").second
             assertEquals(100, spans.read(0, ByteArray(100), 0, 100))
             spans.close()
         }
@@ -120,15 +120,15 @@ class DownloadsTest {
         files.operations = 0
         open().use { store ->
             assertTrue(files.operations <= 50, "the start did ${files.operations} file operations for 500 entries")
-            val found = assertNotNull(Downloads(store, offline = true, uri).find("https://cdn.example/7.ts", emptyMap())).second
+            val found = assertNotNull(Downloads(store, offline = true, uri).find("https://cdn.example/7.ts")).second
             assertEquals(100, found.read(0, ByteArray(100), 0, 100))
             found.close()
             assertEquals(50_000, store.sizeBytes, "the size counts what was not read yet")
-            store.remove(Downloads(store, offline = true, uri).name("https://cdn.example/8.ts", emptyMap()))
+            store.remove(Downloads(store, offline = true, uri).name("https://cdn.example/8.ts"))
             assertEquals(49_900, store.sizeBytes)
         }
         open().use { store ->
-            assertNull(Downloads(store, offline = true, uri).find("https://cdn.example/8.ts", emptyMap()), "a removed download came back")
+            assertNull(Downloads(store, offline = true, uri).find("https://cdn.example/8.ts"), "a removed download came back")
             store.clear()
         }
         open().use { assertEquals(0, it.sizeBytes, "a cleared download came back") }

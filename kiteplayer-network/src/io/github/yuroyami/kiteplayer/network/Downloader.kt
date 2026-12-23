@@ -16,7 +16,7 @@ import io.ktor.client.HttpClient
  * chosen rendition in it, lists every resource that rendition needs, and stores each one that
  * [downloads] does not hold yet, whole, through the same readers a player uses. A resource is
  * fetched through the item's root reader, so it carries the headers and the login a player's
- * request would, and is named as the player will look for it.
+ * request would. Its name is its address without the login.
  */
 internal class Downloader(
     private val item: MediaItem,
@@ -74,7 +74,7 @@ internal class Downloader(
 
     /** Reads the root and the playlists it names, and lists what the chosen rendition needs. Stores nothing. */
     private suspend fun plan(root: KtorMediaIo): Plan {
-        val rootName = downloads.name(root.uri, root.requestHeaders)
+        val rootName = downloads.name(item.uri)
         val text = readText(root)
         val resources = LinkedHashMap<String, String>()
         val bodies = ArrayList<Body>()
@@ -83,33 +83,25 @@ internal class Downloader(
                 val master = if ("#EXT-X-STREAM-INF:" in text) keepRendition(text) else null
                 bodies += Body(rootName, root.location, root.contentType, (master ?: text).encodeToByteArray())
                 if (master == null) {
-                    mediaResources(text, root.location).forEach { resources[nameOf(root, it)] = it }
+                    mediaResources(text, root.location).forEach { resources[downloads.name(it)] = it }
                 } else {
                     for (child in masterChildren(master, root.location)) {
                         val playlist = root.openRelated(child, null) ?: throw unreachable(child)
                         val body = playlist.use { readText(it) }
-                        bodies += Body(nameOf(root, child), playlist.location, playlist.contentType, body.encodeToByteArray())
-                        mediaResources(body, playlist.location).forEach { resources[nameOf(root, it)] = it }
+                        bodies += Body(downloads.name(child), playlist.location, playlist.contentType, body.encodeToByteArray())
+                        mediaResources(body, playlist.location).forEach { resources[downloads.name(it)] = it }
                     }
                 }
             }
             "<MPD" in text -> {
                 val (manifest, urls) = keepRepresentations(text, root.location)
                 bodies += Body(rootName, root.location, root.contentType, manifest.encodeToByteArray())
-                urls.forEach { resources[nameOf(root, it)] = it }
+                urls.forEach { resources[downloads.name(it)] = it }
             }
             else -> throw PlaybackException(PlaybackError.NotMedia(item.uri, "not an HLS playlist or a DASH manifest"))
         }
         bodies.forEach { resources.remove(it.name) }
         return Plan(bodies, resources)
-    }
-
-    /** The name the player's reader looks [address] up by: without a login, with the headers it sends there. */
-    private fun nameOf(root: KtorMediaIo, address: String): String {
-        val login = basicLogin(address)
-        val requested = login?.uri ?: address
-        val own = root.related.headersFor(address)
-        return downloads.name(requested, login?.let { withLogin(own, it) } ?: own)
     }
 
     private fun holds(name: String): Boolean = store.open(name).use { Downloads.completeRecord(it) != null }

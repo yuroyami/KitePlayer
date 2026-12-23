@@ -22,6 +22,15 @@ import kotlinx.coroutines.flow.flowOn
  * no request at all. A player can use a playback cache in [NetworkConfig.segmentStore] at the same
  * time.
  *
+ * A download is known by the address of its item. The headers and the login do not count, so an
+ * item downloaded with one token plays offline with another or with none (#1093). An address that
+ * carries a signature or a token in its query changes with it, so keep the address that was
+ * downloaded, and give it to every call here and to the player.
+ *
+ * A store holds the downloads of one account, whatever its [SegmentStore.privateToOneAccount]
+ * says, because the app chose what goes into it. Two accounts of one app take two stores with
+ * different [SegmentStore.namespace] values, which can share a directory.
+ *
  * Scheduling stays in the app. On Android, run the collection in a WorkManager worker with a
  * network constraint; on Apple platforms, in a task the app keeps alive in the background. A worker
  * that is stopped cancels the collection, and the next run collects again and resumes.

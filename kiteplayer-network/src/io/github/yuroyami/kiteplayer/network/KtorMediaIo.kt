@@ -307,7 +307,7 @@ public class KtorMediaIo private constructor(
         if (closed) throw KtorMediaIoException("openRelated after close on $shown")
         if (!uri.isHttpUri()) return null
         // Only an address that a manifest or a finished playlist named as a segment meets the store (#547).
-        val keeps = keeperFor(uri, segment).takeIf { from == 0L && until == null && related.downloads?.mayAnswer(uri, related.headersFor(uri)) != true }
+        val keeps = keeperFor(uri, segment).takeIf { from == 0L && until == null && related.downloads?.mayAnswer(uri) != true }
         val started = TimeSource.Monotonic.markNow()
         var attempts = 0
         while (true) {
@@ -863,7 +863,7 @@ public class KtorMediaIo private constructor(
             }
             // A downloaded resource answers with no request, and an offline player asks nothing (#680).
             related.downloads?.let { downloads ->
-                val found = downloads.find(uri, headers)
+                val found = downloads.find(uri)
                 if (found != null) {
                     val (record, spans) = found
                     return KtorMediaIo(

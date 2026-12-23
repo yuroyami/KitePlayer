@@ -1055,19 +1055,23 @@ internal data class MediaCodecColorHints(
 )
 
 /**
- * Only emits Android keys that are exact representations of the stream declaration. A matrix and
- * primaries that are both this library's guess name no standard (#606), so the codec keeps
- * Android's own default for an untagged stream, which reads the width as the guess now does.
+ * Only emits Android keys that are exact representations of the stream declaration, or of this
+ * library's guess for a stream that declares nothing (#1401). For a decoder the standard is only the
+ * default for a bitstream that says nothing, and Android's own default is another one: BT.2020 for
+ * 4K. A guess names no standard for an HDR stream.
  */
 internal fun mediaCodecColorHints(color: ColorSpaceInfo): MediaCodecColorHints = MediaCodecColorHints(
     standard = when {
-        !color.matrixSpecified && !color.primariesSpecified -> null
+        !color.matrixSpecified && !color.primariesSpecified && color.isHdr -> null
         color.matrix == ColorMatrix.Unspecified && color.primaries == ColorPrimaries.Unspecified -> null
         color.matrix == ColorMatrix.Bt709 && color.primaries == ColorPrimaries.Bt709 ->
             MediaFormat.COLOR_STANDARD_BT709
         color.matrix == ColorMatrix.Bt470bg && color.primaries == ColorPrimaries.Bt470bg ->
             MediaFormat.COLOR_STANDARD_BT601_PAL
         color.matrix == ColorMatrix.Smpte170m && color.primaries == ColorPrimaries.Smpte170m ->
+            MediaFormat.COLOR_STANDARD_BT601_NTSC
+        // The guess for standard definition. Both keys have its matrix.
+        color.matrix == ColorMatrix.Bt601 && color.primaries == ColorPrimaries.Bt601 && !color.primariesSpecified ->
             MediaFormat.COLOR_STANDARD_BT601_NTSC
         color.matrix == ColorMatrix.Bt2020Ncl && color.primaries == ColorPrimaries.Bt2020 ->
             MediaFormat.COLOR_STANDARD_BT2020

@@ -153,9 +153,9 @@ class MediaCodecConfigurationTest {
         assertFalse(hdGuess.rangeSpecified)
         assertNull(mediaCodecColorHints(sdGuess).range)
         assertNull(mediaCodecColorHints(hdGuess).range)
-        // A guessed matrix and primaries are no declaration, so they name no standard (#606).
-        assertNull(mediaCodecColorHints(sdGuess).standard)
-        assertNull(mediaCodecColorHints(hdGuess).standard)
+        // The guess is sent, because Android's own default is another one (#1401).
+        assertEquals(MediaFormat.COLOR_STANDARD_BT601_NTSC, mediaCodecColorHints(sdGuess).standard)
+        assertEquals(MediaFormat.COLOR_STANDARD_BT709, mediaCodecColorHints(hdGuess).standard)
         assertEquals(
             MediaFormat.COLOR_STANDARD_BT709,
             mediaCodecColorHints(ColorSpaceInfo(ColorMatrix.Bt709, ColorPrimaries.Bt709, ColorTransfer.Bt709)).standard,

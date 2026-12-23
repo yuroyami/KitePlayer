@@ -577,6 +577,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- On Android, a video that names no colours keeps the same colours on each renderer. 4K video of
+  that kind showed with BT.2020 colours, so grass came out as pure green (#1401).
 - On Android, `KitePlayerView` keeps its colours on phones that force a dark look on apps, so white
   subtitles and icons stay white (#1284).
 - On Android, `KitePlayerView` shows software-decoded video with 8 bits for each colour channel, so

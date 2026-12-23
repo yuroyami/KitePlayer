@@ -502,6 +502,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A recording starts at a keyframe of the video that plays, so one of a second video stream or of
+  the sound alone is no longer empty (#1150).
 - A cue sheet that names one file for each track opens all of its tracks (#1149).
 - A hardware video decoder that hangs is replaced after `BufferPolicy.decoderTimeout`, five seconds
   by default, where the picture stood still for ever (#1147).

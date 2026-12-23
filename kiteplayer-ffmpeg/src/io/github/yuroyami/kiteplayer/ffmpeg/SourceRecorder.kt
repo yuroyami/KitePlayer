@@ -32,8 +32,12 @@ internal class SourceRecorder(
 
     val path: String? get() = synchronized(lock) { recording?.path }
 
-    /** [known] is every stream index the source had when the recording started, the left out ones included. */
-    fun start(path: String, streams: List<StreamInfo>, known: Set<Int>) {
+    /**
+     * [known] is every stream index the source had when the recording started, the left out ones
+     * included. [picture] is the video stream that is read, whose keyframe starts the file, or null
+     * when none is: a keyframe of a stream nobody reads never comes (#1150).
+     */
+    fun start(path: String, streams: List<StreamInfo>, known: Set<Int>, picture: Int?) {
         synchronized(lock) {
             recording?.let { error("a recording to ${it.path} already runs; stop it first") }
             // The muxer opens its file only at the first packet, so a bad path would otherwise fail
@@ -46,13 +50,15 @@ internal class SourceRecorder(
             } catch (refusal: FFmpegException) {
                 throw refusal.asRecordingRefusal(path)
             }
-            recording = Recording(path, sink, streams.filter(::matroskaHolds), known)
+            recording = Recording(path, sink, streams.filter(::matroskaHolds), known, picture)
         }
     }
 
     /** Finishes the file. Throws when the file cannot be finished; the recording has ended anyway. */
     fun stop() {
-        take()?.sink?.close()
+        val ended = take() ?: return
+        // The file holds a header at most, which no player opens, so the app hears of it (#1150).
+        if (ended.isEmpty) finish(ended, reason = null) else ended.sink.close()
     }
 
     /** Copies [packet] into the file when a recording runs. Called on the demux thread. */
@@ -97,7 +103,12 @@ internal class SourceRecorder(
         } catch (failure: Exception) {
             failure
         }
-        val why = failure?.let { "the file could not be finished: ${it.describe()}" } ?: reason ?: return
+        val why = when {
+            // The file holds a header at most, which no player opens, so the app hears of it (#1150).
+            ended.isEmpty -> "nothing was recorded: it ended before the first picture it could start on"
+            failure != null -> "the file could not be finished: ${failure.describe()}"
+            else -> reason ?: return
+        }
         warn(PlaybackWarning.RecordingStopped(ended.path, why))
     }
 
@@ -106,13 +117,14 @@ internal class SourceRecorder(
         val sink: MediaSink,
         private val streams: List<StreamInfo>,
         private val known: Set<Int>,
+        private val picture: Int?,
     ) {
         private var copies: Map<Int, CopyStream>? = null
 
-        /** The stream whose keyframe starts the file, or null when the file has no picture. */
-        private val picture: Int? = streams.firstOrNull { it.type == MediaType.Video }?.index
-
         private var startMicros: Long? = null
+
+        /** True while no packet has gone into the file. */
+        val isEmpty: Boolean get() = startMicros == null
 
         fun copy(packet: Packet, source: MediaSource) {
             val copies = this.copies ?: declare(source).also { this.copies = it }
@@ -155,11 +167,17 @@ internal class SourceRecorder(
 }
 
 /**
- * The subtitle formats Matroska holds. Any other one fails the file header and with it the whole
- * recording, so it is left out. The MP4 text format and teletext are the common cases.
+ * Whether Matroska holds [stream]. Any stream it does not hold fails the file header and with it the
+ * whole recording, so it is left out: a subtitle in another format, such as MP4's own text or
+ * teletext, and a data stream, such as a camera's timecode or SCTE-35 (#1086). An attachment, such
+ * as a font, needs a name and a media type.
  */
-internal fun matroskaHolds(stream: StreamInfo): Boolean =
-    stream.type != MediaType.Subtitle || stream.codec.name in MATROSKA_SUBTITLES
+internal fun matroskaHolds(stream: StreamInfo): Boolean = when (stream.type) {
+    MediaType.Video, MediaType.Audio -> true
+    MediaType.Subtitle -> stream.codec.name in MATROSKA_SUBTITLES
+    MediaType.Attachment -> !stream.metadata["filename"].isNullOrEmpty() && !stream.metadata["mimetype"].isNullOrEmpty()
+    else -> false
+}
 
 private val MATROSKA_SUBTITLES = setOf(
     "subrip", "text", "ass", "webvtt", "dvd_subtitle", "dvb_subtitle", "hdmv_pgs_subtitle", "hdmv_text_subtitle",

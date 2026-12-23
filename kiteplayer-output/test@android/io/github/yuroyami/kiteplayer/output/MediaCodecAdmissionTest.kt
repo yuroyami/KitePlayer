@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.output
 
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.spi.ColorMatrix
 import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
@@ -159,6 +160,25 @@ class MediaCodecAdmissionTest {
             )
             assertNull(contract.requestedColorTransfer, "$guess")
         }
+    }
+
+    /** What Android is asked about a decoder: whether it does the job, not whether it does 60.02 fps (#1407). */
+    @Test
+    fun theQuestionToAndroidRoundsTheRateAndTheSize() {
+        fun ask(width: Int, height: Int, rate: Double?, bitrate: Long? = null) =
+            decoderQuestions(VideoSize(width, height), rate, bitrate, widthAlignment = 2, heightAlignment = 2)
+
+        assertEquals(
+            listOf(DecoderQuestion(1920, 1080, 60, 20_000_000), DecoderQuestion(1920, 1080, null, null)),
+            ask(1920, 1080, 60.02, 20_000_000),
+        )
+        assertEquals(listOf(DecoderQuestion(1280, 720, null, null)), ask(1280, 720, 1000.0), "1000 is a time base")
+        assertEquals(listOf(DecoderQuestion(1366, 768, null, null)), ask(1365, 767, null))
+        assertEquals(
+            DecoderQuestion(1376, 768, 59, null),
+            decoderQuestions(VideoSize(1366, 767), 59.94, null, widthAlignment = 16, heightAlignment = 16).first(),
+        )
+        assertEquals(240, ask(1920, 1080, 240.0).first().frameRate, "a slow motion recording has a rate")
     }
 
     private companion object {

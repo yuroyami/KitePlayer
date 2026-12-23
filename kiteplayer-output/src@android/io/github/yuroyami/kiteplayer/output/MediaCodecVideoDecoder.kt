@@ -217,19 +217,9 @@ internal class MediaCodecVideoDecoderFactory(
         ) {
             return refuseMediaCodec(hwdec, "decoder-side color conversion requires Android 12 or newer")
         }
-        val probeFormat = mediaCodecFormat(
-            codec = codec,
-            stream = stream,
-            size = size,
-            outputContract = outputContract,
-            configuredProfile = codec.androidProfile,
-            applyCodecRotation = applyCodecRotation,
-            includeOutputRequest = false,
-            codecRotation = shownRotation,
-        )
         val decoderProbe = dolbyVisionDecoder?.let {
             MediaCodecDecoderProbe(listOf(MediaCodecDecoderCandidate(it.name, it.profile)), "")
-        } ?: findHardwareDecoders(probeFormat, codec)
+        } ?: findHardwareDecoders(codec, stream, size)
         if (decoderProbe.decoders.isEmpty()) return refuseMediaCodec(hwdec, decoderProbe.reason)
 
         val configurationFailures = mutableListOf<String>()
@@ -241,7 +231,6 @@ internal class MediaCodecVideoDecoderFactory(
                 outputContract = outputContract,
                 configuredProfile = candidate.configuredProfile,
                 applyCodecRotation = applyCodecRotation,
-                includeOutputRequest = true,
                 codecRotation = shownRotation,
             )
             try {
@@ -290,7 +279,6 @@ private fun mediaCodecFormat(
     outputContract: MediaCodecOutputContract,
     configuredProfile: Int,
     applyCodecRotation: Boolean,
-    includeOutputRequest: Boolean,
     /** The turn MediaCodec applies when [applyCodecRotation]: the file's and the viewer's together (#428). */
     codecRotation: Int = normalizedQuarterTurn(stream.rotationDegrees),
 ): MediaFormat = MediaFormat.createVideoFormat(codec.mime, size.width, size.height).apply {
@@ -304,7 +292,7 @@ private fun mediaCodecFormat(
     codec.opaqueCsd?.takeIf { it.isNotEmpty() }?.let {
         setByteBuffer("csd-0", ByteBuffer.wrap(it))
     }
-    stream.frameRate?.takeIf { it.isFinite() && it > 0.0 }?.let {
+    stream.frameRate?.takeIf { it.isFinite() && it > 0.0 && !isTimeBase(it) }?.let {
         setFloat(MediaFormat.KEY_FRAME_RATE, it.toFloat())
     }
     stream.bitrate?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.let {
@@ -313,10 +301,8 @@ private fun mediaCodecFormat(
     applyColorHints(codec.colorSpace)
     // From the container too: a decoder reads this from the bitstream only when the encoder put it there.
     hdrStaticInfo(stream)?.let { setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, it) }
-    if (includeOutputRequest) {
-        outputContract.requestedColorTransfer?.let { requested ->
-            setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, requested)
-        }
+    outputContract.requestedColorTransfer?.let { requested ->
+        setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, requested)
     }
     setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, codec.maxInputSize(size))
     setInteger(MediaFormat.KEY_ALLOW_FRAME_DROP, 0)
@@ -509,7 +495,44 @@ private data class MediaCodecDecoderProbe(
     val reason: String,
 )
 
-private fun findHardwareDecoders(format: MediaFormat, codec: CodecInput): MediaCodecDecoderProbe {
+/** What to ask Android of one decoder. A null field is left out of the question. */
+internal data class DecoderQuestion(val width: Int, val height: Int, val frameRate: Int?, val bitrate: Int?)
+
+/**
+ * The questions to ask Android about a decoder for a picture of [size], in order: the first yes takes
+ * it (#1407). `isFormatSupported` answers by strict arithmetic. A rate of 60.02 needs 61 to be in
+ * range, and a size that is not a multiple of the decoder's alignment is refused, though the decoder
+ * plays both. So the rate is rounded down, a time base in its place is left out, and the size is
+ * rounded up to the alignment, as the codec does with its own buffers.
+ *
+ * The last question names neither rate nor bitrate. A stream above the decoder's figures would go to
+ * the backend's route otherwise, which is the same decoder with a copy of each picture on top.
+ */
+internal fun decoderQuestions(
+    size: VideoSize,
+    frameRate: Double?,
+    bitrate: Long?,
+    widthAlignment: Int,
+    heightAlignment: Int,
+): List<DecoderQuestion> {
+    fun aligned(value: Int, step: Int): Int = if (step <= 1) value else (value + step - 1) / step * step
+    val plain = DecoderQuestion(aligned(size.width, widthAlignment), aligned(size.height, heightAlignment), null, null)
+    val exact = plain.copy(
+        frameRate = frameRate?.takeIf { it.isFinite() && it >= 1.0 && !isTimeBase(it) }?.toInt(),
+        bitrate = bitrate?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt(),
+    )
+    return listOf(exact, plain).distinct()
+}
+
+private fun DecoderQuestion.toFormat(codec: CodecInput, profile: Int): MediaFormat =
+    MediaFormat.createVideoFormat(codec.mime, width, height).also { format ->
+        format.setInteger(MediaFormat.KEY_PROFILE, profile)
+        if (codec.levelDeclared) format.setInteger(MediaFormat.KEY_LEVEL, codec.androidLevel)
+        frameRate?.let { format.setInteger(MediaFormat.KEY_FRAME_RATE, it) }
+        bitrate?.let { format.setInteger(MediaFormat.KEY_BIT_RATE, it) }
+    }
+
+private fun findHardwareDecoders(codec: CodecInput, stream: PlayerStreamInfo, size: VideoSize): MediaCodecDecoderProbe {
     val accepted = mutableListOf<MediaCodecDecoderCandidate>()
     val candidates = mutableListOf<String>()
     for (info in MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos) {
@@ -532,12 +555,19 @@ private fun findHardwareDecoders(format: MediaFormat, codec: CodecInput): MediaC
                 .map { it.profile }
                 .distinct()
                 .sortedBy { if (it == codec.androidProfile) 0 else 1 }
+            val video = capabilities.videoCapabilities
+            val questions = decoderQuestions(
+                size = size,
+                frameRate = stream.frameRate,
+                bitrate = stream.bitrate,
+                widthAlignment = video?.widthAlignment ?: 1,
+                heightAlignment = video?.heightAlignment ?: 1,
+            )
             profiles.firstOrNull { advertisedProfile ->
                 // Constrained AVC profiles are subsets. Some vendors advertise only the parent
                 // Baseline or High capability, which is proof of support but isFormatSupported
                 // compares profiles for exact equality. Probe and configure the advertised parent.
-                format.setInteger(MediaFormat.KEY_PROFILE, advertisedProfile)
-                capabilities.isFormatSupported(format)
+                questions.any { capabilities.isFormatSupported(it.toFormat(codec, advertisedProfile)) }
             }
         } catch (_: Exception) {
             null

@@ -4941,7 +4941,7 @@ internal class PlaybackCore(
                 audioStream = null
             }
             // A subtitle decoder that cannot open costs its track and not the file, as on a
-            // switch: the web build of the media library has no subtitle decoders at all.
+            // switch.
             var subtitleRefusal = "no decoder accepted this subtitle stream"
             val subtitleDecoder = subtitleStream?.let { stream ->
                 try {

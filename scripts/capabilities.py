@@ -2,7 +2,7 @@
 """Builds docs/capabilities.md from the code, and fails when the committed copy differs (#926).
 
 The README's platform tables were written by hand and drifted from the module files. This reads
-two things that are facts of the code:
+two things that are facts of the code, and one that only a run shows:
 
   - the platforms each published module's module.yaml declares, and
   - the capability flags each video renderer overrides, listed in FLAGS below. A flag of
@@ -10,7 +10,12 @@ two things that are facts of the code:
 
     python3 scripts/capabilities.py           # exits 1, naming the drift, when docs/capabilities.md is stale
     python3 scripts/capabilities.py --write   # writes docs/capabilities.md again
+
+Add --web-log build/web-tests/kiteplayer-ffmpeg-wasmJsBrowser.log to either one to compare or write
+which test clips play in a browser too. The web job of CI does that with its own log. Without a log,
+that table stays as it is (#1166).
 """
+import argparse
 import pathlib
 import re
 import subprocess
@@ -69,6 +74,38 @@ CONDITIONAL = {
 # A computed override whose condition differs for one renderer.
 CONDITIONAL_BY_CLASS = {
     ("KiteVideoRenderer", "blendsFrames"): "on Android, when the display reports its refresh rate",
+}
+
+
+WEB_HEADING = "## Formats on the web"
+
+# What each clip of the format tests holds.
+WEB_CLIPS = {
+    "sync1080p30.mp4": "MP4, H.264 and AAC",
+    "baseline.mkv": "Matroska, H.264 and AAC",
+    "multitrack.mkv": "Matroska, two sound and two SubRip tracks",
+    "vp9.webm": "WebM, VP9 and Opus",
+    "mpeg4part2.mp4": "MP4, MPEG-4 Part 2 and AAC",
+    "hevc4k10.mp4": "MP4, HEVC 10-bit",
+    "rotated90ccw.mp4": "MP4, a rotated picture",
+    "truevfr720.mp4": "MP4, a variable frame rate",
+    "tsoffset1400.ts": "MPEG-TS, H.264 and AAC",
+    "subbed.mkv": "Matroska, an ASS track",
+    "chapters.mkv": "Matroska, chapters",
+    "surround51.mp4": "MP4, AAC 5.1",
+    "audio-aac.m4a": "M4A, AAC",
+    "audio-mp3.mp3": "MP3",
+    "audio-flac.flac": "FLAC",
+    "av1.mkv": "Matroska, AV1 and Opus",
+    "avi-mpeg4.avi": "AVI, MPEG-4 Part 2 and MP3",
+    "wmv-msmpeg4.wmv": "WMV, MS MPEG-4 and WMA",
+    "flv-flv1.flv": "FLV, Sorenson H.263 and MP3",
+    "vob-mpeg2.vob": "VOB, MPEG-2 and AC-3",
+    "audio-eac3.mkv": "Matroska, E-AC-3",
+    "audio-dts.mkv": "Matroska, DTS",
+    "audio-truehd.mkv": "Matroska, TrueHD",
+    "audio-alac.m4a": "M4A, ALAC",
+    "asssubbed.mkv": "Matroska, an ASS track and no sound",
 }
 
 
@@ -160,7 +197,29 @@ def renderers():
     return sorted(found, key=lambda r: (r[1], r[2], r[0]))
 
 
-def build():
+def web_rows(log):
+    """The rows of the web table, from the MATRIX lines that the browser test prints."""
+    rows = []
+    for found in re.finditer(r"MATRIX (PASS|FAIL) \w+\s+(\S+)\s+\[.*?\] (.*)", log):
+        verdict, clip, outcome = found.groups()
+        if clip.startswith("torture-"):
+            continue  # Damaged on purpose, so it says nothing about a format.
+        if clip not in WEB_CLIPS:
+            sys.exit(f"capabilities.py: WEB_CLIPS does not say what {clip} holds")
+        plays = verdict == "PASS" and re.match(r"video [1-9]|video 0, audio [1-9]", outcome)
+        rows.append(f"| {WEB_CLIPS[clip]} | `{clip}` | {'yes' if plays else 'no'} |")
+    if not rows:
+        sys.exit("capabilities.py: the web log has no MATRIX line")
+    return sorted(set(rows))
+
+
+def kept_web_rows():
+    """The rows that the page has now, for a run with no web log."""
+    text = DOC.read_text() if DOC.is_file() else ""
+    return re.findall(r"^\| .* \| `.*` \| (?:yes|no) \|$", text.partition(WEB_HEADING)[2], re.M)
+
+
+def build(web):
     lines = [
         "# Capabilities",
         "",
@@ -195,14 +254,30 @@ def build():
     ]
     for name, module, platform, flags in renderers():
         lines.append(f"| `{name}` | `{module}` | `{platform}` | " + " | ".join(flags[f] for f, _, _ in FLAGS) + " |")
-    lines.append("")
+    lines += [
+        "",
+        WEB_HEADING,
+        "",
+        "Which clips of the format tests play in headless Chrome, from the output of the web job of CI,",
+        "which fails when a row changes (#1166). A clip that plays gives pictures or sound, seeks and",
+        "goes on. Every other platform plays all of them.",
+        "",
+        "| Format | Clip | Plays on the web |",
+        "| --- | --- | --- |",
+        *web,
+        "",
+    ]
     return "\n".join(lines)
 
 
 def main() -> int:
     check_flags()
-    fresh = build()
-    if "--write" in sys.argv[1:]:
+    args = argparse.ArgumentParser(description="Builds or checks docs/capabilities.md")
+    args.add_argument("--write", action="store_true")
+    args.add_argument("--web-log", type=pathlib.Path)
+    args = args.parse_args()
+    fresh = build(web_rows(args.web_log.read_text(errors="replace")) if args.web_log else kept_web_rows())
+    if args.write:
         DOC.write_text(fresh)
         print(f"wrote {DOC.relative_to(ROOT)}")
         return 0

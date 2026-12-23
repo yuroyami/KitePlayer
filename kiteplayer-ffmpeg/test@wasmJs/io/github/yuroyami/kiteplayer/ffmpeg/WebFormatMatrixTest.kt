@@ -56,20 +56,14 @@ class WebFormatMatrixTest {
 }
 
 /**
- * The rows whose container or codec the web build of FFmpeg does not carry. KiteFFmpeg pins the web
- * codec set in its BuildFFmpegWasmTaskTest. Every other row keeps its own verdict in the browser.
- * AV1 is out because the web build has no dav1d: dav1d needs threads, and the default web artifact
- * runs without them.
+ * The rows whose container or codec the web build of FFmpeg does not carry. Every other row keeps
+ * its own verdict in the browser. docs/capabilities.md has the outcome of each row, and the web job
+ * of CI fails when a new pin of KiteFFmpeg changes one (#1166).
  */
 private val NOT_IN_THE_WEB_BUILD = setOf(
-    "mpeg4part2.mp4",
-    "tsoffset1400.ts",
-    "av1.mkv",
-    "avi-mpeg4.avi",
     "wmv-msmpeg4.wmv",
     "flv-flv1.flv",
     "vob-mpeg2.vob",
-    "audio-eac3.mkv",
     "audio-dts.mkv",
     "audio-truehd.mkv",
     "audio-alac.m4a",

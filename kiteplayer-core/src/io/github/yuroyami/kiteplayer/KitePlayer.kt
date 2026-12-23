@@ -1150,14 +1150,20 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * sound. A selection that does not apply takes the appended track back out of
      * [PlayerSnapshot.tracks] rather than leaving a row nothing can show.
      *
+     * With [select] false the track is only added, for a menu to offer, and what shows stays.
+     *
      * @throws IllegalStateException when nothing is open, or when the selection was replaced or
      *         torn down before it applied.
      * @throws IllegalArgumentException when the file cannot be read, cannot be parsed, or
      *         parses to no cues; the message says which.
      */
     @Throws(Exception::class)
-    public suspend fun addExternalSubtitle(source: SubtitleSource): TrackId =
-        core.addExternalSubtitle(source)
+    public suspend fun addExternalSubtitle(source: SubtitleSource, select: Boolean = true): TrackId =
+        core.addExternalSubtitle(source, select)
+
+    @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    @Throws(Exception::class)
+    public suspend fun addExternalSubtitle(source: SubtitleSource): TrackId = core.addExternalSubtitle(source)
 
     /**
      * Opens an audio file or stream during playback to play beside the media, such as a dub, adds its

@@ -126,6 +126,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -147,6 +148,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -452,7 +455,12 @@ internal class PlaybackCore(
          * replaces it (#492). Null once it has, and for a file whose times are times.
          */
         val assumedFrameRate: Double? = null,
+        /** The read of a file listed before it came in (#1386), or null once the track has its cues. */
+        val reading: Deferred<ExternalSubtitleParse>? = null,
     )
+
+    /** What waits for the files of the open item that were listed before they were read (#1386). */
+    private var listedSubtitleReads: Job? = null
 
     /** The media item's parsed external subtitle files, in declaration order. */
     private var externalSubtitleTracks: List<ExternalSubtitleTrack> = emptyList()
@@ -480,22 +488,115 @@ internal class PlaybackCore(
      * container's own subtitle stream. Deciding first and finding out afterwards is how a flagged
      * file that turned out to be unreadable left the viewer with no subtitles at all, which is
      * worse than the defect it was fixing. Nothing here touches the session.
+     *
+     * The files are read side by side, and this waits only for those that can decide the choice at
+     * open: a flagged one, one the language preferences match, and one of this device. Any other
+     * file still on its way is listed by what its name says, and [readListedSubtitles] brings its
+     * lines in later (#1386). One subtitle server that did not answer used to hold the film for
+     * thirty seconds.
      */
     private suspend fun parseExternalSubtitles(
         item: MediaItem,
         report: (PlaybackWarning) -> Unit = ::warn,
-    ): List<ExternalSubtitleTrack> =
-        item.externalSubtitles.mapIndexedNotNull { index, sourceFile ->
+    ): List<ExternalSubtitleTrack> {
+        if (item.externalSubtitles.isEmpty()) return emptyList()
+        val preferences = LanguagePreferences(config.subtitles.preferredLanguages)
+        val listed = item.externalSubtitles.mapIndexed { index, source ->
             // TrackId's own convention: external ids are negative, printed external1, external2...
             val id = TrackId(-(index + 1))
-            when (val parsed = parseExternalSubtitle(sourceFile, id, item, report)) {
-                is ExternalSubtitleParse.Loaded -> parsed.track
-                is ExternalSubtitleParse.Failed -> {
-                    report(PlaybackWarning.SubtitleSourceUnreadable(sourceFile.uri, parsed.reason))
-                    null
+            val hints = subtitleNameHints(source.uri)
+            TrackInfo(
+                id = id,
+                kind = TrackKind.Subtitle,
+                codec = externalSubtitleCodecNamed(source.uri),
+                language = source.language ?: hints.language,
+                title = source.title ?: source.uri.substringAfterLast('/'),
+                isForced = hints.forced,
+                isAccessibility = hints.hearingImpaired,
+            )
+        }
+        val decides = item.externalSubtitles.indices.filterTo(HashSet()) { index ->
+            val source = item.externalSubtitles[index]
+            // A file of this device is read at once, so it is listed as what it holds.
+            source.selectImmediately || source.io == null && !source.uri.contains("://") ||
+                preferences.match(listed[index].language, listed[index].title) != null
+        }
+        val places = Semaphore(SUBTITLE_READS_AT_ONCE)
+        val reads = arrayOfNulls<Deferred<ExternalSubtitleParse>>(listed.size)
+        // The deciding ones ask first, so a server that hangs on another file cannot take their place.
+        for (index in listed.indices.sortedBy { it !in decides }) {
+            reads[index] = scope.async {
+                try {
+                    places.withPermit { parseExternalSubtitle(item.externalSubtitles[index], listed[index].id, item, report) }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (failure: Throwable) {
+                    ExternalSubtitleParse.Failed("the external subtitle file could not be read${causeDetail(failure)}")
                 }
             }
         }
+        try {
+            decides.forEach { reads[it]?.await() }
+        } catch (failure: Throwable) {
+            reads.forEach { it?.cancel() }
+            throw failure
+        }
+        return listed.mapIndexedNotNull { index, info ->
+            val source = item.externalSubtitles[index]
+            val reading = checkNotNull(reads[index])
+            if (!reading.isCompleted) {
+                ExternalSubtitleTrack(id = info.id, info = info, cues = emptyList(), source = source, reading = reading)
+            } else {
+                when (val parsed = reading.await()) {
+                    is ExternalSubtitleParse.Loaded -> parsed.track
+                    is ExternalSubtitleParse.Failed -> {
+                        report(PlaybackWarning.SubtitleSourceUnreadable(source.uri, parsed.reason))
+                        null
+                    }
+                }
+            }
+        }
+    }
+
+    /** Waits for each file of [files] that is still on its way, and has the actor take it in (#1386). */
+    private fun readListedSubtitles(files: List<ExternalSubtitleTrack>) {
+        listedSubtitleReads?.cancel()
+        listedSubtitleReads = null
+        val waiting = files.filter { it.reading != null }
+        if (waiting.isEmpty()) return
+        listedSubtitleReads = scope.launch {
+            try {
+                coroutineScope {
+                    for (track in waiting) launch {
+                        val parsed = checkNotNull(track.reading).await()
+                        commands.trySend(CoreCommand.ExternalSubtitleRead { adoptListedSubtitle(track, parsed) })
+                    }
+                }
+            } finally {
+                waiting.forEach { it.reading?.cancel() }
+            }
+        }
+    }
+
+    /**
+     * Puts the lines of a listed file in its place in the track table. A track that a reload replaced,
+     * or that another item's table took the place of, is not [listed] any more and takes nothing.
+     */
+    private suspend fun adoptListedSubtitle(listed: ExternalSubtitleTrack, parsed: ExternalSubtitleParse) {
+        val at = externalSubtitleTracks.indexOfFirst { it === listed }
+        if (at < 0) return
+        when (parsed) {
+            is ExternalSubtitleParse.Failed -> {
+                warn(PlaybackWarning.SubtitleSourceUnreadable(listed.source.uri, parsed.reason))
+                if (selectedExternalSubtitle2 == listed.id) {
+                    selectedExternalSubtitle2 = null
+                    tracks = tracks.copy(selectedSecondarySubtitle = null)
+                }
+                withdrawExternalSubtitle(listed.id)
+            }
+            is ExternalSubtitleParse.Loaded -> replaceExternalSubtitle(at, onVideoFrameRate(parsed.track))
+        }
+    }
 
     /**
      * [parseExternalSubtitles] for an open, while the actor keeps reading its mailbox (#412).
@@ -537,6 +638,7 @@ internal class PlaybackCore(
         if (adopted.isNotEmpty()) {
             tracks = tracks.copy(all = tracks.all + adopted.map { it.info })
         }
+        readListedSubtitles(files)
     }
 
     /**
@@ -944,7 +1046,7 @@ internal class PlaybackCore(
         // it (#412). The answer comes back to the actor as a command, and only the actor changes the
         // track table. A stop or a close cancels the task, and so does the caller leaving.
         val parent = media
-        val acquisition = SubtitleAcquisition(id, command.reply, active)
+        val acquisition = SubtitleAcquisition(id, command.reply, active, select = command.select)
         acquisition.job = scope.launch(start = CoroutineStart.LAZY) {
             val parsed = try {
                 parseExternalSubtitle(command.source, id, parent)
@@ -971,6 +1073,8 @@ internal class PlaybackCore(
         val session: OpenSession,
         /** True when the track is already there and this reads its file again. */
         val reloading: Boolean = false,
+        /** False for an add that only lists its track (#1386). */
+        val select: Boolean = true,
     ) {
         var job: Job? = null
     }
@@ -1186,6 +1290,11 @@ internal class PlaybackCore(
                 val added = onVideoFrameRate(parsed.track)
                 externalSubtitleTracks = externalSubtitleTracks + added
                 tracks = tracks.copy(all = tracks.all + added.info)
+                if (!acquisition.select) {
+                    acquisition.reply.complete(id)
+                    publishSnapshot()
+                    return
+                }
                 subtitleChosenByPlayer = false
                 if (active.selectedSubtitleStream != null) {
                     // A container stream is timing cues: go through the ordinary selection, which
@@ -1286,7 +1395,14 @@ internal class PlaybackCore(
             }
             is ExternalSubtitleParse.Loaded -> onVideoFrameRate(parsed.track)
         }
+        replaceExternalSubtitle(at, read)
+        acquisition.reply.complete(Unit)
+    }
+
+    /** Puts [read] at place [at] of the external tracks, and on the screen where that track shows. */
+    private suspend fun replaceExternalSubtitle(at: Int, read: ExternalSubtitleTrack) {
         val old = externalSubtitleTracks[at]
+        val id = old.id
         val track = ExternalSubtitleTrack(
             id = id,
             info = read.info,
@@ -1298,12 +1414,12 @@ internal class PlaybackCore(
         externalSubtitleTracks = externalSubtitleTracks.toMutableList().also { it[at] = track }
         tracks = tracks.copy(all = tracks.all.map { if (it.id == id) track.info else it })
         if (selectedExternalSubtitle == id) applyExternalSubtitle(id)
-        if (selectedExternalSubtitle2 == id) {
+        val active = session
+        if (active != null && selectedExternalSubtitle2 == id) {
             active.subtitle2Cues = externalCuesIn(active, track.cues)
             active.publishedCueKey = null
         }
         publishSnapshot()
-        acquisition.reply.complete(Unit)
     }
 
     /**
@@ -2788,9 +2904,9 @@ internal class PlaybackCore(
         awaitReply(reply)
     }
 
-    suspend fun addExternalSubtitle(source: SubtitleSource): TrackId {
+    suspend fun addExternalSubtitle(source: SubtitleSource, select: Boolean = true): TrackId {
         val reply = CompletableDeferred<TrackId>()
-        send(CoreCommand.AddExternalSubtitle(source, reply))
+        send(CoreCommand.AddExternalSubtitle(source, select, reply))
         return try {
             awaitReply(reply)
         } catch (cancellation: CancellationException) {
@@ -16393,6 +16509,7 @@ internal class PlaybackCore(
         sessionOwner = null
         endReconnect()
         cancelAudioAcquisitions { IllegalStateException("stop() ended the audio file's open before it finished") }
+        listedSubtitleReads?.cancel()
         cancelSubtitleAcquisitions { IllegalStateException("stop() ended the subtitle file's load before it finished") }
         playRequested = false
         pendingVideoRecovery = null
@@ -16437,6 +16554,7 @@ internal class PlaybackCore(
         cancelAudioAcquisitions { IllegalStateException("close() ended the audio file's open before it finished") }
         joiningAudio.forEach { it.reply.completeExceptionally(IllegalStateException("close() ended the player before the audio file was added")) }
         joiningAudio.clear()
+        listedSubtitleReads?.cancel()
         cancelSubtitleAcquisitions { IllegalStateException("close() ended the subtitle file's load before it finished") }
         // Nothing here may block before the release below starts, because the close deadline is
         // the release's: finishing a recording, releasing the preload and waiting for preload
@@ -21766,7 +21884,7 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class SetControlsInset(val bottom: Float, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setControlsInset", reply), LatestValueSetting
     class SetAudioDelay(val value: Duration, val reply: CompletableDeferred<Unit>) : CoreCommand("setAudioDelay", reply), LatestValueSetting
-    class AddExternalSubtitle(val source: SubtitleSource, val reply: CompletableDeferred<TrackId>) :
+    class AddExternalSubtitle(val source: SubtitleSource, val select: Boolean, val reply: CompletableDeferred<TrackId>) :
         CoreCommand("addExternalSubtitle", reply)
     class ReloadExternalSubtitle(val track: TrackId, val encoding: String?, val reply: CompletableDeferred<Unit>) :
         CoreCommand("reloadExternalSubtitle", reply)
@@ -22266,6 +22384,19 @@ internal fun pickSubtitleStream(
     }
     return null
 }
+
+/** How many external subtitle files of one item are read at the same time (#1386). */
+private const val SUBTITLE_READS_AT_ONCE = 4
+
+/** The codec name a listed external file has by the end of its name, until its bytes say (#1386). */
+private fun externalSubtitleCodecNamed(uri: String): String =
+    when (uri.substringBefore('?').substringBefore('#').substringAfterLast('.').lowercase()) {
+        "vtt" -> "external/webvtt"
+        "ass", "ssa" -> "external/ass"
+        "lrc" -> "external/lrc"
+        "srt" -> "external/subrip"
+        else -> "external"
+    }
 
 /** The subtitle formats whose pictures each carry a forced mark: Blu-ray (PGS) and DVD (#513). */
 private val FORCED_PICTURE_CODECS: Set<String> = setOf("hdmv_pgs_subtitle", "dvd_subtitle")

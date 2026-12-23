@@ -984,6 +984,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- The external subtitle files of an item no longer hold the film back. The start waits only for a
+  file with `selectImmediately` and for one in a preferred language, and those load side by side.
+  Every other file is listed at once by its name and read while the film plays, so a subtitle server
+  that never answers costs nothing. `addExternalSubtitle(source, select = false)` adds a file
+  without showing it (#1386).
 - An external subtitle file of pictures can be up to 128 MB, so the `.sup` file of a whole film
   loads, and its pictures take far less memory: they are kept packed, and only the ones on the
   screen are unpacked. Text files keep their limit of 16 MB (#1094).

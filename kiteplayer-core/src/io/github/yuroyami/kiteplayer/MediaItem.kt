@@ -59,6 +59,10 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
     /**
      * Subtitle files to load alongside the media. Each becomes a selectable synthetic subtitle
      * track; see [SubtitleSource] for the formats and the exact contract.
+     *
+     * The open waits only for a file with [SubtitleSource.selectImmediately] and for one in a preferred
+     * language. Any other file that is still being read is listed by its name, its lines come in while
+     * the media plays, and a file that turns out unreadable leaves the list with a warning.
      */
     public val externalSubtitles: List<SubtitleSource> = emptyList(),
     /**

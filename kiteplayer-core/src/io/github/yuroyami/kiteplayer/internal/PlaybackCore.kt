@@ -1631,8 +1631,18 @@ internal class PlaybackCore(
     private var retiredRepeated = 0L
     private var retiredUnderruns = 0L
     private var retiredLimited = 0L
-    private var stillImageShownSinceNanos: Long = 0
+    /** How long the picture of a still image has been shown while the player played (#1227). */
+    private var stillImageShownNanos: Long = 0
+
+    /** When the last pass counted that time, or null while the player does not play. */
+    private var stillImageCountedAtNanos: Long? = null
     private var stillImageFinished = false
+
+    private fun resetStillImage() {
+        stillImageShownNanos = 0
+        stillImageCountedAtNanos = null
+        stillImageFinished = false
+    }
     private var firstFrameSeen = false
     private var openedAtNanos: Long = 0
     private var lastProgressAtNanos: Long = 0
@@ -3034,7 +3044,8 @@ internal class PlaybackCore(
                             "back to where playback was; audio and subtitle tracks switch from live caches",
                     )
                 command.kind == TrackKind.Audio && command.track == null && when {
-                    session != null -> session?.videoStream == null
+                    // A cover carries no time either, so it cannot stand in for the sound (#1227).
+                    session != null -> session?.videoStream?.takeUnless { it.isCoverArt || it.isSparse } == null
                     pendingVideoRecovery != null -> pendingVideoRecovery?.video == StreamChoice.None
                     else -> false
                 } ->
@@ -4315,8 +4326,7 @@ internal class PlaybackCore(
         undrawnSubtitlesLimited.value = false
         endOfStream.reset()
         demuxUnderrunSeen = false
-        stillImageFinished = false
-        stillImageShownSinceNanos = 0
+        resetStillImage()
         openedAtNanos = clock.nanos()
         setStatus(PlaybackStatus.Opening)
     }
@@ -7941,8 +7951,7 @@ internal class PlaybackCore(
         if (preempted()) return null
         endOfStream.reset()
         demuxUnderrunSeen = false
-        stillImageFinished = false
-        stillImageShownSinceNanos = 0
+        resetStillImage()
         requestedEpoch = requestedEpoch.next()
         val epoch = requestedEpoch
         val durationUs = recovery.duration?.micros ?: Long.MAX_VALUE
@@ -8613,10 +8622,16 @@ internal class PlaybackCore(
         }
         if (detour == null) announceTimedEvents(session, itemPositionUs)
         if (session.isStillImage && session.framesOut(session.video) > 0) {
-            if (stillImageShownSinceNanos == 0L) stillImageShownSinceNanos = clock.nanos()
-            val shownFor = (clock.nanos() - stillImageShownSinceNanos).nanoseconds
-            if (shownFor >= STILL_IMAGE_DURATION) stillImageFinished = true
-            else wakeIn(STILL_IMAGE_DURATION - shownFor)
+            if (status == PlaybackStatus.Playing) {
+                val now = clock.nanos()
+                stillImageCountedAtNanos?.let { stillImageShownNanos += now - it }
+                stillImageCountedAtNanos = now
+                val shownFor = stillImageShownNanos.nanoseconds
+                if (shownFor >= STILL_IMAGE_DURATION) stillImageFinished = true
+                else wakeIn(STILL_IMAGE_DURATION - shownFor)
+            } else {
+                stillImageCountedAtNanos = null
+            }
         }
         // The A-B loop's B crossing: compared on the published reading like the chapters,
         // so a wrap is impossible while a seek is in flight and the pass after one starts clean.
@@ -10054,8 +10069,7 @@ internal class PlaybackCore(
     /** The Ended-to-Buffering turnover both loop kinds share: reset EOF, keep intent, seek to [target]. */
     private fun restartFrom(target: Pts) {
         endOfStream.reset()
-        stillImageFinished = false
-        stillImageShownSinceNanos = 0
+        resetStillImage()
         playRequested = true
         setStatus(PlaybackStatus.Buffering)
         // A seek already waiting wins: the viewer asked for it, and it leaves Ended when it lands.
@@ -12321,8 +12335,7 @@ internal class PlaybackCore(
         undrawnSubtitlesLimited.value = false
         endOfStream.reset()
         demuxUnderrunSeen = false
-        stillImageFinished = false
-        stillImageShownSinceNanos = 0
+        resetStillImage()
         openedAtNanos = clock.nanos()
         tracks = next.build.tracks
         session = incoming
@@ -14069,8 +14082,7 @@ internal class PlaybackCore(
             session.heldPositionUs = NO_POSITION
         }
         endOfStream.reset()
-        stillImageFinished = false
-        stillImageShownSinceNanos = 0
+        resetStillImage()
         // A target in another run of the ordered edition: the session plays that run from here on,
         // with every lane parked, and the reads stop at its end (#501).
         if (targetRun != null && targetRun != session.run) moveToRun(session, targetRun)

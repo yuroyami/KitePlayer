@@ -298,7 +298,7 @@ public class KiteFFmpegSource internal constructor(
      * streams or programmes changed (#509), and every other caller reads whichever table is current.
      */
     @Volatile
-    private var layout: Layout = Layout.of(source.streams, source.programs, mapper, renditionNames = source.formatName == "hls")
+    private var layout: Layout = Layout.of(source.streams, source.programs, mapper, renditionNames = source.formatName == "hls", picture = source.isPictureFile)
 
     /** What the container lists, as it stands after the latest read: a live stream can add to it (#509). */
     override val streams: List<PlayerStreamInfo> get() = layout.streams
@@ -714,6 +714,7 @@ public class KiteFFmpegSource internal constructor(
             packet.newPrograms ?: source.programs,
             mapper,
             renditionNames = source.formatName == "hls",
+            picture = source.isPictureFile,
         )
     }
 
@@ -1150,11 +1151,28 @@ internal fun io.github.yuroyami.kiteffmpeg.HdrMetadata.toPlayerHdr(): HdrStaticM
 }
 
 /**
+ * Whether the input is one picture, such as a PNG or JPEG file (#1227). FFmpeg reads one through a
+ * demuxer named for its format, such as `png_pipe`, or by its file name through `image2`, which
+ * also reads a numbered sequence and gives each picture 0.04 s.
+ */
+private val SourceInput.isPictureFile: Boolean
+    get() = formatName.endsWith("_pipe") ||
+        formatName == "image2" && (durationMicros ?: 0L) <= ONE_PICTURE_MICROS
+
+/** One picture of `image2` at its 25 pictures a second, with room for a rounded time base. */
+private const val ONE_PICTURE_MICROS = 50_000L
+
+/**
  * This stream as the engine sees it. With [renditionNames], for an HLS input, a stream with no
  * title of its own takes its rendition's `NAME`, which FFmpeg's HLS reader files under `comment`
- * (#404), unless that name only repeats the stream's language.
+ * (#404), unless that name only repeats the stream's language. With [picture], the input is a picture
+ * file, whose one frame carries no time (#1227).
  */
-internal fun StreamInfo.toPlayerStream(mapper: TimestampMapper, renditionNames: Boolean = false): PlayerStreamInfo? {
+internal fun StreamInfo.toPlayerStream(
+    mapper: TimestampMapper,
+    renditionNames: Boolean = false,
+    picture: Boolean = false,
+): PlayerStreamInfo? {
     val kind = when (type) {
         MediaType.Video -> TrackKind.Video
         MediaType.Audio -> TrackKind.Audio
@@ -1200,6 +1218,7 @@ internal fun StreamInfo.toPlayerStream(mapper: TimestampMapper, renditionNames: 
         // synchronisation. Treating it as normal video makes the player hang at the end of every
         // audio file that has album art.
         isCoverArt = disposition.attachedPicture,
+        isSparse = picture && kind == TrackKind.Video,
         // FFmpeg says 0 for what it does not know yet, as for a transport stream's sound listed from
         // its programme table before any of its packets was parsed, and 0 is no rate (#509).
         sampleRate = audio?.sampleRate?.takeIf { it > 0 },
@@ -1304,9 +1323,15 @@ private class Layout(
     val programs: List<MediaProgram>,
 ) {
     companion object {
-        fun of(raw: List<StreamInfo>, rawPrograms: List<Program>, mapper: TimestampMapper, renditionNames: Boolean): Layout {
+        fun of(
+            raw: List<StreamInfo>,
+            rawPrograms: List<Program>,
+            mapper: TimestampMapper,
+            renditionNames: Boolean,
+            picture: Boolean,
+        ): Layout {
             val selectable = raw.flatMap { stream ->
-                val exposed = stream.toPlayerStream(mapper, renditionNames) ?: return@flatMap emptyList()
+                val exposed = stream.toPlayerStream(mapper, renditionNames, picture) ?: return@flatMap emptyList()
                 if (exposed.codec == TELETEXT) teletextPages(exposed).map { stream to it } else listOf(stream to exposed)
             }
             val byIndex = selectable.associate { (stream, exposed) -> exposed.index to stream }

@@ -57,6 +57,7 @@ kiteplayer-libass macosArm64-cinterop-libass 1660984
 kiteplayer-libass iosArm64 62439
 kiteplayer-libass iosArm64-cinterop-libass 1631699
 kiteplayer-libass-android-natives android 3776283
+kiteplayer-media3 android 91867
 kiteplayer-network jvm 350942
 kiteplayer-network android 326024
 kiteplayer-network macosArm64 385178

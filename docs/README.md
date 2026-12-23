@@ -61,8 +61,11 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
 
 ## Audio visualiser
 
-`kiteplayer-audioviz` draws pictures from the music of a file that has no video. The standard
+`kiteplayer-audioviz` draws pictures from the music of a file that has no video. The analysis of
+the sound is a module of its own, `kiteplayer-analysis`, which needs no Compose. The standard
 states the goals, and each contract below covers one part of it.
+
+- [Sound analysis without Compose](audio-analysis.md): a level meter or a beat light in any app.
 
 - [Audio visualiser standard](audioviz-standard.md): the goals and the requirements.
 - [Held-out music corpus](audioviz-corpus.md): the music the detectors are scored on, and the

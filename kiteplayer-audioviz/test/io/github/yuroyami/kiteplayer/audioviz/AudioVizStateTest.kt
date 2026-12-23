@@ -1,6 +1,9 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
 import io.github.yuroyami.kiteplayer.Generation
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioDetection
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioDetections
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import kotlin.test.Test
 import kotlin.test.AfterTest
 import kotlin.test.assertEquals

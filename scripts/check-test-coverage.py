@@ -40,7 +40,9 @@ GROUPS = {
 }
 
 # Tests that a platform deliberately does not run, each with its reason.
-NO_COMPOSE_WEB = "no web job loads Compose and Skia yet; the visualiser's tests run on the JVM, Android and the iOS simulator"
+NO_COMPOSE_WEB = \
+    "no web job loads Compose and Skia yet; the drawings' tests run on the JVM, Android and the iOS simulator, " \
+    "and the tests of the analysis run on the web in kiteplayer-analysis (#1325)"
 FOUR_ON_ANDROID_NATIVE = \
     "the emulator runs the four engine modules; the others hold the same native code that the Linux jobs run"
 EXCUSED = {
@@ -59,8 +61,8 @@ EXCUSED = {
     ("kiteplayer-sample-shared", "iosSimulatorArm64"):
         "the sample's media choice is plain Kotlin, which its JVM and Android host runs already cover",
     **{(module, "androidNativeX64"): FOUR_ON_ANDROID_NATIVE for module in (
-        "kiteplayer", "kiteplayer-adaptive", "kiteplayer-ffmpeg", "kiteplayer-libass", "kiteplayer-network",
-        "kiteplayer-output", "kiteplayer-view")},
+        "kiteplayer", "kiteplayer-adaptive", "kiteplayer-analysis", "kiteplayer-ffmpeg", "kiteplayer-libass",
+        "kiteplayer-network", "kiteplayer-output", "kiteplayer-view")},
 }
 
 # The JVM tests run on three operating systems, and a line lost from one of them would hide behind

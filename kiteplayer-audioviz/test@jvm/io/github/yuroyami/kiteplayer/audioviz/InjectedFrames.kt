@@ -1,6 +1,15 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
 import io.github.yuroyami.kiteplayer.Generation
+import io.github.yuroyami.kiteplayer.audioviz.readings.bandEdgesHz
+import io.github.yuroyami.kiteplayer.audioviz.readings.AnalysisWindow
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioDetection
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioEvent
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioEventDelivery
+import io.github.yuroyami.kiteplayer.audioviz.readings.DeliveredAudioEvent
+import io.github.yuroyami.kiteplayer.audioviz.readings.PowerSpectrum
+import io.github.yuroyami.kiteplayer.audioviz.readings.RhythmEstimate
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import io.github.yuroyami.kiteplayer.spi.ChannelLayout
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import kotlin.math.PI
@@ -45,7 +54,7 @@ internal object InjectedFrames {
     // bins with them, so the Bands driver reaches such a drawing too.
     private const val FFT = 2048
     private const val RATE = 48_000
-    private val edges = SpectralPower(FFT, RATE, BANDS).edgesHz
+    private val edges = bandEdgesHz(FFT, RATE, BANDS)
     private val basePower = powerOf(baseBands)
     private val loudPower = powerOf(FloatArray(BANDS) { (baseBands[it] * 1.9f).coerceAtMost(1f) })
 

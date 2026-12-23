@@ -9,6 +9,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.Pts
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioDetection
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioEvent
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioEventDelivery
+import io.github.yuroyami.kiteplayer.audioviz.readings.DeliveredAudioEvent
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.DirectedVisualizerSurface
 import io.github.yuroyami.kiteplayer.audioviz.viz.Visualization
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDirector

@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Contour
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.PaperInk
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.PaperRelief
 import androidx.compose.ui.graphics.Color
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import java.awt.image.BufferedImage
 import java.io.File

@@ -697,6 +697,10 @@ Keep Ktor out of this module. The worker binary links `kiteplayer-network` and K
 `http` and `https` through them since #568 (`WorkerAsyncResolver`); a `blob` address still takes
 the synchronous reader.
 
+`kiteplayer-analysis` holds the sound analysis of the visualiser with no Compose (#1325). Its package is
+still `audioviz`, so the public names did not move. Its published values have internal constructors, and
+the tests of `kiteplayer-audioviz` make them through `audioviz.readings`. Add a new value there too.
+
 `kiteplayer-libass` rides `kiteplayer` the same way and is discovered the same way, through
 `SubtitleTypesetterProvider`. The engine typesets only the primary ASS/SSA track, on the raster
 lane, at video frame cadence, and publishes only when libass reports a change. On the web the

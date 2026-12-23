@@ -9,6 +9,7 @@
 # Included when this baseline was measured:
 #   kiteplayer
 #   kiteplayer-adaptive
+#   kiteplayer-analysis
 #   kiteplayer-audioviz
 #   kiteplayer-compose
 #   kiteplayer-compose-interop

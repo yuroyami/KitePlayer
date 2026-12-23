@@ -16,6 +16,8 @@ apply:
 
 dependencies:
   - //kiteplayer-core: exported
+  # The sound analysis that the drawings read. Exported: its frames and its options are in the public API here.
+  - //kiteplayer-analysis: exported
   - $compose.runtime: exported
   - $compose.ui: exported
   - $compose.foundation
@@ -28,7 +30,7 @@ test-dependencies@jvm:
 
 settings:
   kotlin:
-    optIns: [ io.github.yuroyami.kiteplayer.audioviz.AudioVizAuthoringApi ]
+    optIns: [ io.github.yuroyami.kiteplayer.KitePlayerInternalApi, io.github.yuroyami.kiteplayer.audioviz.AudioVizAuthoringApi ]
     freeCompilerArgs: [ -Xexpect-actual-classes ]
   android:
     namespace: io.github.yuroyami.kiteplayer.audioviz

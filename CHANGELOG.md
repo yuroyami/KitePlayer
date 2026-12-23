@@ -14,6 +14,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - A low-latency DASH stream plays with the delay that its manifest asks for in `Latency@target`. Its
   segments are read while the server still writes them (#1406).
+- `kiteplayer-analysis`, a new module, gives an app without Compose the spectrum, the level and the
+  beat of the sound that is heard now: `player.audioAnalysis().latest()?.level`. It also builds for
+  tvOS, watchOS, Linux and Windows. `kiteplayer-audioviz` brings it in and keeps its names (#1325).
 - `KitePlayerJava` has `requestSeekBy`, `readPlaylistEntriesAsync` and `reconfigureAsync`, and Java
   can make an `Interstitial` with every setting and a `ProbeDepth.Custom` in milliseconds.
 - `TimedMetadata`, a timed event for each ID3 tag inside an HLS segment or an MPEG transport stream.

@@ -1,9 +1,15 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
 import io.github.yuroyami.kiteplayer.Generation
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioDetection
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioEvent
+import io.github.yuroyami.kiteplayer.audioviz.readings.AudioEventDelivery
+import io.github.yuroyami.kiteplayer.audioviz.readings.DeliveredAudioEvent
+import io.github.yuroyami.kiteplayer.audioviz.readings.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.MusicalBoundaryGate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class MusicalBoundaryGateTest {
@@ -53,5 +59,20 @@ class MusicalBoundaryGateTest {
         assertNull(gate.read(frame(missed, generation = newGeneration)))
         val next = event(1, AudioEventKind.SectionBoundary, generation = newGeneration)
         assertEquals(next, gate.read(frame(next, generation = newGeneration)))
+    }
+
+    @Test
+    fun theBoundaryGateComparesWholeIdentitiesAcrossSources() {
+        val gate = MusicalBoundaryGate()
+        fun boundary(at: Long, confirmedAt: Long, kind: AudioEventKind = AudioEventKind.SectionBoundary) =
+            AudioDetection(kind, at, confirmedAt, 0.6f, 0.9f, 0.7f)
+        fun frameWith(event: AudioEvent) = SpectrumFrame(1_000_000L, FloatArray(4), FloatArray(4), FloatArray(4),
+            0f, 0f, 0f, 0f, 0f, 0f, events = AudioEventDelivery(Generation.Initial, 0L, null,
+                arrayOf(DeliveredAudioEvent(event, 0L))))
+        val live = AudioEvent(Generation.Initial, 0L, 0L, boundary(900_000L, 1_000_000L), AudioEventSource.LiveStructure)
+        val mapped = AudioEvent(Generation.Initial, 0L, 0L, boundary(950_000L, 0L, AudioEventKind.Drop), AudioEventSource.SongMap)
+        assertNotNull(gate.read(frameWith(live)))
+        assertNotNull(gate.read(frameWith(mapped)), "sequence zero of another source is a new event")
+        assertNull(gate.read(frameWith(mapped)), "the same identity is consumed once")
     }
 }

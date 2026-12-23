@@ -89,6 +89,9 @@ commonMain.dependencies {
 }
 ```
 
+`kiteplayer-analysis` gives the spectrum, the level and the beat of the sound to an app without
+Compose *(not released yet)*. `kiteplayer-audioviz` brings it in.
+
 `kiteplayer-carplay` shows your media library in CarPlay. It is an `iosMain` dependency *(not
 released yet)*.
 
@@ -610,6 +613,18 @@ state outside a composition, and you close it in `onCleared`, before the player.
 colours and the analysis then go on while the phone turns. `rememberAudioVizState` saves only what
 the viewer chose, and its analysis starts over.
 
+For a level meter or a beat light of your own, `kiteplayer-analysis` gives the numbers without a
+picture and without Compose *(not released yet)*:
+
+```kotlin
+val analysis = player.audioAnalysis()
+val level = analysis.latest()?.level ?: 0f // the sound that is heard now, from 0 to 1
+analysis.close()
+```
+
+[docs/audio-analysis.md](docs/audio-analysis.md) shows the rest, from Java too. `kiteplayer-sample-level`
+prints the level of a file in a terminal.
+
 <a name="modules"></a>
 ## Platforms
 
@@ -669,8 +684,8 @@ capabilities, built from the code, are in [docs/capabilities.md](docs/capabiliti
   frame rate of the video when the viewer allows it, from tvOS 17; `matchesDisplayMode = false` turns
   that off. Nothing has played on an Apple TV yet. `KitePlayer()` on tvOS is *not released yet*.
 - The engine modules (`kiteplayer-core`, `kiteplayer-io` and `kiteplayer-subtitles`) also build
-  for watchOS and Android Native. So do `kiteplayer-output`, `kiteplayer-view`,
-  `kiteplayer-adaptive` and `kiteplayer-network`. Where a platform has no audio output, video view or
+  for watchOS and Android Native. So do `kiteplayer-output`, `kiteplayer-view`, `kiteplayer-adaptive`,
+  `kiteplayer-analysis` and `kiteplayer-network`. Where a platform has no audio output, video view or
   HTTP engine yet, these modules hold the common types only, so your app can supply its own.
 
 ## App size and licensing
@@ -764,7 +779,8 @@ The repository builds with the Kotlin Toolchain: the `./kotlin` wrapper download
 `kiteplayer-sample` is a native macOS app: `./kotlin run -m kiteplayer-sample -- <media file> --window`
 plays a file in a window. `kiteplayer-sample-web` plays a clip through `KiteVideo` on a Compose web
 page: `./kotlin run -m kiteplayer-sample-web`. Open it with `?probe` to measure what a frame costs
-there.
+there. `kiteplayer-sample-level` plays a file and prints the level of its sound:
+`./kotlin run -m kiteplayer-sample-level -- <media file>`.
 
 To work on KitePlayer itself, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 

@@ -117,10 +117,10 @@ The device is not paused, stopped or drained. The current item keeps its video s
 last frames present on time.
 
 An audio tap gets blocks as they are written into the ring. So it gets every block of the current
-item, then a discontinuity at the handoff, and then the next item's blocks under a new generation.
-The published audio clock keeps the current item's generation until the swap. A tap that follows
-generations, such as the audio visualiser, can therefore draw nothing for the last ring depth of
-the current item.
+item, then `AudioTap.onContinuation` at the handoff, and then the next item's blocks under a new
+generation. The published audio clock keeps the current item's generation until the swap. A tap that
+draws what is heard, such as the audio visualiser, keeps what it holds until the clock moves on. A
+tap that does not implement `onContinuation` gets `onDiscontinuity` instead.
 
 ## Swap
 

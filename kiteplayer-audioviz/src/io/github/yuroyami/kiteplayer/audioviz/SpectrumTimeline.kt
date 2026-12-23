@@ -43,22 +43,32 @@ public class SpectrumTimeline(public val capacity: Int = 128) {
         fun frame(sequence: Long): SpectrumFrame? = entry(sequence)?.frame
     }
 
-    private val active = AtomicReference(History(Generation.Initial, 0L, capacity))
+    /**
+     * The history that is heard, and behind it those that were written ahead of the sound: after a
+     * join or a hole, the analysis goes on in a new history while the old one still plays (#1113).
+     * Readers use the first and writers the one of their generation, so the two never mix.
+     */
+    private val histories = AtomicReference(listOf(History(Generation.Initial, 0L, capacity)))
+
+    private fun heard(): History = histories.load().first()
+
+    // The last position [follow] was given, to tell a step back from a hole.
+    @Volatile private var lastMicros = Long.MIN_VALUE
 
     // A song map belongs to the track, so it survives the history resets of a seek.
     private val songMap = AtomicReference<SongMapEvents?>(null)
 
     /** The continuous audio timeline this history accepts. */
-    public val generation: Generation get() = active.load().generation
+    public val generation: Generation get() = heard().generation
 
     /** Local continuity identity. Also changes on a dropped visual block or an analysis reset. */
-    public val revision: Long get() = active.load().revision
+    public val revision: Long get() = heard().revision
 
     /** Bounded event retention and detection-completion diagnostics for the current history. */
-    public val eventStats: AudioEventHistoryStats get() = active.load().events.stats
+    public val eventStats: AudioEventHistoryStats get() = heard().events.stats
 
     /** Structural event retention and the structural watermark for the current history. */
-    public val structureEventStats: AudioEventHistoryStats get() = active.load().structure.stats
+    public val structureEventStats: AudioEventHistoryStats get() = heard().structure.stats
 
     /**
      * Installs the structural events of a song map for the current track, or removes them with
@@ -70,32 +80,32 @@ public class SpectrumTimeline(public val capacity: Int = 128) {
 
     /** Current feature retention, including evictions by count, media time or payload size. */
     public val historyStats: SpectrumHistoryStats get() {
-        val head = active.load().head.load()
+        val head = heard().head.load()
         return SpectrumHistoryStats((head.next - head.first).toInt(), head.bytes, MAX_PAYLOAD_BYTES,
             RETENTION_MICROS, head.evicted, head.oversized)
     }
 
     /** A new independent consumer, initially discarding events at or before its first sample time. */
     public fun eventCursor(): AudioEventCursor = AudioEventCursor {
-        val history = active.load()
+        val history = heard()
         EventSources(history.events, history.structure, songMap.load())
     }
 
     /** Publishes only frames matching both [generation] and [revision] of this history. */
     public fun push(frame: SpectrumFrame) {
-        val history = active.load()
-        push(history, frame)
+        push(heard(), frame)
     }
 
     internal class Publication(val revision: Long, val push: (SpectrumFrame) -> Boolean)
 
     /** A publisher cannot write into a replacement history, even when its audio generation repeats. */
-    internal fun publisher(): Publication {
-        val history = active.load()
-        return Publication(history.revision) { frame ->
-            if (active.load() === history) push(history, frame) else false
-        }
+    internal fun publisher(generation: Generation = this.generation): Publication {
+        val history = histories.load().lastOrNull { it.generation == generation }
+            ?: return Publication(-1L) { false }
+        return Publication(history.revision) { frame -> kept(history) && push(history, frame) }
     }
+
+    private fun kept(history: History): Boolean = histories.load().any { it === history }
 
     private fun push(history: History, frame: SpectrumFrame): Boolean {
         if (!frame.hasTimestamp || frame.generation != history.generation || frame.analysisRevision != history.revision) return false
@@ -132,14 +142,14 @@ public class SpectrumTimeline(public val capacity: Int = 128) {
         }
         slots.storeAt((sequence % capacity).toInt(), Entry(sequence, frame, bytes))
         history.head.store(Head(first, sequence + 1, retainedBytes + bytes, evicted, old.oversized))
-        return active.load() === history
+        return kept(history)
     }
 
     /** Newest retained analysis at or before [ptsMicros], expiring after 100 ms without new data. */
     public fun at(ptsMicros: Long): SpectrumFrame? {
-        val history = active.load()
+        val history = heard()
         val frame = beforeAndAfter(history, ptsMicros).first ?: return null
-        return frame.takeIf { active.load() === history && ptsMicros - it.ptsMicros <= MAX_HOLD_MICROS }
+        return frame.takeIf { heard() === history && ptsMicros - it.ptsMicros <= MAX_HOLD_MICROS }
     }
 
     /**
@@ -148,18 +158,18 @@ public class SpectrumTimeline(public val capacity: Int = 128) {
      */
     public fun ahead(ptsMicros: Long, seconds: Float): SpectrumFrame? {
         if (!seconds.isFinite() || seconds < 0f) return null
-        val history = active.load()
+        val history = heard()
         val newest = history.frame(history.head.load().next - 1) ?: return null
         val offset = (seconds.toDouble() * 1_000_000.0).toLong()
         if (offset > 0 && ptsMicros > Long.MAX_VALUE - offset) return null
         val at = ptsMicros + offset
         if (at > newest.ptsMicros) return null
-        return interpolate(history, at).takeIf { active.load() === history }
+        return interpolate(history, at).takeIf { heard() === history }
     }
 
     /** Contiguous ready media seconds ahead, stopping at missing data or a gap over 100 ms. */
     public fun availableAheadSeconds(ptsMicros: Long): Float {
-        val history = active.load()
+        val history = heard()
         if (interpolate(history, ptsMicros) == null) return 0f
         val head = history.head.load()
         var through = ptsMicros
@@ -169,7 +179,7 @@ public class SpectrumTimeline(public val capacity: Int = 128) {
             if (frame.availability != AnalysisAvailability.Ready || frame.ptsMicros - through > MAX_HOLD_MICROS) break
             through = frame.ptsMicros
         }
-        return if (active.load() !== history) 0f else (through - ptsMicros) / 1_000_000f
+        return if (heard() !== history) 0f else (through - ptsMicros) / 1_000_000f
     }
 
     /**
@@ -177,7 +187,7 @@ public class SpectrumTimeline(public val capacity: Int = 128) {
      * its original identity. Live structural confirmations lie in the past and rarely qualify.
      */
     public fun nextEvent(ptsMicros: Long, kind: AudioEventKind): AudioEvent? {
-        val history = active.load()
+        val history = heard()
         var next: AudioEvent? = null
         for (events in arrayOf(history.events, history.structure)) {
             val head = events.snapshot
@@ -200,12 +210,12 @@ public class SpectrumTimeline(public val capacity: Int = 128) {
                 index++
             }
         }
-        return next.takeIf { active.load() === history }
+        return next.takeIf { heard() === history }
     }
 
     /** Seconds until the next retained onset, or -1 when none has been observed. */
     public fun nextOnsetSeconds(ptsMicros: Long): Float {
-        val history = active.load()
+        val history = heard()
         val events = history.events.snapshot
         var soonest: Long? = null
         for (sequence in events.nextSequence - 1 downTo events.firstSequence) {
@@ -223,13 +233,13 @@ public class SpectrumTimeline(public val capacity: Int = 128) {
                 soonest = minOf(soonest ?: candidate.ptsMicros, candidate.ptsMicros)
             }
         }
-        return if (active.load() !== history) -1f else soonest?.let { (it - ptsMicros) / 1_000_000f } ?: -1f
+        return if (heard() !== history) -1f else soonest?.let { (it - ptsMicros) / 1_000_000f } ?: -1f
     }
 
     /** Continuous interpolation within one generation; unavailable data expires after 100 ms. */
     public fun interpolated(ptsMicros: Long): SpectrumFrame? {
-        val history = active.load()
-        return interpolate(history, ptsMicros).takeIf { active.load() === history }
+        val history = heard()
+        return interpolate(history, ptsMicros).takeIf { heard() === history }
     }
 
     private fun beforeAndAfter(history: History, at: Long): Pair<SpectrumFrame?, SpectrumFrame?> {
@@ -264,7 +274,7 @@ public class SpectrumTimeline(public val capacity: Int = 128) {
      * not preserve event multiplicity. It must not be used to count events.
      */
     public fun sample(ptsMicros: Long, previousPtsMicros: Long): SpectrumFrame? {
-        val history = active.load()
+        val history = heard()
         val frame = interpolate(history, ptsMicros) ?: return null
         val from = if (previousPtsMicros > ptsMicros) ptsMicros else previousPtsMicros
         var beat = 0f
@@ -307,13 +317,13 @@ public class SpectrumTimeline(public val capacity: Int = 128) {
                 drop = drop || candidate.drop
             }
         }
-        return frame.withEvents(beat, kick, snare, hat, strength, drop).takeIf { active.load() === history }
+        return frame.withEvents(beat, kick, snare, hat, strength, drop).takeIf { heard() === history }
     }
 
     /** The newest retained analysis, without alignment. */
     public fun newest(): SpectrumFrame? {
-        val history = active.load()
-        return history.frame(history.head.load().next - 1).takeIf { active.load() === history }
+        val history = histories.load().lastOrNull { it.head.load().next > 0L } ?: return null
+        return history.frame(history.head.load().next - 1).takeIf { kept(history) }
     }
 
     public fun clear() {
@@ -323,14 +333,64 @@ public class SpectrumTimeline(public val capacity: Int = 128) {
     /** Retires history and advances [revision]. An older audio generation is ignored. */
     public fun reset(generation: Generation) {
         while (true) {
-            val old = active.load()
-            if (generation < old.generation) return
-            if (active.compareAndSet(old, History(generation, old.revision + 1, capacity))) return
+            val old = histories.load()
+            if (generation < old.last().generation) return
+            if (histories.compareAndSet(old, listOf(old.after(generation)))) return
         }
+    }
+
+    /**
+     * Opens a new history for the sound of [generation] that plays right after what is written for
+     * it so far, or after the newest generation. The history before it stays readable until [follow]
+     * finds that the sound has left it.
+     */
+    internal fun continueWith(generation: Generation) {
+        while (true) {
+            val old = histories.load()
+            if (generation < old.first().generation) return
+            // A hole in the old song can still be found after the next one has joined.
+            val at = old.indexOfLast { it.generation <= generation } + 1
+            // Nothing of a history that is empty so far would be missed.
+            val kept = old.filter { it === old.first() || it.head.load().next > 0L || it.generation != generation }
+            val place = at - (old.size - kept.size)
+            val all = kept.subList(0, place) + old.after(generation) + kept.subList(place, kept.size)
+            // More waiting histories than this is a stream of nothing but holes.
+            val fits = if (all.size > MOST_HISTORIES) all.takeLast(MOST_HISTORIES) else all
+            if (histories.compareAndSet(old, fits)) return
+        }
+    }
+
+    private fun List<History>.after(generation: Generation) = History(generation, maxOf { it.revision } + 1, capacity)
+
+    /** Moves on to the history that the sound of [generation] at [ptsMicros] belongs to. Any reader calls it before a frame. */
+    internal fun follow(generation: Generation, ptsMicros: Long) {
+        val before = lastMicros
+        lastMicros = ptsMicros
+        while (true) {
+            val all = histories.load()
+            if (all.size == 1) return
+            val left = if (all[0].generation != generation) {
+                all.any { it.generation == generation }
+            } else {
+                all[1].generation == generation && passed(all[0], all[1], ptsMicros, before)
+            }
+            if (!left) return
+            val _ = histories.compareAndSet(all, all.drop(1))
+        }
+    }
+
+    /** Whether the sound at [at] has left [first] for [next], which follows it in one song after a hole or an overlap. */
+    private fun passed(first: History, next: History, at: Long, before: Long): Boolean {
+        val start = next.frame(next.head.load().first)?.ptsMicros ?: return false
+        val end = first.frame(first.head.load().next - 1)?.ptsMicros ?: return true
+        if (at > end) return at >= start
+        // The sound stepped back to where the next history starts.
+        return start <= at && at < before - MAX_HOLD_MICROS
     }
 }
 
 private const val MAX_HOLD_MICROS = 100_000L
+private const val MOST_HISTORIES = 4
 // The picture samples the analysis at the heard position, which trails the decode by the output
 // buffer and the output's reported latency. Two seconds blanked the picture behind an output that
 // reports more, an AirPlay speaker among them, so five are kept (#963).

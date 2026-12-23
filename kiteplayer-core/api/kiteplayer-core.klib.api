@@ -1259,6 +1259,7 @@ abstract interface io.github.yuroyami.kiteplayer.spi/VideoRendererFactory { // i
 abstract interface io.github.yuroyami.kiteplayer/AudioTap { // io.github.yuroyami.kiteplayer/AudioTap|null[0]
     abstract fun onAudio(io.github.yuroyami.kiteplayer/Pts, kotlin/FloatArray, kotlin/Int, io.github.yuroyami.kiteplayer.spi/AudioFormat) // io.github.yuroyami.kiteplayer/AudioTap.onAudio|onAudio(io.github.yuroyami.kiteplayer.Pts;kotlin.FloatArray;kotlin.Int;io.github.yuroyami.kiteplayer.spi.AudioFormat){}[0]
     open fun onAudio(io.github.yuroyami.kiteplayer/Generation, io.github.yuroyami.kiteplayer/Pts, kotlin/FloatArray, kotlin/Int, io.github.yuroyami.kiteplayer.spi/AudioFormat) // io.github.yuroyami.kiteplayer/AudioTap.onAudio|onAudio(io.github.yuroyami.kiteplayer.Generation;io.github.yuroyami.kiteplayer.Pts;kotlin.FloatArray;kotlin.Int;io.github.yuroyami.kiteplayer.spi.AudioFormat){}[0]
+    open fun onContinuation(io.github.yuroyami.kiteplayer/Generation) // io.github.yuroyami.kiteplayer/AudioTap.onContinuation|onContinuation(io.github.yuroyami.kiteplayer.Generation){}[0]
     open fun onDiscontinuity() // io.github.yuroyami.kiteplayer/AudioTap.onDiscontinuity|onDiscontinuity(){}[0]
     open fun onDiscontinuity(io.github.yuroyami.kiteplayer/Generation) // io.github.yuroyami.kiteplayer/AudioTap.onDiscontinuity|onDiscontinuity(io.github.yuroyami.kiteplayer.Generation){}[0]
 }

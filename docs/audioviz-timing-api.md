@@ -36,6 +36,11 @@ existing tap implementations. Consumers doing asynchronous work retain the gener
 copied samples and reject work belonging to retired generations. Borrowed sample ownership and
 the requirement to return promptly are unchanged.
 
+`AudioTap.onContinuation(generation)` stands for a generation that plays right after the present one,
+as at a gapless join: the sound delivered so far is still to be heard. The visualiser then keeps the
+old analysis beside the new one until the audible clock moves to the new generation. A hole or an
+overlap in the timestamps of one song is kept the same way until the sound reaches it (#1113).
+
 Generation changes occur at the committed audio boundary. Merely preparing a replacement device
 path must not retire the path that is still playing. An audio selection may change this identity
 without changing the video epoch.
@@ -59,10 +64,9 @@ may return frames of half a second or more. The storage then limits it: about 1.
 rate. Pool accounting excludes metadata, feature snapshots and analyser working storage.
 
 An input block is accepted in full or dropped in full. No queued or consumer-owned slot can be
-overwritten. Saturation never waits for analysis: it retires the local analysis revision, clears
-the visible history and counts the dropped blocks and sample frames. The worker discards queued
-work from that retired revision before accepting fresh analysis. A contiguous run of drops opens
-one gap; a new accepted block ends that run. A gap does not falsely advance the player's audio
+overwritten. Saturation never waits for analysis: it loses only the refused block and counts its
+sample frames. The queued blocks before it are still analysed. A contiguous run of drops opens
+one gap, and the analysis starts over after it; a new accepted block ends that run. A gap does not falsely advance the player's audio
 generation.
 
 FFT and detector work, buffer creation, format handling and input sanitisation run on the analysis

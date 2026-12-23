@@ -541,6 +541,37 @@ class GaplessQueueTest {
         harness.close()
     }
 
+    /** A tap learns that the current item is still to be heard, and the clock says so too (#1113). */
+    @Test
+    fun aJoinTellsATapThatTheCurrentItemPlaysOn() = runTest {
+        val harness = CoreHarness(this, script = threeSeconds)
+        var continued = 0
+        var clockAtJoin: AudioClockSnapshot? = null
+        var last = Generation.Initial
+        val tap = object : AudioTap {
+            override fun onAudio(pts: Pts, interleaved: FloatArray, frames: Int, format: io.github.yuroyami.kiteplayer.spi.AudioFormat) = Unit
+
+            override fun onAudio(generation: Generation, pts: Pts, interleaved: FloatArray, frames: Int, format: io.github.yuroyami.kiteplayer.spi.AudioFormat) {
+                if (continued == 0) last = generation
+            }
+
+            override fun onContinuation(generation: Generation) {
+                continued++
+                clockAtJoin = harness.core.audioClock()
+                assertTrue(generation > last, "the next item has a generation of its own")
+            }
+        }
+        harness.core.openQueue(items, 0)
+        harness.core.post(io.github.yuroyami.kiteplayer.internal.CoreCommand.AttachAudioTap(tap, CompletableDeferred()))
+        harness.core.play()
+        assertTrue(harness.runUntil(4.seconds) { continued > 0 }, "the join was a plain discontinuity")
+        val clock = clockAtJoin!!
+        assertTrue(clock.position != null && clock.generation == last, "the clock left the item that still plays: ${clock.position} of ${clock.generation}, not $last")
+        assertTrue(harness.runUntil(1.seconds) { harness.core.audioClock().generation > last }, "the clock never moved on")
+        assertEquals(1, continued)
+        harness.close()
+    }
+
     @Test
     fun cancellingThePlayerDuringAPreloadStillReleasesTheCurrentItem() = runTest {
         val parent = Job(backgroundScope.coroutineContext[Job])

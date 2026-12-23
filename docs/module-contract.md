@@ -580,8 +580,8 @@ text as written.
   the player reads it from every media playlist its own reader hands FFmpeg: the one opened, and
   each reload of a live one. A segment without a tag of its own takes the date of the segment
   before it plus that segment's length. After `EXT-X-DISCONTINUITY`, a segment with no tag of its
-  own has no date. A playlist FFmpeg reads with its own protocols, because the item's reader opens
-  no related address, gives the dates of the playlist opened and no reload.
+  own has no date. Where FFmpeg takes no opener and reads the segments with its own protocols, the
+  playlist opened gives its dates and no reload does.
 - DASH: the HLS playlists the player writes for FFmpeg carry the same tag, the manifest's
   `availabilityStartTime` plus the Period's start plus the segment's time, whenever the manifest
   states `availabilityStartTime`.

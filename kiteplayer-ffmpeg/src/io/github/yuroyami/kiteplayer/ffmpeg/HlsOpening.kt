@@ -40,7 +40,7 @@ internal class HlsOpen(
     val url: String,
     /**
      * Opens each address the playlist names, at a byte offset and for a length when FFmpeg asks for a
-     * range, or null when the reader opens no related address and FFmpeg's own protocols read them.
+     * range, or null where this build of FFmpeg takes no opener and its own protocols read them.
      * The blocking [opener] and the web worker's async opener both call it (#568).
      */
     val related: (suspend (url: String, offset: Long, length: Long?) -> MediaIo?)?,

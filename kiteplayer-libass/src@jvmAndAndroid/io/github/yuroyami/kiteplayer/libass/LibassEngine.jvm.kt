@@ -28,7 +28,7 @@ internal actual class LibassEngine private constructor(
         val handle = live()
         LibassNative.setFrame(
             handle,
-            frame.width, frame.height, frame.videoWidth, frame.videoHeight,
+            frame.width, frame.height, frame.storageWidth, frame.storageHeight,
             frame.marginTop, frame.marginBottom, frame.marginLeft, frame.marginRight,
             frame.fontScale.toDouble(), frame.linePosition.toDouble(),
         )

@@ -193,8 +193,8 @@ static inline void kite_ass_add_font(kite_ass *self, const char *name, const cha
 }
 
 /*
- * The geometry of the next render. frame is the whole output surface, storage the video's own
- * size, and the margins are the bars between the two; libass places events against the video and
+ * The geometry of the next render. frame is the whole output surface, storage the size the video
+ * stores, from which libass takes the shape of its pixels (#1344), and the margins are the bars between the two; libass places events against the video and
  * answers positions in frame pixels, which is exactly the overlay space the engine composites in.
  * line_position is the engine's fraction (1.0 = authored bottom, 0.5 = mid-screen); libass takes
  * a percentage upward from the bottom.

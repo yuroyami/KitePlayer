@@ -79,6 +79,8 @@ public interface SubtitleTypesetter : AutoCloseable {
  * picture inside the surface: the typesetter positions text relative to the picture, and events
  * that ask for it may spill into the bars.
  *
+ * [storageWidth] and [storageHeight] are the same picture before its pixel shape stretches it.
+ *
  * [fontScale] is the viewer's size multiplier over the authored size. [linePosition] is where the
  * default bottom stack anchors as a fraction of the picture height: 1.0 is the authored bottom
  * edge, 0.5 mid-screen. Both are the same knobs the Kotlin tier honours.
@@ -105,7 +107,37 @@ public class TypesetFrame(
     public val fontScale: Float = 1f,
     public val linePosition: Float = 1f,
     public val videoColor: ColorSpaceInfo? = null,
+    /**
+     * The width of the picture as the video stores it, before its pixel shape stretches it: 720 for
+     * a DVD shown 1024 wide (#1344). libass takes the pixel shape from the two sizes. The same as
+     * [videoWidth] for square pixels.
+     */
+    public val storageWidth: Int = videoWidth,
+    /**
+     * The height of the picture as the video stores it. For a sideways video, both are of the
+     * picture turned upright, as [videoWidth] and [videoHeight] are.
+     */
+    public val storageHeight: Int = videoHeight,
 ) {
+    /** The constructor from before [storageWidth], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        width: Int,
+        height: Int,
+        videoWidth: Int,
+        videoHeight: Int,
+        marginTop: Int = 0,
+        marginBottom: Int = 0,
+        marginLeft: Int = 0,
+        marginRight: Int = 0,
+        fontScale: Float = 1f,
+        linePosition: Float = 1f,
+        videoColor: ColorSpaceInfo? = null,
+    ) : this(
+        width, height, videoWidth, videoHeight, marginTop, marginBottom, marginLeft, marginRight,
+        fontScale, linePosition, videoColor, storageWidth = videoWidth,
+    )
+
     init {
         require(width > 0 && height > 0) { "a typeset frame needs a positive surface, got ${width}x$height" }
         require(videoWidth > 0 && videoHeight > 0) {
@@ -128,7 +160,9 @@ public class TypesetFrame(
             marginRight == other.marginRight &&
             fontScale.compareTo(other.fontScale) == 0 &&
             linePosition.compareTo(other.linePosition) == 0 &&
-            videoColor == other.videoColor
+            videoColor == other.videoColor &&
+            storageWidth == other.storageWidth &&
+            storageHeight == other.storageHeight
     }
 
     override fun hashCode(): Int {
@@ -143,6 +177,8 @@ public class TypesetFrame(
         result = 31 * result + fontScale.hashCode()
         result = 31 * result + linePosition.hashCode()
         result = 31 * result + videoColor.hashCode()
+        result = 31 * result + storageWidth.hashCode()
+        result = 31 * result + storageHeight.hashCode()
         return result
     }
 
@@ -150,7 +186,8 @@ public class TypesetFrame(
         "TypesetFrame(width=$width, height=$height, videoWidth=$videoWidth, " +
             "videoHeight=$videoHeight, marginTop=$marginTop, marginBottom=$marginBottom, " +
             "marginLeft=$marginLeft, marginRight=$marginRight, fontScale=$fontScale, " +
-            "linePosition=$linePosition, videoColor=$videoColor)"
+            "linePosition=$linePosition, videoColor=$videoColor, storageWidth=$storageWidth, " +
+            "storageHeight=$storageHeight)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -165,6 +202,8 @@ public class TypesetFrame(
         fontScale: Float = this.fontScale,
         linePosition: Float = this.linePosition,
         videoColor: ColorSpaceInfo? = this.videoColor,
+        storageWidth: Int = this.storageWidth,
+        storageHeight: Int = this.storageHeight,
     ): TypesetFrame = TypesetFrame(
         width = width,
         height = height,
@@ -177,6 +216,27 @@ public class TypesetFrame(
         fontScale = fontScale,
         linePosition = linePosition,
         videoColor = videoColor,
+        storageWidth = storageWidth,
+        storageHeight = storageHeight,
+    )
+
+    /** The copy from before [storageWidth], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        width: Int = this.width,
+        height: Int = this.height,
+        videoWidth: Int = this.videoWidth,
+        videoHeight: Int = this.videoHeight,
+        marginTop: Int = this.marginTop,
+        marginBottom: Int = this.marginBottom,
+        marginLeft: Int = this.marginLeft,
+        marginRight: Int = this.marginRight,
+        fontScale: Float = this.fontScale,
+        linePosition: Float = this.linePosition,
+        videoColor: ColorSpaceInfo? = this.videoColor,
+    ): TypesetFrame = TypesetFrame(
+        width, height, videoWidth, videoHeight, marginTop, marginBottom, marginLeft, marginRight,
+        fontScale, linePosition, videoColor, storageWidth, storageHeight,
     )
 }
 

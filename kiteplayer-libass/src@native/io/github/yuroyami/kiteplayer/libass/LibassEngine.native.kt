@@ -68,7 +68,7 @@ internal actual class LibassEngine private constructor(
     actual fun setFrame(frame: TypesetFrame) {
         kite_ass_set_frame(
             self,
-            frame.width, frame.height, frame.videoWidth, frame.videoHeight,
+            frame.width, frame.height, frame.storageWidth, frame.storageHeight,
             frame.marginTop, frame.marginBottom, frame.marginLeft, frame.marginRight,
             frame.fontScale.toDouble(), frame.linePosition.toDouble(),
         )

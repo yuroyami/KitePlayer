@@ -974,6 +974,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- ASS text over an anamorphic video, such as a DVD, has its right width, where it was about 30
+  percent too narrow (#1344).
 - Typeset ASS subtitles keep their shape and their place on the picture when the video fills the
   screen, where they were squashed or stretched (#1343).
 - One property that the player cannot show, such as `text-shadow`, no longer turns off a whole

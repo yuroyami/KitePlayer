@@ -1618,13 +1618,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         } else {
             setShuffle(memento.shuffle)
         }
-        if (memento.position > Duration.ZERO) {
-            if (state.value.seekable) {
-                seek(memento.position)
-            } else {
-                core.reportWarning(PlaybackWarning.StartPositionIgnored(memento.position, "this source is not seekable"))
-            }
-        }
+        // The item opened there (#1133), except at a place no open starts at, such as its very end.
+        if (resumeAt != null && state.value.seekable && (position() - resumeAt).absoluteValue > 1.seconds) seek(resumeAt)
 
         memento.audioLanguage?.let { language ->
             val opened = state.value.tracks

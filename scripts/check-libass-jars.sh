@@ -55,8 +55,27 @@ missing() {
     return $status
 }
 
+# The newest glibc symbol version that the Linux libraries may need. The README names it as the oldest
+# glibc of the desktop build (#1183).
+MAX_GLIBC=2.17
+
+# Prints a line for each Linux library of the jar $1 that needs a newer glibc, and fails when any does.
+too_new() {
+    local jar="$1" entry newest status=0
+    [ -f "$jar" ] || return 0
+    while IFS= read -r entry; do
+        newest=$(unzip -p "$jar" "$entry" | LC_ALL=C grep -aoE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/GLIBC_//' | sort -uV | tail -1)
+        if [ "$(printf '%s\n%s\n' "$newest" "$MAX_GLIBC" | sort -V | tail -1)" != "$MAX_GLIBC" ]; then
+            echo "$(basename "$jar"): $entry needs glibc $newest, and the README says $MAX_GLIBC"
+            status=1
+        fi
+    done < <(unzip -Z1 "$jar" | grep '^kiteplayer-libass-native/linux-.*\.so$')
+    return $status
+}
+
 check() {
     local natives="$1" jvm="$2" status=0
+    too_new "$jvm" || status=1
     missing "$natives" "${ANDROID_ENTRIES[@]}" || status=1
     missing "$jvm" "${JVM_ENTRIES[@]}" || status=1
     return $status
@@ -79,6 +98,13 @@ if [ "${1:-}" = "--falsify" ]; then
             echo "falsify: a $which jar without $entry fails, as it must"
         fi
     done
+    MAX_GLIBC=2.1
+    if check "$NATIVES_JAR" "$JVM_JAR" > /dev/null; then
+        echo "FALSIFY: Linux libraries that need more than glibc $MAX_GLIBC passed"
+        failures=1
+    else
+        echo "falsify: Linux libraries that need more than glibc $MAX_GLIBC fail, as they must"
+    fi
     exit $failures
 fi
 

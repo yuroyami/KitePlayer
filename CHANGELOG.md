@@ -219,7 +219,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The Metal renderer behind the native views of iOS and macOS draws a view into a 360 degree video
   (#586). It drew the picture flat and warned `ProjectionUnavailable`. The scale mode, the framing,
   linear-light scaling and the animation upscaler do not apply while a view is drawn. Android's
-  native view still draws the picture flat.
+  native view draws the view too. Below Android 12 it plays an HDR one flat.
 - `MetalPicture.SoftwarePlanes` takes an `onRelease` call, which runs once when the renderer stops
   reading the arrays (#840). `UploadPlanePool` and `uploadPlanesOrNull(pool)` reuse the arrays of
   software frames on that call, and `SoftwareConverter.toRgba` takes an array to reuse. The iOS

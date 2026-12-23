@@ -4,6 +4,8 @@ package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoResolver
+import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.NetworkConfig
 import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
@@ -11,11 +13,6 @@ import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
 import io.github.yuroyami.kiteplayer.spi.OpenContext
-import kotlinx.atomicfu.atomic
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -23,6 +20,11 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlinx.atomicfu.atomic
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.runTest
 
 class MediaIoProviderRegistryTest {
     private class Provider(override val id: String, private val trace: MutableList<String>) : MediaIoResolverProvider {
@@ -250,5 +252,31 @@ class MediaIoProviderRegistryTest {
         assertNull(registry.resolve("rtsp://host/live", emptyMap(), OpenContext()))
         assertNull(registry.resolve("https://host/media", emptyMap(), OpenContext()))
         assertEquals(listOf("network", "network"), trace)
+    }
+
+    /** A player that makes no network request asks no provider for an address that needs one (#1215). */
+    @Test
+    fun anOfflinePlayerOpensNoNetworkAddress() = runTest {
+        val trace = mutableListOf<String>()
+        val registry = MediaIoProviderRegistry()
+        registry.register(Provider("a", trace))
+        for (scheme in DIRECT_SCHEMES) {
+            val failure = assertFailsWith<PlaybackException>(scheme) {
+                registry.resolve("$scheme://nas.local/film.mkv", emptyMap(), OpenContext(offline = true))
+            }
+            assertIs<PlaybackError.NotDownloaded>(failure.error)
+        }
+        assertEquals(emptyList(), trace)
+        // The network module answers these from the download store, so it is asked.
+        assertNull(registry.resolve("https://host/film.mkv", emptyMap(), OpenContext(offline = true)))
+        assertEquals(listOf("a"), trace)
+        // With nobody to answer, the backend would connect by itself.
+        for (uri in listOf("https://host/film.mkv", "http://host/film.mkv", "rtmp://host/live")) {
+            val failure = assertFailsWith<PlaybackException>(uri) {
+                resolveMediaIo(MediaItem(uri), NetworkConfig(autoResolve = false, offline = true))
+            }
+            assertIs<PlaybackError.NotDownloaded>(failure.error)
+        }
+        assertNull(resolveMediaIo(MediaItem("/films/film.mkv"), NetworkConfig(autoResolve = false, offline = true)))
     }
 }

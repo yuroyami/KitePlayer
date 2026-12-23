@@ -37,17 +37,20 @@ internal class MediaIoProviderRegistry {
      * A reader from the first provider that answers [uri], never one that serves local files.
      *
      * With [OpenContext.proxy] set, nothing connects past the proxy (#1005). A scheme in
-     * [PROXY_REFUSED_SCHEMES] fails before any provider is asked. A provider that cannot carry the
+     * [DIRECT_SCHEMES] fails before any provider is asked. A provider that cannot carry the
      * proxy is never asked through [MediaIoResolverProvider.create]. When no other provider answers,
      * an item of a network scheme fails, naming that provider, and a local item goes to the backend.
      *
+     * With [OpenContext.offline] set, an item of the same schemes fails before any provider is asked.
+     *
      * @throws PlaybackException with [PlaybackError.ConfigurationInvalid] for an item the proxy
-     *   cannot carry.
+     *   cannot carry, and with [PlaybackError.NotDownloaded] for one an offline player cannot read.
      */
     suspend fun resolve(uri: String, headers: Map<String, String>, context: OpenContext = OpenContext()): MediaIo? {
+        if (context.offline) refuseOffline(uri, DIRECT_SCHEMES)
         if (context.proxy == null) return firstAnswer(localFiles = false, uri, headers, context)
         val scheme = schemeOf(uri)
-        if (scheme in PROXY_REFUSED_SCHEMES) refuse("an $scheme item cannot go through the proxy")
+        if (scheme in DIRECT_SCHEMES) refuse("an $scheme item cannot go through the proxy")
         var declined: MediaIoResolverProvider? = null
         for (entry in snapshot(localFiles = false)) {
             val resolver = entry.provider.createWith(context)
@@ -96,11 +99,23 @@ internal class MediaIoProviderRegistry {
 }
 
 /**
- * The schemes that no proxy carries (#1005). An item of one fails when a proxy is set, because its
- * reader would connect to the sender directly.
+ * The schemes whose reader connects to the sender directly. No proxy carries them, so an item of one
+ * fails when a proxy is set (#1005), and no download store answers for them, so it fails on a player
+ * that makes no network request (#1215).
  */
-internal val PROXY_REFUSED_SCHEMES: Set<String> =
+internal val DIRECT_SCHEMES: Set<String> =
     setOf("rtmp", "rtmps", "rtsp", "rtsps", "rtp", "udp", "tcp", "srt", "smb", "nfs")
+
+/** Every scheme that needs the network: [DIRECT_SCHEMES], and the ones the network module serves. */
+internal val NETWORK_SCHEMES: Set<String> = DIRECT_SCHEMES + setOf("http", "https", "ftp")
+
+/**
+ * Fails [uri] when its scheme is one of [schemes], for a player that makes no network request
+ * (#1215).
+ */
+internal fun refuseOffline(uri: String, schemes: Set<String>) {
+    if (schemeOf(uri) in schemes) throw PlaybackException(PlaybackError.NotDownloaded(uri, uri))
+}
 
 /** The schemes of items that never leave the device. A proxy has nothing to carry for them. */
 private val LOCAL_SCHEMES: Set<String> = setOf("file", "fd", "pipe", "data")

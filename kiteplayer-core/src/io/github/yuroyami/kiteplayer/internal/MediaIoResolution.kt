@@ -31,12 +31,17 @@ internal suspend fun resolveMediaIo(
     automatic: suspend (String, Map<String, String>) -> MediaIo? = { uri, headers ->
         MediaIoProviders.resolve(uri, headers, context)
     },
-): MediaIo? = when {
-    item.io != null -> item.io.open()
-    config.ioResolver != null -> config.ioResolver.resolve(item.uri, item.headers)
-    config.autoResolve -> automatic(item.uri, item.headers)
-        ?: if (item.growth != null) localPathOf(item.uri)?.let { localFile(it) } else null
-    else -> null
+): MediaIo? {
+    val io = when {
+        item.io != null -> item.io.open()
+        config.ioResolver != null -> config.ioResolver.resolve(item.uri, item.headers)
+        config.autoResolve -> automatic(item.uri, item.headers)
+            ?: if (item.growth != null) localPathOf(item.uri)?.let { localFile(it) } else null
+        else -> null
+    }
+    // With no reader the backend would connect by itself, which an offline player never does (#1215).
+    if (io == null && context.offline) refuseOffline(item.uri, NETWORK_SCHEMES)
+    return io
 }
 
 /**

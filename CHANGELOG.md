@@ -505,6 +505,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An offline player refuses SMB, NFS, SRT, RTMP, RTSP and UDP addresses too (#1215).
 - A second `selectVariant` during the first one is taken in place, where it paused the stream or was
   refused (#1213).
 - An HLS item plays through a custom `MediaIo` that leaves `location` null, and one that cannot open

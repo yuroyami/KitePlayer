@@ -416,7 +416,9 @@ public class NetworkConfig(
     /**
      * Make no network request at all (#680). The automatic transport answers every playlist,
      * manifest, segment and key from [downloadStore], and anything that is not there fails the item
-     * with [PlaybackError.NotDownloaded]. False, the default, uses the network as before.
+     * with [PlaybackError.NotDownloaded]. So does every item of another network address, a share in
+     * the home network over `smb` or `nfs` included. Your own [ioResolver] and `MediaItem.io` still
+     * open what they like. False, the default, uses the network as before.
      */
     public val offline: Boolean = false,
 ) {

@@ -69,7 +69,9 @@ internal class Scte35Section(val commandType: Int, val spliceTicks: Long?, val d
          * a wrap of the 33 bit clock, by the nearer way round.
          */
         fun micros(spliceTicks: Long, arrivalMicros: Long): Long {
-            val arrival = (arrivalMicros * 9 / 100).mod(WRAP)
+            // The nearest tick, because the microsecond was rounded from one, and one conversion back,
+            // so each copy of a section names the same microsecond whenever it arrived (#1171).
+            val arrival = (arrivalMicros * 9 + 50).floorDiv(100L)
             var delta = (spliceTicks - arrival).mod(WRAP)
             if (delta >= WRAP / 2) delta -= WRAP
             return ((arrival + delta) * 100 + 4).floorDiv(9L)

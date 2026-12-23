@@ -502,6 +502,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- One ad break is one event however often its SCTE-35 section is repeated (#1171).
 - An automatic quality step down stops at the variant the link carries, where it went on to the
   lowest (#1168).
 - An MPEG-TS ad without the timed metadata of its programme plays with no new open (#1167).

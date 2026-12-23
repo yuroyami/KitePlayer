@@ -20,13 +20,26 @@ internal fun TimedEvent.at(position: Duration): TimedEvent = when (this) {
  * What makes two readings one event (#702): the `ID` of a date range, which RFC 8216 keeps for the
  * same range across reloads; the scheme, value and id of a DASH event, as ISO/IEC 23009-1, 5.10.4,
  * asks a client to drop the repeats of; the position of a Period start; and the position and bytes
- * of a splice, which has no identity of its own that the player reads.
+ * of a splice, or the position, event id and direction of a `splice_insert`, whose other bytes may
+ * change when it is sent again (#1171).
  */
 private fun TimedEvent.identity(): Any = when (this) {
     is HlsDateRange -> listOf("hls", id)
     is DashEvent -> if (id == null) listOf("dash", schemeIdUri, value, position, messageData.toList()) else listOf("dash", schemeIdUri, value, id)
-    is Scte35Splice -> listOf("scte35", position, section.toList())
+    is Scte35Splice -> listOf("scte35", position, spliceInsertKey() ?: section.toList())
     is PeriodStart -> listOf("period", position)
+}
+
+/**
+ * The `splice_event_id` of a `splice_insert` with whether it leaves the programme or comes back to
+ * it, which share one id (ANSI/SCTE 35, 9.7.3), or null for any other section or an encrypted one.
+ */
+private fun Scte35Splice.spliceInsertKey(): List<Any>? {
+    if (commandType != Scte35Splice.SPLICE_INSERT || section.size < 20) return null
+    val encrypted = section[4].toInt() and 0x80 != 0
+    val cancelled = section[18].toInt() and 0x80 != 0
+    if (encrypted || cancelled) return null
+    return section.slice(14..17) + (section[19].toInt() and 0x80)
 }
 
 /**

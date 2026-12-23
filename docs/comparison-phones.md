@@ -95,7 +95,7 @@ on screen:
 and keep it:
 - Android: `adb exec-out screencap -p > <player>-seek-<target>.png` with the video full screen and
   no controls on it.
-- iPhone: not taken. Each player's own clock gives the landing in media time instead, which the
+- iPhone: not taken. Each player's own clock (`currentTime()` and `position()`) gives the landing in media time instead, which the
   report gives as the landing minus the target.
 
 The script crops the video out of each screenshot and compares it with the clip's own pictures
@@ -105,7 +105,9 @@ from three before the target to three after, by correlation, as the desktop scri
 **Dropped pictures, from each player's own count.** Over 60 s of playback from the start:
 - Media3: `droppedBufferCount` and `skippedOutputBufferCount` of
   `ExoPlayer.getVideoDecoderCounters()`.
-- AVPlayer: `numberOfDroppedVideoFrames` summed over `AVPlayerItem.accessLog().events`.
+- AVPlayer: `numberOfDroppedVideoFrames` summed over `AVPlayerItem.accessLog().events`. That log
+  belongs to network playback, and a file on the phone has none, so the report prints "not reported"
+  for this clip.
 - KitePlayer: `PlaybackStats.droppedFramesLate` and `droppedFramesDecode`.
 - On Android, also read the compositor by hand. It sees judder that no player counts, and the
   script does not read it:

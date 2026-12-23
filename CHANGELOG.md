@@ -505,6 +505,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- `openPlaylist` and `readPlaylist` read and parse the list on a worker thread, where a large one
+  froze the screen (#1254).
 - A renderer swap that times out can no longer leave the subtitles stopped for good (#1247).
 - An offline player refuses SMB, NFS, SRT, RTMP, RTSP and UDP addresses too (#1215).
 - A second `selectVariant` during the first one is taken in place, where it paused the stream or was

@@ -131,4 +131,15 @@ class PlaylistReadingTest {
         assertTrue("vault://film.srt" in asked, "the resolver was asked for $asked")
         harness.close()
     }
+
+    /** The caller is an app's main thread, and a television catalogue is longer than a subtitle (#1254). */
+    @Test
+    fun aLongListIsReadAwayFromTheCallersThread() = runTest {
+        val line = "#EXTINF:-1,${"x".repeat(200)}\nhttps://tv.test/a.ts\n"
+        val list = file("long.m3u", "#EXTM3U\n" + line.repeat(20 * 1024 * 1024 / line.length + 1))
+        assertTrue(list.length() > 20L * 1024 * 1024)
+        val harness = CoreHarness(this)
+        assertTrue(harness.core.readPlaylist(list.absolutePath, emptyMap()).size > 90_000)
+        harness.close()
+    }
 }

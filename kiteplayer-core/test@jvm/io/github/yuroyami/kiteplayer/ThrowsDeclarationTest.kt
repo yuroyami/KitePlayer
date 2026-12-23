@@ -27,6 +27,16 @@ class ThrowsDeclarationTest {
         val thrown = declared(KitePlayer::class.java, "thumbnailAt")
         assertTrue(thrown.any { it.isAssignableFrom(IllegalStateException::class.java) }, "thumbnailAt declares $thrown")
     }
+
+    /** Each suspend function of the audio path, because the output it drives can fail in any of them (#1288). */
+    @Test
+    fun everySuspendFunctionOfTheAudioPathDeclaresItsRefusal() {
+        for (name in listOf("open", "play", "pause", "flush", "submitDecoded", "finishDecoded", "drain")) {
+            val thrown = declared(AudioPlayback::class.java, name)
+            assertTrue(thrown.any { it.isAssignableFrom(IllegalStateException::class.java) }, "$name declares $thrown")
+        }
+    }
+
     private val validating = listOf(
         PlayerConfig::class.java, NetworkRecovery::class.java, IoCachePolicy::class.java,
         BufferPolicy::class.java, QueueConfig::class.java, AudioConfig::class.java,

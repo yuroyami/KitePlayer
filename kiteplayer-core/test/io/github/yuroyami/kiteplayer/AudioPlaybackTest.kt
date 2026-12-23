@@ -4,8 +4,10 @@ import io.github.yuroyami.kiteplayer.internal.MixLayout
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
 import io.github.yuroyami.kiteplayer.spi.AudioRenderCallback
 import io.github.yuroyami.kiteplayer.spi.AudioSink
+import io.github.yuroyami.kiteplayer.spi.AudioSinkBuffer
 import io.github.yuroyami.kiteplayer.spi.AudioSinkEvent
 import io.github.yuroyami.kiteplayer.spi.SampleFormat
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
@@ -13,6 +15,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A device that accepts a format of the test's choosing and plays nothing.
@@ -320,6 +324,64 @@ class AudioPlaybackTest {
         audio.close()
         assertFailsWith<IllegalStateException> { audio.open(format(2)) }
         assertEquals(1, opens, "the closed path opened its sink again")
+    }
+
+    /** A dialogue level that is no number, or out of range, is refused as the volume is (#1288). */
+    @Test
+    fun aDialogueLevelThatIsNoNumberIsRefused() = runTest {
+        val audio = AudioPlayback(FakeAudioSink(), TestClock())
+        audio.dialogueLevelDb = 6f
+        for (wrong in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 12.1f, -12.1f)) {
+            assertFailsWith<IllegalArgumentException>("$wrong was taken") { audio.dialogueLevelDb = wrong }
+        }
+        assertEquals(6f, audio.dialogueLevelDb)
+        audio.close()
+    }
+
+    /** A device that refuses to start leaves the clock paused where it stood (#1288). */
+    @Test
+    fun aRefusedPlayLeavesThePositionStanding() = runTest {
+        val clock = TestClock(startNanos = 1_000_000_000L)
+        var pull: AudioRenderCallback? = null
+        var refuses = false
+        val sink = object : AudioSink by FakeAudioSink() {
+            override suspend fun open(request: AudioFormat, render: AudioRenderCallback): AudioFormat {
+                pull = render
+                return request
+            }
+
+            override suspend fun start() {
+                if (refuses) error("the device is gone")
+            }
+        }
+        val audio = AudioPlayback(sink, clock)
+        audio.open(format(2))
+        audio.submitDecoded(pts(0), FloatArray(4_800 * 2) { 0.1f }, 4_800, format(2))
+        audio.play()
+        pull!!.onRender(Discard(format(2)), 2_400, clock.nanos() + 50_000_000L)
+        clock.advance(50.milliseconds)
+        audio.pause()
+        val stood = audio.position()
+        assertEquals(pts(50), stood)
+
+        refuses = true
+        clock.advance(1.seconds)
+        assertFailsWith<IllegalStateException> { audio.play() }
+        assertEquals(stood, audio.position())
+        clock.advance(1.seconds)
+        assertEquals(stood, audio.position(), "the position moves with no sound")
+
+        refuses = false
+        audio.play()
+        clock.advance(10.milliseconds)
+        assertEquals(pts(60), audio.position(), "a later play goes on from there")
+        audio.close()
+    }
+
+    /** A device buffer nobody listens to. */
+    private class Discard(override val format: AudioFormat) : AudioSinkBuffer {
+        override fun writeInterleaved(source: FloatArray, sourceOffset: Int, destinationFrameOffset: Int, frames: Int) = Unit
+        override fun writeSilence(frameOffset: Int, frames: Int) = Unit
     }
 
     private companion object {

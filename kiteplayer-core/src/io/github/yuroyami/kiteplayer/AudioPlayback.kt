@@ -348,8 +348,10 @@ public class AudioPlayback(
      *
      * @param request the format the decoder produces.
      * @return the format the device accepted. Resample to this before calling [submit].
-     * @throws IllegalStateException when this path is already open, or is closed.
+     * @throws IllegalStateException when this path is already open, or is closed. A device that
+     *         refuses to open throws its own exception.
      */
+    @Throws(Exception::class)
     public suspend fun open(request: AudioFormat): AudioFormat {
         // Before the sink: close cleared the ring, so an open after it passed the check below and
         // opened the closed sink again, which on Apple succeeded and could never be released (#693).
@@ -538,7 +540,9 @@ public class AudioPlayback(
      * @throws PlaybackException carrying [PlaybackError.DecoderFailed] when [sourceFormat] has no
      *         channels or no rate, or when a stage would need more than 4 Mi float values for this
      *         buffer. The refused stage allocates nothing.
+     * @throws IllegalStateException before [open].
      */
+    @Throws(Exception::class)
     public suspend fun submitDecoded(
         pts: Pts?,
         interleaved: FloatArray,
@@ -934,16 +938,31 @@ public class AudioPlayback(
      *
      * A ring that a fade left silent walks back up to the volume over its first frames, so the
      * sound fades in rather than starting at full level (#486).
+     *
+     * When the device refuses to start, its exception comes out of here and the clock stays paused
+     * where it stood.
      */
+    @Throws(Exception::class)
     public suspend fun play() {
-        synchronized(lock) {
+        val stood = synchronized(lock) {
+            val reading = playoutClock.nowOrNull()?.takeIf { playoutClock.paused }
             playoutClock.resume()
             deviceDated = false
             anchorFloorNanos = ring?.anchor()?.audibleAtNanos
             ring?.hold(false)
+            reading
         }
-        sink.setPaused(false)
-        sink.start()
+        try {
+            sink.setPaused(false)
+            sink.start()
+        } catch (failure: Throwable) {
+            // Nothing plays, so nothing may move the position (#1288).
+            synchronized(lock) {
+                playoutClock.pause()
+                if (stood != null) playoutClock.setAt(stood, generation, clock.nanos())
+            }
+            throw failure
+        }
         deviceRunning = true
     }
 
@@ -954,6 +973,7 @@ public class AudioPlayback(
      * freezes where the fade ended, so the paused position is the last one the listener heard and
      * the resume carries on from the frame after it (#486).
      */
+    @Throws(Exception::class)
     public suspend fun pause() {
         val faded = fadeOut()
         // Under the lock like play: position and anchorClock move this clock from other threads.
@@ -1029,7 +1049,10 @@ public class AudioPlayback(
      *
      * Order matters: the device is stopped before the ring is cleared, because a device still pulling
      * from a ring being cleared would play a mixture of the old position and the new one.
+     *
+     * The device stays stopped. Submit audio of the new position and call [play] to hear it.
      */
+    @Throws(Exception::class)
     public suspend fun flush(newGeneration: Generation) {
         // Fades out first on a device that is still playing, so the seek does not cut the wave; the
         // sound of the new position then fades in from the silence the fade left (#486).
@@ -1074,6 +1097,7 @@ public class AudioPlayback(
      * @throws PlaybackException carrying [PlaybackError.DecoderFailed] when the rate conversion's
      *         tail would need more than 4 Mi float values.
      */
+    @Throws(Exception::class)
     public suspend fun finishDecoded(abort: () -> Boolean = { false }): Int = finishDecoded(abort) { delay(it) }
 
     /** [finishDecoded] with the wait on a full ring supplied by the caller, as [submitDecoded] takes it. */
@@ -1245,10 +1269,16 @@ public class AudioPlayback(
      * How far, in decibels, the centre channel is raised or lowered where the downmix folds it into
      * other speakers (#442). Applied as audio is written, so it is heard after the ring's depth, as
      * the balance is.
+     *
+     * @throws IllegalArgumentException when set to a value that is not finite or is more than
+     *         [KitePlayer.DIALOGUE_LEVEL_MAX_DB] either way.
      */
     public var dialogueLevelDb: Float
         get() = wantedDialogueLevelDb.value
         set(value) {
+            require(value.isFinite() && abs(value) <= KitePlayer.DIALOGUE_LEVEL_MAX_DB) {
+                "the dialogue level must be within ${KitePlayer.DIALOGUE_LEVEL_MAX_DB} dB either way, was $value"
+            }
             wantedDialogueLevelDb.value = value
         }
 
@@ -1281,6 +1311,9 @@ public class AudioPlayback(
     /** The settings last written into the current pipeline, so an unchanged one is not rebuilt. */
     private var appliedEqualizer: EqualizerSettings? = null
 
+    /** What [applyTrim] hands the stage, which copies it. The feeder's alone. */
+    private var trimGains: FloatArray? = null
+
     /**
      * Folds the replay gain and the balance into the pipeline's one per-channel stage.
      *
@@ -1294,7 +1327,9 @@ public class AudioPlayback(
             stage.trim.setAll(gain)
             return
         }
-        val perChannel = FloatArray(stage.trim.channels) { gain }
+        val perChannel = trimGains?.takeIf { it.size == stage.trim.channels }
+            ?: FloatArray(stage.trim.channels).also { trimGains = it }
+        perChannel.fill(gain)
         if (perChannel.size >= 2) {
             if (balanceNow > 0f) perChannel[0] = gain * (1f - balanceNow)
             if (balanceNow < 0f) perChannel[1] = gain * (1f + balanceNow)

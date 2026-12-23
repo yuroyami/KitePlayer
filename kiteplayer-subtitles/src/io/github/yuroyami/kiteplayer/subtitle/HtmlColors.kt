@@ -1,6 +1,6 @@
 package io.github.yuroyami.kiteplayer.subtitle
 
-/** The colour that HTML calls [name], in any case, as opaque ARGB, or null for no colour of HTML's (#1362). */
+/** The colour that HTML and CSS call [name], in any case, as opaque ARGB, or null for no colour of HTML's (#1362). */
 internal fun htmlColor(name: String): Int? = HTML_COLORS[name.lowercase()]
 
 private val HTML_COLORS: Map<String, Int> by lazy {
@@ -32,7 +32,7 @@ private const val HTML_COLOR_TABLE =
     "moccasin FFE4B5 navajowhite FFDEAD navy 000080 oldlace FDF5E6 olive 808000 olivedrab " +
     "6B8E23 orange FFA500 orangered FF4500 orchid DA70D6 palegoldenrod EEE8AA palegreen 98FB98 " +
     "paleturquoise AFEEEE palevioletred DB7093 papayawhip FFEFD5 peachpuff FFDAB9 peru CD853F " +
-    "pink FFC0CB plum DDA0DD powderblue B0E0E6 purple 800080 red FF0000 rosybrown BC8F8F " +
+    "pink FFC0CB plum DDA0DD powderblue B0E0E6 purple 800080 rebeccapurple 663399 red FF0000 rosybrown BC8F8F " +
     "royalblue 4169E1 saddlebrown 8B4513 salmon FA8072 sandybrown F4A460 seagreen 2E8B57 " +
     "seashell FFF5EE sienna A0522D silver C0C0C0 skyblue 87CEEB slateblue 6A5ACD slategray " +
     "708090 slategrey 708090 snow FFFAFA springgreen 00FF7F steelblue 4682B4 tan D2B48C teal " +

@@ -201,7 +201,11 @@ internal class VttStyleSheet private constructor(private val rules: List<Rule>) 
             return Selector(tag, classes, voice, id)
         }
 
-        /** The declarations of a rule's block, or null when any one is not one this can carry. */
+        /**
+         * The declarations of a rule's block, or null when a quote in it never closes. One that this
+         * cannot carry, such as a `text-shadow` or a size in pixels, is dropped alone and the rest of
+         * the rule holds, as CSS and the WebVTT standard say (#1487).
+         */
         private fun declarations(block: String): Declarations? {
             var color: Int? = null
             var background: Int? = null
@@ -213,33 +217,33 @@ internal class VttStyleSheet private constructor(private val rules: List<Rule>) 
             var size: Float? = null
             for (raw in splitOutside(block, ';') ?: return null) {
                 val declaration = raw.trim()
-                if (declaration.isEmpty()) continue
                 val colon = declaration.indexOf(':')
-                if (colon <= 0) return null
+                if (colon <= 0) continue
                 val property = declaration.substring(0, colon).trim().lowercase()
                 val value = declaration.substring(colon + 1).trim().removeSuffix("!important").trim()
+                // A value that does not read leaves what an earlier declaration set.
                 when (property) {
-                    "color" -> color = cssColor(value) ?: return null
-                    "background-color", "background" -> background = cssColor(value) ?: return null
+                    "color" -> color = cssColor(value) ?: color
+                    "background-color", "background" -> background = cssColor(value) ?: background
                     "font-weight" -> bold = when (value.lowercase()) {
                         "bold", "bolder" -> true
                         "normal", "lighter" -> false
-                        else -> (value.toIntOrNull() ?: return null) >= 600
+                        else -> value.toIntOrNull()?.let { it >= 600 } ?: bold
                     }
                     "font-style" -> italic = when (value.lowercase()) {
                         "italic", "oblique" -> true
                         "normal" -> false
-                        else -> return null
+                        else -> italic
                     }
                     "text-decoration", "text-decoration-line" -> {
                         val words = value.lowercase().split(' ').filter { it.isNotEmpty() }
-                        if (words.isEmpty() || words.any { it !in DECORATIONS }) return null
-                        underline = "underline" in words
-                        strike = "line-through" in words
+                        if (words.isNotEmpty() && words.all { it in DECORATIONS }) {
+                            underline = "underline" in words
+                            strike = "line-through" in words
+                        }
                     }
-                    "font-family" -> family = value.substringBefore(',').trim().trim('"', '\'').ifEmpty { return null }
-                    "font-size" -> size = relativeSize(value) ?: return null
-                    else -> return null
+                    "font-family" -> family = value.substringBefore(',').trim().trim('"', '\'').ifEmpty { family }
+                    "font-size" -> size = relativeSize(value) ?: size
                 }
             }
             return Declarations(color, background, bold, italic, underline, strike, family, size)
@@ -317,7 +321,7 @@ internal class VttStyleSheet private constructor(private val rules: List<Rule>) 
                 }?.let { (it.coerceIn(0f, 1f) * 255f + 0.5f).toInt() } ?: if (parts.size == 4) return null else 255
                 return argb(a, r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))
             }
-            return NAMED_COLOURS[v]
+            return if (v == "transparent") 0 else htmlColor(v)
         }
 
         private fun argb(a: Int, r: Int, g: Int, b: Int): Int = (a shl 24) or (r shl 16) or (g shl 8) or b
@@ -328,18 +332,6 @@ internal class VttStyleSheet private constructor(private val rules: List<Rule>) 
         // The closing bracket is escaped, because Kotlin/JS compiles every pattern in JavaScript's
         // unicode mode, which refuses a bare one (#537).
         private val VOICE = Regex("""\[\s*voice\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+))\s*\]""")
-
-        /** The CSS colour names subtitles use: the sixteen of HTML, and a few more. */
-        private val NAMED_COLOURS = mapOf(
-            "black" to 0xFF000000.toInt(), "silver" to 0xFFC0C0C0.toInt(), "gray" to 0xFF808080.toInt(),
-            "grey" to 0xFF808080.toInt(), "white" to 0xFFFFFFFF.toInt(), "maroon" to 0xFF800000.toInt(),
-            "red" to 0xFFFF0000.toInt(), "purple" to 0xFF800080.toInt(), "fuchsia" to 0xFFFF00FF.toInt(),
-            "magenta" to 0xFFFF00FF.toInt(), "green" to 0xFF008000.toInt(), "lime" to 0xFF00FF00.toInt(),
-            "olive" to 0xFF808000.toInt(), "yellow" to 0xFFFFFF00.toInt(), "navy" to 0xFF000080.toInt(),
-            "blue" to 0xFF0000FF.toInt(), "teal" to 0xFF008080.toInt(), "aqua" to 0xFF00FFFF.toInt(),
-            "cyan" to 0xFF00FFFF.toInt(), "orange" to 0xFFFFA500.toInt(), "pink" to 0xFFFFC0CB.toInt(),
-            "gold" to 0xFFFFD700.toInt(), "transparent" to 0x00000000,
-        )
     }
 }
 

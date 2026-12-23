@@ -52,6 +52,15 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
         return true
     }
 
+    /** The name of the entry that lists every resource of this download. */
+    val listName: String get() = own("download")
+
+    /** The name of the entry that says how far this download has come. */
+    val stateName: String get() = own("download state")
+
+    private fun own(kind: String): String =
+        sha256Hex(listOf(kind, store.namespace, itemUri).joinToString("\u0000").encodeToByteArray())
+
     companion object {
         private const val LIST_HEADER = "kite-download 1"
 
@@ -63,10 +72,6 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
             return record.takeIf { whole }
         }
 
-        /** The name of the entry that lists every resource of the download of [itemUri] in [store]. */
-        fun listName(store: SegmentStore, itemUri: String): String =
-            sha256Hex(listOf("download", store.namespace, itemUri).joinToString("\u0000").encodeToByteArray())
-
         /** [names] as the record of the list entry. */
         fun encodeList(names: List<String>): ByteArray = (listOf(LIST_HEADER) + names).joinToString("\n").encodeToByteArray()
 
@@ -75,6 +80,29 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
             val lines = record.decodeToString().split('\n')
             if (lines.firstOrNull() != LIST_HEADER) return null
             return lines.drop(1).filter { it.isNotEmpty() }
+        }
+    }
+}
+
+/**
+ * How far a download has come, in an entry of its own beside the list of its resources, so a
+ * status reads one small record and not one for each segment (#1293).
+ */
+internal class DownloadState(val done: Int, val total: Int, val bytes: Long) {
+    fun encode(): ByteArray = "$HEADER\ndone=$done\ntotal=$total\nbytes=$bytes".encodeToByteArray()
+
+    companion object {
+        private const val HEADER = "kite-download-state 1"
+
+        fun decode(record: ByteArray): DownloadState? {
+            val lines = record.decodeToString().split('\n')
+            if (lines.firstOrNull() != HEADER) return null
+            val values = lines.drop(1).associate { it.substringBefore('=') to it.substringAfter('=', "") }
+            return DownloadState(
+                done = values["done"]?.toIntOrNull() ?: return null,
+                total = values["total"]?.toIntOrNull() ?: return null,
+                bytes = values["bytes"]?.toLongOrNull() ?: return null,
+            )
         }
     }
 }

@@ -449,7 +449,7 @@ class GaplessRepeatTest {
     }
 
     @Test
-    fun aRepeatedItemWithNoAudioAndItsPictureOffSeeksBackAndSaysWhy() = runTest {
+    fun aRepeatedItemWithNoAudioAndItsPictureOffStandsStill() = runTest {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 2_000_000, hasAudio = false))
         harness.openWithRenderer()
         val reply = CompletableDeferred<Unit>()
@@ -457,13 +457,15 @@ class GaplessRepeatTest {
         reply.await()
         harness.core.setLoop(LoopMode.One)
         harness.core.play()
-        // Nothing times an item with neither sound nor picture, so it is counted by its ends.
+        // Nothing times an item with neither sound nor picture, so it stands still until one is back (#1155).
         harness.run(3.seconds)
-        assertTrue(harness.events.count { it is PlayerEvent.Ended } > 1, "the old path still repeats the item")
-        val fallback = harness.fallbacks().single()
-        assertEquals(-1, fallback.index, "a plain open has no queue position")
-        assertTrue("no selected audio track and no picture" in fallback.reason, fallback.reason)
-        assertTrue(PlaybackStatus.Buffering in harness.statusesAfterPlay(), "by seeking back: ${harness.core.statusHistory}")
+        assertEquals(0, harness.events.count { it is PlayerEvent.Ended }, "it raced to its end")
+        val back = CompletableDeferred<Unit>()
+        harness.core.post(CoreCommand.SetVideoEnabled(true, back))
+        back.await()
+        val before = harness.renderer!!.timestamps.size
+        harness.run(3.seconds)
+        assertTrue(harness.renderer!!.timestamps.size - before > 40, "the picture is back and the item repeats")
         harness.close()
         assertEquals(0, harness.ledger.liveCount, "nothing leaked")
     }

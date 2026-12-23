@@ -502,6 +502,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A video with no sound stands still while its picture is turned off, where it raced to its end and
+  moved the queue on (#1155).
 - `KitePlayerWorker` no longer waits 4 ms for each packet it reads from the network, so exact seeks
   and fast playback keep up (#1153).
 - Stop, close, pause and a newer seek are answered at once while a slow seek runs, where they waited

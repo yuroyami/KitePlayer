@@ -37,6 +37,27 @@ class PaletteChangeTest {
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
     }
 
+    /** A loud hit after a quiet part takes Fracture through red in Prism and in its own colours, whatever the key (#1457). */
+    @Test
+    fun noLoudnessTurnsFractureSaturatedRed() {
+        val wrong = ArrayList<String>()
+        for (palette in listOf(VizPalette.Prism, VizPalette.Prism.turned(20f), VizPalette.Prism.turned(-20f), Fracture.LOOK.palette)) {
+            for (level in 32..64 step 2) {
+                val bands = FloatArray(48) { level / 100f }
+                val frame = SpectrumFrame(0L, bands, bands, FloatArray(256), level / 100f, 0.5f, 0.5f, 0.5f, 0f, 0f)
+                var most = 0f
+                RenderHarness.forEachFrameOf(Fracture(), 64, 36, 30, palette, source = { frame.copyAt(it) }) { bitmap, step ->
+                    if (step == 29) for (pixel in pixels(bitmap)) {
+                        val colour = Color(pixel)
+                        if (colour.red > 0.25f) most = maxOf(most, SilkWeave.redShare(colour))
+                    }
+                }
+                if (most >= 0.8f) wrong += "${palette.name} at $level percent holds $most red"
+            }
+        }
+        assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
+    }
+
     private fun SpectrumFrame.copyAt(step: Int) =
         SpectrumFrame(step * 1_000_000L / 60, bands, peaks, scope, level, bass, mid, treble, beat, pulse)
 

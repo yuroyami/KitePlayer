@@ -447,7 +447,7 @@ internal class Fracture : Visualization, HasArtistLook {
             return
         }
         for (column in 0..NUM_BARS) {
-            val colour = palette.cycled(position = column / (NUM_BARS - 1f) * SHARD_SPAN + recipe.walk)
+            val colour = SilkWeave.redSafe(palette.cycled(position = column / (NUM_BARS - 1f) * SHARD_SPAN + recipe.walk))
             // A change of palette mixes the two (#1463).
             columnRed[column] = colour.red + (red - colour.red) * own
             columnGreen[column] = colour.green + (green - colour.green) * own
@@ -665,9 +665,16 @@ internal class Fracture : Visualization, HasArtistLook {
         val lightness = 0.5
         val p = if (lightness <= 0.5) lightness * (1.0 + saturation) else lightness + saturation - lightness * saturation
         val q = 2.0 * lightness - p
-        red = hueToRgb(q, p, h + 1.0 / 3.0).toFloat()
-        green = hueToRgb(q, p, h).toFloat()
-        blue = hueToRgb(q, p, h - 1.0 / 3.0).toFloat()
+        val pure = Color(
+            hueToRgb(q, p, h + 1.0 / 3.0).toFloat().coerceIn(0f, 1f),
+            hueToRgb(q, p, h).toFloat().coerceIn(0f, 1f),
+            hueToRgb(q, p, h - 1.0 / 3.0).toFloat().coerceIn(0f, 1f),
+        )
+        // A loud hit after a quiet part brings the whole corridor to red, which must never flash (#1457).
+        val safe = SilkWeave.redSafe(pure)
+        red = safe.red
+        green = safe.green
+        blue = safe.blue
     }
 
     /** One flat band of the floor or the ceiling at height [y], from depth [near] to depth [far], 300 wide. */

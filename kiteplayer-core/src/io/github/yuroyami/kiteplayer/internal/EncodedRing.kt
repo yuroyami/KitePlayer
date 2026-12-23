@@ -24,6 +24,11 @@ internal class EncodedRing(
     override val format: AudioFormat,
     /** How much sound the queue holds before [offer] refuses, in microseconds. */
     private val capacityUs: Long,
+    /**
+     * Units the receiver wants in one piece (#1188): TrueHD goes out in groups. Fewer than this many
+     * wait for the rest, until the stream has ended.
+     */
+    private val unitsPerWrite: Int = 1,
 ) : AudioRingHandle, EncodedRenderCallback {
 
     private class Queued(val pts: Pts, val bytes: ByteArray, val frames: Int)
@@ -35,6 +40,9 @@ internal class EncodedRing(
     private var held = false
     private var ending = false
     private var started = false
+
+    /** The queue ran dry and has given nothing since, so this dry spell is already counted (#1188). */
+    private var dry = false
     private var underrunCount = 0L
 
     override val underruns: Long get() = synchronized(lock) { underrunCount }
@@ -55,6 +63,11 @@ internal class EncodedRing(
 
     override fun onRender(destination: EncodedSinkBuffer, maxUnits: Int, startNanos: Long): Int = synchronized(lock) {
         if (held) return 0
+        if (!ending && units.size < minOf(unitsPerWrite, maxUnits)) {
+            if (started && !dry) underrunCount++
+            dry = true
+            return 0
+        }
         var written = 0
         var frames = 0
         var last: Queued? = null
@@ -68,11 +81,9 @@ internal class EncodedRing(
             written++
             last = next
         }
-        if (last == null) {
-            if (started && !ending) underrunCount++
-            return 0
-        }
+        if (last == null) return 0
         started = true
+        dry = false
         // The end of the last unit written is heard once the units before it have played.
         val endPts = Pts(last.pts.micros + framesToMicros(last.frames.toLong(), format.sampleRate))
         lastAnchor = AudioAnchor(endPts, startNanos + framesToMicros(frames.toLong(), format.sampleRate) * 1_000L)
@@ -107,6 +118,7 @@ internal class EncodedRing(
             lastAnchor = null
             ending = false
             started = false
+            dry = false
         }
     }
 

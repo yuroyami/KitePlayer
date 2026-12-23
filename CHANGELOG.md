@@ -898,6 +898,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- Passthrough wakes the player far less often, a short gap in the reading counts as one underrun
+  instead of hundreds, and TrueHD reaches the receiver in whole groups (#1188).
 - The position cannot fall back to its value before a seek for a moment while the audio device
   writes its clock (#1282).
 - Passthrough: the DTS core of a 7.1 or 96 kHz DTS-HD track is offered in a form that a DTS receiver

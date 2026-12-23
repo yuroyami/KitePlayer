@@ -39,8 +39,9 @@ import kotlin.time.TimeSource
  * without passing through the page, and the canvas, whose drawing is handed to the worker. Frames,
  * sound and subtitles never cross between the two threads; commands and state do.
  *
- * An `http`, `https` or `blob` item plays here, read with range requests that only a worker may
- * make. The page's own `KitePlayer` cannot open one. A relative address, of an item or of one of its
+ * An `http`, `https` or `blob` item plays here. The page's own `KitePlayer` plays network items too, once
+ * `KiteWebModules.loadAsyncCodec()` has loaded an async codec module (#906), and decodes them on the
+ * page's thread. A relative address, of an item or of one of its
  * subtitles, is read against the page's.
  *
  * ### The same calls as `KitePlayer`
@@ -379,8 +380,8 @@ public class KitePlayerWorker private constructor(
 
     /**
      * The items the playlist at [uri] names, read in the worker, as `KitePlayer.readPlaylist` reads
-     * them (#907). On the web only the worker reads the network, so this is how a page reads a
-     * network playlist. A relative [uri] is read against the page.
+     * them (#907). A page without an async codec module of its own reads a network playlist this way.
+     * A relative [uri] is read against the page.
      */
     public suspend fun readPlaylist(uri: String, headers: Map<String, String> = emptyMap()): List<MediaItem> =
         ask<Answer.Items>(Command.ReadPlaylist(pageAddress(uri), headers)).items

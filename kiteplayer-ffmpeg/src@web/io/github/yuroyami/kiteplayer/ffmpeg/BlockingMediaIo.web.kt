@@ -131,12 +131,10 @@ internal actual val nestedOpensSupported: Boolean = true
  * immediately and a network-backed one does not. The continuation is only reached if the body
  * completes asynchronously, and that counts as suspended too, so its result is discarded.
  *
- * KNOWN LIMIT, and it belongs to whoever writes that Worker. A suspended body is NOT cancelled: it keeps
- * running after the caller has already thrown, and its eventual resume writes into the caller's
- * `ByteArray` or moves the source position. That is harmless for every source this backend accepts,
- * because those never suspend, and it is exactly the hazard a Worker implementation must not
- * inherit unknowingly. Cancelling properly needs a `Job` around the call, which is worth doing when
- * a suspending source becomes legal rather than now, when reaching this path is already an error.
+ * A suspended body is NOT cancelled: it keeps running after the caller has thrown, and its resume can
+ * write into the caller's `ByteArray` or move the source position. The caller fails the open or the read
+ * then and closes the source. A reader that has to wait goes through the async codec module instead
+ * (#568, #906), which does not come here.
  */
 @Suppress("UNCHECKED_CAST")
 private fun runWithoutSuspending(block: suspend () -> Int): Int? {

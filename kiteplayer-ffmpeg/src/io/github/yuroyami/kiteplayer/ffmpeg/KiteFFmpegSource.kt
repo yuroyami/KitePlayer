@@ -91,7 +91,6 @@ import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
-import kotlin.time.Duration.Companion.microseconds
 
 /**
  * The engine's source and decoders, over KiteFFmpeg.
@@ -594,10 +593,9 @@ public class KiteFFmpegSource internal constructor(
     }
 
     override fun interrupt(): Boolean {
-        // Through the open's cancel request when there is one: its targets run under the lock that
-        // the source's close takes to unbind them, so an interrupt that races a close waits for it
-        // or does nothing, and never reaches a freed format context. The source's own interrupt
-        // reads that context unguarded in the KiteFFmpeg this pins (#714).
+        // Through the open's cancel request when there is one, so that it stays raised for whatever
+        // is still bound to it. An interrupt that races a close is safe on both ways: the close
+        // waits for it, and after the close it does nothing (#714).
         cancel?.interrupt() ?: source.interrupt()
         // KiteFFmpeg reads that flag before it calls the reader, never while a read waits inside
         // the item's reader, so cancelling the readers' lifetime ends that wait.
@@ -1199,8 +1197,6 @@ internal class VideoDecoderContinuity {
         dolbyVisionWarningClaimed = true
         return true
     }
-
-    /** The latch of the warning that the container's crop does not fit a decoded frame. */
 }
 
 /** The media library's HDR metadata in the player's type, or null when it holds nothing usable. */

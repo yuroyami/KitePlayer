@@ -32,8 +32,7 @@ import kotlin.js.JsAny
  * Network addresses are read through KiteFFmpeg's async codec module (#568): a read that waits for
  * the network suspends, so the worker keeps decoding and drawing meanwhile. A `blob` address, and
  * every address when no async module loads, is read with synchronous range requests, which a worker
- * may make. So an `http`, `https` or `blob` item plays here although the page's own player cannot
- * open one.
+ * may make and a page may not.
  */
 public fun runKitePlayerWorker() {
     val runtime = WorkerRuntime(CoroutineScope(SupervisorJob() + webWorkDispatcher))

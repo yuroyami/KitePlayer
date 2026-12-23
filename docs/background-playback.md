@@ -55,6 +55,10 @@ A desktop JVM app keeps playing without help. The desktop has no media session, 
 
 A web page plays while its tab is open. `attachMediaSession()` mirrors the player into the
 browser's media session, which the operating system's media overlay, the media keys and a headset
-read. Browsers show that session only while the page plays sound through an `<audio>` or `<video>`
-element, and KitePlayer plays through Web Audio, which no browser counts. The overlay therefore
-appears only when the page also plays through such an element.
+read. KitePlayer plays through Web Audio, and whether a browser shows the session for that depends on
+the browser:
+
+- Chrome shows it while the page's sound can be heard.
+- Safari shows it once the page has set `navigator.audioSession.type` to `"playback"`.
+- Firefox shows it from version 163. An older one shows it only while an `<audio>` or `<video>`
+  element plays.

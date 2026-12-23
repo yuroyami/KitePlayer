@@ -463,6 +463,26 @@ class DashLiveAndNamesTest {
         }
     }
 
+    /** A live stream that names no time shift buffer keeps what it published, and lists it from its start (#1189). */
+    @Test
+    fun aLiveStreamWithoutAStatedBufferIsListedFromItsStart() {
+        val templates = listOf(
+            """timescale="1" duration="2"/>""",
+            """timescale="1"><SegmentTimeline><S t="0" d="2" r="-1"/></SegmentTimeline></SegmentTemplate>""",
+        )
+        for (template in templates) {
+            assertEquals(300, livePlan(template, 600_000_000L).size)
+            assertEquals(5, livePlan(template, 600_000_000L, """timeShiftBufferDepth="PT10S"""").size, "a stated buffer still counts")
+            val month = 30 * 86_400_000_000L
+            val listed = livePlan(template, month)
+            assertEquals(month / 2_000_000 - 1, listed.last().number, "the newest segment of a stream that ran for a month")
+            assertEquals(43_200, listed.size, "a day of it can be rewound")
+        }
+        val fast = livePlan(templates[1].replace("d=\"2\"", "d=\"1\"").replace("timescale=\"1\"", "timescale=\"4\""), 30 * 86_400_000_000L)
+        assertEquals(99_999, fast.size, "a timeline past the plan's limit keeps the segments nearest the edge")
+        assertEquals(30 * 86_400L * 4 - 1, fast.last().number)
+    }
+
     private suspend fun MediaIo.readAll(): ByteArray {
         var out = ByteArray(0)
         val buffer = ByteArray(4096)

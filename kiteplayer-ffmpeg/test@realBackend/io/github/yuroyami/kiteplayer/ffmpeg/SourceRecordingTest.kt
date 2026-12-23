@@ -134,6 +134,81 @@ class SourceRecordingTest {
         }
     }
 
+    /** With only the sound read, no keyframe of the picture ever comes, and the file held nothing (#1150). */
+    @Test
+    fun aRecordingOfTheSoundAloneHoldsIt() = runBlocking {
+        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
+        val path = recordingScratchPath("kiteplayer-recording-sound.mkv")
+        val source = openSource("$mediaDir/sync1080p30.mp4")
+        try {
+            source.selectStreams(setOf(source.streams.first { it.kind == TrackKind.Audio }.index))
+            source.startRecording(path)
+            source.readUntil(3_000_000)
+            source.stopRecording()
+        } finally {
+            source.close()
+        }
+        val recorded = openSource(path)
+        try {
+            val seconds = assertNotNull(recorded.duration, "the file must state its duration").micros / 1e6
+            assertTrue(seconds in 2.5..3.5, "three seconds were recorded and the file holds $seconds")
+        } finally {
+            recorded.close()
+        }
+    }
+
+    @Test
+    fun aRecordingWithNothingInItSaysSo() = runBlocking {
+        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
+        val source = openSource("$mediaDir/sync1080p30.mp4")
+        val warnings = mutableListOf<PlaybackWarning>()
+        source.onWarning = { warnings += it }
+        try {
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            source.startRecording(recordingScratchPath("kiteplayer-recording-empty.mkv"))
+            source.stopRecording()
+        } finally {
+            source.close()
+        }
+        assertTrue("nothing was recorded" in warnings.filterIsInstance<PlaybackWarning.RecordingStopped>().single().reason)
+    }
+
+    /** A camera's timecode track is data, which failed the file header and with it the recording (#1086). */
+    @Test
+    fun aDataStreamIsLeftOutAndTheRestIsRecorded() = runBlocking {
+        assertEquals(listOf("mpeg4", "aac"), recordedCodecs("timecode.mov"))
+    }
+
+    /** A font travels with the subtitles that need it. */
+    @Test
+    fun aFileWithAFontIsRecorded() = runBlocking {
+        assertEquals(listOf("h264", "ass"), recordedCodecs("typeset.mkv"))
+    }
+
+    /** The codecs of the tracks in a recording of the first two seconds of [name], which must not stop early. */
+    private suspend fun recordedCodecs(name: String): List<String> {
+        val mediaDir = formatMatrixMediaDir() ?: error("no testmedia directory")
+        val path = recordingScratchPath("kiteplayer-recording-of-${name.substringBefore('.')}.mkv")
+        val source = openSource("$mediaDir/$name")
+        val warnings = mutableListOf<PlaybackWarning>()
+        source.onWarning = { warnings += it }
+        try {
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            source.startRecording(path)
+            source.readUntil(2_000_000)
+            source.stopRecording()
+        } finally {
+            source.close()
+        }
+        assertEquals(emptyList(), warnings.filterIsInstance<PlaybackWarning.RecordingStopped>())
+        val recorded = openSource(path)
+        return try {
+            recorded.streams.map { it.codec }
+        } finally {
+            recorded.close()
+        }
+    }
+
     @Test
     fun aSeekEndsTheRecordingWithAWarningAndLeavesAValidFile() = runBlocking {
         val mediaDir = formatMatrixMediaDir() ?: return@runBlocking

@@ -6,6 +6,10 @@ import io.github.yuroyami.kiteplayer.spi.ColorMatrix
 import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
 import io.github.yuroyami.kiteplayer.spi.ColorTransfer
+import io.github.yuroyami.kiteplayer.spi.Vp9BitDepth
+import io.github.yuroyami.kiteplayer.spi.Vp9ChromaSubsampling
+import io.github.yuroyami.kiteplayer.spi.Vp9CodecConfiguration
+import io.github.yuroyami.kiteplayer.spi.Vp9Profile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -15,6 +19,47 @@ import kotlin.test.assertTrue
 
 /** Which ordinary files the view's own MediaCodec decoder takes. */
 class MediaCodecAdmissionTest {
+
+    /** What FFmpeg reports of a VP9 file: a profile and no level (#1505). */
+    @Test
+    fun aVp9StreamWithNoLevelIsTaken() {
+        val probed = Vp9CodecConfiguration(
+            profile = Vp9Profile.Profile0,
+            level = null,
+            bitDepth = Vp9BitDepth.Eight,
+            chromaSubsampling = Vp9ChromaSubsampling.Yuv420,
+        )
+        val parsed = assertNotNull(parseMediaCodecConfiguration("vp9", null, probed))
+        assertEquals(MediaCodecInfo.CodecProfileLevel.VP9Profile0, parsed.profile)
+    }
+
+    /** With no level in the file, the size, the rate and the bitrate choose what a decoder must cover (#1505). */
+    @Test
+    fun theLowestVp9LevelHoldsTheSizeTheRateAndTheBitrate() {
+        fun level(width: Int, height: Int, rate: Double?, bitrate: Long? = null) = lowestVp9Level(width, height, rate, bitrate)
+        assertEquals(MediaCodecInfo.CodecProfileLevel.VP9Level31, level(1280, 720, 30.0))
+        assertEquals(MediaCodecInfo.CodecProfileLevel.VP9Level4, level(1920, 1080, null))
+        assertEquals(MediaCodecInfo.CodecProfileLevel.VP9Level41, level(1920, 1080, 60.02))
+        assertEquals(MediaCodecInfo.CodecProfileLevel.VP9Level41, level(1920, 1080, 30.0, bitrate = 25_000_000))
+        assertEquals(MediaCodecInfo.CodecProfileLevel.VP9Level51, level(3840, 2160, 60.0))
+        assertNull(level(20_000, 100, 30.0))
+    }
+
+    /** A record and the stream that disagree are refused still, and one that is silent is not a conflict. */
+    @Test
+    fun onlyAVp9DisagreementIsRefused() {
+        val typed = Vp9CodecConfiguration(
+            profile = Vp9Profile.Profile0,
+            level = null,
+            bitDepth = Vp9BitDepth.Eight,
+            chromaSubsampling = Vp9ChromaSubsampling.Yuv420,
+        )
+        // WebM CodecPrivate features: id, length, value. Feature 1 is the profile and 2 the level.
+        val level41 = assertNotNull(parseMediaCodecConfiguration("vp9", byteArrayOf(2, 1, 41), typed))
+        assertEquals(MediaCodecInfo.CodecProfileLevel.VP9Level41, level41.level)
+        assertNull(assertNotNull(parseMediaCodecConfiguration("vp9", byteArrayOf(1, 1, 0), typed)).level)
+        assertNull(parseMediaCodecConfiguration("vp9", byteArrayOf(1, 1, 2), typed))
+    }
 
     /** An untagged file keeps this library's guess, which Android's own default does not share (#1401). */
     @Test

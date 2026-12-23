@@ -14,7 +14,8 @@ import io.github.yuroyami.kiteplayer.spi.Vp9CodecConfiguration
 internal data class ParsedMediaCodecConfiguration(
     val mime: String,
     val profile: Int,
-    val level: Int,
+    /** Null when the file names none, as FFmpeg reports every VP9 file (#1505). */
+    val level: Int?,
     /** Maximum coded component depth proved by the container configuration record. */
     val bitDepth: Int,
     /** AV1's seq_tier_0 bit. Other codecs encode tier in their Android level constant. */
@@ -206,7 +207,8 @@ private fun parseVp9Configuration(
     if (record != null && fromRecord == null) return null
     val metadata = mergeVp9Metadata(typed?.toMediaCodecMetadata(), fromRecord) ?: return null
     val profile = metadata.profile ?: return null
-    val level = metadata.level ?: return null
+    // A level that the file does not name is unknown (#1505). One that it names wrongly is malformed.
+    val level = metadata.level?.let { androidVp9Level(it) ?: return null }
     val bitDepth = metadata.bitDepth ?: return null
     val chromaSubsampling = metadata.chromaSubsampling ?: return null
     if (metadata.color?.isHdr == true && bitDepth < 10) return null
@@ -224,7 +226,7 @@ private fun parseVp9Configuration(
     return ParsedMediaCodecConfiguration(
         mime = MediaFormat.MIMETYPE_VIDEO_VP9,
         profile = androidProfile,
-        level = androidVp9Level(level) ?: return null,
+        level = level,
         bitDepth = bitDepth,
         opaqueCsd = metadata.codecPrivate,
         declaredColor = metadata.color,
@@ -249,20 +251,19 @@ private fun Vp9CodecConfiguration.toMediaCodecMetadata(): Vp9Metadata = Vp9Metad
 private fun mergeVp9Metadata(typed: Vp9Metadata?, record: Vp9Metadata?): Vp9Metadata? {
     if (typed == null) return record
     if (record == null) return typed
-    fun merge(left: Int?, right: Int?): Int? {
-        if (left != null && right != null && left != right) return null
-        return left ?: right
-    }
-    val profile = merge(typed.profile, record.profile) ?: return null
-    val level = merge(typed.level, record.level) ?: return null
-    val bitDepth = merge(typed.bitDepth, record.bitDepth) ?: return null
+    // Two declarations that disagree are refused. One that is missing is not a conflict (#1505).
+    fun conflict(left: Int?, right: Int?): Boolean = left != null && right != null && left != right
+    if (conflict(typed.profile, record.profile)) return null
+    if (conflict(typed.level, record.level)) return null
+    if (conflict(typed.bitDepth, record.bitDepth)) return null
+    val profile = typed.profile ?: record.profile
+    val level = typed.level ?: record.level
+    val bitDepth = typed.bitDepth ?: record.bitDepth
     // AVCodecParameters' pixel format proves 4:2:0 but cannot distinguish vpcC codes 0 and 1,
     // which differ only in sample siting. Preserve the record's exact code when it has one.
-    val chroma = when {
-        typed.chromaSubsampling in 0..1 && record.chromaSubsampling in 0..1 ->
-            record.chromaSubsampling
-        else -> merge(typed.chromaSubsampling, record.chromaSubsampling)
-    } ?: return null
+    val sameLayout = typed.chromaSubsampling in 0..1 && record.chromaSubsampling in 0..1
+    if (!sameLayout && conflict(typed.chromaSubsampling, record.chromaSubsampling)) return null
+    val chroma = record.chromaSubsampling ?: typed.chromaSubsampling
     return Vp9Metadata(profile, level, bitDepth, chroma, record.codecPrivate, record.color)
 }
 
@@ -423,6 +424,48 @@ private fun androidVp9Level(level: Int): Int? = when (level) {
     61 -> MediaCodecInfo.CodecProfileLevel.VP9Level61
     62 -> MediaCodecInfo.CodecProfileLevel.VP9Level62
     else -> null
+}
+
+/** The bounds of one VP9 level, from the table of the WebM project's "VP9 Levels". */
+private class Vp9Level(
+    val level: Int,
+    val samplesPerSecond: Long,
+    val samples: Long,
+    val bitrate: Long,
+    val side: Int,
+)
+
+private val VP9_LEVEL_BOUNDS = listOf(
+    Vp9Level(10, 829_440, 36_864, 200_000, 512),
+    Vp9Level(11, 2_764_800, 73_728, 800_000, 768),
+    Vp9Level(20, 4_608_000, 122_880, 1_800_000, 960),
+    Vp9Level(21, 9_216_000, 245_760, 3_600_000, 1_344),
+    Vp9Level(30, 20_736_000, 552_960, 7_200_000, 2_048),
+    Vp9Level(31, 36_864_000, 983_040, 12_000_000, 2_752),
+    Vp9Level(40, 83_558_400, 2_228_224, 18_000_000, 4_160),
+    Vp9Level(41, 160_432_128, 2_228_224, 30_000_000, 4_160),
+    Vp9Level(50, 311_951_360, 8_912_896, 60_000_000, 8_384),
+    Vp9Level(51, 588_251_136, 8_912_896, 120_000_000, 8_384),
+    Vp9Level(52, 1_176_502_272, 8_912_896, 180_000_000, 8_384),
+    Vp9Level(60, 1_176_502_272, 35_651_584, 180_000_000, 16_832),
+    Vp9Level(61, 2_353_004_544, 35_651_584, 240_000_000, 16_832),
+    Vp9Level(62, 4_706_009_088, 35_651_584, 480_000_000, 16_832),
+)
+
+/**
+ * The lowest Android level that holds a VP9 picture of [width] by [height], for a file that names
+ * none (#1505). An unknown [frameRate] counts as 30, and an unknown [bitrate] bounds nothing. Null
+ * when no level holds it.
+ */
+internal fun lowestVp9Level(width: Int, height: Int, frameRate: Double?, bitrate: Long?): Int? {
+    val samples = width.toLong() * height
+    // floor, so a rate of 60.02 is 60.
+    val rate = frameRate?.takeIf { it.isFinite() && it >= 1.0 }?.toLong() ?: 30L
+    val fitting = VP9_LEVEL_BOUNDS.firstOrNull {
+        samples <= it.samples && samples * rate <= it.samplesPerSecond &&
+            maxOf(width, height) <= it.side && (bitrate ?: 0L) <= it.bitrate
+    } ?: return null
+    return androidVp9Level(fitting.level)
 }
 
 private fun parseAv1Configuration(record: ByteArray): ParsedMediaCodecConfiguration? {

@@ -16,6 +16,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -305,7 +306,8 @@ class MediaCodecConfigurationTest {
         assertEquals(MediaCodecInfo.CodecProfileLevel.VP9Profile0, parsed.profile)
         assertEquals(MediaCodecInfo.CodecProfileLevel.VP9Level41, parsed.level)
         assertNull(parsed.opaqueCsd)
-        assertNull(parseMediaCodecConfiguration("vp9", null, typed.copy(level = null)))
+        val noLevel = assertNotNull(parseMediaCodecConfiguration("vp9", null, typed.copy(level = null)))
+        assertNull(noLevel.level, "a level that nobody names is unknown, not a reason to refuse (#1505)")
         assertNull(
             parseMediaCodecConfiguration("vp9", vp9CodecPrivate(level = 40), typed),
             "typed and container declarations must not silently disagree",

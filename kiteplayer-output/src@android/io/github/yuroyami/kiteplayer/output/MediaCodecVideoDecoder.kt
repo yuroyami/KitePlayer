@@ -295,7 +295,7 @@ private fun mediaCodecFormat(
     codecRotation: Int = normalizedQuarterTurn(stream.rotationDegrees),
 ): MediaFormat = MediaFormat.createVideoFormat(codec.mime, size.width, size.height).apply {
     setInteger(MediaFormat.KEY_PROFILE, configuredProfile)
-    setInteger(MediaFormat.KEY_LEVEL, codec.androidLevel)
+    if (codec.levelDeclared) setInteger(MediaFormat.KEY_LEVEL, codec.androidLevel)
     codec.csd?.let { data ->
         setByteBuffer("csd-0", ByteBuffer.wrap(data.csd0))
         data.csd1?.let { setByteBuffer("csd-1", ByteBuffer.wrap(it)) }
@@ -360,7 +360,10 @@ internal class MediaCodecReleaseTimestampSequence {
 private data class CodecInput(
     val mime: String,
     val androidProfile: Int,
+    /** What a decoder must cover: the declared level, or the lowest one that holds the stream. */
     val androidLevel: Int,
+    /** False when [androidLevel] is computed. The format then names no level (#1505). */
+    val levelDeclared: Boolean = true,
     val csd: CodecSpecificData? = null,
     val opaqueCsd: ByteArray? = null,
     val colorSpace: ColorSpaceInfo? = null,
@@ -431,10 +434,14 @@ private fun codecInput(stream: PlayerStreamInfo, size: VideoSize): CodecInput? {
     }
     val color = colorOrGuess(declared, size)
     val profile = mediaCodecProfileForColor(parsed.mime, parsed.profile, color)
+    val level = parsed.level
+        ?: lowestVp9Level(size.width, size.height, stream.frameRate?.takeUnless(::isTimeBase), stream.bitrate)
+        ?: return null
     return CodecInput(
         mime = parsed.mime,
         androidProfile = profile,
-        androidLevel = parsed.level,
+        androidLevel = level,
+        levelDeclared = parsed.level != null,
         csd = parsed.csd,
         opaqueCsd = parsed.opaqueCsd,
         colorSpace = color,
@@ -442,6 +449,14 @@ private fun codecInput(stream: PlayerStreamInfo, size: VideoSize): CodecInput? {
         highTier = parsed.highTier,
     )
 }
+
+/**
+ * True for a frame rate no video has, such as the 1000 that a browser's recorder writes. The
+ * container states its time base there, and not a rate.
+ */
+internal fun isTimeBase(frameRate: Double): Boolean = frameRate > MAX_FRAME_RATE
+
+private const val MAX_FRAME_RATE = 240.0
 
 /** [declared], or this library's guess for a picture of [size] when it names no colour at all (#1422). */
 internal fun colorOrGuess(declared: ColorSpaceInfo?, size: VideoSize): ColorSpaceInfo {

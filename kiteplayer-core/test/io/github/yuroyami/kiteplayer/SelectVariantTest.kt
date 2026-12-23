@@ -608,6 +608,31 @@ class SelectVariantTest {
         harness.close()
     }
 
+    /** The guard on Android's view draws in standard range, so the SDR variant is the one to play (#1402). */
+    @Test
+    fun aFlashGuardThatNeedsStandardRangeMovesTheStreamToSdr() = runTest {
+        val mixed = listOf(
+            StreamVariant(index = 0, bitrate = 5_000_000, width = 1920, height = 1080),
+            StreamVariant(index = 1, bitrate = 9_000_000, width = 1920, height = 1080, hdr = true),
+        )
+        val script = MediaScript(durationUs = 240_000_000, variants = mixed, linkBitsPerSecond = { 50_000_000 })
+        val harness = CoreHarness(this, script = script)
+        harness.attachRenderer()
+        val renderer = assertNotNull(harness.renderer)
+        renderer.showsHdrOverride = true
+        renderer.guardWantsStandardRange = true
+        harness.core.open(MediaItem("scripted://media", io = { LinkIo(script, harness.clock) }))
+        assertEquals(1, harness.core.snapshots.value.tracks.selectedVariant)
+        harness.core.play()
+        harness.run(5.seconds)
+
+        KitePlayer(harness.core).setFlashGuard(FlashGuard.On)
+        harness.run(30.seconds)
+        assertEquals(0, harness.core.snapshots.value.tracks.selectedVariant, "the stream stayed HDR under the guard")
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        harness.close()
+    }
+
     @Test
     fun aVariantTheCallerChoseIsNotRaised() = runTest {
         val script = MediaScript(durationUs = 120_000_000, variants = variants, linkBitsPerSecond = { 50_000_000 })

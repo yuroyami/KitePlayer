@@ -1462,6 +1462,19 @@ sealed interface io.github.yuroyami.kiteplayer.spi/RendererEvent { // io.github.
         final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/RendererEvent.Failed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/RendererEvent.Failed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/RendererEvent.Failed.toString|toString(){}[0]
+    final class FlashGuardLost : io.github.yuroyami.kiteplayer.spi/RendererEvent { // io.github.yuroyami.kiteplayer.spi/RendererEvent.FlashGuardLost|null[0]
+        constructor <init>(kotlin/String) // io.github.yuroyami.kiteplayer.spi/RendererEvent.FlashGuardLost.<init>|<init>(kotlin.String){}[0]
+
+        final val detail // io.github.yuroyami.kiteplayer.spi/RendererEvent.FlashGuardLost.detail|{}detail[0]
+            final fun <get-detail>(): kotlin/String // io.github.yuroyami.kiteplayer.spi/RendererEvent.FlashGuardLost.detail.<get-detail>|<get-detail>(){}[0]
+
+        final fun component1(): kotlin/String // io.github.yuroyami.kiteplayer.spi/RendererEvent.FlashGuardLost.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): io.github.yuroyami.kiteplayer.spi/RendererEvent.FlashGuardLost // io.github.yuroyami.kiteplayer.spi/RendererEvent.FlashGuardLost.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/RendererEvent.FlashGuardLost.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/RendererEvent.FlashGuardLost.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/RendererEvent.FlashGuardLost.toString|toString(){}[0]
+    }
+
     }
 
     final class FramePresented : io.github.yuroyami.kiteplayer.spi/RendererEvent { // io.github.yuroyami.kiteplayer.spi/RendererEvent.FramePresented|null[0]
@@ -6079,6 +6092,22 @@ sealed class io.github.yuroyami.kiteplayer/PlaybackWarning { // io.github.yuroya
         final fun copy(kotlin/String = ...): io.github.yuroyami.kiteplayer/PlaybackWarning.ExternalClockSilent // io.github.yuroyami.kiteplayer/PlaybackWarning.ExternalClockSilent.copy|copy(kotlin.String){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlaybackWarning.ExternalClockSilent.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlaybackWarning.ExternalClockSilent.hashCode|hashCode(){}[0]
+    }
+
+    final class FlashGuardUnavailable : io.github.yuroyami.kiteplayer/PlaybackWarning { // io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable|null[0]
+        constructor <init>(kotlin/String) // io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable.<init>|<init>(kotlin.String){}[0]
+
+        final val detail // io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable.detail|{}detail[0]
+            final fun <get-detail>(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable.detail.<get-detail>|<get-detail>(){}[0]
+        final val fields // io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable.fields|{}fields[0]
+            final fun <get-fields>(): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable.fields.<get-fields>|<get-fields>(){}[0]
+        final val message // io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable.message|{}message[0]
+            final fun <get-message>(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable.message.<get-message>|<get-message>(){}[0]
+
+        final fun component1(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable // io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlaybackWarning.FlashGuardUnavailable.hashCode|hashCode(){}[0]
     }
 
     final class FrameDropping : io.github.yuroyami.kiteplayer/PlaybackWarning { // io.github.yuroyami.kiteplayer/PlaybackWarning.FrameDropping|null[0]

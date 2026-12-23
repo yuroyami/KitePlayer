@@ -411,6 +411,13 @@ public sealed interface RendererEvent {
     public data class ColorApproximated(val detail: String) : RendererEvent
 
     /**
+     * The flash guard is on and the pictures that come next show with no guard, for the reason in
+     * [detail] (#1402). The engine turns the first one of each [detail] of an item into
+     * [io.github.yuroyami.kiteplayer.PlaybackWarning.FlashGuardUnavailable].
+     */
+    public data class FlashGuardLost(val detail: String) : RendererEvent
+
+    /**
      * One picture, or one subtitle image, could not be drawn, and [detail] says why. The renderer
      * is fine and wants the next picture, so the engine keeps it and warns
      * [io.github.yuroyami.kiteplayer.PlaybackWarning.FrameNotDrawn] once for each [detail] of an

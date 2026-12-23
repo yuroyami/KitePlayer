@@ -195,7 +195,10 @@ internal class RecordingRenderer(
     var showsHdrOverride: Boolean = false
 
     override val showsHdr: Boolean
-        get() = showsHdrOverride
+        get() = showsHdrOverride && !(guardWantsStandardRange && flashGuard == FlashGuard.On)
+
+    /** As Android's view, whose guard draws in standard range only (#1402). */
+    var guardWantsStandardRange: Boolean = false
 
     /** False plays a renderer that cannot redraw its held picture, as Android's cannot (#463). */
     var redrawsHeldPictureOverride: Boolean = true

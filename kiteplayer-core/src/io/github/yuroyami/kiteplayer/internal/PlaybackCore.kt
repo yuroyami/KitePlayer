@@ -4577,6 +4577,9 @@ internal class PlaybackCore(
     /** The renderer's colour limits already warned about this open, by detail. Reset with the session. */
     private val colorLimitsWarned = mutableSetOf<String>()
 
+    /** Why the flash guard is lost for the item that plays, each told once (#1402). */
+    private val flashGuardLossesWarned = mutableSetOf<String>()
+
     /** The reasons for a picture that was not drawn already warned about this open. Reset with the session. */
     private val frameFailuresWarned = mutableSetOf<String>()
 
@@ -4660,6 +4663,12 @@ internal class PlaybackCore(
                         is RendererEvent.ColorApproximated ->
                             if (colorLimitsWarned.add(event.detail)) {
                                 warn(PlaybackWarning.ColorApproximated(event.detail))
+                            }
+                        // Not held back until the first frame, as the tone map is: the renderer finds
+                        // out while its decoder is built, before a picture of the item is out (#1402).
+                        is RendererEvent.FlashGuardLost ->
+                            if (!stale && flashGuardLossesWarned.add(event.detail)) {
+                                warn(PlaybackWarning.FlashGuardUnavailable(event.detail))
                             }
                         // One bad picture says nothing about the next, so the renderer stays (#1391).
                         is RendererEvent.FrameFailed ->
@@ -4838,6 +4847,7 @@ internal class PlaybackCore(
         toneMapWarned = false
         videoDynamicRange = io.github.yuroyami.kiteplayer.VideoDynamicRange.Standard
         colorLimitsWarned.clear()
+        flashGuardLossesWarned.clear()
         frameFailuresWarned.clear()
         projectionWarned.clear()
         stereo3dWarned.clear()
@@ -13310,6 +13320,7 @@ internal class PlaybackCore(
         toneMapWarned = false
         videoDynamicRange = io.github.yuroyami.kiteplayer.VideoDynamicRange.Standard
         colorLimitsWarned.clear()
+        flashGuardLossesWarned.clear()
         frameFailuresWarned.clear()
         projectionWarned.clear()
         stereo3dWarned.clear()

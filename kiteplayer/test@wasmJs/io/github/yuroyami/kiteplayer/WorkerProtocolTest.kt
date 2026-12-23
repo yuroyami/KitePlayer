@@ -264,6 +264,7 @@ class WorkerProtocolTest {
         PlaybackWarning.TypesetterUnavailable("libass", "no module"),
         PlaybackWarning.SubtitlesNotDrawn("too many cues"),
         PlaybackWarning.ResamplerUnavailable("none on the web"),
+        PlaybackWarning.FlashGuardUnavailable("the decoder keeps HDR"),
         PlaybackWarning.SegmentStoreFailed("the directory is gone"),
         PlaybackWarning.ProxyIgnored("the browser owns the connections"),
         PlaybackWarning.CommandRefused("setSpeed", "speed must be within 0.25..4.0, was 10.0"),
@@ -687,7 +688,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Warning(warning))
             assertEquals(message, message.roundTrip(), "the warning $warning changed on the way")
         }
-        assertEquals(52, warnings.map { it::class }.distinct().size, "every kind of warning is here")
+        assertEquals(56, warnings.map { it::class }.distinct().size, "every kind of warning is here")
     }
 
     @Test

@@ -584,6 +584,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- With the flash guard on, `KitePlayerView` on Android takes the standard range variant of a stream
+  that has one, and a guard that cannot reach the pictures sends
+  `PlaybackWarning.FlashGuardUnavailable` (#1402).
 - A player set on a `KitePlayerView` that is on screen already knows the refresh rate and the HDR
   types of the display at its first open, and `KiteVideo` on Android follows a display that changes
   its refresh rate (#1418).

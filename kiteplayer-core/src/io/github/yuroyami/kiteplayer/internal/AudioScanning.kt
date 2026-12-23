@@ -122,7 +122,7 @@ private suspend fun openScanSession(
     val reader = resolve(item)
     return try {
         val opened = if (reader == null) item else item.copy(io = io.github.yuroyami.kiteplayer.MediaIoFactory { reader })
-        openWithExternalAudio(backend, opened, context, resolve).also { it.setWarningSink(warn) }
+        openWithExternalAudio(backend, opened, context, StreamListRules(item.io), resolve).also { it.setWarningSink(warn) }
     } catch (failure: Throwable) {
         // A reader the backend never took over is closed here; close tolerates a second call.
         if (reader != null) { val _ = runCatching { reader.close() } }

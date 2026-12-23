@@ -203,10 +203,14 @@ playlist, but with no `#EXT-X-` tag in it.
 - The first stream on the list that opens plays, so the backups a station lists after its main
   stream take over when that one is down. When none opens, the player reports the last failure.
 - The stream's title is the one the list gives it, `TitleN` in a PLS file and the `#EXTINF` text
-  in an M3U list, unless the stream names itself.
-- The streams open through the list's reader, on its client, so a `MediaIo` of your own serves
-  them through `openRelated`, as for HLS. The player follows a list that names another list, three
+  in an M3U list, unless the stream names itself. The artist and the album that an M3U or XSPF
+  list gives come with it, and a list in an old encoding reads as `openPlaylist` reads it.
+- Each stream opens as an item of its own, with the headers its list gives it, such as the
+  `User-Agent` of an `#EXTVLCOPT` line, so an entry may be a DASH manifest too. The item's own
+  headers go to the streams on the list's server. A `MediaIo` of your own serves the streams
+  through `openRelated`, as for HLS. The player follows a list that names another list, three
   levels deep at most.
+- A list on the disk plays too, by its `.pls`, `.m3u`, `.m3u8` or `.xspf` name.
 - A station's server closes a listener's connection now and then, after a long pause, when its
   encoder restarts or when a load balancer moves the listener. A stream with no length and no
   ranges that carries Shoutcast or Icecast `icy-` headers connects again and goes on from the live

@@ -2009,7 +2009,8 @@ internal class PlaybackCore(
         val io = resolveMediaIo(media, config.network, context)
         val item = if (io == null) media else media.copy(io = { io })
         return try {
-            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, context) }, ::reportWarning, context, unresolved = media, cover = cover)
+            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, context) }, ::reportWarning, context, unresolved = media, cover = cover,
+                lists = StreamListRules(media.io, config.subtitles.fallbackEncoding))
         } catch (failure: Throwable) {
             // A reader the backend never took over is closed here; close tolerates a second call.
             if (io != null) { val _ = runCatching { io.close() } }
@@ -2544,20 +2545,9 @@ internal class PlaybackCore(
                 PlaybackError.SourceUnavailable(uri, cause = null, detail = "the playlist could not be read: ${read.reason}"),
             )
         }
-        val parser = backend.subtitleFileParser()
         return withContext(dispatchers.parse) {
-            val text = decodeSubtitleBytes(
-                bytes,
-                fallback = config.subtitles.fallbackEncoding,
-                eastAsian = { data, encoding -> parser?.decode(data, encoding) },
-            ).text
-            val parsed = io.github.yuroyami.kiteplayer.Playlists.entries(text, uri)
+            backend.listEntries(bytes, uri, headers, config.subtitles.fallbackEncoding)
                 ?: throw playlistRefused(uri, "it is no playlist this player reads; an HLS playlist plays as one item, through open")
-            if (headers.isEmpty()) return@withContext parsed
-            parsed.map { entry ->
-                val item = entry.item
-                if (sameHttpOrigin(item.uri, uri)) PlaylistEntry(item.copy(headers = headers + item.headers), entry.attributes) else entry
-            }
         }
     }
 
@@ -4831,7 +4821,7 @@ internal class PlaybackCore(
             // Only an open that reads through the engine's reader shows its progress, so only such
             // an open can stall. The backend's own protocols carry their own timeouts instead.
             val stallLimit = if (sessionIo != null) config.buffer.stallTimeout else Duration.INFINITE
-            openBackendSession(effectiveItem, stallWatch, stallLimit, report, preemptible = pending == null)
+            openBackendSession(effectiveItem, stallWatch, stallLimit, report, ownReader = item.io, preemptible = pending == null)
         } catch (failure: Throwable) {
             // Every reader on this path is the engine's, whoever supplied the factory, so an open
             // that never produced a session closes it here. The backend's own unwind may have got
@@ -5738,6 +5728,8 @@ internal class PlaybackCore(
         watch: StallWatch,
         stallLimit: Duration,
         report: (PlaybackWarning) -> Unit,
+        /** The application's own reader of [item], which serves the entries of a list of streams too (#1312). */
+        ownReader: io.github.yuroyami.kiteplayer.MediaIoFactory?,
         preemptible: Boolean = true,
     ): BackendSession {
         var outcome: Result<BackendSession>? = null
@@ -5748,7 +5740,10 @@ internal class PlaybackCore(
                 val opening = launch(dispatchers.demux) {
                     outcome = try {
                         Result.success(
-                            openWithExternalAudio(backend, item, openContext()) { input ->
+                            openWithExternalAudio(
+                                backend, item, openContext(),
+                                StreamListRules(ownReader, config.subtitles.fallbackEncoding),
+                            ) { input ->
                                 resolveMediaIo(input, config.network, openContext())?.let { reader ->
                                     reader.setWarningSink { warning -> report(warning) }
                                     ProgressReportingMediaIo(reader, watch)
@@ -11483,6 +11478,7 @@ internal class PlaybackCore(
                         StallWatch(clock),
                         if (reader != null) config.buffer.stallTimeout else Duration.INFINITE,
                         report = {},
+                        ownReader = probing.io,
                         preemptible = preemptible,
                     )
                 } catch (failure: Throwable) {
@@ -17075,7 +17071,7 @@ internal class PlaybackCore(
             // A song's new tags show when this packet is heard, which the actor watches for (#423).
             packet.newContainerTags?.let { tags ->
                 val atUs = packet.pts?.micros ?: readAtUs ?: Long.MIN_VALUE
-                session.tagChanges.update { it + (atUs to tags) }
+                session.tagChanges.update { it + (atUs to session.source.withListNames(tags)) }
             }
             // The stream's timed events, which the actor places on the item's timeline (#702).
             packet.newTimedEvents?.takeIf { it.isNotEmpty() }?.let { events ->
@@ -20758,10 +20754,12 @@ internal suspend fun inspectMedia(
     unresolved: MediaItem = media,
     /** Whether the file's cover picture is read too (#1330). */
     cover: Boolean = false,
+    /** How an item that is a list of streams is read (#1312). */
+    lists: StreamListRules = StreamListRules(unresolved.io),
 ): MediaInspection =
     // A backend open may block its thread, so it never runs on the caller's (#202).
     withContext(blockingWorkDispatcher) {
-        val session = openForInspection(backend, media, context, resolve, warn)
+        val session = openForInspection(backend, media, context, lists, resolve, warn)
         val first: MediaInspection
         val listed: io.github.yuroyami.kiteplayer.spi.SourceRuns?
         try {
@@ -20783,19 +20781,20 @@ internal suspend fun inspectMedia(
             )
             return@withContext first
         }
-        inspectRuns(backend, unresolved, context, resolve, warn, first, listed, timeline)
+        inspectRuns(backend, unresolved, context, lists, resolve, warn, first, listed, timeline)
     }
 
 private suspend fun openForInspection(
     backend: MediaBackend,
     media: MediaItem,
     context: io.github.yuroyami.kiteplayer.spi.OpenContext,
+    lists: StreamListRules,
     resolve: suspend (MediaItem) -> io.github.yuroyami.kiteplayer.MediaIo?,
     warn: (PlaybackWarning) -> Unit,
 ): BackendSession = try {
     // Each external input through the same reader rules as playback, and an input that
     // could not open is said, as at an open (#799).
-    openWithExternalAudio(backend, media, context, resolve).also { it.setWarningSink(warn) }
+    openWithExternalAudio(backend, media, context, lists, resolve).also { it.setWarningSink(warn) }
 } catch (failure: CancellationException) {
     throw failure
 } catch (failure: PlaybackException) {
@@ -20817,6 +20816,7 @@ private suspend fun inspectRuns(
     backend: MediaBackend,
     media: MediaItem,
     context: io.github.yuroyami.kiteplayer.spi.OpenContext,
+    lists: StreamListRules,
     resolve: suspend (MediaItem) -> io.github.yuroyami.kiteplayer.MediaIo?,
     warn: (PlaybackWarning) -> Unit,
     first: MediaInspection,
@@ -20841,7 +20841,7 @@ private suspend fun inspectRuns(
                 reader = if (item.io == null) resolve(item) else null
                 val owned = reader
                 // The first open said what its external inputs gave, so a run's says nothing again.
-                openWithExternalAudio(backend, if (owned == null) item else item.copy(io = { owned }), context, resolve)
+                openWithExternalAudio(backend, if (owned == null) item else item.copy(io = { owned }), context, lists, resolve)
                     .also { it.setWarningSink {} }
             } catch (failure: CancellationException) {
                 val _ = reader?.let { runCatching { it.close() } }

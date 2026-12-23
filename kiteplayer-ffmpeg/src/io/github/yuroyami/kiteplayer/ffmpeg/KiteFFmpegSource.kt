@@ -118,7 +118,7 @@ public class KiteFFmpegSourceFactory : MediaSourceFactory {
  * own and left out the variants, so the player listed no quality to choose or step to (#543).
  */
 internal fun OpenedItem.toSource(): KiteFFmpegSource =
-    KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, listedTitle, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window)
+    KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window)
 
 /**
  * Applies [media]'s filter chains to this source. An audio chain on a build without filter graphs,
@@ -152,8 +152,6 @@ public class KiteFFmpegSource internal constructor(
     private val openedVariant: Int? = null,
     /** True when the URL fallback opened a scheme whose sender pushes media at the pace it plays. */
     realTimeScheme: Boolean = false,
-    /** The title the list of streams the item named gave this stream (#450). */
-    private val listedTitle: String? = null,
     /** The reader of a file still being written, when the item is one (#430). */
     private val growing: GrowingMediaIo? = null,
     /** The seek bar pictures an HLS stream, or a DASH one through its stand-in, names (#433). */
@@ -385,11 +383,7 @@ public class KiteFFmpegSource internal constructor(
     private var commentTags: Map<String, String> =
         commentStream?.let { index -> source.streams.firstOrNull { it.index == index }?.metadata }.orEmpty()
 
-    private val tags = kotlinx.atomicfu.atomic(withListedTitle(containerTags + commentTags))
-
-    // The stream's own title wins; a list's title names a stream that names itself nothing.
-    private fun withListedTitle(found: Map<String, String>): Map<String, String> =
-        if (listedTitle == null || found.keys.any { it.equals("title", ignoreCase = true) }) found else found + ("title" to listedTitle)
+    private val tags = kotlinx.atomicfu.atomic(containerTags + commentTags)
 
     /** The container's own claim, read once at open. Null when it declares none. */
     override val containerBitrateBps: Long? = source.bitrateBps
@@ -724,7 +718,7 @@ public class KiteFFmpegSource internal constructor(
         packet.newContainerTags?.let { containerTags = it }
         val comments = packet.newStreamTags?.takeIf { packet.streamIndex == commentStream }
         if (comments != null) commentTags = comments
-        val newTags = if (packet.newContainerTags != null || comments != null) withListedTitle(containerTags + commentTags) else null
+        val newTags = if (packet.newContainerTags != null || comments != null) containerTags + commentTags else null
         if (newTags != null) tags.value = newTags
         val tracks = fanOut[packet.streamIndex]
         if (tracks != null) for (track in 1 until tracks.size) copies.addLast(packet.duplicate().toPlayer(mapper, index = tracks[track]))

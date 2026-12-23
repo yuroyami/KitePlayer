@@ -2,4 +2,5 @@
 #   <module> <class, or a pattern with *>: <the reason>
 # scripts/check-api-pages.py reads this file (#1115).
 kiteplayer io.github.yuroyami.kiteplayer.KitePlayers: the JVM name of a file of functions, whose pages are in the package
+kiteplayer-core io.github.yuroyami.kiteplayer.spi.StreamListFound: internal to the modules of KitePlayer, and hidden from apps
 kiteplayer-carplay *: iOS code only, and the Dokka plugin takes its classpath from a JVM build of the module

@@ -57,15 +57,18 @@ internal fun externalAudioStreamIndex(input: Int, stream: Int): Int =
  * open the address. The engine passes its network resolver. An input that cannot open, or holds no
  * audio track, is left out with [PlaybackWarning.AudioSourceUnreadable], which the session hands to
  * its warning sink. Only a failure of the media itself fails the open.
+ *
+ * An item that is a list of streams opens its first entry that opens (#1312), read as [lists] says.
  */
 internal suspend fun openWithExternalAudio(
     backend: MediaBackend,
     item: MediaItem,
     context: OpenContext = OpenContext(),
+    lists: StreamListRules = StreamListRules(item.io),
     resolve: suspend (MediaItem) -> MediaIo? = { null },
 ): BackendSession {
-    if (item.externalAudio.isEmpty()) return backend.open(item, context)
-    val main = backend.open(item, context)
+    val main = openStreamOrList(backend, item, context, lists, resolve)
+    if (item.externalAudio.isEmpty()) return main
     val inputs = ArrayList<ExternalAudioInput>()
     val leftOut = ArrayList<PlaybackWarning>()
     try {

@@ -548,6 +548,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A station list opened with `open` keeps the headers of each entry, the names it gives and its text
+  encoding, and works from a file on the disk too (#1312).
 - In Swift, `play` and `setSpeed` throw a typed error (#1204).
 - A slow Swift loop over the position gets the newest value and not a growing backlog (#1120).
 - A Swift player that is freed stops playing, and a closed one says idle (#1095).

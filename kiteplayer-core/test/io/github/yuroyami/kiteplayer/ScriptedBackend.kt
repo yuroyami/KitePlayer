@@ -2171,6 +2171,9 @@ internal class ScriptedSink(
     /** The compressed formats this device passes to a receiver (#180). None by default. */
     var passthroughEncodings: Set<io.github.yuroyami.kiteplayer.AudioEncoding> = emptySet()
 
+    /** True makes this device say yes to a compressed format and refuse it at the open (#1148). */
+    var passthroughOpenFails: Boolean = false
+
     /** How many compressed units the device takes before it starts to play, as a real one does (#1156). */
     var unitsBeforeStart: Int = 0
 
@@ -2194,6 +2197,7 @@ internal class ScriptedSink(
         render: io.github.yuroyami.kiteplayer.spi.EncodedRenderCallback,
     ): io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat {
         if (faults.sinkOpenFails) error("the scripted device refuses to open")
+        if (passthroughOpenFails) error("another app holds the direct output")
         check(format.encoding in passthroughEncodings) { "the scripted device does not take ${format.encoding}" }
         calls += "openPassthrough"
         openCount++

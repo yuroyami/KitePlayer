@@ -290,8 +290,17 @@ public class AudioTrackSink internal constructor(
     /** The passthrough writer while a compressed track is open, or null (#180). */
     @Volatile private var encoded: EncodedTrackOutput? = null
 
-    override fun supportsPassthrough(format: EncodedAudioFormat): Boolean =
-        runCatching { passthroughCheck(format) }.getOrDefault(false)
+    override fun supportsPassthrough(format: EncodedAudioFormat): Boolean {
+        val taken = takes(format)
+        synchronized(lifecycle) { passthroughAnswers[format] = taken }
+        return taken
+    }
+
+    private fun takes(format: EncodedAudioFormat): Boolean = runCatching { passthroughCheck(format) }.getOrDefault(false)
+
+    /* What the route said to each compressed format the engine asked about, for the watch to compare
+     * against: a receiver turned on during playback changes an answer (#1148). Under [lifecycle]. */
+    private val passthroughAnswers = LinkedHashMap<EncodedAudioFormat, Boolean>()
 
     override suspend fun openPassthrough(format: EncodedAudioFormat, render: EncodedRenderCallback): EncodedAudioFormat {
         val track = synchronized(lifecycle) {
@@ -306,8 +315,13 @@ public class AudioTrackSink internal constructor(
                 track.release()
                 throw failure
             }
-            encoded = EncodedTrackOutput(track, format, render, clock)
+            encoded = EncodedTrackOutput(track, format, render, clock) { why ->
+                eventFlow.tryEmit(
+                    AudioSinkEvent.FormatChangeRequested("the receiver takes no more ${format.encoding} ($why)", replace = true),
+                )
+            }
             state = AudioOutputState(AudioOutputMode.Passthrough, format.channels, format.sampleRate, codec = format.codec)
+            if (stopWatch == null) stopWatch = probe?.watch(::outputMayHaveChanged)
         }
         return format
     }
@@ -410,6 +424,7 @@ public class AudioTrackSink internal constructor(
             }
             return
         }
+        if (passthroughMayHaveChanged()) return
         val request = openedRequest ?: return
         val before = openedPlan ?: return
         if (synchronized(lifecycle) { closed }) return
@@ -425,6 +440,29 @@ public class AudioTrackSink internal constructor(
                 },
             ),
         )
+    }
+
+    /**
+     * Asks for a new output when a receiver that takes the track's compressed sound came, or the one
+     * it plays through no longer does (#1148). The engine then makes its plan again. True when this
+     * sink passes sound through, for which the channels of the route say nothing.
+     */
+    private fun passthroughMayHaveChanged(): Boolean {
+        val passing = encoded != null
+        val changed = synchronized(lifecycle) {
+            passthroughAnswers.keys.filter { takes(it) != passthroughAnswers[it] }.onEach { format ->
+                passthroughAnswers[format] = passthroughAnswers[format] != true
+            }
+        }
+        if (changed.isEmpty()) return passing
+        val gone = changed.filter { passthroughAnswers[it] != true }
+        eventFlow.tryEmit(
+            AudioSinkEvent.FormatChangeRequested(
+                if (gone.isEmpty()) "the output takes ${changed.first().encoding} as it is" else "the output no longer takes ${gone.first().encoding} as it is",
+                replace = passing && gone.any { it.codec == state?.codec },
+            ),
+        )
+        return true
     }
 
     override suspend fun start() {

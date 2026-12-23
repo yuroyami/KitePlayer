@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.spi.AudioSinkEvent
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -115,6 +117,36 @@ class PassthroughPlaybackTest {
         harness.close()
     }
 
+    private fun CoreHarness.modeRefusals(): List<String> = core.warningHistory().map { it.warning }
+        .filterIsInstance<PlaybackWarning.AudioOutputModeRefused>().map { it.detail }
+
+    /** The receiver says yes and refuses at the open, as when another app holds the direct output (#1148). */
+    @Test
+    fun aReceiverThatRefusesTheOpenGetsDecodedSoundAndOneWarning() = runTest {
+        val harness = harness(this)
+        harness.sink.passthroughOpenFails = true
+        harness.core.open(MediaItem("scripted://ac3-busy"))
+        harness.core.play()
+        harness.run(1.seconds)
+
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        assertTrue(harness.core.position().inWholeMilliseconds in 700..1_100, "${harness.core.position()}")
+        assertEquals(listOf("open"), harness.sink.calls.filter { it.startsWith("open") }, "the same device opened for samples")
+        assertTrue(harness.sink.framesPlayed > 30_000)
+        val refused = harness.modeRefusals().single()
+        assertTrue("another app holds the direct output" in refused, refused)
+        harness.core.seek(Pts(2_000_000), SeekMode.KeyframeThenRefine)
+        harness.run(500.milliseconds)
+        assertTrue(harness.core.position().inWholeMilliseconds > 2_200, "the decoder follows a seek: ${harness.core.position()}")
+        harness.close()
+    }
+
+    private fun eventHarness(scope: kotlinx.coroutines.test.TestScope, script: MediaScript = script()) =
+        CoreHarness(
+            scope, script = script, publishesSinkEvents = true,
+            config = PlayerConfig(audio = AudioConfig(outputMode = AudioOutputMode.Passthrough)),
+        )
+
     /** A receiver plays nothing until its buffer is full, and the position waits for the sound (#1156). */
     @Test
     fun thePositionWaitsUntilTheReceiverStartsToPlay() = runTest {
@@ -129,6 +161,66 @@ class PassthroughPlaybackTest {
         harness.run(1.seconds)
         val position = harness.core.position().inWholeMilliseconds
         assertTrue(position in 700..1_050, "the clock runs from the first sound: $position ms")
+        harness.close()
+    }
+
+    /** The receiver is turned off: its output dies, and the phone's speaker plays decoded sound (#1148). */
+    @Test
+    fun aReceiverThatLeavesHandsTheSoundToADecoder() = runTest {
+        val harness = eventHarness(this)
+        harness.sink.passthroughEncodings = setOf(AudioEncoding.Ac3)
+        harness.core.open(MediaItem("scripted://ac3-leaves"))
+        harness.core.play()
+        harness.run(500.milliseconds)
+
+        val speaker = ScriptedSink(publishesEvents = true)
+        harness.output.laterSinks += speaker
+        backgroundScope.launch { speaker.runDevice(harness.clock) }
+        harness.sink.publish(AudioSinkEvent.FormatChangeRequested("the receiver took no more sound", replace = true))
+        harness.run(1_500.milliseconds)
+
+        assertTrue(harness.sink.closed)
+        assertTrue(speaker.isRunning && speaker.framesPlayed > 30_000, "${speaker.framesPlayed} frames")
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        assertTrue(harness.core.position().inWholeMilliseconds in 1_700..2_100, "${harness.core.position()}")
+        assertEquals(1, harness.modeRefusals().size, "${harness.modeRefusals()}")
+
+        // And it comes back on, with the same track passing through again.
+        val receiver = ScriptedSink(publishesEvents = true).also { it.passthroughEncodings = setOf(AudioEncoding.Ac3) }
+        harness.output.laterSinks += receiver
+        backgroundScope.launch { receiver.runDevice(harness.clock) }
+        speaker.publish(AudioSinkEvent.FormatChangeRequested("the output takes other compressed formats now"))
+        harness.run(1.seconds)
+        assertTrue(speaker.closed)
+        assertEquals(AudioOutputMode.Passthrough, harness.core.snapshots.value.audioOutput?.mode)
+        val labels = receiver.unitsPlayed.map(::labelOf)
+        assertTrue(labels.size > 15, "$labels")
+        assertEquals(labels.indices.map { labels.first() + it * 32L }, labels, "whole units in order")
+        harness.close()
+    }
+
+    /** A receiver that says yes and dies again and again is given up after its second death (#1148). */
+    @Test
+    fun aReceiverThatDiesTwiceIsNotOpenedAThirdTime() = runTest {
+        val harness = eventHarness(this)
+        harness.sink.passthroughEncodings = setOf(AudioEncoding.Ac3)
+        harness.core.open(MediaItem("scripted://ac3-dies"))
+        harness.core.play()
+        harness.run(300.milliseconds)
+        var current = harness.sink
+        val opened = mutableListOf<ScriptedSink>()
+        repeat(2) {
+            val next = ScriptedSink(publishesEvents = true).also { it.passthroughEncodings = setOf(AudioEncoding.Ac3) }
+            opened += next
+            harness.output.laterSinks += next
+            backgroundScope.launch { next.runDevice(harness.clock) }
+            current.publish(AudioSinkEvent.FormatChangeRequested("the receiver took no more sound", replace = true))
+            harness.run(500.milliseconds)
+            current = next
+        }
+        assertEquals("openPassthrough", opened[0].calls.first())
+        assertEquals("open", opened[1].calls.first(), "decoded from here on")
+        assertTrue(opened[1].framesPlayed > 10_000)
         harness.close()
     }
 }

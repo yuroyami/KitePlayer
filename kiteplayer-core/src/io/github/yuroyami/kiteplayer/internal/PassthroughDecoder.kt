@@ -21,10 +21,31 @@ import io.github.yuroyami.kiteplayer.spi.SampleFormat
 internal class PassthroughDecoder(
     val format: EncodedAudioFormat,
     private val coreOnly: Boolean,
+    /** Makes the decoder that takes over when the output refuses after all, or null when none can. */
+    private val decoding: suspend () -> AudioDecoder? = { null },
 ) : AudioDecoder {
 
+    private val encodedFormat = AudioFormat(format.sampleRate, format.channels, SampleFormat.S16)
+
+    /** The decoder of a track whose units the output refused at its open (#1148). */
+    private var instead: AudioDecoder? = null
+
+    /** False once the track is decoded after all. */
+    val passes: Boolean get() = instead == null
+
+    /**
+     * Decodes the track from here on, before any packet has come. False when no decoder takes it.
+     * Belongs to the audio decode lane, like the rest of a decoder.
+     */
+    suspend fun decodeInstead(): Boolean {
+        val decoder = decoding() ?: return false
+        decoder.flush(generation)
+        instead = decoder
+        return true
+    }
+
     /** The decoded format the receiver plays, which the engine sizes and dates by. */
-    override val outputFormat: AudioFormat = AudioFormat(format.sampleRate, format.channels, SampleFormat.S16)
+    override val outputFormat: AudioFormat get() = instead?.outputFormat ?: encodedFormat
 
     private var pending: EncodedAudioBuffer? = null
     private var generation = Generation(0)
@@ -37,6 +58,7 @@ internal class PassthroughDecoder(
         private set
 
     override suspend fun send(packet: PlayerPacket?): Boolean {
+        instead?.let { return it.send(packet) }
         if (pending != null) return false
         if (packet == null) {
             draining = true
@@ -57,6 +79,7 @@ internal class PassthroughDecoder(
     }
 
     override suspend fun receive(): AudioBuffer? {
+        instead?.let { return it.receive() }
         val next = pending
         if (next != null) {
             pending = null
@@ -66,9 +89,10 @@ internal class PassthroughDecoder(
         return null
     }
 
-    override val isDrained: Boolean get() = drained
+    override val isDrained: Boolean get() = instead?.isDrained ?: drained
 
     override suspend fun flush(newGeneration: Generation) {
+        instead?.flush(newGeneration)
         pending = null
         generation = newGeneration
         draining = false
@@ -77,9 +101,14 @@ internal class PassthroughDecoder(
     }
 
     override fun close() {
+        instead?.close()
         pending = null
     }
 }
+
+/** The compressed format [this] passes through, or null for a decoder that decodes. */
+internal val AudioDecoder?.passing: EncodedAudioFormat?
+    get() = (this as? PassthroughDecoder)?.takeIf { it.passes }?.format
 
 /** One encoded unit on its way to a passthrough output (#180). It holds no samples. */
 internal class EncodedAudioBuffer(

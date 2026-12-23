@@ -1,8 +1,7 @@
 # 360 degree video
 
-This document is the design for issue #460, and the player now does what it says. It states the
-public API, what the player does with a 360 degree video, how the renderers draw one, and which of
-them do. Where building it changed a detail, the detail here is the one that was built.
+This page says what the player does with a 360 degree video: the public API, how the renderers draw
+one, and which of them do (#460).
 
 ## What a 360 degree file says
 
@@ -23,7 +22,7 @@ panorama, which is still what a renderer that cannot draw a view shows.
 
 ## What KiteFFmpeg gives
 
-KiteFFmpeg 0.6.0, which this repository pins, reports each video stream's mapping as `spherical`, a
+KiteFFmpeg reports each video stream's mapping as `spherical`, a
 `SphericalMapping` (KiteFFmpeg #139): the projection, with what that projection carries, and the
 pose in degrees. Its projections are equirectangular, a tile of an equirectangular picture with its
 four bounds, a cube map with its padding, half equirectangular, rectilinear, fisheye and Apple's
@@ -38,7 +37,7 @@ state, and draws the view.
 
 ```kotlin
 /** How a 360 degree video's pictures cover the sphere around the viewer, as its file states it (#460). */
-public data class VideoProjection(
+public class VideoProjection(
     /** The shape the picture takes on the sphere. */
     val kind: ProjectionKind,
     /**
@@ -68,14 +67,14 @@ public sealed interface ProjectionKind {
     public data class Other(val name: String) : ProjectionKind
 }
 
-public data class TrackInfo(
+public class TrackInfo(
     // ...
     /** How the track's pictures cover the sphere, for a 360 degree video, or null for a flat one (#460). */
     val projection: VideoProjection? = null,
 )
 
 /** Where the viewer looks into a 360 degree video, and how wide the view is (#460). */
-public data class SphericalView(
+public class SphericalView(
     /** Degrees to the right of where the file starts the view. Any value: a whole turn is 360. */
     val yaw: Float = 0f,
     /** Degrees up, from -90 (straight down) to 90 (straight up). */
@@ -101,7 +100,7 @@ public class KitePlayer {
     public fun setSphericalView(view: SphericalView)
 }
 
-public data class PlayerSnapshot(
+public class PlayerSnapshot(
     // ...
     /** The view into a 360 degree video (#460). See [KitePlayer.setSphericalView]. */
     val sphericalView: SphericalView = SphericalView(),
@@ -196,7 +195,7 @@ One member joins `PlayerStreamInfo` in the `spi` package, defaulted so that ever
 keeps compiling:
 
 ```kotlin
-public data class PlayerStreamInfo(
+public class PlayerStreamInfo(
     // ...
     /** How the stream's pictures cover the sphere, or null for a flat stream (#460). */
     val projection: VideoProjection? = null,
@@ -348,23 +347,9 @@ The tests:
 Each test was seen to fail with the projection taken out, or a turn's sign flipped, before it was
 seen to pass.
 
-## Not in this design
-
-Each of these is a later issue if it is wanted:
+## What is not there
 
 - **Cube maps**, fisheye and the other projections, which `ProjectionKind` already names.
-- **Stereo 3D**, where each eye has half the picture, has its own design in `docs/stereo-video.md` (#697).
+- **Stereo 3D**, where each eye has half the picture, has a page of its own, [Stereo 3D video](stereo-video.md).
 - **A drag and a sensor in the built-in controls**. An application turns the view itself for now.
 - **A capture of the view**, which `captureFrame` does not take.
-
-## The order of the work
-
-1. The projection on `PlayerStreamInfo` and `TrackInfo`, `SphericalView`, `setSphericalView`, the
-   snapshot, the memento, the web worker's messages, the renderer interface and the warning, the
-   fixtures and the script. Nothing drew differently yet.
-2. The Compose canvas path, with the oracle and its tests.
-3. The web's WebGL pass and its browser test.
-4. The user documentation, the changelog and the follow-up issues: #586 for the Metal renderer and
-   Android's platform view, and #587 for the desktop's native view.
-
-Each step regenerates the ABI dumps it changes and carries its own tests.

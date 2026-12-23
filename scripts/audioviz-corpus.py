@@ -15,7 +15,7 @@ archive are committed in kiteplayer-audioviz/corpus/; the audio is one archive, 
         annotations and notes, and packs the clips into build/audioviz-corpus/ as the archive to
         upload. DIR caches the downloads. Needs ffmpeg and the pretty_midi package.
 
-The three sources, as the owner decided on #681:
+The three sources, each under CC BY 4.0 with a truth of its own (#681):
 
 - Slakh2100, through BabySlakh, its official 20-song subset at 16 kHz (Zenodo 4603870): mixes
   rendered from MIDI, so beats and onsets are exact. It gates.

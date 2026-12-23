@@ -1,7 +1,10 @@
 # Controlling the player
 
-This page lists what a `KitePlayer` can do, grouped by area. Every call works while media plays,
-and the player publishes the result on `player.state`, which lets a UI read it back. The
+This page lists what a `KitePlayer` can do, grouped by area. The player publishes the
+result of each call on `player.state`, which lets a UI read it back. `open`, `openQueue` and
+`openPlaylist` throw an `IllegalStateException` while something is open, so call `stop()` first. They
+return with the player paused on the first frame, so call `play()` after them. Every other call works
+while media plays. The
 [API reference](https://yuroyami.github.io/KitePlayer/) has the full signatures.
 
 | Area | What to call |

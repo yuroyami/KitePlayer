@@ -13,7 +13,7 @@ change of method after this first scoring needs a new method version and a fresh
 ## What it holds
 
 Nineteen clips of at most 30 seconds, from three public datasets, each under Creative Commons
-Attribution 4.0. The owner chose the sources on #681; `scripts/audioviz-corpus.py build` reads
+Attribution 4.0 (#681). `scripts/audioviz-corpus.py build` reads
 each licence from its primary source and stops if it is not CC BY 4.0, and it did not stop on
 2026-12-11. GTZAN was refused: it holds excerpts of commercial recordings with no licence for this
 use.
@@ -37,8 +37,8 @@ use.
 - **Each clip's notes file** (`name.notes.txt`) gives its source file, licence, credit, category,
   how its truth was made and the matching rule.
 - **A caveat on Slakh.** Its MIDI comes from the Lakh MIDI Dataset, which matched user-made MIDI
-  files to commercial songs. Slakh's own licence is CC BY 4.0, and the owner accepted it on #681;
-  the compositions themselves are someone else's.
+  files to commercial songs. Slakh's own licence is CC BY 4.0. It
+  covers the renderings, and the compositions themselves are someone else's (#681).
 
 The standard's categories that no clip covers, reported as missing rather than filled with a
 guess: tempo changes, half and double time ambiguity, rubato, ambient passages, silence, bass with

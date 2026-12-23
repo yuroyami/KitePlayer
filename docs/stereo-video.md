@@ -1,8 +1,7 @@
 # Stereo 3D video
 
-This document is the design for issue #697. It states the public API, what the player does with a
-stereo 3D video, and which renderers draw what. The shape is the one the owner decided in the
-issue. Where building it changes a detail, the detail here is the one that was built.
+This page says what the player does with a stereo 3D video: the public API, which eye it shows, and
+which renderers draw both eyes (#697).
 
 ## What a stereo 3D file says
 
@@ -23,7 +22,7 @@ A player that does not read this draws both views squeezed into one picture.
 
 ## What KiteFFmpeg gives
 
-KiteFFmpeg 0.8.0, which this repository pins, reports each video stream's layout as `stereo3d`, a
+KiteFFmpeg reports each video stream's layout as `stereo3d`, a
 `Stereo3D` with FFmpeg's packing type, the inverted flag, which views the stream holds and the
 primary eye. FFmpeg reads it and splits nothing, so the player needs no FFmpeg change.
 
@@ -105,7 +104,7 @@ eye's half before anything else draws it:
   sphere in the spherical view.
 
 The cut is a crop on each decoded frame, so every renderer that honours `VideoFrame.crop` shows one
-eye with no change of its own, as the owner asked. The engine asks for it by handing the video
+eye with no change of its own. The engine asks for it by handing the video
 decoder a copy of the stream whose `stereo3d` names the eye to show as its `primaryEye`, or whose
 `stereo3d` is null when the whole picture is wanted. A decoder takes the crop and the size of each
 frame from two helpers in the `spi` package, which every decoder of this repository calls:
@@ -246,14 +245,3 @@ The tests:
   `KiteVideo` on the desktop JVM, against the first picture of the half packed clip that
   `scripts/testmedia.sh` runs through that filter into `stereo/sbs-half-arcd.rgb`; and in
   `kiteplayer-ffmpeg`, that a renderer which draws none gets the primary eye and one warning.
-
-## The order of the work
-
-1. This design and the public declarations, with their ABI dumps and the web worker's messages.
-   Nothing draws differently yet.
-2. The layout from KiteFFmpeg's stream info to the track, with the fixtures.
-3. The one-eye cut in the engine and the decoders, with its tests. The FFmpeg decoder and the
-   Android MediaCodec decoder both cut; only the first is tested here, because the MediaCodec path
-   runs on a device.
-4. The anaglyph on each renderer that can draw it, one at a time. `KiteVideo` on Skia is done;
-   the Metal renderer and the Android ones need a Mac or a device to build and test on.

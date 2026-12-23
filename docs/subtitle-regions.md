@@ -29,13 +29,13 @@ every exhaustive `when` over the cue types still compiles. Source compatible; th
 `copy` of `CueLayout` gain two parameters, as they did for #499.
 
 ```kotlin
-public data class CueLayout(
+public class CueLayout(
     // ... the fields of today, then:
     val region: CueRegion? = null,
     val regionOrder: Int = 0,
 )
 
-public data class CueRegion(
+public class CueRegion(
     val id: String,
     val left: Float,
     val top: Float,

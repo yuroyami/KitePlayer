@@ -90,6 +90,7 @@ base() {
     run python3 scripts/capabilities.py
     run python3 scripts/check-licences.py
     run python3 scripts/check-changelog.py
+    run python3 scripts/check-doc-types.py
     run python3 scripts/check-version.py
     run ./scripts/check-artifact-size.sh --lines
     run python3 scripts/check-internal-api.py

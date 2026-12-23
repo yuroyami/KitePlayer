@@ -273,7 +273,7 @@ Each line is something that bit someone. Delete a line when it stops being true.
   `convert()`, and compare the result after `toLong()`.
 - The atomicfu library is a plain dependency. The Kotlin Toolchain applies no atomicfu bytecode
   transform, so each atomic stays a real atomicfu object at run time.
-- The API site comes from the Dokka 2.3.0-Beta command line, which `build-plugins/dokka` runs for
+- The API site comes from the Dokka 2.3.1 command line, which `build-plugins/dokka` runs for
   each module. `./kotlin do dokka` writes the pages of each module, and `./kotlin do dokkaSite`
   merges them into `build/dokka/html`. The plugin documents the common `src/` folder of a module. A
   platform folder is on the site only when the module lists it under `dokka.platformSourceDirs`.

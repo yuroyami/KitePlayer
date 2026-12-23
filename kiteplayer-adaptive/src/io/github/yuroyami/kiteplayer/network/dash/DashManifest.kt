@@ -1445,7 +1445,7 @@ public object DashManifestParser {
             require(segmentMicros > 0) { "degenerate segment duration" }
             // endNumber names the last segment, so it counts them when the duration does not.
             val numbered = template.endNumber?.let { (minus(it, template.startNumber, "the segment count") + 1).coerceAtLeast(0) }
-            val counted = durationMicros?.let { it / segmentMicros + if (it % segmentMicros != 0L) 1 else 0 }
+            val counted = durationMicros?.let { countOver(it, segmentDuration, template.timescale) }
             val count = listOfNotNull(numbered, counted).minOrNull()
                 ?: throw IllegalArgumentException("cannot count segments without a duration")
             budget.reserve(count)
@@ -1515,6 +1515,16 @@ public object DashManifestParser {
     private class LiveWindow(val fromMicros: Long, val edgeMicros: Long)
 
     /**
+     * How many segments of [duration] ticks [totalMicros] holds, the last one whole or not. Counted
+     * in ticks, because a length cut to whole microseconds is wrong by its fraction for each segment
+     * (#1135).
+     */
+    private fun countOver(totalMicros: Long, duration: Long, timescale: Long): Long {
+        val ticks = rescale(totalMicros, timescale, 1_000_000L, "the period in timescale units")
+        return ticks / duration + if (ticks % duration != 0L) 1 else 0
+    }
+
+    /**
      * Whether a live [manifest] states an end that the clock has passed: a packager ends a live
      * event by stating `mediaPresentationDuration` in an update (DASH-IF IOP), and the presentation
      * then ends that long after its availability start (#616).
@@ -1558,9 +1568,9 @@ public object DashManifestParser {
         for ((index, entry) in list.segments.withIndex()) {
             val (startMicros, durationMicros) = when {
                 list.duration != null -> {
-                    val each = rescale(list.duration, 1_000_000L, list.timescale, "the segment duration")
-                    require(each > 0) { "degenerate segment duration" }
-                    times(index.toLong(), each, "a segment start") to each
+                    fun at(place: Long) = rescale(times(place, list.duration, "a segment start"), 1_000_000L, list.timescale, "a segment start")
+                    require(at(1) > 0) { "degenerate segment duration" }
+                    at(index.toLong()).let { it to at(index + 1L) - it }
                 }
                 else -> {
                     val total = requireNotNull(totalMicros) { "a SegmentList without durations needs a total duration" }
@@ -1633,32 +1643,33 @@ public object DashManifestParser {
                 first = 0
                 end = when (val total = totalMicros) {
                     null -> count ?: throw IllegalArgumentException("cannot count segments without a duration")
-                    else -> total / segmentMicros + if (total % segmentMicros != 0L) 1 else 0
+                    else -> countOver(total, segmentDuration, template.timescale)
                 }
             } else {
                 // Segment k ends at (k + 1) segment lengths, and is available once that has passed.
-                end = if (window.edgeMicros < segmentMicros) 0 else window.edgeMicros / segmentMicros
-                first = if (window.fromMicros < 0) 0 else window.fromMicros / segmentMicros
+                // Counted in the manifest's own ticks: a length cut to microseconds gave a stream
+                // that counts from 1970 a hundred segments that do not exist yet (#1135).
+                fun passed(micros: Long): Long =
+                    if (micros < 0) 0 else rescale(micros, template.timescale, 1_000_000L, "the live edge") / segmentDuration
+                end = passed(window.edgeMicros)
+                first = passed(window.fromMicros)
                 // A live presentation that states its length has no segment past it, so the clock
                 // alone listed segments that do not exist after the event ended (#616).
-                totalMicros?.let { total -> end = minOf(end, total / segmentMicros + if (total % segmentMicros != 0L) 1 else 0) }
+                totalMicros?.let { total -> end = minOf(end, countOver(total, segmentDuration, template.timescale)) }
             }
             if (count != null) end = minOf(end, count)
             if (liveLimit != null && end - first > liveLimit) first = end - liveLimit
             budget.reserve((end - first).coerceAtLeast(0))
+            fun startOf(k: Long) = rescale(times(k, segmentDuration, "a segment time"), 1_000_000L, template.timescale, "a segment start")
             for (k in first until end) {
-                val startMicros = times(k, segmentMicros, "a segment start")
+                val startMicros = startOf(k)
                 // The last segment of a finished presentation ends with it, not a whole length later.
-                val durationMicros = if (totalMicros != null) {
-                    minOf(segmentMicros, totalMicros - startMicros)
-                } else {
-                    segmentMicros
-                }
+                val next = startOf(k + 1)
                 add(
                     plus(template.startNumber, k, "a segment number"),
                     times(k, segmentDuration, "a segment time"),
                     startMicros,
-                    durationMicros,
+                    (if (totalMicros != null) minOf(next, totalMicros) else next) - startMicros,
                 )
             }
         }

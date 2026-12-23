@@ -372,6 +372,32 @@ class DashLiveAndNamesTest {
         assertTrue(DashHls.carries(period), "clear sound is still there to carry")
     }
 
+    private fun livePlan(template: String, now: Long, attributes: String = "", start: String = "1970-01-01T00:00:00Z"): List<DashTimedSegment> {
+        val manifest = parse(
+            """<MPD type="dynamic" availabilityStartTime="$start" $attributes><Period start="PT0S">
+                <AdaptationSet contentType="video" mimeType="video/mp4">
+                    <SegmentTemplate media="v-${'$'}Number${'$'}.m4s" startNumber="0" $template
+                    <Representation id="v" bandwidth="1"/>
+                </AdaptationSet></Period></MPD>""",
+        )
+        val period = manifest.periods.single()
+        val representation = period.adaptationSets.single().representations.single()
+        return assertNotNull(DashManifestParser.timedPlan(manifest, period, representation, DashUrlPolicy.Default, now)).segments
+    }
+
+    /** A segment length that is no whole number of microseconds adds no error for each segment since 1970 (#1135). */
+    @Test
+    fun theLiveEdgeIsCountedInTheManifestsOwnUnits() {
+        val now = 1_797_897_600_000_000L
+        for ((duration, timescale) in listOf(96_256L to 48_000L, 300_300L to 90_000L)) {
+            val segments = livePlan("""timescale="$timescale" duration="$duration"/>""", now, """timeShiftBufferDepth="PT60S"""")
+            val ended = now / 1_000_000 * timescale / duration
+            assertEquals(ended - 1, segments.last().number, "segments of $duration that do not exist yet are listed")
+            assertTrue(segments.last().let { it.startMicros + it.durationMicros } in now - 4_000_000..now)
+            assertEquals(segments.map { it.startMicros + it.durationMicros }.dropLast(1), segments.map { it.startMicros }.drop(1), "one begins where the last ends")
+        }
+    }
+
     private suspend fun MediaIo.readAll(): ByteArray {
         var out = ByteArray(0)
         val buffer = ByteArray(4096)

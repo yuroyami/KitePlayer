@@ -66,6 +66,8 @@ plugins:
     enabled: true
   publication-check:
     enabled: true
+  library-version:
+    enabled: true
   abi-check:
     enabled: true
     androidDumpDir: api/android

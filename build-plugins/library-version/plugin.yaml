@@ -1,0 +1,11 @@
+# Writes LIBRARY_VERSION, which KitePlayer.VERSION is, from settings.publishing.version (#1131).
+tasks:
+  constant:
+    action: !io.github.yuroyami.kiteplayer.build.version.writeLibraryVersion
+      version: ${module.settings.publishing.version}
+      sources: ${taskOutputDir}/kotlin
+
+generated:
+  sources:
+    - language: kotlin
+      directory: ${tasks.constant.action.sources}

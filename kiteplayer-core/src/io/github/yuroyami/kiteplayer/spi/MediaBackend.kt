@@ -53,6 +53,13 @@ public interface MediaBackend {
     public fun describeForDiagnostics(): String = this::class.simpleName ?: "backend"
 
     /**
+     * The version and the build of the media library behind this backend, for a support bundle, or
+     * null when it has none to tell (#1131). It may load that library, and the engine takes a throw
+     * for null.
+     */
+    public val version: String? get() = null
+
+    /**
      * The parser for external subtitle FILES, or null when this backend brings none.
      *
      * The engine owns reading the file and timing the cues; the parsing lives above the core

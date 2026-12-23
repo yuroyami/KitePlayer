@@ -36,3 +36,10 @@ private const val INITIAL_CAPACITY = 64 * 1024
 /** One word per native family; the exact target is the build knows-better detail. */
 @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
 internal actual val playerPlatformName: String = kotlin.native.Platform.osFamily.name.lowercase()
+
+@OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+internal actual fun playerSystemDescription(): String =
+    "${kotlin.native.Platform.osFamily.name} ${nativeSystemVersion()} ${kotlin.native.Platform.cpuArchitecture.name}"
+
+/** The version of the system this runs on. */
+internal expect fun nativeSystemVersion(): String

@@ -15757,10 +15757,13 @@ internal class PlaybackCore(
     private val warningFence = kotlinx.atomicfu.locks.SynchronizedObject()
     private val warningLog = ArrayDeque<TimedWarning>()
 
+    /** What the media backend says of its library, or null (#1131). */
+    fun backendVersion(): String? = runCatching { backend.version }.getOrNull()
+
     /**
      * Everything a bug report needs, in one string: the resolved
      * configuration, the backends by name, the tracks and selections, the three published
-     * snapshots, the KD artifacts attached to the session, and the warning history. Reads only
+     * snapshots, the filters attached to the session, and the warning history. Reads only
      * published state, so it is safe from any thread at any moment, including after failure,
      * which is when it is usually called.
      */
@@ -15817,6 +15820,22 @@ internal class PlaybackCore(
         appendLine("  syncMode          ${config.syncMode}")
         appendLine("  buffer            ready=${config.buffer.readyDuration}/${config.buffer.readyPackets}p " +
             "soft=${config.buffer.softTarget} frames=${config.buffer.videoFrameQueue}")
+        appendLine("  readAhead         ${config.buffer.totalDuration}/${config.buffer.totalBytes}B " +
+            "stallTimeout=${config.buffer.stallTimeout} decoderTimeout=${config.buffer.decoderTimeout} liveDelay=${config.buffer.liveDelay ?: "none"}")
+        appendLine("  audio             ${config.audio}")
+        val subtitles = config.subtitles
+        // Without the fonts, whose names are of the application's files.
+        appendLine("  subtitles         languages=${subtitles.preferredLanguages} secondary=${subtitles.secondaryLanguages} " +
+            "autoSelect=${subtitles.autoSelect} forced=${subtitles.autoSelectForced} withMatchingAudio=${subtitles.withMatchingAudio} " +
+            "delay=${subtitles.delay} fontScale=${subtitles.fontScale} typesetting=${subtitles.typesetting} " +
+            "fallbackEncoding=${subtitles.fallbackEncoding} style=${subtitles.style}")
+        // By whether each is set: a resolver, a store or a proxy can name a server or carry a password.
+        val network = config.network
+        fun set(value: Any?) = if (value == null) "none" else "set"
+        appendLine("  network           resolver=${set(network.ioResolver)} autoResolve=${network.autoResolve} " +
+            "recovery=${network.recovery?.maxWait ?: "none"} proxy=${set(network.proxy)} segmentStore=${set(network.segmentStore)} " +
+            "downloadStore=${set(network.downloadStore)} offline=${network.offline} cache=${network.ioCache}")
+        appendLine("  queue             ${config.queue}")
         appendLine("  intervals         progress=${config.progressInterval} stats=${config.statsInterval}")
         appendLine("  speed=${snapshot.speed} volume=${snapshot.volume} muted=${snapshot.muted} loop=${snapshot.loop}")
         appendLine()
@@ -15846,7 +15865,7 @@ internal class PlaybackCore(
         appendLine("  subtitles: surface=" + (session?.renderer?.outputSize?.let { "${it.width}x${it.height}" } ?: "unreported") +
             " canvas=" + (session?.publishedCanvas?.let { "${it.first}x${it.second}" } ?: "video-sized"))
         appendLine()
-        appendLine("kd artifacts")
+        appendLine("filters")
         // The filter the media item actually carries. This line used to say "none attached"
         // unconditionally, so a support bundle from a session running a filter graph denied that
         // the graph existed, which is the one fact such a bundle is collected to establish
@@ -15858,10 +15877,10 @@ internal class PlaybackCore(
         val attachedAudioFilter = snapshot.media?.audioFilter
         appendLine(
             when {
-                attachedFilter == null && attachedAudioFilter == null -> "  filters: none attached"
-                attachedAudioFilter == null -> "  filters: video graph attached: ${text(attachedFilter!!)}"
-                attachedFilter == null -> "  filters: audio graph attached: ${text(attachedAudioFilter)}"
-                else -> "  filters: video graph attached: ${text(attachedFilter)}; " +
+                attachedFilter == null && attachedAudioFilter == null -> "  none attached"
+                attachedAudioFilter == null -> "  video graph attached: ${text(attachedFilter!!)}"
+                attachedFilter == null -> "  audio graph attached: ${text(attachedAudioFilter)}"
+                else -> "  video graph attached: ${text(attachedFilter)}; " +
                     "audio graph attached: ${text(attachedAudioFilter)}"
             },
         )

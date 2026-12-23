@@ -26,3 +26,9 @@ internal expect fun readExternalFile(path: String, limit: Int): ExternalFile
 
 /** One word for the support bundle's platform block: jvm, android, native, js, wasm. */
 internal expect val playerPlatformName: String
+
+/**
+ * The system a support bundle comes from: its name, its version and the processor type, as far as
+ * the platform tells them (#1131). Nothing that names the device's owner or the device itself.
+ */
+internal expect fun playerSystemDescription(): String

@@ -7,6 +7,7 @@ modules:
   - build-plugins/klib-abi-check
   - build-plugins/libass-android-natives
   - build-plugins/libass-native
+  - build-plugins/library-version
   - build-plugins/publication-check
   - build-plugins/repo-checks
   - build-plugins/sample-media
@@ -49,6 +50,7 @@ plugins:
   - //build-plugins/klib-abi-check
   - //build-plugins/libass-native
   - //build-plugins/libass-android-natives
+  - //build-plugins/library-version
   - //build-plugins/publication-check
   - //build-plugins/repo-checks
   - //build-plugins/sample-media

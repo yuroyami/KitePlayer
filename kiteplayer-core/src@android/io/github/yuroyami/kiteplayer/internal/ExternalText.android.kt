@@ -20,3 +20,7 @@ internal actual fun readExternalFile(path: String, limit: Int): ExternalFile {
 }
 
 internal actual val playerPlatformName: String = "android"
+
+internal actual fun playerSystemDescription(): String =
+    "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) " +
+        android.os.Build.SUPPORTED_ABIS?.firstOrNull().orEmpty()

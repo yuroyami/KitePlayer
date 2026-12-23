@@ -913,6 +913,8 @@ internal class ScriptedBackend(
     private val clock: MonotonicClock? = null,
 ) : MediaBackend {
 
+    override val version: String get() = "scripted 1.2"
+
     /** Mutable decoder truth used to prove that stats do not retain an open-time hardware claim. */
     val videoDecoderStatus: ScriptedVideoDecoderStatus = ScriptedVideoDecoderStatus()
 

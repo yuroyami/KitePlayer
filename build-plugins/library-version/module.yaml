@@ -1,0 +1,12 @@
+product: jvm/amper-plugin
+
+description: Writes the version of the module that enables it into a Kotlin constant.
+
+settings:
+  kotlin:
+    version: 2.5.0
+  jvm:
+    jdk:
+      version: 25
+    # The bytecode target it had on JDK 21.
+    release: 21

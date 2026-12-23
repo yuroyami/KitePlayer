@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `supportBundle()` names the version of KitePlayer, of FFmpeg and of the system, and
+  `MediaBackend.version` lets a backend tell its own (#1131).
 - Times in milliseconds for Java and Swift apps on every builder and published value that had only a
   `Duration` (#1241): the config builders, `BufferPolicy`, `QueueConfig`, `SubtitleConfig`,
   `NetworkRecovery`, `Chapter`, `Marker`, `PlayerSnapshot`, `Progress.bufferedRangesMillis`,

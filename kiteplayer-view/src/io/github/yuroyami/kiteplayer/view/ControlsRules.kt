@@ -18,6 +18,7 @@ import kotlin.math.abs
 import kotlin.math.cbrt
 import kotlin.math.roundToInt
 import kotlin.native.HiddenFromObjC
+import kotlin.math.roundToLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -36,9 +37,9 @@ public class SeekSpan(public val start: Duration, public val end: Duration, publ
 
     public fun fractionOf(at: Duration): Float = ((at - start) / length).toFloat().coerceIn(0f, 1f)
 
-    /** The moment at [fraction], in whole milliseconds: a Float carries noise in its last digits, which no seek needs. */
+    /** The moment at [fraction], to the nearest millisecond: a Float carries noise in its last digits, which no seek needs. */
     public fun at(fraction: Float): Duration =
-        if (fraction >= 1f) end else start + (length * fraction.coerceIn(0f, 1f).toDouble()).inWholeMilliseconds.milliseconds
+        if (fraction >= 1f) end else start + (length.inWholeMilliseconds * fraction.coerceIn(0f, 1f).toDouble()).roundToLong().milliseconds
 }
 
 /** The span of the seek bar, or null when there is nothing to place a position against. */

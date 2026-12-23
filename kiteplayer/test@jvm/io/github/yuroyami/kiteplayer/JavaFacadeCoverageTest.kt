@@ -62,6 +62,22 @@ class JavaFacadeCoverageTest {
         assertEquals(emptyList(), unserved, "calls taking an interface Java cannot implement, with no Java form")
     }
 
+    /**
+     * Every field of [DemuxPolicy] has a call of its own in [MediaItemBuilder] that Java can make,
+     * because the constructor takes a `Duration`, which hides it from Java (#1082). `streamRun` is
+     * left out: the player sets it, and an app has no key to give.
+     */
+    @Test
+    fun everyDemuxFieldHasABuilderCall() {
+        val fields = DemuxPolicy::class.java.declaredFields
+            .filterNot { it.isSynthetic || java.lang.reflect.Modifier.isStatic(it.modifiers) }
+            .map { it.name }.toSortedSet()
+        val calls = MediaItemBuilder::class.java.methods.map { it.name }.toSet()
+        assertTrue("maxVideoHeight" in fields, "the reflection found only $fields")
+        val missing = (fields - "streamRun").filter { it !in calls && "${it}Millis" !in calls }
+        assertEquals(emptyList(), missing, "fields of DemuxPolicy with no call in MediaItemBuilder")
+    }
+
     @Test
     fun aMarkerIsMadeInMilliseconds() {
         assertEquals(Marker(1_500.milliseconds, "intro"), KitePlayerJava.marker(1_500, "intro"))

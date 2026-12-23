@@ -145,8 +145,9 @@ public class MediaItemBuilder(private val uri: String) {
     }
 
     /**
-     * Replaces the whole of [MediaItem.demux]. [probe], [corruptPackets], [generateTimestamps],
-     * [lowLatency] and [skipInitialBytes] change one field of it each.
+     * Replaces the whole of [MediaItem.demux]. The calls below, from [probe] to [liveStartMillis],
+     * change one field of it each, so make this call before them. Java cannot call the
+     * [DemuxPolicy] constructor and uses those calls instead (#1082).
      */
     public fun demux(policy: DemuxPolicy): MediaItemBuilder = apply {
         demux = policy
@@ -175,6 +176,51 @@ public class MediaItemBuilder(private val uri: String) {
     /** See [DemuxPolicy.skipInitialBytes]. */
     public fun skipInitialBytes(count: Long): MediaItemBuilder = apply {
         demux = demux.copy(skipInitialBytes = count)
+    }
+
+    /** See [DemuxPolicy.maxBitrate]. Null, the default, sets no limit. */
+    public fun maxBitrate(bitsPerSecond: Long?): MediaItemBuilder = apply {
+        demux = demux.copy(maxBitrate = bitsPerSecond)
+    }
+
+    /** See [DemuxPolicy.maxVideoHeight]. Null, the default, sets no limit. */
+    public fun maxVideoHeight(pixels: Int?): MediaItemBuilder = apply {
+        demux = demux.copy(maxVideoHeight = pixels)
+    }
+
+    /** See [DemuxPolicy.variant]. Null, the default, leaves the choice to the player. */
+    public fun variant(index: Int?): MediaItemBuilder = apply {
+        demux = demux.copy(variant = index)
+    }
+
+    /** See [DemuxPolicy.program]. Null, the default, plays the first programme with a picture. */
+    public fun program(number: Int?): MediaItemBuilder = apply {
+        demux = demux.copy(program = number)
+    }
+
+    /** See [DemuxPolicy.fit]. Null, the default, follows the renderer. */
+    public fun fit(fit: VariantFit?): MediaItemBuilder = apply {
+        demux = demux.copy(fit = fit)
+    }
+
+    /** See [DemuxPolicy.edition]. Null, the default, plays the one the file marks as its default. */
+    public fun edition(index: Int?): MediaItemBuilder = apply {
+        demux = demux.copy(edition = index)
+    }
+
+    /** See [DemuxPolicy.orderedEditions]. */
+    public fun orderedEditions(enabled: Boolean): MediaItemBuilder = apply {
+        demux = demux.copy(orderedEditions = enabled)
+    }
+
+    /** See [DemuxPolicy.liveStart]. Null, the default, starts where the stream asks to. */
+    public fun liveStart(behindEdge: Duration?): MediaItemBuilder = apply {
+        demux = demux.copy(liveStart = behindEdge)
+    }
+
+    /** [DemuxPolicy.liveStart] in milliseconds, for Java, which cannot make a [Duration]. */
+    public fun liveStartMillis(behindEdgeMillis: Long): MediaItemBuilder = apply {
+        demux = demux.copy(liveStart = behindEdgeMillis.milliseconds)
     }
 
     /** See [MediaItem.title]. */

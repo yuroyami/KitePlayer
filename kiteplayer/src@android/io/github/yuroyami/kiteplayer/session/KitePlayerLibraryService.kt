@@ -141,11 +141,17 @@ public abstract class KitePlayerLibraryService : KitePlayerResumptionService() {
         val request = libraryRequestFor(parentId, libraryHints(browserRootHints))
         result.detach()
         own.launch {
-            val items = when (val load = browser.children(parentId, request)) {
-                is LibraryLoad.Loaded -> load.nodes.mapTo(mutableListOf(), ::libraryMediaItem)
-                is LibraryLoad.Failed -> null
+            var items: MutableList<MediaBrowser.MediaItem>? = null
+            // A detached result that is never sent leaves the car at "Loading" for ever (#1469).
+            try {
+                items = when (val load = browser.children(parentId, request)) {
+                    is LibraryLoad.Loaded -> load.nodes.mapTo(mutableListOf(), ::libraryMediaItem)
+                    is LibraryLoad.Failed -> null
+                }
+            } finally {
+                val answer = items
+                main.post { result.sendResult(answer) }
             }
-            main.post { result.sendResult(items) }
         }
     }
 
@@ -158,8 +164,13 @@ public abstract class KitePlayerLibraryService : KitePlayerResumptionService() {
         }
         result.detach()
         own.launch {
-            val item = browser.item(itemId)?.let(::libraryMediaItem)
-            main.post { result.sendResult(item) }
+            var item: MediaBrowser.MediaItem? = null
+            try {
+                item = browser.item(itemId)?.let(::libraryMediaItem)
+            } finally {
+                val answer = item
+                main.post { result.sendResult(answer) }
+            }
         }
     }
 

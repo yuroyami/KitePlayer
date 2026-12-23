@@ -17,6 +17,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -32,8 +34,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * - Each call into the library has [deadline]. A later answer is dropped, even from code that
  *   ignores cancellation, such as a Swift implementation.
- * - An exception other than a cancellation becomes a failed load, a null item or a refused pick,
- *   and is logged. A cancellation passes through.
+ * - An exception becomes a failed load, a null item or a refused pick, and is logged. So does a
+ *   cancellation of the application's own work. A cancellation of the caller passes through.
  * - [load] keeps one job per key: a newer load with the same key cancels the older one.
  *
  * The Android service and `kiteplayer-carplay` share it.
@@ -130,7 +132,11 @@ public class LibraryBrowser(
             Bounded.Late
         } catch (cancelled: CancellationException) {
             answer.cancel()
-            throw cancelled
+            // Throws when the caller itself was cancelled. Otherwise the application cancelled its own
+            // request, or closed its HTTP client, and that is a failed load like any other (#1469).
+            currentCoroutineContext().ensureActive()
+            KiteLog.log(TAG, "the library cancelled $what: $cancelled")
+            Bounded.Thrown
         } catch (failure: Exception) {
             KiteLog.log(TAG, "the library failed $what: $failure")
             Bounded.Thrown

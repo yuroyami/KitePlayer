@@ -1132,8 +1132,8 @@ public class AudioPlayback(
      *
      * The wait is bounded (#831). When the device takes nothing from the ring for
      * [DRAIN_STALL_LIMIT], as when its writer stopped after a lost device or a browser's audio
-     * context was never resumed, or when its own drain does not finish within its buffer and the
-     * same limit, this throws [IllegalStateException] with the rest unplayed rather than waiting
+     * context was never resumed, or when its own drain does not finish within its buffer, its
+     * reported latency and the same limit, this throws [IllegalStateException] with the rest unplayed rather than waiting
      * for ever. Either way the device counts as stopped afterwards.
      *
      * Belongs to the session owner.
@@ -1158,19 +1158,28 @@ public class AudioPlayback(
             left = now
         }
         val drained = left <= 0 && run {
-            val rate = format?.sampleRate ?: 0
-            val deviceBuffer = if (rate > 0) (sink.deviceBufferFrames.toLong() * 1_000_000L / rate).microseconds else Duration.ZERO
-            withTimeoutOrNull(deviceBuffer + DRAIN_STALL_LIMIT) { sink.drain() } != null
+            withTimeoutOrNull(deviceHolds + DRAIN_STALL_LIMIT) { sink.drain() } != null
         }
         deviceRunning = false
         check(drained) {
             if (left > 0) {
                 "the device took no audio for $DRAIN_STALL_LIMIT, so $left frames were left unplayed"
             } else {
-                "the device did not finish its own drain within its buffer and $DRAIN_STALL_LIMIT"
+                "the device did not finish its own drain within its buffer, its latency and $DRAIN_STALL_LIMIT"
             }
         }
     }
+
+    /**
+     * The longest the device may still sound once the ring is empty: its buffer and the delay of the
+     * route, which on AirPlay passes two seconds (#1228). A latency above [LATENCY_BELIEVED] is not believed.
+     */
+    internal val deviceHolds: Duration
+        get() {
+            val rate = format?.sampleRate ?: 0
+            val buffer = if (rate > 0) (sink.deviceBufferFrames.toLong() * 1_000_000L / rate).microseconds else Duration.ZERO
+            return buffer + sink.latencyNanos().nanoseconds.coerceIn(Duration.ZERO, LATENCY_BELIEVED)
+        }
 
     /**
      * Playback volume, from silence at 0 through unity at 1 to amplification at 2.
@@ -1517,6 +1526,9 @@ public class AudioPlayback(
 
         /** How long [drain] waits for a device that takes nothing from the ring before it gives up. */
         val DRAIN_STALL_LIMIT: Duration = 2.seconds
+
+        /** The longest output latency a sink is believed to have, as in the C sink. */
+        val LATENCY_BELIEVED: Duration = 10.seconds
 
         /**
          * How long after its last sound an ended ring's anchor stops moving a paused clock (#818).

@@ -401,4 +401,22 @@ class AudioPlaybackTest {
         val waited = testScheduler.currentTime - started
         assertTrue(waited in 2_000L..3_000L, "drain gave up after $waited ms of a device that took nothing")
     }
+
+    /** A route such as AirPlay plays the last sound seconds after the ring is empty (#1228). */
+    @Test
+    fun aLongOutputLatencyIsPartOfTheDrain() = runTest {
+        class FarSink(private val drains: kotlin.time.Duration) : AudioSink by FakeAudioSink() {
+            override fun latencyNanos(): Long = 3.seconds.inWholeNanoseconds
+            override suspend fun drain() = delay(drains)
+        }
+        val heard = AudioPlayback(FarSink(3.seconds), TestClock())
+        heard.open(format(2))
+        val started = testScheduler.currentTime
+        heard.drain()
+        assertEquals(3_000L, testScheduler.currentTime - started)
+
+        val stuck = AudioPlayback(FarSink(kotlin.time.Duration.INFINITE), TestClock())
+        stuck.open(format(2))
+        assertFailsWith<IllegalStateException> { stuck.drain() }
+    }
 }

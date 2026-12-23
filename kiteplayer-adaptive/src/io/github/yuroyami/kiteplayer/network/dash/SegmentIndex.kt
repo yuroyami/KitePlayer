@@ -2,7 +2,7 @@ package io.github.yuroyami.kiteplayer.network.dash
 
 /**
  * One subsegment that a segment index (`sidx`) names: the bytes that hold it in the file, and the
- * time it covers, in microseconds from the index's earliest presentation time.
+ * time it covers, in microseconds of the file's own media time.
  */
 internal class IndexedSubsegment(val range: LongRange, val startMicros: Long, val durationMicros: Long)
 

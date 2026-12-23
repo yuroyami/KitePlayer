@@ -51,32 +51,16 @@ private class AndroidInterruptionHandle(
     private val policy: InterruptionPolicy,
 ) : AutoCloseable {
 
-    private val applier = InterruptionApplier(PlayerSessionTarget(player), policy)
-    private val lifecycle = SessionFocusLifecycle()
+    private val focus = SessionFocus(PlayerSessionTarget(player), policy)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-    @Volatile
-    private var closed = false
-
-    // The focus callback, the noisy receiver and the status collector run on different threads,
-    // and the lifecycle and the applier are not thread safe, so each call holds its monitor. A
-    // closed handle reacts to nothing, so a callback already on its way cannot pause the player.
-    private fun handle(event: InterruptionEvent) = synchronized(applier) { if (!closed) applier.handle(event) }
+    // The focus callback, the noisy receiver and the status collector run on different threads, and
+    // the focus is not thread safe, so each call holds its monitor. A closed one reacts to nothing,
+    // so a callback already on its way cannot pause the player.
+    private fun handle(event: InterruptionEvent) = synchronized(focus) { focus.handle(event) }
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        // A permanent loss ends this hold: the next play asks again (#282).
-        if (change == AudioManager.AUDIOFOCUS_LOSS) synchronized(lifecycle) { lifecycle.lost() }
-        // The sound a request was told to wait for has arrived (#451), or a short loss is over.
-        if (change == AudioManager.AUDIOFOCUS_GAIN) synchronized(lifecycle) { lifecycle.gained() }
-        // A short loss, such as a call, lends the sound: a play during it asks again, and is
-        // refused or told to wait, instead of sounding over the call. A duckable one does only
-        // when the policy pauses rather than ducks (#835).
-        if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
-            (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK && !policy.duckOnTransient)
-        ) {
-            synchronized(lifecycle) { lifecycle.suspend() }
-        }
         interruptionEventFor(change)?.let(::handle)
     }
 
@@ -121,7 +105,7 @@ private class AndroidInterruptionHandle(
             // An item with no audio track selected asks for nothing, so a muted preview leaves
             // another app's music playing (#436).
             player.state.map { it.status to (it.tracks.selectedAudio != null) }.distinctUntilChanged().collect { (status, hasSound) ->
-                when (synchronized(lifecycle) { lifecycle.on(status, hasSound) }) {
+                when (synchronized(focus) { focus.on(status, hasSound) }) {
                     true -> {
                         // A blocking platform call, which cancelling the scope does not stop, so the
                         // answer may come back after close (#415).
@@ -141,16 +125,12 @@ private class AndroidInterruptionHandle(
                                 withTimeoutOrNull(FOREGROUND_WAIT) { MediaServiceForeground.inForeground.first { it } } != null
                             },
                         )
-                        when (synchronized(lifecycle) { lifecycle.answered(result) }) {
-                            FocusAnswer.Held -> Unit
-                            // "Later", during a call: pause now, and the gain that comes plays (#451).
-                            FocusAnswer.Waiting -> synchronized(applier) { if (!closed) applier.focusDelayed() }
-                            // No focus, no sound: a denied request is a loss, and the policy pauses.
-                            FocusAnswer.Denied -> handle(InterruptionEvent.Lost)
-                            // Close gave back only what was held then; this grant, or this wait,
-                            // has no other owner.
-                            FocusAnswer.AfterClose ->
-                                if (result != FocusResult.Failed) audioManager.abandonAudioFocusRequest(request)
+                        // Close gave back only what was held then; this grant, or this wait, has no
+                        // other owner.
+                        if (synchronized(focus) { focus.answered(result) } == FocusAnswer.AfterClose &&
+                            result != FocusResult.Failed
+                        ) {
+                            audioManager.abandonAudioFocusRequest(request)
                         }
                     }
                     false -> audioManager.abandonAudioFocusRequest(focusRequest)
@@ -161,11 +141,9 @@ private class AndroidInterruptionHandle(
     }
 
     override fun close() {
-        closed = true
         scope.cancel()
         val _ = runCatching { context.unregisterReceiver(noisyReceiver) }
-        if (synchronized(lifecycle) { lifecycle.release() }) audioManager.abandonAudioFocusRequest(focusRequest)
-        synchronized(applier) { applier.release() }
+        if (synchronized(focus) { focus.release() }) audioManager.abandonAudioFocusRequest(focusRequest)
     }
 }
 

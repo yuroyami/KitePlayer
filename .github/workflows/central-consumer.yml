@@ -3,8 +3,8 @@
 # It checks the published artifacts, not the commit that triggers it. So it runs weekly, on demand,
 # and when the README or the check itself changes, and a red here never blocks a push to CI.
 #
-# macOS arm64 only, for now: it is the one desktop platform whose FFmpeg JVM library is published.
-# On Linux and Windows the default backend cannot load from Central, and the check would say so.
+# It runs on macOS arm64 only. Maven Central also has the FFmpeg JVM library for Linux and Windows,
+# and the jobs of ci.yml play media with it there.
 name: Central consumer
 
 on:
@@ -16,6 +16,7 @@ on:
     paths:
       - README.md
       - scripts/verify-central-consumer.sh
+      - scripts/readme-install-lines.py
       - verification/central-consumer/**
       - verification/gradle/**
       - verification/gradlew

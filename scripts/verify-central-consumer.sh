@@ -6,7 +6,9 @@
 # Every other check here resolves the player from this checkout, or from a staged copy of it. This
 # one checks what the public repository hands a consumer:
 #
-#   - The install lines resolve for the JVM and for Android, and a consumer compiles against them.
+#   - The install lines of commonMain resolve for the JVM and for Android, and a consumer compiles
+#     against them. A line of another source set, such as iosMain, names a module that may have no
+#     JVM variant, so the check asks Maven Central for its POM and its Gradle module file (#1191).
 #   - Every module asks for one version of the player and one version of KiteFFmpeg, the media
 #     library. Gradle quietly picks the newest of two requests, so the check reads the requests.
 #   - The FFmpeg inside KiteFFmpeg's native libraries is the series that this project records
@@ -62,16 +64,19 @@ failures=0
 fail() { printf 'FAIL  %s\n' "$1"; failures=$((failures + 1)); }
 
 # ---- The install lines, from the Install section of the README only ----
-coordinates=$(awk '/^## Install/ { inside = 1; next } /^## / { inside = 0 } inside' "$ROOT/README.md" |
-    sed -nE 's/^[[:space:]]*implementation\("('"$GROUP"':[^"]+)"\).*/\1/p')
-[ -n "$coordinates" ] || { echo "The Install section of README.md has no install line." >&2; exit 2; }
-version=$(printf '%s\n' "$coordinates" | awk -F: '{ print $3 }' | sort -u)
+all_lines=$(python3 "$ROOT/scripts/readme-install-lines.py")
+coordinates=$(python3 "$ROOT/scripts/readme-install-lines.py" commonMain)
+[ -n "$coordinates" ] || { echo "The Install section of README.md has no install line for commonMain." >&2; exit 2; }
+version=$(printf '%s\n' "$all_lines" | awk -F: '{ print $3 }' | sort -u)
 if [ "$(printf '%s\n' "$version" | wc -l | tr -d ' ')" != 1 ]; then
     echo "The install lines name more than one version: $(echo $version)" >&2
     exit 1
 fi
 echo "== The install lines of README.md, version $version"
-printf '  %s\n' $coordinates
+printf '%s\n' "$all_lines" | sed 's/^/  /'
+echo
+echo "== Every install line on Maven Central"
+python3 "$ROOT/scripts/readme-install-lines.py" --check || fail "an install line names an artifact that is not on Maven Central"
 echo
 
 consumer_gradle() {

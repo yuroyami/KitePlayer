@@ -77,14 +77,26 @@ jobs:
           restore-keys: |
             kotlin-linux-jvm-android-
 
+      # The corpus is a file of a release that the maintainer uploads (#681). Until it is there, the
+      # address answers 404 and the job ends with a notice. Any other failure is a red job (#1191).
       - name: Fetch the corpus
-        run: python3 scripts/audioviz-corpus.py fetch
+        id: corpus
+        run: |
+          url="$(python3 scripts/audioviz-corpus.py url)"
+          code="$(curl -sSL -o /dev/null -r 0-0 --retry 3 -w '%{http_code}' "$url")"
+          if [ "$code" = 404 ]; then
+            echo "::notice::the corpus is not uploaded yet, so the detectors were not scored (#681): $url"
+            exit 0
+          fi
+          python3 scripts/audioviz-corpus.py fetch
+          echo "fetched=true" >> "$GITHUB_OUTPUT"
 
       - name: Score the detectors
+        if: steps.corpus.outputs.fetched == 'true'
         run: ./scripts/audioviz-tests.sh corpus
 
       - name: Keep the scores
-        if: always()
+        if: ${{ always() && steps.corpus.outputs.fetched == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: audioviz-corpus

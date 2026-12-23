@@ -538,6 +538,22 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The Metal renderer reports a lost surface once and not for each frame (#1434).
+- An HDR picture that is opened paused on Apple gets its full brightness (#1433), and a small step
+  of contrast no longer turns its dark scenes black (#1504).
+- Apple renderers follow the display that shows the picture, for the pace of the frames (#1431) and
+  for HDR on the Mac (#1432).
+- A Mac stays awake during a film with the Metal renderer (#1429), and closing an `AppKitWindow`
+  twice is safe (#1430).
+- Each closed video view on Apple gives back its thread and its last picture (#1394), and closing
+  the player before its view no longer ends the app (#1393).
+- The Swift video views and Apple picture in picture show 10-bit software video (#1396), DVD video
+  in its own shape (#1427), and fill, zoom, pan and a forced aspect (#1425), and report no tone
+  mapping for a picture they show as HDR (#1428).
+- On Apple devices, a song with a cover that the graphics chip cannot take no longer ends all video
+  after it (#1392).
+- Camera video in 4:2:2 shows its picture on a Mac and an iPhone (#1395), and so do bottom-up AVI
+  files and the `vflip` filter (#1212).
 - On Windows, MPEG-2, VC-1, WMV and AV1 keep decoding on the graphics chip, with a surface for each
   picture the player holds (#1219).
 - On the JVM and Android, a reader or subtitle module that cannot load is said and left out, instead

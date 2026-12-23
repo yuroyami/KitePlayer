@@ -50,14 +50,14 @@ public enum class AppKitSurface {
  *
  * Deliberately the smallest thing that puts a picture on screen. AppKit owns the main thread and its
  * run loop, so the shape below is not a choice: the window is created on the main thread, [runEventLoop]
- * blocks there, and playback happens on other threads and hands frames over through
- * [AppKitVideoRenderer].
+ * blocks there, and playback happens on other threads and hands frames over through a renderer.
  *
- * This is the tier 0 presentation path, and it ships rather than being
- * scaffolding: it is the fallback when a GPU path fails, and the reference a GPU renderer is compared
- * against. It is also slow. Converting a frame on the CPU and building an image from it costs several
- * milliseconds at 1080p, which is fine for a small clip and not enough for 4K. A Metal renderer that
- * uploads planes as textures and converts in a shader is the tier 1 replacement.
+ * [AppKitSurface] picks that renderer: [MetalVideoRenderer] for a Metal layer, which is the choice for
+ * playback, [SampleBufferVideoRenderer] for picture in picture, and [AppKitVideoRenderer] for the image
+ * view. The image view is slow, because each frame is converted on the processor. It is the fallback
+ * when the GPU path fails, and the reference that the others are compared against.
+ *
+ * An app with a window of its own puts a `KitePlayerNSView` of `kiteplayer-view` in it instead.
  */
 @OptIn(ExperimentalForeignApi::class)
 public class AppKitWindow(
@@ -104,7 +104,13 @@ public class AppKitWindow(
      * Retained here on purpose: `NSWindow.delegate` is a weak reference, so a delegate that only the
      * constructor held would be collected and the close would go unnoticed.
      */
-    private val closeDelegate = WindowCloseDelegate { onCloseRequested?.invoke() }
+    private val closeDelegate = WindowCloseDelegate {
+        closed = true
+        onCloseRequested?.invoke()
+    }
+
+    /** True once the window closed, whatever closed it. Main thread only. */
+    private var closed = false
 
     init {
         NSApplication.sharedApplication().apply {
@@ -119,6 +125,9 @@ public class AppKitWindow(
             backing = NSBackingStoreBuffered,
             defer = false,
         )
+        // A window made in code is freed at its close unless this says not to, and every later use of
+        // this reference, a garbage collection included, would touch freed memory (#1430).
+        window.releasedWhenClosed = false
         window.title = title
 
         imageView = VideoImageView(frame = CGRectMake(0.0, 0.0, width.toDouble(), height.toDouble()))
@@ -149,6 +158,15 @@ public class AppKitWindow(
     public fun runEventLoop() {
         NSApp?.activateIgnoringOtherApps(true)
         NSApp?.run()
+    }
+
+    /**
+     * Closes the window, as its red button does, and calls [onCloseRequested]. The event loop goes on
+     * until [stop]. Closing a closed window does nothing. Call it on the main thread.
+     */
+    public fun close() {
+        if (closed) return
+        window.close()
     }
 
     /**

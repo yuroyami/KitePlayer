@@ -518,7 +518,7 @@ class AppKitVideoRendererTest {
             showImage = { images.incrementAndGet() },
         )
         try {
-            assertTrue(renderer.present(FakeVideoFrame(Pts(0), VideoSize(4, 2), 0, LeakLedger()), targetNanos = 0L))
+            assertTrue(renderer.present(FakeVideoFrame(Pts(0), VideoSize(4, 2), ledger = LeakLedger()), targetNanos = 0L))
             awaitTrue("the worker picked the frame up") { converting.value }
             renderer.setOverlay(null)
             gate.value = true

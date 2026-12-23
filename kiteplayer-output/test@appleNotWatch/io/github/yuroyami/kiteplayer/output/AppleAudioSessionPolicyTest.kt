@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 
 class AppleAudioSessionPolicyTest {
 
@@ -286,6 +287,28 @@ class AppleAudioSessionPolicyTest {
         lease.reactivate()
         assertEquals(2, activations)
         assertEquals(1, manager.activeLeaseCount, "the lease stays held after a refused reactivation")
+    }
+
+    /** Two items of different rates each open a sink of their own, and other apps hear of neither (#1134). */
+    @Test
+    fun aHeldSessionStaysActiveBetweenTwoSinks() {
+        val controller = RecordingAppleAudioSessionController()
+        val manager = AppleAudioSessionLeaseManager(controller)
+        assertEquals(null, manager.hold(), "nothing plays yet")
+
+        val first = manager.acquire(AppleAudioSessionPolicy.ManagedPlayback)
+        first.reactivate()
+        val held = assertNotNull(manager.hold())
+        first.close()
+        assertEquals(0, controller.calls.count { it.startsWith("active:false") }, "${controller.calls}")
+        val second = manager.acquire(AppleAudioSessionPolicy.ManagedPlayback)
+        second.reactivate()
+        assertEquals(2, controller.calls.count { it.startsWith("category") }, "the claim is kept: ${controller.calls}")
+        second.close()
+        held.close()
+        held.close()
+        assertEquals(1, controller.calls.count { it.startsWith("active:false") }, "${controller.calls}")
+        assertEquals(0, manager.activeLeaseCount)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PictureCrop
 import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
@@ -394,6 +395,7 @@ public class UIKitVideoRenderer internal constructor(
         }
     }
 
+    @OptIn(KitePlayerInternalApi::class)
     private fun makeImage(
         rgba: ByteArray,
         size: VideoSize,

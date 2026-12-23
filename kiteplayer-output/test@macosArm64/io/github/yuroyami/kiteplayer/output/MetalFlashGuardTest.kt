@@ -90,7 +90,7 @@ class MetalFlashGuardTest {
                 val factor = if (guarded) guard.factorForNext() else 1f
                 val commands = composer.encode(
                     target, TestFrame(), picture, null, SIZE, SIZE,
-                    adjustUniforms = dimAdjustUniforms(DISABLED_ADJUST_UNIFORMS, factor, linearLight = false),
+                    adjustUniforms = dimAdjustUniforms(DISABLED_ADJUST_UNIFORMS, factor),
                     toneMapped = true,
                     measureTarget = if (guarded) guard.target else null,
                 )
@@ -153,17 +153,14 @@ class MetalFlashGuardTest {
 
     @Test
     fun theFactorFoldsIntoThePictureControls() {
-        assertSame(DISABLED_ADJUST_UNIFORMS, dimAdjustUniforms(DISABLED_ADJUST_UNIFORMS, 1f, linearLight = false))
-        val alone = dimAdjustUniforms(DISABLED_ADJUST_UNIFORMS, 0.5f, linearLight = false)
+        assertSame(DISABLED_ADJUST_UNIFORMS, dimAdjustUniforms(DISABLED_ADJUST_UNIFORMS, 1f))
+        val alone = dimAdjustUniforms(DISABLED_ADJUST_UNIFORMS, 0.5f)
         assertEquals(listOf(0.5f, 0f, 0f, 0f, 0.5f, 0f, 0f, 0f, 0.5f, 0f, 0f, 0f), alone.take(12))
         assertEquals(1, alone[12].toRawBits(), "the matrix is switched on")
         assertEquals(0, alone[14].toRawBits(), "the gamma stays off")
         val brighter = packAdjustUniforms(io.github.yuroyami.kiteplayer.VideoAdjustments(brightness = 0.2f))
-        val both = dimAdjustUniforms(brighter, 0.5f, linearLight = false)
+        val both = dimAdjustUniforms(brighter, 0.5f)
         (0 until 12).forEach { assertEquals(brighter[it] * 0.5f, both[it], "coefficient $it") }
-        // An extended-range target holds light, which goes as the encoded value's power of 2.2.
-        val asLight = dimAdjustUniforms(DISABLED_ADJUST_UNIFORMS, 0.5f, linearLight = true)
-        assertEquals(0.5f.pow(2.2f), asLight[0], 1e-6f)
     }
 
     /** Presents a strobe through the real renderer, each picture once the last is on the layer. */

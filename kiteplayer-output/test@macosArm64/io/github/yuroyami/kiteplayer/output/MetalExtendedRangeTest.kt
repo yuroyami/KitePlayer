@@ -4,6 +4,7 @@ package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.Pts
+import io.github.yuroyami.kiteplayer.VideoAdjustments
 import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.spi.ColorMatrix
 import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
@@ -16,16 +17,16 @@ import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.test.Test
+import kotlin.test.assertTrue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import platform.Metal.MTLCreateSystemDefaultDevice
 import platform.Metal.MTLPixelFormatRGBA16Float
 import platform.Metal.MTLRegionMake2D
-import kotlin.math.abs
-import kotlin.math.pow
-import kotlin.test.Test
-import kotlin.test.assertTrue
 
 /**
  * HDR on an extended-range target, with real Metal on the host (#68): a PQ picture becomes linear
@@ -82,12 +83,14 @@ class MetalExtendedRangeTest {
         overlay: SubtitleOverlay? = null,
         colorSpace: ColorSpaceInfo = pq,
         hdr: HdrStaticMetadata? = null,
+        controls: VideoAdjustments = VideoAdjustments(),
     ): FloatArray {
         val target = device.makeTargetTexture(SIZE, SIZE, MTLPixelFormatRGBA16Float)
         extended.encode(
             target, TestFrame(SIZE, SIZE, colorSpace, hdr), grey(y), overlay, SIZE, SIZE,
             toneMapped = true,
             extendedRangeHeadroom = headroom,
+            adjustUniforms = packAdjustUniforms(controls),
         ).waitUntilCompleted()
         val bytes = ByteArray(SIZE * SIZE * 8)
         bytes.usePinned { pinned ->
@@ -107,9 +110,9 @@ class MetalExtendedRangeTest {
     }
 
     /** The standard-range render's centre byte, green channel. */
-    private fun renderStandard(y: Int): Int {
+    private fun renderStandard(y: Int, controls: VideoAdjustments = VideoAdjustments()): Int {
         val target = device.makeTargetTexture(SIZE, SIZE)
-        standard.encode(target, TestFrame(SIZE, SIZE, pq), grey(y), null, SIZE, SIZE, toneMapped = true)
+        standard.encode(target, TestFrame(SIZE, SIZE, pq), grey(y), null, SIZE, SIZE, toneMapped = true, adjustUniforms = packAdjustUniforms(controls))
             .waitUntilCompleted()
         val bytes = ByteArray(SIZE * SIZE * 4)
         bytes.usePinned { pinned ->
@@ -154,6 +157,25 @@ class MetalExtendedRangeTest {
             val high = ((byte + 1).coerceAtMost(255) / 255.0).pow(2.2)
             assertTrue(light in low.toFloat()..high.toFloat(), "luma $y: extended $light, standard byte $byte")
         }
+    }
+
+    /** A contrast of 1.2 took the dark third of an HDR picture to black, and one step on SDR (#1504). */
+    @Test
+    fun thePictureControlsGiveTheStandardRangePictureToo() {
+        for (controls in listOf(VideoAdjustments(contrast = 1.2f), VideoAdjustments(brightness = 0.1f), VideoAdjustments(gamma = 1.4f), VideoAdjustments(contrast = 0.8f, gamma = 0.8f))) {
+            for (y in listOf(60, 90, 120, 150)) {
+                val signal = renderLight(y, headroom = 1f, controls = controls)[1].toDouble().pow(1 / 2.2) * 255
+                val byte = renderStandard(y, controls)
+                assertTrue(abs(signal - byte) <= 1.5, "$controls luma $y: extended $signal, standard $byte")
+            }
+        }
+    }
+
+    /** What is brighter than white stays so under a control. */
+    @Test
+    fun aControlKeepsTheHighlights() {
+        val light = renderLight(235, headroom = 4f, controls = VideoAdjustments(contrast = 1.1f))[1]
+        assertTrue(light > 4f, "a headroom of 4 with more contrast gave $light")
     }
 
     @Test

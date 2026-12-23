@@ -86,8 +86,8 @@ public class MetalVideoRenderer internal constructor(
     private val resolver: MetalPictureResolver,
     /** Reads the system's Dim Flashing Lights setting; a test passes its own. */
     private val dimFlashingLights: () -> Boolean = { AppleDimFlashingLights.enabled },
-    /** Reads the display's refresh interval in nanoseconds; a test passes its own. */
-    private val refreshSource: () -> Long? = { displayRefreshNanos() },
+    /** Reads the refresh interval of the display under [layer] in nanoseconds; a test passes its own. */
+    private val refreshSource: () -> Long? = LayerRefresh(layer),
     /** Makes the display's headroom reader; a test passes a fixed one. */
     headroomSource: ((onChange: () -> Unit) -> HeadroomSource)?,
 ) : VideoRenderer {
@@ -105,8 +105,17 @@ public class MetalVideoRenderer internal constructor(
 
     private val composer = MetalFrameComposer(device)
 
-    /** The composer for an extended-range layer, made at its first use. Render thread only. */
-    private var extendedComposer: MetalFrameComposer? = null
+    /** The composers for layers of other formats, each made at its first use. Render thread only. */
+    private val otherComposers = HashMap<ULong, MetalFrameComposer>()
+
+    /**
+     * Whether the renderer draws into the format the host gave the layer. It writes encoded values, so
+     * an sRGB format, which encodes what it is given, would encode twice. Such a layer is
+     * `BGRA8Unorm` while the renderer has it (#1434).
+     */
+    private val drawsHostFormat: Boolean = layer.pixelFormat in DRAWN_FORMATS
+
+    private val awake = DisplayAwake()
 
     private val hdrPolicy = atomic(io.github.yuroyami.kiteplayer.HdrPolicy.Auto)
 
@@ -171,6 +180,17 @@ public class MetalVideoRenderer internal constructor(
     /** The factor a picture already shown is drawn again with. Render thread only. */
     private fun heldFlashFactor(): Float =
         if (guarding && !guardForgets.value && guardWanted()) flashGuard?.current ?: 1f else 1f
+
+    /**
+     * Whether a Mac's display stays awake while pictures are shown, and for two seconds after the last
+     * one (#1429). Without it the display sleeps in the middle of a film. It does nothing on iOS and
+     * tvOS, where the view that shows the player keeps the screen on.
+     */
+    public var keepDisplayAwake: Boolean
+        get() = awake.wanted
+        set(value) {
+            awake.wanted = value
+        }
 
     private val presented = atomic(0L)
     private val failed = atomic(0L)
@@ -254,7 +274,8 @@ public class MetalVideoRenderer internal constructor(
     private fun configureLayer(extended: Boolean, tags: ColorTags? = null) {
         // A draw with no picture, the cleared background, keeps the tags the layer last had.
         val wanted = if (tagsStandardRangeLayer) tags ?: layerTags else null
-        if (extended == layerExtended.value && (extended || wanted == layerTags)) return
+        val prepared = drawsHostFormat || hostSettingsKept
+        if (prepared && extended == layerExtended.value && (extended || wanted == layerTags)) return
         if (!hostSettingsKept) {
             hostSettingsKept = true
             standardPixelFormat = layer.pixelFormat
@@ -271,7 +292,11 @@ public class MetalVideoRenderer internal constructor(
         platform.QuartzCore.CATransaction.begin()
         platform.QuartzCore.CATransaction.setDisableActions(true)
         try {
-            layer.pixelFormat = if (extended) platform.Metal.MTLPixelFormatRGBA16Float else standardPixelFormat
+            layer.pixelFormat = when {
+                extended -> platform.Metal.MTLPixelFormatRGBA16Float
+                drawsHostFormat -> standardPixelFormat
+                else -> platform.Metal.MTLPixelFormatBGRA8Unorm
+            }
             layer.colorspace = if (extended) extendedColorspace else standard
             setExtendedRangeContent(layer, extended)
         } finally {
@@ -295,10 +320,10 @@ public class MetalVideoRenderer internal constructor(
 
     /** The composer whose pipelines match [target], which a drawable of either format may be. */
     private fun composerFor(target: platform.Metal.MTLTextureProtocol): MetalFrameComposer =
-        if (target.pixelFormat == platform.Metal.MTLPixelFormatRGBA16Float) {
-            extendedComposer ?: MetalFrameComposer(device, platform.Metal.MTLPixelFormatRGBA16Float).also { extendedComposer = it }
-        } else {
+        if (target.pixelFormat == platform.Metal.MTLPixelFormatBGRA8Unorm) {
             composer
+        } else {
+            otherComposers.getOrPut(target.pixelFormat) { MetalFrameComposer(device, target.pixelFormat) }
         }
 
     /**
@@ -334,12 +359,16 @@ public class MetalVideoRenderer internal constructor(
                 val wait = listOfNotNull(
                     smoothWakeNanos?.let { it - AppleHostClock.nanos() },
                     redraws.nanosUntilDue(),
+                    // The display's headroom rises only after the first extended-range picture asked
+                    // for it, and a paused film draws nothing that would read it again (#1433).
+                    HELD_HEADROOM_NANOS.takeIf { layerExtended.value && retainedPicture != null },
                 ).minOrNull()
                 if (wait == null) {
                     signal.receive()
                 } else if (wait > 0) {
                     withTimeoutOrNull(wait.nanoseconds) { signal.receive() }
                 }
+                if (layerExtended.value) headroom.refresh()
                 // The clear comes first, so a frame presented after it is drawn over the
                 // background rather than under it.
                 if (clearWanted.getAndSet(false)) takeOffPicture()
@@ -390,12 +419,33 @@ public class MetalVideoRenderer internal constructor(
         return true
     }
 
+    /** True from a frame that found no drawable until the layer gives one again. Render thread only. */
+    private var layerLost = false
+
+    /** The layer's next drawable, or null. Says once that the layer is back. Render thread only. */
+    private fun takeDrawable(): platform.QuartzCore.CAMetalDrawableProtocol? {
+        val drawable = layer.nextDrawable()
+        if (drawable != null && layerLost) {
+            layerLost = false
+            eventFlow.tryEmit(RendererEvent.SurfaceAvailable)
+        }
+        return drawable
+    }
+
+    /** Says that the layer gives no drawable, once until it gives one again (#1434). */
+    private fun sayLayerLost() {
+        if (layerLost) return
+        layerLost = true
+        eventFlow.tryEmit(RendererEvent.SurfaceLost("CAMetalLayer produced no drawable"))
+    }
+
     /** Draws whatever is in the slot, or holds it for smooth motion. Render thread only. */
     private fun drawPending() {
         // close() blocks its caller, which is the UI thread. A drawable wait
         // started after the close began is time that thread spends for nothing.
         if (closed.value) return
         val handed = pending.getAndSet(null) ?: return
+        noteRefresh()
         if (smoothMotionInterval() != null) return hold(handed)
         dropUpcoming()
         mixOnScreen = false
@@ -430,7 +480,7 @@ public class MetalVideoRenderer internal constructor(
                 return
             }
             configureLayerFor(frame)
-            val drawable = layer.nextDrawable()
+            val drawable = takeDrawable()
             if (drawable == null) {
                 // The layer has no backing store right now (offscreen, zero size, teardown).
                 // Surface loss is an event, not an exception; the schedule counts a drop. The picture
@@ -439,7 +489,7 @@ public class MetalVideoRenderer internal constructor(
                 failed.incrementAndGet()
                 pictureCleared = false
                 retainForRedraw(frame, picture)
-                eventFlow.tryEmit(RendererEvent.SurfaceLost("CAMetalLayer produced no drawable"))
+                sayLayerLost()
                 return
             }
             // Registered before the encode commits the drawable, which is when Metal requires it.
@@ -475,7 +525,7 @@ public class MetalVideoRenderer internal constructor(
                 presentAtSeconds = presentAt?.let { mediaTimeSeconds(it) },
                 scaleMode = scaleMode.value,
                 videoTransform = videoTransform.value,
-                adjustUniforms = dimAdjustUniforms(adjustUniforms.value, factor, linearLight = extendedHeadroom != null),
+                adjustUniforms = dimAdjustUniforms(adjustUniforms.value, factor),
                 qualityUniforms = qualityUniformsFor(frame),
                 toneMapped = true,
                 // An untagged layer gets no colour matching, so the shader changes the primaries (#732).
@@ -490,6 +540,7 @@ public class MetalVideoRenderer internal constructor(
             shownFlashFactor.value = factor
             announceRange(frame, target)
             presented.incrementAndGet()
+            awake.pictureShown()
             redraws.frameDrawn()
             owed = false
             pictureCleared = false
@@ -520,6 +571,24 @@ public class MetalVideoRenderer internal constructor(
 
     /** The display's refresh interval as last read, or 0 where the display reports none (#738). Any thread. */
     private val pacedRefresh = atomic(refreshSource() ?: 0L)
+
+    /** The interval the engine knows, from [vsyncIntervalNanos] or an event. Any thread. */
+    private val toldRefresh = atomic(pacedRefresh.value)
+
+    /**
+     * Follows the display under the layer: a window that went to another screen, or a screen that
+     * changed its mode, gives another interval, and the engine hears it once (#1431).
+     */
+    private fun noteRefresh() {
+        val refresh = refreshSource() ?: return
+        if (refresh == toldRefresh.value) return
+        toldRefresh.value = refresh
+        pacedRefresh.value = refresh
+        if (refreshNanos.value > 0) refreshNanos.value = refresh
+        // The edges of the old screen say nothing about the new one.
+        lastPresentedNanos.value = 0L
+        eventFlow.tryEmit(RendererEvent.VsyncChanged(refresh))
+    }
 
     /**
      * Hears the target of each frame drawn as it arrives and the engine-clock time its drawable was
@@ -703,10 +772,10 @@ public class MetalVideoRenderer internal constructor(
         var owed = redraws.take()
         try {
             configureLayerFor(held.meta)
-            val drawable = layer.nextDrawable()
+            val drawable = takeDrawable()
             if (drawable == null) {
                 failed.incrementAndGet()
-                eventFlow.tryEmit(RendererEvent.SurfaceLost("CAMetalLayer produced no drawable"))
+                sayLayerLost()
                 return
             }
             hearPresented(drawable, held.pts.takeUnless { held.drawn })
@@ -725,7 +794,7 @@ public class MetalVideoRenderer internal constructor(
                 presentDrawable = drawable,
                 scaleMode = scaleMode.value,
                 videoTransform = videoTransform.value,
-                adjustUniforms = dimAdjustUniforms(adjustUniforms.value, factor, linearLight = extendedHeadroom != null),
+                adjustUniforms = dimAdjustUniforms(adjustUniforms.value, factor),
                 qualityUniforms = qualityUniformsFor(held.meta),
                 toneMapped = true,
                 convertsStandardGamut = !tagsStandardRangeLayer,
@@ -738,6 +807,7 @@ public class MetalVideoRenderer internal constructor(
             drawnTap?.invoke(target, commands, 1f)
             shownFlashFactor.value = factor
             announceRange(held.meta, target)
+            awake.pictureShown()
             redraws.frameDrawn()
             owed = false
             if (!held.drawn) {
@@ -762,14 +832,14 @@ public class MetalVideoRenderer internal constructor(
         var owed = redraws.take()
         try {
             configureLayerFor(held.meta)
-            val drawable = layer.nextDrawable() ?: return
+            val drawable = takeDrawable() ?: return
             hearPresented(drawable, held.pts.takeUnless { held.drawn })
             val (width, height) = drawSize()
             val target = drawable.texture as platform.Metal.MTLTextureProtocol
             val composer = composerFor(target)
             val extendedHeadroom = headroomFor(target)
             // A mixed refresh is not measured: both pictures keep the factor the screen has now.
-            val adjust = dimAdjustUniforms(adjustUniforms.value, heldFlashFactor(), linearLight = extendedHeadroom != null)
+            val adjust = dimAdjustUniforms(adjustUniforms.value, heldFlashFactor())
             val (shownTexture, nextTexture) = mixTexturesFor(target)
             fun drawInto(texture: platform.Metal.MTLTextureProtocol, meta: RetainedFrameMeta, picture: MetalPicture) {
                 composer.encode(
@@ -900,7 +970,7 @@ public class MetalVideoRenderer internal constructor(
         val meta = retainedMeta ?: return
         try {
             configureLayerFor(meta)
-            val drawable = layer.nextDrawable() ?: return
+            val drawable = takeDrawable() ?: return
             val width = viewportWidth.value.takeIf { it > 0 }
                 ?: layer.drawableSize.useContents { width }.toInt().coerceAtLeast(1)
             val height = viewportHeight.value.takeIf { it > 0 }
@@ -919,7 +989,7 @@ public class MetalVideoRenderer internal constructor(
                 presentDrawable = drawable,
                 scaleMode = scaleMode.value,
                 videoTransform = videoTransform.value,
-                adjustUniforms = dimAdjustUniforms(adjustUniforms.value, factor, linearLight = extendedHeadroom != null),
+                adjustUniforms = dimAdjustUniforms(adjustUniforms.value, factor),
                 qualityUniforms = qualityUniformsFor(meta),
                 toneMapped = true,
                 // An untagged layer gets no colour matching, so the shader changes the primaries (#732).
@@ -959,7 +1029,7 @@ public class MetalVideoRenderer internal constructor(
         if (closed.value) return
         try {
             configureLayer(false)
-            val drawable = layer.nextDrawable() ?: return
+            val drawable = takeDrawable() ?: return
             val width = viewportWidth.value.takeIf { it > 0 }
                 ?: layer.drawableSize.useContents { width }.toInt().coerceAtLeast(1)
             val height = viewportHeight.value.takeIf { it > 0 }
@@ -995,10 +1065,14 @@ public class MetalVideoRenderer internal constructor(
     /** The shader composes Dolby Vision profile 5 from the base layer (#459). */
     override val composesDolbyVision: Boolean get() = true
 
-    /** The display's refresh, read again on each call, so a mode change reaches the schedule (#738). */
+    /**
+     * The refresh of the display under the layer, as last read (#738). A change while frames come is
+     * told with [RendererEvent.VsyncChanged] (#1431).
+     */
     override fun vsyncIntervalNanos(): Long? {
         val refresh = refreshSource()
         pacedRefresh.value = refresh ?: 0L
+        toldRefresh.value = refresh ?: 0L
         return refresh
     }
 
@@ -1177,7 +1251,8 @@ public class MetalVideoRenderer internal constructor(
         // After the join no draw is in flight from this renderer, so the composer can fence the
         // GPU and give back its texture cache and native holder.
         composer.close()
-        extendedComposer?.close()
+        otherComposers.values.forEach { it.close() }
+        otherComposers.clear()
         headroom.close()
         restoreHostSettings()
         extendedColorspace?.let { platform.CoreGraphics.CGColorSpaceRelease(it) }
@@ -1219,8 +1294,19 @@ public class MetalVideoRenderer internal constructor(
     }
 }
 
+/** The layer formats that hold the encoded values this renderer writes. */
+private val DRAWN_FORMATS: Set<ULong> = setOf(
+    platform.Metal.MTLPixelFormatBGRA8Unorm,
+    platform.Metal.MTLPixelFormatBGR10A2Unorm,
+    platform.Metal.MTLPixelFormatRGB10A2Unorm,
+    platform.Metal.MTLPixelFormatRGBA16Float,
+)
+
+/** How often the headroom is read while an HDR picture is held and nothing else draws (#1433). */
+private const val HELD_HEADROOM_NANOS = 250_000_000L
+
 /** Below this headroom a display shows nothing beyond standard range worth a half-float layer. */
-private const val MIN_EXTENDED_HEADROOM = 1.05f
+internal const val MIN_EXTENDED_HEADROOM = 1.05f
 
 /**
  * A drawable's presented time as [AppleHostClock] nanoseconds, or null when the drawable was never

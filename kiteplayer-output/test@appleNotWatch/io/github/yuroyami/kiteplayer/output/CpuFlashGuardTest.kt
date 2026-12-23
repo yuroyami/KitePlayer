@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.FlashGuard
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.VideoAdjustments
 import kotlin.math.abs
 import kotlin.math.pow
@@ -10,6 +11,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The flash guard of the Core Graphics renderers dims a flashing picture and no other (#500). */
+@OptIn(KitePlayerInternalApi::class)
 class CpuFlashGuardTest {
 
     private var clock = 0L

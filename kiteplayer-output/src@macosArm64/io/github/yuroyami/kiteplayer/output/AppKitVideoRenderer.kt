@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PictureCrop
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.spi.RendererEvent
@@ -425,6 +426,7 @@ public class AppKitVideoRenderer internal constructor(
      *
      * [rotationDegrees] is already a quarter turn, from [quarterTurn].
      */
+    @OptIn(KitePlayerInternalApi::class)
     private fun makeImage(
         rgba: ByteArray,
         width: Int,

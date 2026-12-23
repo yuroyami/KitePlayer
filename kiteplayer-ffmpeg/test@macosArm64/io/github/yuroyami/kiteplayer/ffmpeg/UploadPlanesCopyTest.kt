@@ -31,8 +31,8 @@ class UploadPlanesCopyTest {
 
     private val mediaDir: String = platform.posix.getenv("KITEPLAYER_TESTMEDIA")?.toKString() ?: "testmedia"
 
-    private suspend fun firstFrame(file: String): Pair<KiteFFmpegSource, KiteFFmpegVideoFrame> {
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/$file")) as KiteFFmpegSource
+    private suspend fun firstFrame(file: String, videoFilter: String? = null): Pair<KiteFFmpegSource, KiteFFmpegVideoFrame> {
+        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/$file", videoFilter = videoFilter)) as KiteFFmpegSource
         val stream = assertNotNull(source.firstVideo, "no video stream in $file")
         source.selectStreams(setOf(stream.index))
         val decoder = assertNotNull(source.videoDecoderFactories().first().create(stream, HwdecPolicy.Off))
@@ -85,6 +85,33 @@ class UploadPlanesCopyTest {
             val ratio = uploadMillis / memcpyMillis.coerceAtLeast(0.001)
             println("1080p upload planes, median of $RUNS: uploadPlanesOrNull $uploadMillis ms, memcpy $memcpyMillis ms, ratio $ratio")
             assertTrue(ratio <= MOST_RATIO, "uploadPlanesOrNull took $ratio times the memcpy; readBytes measured about 1,300 times")
+        } finally {
+            frame.close()
+            source.close()
+        }
+    }
+
+    /** A flipped picture is stored from its last row to its first, and gave no planes at all (#1212). */
+    @Test
+    fun aPictureStoredUpsideDownGivesItsRowsInOrder() = runBlocking {
+        val (source, frame) = firstFrame("sync1080p30.mp4", videoFilter = "vflip")
+        try {
+            frame.frame.withPlanes { _, strides, _ -> assertTrue(strides.all { it < 0 }, "vflip gives negative strides") }
+            val uploaded = assertNotNull(frame.uploadPlanesOrNull())
+            val packed = frame.frame.copyPlanesToByteArray()
+            val layout = planeLayoutFor(uploaded.format, uploaded.width, uploaded.height)
+            assertEquals(layout.size, uploaded.planes.size)
+            layout.forEachIndexed { index, plane ->
+                for (row in 0 until plane.height) {
+                    val from = plane.offset + row * plane.strideBytes
+                    val at = row * uploaded.planes[index].bytesPerRow
+                    assertContentEquals(
+                        packed.copyOfRange(from, from + plane.strideBytes),
+                        uploaded.planes[index].bytes.copyOfRange(at, at + plane.strideBytes),
+                        "plane $index row $row",
+                    )
+                }
+            }
         } finally {
             frame.close()
             source.close()

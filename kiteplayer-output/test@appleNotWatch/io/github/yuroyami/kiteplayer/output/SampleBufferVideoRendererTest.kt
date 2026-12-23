@@ -2,14 +2,17 @@
 
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.HdrPolicy
+import io.github.yuroyami.kiteplayer.VideoScale
+import io.github.yuroyami.kiteplayer.VideoSize
+import io.github.yuroyami.kiteplayer.VideoTransform
+import io.github.yuroyami.kiteplayer.spi.ColorMatrix
+import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
+import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
+import io.github.yuroyami.kiteplayer.spi.ColorTransfer
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
-import kotlinx.cinterop.ByteVar
-import kotlinx.cinterop.get
-import kotlinx.cinterop.plus
-import kotlinx.cinterop.reinterpret
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.yield
+import io.github.yuroyami.kiteplayer.spi.RendererEvent
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,23 +20,49 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.get
+import kotlinx.cinterop.plus
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.useContents
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import platform.AVFoundation.AVLayerVideoGravityResize
+import platform.AVFoundation.AVLayerVideoGravityResizeAspect
+import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
 import platform.AVFoundation.AVQueuedSampleBufferRenderingStatusFailed
 import platform.AVFoundation.AVSampleBufferDisplayLayer
 import platform.AVFoundation.error
 import platform.AVFoundation.sampleBufferRenderer
 import platform.AVFoundation.status
+import platform.CoreMedia.CMSampleBufferGetFormatDescription
+import platform.CoreMedia.CMSampleBufferRef
+import platform.CoreMedia.CMVideoFormatDescriptionGetPresentationDimensions
+import platform.CoreVideo.CVPixelBufferGetBaseAddress
 import platform.CoreVideo.CVPixelBufferGetBaseAddressOfPlane
+import platform.CoreVideo.CVPixelBufferGetBytesPerRow
 import platform.CoreVideo.CVPixelBufferGetBytesPerRowOfPlane
 import platform.CoreVideo.CVPixelBufferGetHeight
 import platform.CoreVideo.CVPixelBufferGetPixelFormatType
 import platform.CoreVideo.CVPixelBufferGetPlaneCount
 import platform.CoreVideo.CVPixelBufferGetWidth
 import platform.CoreVideo.CVPixelBufferLockBaseAddress
+import platform.CoreVideo.CVPixelBufferRef
 import platform.CoreVideo.CVPixelBufferRelease
 import platform.CoreVideo.CVPixelBufferUnlockBaseAddress
 import platform.CoreVideo.kCVPixelFormatType_32BGRA
+import platform.CoreVideo.kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
 import platform.CoreVideo.kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
 import platform.CoreVideo.kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr10BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr8BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange
+import platform.CoreVideo.kCVPixelFormatType_444YpCbCr8BiPlanarFullRange
+import platform.CoreVideo.kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange
 
 /**
  * The parts of the picture in picture path that can be proved without a device.
@@ -166,21 +195,103 @@ class SampleBufferVideoRendererTest {
         val picture = MetalPicture.SoftwarePlanes(
             width = 4,
             height = 4,
-            format = PlayerPixelFormat.Yuv444p,
+            format = PlayerPixelFormat.Opaque,
             planes = listOf(plane(4, 4) { _, _ -> 0 }),
         )
         assertNull(copyIntoPixelBuffer(picture, fullRange = true))
     }
 
     @Test
-    fun `the renderer draws the three formats it can turn into a pixel buffer`() {
+    fun `the renderer draws every software format`() {
         val renderer = SampleBufferVideoRenderer(AVSampleBufferDisplayLayer()) { null }
-        assertTrue(renderer.supports(PlayerPixelFormat.Nv12))
-        assertTrue(renderer.supports(PlayerPixelFormat.Yuv420p))
-        assertTrue(renderer.supports(PlayerPixelFormat.Bgra))
-        assertFalse(renderer.supports(PlayerPixelFormat.Yuv444p))
-        assertFalse(renderer.supports(PlayerPixelFormat.Opaque))
+        for (format in PlayerPixelFormat.entries) {
+            assertEquals(format != PlayerPixelFormat.Opaque, renderer.supports(format), format.name)
+        }
         renderer.close()
+    }
+
+    /** The bytes of row [row] of plane [plane], or of the whole buffer when it has no planes. */
+    private fun rowOf(buffer: CVPixelBufferRef, plane: Int, row: Int, count: Int): List<Int> {
+        CVPixelBufferLockBaseAddress(buffer, 0uL)
+        val planar = CVPixelBufferGetPlaneCount(buffer) > 0uL
+        val base = assertNotNull(
+            if (planar) CVPixelBufferGetBaseAddressOfPlane(buffer, plane.toULong()) else CVPixelBufferGetBaseAddress(buffer),
+        ).reinterpret<ByteVar>()
+        val stride = (if (planar) CVPixelBufferGetBytesPerRowOfPlane(buffer, plane.toULong()) else CVPixelBufferGetBytesPerRow(buffer)).toInt()
+        val bytes = List(count) { base[row.toLong() * stride + it].toInt() and 0xFF }
+        CVPixelBufferUnlockBaseAddress(buffer, 0uL)
+        return bytes
+    }
+
+    private fun buffer(
+        format: PlayerPixelFormat,
+        matrix: ColorMatrix = ColorMatrix.Bt709,
+        fullRange: Boolean = false,
+        vararg planes: MetalPicture.SoftwarePlanes.Plane,
+    ): CVPixelBufferRef = assertNotNull(
+        copyIntoPixelBuffer(
+            MetalPicture.SoftwarePlanes(width = 4, height = 4, format = format, planes = planes.toList()),
+            fullRange = fullRange,
+            colorSpace = ColorSpaceInfo(matrix = matrix, primaries = ColorPrimaries.Bt709, transfer = ColorTransfer.Bt709),
+        ),
+        "$format has a pixel buffer",
+    )
+
+    /** Ten-bit and high-colour video was refused, so the picture stayed black with sound (#1396). */
+    @Test
+    fun `chroma and depth of the source are kept`() {
+        val y8 = plane(4, 4) { x, y -> (x + 4 * y).toByte() }
+        fun low(width: Int, height: Int, first: Int) = plane(width * 2, height) { x, y ->
+            ((first + x / 2 + y * width) shr (8 * (x % 2))).toByte()
+        }
+        fun high(vararg values: Int) = values.flatMap { listOf((it shl 6) and 0xFF, (it shl 6) shr 8) }
+        val cases = listOf(
+            Triple(PlayerPixelFormat.Yuv422p, kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange) to
+                arrayOf(y8, plane(2, 4) { x, y -> (100 + x + 2 * y).toByte() }, plane(2, 4) { x, y -> (200 + x + 2 * y).toByte() }),
+            Triple(PlayerPixelFormat.Yuv444p, kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_444YpCbCr8BiPlanarFullRange) to
+                arrayOf(y8, plane(4, 4) { x, y -> (100 + x + 4 * y).toByte() }, plane(4, 4) { x, y -> (200 + x + 4 * y).toByte() }),
+            Triple(PlayerPixelFormat.Yuv420p10le, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr10BiPlanarFullRange) to
+                arrayOf(low(4, 4, 300), low(2, 2, 500), low(2, 2, 700)),
+            Triple(PlayerPixelFormat.Yuv422p10le, kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr10BiPlanarFullRange) to
+                arrayOf(low(4, 4, 300), low(2, 4, 500), low(2, 4, 700)),
+        )
+        for ((types, planes) in cases) {
+            val (format, video, full) = types
+            for (fullRange in listOf(false, true)) {
+                val made = buffer(format, fullRange = fullRange, planes = planes)
+                try {
+                    assertEquals(if (fullRange) full else video, CVPixelBufferGetPixelFormatType(made), format.name)
+                    when (format) {
+                        PlayerPixelFormat.Yuv422p -> assertEquals(listOf(106, 206, 107, 207), rowOf(made, 1, 3, 4))
+                        PlayerPixelFormat.Yuv444p -> assertEquals(listOf(112, 212, 113, 213), rowOf(made, 1, 3, 4))
+                        PlayerPixelFormat.Yuv420p10le -> {
+                            assertEquals(high(304, 305), rowOf(made, 0, 1, 4))
+                            assertEquals(high(502, 702, 503, 703), rowOf(made, 1, 1, 8))
+                        }
+                        else -> assertEquals(high(506, 706, 507, 707), rowOf(made, 1, 3, 8))
+                    }
+                } finally {
+                    CVPixelBufferRelease(made)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `every RGB layout becomes blue green red`() {
+        val expected = listOf(3, 2, 1, 255, 13, 12, 11, 255)
+        fun packed(step: Int) = plane(4 * step, 4) { x, _ -> if (x % step == 3) -1 else (10 * (x / step) + x % step + 1).toByte() }
+        fun flat(first: Int) = plane(4, 4) { x, _ -> (first + 10 * x).toByte() }
+        val made = listOf(
+            buffer(PlayerPixelFormat.Rgba, planes = arrayOf(packed(4))),
+            buffer(PlayerPixelFormat.Rgb24, planes = arrayOf(packed(3))),
+            buffer(PlayerPixelFormat.Yuv444p, matrix = ColorMatrix.Identity, fullRange = true, planes = arrayOf(flat(2), flat(3), flat(1))),
+        )
+        for (each in made) {
+            assertEquals(kCVPixelFormatType_32BGRA, CVPixelBufferGetPixelFormatType(each))
+            assertEquals(expected, rowOf(each, 0, 2, 8))
+            CVPixelBufferRelease(each)
+        }
     }
 
     // A layer that failed, after an interruption or a media services reset, showed nothing more
@@ -217,6 +328,99 @@ class SampleBufferVideoRendererTest {
         sink.release()
     }
 
+    /** The scale mode changed nothing in the Swift views, because nobody told the layer (#1425). */
+    @Test
+    fun theScaleModeIsTheGravityOfTheLayer() {
+        val layer = AVSampleBufferDisplayLayer()
+        val renderer = SampleBufferVideoRenderer(resolve = { null }, sink = LayerSink(layer, onMain = { it() }))
+        for ((mode, gravity) in listOf(
+            VideoScale.Fill to AVLayerVideoGravityResizeAspectFill,
+            VideoScale.Stretch to AVLayerVideoGravityResize,
+            VideoScale.Fit to AVLayerVideoGravityResizeAspect,
+        )) {
+            renderer.setScaleMode(mode)
+            assertEquals(gravity, layer.videoGravity, mode.name)
+        }
+        renderer.close()
+    }
+
+    /** The size a layer shows [sample] at, which counts the shape of its pixels. */
+    private fun shownSize(sample: CMSampleBufferRef): Pair<Int, Int> {
+        val description = assertNotNull(CMSampleBufferGetFormatDescription(sample))
+        return CMVideoFormatDescriptionGetPresentationDimensions(description, usePixelAspectRatio = true, useCleanAperture = false)
+            .useContents { width.roundToInt() to height.roundToInt() }
+    }
+
+    /** A DVD showed narrow, and jumped to its shape while a subtitle was up (#1427). */
+    @Test
+    fun aPictureHasItsDisplayShapeWithNoSubtitle() = runBlocking {
+        val picture = planarPicture(72, 58)
+        val sink = RecordingSampleSink()
+        val renderer = SampleBufferVideoRenderer(resolve = { picture }, sink = sink, makeBurner = { null })
+        renderer.present(SampleTestFrame(size = VideoSize(72, 58, 64, 45)), targetNanos = 0L)
+        renderer.awaitIdle()
+        assertEquals(102 to 58, shownSize(sink.samples.last()))
+
+        // A forced aspect takes its place, on the paused picture too.
+        renderer.setTransform(VideoTransform(aspectOverride = 1f))
+        renderer.awaitIdle()
+        assertEquals(58 to 58, shownSize(sink.samples.last()))
+
+        // The buffer may come back from the pool, so square pixels take the note off.
+        renderer.setTransform(VideoTransform.Identity)
+        renderer.present(SampleTestFrame(size = VideoSize(72, 58)), targetNanos = 0L)
+        renderer.awaitIdle()
+        assertEquals(72 to 58, shownSize(sink.samples.last()))
+        renderer.close()
+        sink.release()
+    }
+
+    private class FixedHeadroom(override val potential: Float) : HeadroomSource {
+        override val current: Float get() = potential
+        override val known: Boolean = true
+        override fun refresh() = Unit
+        override fun close() = Unit
+    }
+
+    private val pq = ColorSpaceInfo(ColorMatrix.Bt2020Ncl, ColorPrimaries.Bt2020, ColorTransfer.Pq, fullRange = false)
+
+    /** An HDR film was never said to show as HDR, and a subtitle claimed a tone map that did not run (#1428). */
+    @Test
+    fun hdrIsSaidToShowAsHdrWithAndWithoutASubtitle() = runBlocking {
+        val sink = RecordingSampleSink()
+        val renderer = SampleBufferVideoRenderer(resolve = { redNv12(64, 64) }, sink = sink, headroom = FixedHeadroom(4f))
+        val events = mutableListOf<RendererEvent>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { renderer.events.collect { events += it } }
+        assertTrue(renderer.showsHdr)
+        renderer.present(SampleTestFrame(64, 64, colorSpace = pq), targetNanos = 0L)
+        renderer.awaitIdle()
+        renderer.setOverlay(whiteSquare())
+        renderer.awaitIdle()
+        yield()
+        assertEquals(listOf<RendererEvent>(RendererEvent.HdrShown("Pq", 4f)), events.filter { it is RendererEvent.HdrShown || it is RendererEvent.ToneMapEngaged })
+        renderer.setHdrPolicy(HdrPolicy.ToneMap)
+        assertFalse(renderer.showsHdr)
+        collector.cancel()
+        renderer.close()
+        sink.release()
+    }
+
+    @Test
+    fun hdrOnAStandardDisplayIsSaidToBeToneMapped() = runBlocking {
+        val sink = RecordingSampleSink()
+        val renderer = SampleBufferVideoRenderer(resolve = { redNv12(64, 64) }, sink = sink, headroom = FixedHeadroom(1f))
+        val events = mutableListOf<RendererEvent>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { renderer.events.collect { events += it } }
+        assertFalse(renderer.showsHdr)
+        renderer.present(SampleTestFrame(64, 64, colorSpace = pq), targetNanos = 0L)
+        renderer.awaitIdle()
+        yield()
+        assertEquals(1, events.count { it is RendererEvent.ToneMapEngaged }, "$events")
+        collector.cancel()
+        renderer.close()
+        sink.release()
+    }
+
     @Test
     fun `a layer given one real sample does not go to failed`() = runBlocking {
         val layer = AVSampleBufferDisplayLayer()
@@ -240,7 +444,7 @@ class SampleBufferVideoRendererTest {
         val picture = planarPicture()
         val renderer = SampleBufferVideoRenderer(
             resolve = { picture },
-            sink = VideoRendererSink(layer.sampleBufferRenderer),
+            sink = VideoRendererSink(layer),
         )
         assertTrue(renderer.present(SampleTestFrame(), targetNanos = 0L))
         renderer.awaitIdle()

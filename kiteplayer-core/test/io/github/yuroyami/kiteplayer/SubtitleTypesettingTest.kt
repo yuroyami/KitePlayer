@@ -577,4 +577,41 @@ class SubtitleTypesettingTest {
             SubtitleTypesetters.resetForTesting()
         }
     }
+
+    /** The style reaches the second track while libass reports an unchanged picture, playing or paused (#1346). */
+    @Test
+    fun aNewStyleReachesTheSecondTrackBesideATypesetOne() = runTest {
+        for (paused in listOf(false, true)) {
+            SubtitleTypesetters.register(FakeProvider { FakeTypesetter() })
+            val second = ScriptedSubtitleTrack(index = 7, cues = listOf(cue(1_000, 3_000, "second lane")), language = "fra")
+            val script = MediaScript(
+                durationUs = 6_000_000,
+                subtitleCues = listOf(cue(1_000, 3_000, "typeset me")),
+                subtitleCodec = "ass",
+                subtitleHeader = header,
+                additionalSubtitleTracks = listOf(second),
+            )
+            val harness = CoreHarness(this, script = script, config = config())
+            harness.openWithRenderer()
+            harness.core.selectSecondarySubtitle(TrackId(7))
+            harness.core.play()
+            harness.run(1500.milliseconds)
+            if (paused) {
+                harness.core.pause()
+                harness.run(200.milliseconds)
+            }
+            val red = 0xFFFF0000.toInt()
+            harness.core.post(
+                io.github.yuroyami.kiteplayer.internal.CoreCommand.SetSubtitleStyle(
+                    io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride(primaryColor = red),
+                    kotlinx.coroutines.CompletableDeferred(),
+                ),
+            )
+            harness.run(300.milliseconds)
+            val last = harness.output.rasterizedCueStyles.last { it.isNotEmpty() }
+            assertTrue(last.all { it.primaryColor == red }, "the second line kept its old style, paused $paused: $last")
+            harness.close()
+            SubtitleTypesetters.resetForTesting()
+        }
+    }
 }

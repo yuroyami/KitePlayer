@@ -10895,12 +10895,13 @@ internal class PlaybackCore(
         val frameElapsed = first || timeMillis < lane.lastRequestMillis ||
             (timeMillis - lane.lastRequestMillis) * 1000 >= intervalUs
         val wanted = lane.hasStaged() || frame != lane.lastRequestFrame || others != lane.lastRequestOthers ||
-            effectiveSafeArea() != lane.lastRequestSafeArea || (moved && (frameElapsed || !playing))
+            effectiveSafeArea() != lane.lastRequestSafeArea || subtitleStyle != lane.lastRequestStyle || (moved && (frameElapsed || !playing))
         if (wanted) {
             lane.lastRequestMillis = timeMillis
             lane.lastRequestFrame = frame
             lane.lastRequestOthers = others
             lane.lastRequestSafeArea = effectiveSafeArea()
+            lane.lastRequestStyle = subtitleStyle
             requestTypesetRender(
                 session,
                 lane,
@@ -10964,11 +10965,12 @@ internal class PlaybackCore(
             // lane has one there: after a withdrawal it republishes the last images (#884).
             if (
                 images == null && lane.published.value && request.otherCues == lane.publishedOthers &&
-                request.otherSafeArea == lane.publishedSafeArea
+                request.otherSafeArea == lane.publishedSafeArea && request.otherStyle == lane.publishedStyle
             ) continue
             if (images != null) lane.lastImages = images
             lane.publishedOthers = request.otherCues
             lane.publishedSafeArea = request.otherSafeArea
+            lane.publishedStyle = request.otherStyle
             val frame = request.frame
             val rasterized = if (request.otherCues.isEmpty()) {
                 emptyList()

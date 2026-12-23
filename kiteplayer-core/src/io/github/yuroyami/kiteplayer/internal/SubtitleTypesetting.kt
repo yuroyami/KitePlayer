@@ -76,11 +76,15 @@ internal class TypesetLane(
     /** Raster lane only: the safe area the other cues were drawn in last time, for the same reason. */
     var publishedSafeArea: SubtitleSafeArea? = null
 
+    /** Raster lane only: the viewer's style the other cues were drawn in last time (#1346). */
+    var publishedStyle: SubtitleStyleOverride? = null
+
     /** Actor only: what the last request asked for, to skip a pass that would ask the same. */
     var lastRequestMillis: Long = Long.MIN_VALUE
     var lastRequestFrame: TypesetFrame? = null
     var lastRequestOthers: List<SubtitleCue>? = null
     var lastRequestSafeArea: SubtitleSafeArea? = null
+    var lastRequestStyle: SubtitleStyleOverride? = null
 
     /** The render job, actor-owned like every other session job. */
     var job: Job? = null

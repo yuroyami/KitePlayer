@@ -27,6 +27,13 @@ class WebAudioUnlockTest {
         assertEquals(1, resumesAfterGesture("suspended"))
     }
 
+    /** Safari on iOS leaves the context `interrupted` after a call or another app (#1214). */
+    @Test
+    fun aGestureResumesAnInterruptedContext() {
+        assertEquals(1, resumesAfterGesture("interrupted"))
+        assertEquals(0, resumesAfterGesture("interrupted", paused = true))
+    }
+
     @Test
     fun aGestureLeavesAPausedPlayerSilent() {
         assertEquals(0, resumesAfterGesture("suspended", paused = true), "what was left queued would play")
@@ -53,5 +60,54 @@ class WebAudioDeviceSmokeTest {
         dispatchPointerDown()
         device.close()
         dispatchPointerDown()
+    }
+}
+
+/**
+ * One device whose context is running, and the steps a page goes through with it. A browser's own
+ * `document` says for that time what the test sets. Node has none, so a fake one stands in.
+ */
+@JsFun(
+    """(watch) => {
+      const real = globalThis.document;
+      const doc = real || new EventTarget();
+      Object.defineProperty(doc, 'visibilityState', { value: 'visible', configurable: true, writable: true });
+      const ctx = new EventTarget();
+      ctx.state = 'running';
+      ctx.resumes = 0;
+      ctx.resume = () => { ctx.resumes++; return Promise.resolve(); };
+      const s = { ctx: ctx, paused: false, closed: false };
+      const seen = [];
+      if (!real) globalThis.document = doc;
+      try {
+        watch(s);
+        ctx.state = 'interrupted'; doc.visibilityState = 'hidden';
+        ctx.dispatchEvent(new Event('statechange')); seen.push(ctx.resumes);
+        doc.visibilityState = 'visible';
+        doc.dispatchEvent(new Event('visibilitychange')); seen.push(ctx.resumes);
+        ctx.dispatchEvent(new Event('statechange')); seen.push(ctx.resumes);
+        ctx.state = 'running';
+        ctx.dispatchEvent(new Event('statechange')); seen.push(ctx.resumes);
+        globalThis.__kiteAudioUnwatch(s);
+        ctx.state = 'interrupted';
+        doc.dispatchEvent(new Event('visibilitychange')); doc.dispatchEvent(new Event('pointerdown')); seen.push(ctx.resumes);
+      } finally {
+        delete doc.visibilityState;
+        if (!real) delete globalThis.document;
+      }
+      return seen.join(' ');
+    }""",
+)
+private external fun interruptedAndBack(watch: (JsAny) -> Unit): String
+
+@JsFun("(s) => globalThis.__kiteAudioWatch(s)")
+private external fun watchDevice(state: JsAny)
+
+/** The page brings an interrupted context back by itself once it is visible again (#1214). */
+class WebAudioInterruptionTest {
+    @Test
+    fun aVisiblePageResumesAnInterruptedContext() {
+        installWebAudioUnlock()
+        assertEquals("0 1 2 2 2", interruptedAndBack { watchDevice(it) })
     }
 }

@@ -121,8 +121,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   application can translate them. A screen reader reads the same words (#1318).
 - `AudioVizState(player)` makes a visualiser state outside a composition, for example beside the
   player in a `ViewModel`. Close it before the player (#1460).
-- `AudioTap.onContinuation(generation)` tells a tap that the next blocks play right after the ones
-  it has, as at a gapless join. The default calls `onDiscontinuity` as before (#1113).
+- `AudioTap.onContinuation(generation, sameItem)` tells a tap that the next blocks play right after
+  the ones it has, as at a gapless join, and whether they are of the same item. The default calls `onDiscontinuity` as before (#1113).
 - The public shape of passthrough to a receiver (#180): `AudioEncoding` (AC-3, E-AC-3, E-AC-3
   with Atmos, DTS, DTS-HD and TrueHD), `PassthroughConfig` with `Everything` and `Off`,
   `AudioConfig.passthrough`, which says which formats pass when `outputMode` is `Passthrough`, and

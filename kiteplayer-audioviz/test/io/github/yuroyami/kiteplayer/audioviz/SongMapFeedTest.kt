@@ -74,6 +74,40 @@ class SongMapFeedTest {
         assertTrue(!events.covers(boundaries[SongMapEvents.MAX_EVENTS].ptsMicros), "a live event after the last kept one is not a duplicate")
     }
 
+    private fun mapWithReference(power: Double) = MapInstall(
+        SongMap(SongMap.VERSION, TrackId(1), 60_000_000L, true, power, emptyArray(), emptyArray(), FloatArray(0), 0L), "loud", 1L,
+    ) {}
+
+    private fun referenceAfterAJoin(sameItem: Boolean): Double {
+        feed.install(mapWithReference(0.16))
+        play(FloatArray(48_000) { 0.56f * kotlin.math.sin(it * 0.0576f) })
+        feed.onContinuation(Generation(1), sameItem)
+        blocks(FloatArray(24_000) { 0.063f * kotlin.math.sin(it * 0.0576f) }) { pts, block, frames ->
+            feed.onAudio(Generation(1), pts, block, frames, format)
+            worker.runAll()
+        }
+        return assertNotNull(assertNotNull(feed.timeline.newest()).drivers).referencePower
+    }
+
+    /** The scanner removes the old map only when the join is heard, after the first blocks of the next song (#1473). */
+    @Test
+    fun aGaplessJoinStartsTheNextSongFromItsOwnLoudness() {
+        val ahead = referenceAfterAJoin(sameItem = false)
+        assertTrue(ahead < 0.02, "the quiet song was measured against the loud one before the join: $ahead")
+        feed.install(null)
+        blocks(FloatArray(24_000) { 0.063f * kotlin.math.sin(it * 0.0576f) }) { pts, block, frames ->
+            feed.onAudio(Generation(1), pts + kotlin.time.Duration.parse("0.5s"), block, frames, format)
+            worker.runAll()
+        }
+        val heard = assertNotNull(assertNotNull(feed.timeline.newest()).drivers).referencePower
+        assertTrue(heard < 0.02, "and after it: $heard")
+    }
+
+    @Test
+    fun aRepeatKeepsTheMapOfTheSong() {
+        assertEquals(0.16, referenceAfterAJoin(sameItem = true), 1e-9)
+    }
+
     @Test
     fun aMatchingMapStaysAndMovesTheSharedGainToItsReference() {
         val song = SyntheticSong.drumLoop(12f)

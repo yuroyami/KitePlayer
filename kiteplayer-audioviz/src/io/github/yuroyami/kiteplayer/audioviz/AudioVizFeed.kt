@@ -35,9 +35,15 @@ internal class AudioVizFeed(
     private val clock: MonotonicClock = MonotonicClock.System,
 ) : AudioTap, AutoCloseable, SongMapTarget {
     /** [before] is the epoch whose sound plays right up to this one's: its queued blocks still count (#1113). */
-    private class Epoch(val generation: Generation, val revision: Long, before: Epoch? = null) {
+    private class Epoch(
+        val generation: Generation,
+        val revision: Long,
+        before: Epoch? = null,
+        /** The map of the song this epoch is no longer about. The scanner removes it only when the join is heard (#1473). */
+        val leftMap: MapInstall? = null,
+    ) {
         // One step back only. A song shorter than the queue is not worth a chain of them.
-        val before: Epoch? = before?.let { if (it.before == null) it else Epoch(it.generation, it.revision) }
+        val before: Epoch? = before?.let { if (it.before == null) it else Epoch(it.generation, it.revision, leftMap = it.leftMap) }
 
         fun sameAs(other: Epoch): Boolean = generation == other.generation && revision == other.revision
 
@@ -215,18 +221,22 @@ internal class AudioVizFeed(
         wake.trySend(Unit)
     }
 
-    override fun onContinuation(generation: Generation) {
+    override fun onContinuation(generation: Generation, sameItem: Boolean) {
         if (closed.load()) return
-        resetEpoch(generation, stillHeard = true)
+        resetEpoch(generation, stillHeard = true, newSong = !sameItem)
         wake.trySend(Unit)
     }
 
-    /** Starts [generation]. With [stillHeard], what is analysed and queued so far keeps its place in front of it. */
-    private fun resetEpoch(generation: Generation, stillHeard: Boolean = false): Epoch {
+    /**
+     * Starts [generation]. With [stillHeard], what is analysed and queued so far keeps its place in
+     * front of it. With [newSong], the map installed now is the last song's.
+     */
+    private fun resetEpoch(generation: Generation, stillHeard: Boolean = false, newSong: Boolean = false): Epoch {
         while (true) {
             val old = epoch.load()
             if (generation < old.generation) return old
-            val next = Epoch(generation, old.revision + 1L, if (stillHeard) old else null)
+            val leftMap = if (newSong) pendingMap.load() else if (stillHeard) old.leftMap else null
+            val next = Epoch(generation, old.revision + 1L, if (stillHeard) old else null, leftMap)
             if (epoch.compareAndSet(old, next)) {
                 if (stillHeard) timeline.continueWith(generation) else timeline.reset(generation)
                 val _ = stats.resets.fetchAndAdd(1L)
@@ -250,7 +260,10 @@ internal class AudioVizFeed(
             // A map that is about to change belongs to the song before, so its fixed reference is
             // let go before the reset, which then starts the causal reference again at 0.01. The
             // old order kept it through the reset and handed its level to the next song (#956).
-            if (pendingMap.load() !== appliedMap) active?.setSongReferencePower(null)
+            // After a gapless join the old map is still installed, so the epoch names it (#1473).
+            val left = appliedMap != null && appliedMap === current.leftMap
+            if (left) verification = null
+            if (left || pendingMap.load() !== appliedMap) active?.setSongReferencePower(null)
             active = if (active != null && nextFormat == format) active.apply { reset() }
                 else newAnalyzer(nextFormat.sampleRate)
             val publication = timeline.publisher(current.generation)
@@ -266,7 +279,7 @@ internal class AudioVizFeed(
             // The newest map first, then the reference of whatever map now applies: a new analyser
             // starts from the causal reference unless a map is applied.
             applyMap(active)
-            active.setSongReferencePower(appliedMap?.map?.referencePower)
+            active.setSongReferencePower(appliedMap?.takeIf { it !== current.leftMap }?.map?.referencePower)
             analyzer = active
             format = nextFormat
             handled = current

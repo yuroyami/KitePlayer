@@ -31,7 +31,7 @@ class GaplessPictureTest {
         feed.hear(0L, 2f, afterBlock = worker::runAll)
         val loud = shownAt(1_700_000L)
         assertTrue(loud.level > 0f)
-        feed.onContinuation(Generation(1))
+        feed.onContinuation(Generation(1), sameItem = false)
         feed.hear(0L, 0.4f, generation = Generation(1), afterBlock = worker::runAll)
         for (micros in listOf(1_800_000L, 1_900_000L, 1_980_000L)) {
             val shown = shownAt(micros)
@@ -48,7 +48,7 @@ class GaplessPictureTest {
     fun blocksQueuedBeforeAJoinAreStillAnalysed() {
         feed.hear(0L, 1f, afterBlock = worker::runAll)
         feed.hear(1_000_000L, 0.2f)
-        feed.onContinuation(Generation(1))
+        feed.onContinuation(Generation(1), sameItem = false)
         feed.hear(0L, 0.02f, generation = Generation(1))
         worker.runAll()
         assertTrue(shownAt(1_150_000L).level > 0f, "the end of the old song was thrown away")

@@ -36,10 +36,12 @@ existing tap implementations. Consumers doing asynchronous work retain the gener
 copied samples and reject work belonging to retired generations. Borrowed sample ownership and
 the requirement to return promptly are unchanged.
 
-`AudioTap.onContinuation(generation)` stands for a generation that plays right after the present one,
+`AudioTap.onContinuation(generation, sameItem)` stands for a generation that plays right after the present one,
 as at a gapless join: the sound delivered so far is still to be heard. The visualiser then keeps the
 old analysis beside the new one until the audible clock moves to the new generation. A hole or an
 overlap in the timestamps of one song is kept the same way until the sound reaches it (#1113).
+Without `sameItem` the loudness and the song map of the old song end with it, so the next song starts
+from its own level (#1473).
 
 Generation changes occur at the committed audio boundary. Merely preparing a replacement device
 path must not retire the path that is still playing. An audio selection may change this identity

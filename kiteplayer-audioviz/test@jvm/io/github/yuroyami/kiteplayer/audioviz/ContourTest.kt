@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.audioviz
 import io.github.yuroyami.kiteplayer.audioviz.RenderHarness.toBufferedImage
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.PaperMarch
 import io.github.yuroyami.kiteplayer.audioviz.viz.artistLookOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Bars
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Contour
@@ -560,5 +561,37 @@ class ContourTest {
     private companion object {
         val NEIGHBOURS = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
         val DIAGONALS = listOf(1 to 1, -1 to -1, 1 to -1, -1 to 1)
+    }
+
+    /** The edges of a saddle cell cut round the corners that the fills keep apart (#1240). */
+    @Test
+    fun theEdgesOfASaddleFollowItsFills() {
+        val march = PaperMarch()
+        fun array(name: String) = PaperMarch::class.java.getDeclaredField(name).also { it.isAccessible = true }.get(march) as FloatArray
+        val cross = PaperMarch::class.java.declaredMethods.first { it.name.startsWith("cross") && it.parameterCount == 6 }.also { it.isAccessible = true }
+        val px = array("px")
+        val py = array("py")
+        val values = array("values")
+        floatArrayOf(0f, 1f, 1f, 0f).copyInto(px)
+        floatArrayOf(0f, 0f, 1f, 1f).copyInto(py)
+        val random = kotlin.random.Random(1240)
+        val wrong = ArrayList<String>()
+        var tried = 0
+        while (tried < 400) {
+            val f = FloatArray(4) { random.nextFloat() * 2f - 1f }
+            if ((f[0] >= 0f) != (f[2] >= 0f) || (f[1] >= 0f) != (f[3] >= 0f) || (f[0] >= 0f) == (f[1] >= 0f)) continue
+            tried++
+            f.copyInto(values)
+            val path = androidx.compose.ui.graphics.Path()
+            cross.invoke(march, path, 0f, 0, 1, 2, 3)
+            // The middle of the cell joins a and c, as the fills split it, when this is positive. The cuts then go round b and d.
+            val joined = f[0] * f[2] - f[1] * f[3] >= 0f
+            val first = path.iterator().asSequence().first { it.type == androidx.compose.ui.graphics.PathSegment.Type.Line }.points
+            val x = (first[0] + first[2]) / 2f
+            val y = (first[1] + first[3]) / 2f
+            val roundsBd = (x > 0.5f) != (y > 0.5f)
+            if (roundsBd != joined) wrong += f.toList().toString()
+        }
+        assertTrue(wrong.isEmpty(), "${wrong.size} of $tried saddles are cut across their fills")
     }
 }

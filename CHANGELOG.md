@@ -504,6 +504,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A signed address that expires a second time after a seek back is renewed again, where playback
+  ended (#1177).
 - `KitePlayerWorker` opens a live stream at `DemuxPolicy.liveStart` (#1174).
 - A radio stream with several bit rates adapts to a slow link, which only streams with a picture did
   (#1173).

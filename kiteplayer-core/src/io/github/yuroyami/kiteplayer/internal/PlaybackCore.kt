@@ -6579,24 +6579,14 @@ internal class PlaybackCore(
         }
     }
 
-    /** The media type of a cover picture in [codec], as FFmpeg names its picture decoders. */
-    private fun coverMimeType(codec: String): String? = when (codec.lowercase()) {
-        "mjpeg", "jpeg", "jpegls" -> "image/jpeg"
-        "png", "apng" -> "image/png"
-        "bmp" -> "image/bmp"
-        "gif" -> "image/gif"
-        "webp" -> "image/webp"
-        "tiff" -> "image/tiff"
-        else -> null
-    }
-
     /**
      * Opens the item again for a fresh address when its reader reports that a server refused one
      * with 401 or 403 after the open (#453), as a signed address that expired is refused: through
      * the same rebuild a live rejoin runs, which resolves the item again through its resolver or
      * its `io` factory and goes back to the position it reached, or to the live edge.
      *
-     * Once until playback has moved [RENEWAL_PROGRESS_US] past where the last renewal opened it, so
+     * Once until [RENEWAL_PROGRESS_NANOS] have played since the last renewal, wherever they lie on
+     * the timeline, because a viewer may have gone back in between (#1177). So
      * a resolver that hands out the refused address again is not asked for ever: the refusal then
      * ends the stream as it did before, with the server's answer in the error.
      *
@@ -6605,9 +6595,8 @@ internal class PlaybackCore(
     private fun renewIfRefused(session: OpenSession): Boolean {
         val refusal = session.networkIo?.takeRefusal() ?: return false
         if (reopenPending) return true
-        val at = currentPosition().micros
-        val last = renewedAtUs
-        if (last != null && at - last < RENEWAL_PROGRESS_US) {
+        val played = playedSinceRenewalNanos
+        if (played != null && played < RENEWAL_PROGRESS_NANOS) {
             io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "${redactUri(refusal.uri)} was refused with ${refusal.status} again right after a renewal")
             return false
         }
@@ -19427,16 +19416,13 @@ private const val MAX_COMMANDS_PER_PASS: Int = 64
 private const val JOIN_SILENCE_MIN_US: Long = 100_000L
 
 /** How far playback must move past a renewal of the item's address before another may run (#453). */
-private const val RENEWAL_PROGRESS_US: Long = 2_000_000L
+private const val RENEWAL_PROGRESS_NANOS: Long = 2_000_000_000L
 
 /** The waits before the first attempts to open an item again after the network failed it (#461). */
 private val RECONNECT_DELAYS: List<Duration> = listOf(1.seconds, 2.seconds, 4.seconds, 8.seconds)
 
 /** The wait between the attempts after [RECONNECT_DELAYS] (#461). */
 private val RECONNECT_DELAY_MAX: Duration = 10.seconds
-
-/** The address schemes read over a network, whose failures a wait for the network covers (#461). */
-private val NETWORK_SCHEMES: Set<String> = setOf("http", "https", "rtsp", "rtsps", "rtmp", "rtmps", "udp", "rtp", "srt", "tcp", "smb", "nfs")
 
 /** True when [uri] is read over a network, by its scheme (#461). */
 internal fun readsOverNetwork(uri: String): Boolean {

@@ -1,11 +1,14 @@
 package io.github.yuroyami.kiteplayer.libass
 
 import java.io.File
+import java.net.URLClassLoader
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -99,5 +102,70 @@ class BundleExtractionTest {
         assertNotEquals(first, second, "a folder anybody can write to was used")
         assertContentEquals(bundle.values.single(), File(second, "libkiteplayer_libass_jni.so").readBytes())
         second.deleteRecursively()
+    }
+
+    /** Loaders that each define KitePlayer's classes of their own, as two plugins of one host do. */
+    private fun ownLoader(): URLClassLoader {
+        val urls = System.getProperty("java.class.path").split(File.pathSeparator)
+            .filter { it.isNotEmpty() }.map { File(it).toURI().toURL() }.toTypedArray()
+        return URLClassLoader(urls, ClassLoader.getPlatformClassLoader())
+    }
+
+    @Test
+    fun twoClassLoadersOfOneJvmBothLoadLibass() {
+        val loaders = List(2) { ownLoader() }
+        assertEquals(
+            listOf<Any?>(true, true),
+            loaders.map { loader ->
+                val type = loader.loadClass("io.github.yuroyami.kiteplayer.libass.KiteLibass")
+                type.getMethod("isAvailable").invoke(type.getField("INSTANCE").get(null))
+            },
+        )
+    }
+
+    @Test
+    fun aSharedCopyTheJvmRefusesIsUnpackedOnceMore() {
+        val library = bundle.keys.single()
+        val asked = ArrayList<String>()
+        loadBundle(temp, bundle, library) { path ->
+            asked += path
+            if (asked.size == 1) throw UnsatisfiedLinkError("already loaded in another classloader")
+        }
+        assertEquals(2, asked.distinct().size, "the second try must be another copy: $asked")
+        assertContentEquals(bundle.values.single(), File(asked[1]).readBytes())
+
+        val failure = assertFailsWith<UnsatisfiedLinkError> {
+            loadBundle(temp, bundle, library) { throw UnsatisfiedLinkError("no ${it.length}") }
+        }
+        assertEquals(1, failure.suppressed.size, "the first refusal was dropped")
+    }
+
+    @Test
+    fun aTemporaryFolderWithAForeignLetterIsNamedInTheError() {
+        val foreign = try {
+            File(temp, "\u0141ukasz").also { Files.createDirectory(it.toPath()) }
+        } catch (_: java.nio.file.InvalidPathException) {
+            return // This JVM runs in a locale that cannot name such a folder at all.
+        }
+        val failure = assertFailsWith<UnsatisfiedLinkError> {
+            loadBundle(foreign, bundle, bundle.keys.single()) { throw UnsatisfiedLinkError("Can't find dependent libraries") }
+        }
+        assertContains(failure.message.orEmpty(), foreign.path)
+        assertContains(failure.message.orEmpty(), "-Djava.io.tmpdir")
+        assertContains(failure.message.orEmpty(), "-Dkiteplayer.libass.jni.path")
+    }
+
+    @Test
+    fun theFolderNameIsAsciiForEveryUserName() {
+        val before = System.getProperty("user.name")
+        try {
+            for (name in listOf("\u0141ukasz", "\u042E\u0440\u0438\u0439")) {
+                System.setProperty("user.name", name)
+                extractBundle(temp, bundle)
+                assertTrue(temp.list()!!.all { file -> file.all { it.code < 128 } }, temp.list()!!.toList().toString())
+            }
+        } finally {
+            System.setProperty("user.name", before)
+        }
     }
 }

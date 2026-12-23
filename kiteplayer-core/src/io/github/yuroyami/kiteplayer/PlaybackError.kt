@@ -874,6 +874,16 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * The variant at [index] of a stream could not be opened, for [error], and playback goes on with
+     * the variant before it. The player's own steps leave that one out for a minute, and a
+     * `KitePlayer.selectVariant` that asked for it throws. [index] is null when the choice was left
+     * to the source.
+     */
+    public data class VariantUnavailable(val index: Int?, val error: PlaybackError) : PlaybackWarning() {
+        override val message: String get() = "variant ${index ?: "of the source's choice"} could not be opened: ${error.message}"
+    }
+
+    /**
      * [NetworkConfig.proxy] is set and the player runs in a browser, which owns every connection
      * and applies its own proxy settings (#703). The player changes nothing and plays as it would
      * with no proxy. [detail] says why. Told once for each player.

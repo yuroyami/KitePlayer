@@ -76,19 +76,13 @@ public class HlsVariant(public val tagLine: Int, public val uriLine: Int, public
     public val codecs: List<String> = attributes["CODECS"]?.split(',')?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }.orEmpty()
 
     /** True when the variant names its codecs and none of them is a video codec. */
-    public val audioOnly: Boolean = height == null && codecs.isNotEmpty() && codecs.none { it.substringBefore('.') in VIDEO_CODECS }
+    public val audioOnly: Boolean = height == null && codecs.isNotEmpty() && codecs.none { hlsVideoCodecFamily(it) != null }
 
     /**
      * The family of the variant's video codec, `avc`, `hevc` or the RFC 6381 name of another, or
      * null when the variant names no video codec. A decoder follows a change inside one family.
      */
-    public val videoCodec: String? = codecs.map { it.substringBefore('.') }.firstOrNull { it in VIDEO_CODECS }?.let {
-        when (it) {
-            "avc1", "avc3", "dva1", "dvav" -> "avc"
-            "hvc1", "hev1", "dvh1", "dvhe" -> "hevc"
-            else -> it
-        }
-    }
+    public val videoCodec: String? = codecs.firstNotNullOfOrNull(::hlsVideoCodecFamily)
 
     /** True for a PQ or HLG picture. */
     public val hdr: Boolean = attributes["VIDEO-RANGE"].let { it == "PQ" || it == "HLG" }
@@ -99,11 +93,26 @@ public class HlsVariant(public val tagLine: Int, public val uriLine: Int, public
      * frame at 1080p and more than a phone has at 4K, so it plays only when nothing else is offered.
      */
     public val dolbyVisionOnly: Boolean = codecs.any { it.startsWith("dvh1.05") || it.startsWith("dvhe.05") }
+}
 
-    private companion object {
-        /** The RFC 6381 codec names of the video formats a variant may carry. */
-        val VIDEO_CODECS = setOf("avc1", "avc3", "hvc1", "hev1", "dvh1", "dvhe", "dva1", "dvav", "av01", "vp09", "vp08", "mp4v")
-    }
+/**
+ * The family of the video codec that [name], an entry of a variant's `CODECS`, names: `avc`, `hevc`
+ * or the RFC 6381 name of another. Null for a sound, a subtitle or a name this does not know. WebM
+ * streams also write the short names `vp9` and `vp8` (#1331). The one table of these names, which
+ * the choice of a variant and the choice of its decoder both read.
+ */
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public fun hlsVideoCodecFamily(name: String): String? = when (name.trim().lowercase().substringBefore('.')) {
+    "avc1", "avc3", "dva1", "dvav" -> "avc"
+    "hvc1", "hev1", "dvh1", "dvhe" -> "hevc"
+    "vvc1", "vvi1" -> "vvc1"
+    "av01", "dav1" -> "av01"
+    "vp09", "vp9" -> "vp09"
+    "vp08", "vp8" -> "vp08"
+    "mp4v" -> "mp4v"
+    else -> null
 }
 
 /**

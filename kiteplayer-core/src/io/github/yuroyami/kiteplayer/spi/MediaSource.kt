@@ -370,7 +370,9 @@ public interface PlayerMediaSource : AutoCloseable {
      * while it plays (#464). True means that the packets change to that variant at the next point
      * where the media allows it, on the same streams and the same timestamps, and that a decoder
      * finds the new picture size in the packets. False means that this source cannot do that for
-     * this variant, and the engine opens the item again on it.
+     * this variant, and the engine opens the item again on it. Throw when the variant could not be
+     * read, as with a playlist that a server refuses: the engine then goes on with the variant that
+     * plays, warns, and does not choose the other one for a minute (#1459).
      *
      * The engine calls this off its own loop while packets are read, so it may wait for the
      * network. The default answers false.

@@ -552,6 +552,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A VP9 variant with a short codec name counts as video (#1331).
+- A quality step to a variant that does not open leaves the film playing. The player warns
+  `VariantUnavailable` and leaves that variant out for a minute (#1459).
 - A screenshot taken with its subtitles is saved with them (#1229).
 - A drag along the seek bar shows its preview pictures on a slow network: one download runs to its
   end, and the newest place is asked for next (#1365).

@@ -1750,7 +1750,13 @@ internal class PlaybackCore(
         val index: Int?,
         val reply: CompletableDeferred<Unit>,
         val lowered: PlaybackWarning.VariantLowered? = null,
+        /** Whether the variant that plays was the player's own choice, which stands again when this one fails (#1459). */
+        val chosenBefore: Boolean = false,
     )
+
+    /** A variant the player chose. Nobody waits on its reply. */
+    private fun ownVariantRequest(index: Int?, lowered: PlaybackWarning.VariantLowered? = null) =
+        VariantRequest(index, CompletableDeferred(), lowered, chosenBefore = true)
 
     /** The variant choice the source is asked to make in place, with no new open, or null (#464). */
     private var variantInPlace: VariantRequest? = null
@@ -1828,6 +1834,9 @@ internal class PlaybackCore(
 
     /** The variant that played before a parked picture moved the stream to the cheapest one (#595), or null. */
     private var variantBeforePark: Int? = null
+
+    /** The variants that could not be opened, and when the player may choose each again (#1459). */
+    private val variantsLeftOut = HashMap<Int, Long>()
 
     /**
      * The player tries no higher variant before this instant, or [NO_POSITION] for no wait (#376).
@@ -3611,6 +3620,7 @@ internal class PlaybackCore(
             is CoreCommand.SelectSecondarySubtitle -> applySecondarySubtitle(command)
             is CoreCommand.SelectVariant -> {
                 // The caller's choice, so the player does not lower it by itself.
+                val chosenBefore = pendingVariant?.chosenBefore ?: variantChosenByPlayer
                 variantChosenByPlayer = false
                 runVariantCap = null
                 val asked = media?.demux?.variant
@@ -3625,7 +3635,7 @@ internal class PlaybackCore(
                     pendingVariant?.reply?.completeExceptionally(
                         IllegalStateException("a later selectVariant replaced this one before it applied"),
                     )
-                    pendingVariant = VariantRequest(command.index, command.reply)
+                    pendingVariant = VariantRequest(command.index, command.reply, chosenBefore = chosenBefore)
                 }
             }
             is CoreCommand.SelectEdition -> {
@@ -4628,6 +4638,7 @@ internal class PlaybackCore(
         stepUpWait = VARIANT_STEP_UP_WAIT
         lastStepWasUp = false
         variantBeforePark = null
+        variantsLeftOut.clear()
         outputSeen = false
         liveDistance = null
     }
@@ -4647,6 +4658,7 @@ internal class PlaybackCore(
         val stepUpWait: Duration,
         val lastStepWasUp: Boolean,
         val variantBeforePark: Int?,
+        val variantsLeftOut: Map<Int, Long>,
         val outputSeen: Boolean,
         val externals: List<ExternalSubtitleTrack>,
         val externalsMinted: Int,
@@ -4657,7 +4669,7 @@ internal class PlaybackCore(
 
     private fun itemChoices() = ItemChoices(
         variantChosenByPlayer, wantedStreams.toMap(), runVariantCap, soundOffByViewer, pictureOffByViewer,
-        subtitleChosenByPlayer, stepUpNotBeforeNanos, stepUpWait, lastStepWasUp, variantBeforePark, outputSeen,
+        subtitleChosenByPlayer, stepUpNotBeforeNanos, stepUpWait, lastStepWasUp, variantBeforePark, variantsLeftOut.toMap(), outputSeen,
         externalSubtitleTracks, externalSubtitleIdsMinted, selectedExternalSubtitle, tracks.selectedSecondarySubtitle, tagLyricsText,
     )
 
@@ -4674,6 +4686,8 @@ internal class PlaybackCore(
         stepUpWait = kept.stepUpWait
         lastStepWasUp = kept.lastStepWasUp
         variantBeforePark = kept.variantBeforePark
+        variantsLeftOut.clear()
+        variantsLeftOut.putAll(kept.variantsLeftOut)
         outputSeen = kept.outputSeen
         externalSubtitleTracks = kept.externals
         externalSubtitleIdsMinted = kept.externalsMinted
@@ -7068,6 +7082,9 @@ internal class PlaybackCore(
         var attempts = 0
         var nextAttemptNanos = 0L
         var watch: AutoCloseable? = null
+
+        /** True until the first attempt of [openVariantBefore], which needs no recovery (#1459). */
+        var atOnce = false
     }
 
     /**
@@ -7099,33 +7116,28 @@ internal class PlaybackCore(
             // The time of the main content again, which the wait's position is one of.
             itemOriginMicros.value = asset.heldFileUs - asset.heldItemUs
         }
-        fun choice(index: Int?) = index?.let { StreamChoice.At(it) } ?: StreamChoice.None
-        val wait = Reconnect(
-            error = error,
-            startedNanos = clock.nanos(),
-            atUs = if (asset != null) resumeUs else if (session.source.seekable) currentPosition().micros else null,
-            duration = if (asset != null) asset.mainDuration else publishedDuration(session),
-            video = asset?.video ?: choice(session.videoStream?.index),
-            audio = asset?.audio ?: choice(session.audioStream?.index),
-            subtitle = asset?.subtitle ?: choice(session.selectedSubtitleStream?.index),
-            secondary = tracks.selectedSecondarySubtitle,
-            // A live stream in runs opens again at its live edge, with no run asked for (#706).
-            timeline = session.timeline?.takeUnless { it.growing },
-            run = if (session.timeline?.growing == true) 0 else session.run,
-        )
-        // A seek the stall caught waiting is where the viewer wants to be, so the item opens again
-        // there rather than where it stalled (#713), and its callers hear that it applied.
+        val wait = if (asset == null) {
+            playingAgain(session)(error)
+        } else {
+            Reconnect(
+                error = error,
+                startedNanos = clock.nanos(),
+                atUs = resumeUs,
+                duration = asset.mainDuration,
+                video = asset.video,
+                audio = asset.audio,
+                subtitle = asset.subtitle,
+                secondary = tracks.selectedSecondarySubtitle,
+                timeline = session.timeline?.takeUnless { it.growing },
+                run = if (session.timeline?.growing == true) 0 else session.run,
+            )
+        }
         val waiting = pendingSeek.takeIf { wait.atUs != null }
         // Not after an asset, whose list is the main content's no more than its own.
         teardownSession(rebuilds = asset == null)
-        pendingSeek = null
-        if (waiting != null) {
-            seekWhileReconnecting(wait, waiting, null)
-            resolveSeekReplies(SeekResult.Applied(Pts(checkNotNull(wait.atUs))))
-        } else {
-            resolveSeekReplies(SeekResult.Superseded(requestedEpoch))
-        }
-        clearSeekMaskUnlessPending()
+        takeSeekInto(wait, waiting)
+        // The variants that failed may have failed for the network (#1459).
+        variantsLeftOut.clear()
         reconnect = wait
         // The position the wait reports is the one the item opens again at, as after a seek in the
         // wait. The last pass published one from up to a pass earlier.
@@ -7138,6 +7150,60 @@ internal class PlaybackCore(
         setStatus(if (playRequested) PlaybackStatus.Buffering else PlaybackStatus.Paused)
         publishSnapshot()
         return true
+    }
+
+    /**
+     * How to open what [session] plays again where it is, for the error it is given. The choices are
+     * read now, because a teardown takes them away.
+     */
+    private fun playingAgain(session: OpenSession): (PlaybackError) -> Reconnect {
+        fun choice(index: Int?) = index?.let { StreamChoice.At(it) } ?: StreamChoice.None
+        val atUs = if (session.source.seekable) currentPosition().micros else null
+        val duration = publishedDuration(session)
+        val video = choice(session.videoStream?.index)
+        val audio = choice(session.audioStream?.index)
+        val subtitle = choice(session.selectedSubtitleStream?.index)
+        val secondary = tracks.selectedSecondarySubtitle
+        // A live stream in runs opens again at its live edge, with no run asked for (#706).
+        val timeline = session.timeline?.takeUnless { it.growing }
+        val run = if (session.timeline?.growing == true) 0 else session.run
+        return { error -> Reconnect(error, clock.nanos(), atUs, duration, video, audio, subtitle, secondary, timeline, run) }
+    }
+
+    /**
+     * Ends the seek that waited when the session went away. [waiting] is where the viewer wants to
+     * be, so the item opens again there rather than where it stopped (#713), and its callers hear
+     * that it applied.
+     */
+    private fun takeSeekInto(wait: Reconnect, waiting: SeekRequest?) {
+        pendingSeek = null
+        if (waiting != null) {
+            seekWhileReconnecting(wait, waiting, null)
+            resolveSeekReplies(SeekResult.Applied(Pts(checkNotNull(wait.atUs))))
+        } else {
+            resolveSeekReplies(SeekResult.Superseded(requestedEpoch))
+        }
+        clearSeekMaskUnlessPending()
+    }
+
+    /**
+     * Opens [item] again as [wait] says, at once, after another variant of it did not open (#1459).
+     * When that fails too, it is a wait for the network where the recovery asks for one, and the end
+     * of the item where it does not.
+     */
+    private fun openVariantBefore(wait: Reconnect, item: MediaItem?) {
+        media = item
+        takeSeekInto(wait, pendingSeek.takeIf { wait.atUs != null })
+        wait.atOnce = true
+        wait.nextAttemptNanos = clock.nanos()
+        reconnect = wait
+        wait.atUs?.let { publishedPositionMicros.value = it }
+        networkBack.value = false
+        networkWasLost.value = false
+        wait.watch = config.network.recovery?.let(::watchNetwork)
+        wakeIn(1.milliseconds)
+        setStatus(if (playRequested) PlaybackStatus.Buffering else PlaybackStatus.Paused)
+        publishSnapshot()
     }
 
     /** Watches the network status of [recovery], or the installed one, for the wait (#461). */
@@ -7181,7 +7247,7 @@ internal class PlaybackCore(
         val wait = reconnect ?: return
         val now = clock.nanos()
         val maxWait = config.network.recovery?.maxWait ?: Duration.ZERO
-        if (maxWait.isFinite() && now - wait.startedNanos >= maxWait.inWholeNanoseconds) {
+        if (!wait.atOnce && maxWait.isFinite() && now - wait.startedNanos >= maxWait.inWholeNanoseconds) {
             endReconnect()
             fail(wait.error)
             return
@@ -7244,7 +7310,10 @@ internal class PlaybackCore(
         } catch (failure: Throwable) {
             val error = classify(failure, item)
             teardownSession()
-            if (error is PlaybackError.SourceStalled || error is PlaybackError.SourceUnavailable) {
+            val waits = !wait.atOnce || config.network.recovery != null && readsOverNetwork(item.uri)
+            if (waits && (error is PlaybackError.SourceStalled || error is PlaybackError.SourceUnavailable)) {
+                if (wait.atOnce) warn(PlaybackWarning.Reconnecting(error))
+                wait.atOnce = false
                 nextReconnectIn(wait)
                 snapshotDirty = true
             } else {
@@ -8104,11 +8173,14 @@ internal class PlaybackCore(
             programRequest?.reply?.completeExceptionally(IllegalStateException("no media is open"))
             return
         }
+        val opened = media
         if (detour == null) media = item
         val at = currentPosition()
         val wasPlaying = playRequested
         val secondaryBefore = tracks.selectedSecondarySubtitle
         val audioBefore = current.audioStream?.index
+        // What plays now, for a new variant that does not open (#1459).
+        val before = if (variantRequest != null && detour == null) playingAgain(current) else null
         // A live sender cannot be sought back, so a programme change joins it where it is now.
         val seekBack = current.source.seekable
         // Another variant numbers its streams its own way, and another programme has tracks of its
@@ -8260,6 +8332,14 @@ internal class PlaybackCore(
             programRequest?.reply?.completeExceptionally(IllegalStateException(PREEMPTED_SELECTION))
         } catch (failure: Throwable) {
             val error = classify(failure, item)
+            if (before != null && variantRequest != null) {
+                teardownSession(rebuilds = true)
+                requested.forEach { it.reply.completeExceptionally(PlaybackException(error)) }
+                programRequest?.reply?.completeExceptionally(PlaybackException(error))
+                variantFailed(variantRequest, error)
+                openVariantBefore(before(error), opened)
+                return
+            }
             teardownSession()
             fail(error)
             requested.forEach { it.reply.completeExceptionally(PlaybackException(error)) }
@@ -8276,14 +8356,16 @@ internal class PlaybackCore(
     private fun startVariantInPlace(session: OpenSession, request: VariantRequest) {
         variantInPlace = request
         scope.launch(looseWork) {
+            var unread: Throwable? = null
             val moved = try {
                 session.source.switchVariant(request.index)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: Throwable) {
+                unread = failure
                 false
             }
-            commands.trySend(CoreCommand.VariantMoved { finishVariantInPlace(session, request, moved) })
+            commands.trySend(CoreCommand.VariantMoved { finishVariantInPlace(session, request, moved, unread) })
         }
     }
 
@@ -8291,8 +8373,9 @@ internal class PlaybackCore(
      * Takes the source's answer to [startVariantInPlace]. A source that [moved] already reads the
      * new variant, so the track table and the item say so even when a later choice replaced
      * [request]. A source that did not leaves [request] to the rebuild, which opens the item again.
+     * A variant that the source could not read, for [unread], is not opened: what plays goes on (#1459).
      */
-    private fun finishVariantInPlace(from: OpenSession, request: VariantRequest, moved: Boolean) {
+    private fun finishVariantInPlace(from: OpenSession, request: VariantRequest, moved: Boolean, unread: Throwable?) {
         if (variantInPlace === request) variantInPlace = null
         if (session !== from) return
         if (moved) {
@@ -8304,6 +8387,12 @@ internal class PlaybackCore(
             publishSnapshot()
         }
         if (pendingVariant !== request) return
+        val item = sessionItem()
+        if (unread != null && item != null) {
+            pendingVariant = null
+            variantFailed(request, classify(unread, item))
+            return
+        }
         if (!moved) {
             from.variantMoveRefused = true
             variantReopens = request
@@ -9349,11 +9438,26 @@ internal class PlaybackCore(
     /**
      * The variants the stream may be moved to: those whose codecs this build decodes, or all of
      * them when the source says none does (#625), so a step never lands on a variant that plays
-     * with no sound or no picture.
+     * with no sound or no picture. A variant that could not be opened is left out for
+     * [VARIANT_LEFT_OUT_FOR] (#1459).
      */
     private fun decodableVariants(): List<StreamVariant> {
-        val source = session?.source ?: return tracks.variants
-        return tracks.variants.filter { source.decodesVariant(it.index) }.ifEmpty { tracks.variants }
+        val source = session?.source
+        val decodable = if (source == null) tracks.variants else tracks.variants.filter { source.decodesVariant(it.index) }.ifEmpty { tracks.variants }
+        return decodable.filterNot { isLeftOut(it.index) }
+    }
+
+    private fun isLeftOut(variant: Int): Boolean = variantsLeftOut[variant]?.let { clock.nanos() < it } == true
+
+    /**
+     * The variant of [request] could not be opened, for [error], and the film goes on with the one
+     * before it (#1459). The player does not choose the variant for [VARIANT_LEFT_OUT_FOR].
+     */
+    private fun variantFailed(request: VariantRequest, error: PlaybackError) {
+        request.index?.let { variantsLeftOut[it] = clock.nanos() + VARIANT_LEFT_OUT_FOR.inWholeNanoseconds }
+        variantChosenByPlayer = request.chosenBefore
+        warn(PlaybackWarning.VariantUnavailable(request.index, error))
+        request.reply.completeExceptionally(PlaybackException(error))
     }
 
     /**
@@ -9373,7 +9477,7 @@ internal class PlaybackCore(
         lastStepWasUp = false
         stepUpNotBeforeNanos = clock.nanos() + stepUpWait.inWholeNanoseconds
         // Nobody waits on this reply: the variant change is the player's own.
-        pendingVariant = VariantRequest(target.index, CompletableDeferred(), PlaybackWarning.VariantLowered(current.index, target.index, detail))
+        pendingVariant = ownVariantRequest(target.index, PlaybackWarning.VariantLowered(current.index, target.index, detail))
     }
 
     /**
@@ -9404,7 +9508,7 @@ internal class PlaybackCore(
                 if (variantBeforePark == null) variantBeforePark = current.index
                 variantChosenByPlayer = true
                 lastStepWasUp = false
-                pendingVariant = VariantRequest(cheapest.index, CompletableDeferred())
+                pendingVariant = ownVariantRequest(cheapest.index)
             }
             return
         }
@@ -9412,9 +9516,9 @@ internal class PlaybackCore(
         // no video shows no frame that the climb below would wait for.
         variantBeforePark?.let { before ->
             variantBeforePark = null
-            if (before != current.index && tracks.variants.any { it.index == before }) {
+            if (before != current.index && !isLeftOut(before) && tracks.variants.any { it.index == before }) {
                 variantChosenByPlayer = true
-                pendingVariant = VariantRequest(before, CompletableDeferred())
+                pendingVariant = ownVariantRequest(before)
                 return
             }
         }
@@ -9429,7 +9533,7 @@ internal class PlaybackCore(
                 ?: lower.minByOrNull { it.bitrate } ?: return
             variantChosenByPlayer = true
             lastStepWasUp = false
-            pendingVariant = VariantRequest(inside.index, CompletableDeferred())
+            pendingVariant = ownVariantRequest(inside.index)
             return
         }
         // The range the display shows now, as when the view described an HDR display after the
@@ -9443,7 +9547,7 @@ internal class PlaybackCore(
             if (other != null) {
                 variantChosenByPlayer = true
                 lastStepWasUp = false
-                pendingVariant = VariantRequest(other.index, CompletableDeferred())
+                pendingVariant = ownVariantRequest(other.index)
                 return
             }
         }
@@ -9458,7 +9562,7 @@ internal class PlaybackCore(
         variantChosenByPlayer = true
         lastStepWasUp = true
         // Nobody waits on this reply either.
-        pendingVariant = VariantRequest(higher.index, CompletableDeferred())
+        pendingVariant = ownVariantRequest(higher.index)
     }
 
     /**
@@ -20317,6 +20421,9 @@ private val DISPATCHER_TICK: Duration = 1.milliseconds
 
 /** How long playback may wait for data before an HLS stream steps down a variant (#376). */
 private val VARIANT_STEP_DOWN_AFTER: Duration = 4.seconds
+
+/** How long the player does not choose a variant that could not be opened (#1459). Media3 waits as long. */
+private val VARIANT_LEFT_OUT_FOR: Duration = 60.seconds
 
 /** How much media the read rate must cover before a step down trusts it (#376). */
 private val VARIANT_STEP_DOWN_SAMPLE: Duration = 6.seconds

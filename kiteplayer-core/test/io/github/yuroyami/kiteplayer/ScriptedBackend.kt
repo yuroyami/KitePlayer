@@ -296,6 +296,8 @@ internal class MediaScript(
     val variantsMovedInPlace: Set<Int> = emptySet(),
     /** How long the source takes to answer a variant change it is asked to make in place. */
     val variantMoveUs: Long = 0,
+    /** The variants the source cannot read when it is asked to move to one in place (#1459). */
+    val unreadableVariants: Set<Int> = emptySet(),
     /** The size of the frame at a time in microseconds, for a picture that changes size while it plays, or null for 1920x1080. */
     val videoFrameSize: ((Long) -> VideoSize)? = null,
     /**
@@ -1205,6 +1207,7 @@ internal class ScriptedSource(
         variantMoves += index
         if (script.variantMoveUs > 0) kotlinx.coroutines.delay(script.variantMoveUs / 1_000)
         val wanted = index ?: 0
+        if (wanted in script.unreadableVariants) throw IllegalStateException("403 Forbidden")
         if (wanted !in script.variantsMovedInPlace) return false
         selectedVariant = wanted
         return true

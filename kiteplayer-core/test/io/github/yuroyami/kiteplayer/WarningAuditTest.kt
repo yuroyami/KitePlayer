@@ -64,6 +64,7 @@ class WarningAuditTest {
         PlaybackWarning.SegmentSkipped("https://cdn.example/seg-1.ts", "x"),
         PlaybackWarning.ExternalClockSilent("x"),
         PlaybackWarning.VariantLowered(0, 1, "x"),
+        PlaybackWarning.VariantUnavailable(0, PlaybackError.SourceUnavailable("https://cdn.example/4k.m3u8", null, "x")),
         PlaybackWarning.ProxyIgnored("x"),
         PlaybackWarning.QueueItemSkipped(1, "file:///music/x.flac", PlaybackError.NotMedia("file:///music/x.flac")),
         PlaybackWarning.StreamRunSkipped("https://cdn.example/a.mpd", kotlin.time.Duration.ZERO, PlaybackError.NotMedia("https://cdn.example/a.mpd")),
@@ -82,6 +83,10 @@ class WarningAuditTest {
         is PlaybackWarning.QueueItemSkipped -> listOf(
             "PlaybackCore.openQueueItem, when a queue item fails to open under QueueItemFailure.Skip " +
                 "and the queue moves past it",
+        )
+        is PlaybackWarning.VariantUnavailable -> listOf(
+            "PlaybackCore.variantFailed, when the source could not read a variant it was asked to move to, " +
+                "or the item did not open again on one",
         )
         is PlaybackWarning.VariantLowered -> listOf(
             "PlaybackCore.stepDownWhenStarved, after playback waited 4 s for data while playing an HLS " +

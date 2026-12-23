@@ -541,6 +541,10 @@ On iOS, add `audio` to `UIBackgroundModes` in `Info.plist`, then call
 player in Now Playing and connect it to the media keys. [Background playback](docs/background-playback.md)
 covers the notification's buttons, artwork, wake locks and timeouts.
 
+On a Linux desktop with Java 16 or later the same call shows the player in the media controls of
+GNOME and KDE and connects it to the media keys. On the JVM on Windows and macOS it does nothing yet,
+and `isAvailable` says so.
+
 To show your music in Android Auto and Android Automotive, subclass `MediaLibrary` and
 `KitePlayerLibraryService` *(not released yet)*. The car browses your tree and plays what the driver
 picks.

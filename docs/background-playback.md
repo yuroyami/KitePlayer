@@ -50,8 +50,10 @@ take over.
 
 ## The desktop and the web
 
-A desktop JVM app keeps playing without help. The desktop has no media session, so
-`attachMediaSession()` exists there only for shared code to compile, and it shows nothing.
+A desktop JVM app keeps playing without help. On Linux with Java 16 or later,
+`attachMediaSession()` shows the player in the media controls of GNOME and KDE, with the title, the
+artist and the cover, and the media keys control it. On the JVM on Windows and macOS it shows
+nothing yet, and `isAvailable` is false there.
 
 A web page plays while its tab is open. `attachMediaSession()` mirrors the player into the
 browser's media session, which the operating system's media overlay, the media keys and a headset

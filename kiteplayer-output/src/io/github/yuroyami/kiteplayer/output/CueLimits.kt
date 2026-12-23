@@ -99,7 +99,8 @@ internal fun rasterizeCues(
 internal const val STACK_GAP_PX: Int = 8
 
 /**
- * The font size of [style] in viewport pixels: about one twentieth of the viewport height unless
+ * The font size of [style] in pixels: one twentieth of [viewportHeight], which is what
+ * [cueReferenceHeight] answers for the area, unless
  * the cue says otherwise, scaled by the cue's [CueStyle.relativeSize], by the viewer's [fontScale]
  * and by the authoring resolution when the format declared one. From 1 pixel up to the viewport
  * height, whatever the cue asked for.

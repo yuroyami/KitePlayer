@@ -124,8 +124,7 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
         if (cue.spans.isEmpty() || cue.spans.all { it.text.isEmpty() }) return null
         val layoutSpec = cue.layout
         val firstStyle = cue.spans.first().style
-        // The classic subtitle size rule; see cueFontSizePx.
-        fun sizeOf(style: CueStyle) = cueFontSizePx(style, layoutSpec, viewportHeight, fontScale)
+        val metrics = CueMetrics(layoutSpec, viewportWidth, viewportHeight, fontScale)
 
         val whole = cue.spans.joinToString("") { it.text }
         if (whole.isEmpty()) return null
@@ -137,7 +136,7 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
             val range = NSMakeRange(cursor.toULong(), span.text.length.toULong())
             cursor += span.text.length
             val style = span.style
-            val sizePx = sizeOf(style)
+            val sizePx = metrics.fontSize(style)
             val baseFont = namedFont(style.fontFamily, sizePx)
                 ?: CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, sizePx.toDouble(), null)
             var font = baseFont
@@ -163,7 +162,7 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
                     range,
                 )
             }
-            val outlinePx = cueOutlinePx(style, fontScale, sizePx)
+            val outlinePx = metrics.outline(style)
             if (outlinePx > 0f) {
                 // CoreText's own stroke attributes rather than one context-wide setting, which is
                 // what makes the outline PER SPAN. Its width is a percentage of the font size and
@@ -201,10 +200,10 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
 
             // The shadow lands outside the text box, so the bitmap grows for it and the placement
             // below subtracts the origin back off. See CueShadow.
-            val shadow = cueShadow(firstStyle, fontScale)
+            val shadow = metrics.shadow(firstStyle)
             // The viewer's box: the bitmap grows by the padding on every side so the box is
             // never clipped, and the placement subtracts it back off. Transparent draws nothing.
-            val boxPad = cueBoxPadPx(firstStyle, fontScale)
+            val boxPad = metrics.boxPad(firstStyle)
             val bitmapWidth = width + shadow.pad + 2 * boxPad
             val bitmapHeight = height + shadow.pad + 2 * boxPad
             if (!budget.take(bitmapWidth, bitmapHeight)) return null

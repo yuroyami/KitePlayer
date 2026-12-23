@@ -453,6 +453,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   brought down to that rate first (#1257).
 - Each equalizer band gives exactly the gain on its slider at its centre. Neighbouring bands used to
   add up, so a preset with several raised bands now sounds softer than before (#1239).
+- The outline, the shadow and the box of a subtitle grow with its text. They had the same few pixels
+  on a phone and on a 4K television, so large text looked bare and small text drowned (#1492).
 - Typeset subtitles use less time and memory while a line moves beside signs that stand still: only
   what changed is converted and uploaded (#1378).
 - The web artifacts end in `-wasm-js` again, for example `kiteplayer-wasm-js`. Kotlin Toolchain
@@ -978,6 +980,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- Subtitle text has a sensible size in an output that is taller than it is wide, such as a phone
+  held upright. It is sized as in a 16:9 picture of the same width, and it was two to four times too
+  large (#1490).
 - Blu-ray, DVD and broadcast picture subtitles keep their shape and their place on the video. They
   were stretched over the whole output, so a 16:9 film on a phone held upright, or a wide film in a
   16:9 window, drew them tall and thin or in the wrong place. A custom `SubtitleRasterizer` can read

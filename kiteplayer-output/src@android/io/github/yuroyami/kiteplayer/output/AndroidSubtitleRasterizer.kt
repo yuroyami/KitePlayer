@@ -71,10 +71,8 @@ internal class AndroidSubtitleRasterizer : SubtitleRasterizer {
         budget: OverlayPixels,
     ): OverlayImage? {
         val layoutSpec = cue.layout
-        // The classic subtitle size rule; see cueFontSizePx.
-        fun sizeOf(style: CueStyle) = cueFontSizePx(style, layoutSpec, viewportHeight, fontScale)
-        val baseSize = sizeOf(cue.spans.firstOrNull()?.style ?: CueStyle())
-        fun strokeOf(style: CueStyle) = cueOutlinePx(style, fontScale, sizeOf(style))
+        val metrics = CueMetrics(layoutSpec, viewportWidth, viewportHeight, fontScale)
+        val baseSize = metrics.fontSize(cue.spans.firstOrNull()?.style ?: CueStyle())
 
         val text = SpannableStringBuilder()
         val runs = mutableListOf<StyleRun>()
@@ -96,7 +94,7 @@ internal class AndroidSubtitleRasterizer : SubtitleRasterizer {
             }
             // Per-span size: the paint carries the first span's, and a span that disagrees says
             // so as a ratio of it, which is what keeps mixed sizes in one cue from flattening.
-            val ratio = sizeOf(style) / baseSize
+            val ratio = metrics.fontSize(style) / baseSize
             if (ratio != 1f) text.setSpan(RelativeSizeSpan(ratio), start, end, 0)
             // Typeface.create never fails: a family this device does not have comes back as the
             // default face, which IS the fallback and is why no lookup check is needed here.
@@ -179,13 +177,13 @@ internal class AndroidSubtitleRasterizer : SubtitleRasterizer {
         val firstStyle = cue.spans.firstOrNull()?.style
         // The shadow lands outside the text box, so the bitmap grows for it and the placement
         // below subtracts the origin back off. See CueShadow.
-        val shadow = firstStyle?.let { cueShadow(it, fontScale) } ?: NO_CUE_SHADOW
-        val anyOutline = runs.any { strokeOf(it.style) > 0f }
+        val shadow = firstStyle?.let { metrics.shadow(it) } ?: NO_CUE_SHADOW
+        val anyOutline = runs.any { metrics.outline(it.style) > 0f }
 
         // The viewer's box: the bitmap grows by the padding on every side so the box is
         // never clipped, and the placement subtracts it back off. Transparent draws nothing.
         val boxColor = firstStyle?.backgroundColor ?: 0
-        val boxPad = firstStyle?.let { cueBoxPadPx(it, fontScale) } ?: 0
+        val boxPad = firstStyle?.let { metrics.boxPad(it) } ?: 0
         val bitmapWidth = width + shadow.pad + 2 * boxPad
         val bitmapHeight = height + shadow.pad + 2 * boxPad
         if (!budget.take(bitmapWidth, bitmapHeight)) return null
@@ -214,13 +212,13 @@ internal class AndroidSubtitleRasterizer : SubtitleRasterizer {
             canvas.translate(shadow.offset, shadow.offset)
             // Stroke then fill, so the shadow is as fat as the outlined text casting it.
             if (anyOutline) {
-                layoutAt(wrapWidth, strokeCopy(text, runs, ::strokeOf, firstStyle.shadowColor)).draw(canvas)
+                layoutAt(wrapWidth, strokeCopy(text, runs, metrics::outline, firstStyle.shadowColor)).draw(canvas)
             }
             layoutAt(wrapWidth, flatCopy(text, firstStyle.shadowColor)).draw(canvas)
             canvas.restore()
         }
         // Outline pass first, fill second: the cheap universal legibility trick.
-        if (anyOutline) layoutAt(wrapWidth, strokeCopy(text, runs, ::strokeOf, null)).draw(canvas)
+        if (anyOutline) layoutAt(wrapWidth, strokeCopy(text, runs, metrics::outline, null)).draw(canvas)
         layout.draw(canvas)
 
         val pixels = ByteArray(bitmap.width * bitmap.height * 4)

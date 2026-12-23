@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer
 import io.github.yuroyami.kiteplayer.subtitle.BitmapRegion
 import io.github.yuroyami.kiteplayer.subtitle.CueLayout
 import io.github.yuroyami.kiteplayer.subtitle.CueStyle
+import io.github.yuroyami.kiteplayer.subtitle.CueWrap
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
@@ -100,5 +101,52 @@ class CueLimitsTest {
         assertTrue(!budget.take(10, 11), "the image past four viewports was taken")
         assertTrue(!budget.take(1, 1), "a small image after the refusal was taken")
         assertTrue(budget.exhausted)
+    }
+
+    /** A tall output sizes text by its width, and one of 16:9 or wider by its height as before (#1490). */
+    @Test
+    fun aTallOutputDoesNotGrowTheText() {
+        fun size(width: Int, height: Int) =
+            cueFontSizePx(CueStyle(), CueLayout(), cueReferenceHeight(width, height), fontScale = 1f)
+        assertEquals(54f, size(1920, 1080))
+        assertEquals(54f, size(2400, 1080))
+        assertEquals(30.4f, size(1080, 2400), 0.01f)
+        assertEquals(30.4f, size(1080, 1080), 0.01f)
+    }
+
+    /** The outline, the shadow and the box grow with the text they belong to (#1492). */
+    @Test
+    fun theOutlineTheShadowAndTheBoxScaleWithTheText() {
+        val script = CueStyle(fontSizePx = 16f, outlineWidthPx = 1f, shadowOffsetPx = 1f, backgroundColor = 0xFF000000.toInt())
+        val drawn = CueMetrics(CueLayout(authoredHeight = 288), 1920, 1080, fontScale = 1f)
+        assertEquals(60f, drawn.fontSize(script))
+        assertEquals(3.75f, drawn.outline(script), 0.01f)
+        assertEquals(3.75f, drawn.shadow(script).offset, 0.01f)
+        assertEquals(15, drawn.boxPad(script))
+
+        for (style in listOf(CueStyle(), script)) {
+            val layout = if (style === script) CueLayout(authoredHeight = 288) else CueLayout()
+            val small = CueMetrics(layout, 1280, 720, fontScale = 1f)
+            val large = CueMetrics(layout, 3840, 2160, fontScale = 1f)
+            assertEquals(small.fontSize(style) * 3, large.fontSize(style), 0.01f)
+            assertEquals(small.outline(style) * 3, large.outline(style), 0.01f)
+            assertEquals(small.shadow(style).offset * 3, large.shadow(style).offset, 0.01f)
+        }
+        // At 1080 lines the default look is what its numbers say.
+        val hd = CueMetrics(CueLayout(), 1920, 1080, fontScale = 1f)
+        assertEquals(2f, hd.outline(CueStyle()), 0.01f)
+        assertEquals(1f, hd.shadow(CueStyle()).offset, 0.01f)
+    }
+
+    /** Half of the outline stands outside the letters, so the image has room for it (#1354). */
+    @Test
+    fun theSidesHaveRoomForTheOutlineAndForASlant() {
+        val metrics = CueMetrics(CueLayout(), 1920, 1080, fontScale = 1f)
+        fun room(style: CueStyle) = metrics.sideRoom(listOf(StyledSpan("W", style)))
+        assertEquals(0, room(CueStyle(fontSizePx = 40f, outlineWidthPx = 0f)))
+        assertEquals(3, room(CueStyle(fontSizePx = 40f, outlineWidthPx = 6f)))
+        assertEquals(11, room(CueStyle(fontSizePx = 40f, outlineWidthPx = 6f, italic = true)))
+        assertEquals(1728, metrics.widthLimit(1728))
+        assertEquals(1920, CueMetrics(CueLayout(wrap = CueWrap.Never), 1920, 1080, 1f).widthLimit(1728))
     }
 }

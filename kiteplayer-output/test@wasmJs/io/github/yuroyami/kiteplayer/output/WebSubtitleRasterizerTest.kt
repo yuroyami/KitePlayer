@@ -126,9 +126,11 @@ class WebSubtitleRasterizerTest {
 
     @Test
     fun aShadowAndABoxGrowTheImageWithoutMovingTheWords() {
-        val bare = (rasterize(cue("Words", plain)) ?: return).single()
+        // A text of its own size, because the shadow and the box of any other are a part of that size.
+        val sized = plain.copy(fontSizePx = 20f)
+        val bare = (rasterize(cue("Words", sized)) ?: return).single()
         val boxed = rasterize(
-            cue("Words", plain.copy(backgroundColor = 0xC0000000.toInt(), backgroundPaddingPx = 6f, shadowOffsetPx = 3f)),
+            cue("Words", sized.copy(backgroundColor = 0xC0000000.toInt(), backgroundPaddingPx = 6f, shadowOffsetPx = 3f)),
         )!!.single()
         assertEquals(bare.bitmap.height + 2 * 6 + 3, boxed.bitmap.height)
         assertEquals(bare.y - 6, boxed.y, "the box hangs above the text box, which stays where it was")

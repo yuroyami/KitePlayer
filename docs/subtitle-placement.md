@@ -101,10 +101,11 @@ changes shape, for example after a rotation.
   lays the overlay out again for the new size.
 - Until then, the renderer draws the old overlay by rule 1. Text keeps its place relative to the
   output. For that moment it can be soft or stretched.
-- In the Kotlin tier, text size is a fraction of the height of the area that the text is laid out
-  in. A cue with no authored size is one twentieth of that height, times the viewer's scale from
-  `setSubtitleScale`. An authored size scales by that height over the height the cue was authored
-  for. A change of height changes the text size. A change of width changes only where lines break.
+- In the Kotlin tier, text size is a fraction of one height: the height of the area that the text is
+  laid out in, or the height of a 16:9 picture as wide as that area when that is less, as in a phone
+  held upright (#1490). A cue with no authored size is one twentieth of that height, times the
+  viewer's scale from `setSubtitleScale`. An authored size scales by that height over the height the
+  cue was authored for. The outline, the shadow and the box scale with the text (#1492).
 - The typesetter sizes text against the picture, so typeset text follows the picture's size.
 
 ## Limits

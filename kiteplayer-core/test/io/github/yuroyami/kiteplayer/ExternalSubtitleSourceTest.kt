@@ -164,6 +164,27 @@ class ExternalSubtitleSourceTest {
         harness.close()
     }
 
+    // The index has no pictures, and the old text blamed the build (#1269).
+    @Test
+    fun aVobSubIndexWithoutItsPicturesSaysWhatIsMissing() = runTest {
+        val index = "# VobSub index file, v7 (do not modify this line!)\nsize: 720x576\ntimestamp: 00:00:01:000, filepos: 000000000\n"
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 10_000_000))
+        harness.core.open(
+            MediaItem(
+                "scripted://one",
+                externalSubtitles = listOf(
+                    SubtitleSource(uri = "https://host.test/movie.idx?key=1", io = { BytesIo(index.encodeToByteArray()) }),
+                    SubtitleSource(uri = "content://provider/42", io = { BytesIo(index.encodeToByteArray()) }),
+                ),
+            ),
+        )
+        harness.run(100.milliseconds)
+        val reasons = harness.core.warningHistory().map { it.warning.message }.filter { "external subtitle file" in it }
+        assertEquals(2, reasons.size, "$reasons")
+        assertTrue(reasons.all { "VobSub index, which needs its .sub file beside it on a local path" in it }, "$reasons")
+        harness.close()
+    }
+
 
     // A 0 before the first byte and a 0 between two parts are waits, not the end (#215).
     @Test

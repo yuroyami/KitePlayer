@@ -732,7 +732,8 @@ public fun interface MediaIoResolver {
  * SubRip, WebVTT, ASS and SSA, TTML and DFXP, and LRC lyrics with the Kotlin parsers, and hands
  * every other file to FFmpeg's readers: SAMI, MicroDVD, SubViewer and SBV, MPL2, JACOsub, VPlayer,
  * PJS, RealText, Spruce STL, Scenarist SCC, and the image tracks of VobSub and Blu-ray `.sup`
- * files. A backend with no reader skips every entry with a warning.
+ * files. A backend with no reader skips every entry with a warning. VobSub is two files, so its
+ * `.idx` loads only from a local path, with the `.sub` of the same name beside it (#1269).
  *
  * The files load at open: each becomes a selectable synthetic subtitle track
  * (a negative [io.github.yuroyami.kiteplayer.TrackId], labelled by [title] or the file name)

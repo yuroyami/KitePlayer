@@ -822,10 +822,10 @@ internal class PlaybackCore(
         val read = other?.cues ?: parsed
         val cues = if (isAss || isLrc) read else hideHearingImpairedNotes(read, config.subtitles.hearingImpairedNotes)
         if (cues.isEmpty()) {
-            val named = subtitleFormatNamed(sourceFile.uri)
+            val reason = if (read.isEmpty()) unreadSubtitleReason(sourceFile.uri, trimmed) else null
             return ExternalSubtitleParse.Failed(
-                if (named != null && read.isEmpty()) {
-                    "the external subtitle file is $named, which this build cannot read: ${redactUri(sourceFile.uri)}"
+                if (reason != null) {
+                    "the external subtitle file is $reason: ${redactUri(sourceFile.uri)}"
                 } else {
                     "the external subtitle file parsed to no cues: ${redactUri(sourceFile.uri)}"
                 },

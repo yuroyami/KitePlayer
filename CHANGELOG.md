@@ -676,6 +676,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   that comes only at the start of the file (#1091).
 - A recording of an item with a data stream, such as a camera's timecode, keeps the picture and the
   sound instead of ending at its first packet (#1086).
+- The warning for a VobSub `.idx` file that does not load names what is missing: its `.sub` file
+  beside it on a local path (#1269). It blamed the build.
 - The message of `PlaybackWarning.FrameDropping` says that it counts since the last statistics,
   which is two seconds with `PlaybackProfile.Battery` (#1290). It always said one second.
 - The desktop JVM artifact of `kiteplayer-libass` carries libass for Intel Macs too (#1172). Styled ASS

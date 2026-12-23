@@ -11,7 +11,10 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
 - An external file can also be TTML or DFXP, or LRC lyrics, which the Kotlin parsers read, or any
   of SAMI, MicroDVD, SubViewer and SBV, MPL2, JACOsub, VPlayer, PJS, RealText, Spruce STL,
   Scenarist SCC, VobSub and Blu-ray `.sup`, which FFmpeg's own readers read. The FFmpeg backend
-  supplies both, so a player built on another backend reads only what that backend offers.
+  supplies both, so a player built on another backend reads only what that backend offers. VobSub is
+  two files, an index (`.idx`) and its pictures (`.sub`). It loads only from a local path, with both
+  files side by side under one name. From the network, a `content://` address or a reader of your own
+  it does not load, and the warning says what is missing.
 - libass draws ASS and SSA tracks as authored: moving signs, animated transforms, karaoke fills,
   clips and vector drawings. A moving sign renders again on every video frame.
 - Blu-ray (PGS), DVB, DVD and XSUB image subtitles from the container, placed on the picture that

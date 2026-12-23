@@ -83,8 +83,9 @@ changes shape, for example after a rotation.
   letterbox. A position that the author set is a fraction of the safe area.
 - The typesetter measures against the picture rectangle, as an ASS author expects. It places
   events against the picture, and only an event that its author positioned there reaches a bar.
-  Under `Fill` and `Stretch`, the typesetter uses the whole output as the picture. Zoom and pan do
-  not move typeset text.
+  Under `Fill`, the picture is larger than the output, and the typesetter keeps ordinary dialogue in
+  the part that shows. Under `Stretch`, the script is stretched with the picture. Zoom and pan do not
+  move typeset text.
 - A bitmap cue's origin and extent scale together from its authored canvas onto the area that the
   Kotlin tier lays out in, each axis on its own. A bitmap that lands on a different extent is
   resampled, and one at its authored size passes through untouched.

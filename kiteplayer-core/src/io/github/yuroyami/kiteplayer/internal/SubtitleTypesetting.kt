@@ -127,10 +127,12 @@ internal fun isTypesetCodec(codec: String?): Boolean =
     codec.equals("ass", ignoreCase = true) || codec.equals("ssa", ignoreCase = true)
 
 /**
- * The bars around a picture fitted into a surface, as (top, bottom, left, right) margins.
+ * The space between a surface and the picture drawn on it, as (top, bottom, left, right) margins.
  *
- * Only [VideoScale.Fit] leaves bars. Fill and Stretch cover the surface, so the script is laid
- * out over the whole of it, which is also what the Kotlin tier does for those modes.
+ * [VideoScale.Fit] leaves bars, which are positive margins. [VideoScale.Fill] crops the picture, and
+ * the part cut off on a side is a negative margin (#1343): libass then keeps the shape of the script
+ * and its place on the picture, and moves ordinary dialogue into the part that shows.
+ * [VideoScale.Stretch] pulls the script as it pulls the picture, so it has none.
  */
 internal fun fittedMargins(
     surfaceWidth: Int,
@@ -139,18 +141,17 @@ internal fun fittedMargins(
     videoHeight: Int,
     scale: VideoScale,
 ): IntArray {
-    if (scale != VideoScale.Fit || videoWidth <= 0 || videoHeight <= 0) return IntArray(4)
+    if (scale == VideoScale.Stretch || videoWidth <= 0 || videoHeight <= 0) return IntArray(4)
     // In Long: a 4K frame against a 4K surface multiplies past Int on the cross terms.
     val surfaceWide = surfaceWidth.toLong() * videoHeight.toLong() > videoWidth.toLong() * surfaceHeight.toLong()
-    return if (surfaceWide) {
-        // Pillarbox: the picture is height-bound and bars sit left and right.
-        val fittedWidth = (videoWidth.toLong() * surfaceHeight.toLong() / videoHeight.toLong()).toInt()
-        val bar = (surfaceWidth - fittedWidth).coerceAtLeast(0)
+    // The picture is bound by the height on a wider surface when it fits, and by the width when it fills.
+    return if (surfaceWide == (scale == VideoScale.Fit)) {
+        val shownWidth = (videoWidth.toLong() * surfaceHeight.toLong() / videoHeight.toLong()).toInt()
+        val bar = surfaceWidth - shownWidth
         intArrayOf(0, 0, bar / 2, bar - bar / 2)
     } else {
-        // Letterbox: the picture is width-bound and bars sit top and bottom.
-        val fittedHeight = (videoHeight.toLong() * surfaceWidth.toLong() / videoWidth.toLong()).toInt()
-        val bar = (surfaceHeight - fittedHeight).coerceAtLeast(0)
+        val shownHeight = (videoHeight.toLong() * surfaceWidth.toLong() / videoWidth.toLong()).toInt()
+        val bar = surfaceHeight - shownHeight
         intArrayOf(bar / 2, bar - bar / 2, 0, 0)
     }
 }

@@ -974,6 +974,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- Typeset ASS subtitles keep their shape and their place on the picture when the video fills the
+  screen, where they were squashed or stretched (#1343).
 - One property that the player cannot show, such as `text-shadow`, no longer turns off a whole
   WebVTT `::cue` rule, and all CSS colour names are read (#1487).
 - CEA-708 captions clear old text after a lost packet, keep a caption's colours when its window is

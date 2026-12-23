@@ -29,6 +29,7 @@ player.open(lesson)
 - It stores the playlist or manifest cut down to that rendition, so a player can only choose what
   is stored, and then every media playlist, initialization segment, key and media segment it
   names, each whole.
+- It fetches four resources at a time.
 - It emits a `DownloadProgress` once the playlists are read, after each resource, and after every
   few megabytes of a large file.
 - An item that is no playlist and no manifest is one resource, stored whole as it is. Its size is in

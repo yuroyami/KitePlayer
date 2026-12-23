@@ -974,6 +974,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- A WebVTT cue whose first line is a space shows its text, a `STYLE` block goes on past such a line,
+  and a file whose line ends are `\r\r\n` keeps its cues (#1486).
 - CEA-708 captions stay inside the safe title area and off the edges of the picture, and stand where
   their broadcaster put them on a 4:3 channel, whose grid is 160 columns wide and not 210 (#1355).
 - The built-in ASS styling follows libass in seven more points: the outline colour of old SSA files,

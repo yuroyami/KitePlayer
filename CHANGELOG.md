@@ -903,6 +903,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- In the browser, a seek, a start and an end no longer report a false audio underrun (#1207).
 - Decoded sound turns into samples with less work: the format is looked up once for each buffer, and
   one buffer is used again. Waveforms and loudness measurements also read 64-bit integer sound
   (#1313).

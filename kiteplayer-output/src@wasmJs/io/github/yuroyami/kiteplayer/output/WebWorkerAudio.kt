@@ -142,6 +142,8 @@ internal class WorkletPortDevice(
 
     override fun flush(): Unit = webPortFlush(port.state)
 
+    override fun endOfMedia(): Unit = webPortEnd(port.state)
+
     override suspend fun resume(): Unit = control(true)
 
     override suspend fun suspendPlayback(): Unit = control(false)
@@ -236,3 +238,6 @@ private external fun webPortPush(state: JsAny, samples: JsAny, frames: Int)
 
 @JsFun("(s) => { s.port.postMessage({ cmd: 'flush' }); }")
 private external fun webPortFlush(state: JsAny)
+
+@JsFun("(s) => { s.port.postMessage({ cmd: 'end' }); }")
+private external fun webPortEnd(state: JsAny)

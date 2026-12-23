@@ -45,6 +45,8 @@ internal class WebAudioWorkletDevice private constructor(
 
     override fun flush(): Unit = webAudioFlush(state)
 
+    override fun endOfMedia(): Unit = webAudioEnd(state)
+
     override suspend fun resume() {
         awaitJs(webAudioResume(state))
     }
@@ -120,6 +122,10 @@ internal object WebAudioSinkFactory : AudioSinkFactory {
  * It counts frames dropped by a flush as consumed, which is what lets the Kotlin side compute its
  * queue depth as sent minus consumed and have that return to zero after a seek.
  *
+ * It counts silence only from a push to the next flush or `end`, because only the silence of a queue
+ * that ran dry is an underrun (#1207). The sink cannot tell the two apart: the counts it reads are
+ * some render blocks old.
+ *
  * A `port` command hands it a `MessagePort` that it then listens and reports on instead of its own:
  * that is how a player in a Web Worker writes to the page's worklet directly (#100).
  */
@@ -135,14 +141,19 @@ class KiteSinkProcessor extends AudioWorkletProcessor {
     this.queuedFrames = 0;
     this.consumedFrames = 0;
     this.silenceFrames = 0;
+    this.fed = false;
     this.ticks = 0;
     this.out = this.port;
     const handle = (e) => {
       const d = e.data;
       if (d.cmd === 'push') {
+        this.fed = true;
         this.queue.push(d.samples);
         this.queuedFrames += (d.samples.length / this.channels) | 0;
+      } else if (d.cmd === 'end') {
+        this.fed = false;
       } else if (d.cmd === 'flush') {
+        this.fed = false;
         this.consumedFrames += this.queuedFrames;
         this.queuedFrames = 0;
         this.queue.length = 0;
@@ -185,7 +196,7 @@ class KiteSinkProcessor extends AudioWorkletProcessor {
     }
     if (written < frames) {
       for (let c = 0; c < channels; c++) { const plane = out[c]; if (plane) plane.fill(0, written); }
-      this.silenceFrames += frames - written;
+      if (this.fed) this.silenceFrames += frames - written;
     }
     this.ticks++;
     if (this.ticks % this.reportEvery === 0) this.report();
@@ -275,6 +286,9 @@ private external fun webAudioPush(state: JsAny, samples: JsAny, frames: Int)
 
 @JsFun("(s) => { s.node.port.postMessage({ cmd: 'flush' }); }")
 private external fun webAudioFlush(state: JsAny)
+
+@JsFun("(s) => { s.node.port.postMessage({ cmd: 'end' }); }")
+private external fun webAudioEnd(state: JsAny)
 
 @JsFun("(s) => { s.paused = false; return s.ctx.resume(); }")
 private external fun webAudioResume(state: JsAny): Promise<JsAny?>

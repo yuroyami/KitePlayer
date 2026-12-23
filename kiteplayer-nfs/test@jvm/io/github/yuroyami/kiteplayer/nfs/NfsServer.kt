@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.nfs
 
+import org.junit.AssumptionViolatedException
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -120,14 +121,13 @@ internal class NfsServer private constructor(val mediaDir: File) : AutoCloseable
         }
 
         /**
-         * True when the NFS tests can run. With no Ganesha they print why and skip, unless
+         * Skips the test where there is no Ganesha, so the report counts it as skipped (#1159), unless
          * `KITEPLAYER_REQUIRE_NFS` is 1, as in CI's Linux job, where a missing server fails them.
          */
-        fun runsHere(suite: String): Boolean {
-            if (available) return true
+        fun requireHere(suite: String) {
+            if (available) return
             check(System.getenv("KITEPLAYER_REQUIRE_NFS") != "1") { "$suite: KITEPLAYER_REQUIRE_NFS is set and Ganesha cannot run" }
-            println("$suite: no NFS-Ganesha that this account can run, so nothing ran. Install nfs-ganesha-vfs to run it.")
-            return false
+            throw AssumptionViolatedException("$suite: no NFS-Ganesha that this account can run. Install nfs-ganesha-vfs to run it")
         }
 
         private fun start(command: List<String>, output: File): Process =

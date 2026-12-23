@@ -70,7 +70,7 @@ class SmbPlaybackTest {
     }
 
     private fun withPlayer(block: suspend (SambaServer, KitePlayer, CountingRenderer) -> Unit) = runBlocking {
-        if (!SambaServer.runsHere("SmbPlaybackTest")) return@runBlocking
+        SambaServer.requireHere("SmbPlaybackTest")
         check(clip.isFile) { "no ${clip.name}; run scripts/testmedia.sh" }
         SambaServer(clip.parentFile).use { server ->
             val player = KitePlayer.create(

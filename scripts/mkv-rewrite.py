@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Writes what ffmpeg cannot into a Matroska file that ffmpeg made: a segment UID, editions (#501)
-and a video track's 360 degree projection (#460).
+a video track's 360 degree projection (#460), and the crop of a video track (#1159).
 
 ffmpeg writes chapters but never an ordered edition, a hidden or disabled chapter, or a chapter that
-plays a range of another file, and it writes no projection at all, so the fixtures of ordered
-editions, linked files and 360 degree video cannot be made with it alone. This rewrites the file: it
-sets the SegmentUUID in Info, replaces the Chapters element with the editions it is given, writes
-the Projection element into each video track, and moves the seek head and every cue position to
-match.
+plays a range of another file, and it writes no projection and no crop at all, so the fixtures of
+ordered editions, linked files, 360 degree video and cropped video cannot be made with it alone.
+This rewrites the file: it sets the SegmentUUID in Info, replaces the Chapters element with the
+editions it is given, writes the Projection element and the other elements it is given into each
+video track, and moves the seek head and every cue position to match.
 
-    mkv-rewrite.py IN OUT [--uid HEX32] [--editions JSON] [--projection JSON]
+    mkv-rewrite.py IN OUT [--uid HEX32] [--editions JSON] [--projection JSON] [--video JSON]
 
 Editions JSON is a list of editions, each with "uid", "name", "default", "hidden", "ordered" and
 "chapters"; each chapter has "uid", "name", "start" and "end" in seconds, and may have "segment"
@@ -20,6 +20,9 @@ Projection JSON has "type", "equirectangular" or "cubemap", and may have "yaw", 
 in degrees, the pose. An equirectangular picture that is a tile of the whole one has "left", "top",
 "right" and "bottom", each the share of the whole picture beyond the tile's edge on that side, and
 a cube map has "padding" in pixels. FFmpeg reads each back as the stream's spherical mapping.
+
+Video JSON has any of "crop-top", "crop-bottom", "crop-left", "crop-right", "width" and "height", in
+pixels, which replace the elements of the same meaning in each video track.
 
 The input must be written without CRC elements (ffmpeg's -write_crc32 0), because a rewritten
 element would no longer match its checksum.
@@ -52,6 +55,9 @@ ATTACHMENTS = 0x1941A469
 TRACK_ENTRY = 0xAE
 VIDEO = 0xE0
 PROJECTION = 0x7670
+VIDEO_NUMBERS = {
+    "crop-bottom": 0x54AA, "crop-top": 0x54BB, "crop-left": 0x54CC, "crop-right": 0x54DD, "width": 0xB0, "height": 0xBA,
+}
 PROJECTION_TYPE = 0x7671
 PROJECTION_PRIVATE = 0x7672
 PROJECTION_POSE_YAW = 0x7673
@@ -214,15 +220,18 @@ def projection_element(projection):
     return element(PROJECTION, body)
 
 
-def tracks_with_projection(data, start, end, projection):
-    """Tracks with [projection] written into the Video element of every track that has one."""
+def tracks_with_video(data, start, end, projection, numbers):
+    """Tracks with [projection] and [numbers] written into the Video element of every track that has one."""
+    replaced = {VIDEO_NUMBERS[name]: value for name, value in numbers.items()}
 
     def video(region_start, region_end):
         body = b""
         for child, at, _, child_end in children(data, region_start, region_end):
-            if child not in (PROJECTION, CRC32, VOID):
-                body += data[at:child_end]
-        return element(VIDEO, body + projection_element(projection))
+            if child in (CRC32, VOID) or child in replaced or (child == PROJECTION and projection is not None):
+                continue
+            body += data[at:child_end]
+        body += b"".join(uint(number, value) for number, value in replaced.items())
+        return element(VIDEO, body + (projection_element(projection) if projection is not None else b""))
 
     entries = b""
     for child, at, body, child_end in children(data, start, end):
@@ -269,7 +278,7 @@ def seek_head(positions):
     return element(SEEK_HEAD, body)
 
 
-def rewrite(data, uid, editions, projection=None):
+def rewrite(data, uid, editions, projection=None, video=None):
     out = b""
     segment = None
     for top, at, body, end in children(data, 0, len(data)):
@@ -288,8 +297,8 @@ def rewrite(data, uid, editions, projection=None):
             continue
         if child == INFO:
             parts.append((INFO, info_with_uid(data, body, end, uid), None))
-        elif child == TRACKS and projection is not None:
-            parts.append((TRACKS, tracks_with_projection(data, body, end, projection), None))
+        elif child == TRACKS and (projection is not None or video):
+            parts.append((TRACKS, tracks_with_video(data, body, end, projection, video or {}), None))
         elif child == CUES:
             parts.append((CUES, None, (body, end)))
         else:
@@ -338,6 +347,7 @@ def main():
     parser.add_argument("--uid", help="the segment UID, 32 hexadecimal digits; the file keeps its own when absent")
     parser.add_argument("--editions", help="the editions as JSON; the file keeps no chapters when absent")
     parser.add_argument("--projection", help="the projection of every video track as JSON")
+    parser.add_argument("--video", help="numbers of every video track as JSON, such as its crop")
     args = parser.parse_args()
     uid = None
     if args.uid is not None:
@@ -346,9 +356,12 @@ def main():
             sys.exit("--uid must be 32 hexadecimal digits")
     editions = json.loads(args.editions) if args.editions else None
     projection = json.loads(args.projection) if args.projection else None
+    video = json.loads(args.video) if args.video else None
+    if video and not set(video) <= set(VIDEO_NUMBERS):
+        sys.exit(f"--video takes {', '.join(VIDEO_NUMBERS)}")
     with open(args.source, "rb") as source:
         data = source.read()
-    result = rewrite(data, uid, editions, projection)
+    result = rewrite(data, uid, editions, projection, video)
     with open(args.target, "wb") as target:
         target.write(result)
 

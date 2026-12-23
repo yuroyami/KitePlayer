@@ -26,20 +26,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import org.junit.Assume.assumeTrue
 
 /**
  * A crop that a Matroska track states with its `PixelCrop` elements reaches every frame, and the
  * player reports the picture that is left (#497). FFmpeg's decoder never applies such a crop, so
  * without this a 1088-line coded picture showed its eight padding rows. The fixtures are written by
- * the `ffmpeg` command line and given their crop by `mkvpropedit`; the tests skip where either is
- * missing.
+ * the `ffmpeg` command line and given their crop by `scripts/mkv-rewrite.py`, which needs Python; the
+ * tests skip where either is missing, and fail where the clips were generated.
  */
 class ContainerCropTest {
 
     @Test
     fun aCodedPictureOf1088LinesShowsItsTenEightyAtSixteenByNine() = withCroppedFixture(
-        width = 1920, height = 1088, "pixel-crop-bottom=8",
+        width = 1920, height = 1088, "crop-bottom" to 8,
     ) { file ->
         val seen = play(file)
         assertEquals(VideoSize(1920, 1080), seen.reported, "the player reports the picture that is left")
@@ -52,7 +51,7 @@ class ContainerCropTest {
 
     @Test
     fun barsTheFileHidesAreNotPartOfThePicture() = withCroppedFixture(
-        width = 1920, height = 1080, "pixel-crop-top=140", "pixel-crop-bottom=140",
+        width = 1920, height = 1080, "crop-top" to 140, "crop-bottom" to 140,
     ) { file ->
         val seen = play(file)
         assertEquals(VideoSize(1920, 800), seen.reported)
@@ -74,7 +73,7 @@ class ContainerCropTest {
      */
     @Test
     fun aCropThatLeavesNothingIsIgnoredWithAWarning() = withCroppedFixture(
-        width = 320, height = 192, "pixel-height=400", "pixel-crop-top=100", "pixel-crop-bottom=100",
+        width = 320, height = 192, "height" to 400, "crop-top" to 100, "crop-bottom" to 100,
     ) { file ->
         val seen = play(file)
         assertEquals(VideoSize(320, 192), seen.reported, "the whole picture, rather than none")
@@ -138,26 +137,40 @@ class ContainerCropTest {
         override fun close() = Unit
     }
 
-    /** A one second Matroska picture of [width] by [height], with [crop] set on its track by `mkvpropedit`. */
-    private fun withCroppedFixture(width: Int, height: Int, vararg crop: String, block: (File) -> Unit) {
+    /** One second of Matroska, [width] by [height], with [video] set on its track by `scripts/mkv-rewrite.py`. */
+    private fun withCroppedFixture(width: Int, height: Int, vararg video: Pair<String, Int>, block: (File) -> Unit) {
         val ffmpeg = requireTestMedia(ffmpegCli, "no ffmpeg on PATH")
-        val propedit = listOf("/usr/bin/mkvpropedit", "/opt/homebrew/bin/mkvpropedit", "/usr/local/bin/mkvpropedit")
-            .firstOrNull { File(it).canExecute() }
-        assumeTrue("no mkvpropedit on this host", crop.isEmpty() || propedit != null)
+        val python = if (video.isEmpty()) null else requireTestMedia(pythonCli, "no Python 3 on PATH")
         val directory = Files.createTempDirectory("containercrop").toFile()
         try {
             val file = File(directory, "crop.mkv")
             run(
                 ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=${width}x$height:r=25:d=1",
-                "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", file.absolutePath,
+                "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-write_crc32", "0", file.absolutePath,
             )
-            if (crop.isNotEmpty()) {
-                val edits = crop.flatMap { listOf("--set", it) }
-                run(propedit!!, file.absolutePath, "--edit", "track:v1", *edits.toTypedArray())
+            if (python != null) {
+                val plain = File(directory, "plain.mkv")
+                check(file.renameTo(plain))
+                // Read from a file's text, so no shell and no Windows quoting touches the JSON.
+                val numbers = video.joinToString(",", "{", "}") { (name, value) -> "'$name':$value" }
+                run(
+                    python, "-c",
+                    "import runpy,sys,json; sys.argv=[sys.argv[1],sys.argv[2],sys.argv[3],'--video',json.dumps($numbers)]; " +
+                        "runpy.run_path(sys.argv[0],run_name='__main__')",
+                    File("../scripts/mkv-rewrite.py").canonicalPath, plain.absolutePath, file.absolutePath,
+                )
             }
             block(file)
         } finally {
             directory.deleteRecursively()
+        }
+    }
+
+    /** Python 3 by the name that starts it. On Windows `python3` can be a stub that runs nothing. */
+    private val pythonCli: String? by lazy {
+        listOf("python3", "python").firstOrNull { name ->
+            runCatching { ProcessBuilder(name, "-c", "import sys; sys.exit(sys.version_info[0] != 3)").start().waitFor() == 0 }
+                .getOrDefault(false)
         }
     }
 

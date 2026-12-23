@@ -141,6 +141,22 @@ class MetalStandardGamutTest {
         assertContentEquals(raw, render(sdr(ColorPrimaries.Bt2020), colour, converts = true, toneMapped = false))
     }
 
+    /** The picture `KiteVideo` shows on Apple comes through the reader, whose bytes are read as sRGB (#1404). */
+    @Test
+    fun theReaderOfADisplayedPictureConvertsToo() {
+        val green = picture(y = 150, cb = 90, cr = 100)
+        val frame = TestFrame(sdr(ColorPrimaries.Bt2020))
+        val reader = MetalPictureReader()
+        try {
+            val shown = reader.readRgba(frame, green, toneMapped = true)
+            val stored = reader.readRgba(frame, green, toneMapped = false)
+            assertContentEquals(render(frame.colorSpace, green, converts = true), IntArray(3) { shown[it].toInt() and 0xFF })
+            assertContentEquals(render(frame.colorSpace, green, converts = false), IntArray(3) { stored[it].toInt() and 0xFF })
+        } finally {
+            reader.close()
+        }
+    }
+
     @Test
     fun theFlagDoesNotChangeTheHdrToneMap() {
         val pq = sdr(ColorPrimaries.Bt2020).copy(transfer = ColorTransfer.Pq)

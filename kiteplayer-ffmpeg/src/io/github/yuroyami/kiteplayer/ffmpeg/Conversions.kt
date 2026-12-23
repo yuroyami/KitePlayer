@@ -315,10 +315,10 @@ internal fun tightlyPackedToRgba(
 ): ByteArray {
     require(width > 0 && height > 0) { "frame has no dimensions: ${width}x$height" }
     val out = into?.takeIf { it.size == width * height * 4 } ?: ByteArray(width * height * 4)
-    // The software half of the HDR-to-SDR law. SDR frames return null here, which keeps every
-    // existing SDR pixel bit-exact. A 10-bit source runs it inside the conversion, before any cut
+    // The software half of the HDR-to-SDR law, and of the change from BT.2020 colours in standard
+    // range. Every other frame returns null here, which keeps its pixels bit-exact. A 10-bit source runs it inside the conversion, before any cut
     // to 8 bits (#731); an 8-bit one after, on the bytes.
-    val toneMap = HdrToneMap.forColorSpaceOrNull(colorSpace, hdrPeakNits)
+    val toneMap = displayLawOrNull(colorSpace, hdrPeakNits)
     var mappedDeep = false
     when (pixelFormat) {
         PlayerPixelFormat.Yuv420p -> bytes.convertPlanarYuv(
@@ -373,7 +373,7 @@ private fun ByteArray.convertPlanarYuv(
     subsampleX: Int,
     subsampleY: Int,
     layout: PackedSampleLayout,
-    toneMap: HdrToneMap? = null,
+    toneMap: DisplayLaw? = null,
 ) {
     val chromaWidth = packedChromaSize(width, subsampleX)
     val chromaHeight = packedChromaSize(height, subsampleY)
@@ -416,7 +416,7 @@ private fun ByteArray.convertNv12(
     height: Int,
     colorSpace: ColorSpaceInfo,
     layout: PackedSampleLayout,
-    toneMap: HdrToneMap? = null,
+    toneMap: DisplayLaw? = null,
 ) {
     val chromaWidth = packedChromaSize(width, subsampling = 1)
     val chromaHeight = packedChromaSize(height, subsampling = 1)
@@ -498,7 +498,7 @@ private fun writeToneMapped(
     out: ByteArray,
     index: Int,
     coefficients: PackedCoefficients,
-    toneMap: HdrToneMap,
+    toneMap: DisplayLaw,
     luma: Double,
     chromaB: Double,
     chromaR: Double,

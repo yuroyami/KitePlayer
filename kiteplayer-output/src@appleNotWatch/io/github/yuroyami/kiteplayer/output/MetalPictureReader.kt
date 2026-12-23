@@ -61,7 +61,8 @@ public class MetalPictureReader public constructor() : AutoCloseable {
         /**
          * True runs the HDR-to-SDR law on an HDR frame (KiteVideo's display path wants what
          * the viewer should SEE); false reads the stored picture raw, which is what the colour
-         * instrument compares against the CPU converter. SDR frames are bit-exact either way.
+         * instrument compares against the CPU converter. A standard range frame changes only when
+         * its colours are BT.2020, which the display path shows as BT.709.
          */
         toneMapped: Boolean = false,
     ): ByteArray = readRgba(frame, picture, toneMapped, reuse = null)
@@ -102,6 +103,8 @@ public class MetalPictureReader public constructor() : AutoCloseable {
             viewportHeight = height,
             quadOverride = identityQuad,
             toneMapped = toneMapped,
+            // The bytes are read as sRGB, so BT.2020 colours in standard range change too (#1404).
+            convertsStandardGamut = toneMapped,
         )
         commands.waitUntilCompleted()
         val bytes = reuse?.takeIf { it.size == width * height * 4 } ?: ByteArray(width * height * 4)

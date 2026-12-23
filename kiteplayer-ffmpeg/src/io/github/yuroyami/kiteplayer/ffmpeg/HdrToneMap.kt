@@ -21,7 +21,7 @@ internal class HdrToneMap private constructor(
     private val transfer: ColorTransfer,
     private val gamut2020: Boolean,
     private val srcPeak: Double,
-) {
+) : DisplayLaw {
     private val isHlg = transfer == ColorTransfer.Hlg
 
     /** Electrical byte -> linear light in nits (PQ) or scene light 0..1 (HLG, pre-OOTF). */
@@ -77,7 +77,7 @@ internal class HdrToneMap private constructor(
     }
 
     /** Tone-maps [rgba] in place. Alpha bytes are untouched. */
-    fun mapInPlace(rgba: ByteArray) {
+    override fun mapInPlace(rgba: ByteArray) {
         var at = 0
         while (at < rgba.size) {
             mapLinear(
@@ -97,7 +97,7 @@ internal class HdrToneMap private constructor(
      * cut to 8 bits before the curve loses three steps in four, which the EETF stretches into
      * visible bands in a slow gradient. Returns the index after the pixel.
      */
-    fun mapElectrical(red: Double, green: Double, blue: Double, out: ByteArray, index: Int): Int {
+    override fun mapElectrical(red: Double, green: Double, blue: Double, out: ByteArray, index: Int): Int {
         mapLinear(eotfAt(red), eotfAt(green), eotfAt(blue), out, index)
         out[index + 3] = -1
         return index + 4
@@ -211,4 +211,4 @@ internal class HdrToneMap private constructor(
  * must stay quiet, and only the converter knows which of the two occurred.
  */
 internal fun toneMapsHdrColor(colorSpace: ColorSpaceInfo): Boolean =
-    HdrToneMap.forColorSpaceOrNull(colorSpace) != null
+    colorSpace.isHdr

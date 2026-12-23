@@ -520,6 +520,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- Standard range video in BT.2020, as many 4K broadcasts are, no longer looks pale on the desktop,
+  on the web and in `KiteVideo` on Apple. Its colours are converted to the range of the display, as
+  the Metal view already did (#1404).
 - A video that starts while the app is in the background, such as the next one of a queue, no longer
   decodes a picture nobody sees, and an audio item after it is not touched (#1465).
 - A podcast plays on after a phone call that began while a navigation prompt was speaking. The

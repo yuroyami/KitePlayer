@@ -11,13 +11,57 @@ import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
+ * What [openFileStore] answers: the store, or why there is none (#1271).
+ */
+public sealed interface FileStoreOpening {
+    /** The store is open. Close [store] when the application is done with it. */
+    public class Opened(public val store: SegmentStore) : FileStoreOpening
+
+    /**
+     * Another process uses the directory now, or this process uses it with another `maxBytes`. It
+     * can be free later, so a background worker tries again after a while.
+     */
+    public object InUse : FileStoreOpening
+
+    /** The directory could not be made or read. [cause] is the failure of the file system. */
+    public class Failed(public val cause: Throwable) : FileStoreOpening
+
+    /** This platform keeps no files for a store, as the web. */
+    public object NoFiles : FileStoreOpening
+}
+
+/**
+ * Opens a [SegmentStore] that keeps its entries as files in [directory], and says why when it
+ * cannot (#1271). [fileSegmentStore] and [fileDownloadStore] open the same stores and answer null.
+ *
+ * One process can open one directory many times, such as once for a player and once for a
+ * background worker. Each call answers a store of its own over the same files, and the directory
+ * is free for another process when the last of them is closed. They must agree on [maxBytes].
+ *
+ * [maxBytes] is the most bytes of media a cache keeps. Without it nothing is ever evicted, which
+ * is what a store of downloads needs. [namespace] and [privateToOneAccount] mean what they mean on
+ * [SegmentStore]. This call reads files, so make it off the main thread.
+ */
+public fun openFileStore(
+    directory: String,
+    maxBytes: Long = Long.MAX_VALUE,
+    namespace: String = "",
+    privateToOneAccount: Boolean = false,
+): FileStoreOpening {
+    require(maxBytes > 0) { "maxBytes must be positive, was $maxBytes" }
+    val files = platformStoreFiles() ?: return FileStoreOpening.NoFiles
+    return OpenStores.open(files, directory.trimEnd('/').ifEmpty { "/" }, maxBytes, namespace, privateToOneAccount)
+}
+
+/**
  * A [SegmentStore] that keeps its entries as files in [directory] (#547), or null when the
- * directory cannot be used: another store, in this process or in another, already owns it, the
- * platform has no files, as on the web, or the directory cannot be made. A player with no store
+ * directory cannot be used: another process already uses it, the platform has no files, as on the
+ * web, or the directory cannot be made. [openFileStore] says which. A player with no store
  * reads from the network, so a null here is safe to pass on.
  *
  * Give the store a directory of its own, such as a folder in the application's cache directory,
- * and close the store when the application is done with it. It removes what it does not know in
+ * and close the store when the application is done with it. A second call in the same process
+ * shares the open directory, as [openFileStore] describes. It removes what it does not know in
  * the part of the directory it writes.
  *
  * [maxBytes] is the most bytes of media the store keeps. When a new span would pass it, the store
@@ -37,15 +81,13 @@ public fun fileSegmentStore(
     namespace: String = "",
     privateToOneAccount: Boolean = false,
 ): SegmentStore? {
-    require(maxBytes > 0) { "maxBytes must be positive, was $maxBytes" }
-    val files = platformStoreFiles() ?: return null
-    return directorySegmentStore(files, directory.trimEnd('/').ifEmpty { "/" }, maxBytes, namespace, privateToOneAccount)
+    return (openFileStore(directory, maxBytes, namespace, privateToOneAccount) as? FileStoreOpening.Opened)?.store
 }
 
 /**
  * A [SegmentStore] for [KiteDownloads] (#680) that keeps its entries as files in [directory] and
  * never evicts, or null where [fileSegmentStore] would answer null, as on the web, which has no
- * durable file store. It holds what the app downloaded until the app removes it with
+ * durable file store. A worker asks [openFileStore] instead, which says whether to try again. It holds what the app downloaded until the app removes it with
  * [KiteDownloads.remove], so give it a directory the system does not clear, unlike a cache
  * directory. This call lists that directory and reads none of its files, and a download is read
  * when it is first used. [namespace] and [privateToOneAccount] mean what they mean on [SegmentStore].
@@ -63,18 +105,80 @@ internal fun directorySegmentStore(
     maxBytes: Long,
     namespace: String = "",
     privateToOneAccount: Boolean = false,
-): SegmentStore? {
-    val owned = try {
-        files.makeDirectory(directory)
-        files.lock("$directory/lock") ?: return null
-    } catch (_: Exception) {
-        return null
+): SegmentStore? =
+    (OpenStores.open(files, directory, maxBytes, namespace, privateToOneAccount) as? FileStoreOpening.Opened)?.store
+
+/**
+ * The directories that this process has open. The lock file keeps other processes out, and would
+ * keep out a second store of this one as well, so all of them share one (#1271).
+ */
+internal object OpenStores {
+    private class Open(val files: StoreFiles, val directory: String, val maxBytes: Long, val store: DirectorySegmentStore) {
+        var users = 0
     }
-    return try {
-        DirectorySegmentStore(files, directory, maxBytes, namespace, privateToOneAccount, owned)
-    } catch (_: Exception) {
-        owned.close()
-        null
+
+    private val lock = StoreLock()
+    private val shared = ArrayList<Open>()
+
+    fun open(files: StoreFiles, directory: String, maxBytes: Long, namespace: String, privateToOneAccount: Boolean): FileStoreOpening =
+        lock.withLock {
+            val found = shared.firstOrNull { it.files === files && it.directory == directory } ?: try {
+                files.makeDirectory(directory)
+                val owned = files.lock("$directory/lock") ?: return@withLock FileStoreOpening.InUse
+                val store = try {
+                    DirectorySegmentStore(files, directory, maxBytes, owned)
+                } catch (failure: Exception) {
+                    owned.close()
+                    throw failure
+                }
+                Open(files, directory, maxBytes, store).also { shared += it }
+            } catch (failure: Exception) {
+                return@withLock FileStoreOpening.Failed(failure)
+            }
+            if (found.maxBytes != maxBytes) return@withLock FileStoreOpening.InUse
+            found.users++
+            FileStoreOpening.Opened(SharedStore(found.store, namespace, privateToOneAccount) { leave(found) })
+        }
+
+    private fun leave(from: Open) {
+        lock.withLock {
+            if (--from.users > 0) return
+            shared -= from
+            from.store.close()
+        }
+    }
+}
+
+/** One user's store over the [files] that several users of this process share (#1271). Closing it leaves the others open. */
+private class SharedStore(
+    private val files: DirectorySegmentStore,
+    override val namespace: String,
+    override val privateToOneAccount: Boolean,
+    private val leave: () -> Unit,
+) : SegmentStore {
+    private val closed = AtomicBoolean(false)
+
+    private fun checkOpen() = check(!closed.load()) { "the segment store is closed" }
+
+    override val sizeBytes: Long get() = files.sizeBytes
+
+    override fun open(name: String): SegmentStoreEntry {
+        checkOpen()
+        return files.open(name) { closed.load() }
+    }
+
+    override fun remove(name: String) {
+        checkOpen()
+        files.remove(name)
+    }
+
+    override fun clear() {
+        checkOpen()
+        files.clear()
+    }
+
+    override fun close() {
+        if (closed.compareAndSet(expectedValue = false, newValue = true)) leave()
     }
 }
 
@@ -159,7 +263,7 @@ internal class StoreLock : SynchronizedObject() {
 }
 
 /**
- * The store behind [fileSegmentStore]. Each entry is a directory under `v1`, named by the digest
+ * The files behind every store of one directory. Each entry is a directory under `v1`, named by the digest
  * of the entry's name and a sequence number, and holds the record, one file for each span, and a
  * count that orders the entries by their last use.
  *
@@ -174,10 +278,8 @@ internal class DirectorySegmentStore(
     private val files: StoreFiles,
     root: String,
     private val maxBytes: Long,
-    override val namespace: String,
-    override val privateToOneAccount: Boolean,
     private val owned: AutoCloseable,
-) : SegmentStore {
+) {
 
     private class Span(val start: Long, val length: Long, val file: String) {
         val end: Long get() = start + length
@@ -226,12 +328,13 @@ internal class DirectorySegmentStore(
         }
     }
 
-    override val sizeBytes: Long get() = lock.withLock {
+    val sizeBytes: Long get() = lock.withLock {
         readAllEntries()
         total
     }
 
-    override fun open(name: String): SegmentStoreEntry {
+    /** The entry [name] for one user, whose own store [left] says is closed. */
+    fun open(name: String, left: () -> Boolean): SegmentStoreEntry {
         val key = sha256Hex(name.encodeToByteArray())
         val resource = lock.withLock {
             check(!closed) { "the segment store is closed" }
@@ -245,10 +348,10 @@ internal class DirectorySegmentStore(
             // Only the order of eviction reads this, so a write that fails loses nothing.
             val _ = runCatching { writeWhole("${resource.directory}/$USED_FILE", resource.used.toString().encodeToByteArray()) }
         }
-        return Handle(resource)
+        return Handle(resource, left)
     }
 
-    override fun remove(name: String) {
+    fun remove(name: String) {
         val key = sha256Hex(name.encodeToByteArray())
         lock.withLock {
             check(!closed) { "the segment store is closed" }
@@ -258,7 +361,7 @@ internal class DirectorySegmentStore(
         }
     }
 
-    override fun clear() {
+    fun clear() {
         lock.withLock {
             check(!closed) { "the segment store is closed" }
             unread.values.forEach { names -> names.forEach { deleteDirectory("$base/$it") } }
@@ -269,7 +372,7 @@ internal class DirectorySegmentStore(
         }
     }
 
-    override fun close() {
+    fun close() {
         val wasOpen = lock.withLock { !closed.also { closed = true } }
         if (wasOpen) owned.close()
     }
@@ -443,14 +546,14 @@ internal class DirectorySegmentStore(
         }
     }
 
-    private inner class Handle(private val resource: Resource) : SegmentStoreEntry {
+    private inner class Handle(private val resource: Resource, private val left: () -> Boolean) : SegmentStoreEntry {
         private val released = AtomicBoolean(false)
 
         override val record: ByteArray? get() = lock.withLock { resource.record }
 
         override fun putRecord(record: ByteArray) {
             lock.withLock {
-                check(!closed) { "the segment store is closed" }
+                check(!closed && !left()) { "the segment store is closed" }
                 if (resource.removed) return
                 materialize(resource)
                 val partial = "${resource.directory}/${sequence++}$TEMPORARY_SUFFIX"
@@ -466,7 +569,7 @@ internal class DirectorySegmentStore(
             requireSlice(into, offset, length)
             if (length <= 0) return 0
             val span = lock.withLock {
-                check(!closed) { "the segment store is closed" }
+                check(!closed && !left()) { "the segment store is closed" }
                 resource.spans.firstOrNull { position >= it.start && position < it.end }
             } ?: return 0
             // The entry is held, so nothing removes this file while it is read.
@@ -508,7 +611,7 @@ internal class DirectorySegmentStore(
 
         override fun write(position: Long): SegmentStoreWriter {
             require(position >= 0) { "a span cannot start at $position" }
-            return Writer(resource, position)
+            return Writer(resource, position, left)
         }
 
         override fun close() {
@@ -519,7 +622,11 @@ internal class DirectorySegmentStore(
         }
     }
 
-    private inner class Writer(private val resource: Resource, private val start: Long) : SegmentStoreWriter {
+    private inner class Writer(
+        private val resource: Resource,
+        private val start: Long,
+        private val left: () -> Boolean,
+    ) : SegmentStoreWriter {
         private var sink: StoreFileSink? = null
         private var partial: String? = null
         private var length = 0L
@@ -553,7 +660,7 @@ internal class DirectorySegmentStore(
             }
             val open = sink ?: run {
                 val path = lock.withLock {
-                    check(!closed) { "the segment store is closed" }
+                    check(!closed && !left()) { "the segment store is closed" }
                     materialize(resource)
                     "${resource.directory}/${sequence++}$TEMPORARY_SUFFIX"
                 }
@@ -597,7 +704,7 @@ internal class DirectorySegmentStore(
                 val end = start + length
                 val covered = resource.spans.any { it.start <= start && it.end >= end }
                 // The entry itself is held by this writer's reader, so only others make room.
-                if (closed || resource.removed || covered || !makeRoom(length, keep = resource)) {
+                if (closed || left() || resource.removed || covered || !makeRoom(length, keep = resource)) {
                     files.delete(path)
                     return
                 }

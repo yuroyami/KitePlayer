@@ -4,6 +4,7 @@
 presentation, so it can play later with no network (#680).
 
 ```kotlin
+// Once for the whole app, such as in the Application class.
 val downloads = fileDownloadStore("$filesDir/downloads") ?: return // null on the web
 val lesson = MediaItem("https://school.example/lessons/week-2.m3u8")
 
@@ -48,6 +49,28 @@ With `NetworkConfig.downloadStore` set, the automatic transport answers every re
 downloaded from the store, with no request. With `NetworkConfig.offline` on, it makes no request at
 all: an item, or any part of it, that is not stored fails with `PlaybackError.NotDownloaded`, whose
 addresses are cut to their file names when printed.
+
+## One store for the app
+
+Open the store in one place and share it between the players and the download worker. A second
+`fileDownloadStore` in the same process also works: it shares the open files, and the directory is
+free when the last store is closed.
+
+Another process cannot use the directory at the same time. `openFileStore` answers a type that says
+why there is no store, where `fileDownloadStore` answers null. An Android worker can use it so:
+
+```kotlin
+val store = when (val opening = openFileStore(directory)) {
+    is FileStoreOpening.Opened -> opening.store
+    is FileStoreOpening.InUse -> return Result.retry()
+    is FileStoreOpening.Failed -> return Result.failure(workDataOf("reason" to opening.cause.message))
+    is FileStoreOpening.NoFiles -> return Result.failure()
+}
+```
+
+Opening the store, `KiteDownloads.status` and `KiteDownloads.remove` read files, so call them off
+the main thread. The collection of a download reads and writes its files off the thread that
+collects.
 
 ## Scheduling
 

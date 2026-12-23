@@ -136,8 +136,10 @@ one account. Use `namespace` to keep two accounts apart in one directory.
   storing, so one long read cannot fill the disk.
 - **Removal.** `remove` and `clear` never cut a read. A reader that holds an entry reads it to
   the end, and the files go when the reader closes. Until then `sizeBytes` still counts them.
-- **One process.** The store locks its directory. A second store over the same directory, in the
-  same process or in another, gets null.
+- **One process.** The store locks its directory against other processes, whose `fileSegmentStore`
+  answers null. In one process, a second store over the same directory shares the open files.
+  `openFileStore` says why it has no store: in use, failed with its cause, or no files on this
+  platform.
 - **Several players.** One store serves any number of players at once.
 
 ## When the store fails

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.carplay
 
+import io.github.yuroyami.kiteplayer.KiteLog
 import kotlinx.cinterop.useContents
 import platform.CarPlay.CPAlertAction
 import platform.CarPlay.CPAlertActionStyleCancel
@@ -13,6 +14,7 @@ import platform.CarPlay.CPListTemplate
 import platform.CarPlay.CPNowPlayingTemplate
 import platform.CarPlay.CPTabBarTemplate
 import platform.CarPlay.CPTemplate
+import platform.Foundation.NSError
 import platform.UIKit.UIImage
 import platform.darwin.NSObject
 
@@ -30,7 +32,13 @@ internal interface CarHost {
     /** About how many pixels a side of a row's picture takes. */
     val artworkSidePx: Int?
 
-    /** Shows [screen] as the root, under [key]. Tabs carry their own keys. */
+    /** Whether the driver sees the root and nothing on top of it. */
+    val atTop: Boolean
+
+    /**
+     * Shows [screen] as the root, under [key]. Tabs carry their own keys. Tabs over tabs change in
+     * place: a tab whose key is shown already keeps its list, and what is open on top stays.
+     */
     fun setRoot(key: String, screen: CarScreen)
 
     /** Pushes [screen] under [key] on top of the stack. */
@@ -56,9 +64,19 @@ internal interface CarEvents {
 
     /** The pushed list [key] left the stack. */
     fun popped(key: String)
+
+    /** The driver is back at the root. */
+    fun backAtTop()
 }
 
-/** [CarHost] over CarPlay's interface controller. Main thread only. */
+/**
+ * [CarHost] over CarPlay's interface controller. Main thread only.
+ *
+ * Kotlin makes a new object each time a template comes out of the controller, so templates compare
+ * with `==`, which asks the template itself, and never with `===` (#1098). Every call of the
+ * controller has a completion block, because CarPlay ends an app whose template it refuses when
+ * there is none.
+ */
 internal class UIKitCarHost(
     private val controller: CPInterfaceController,
     private val labels: CarPlayLabels,
@@ -71,7 +89,7 @@ internal class UIKitCarHost(
     private val pushed = mutableMapOf<String, CPListTemplate>()
 
     // The controller holds its delegate weakly, so this host keeps it.
-    private val delegate = CarDelegate { template -> disappeared(template) }
+    private val delegate = CarDelegate { disappeared() }
 
     init {
         controller.delegate = delegate
@@ -91,20 +109,20 @@ internal class UIKitCarHost(
     override fun setRoot(key: String, screen: CarScreen) {
         val root = controller.rootTemplate
         if (screen is CarScreen.Tabs && root is CPTabBarTemplate) {
-            lists.keys.retainAll(pushed.keys)
             root.updateTemplates(tabs(screen))
+            lists.keys.retainAll(pushed.keys + screen.tabs.map { it.key })
             return
         }
         lists.clear()
         pushed.clear()
         val template = if (screen is CarScreen.Tabs) CPTabBarTemplate(tabs(screen)) else list(key, screen)
-        controller.setRootTemplate(template, animated = true, completion = null)
+        controller.setRootTemplate(template, animated = true, completion = refusal("the top level"))
     }
 
     override fun push(key: String, screen: CarScreen) {
         val template = list(key, screen)
         pushed[key] = template
-        controller.pushTemplate(template, animated = true, completion = null)
+        controller.pushTemplate(template, animated = true, completion = refusal("a list"))
     }
 
     override fun update(key: String, screen: CarScreen) {
@@ -114,16 +132,27 @@ internal class UIKitCarHost(
 
     override fun showNowPlaying() {
         val nowPlaying = CPNowPlayingTemplate.sharedTemplate
-        if (controller.topTemplate === nowPlaying) return
-        controller.pushTemplate(nowPlaying, animated = true, completion = null)
+        when {
+            controller.topTemplate == nowPlaying -> Unit
+            controller.templates.any { it == nowPlaying } ->
+                controller.popToTemplate(nowPlaying, animated = true, completion = refusal("Now Playing"))
+            else -> controller.pushTemplate(nowPlaying, animated = true, completion = refusal("Now Playing"))
+        }
     }
 
     override fun alert(message: String) {
         val dismiss = CPAlertAction(labels.dismiss, CPAlertActionStyleCancel) { _ ->
-            controller.dismissTemplateAnimated(true, completion = null)
+            controller.dismissTemplateAnimated(true, completion = refusal("the end of an alert"))
         }
-        controller.presentTemplate(CPAlertTemplate(listOf(message), listOf(dismiss)), animated = true, completion = null)
+        controller.presentTemplate(CPAlertTemplate(listOf(message), listOf(dismiss)), animated = true, completion = refusal("an alert"))
     }
+
+    /** Says in the log that CarPlay refused [what]. */
+    private fun refusal(what: String): (Boolean, NSError?) -> Unit = { done, error ->
+        if (!done) KiteLog.log(TAG, "CarPlay did not show $what: ${error?.localizedDescription ?: "no reason given"}")
+    }
+
+    override val atTop: Boolean get() = controller.templates.size <= 1
 
     override fun close() {
         if (controller.delegate === delegate) controller.delegate = null
@@ -132,7 +161,7 @@ internal class UIKitCarHost(
     }
 
     private fun tabs(screen: CarScreen.Tabs): List<CPTemplate> = screen.tabs.map { tab ->
-        list(tab.key, tab.screen).apply {
+        (lists[tab.key] ?: list(tab.key, tab.screen)).apply {
             tabTitle = tab.node.title
             tabImage = carImage(tab.node.artworkUri) ?: UIImage.systemImageNamed(TAB_SYMBOL)
         }
@@ -181,22 +210,29 @@ internal class UIKitCarHost(
         return item
     }
 
-    /** A pushed list that left the stack was popped; a push on top of it disappears it too. */
-    private fun disappeared(template: CPTemplate) {
-        val key = pushed.entries.firstOrNull { it.value === template }?.key ?: return
-        if (controller.templates.any { it === template }) return
-        pushed.remove(key)
-        lists.remove(key)
-        events.popped(key)
+    /**
+     * A template left the screen. A push on top of it does that too, so a list is popped once the
+     * stack no longer holds it. One tap can take several lists off, and then only one is reported.
+     */
+    private fun disappeared() {
+        val stack = controller.templates
+        pushed.filterValues { list -> stack.none { it == list } }.keys.forEach { key ->
+            pushed.remove(key)
+            lists.remove(key)
+            events.popped(key)
+        }
+        if (atTop) events.backAtTop()
     }
 }
 
 /** The interface controller's delegate. It only reports a template that disappeared. */
-internal class CarDelegate(private val onDisappear: (CPTemplate) -> Unit) : NSObject(), CPInterfaceControllerDelegateProtocol {
+internal class CarDelegate(private val onDisappear: () -> Unit) : NSObject(), CPInterfaceControllerDelegateProtocol {
     override fun templateDidDisappear(aTemplate: CPTemplate, animated: Boolean) {
-        onDisappear(aTemplate)
+        onDisappear()
     }
 }
+
+private const val TAG = "MediaLibrary"
 
 /** The system symbol of a tab whose folder has no picture. */
 private const val TAB_SYMBOL = "music.note.list"

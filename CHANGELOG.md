@@ -543,6 +543,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A tap on Now Playing in CarPlay while a song loads no longer ends the app (#1098), and a change of
+  the library's top level leaves the driver where they are (#1193).
 - The iPhone lock screen no longer marks each song as live while it opens (#1319).
 - On iOS and tvOS, the music of another app stays silent between two items of the queue (#1134).
 - The Compose picture on the phone comes back after an external display is closed (#1435).

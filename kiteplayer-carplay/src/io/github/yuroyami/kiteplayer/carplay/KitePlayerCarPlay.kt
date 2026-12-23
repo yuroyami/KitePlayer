@@ -40,7 +40,9 @@ import kotlin.time.Duration
  *   "Play all" row.
  * - A pick calls [player], plays the library's queue on it, and shows the system's Now Playing
  *   screen once the player plays, fails or 8 seconds pass. A refused or failed pick shows an alert.
- * - [MediaLibrary.notifyChanged] reloads the lists that show the changed folder.
+ * - [MediaLibrary.notifyChanged] reloads the lists that show the changed folder. A change of the top
+ *   level leaves the driver where they are: tabs change in place, and a top level that turns from
+ *   tabs into a list, or back, changes once the driver is back at the top.
  *
  * [player] runs on the main thread when a pick needs a player. Return the app's player with its
  * media session attached: Now Playing shows what that session publishes.
@@ -78,6 +80,10 @@ public class KitePlayerCarPlay internal constructor(
 
         override fun popped(key: String) {
             lists.remove(key)?.job?.cancel()
+        }
+
+        override fun backAtTop() {
+            if (rootDue) host?.let(::loadRoot)
         }
     }
 
@@ -117,41 +123,74 @@ public class KitePlayerCarPlay internal constructor(
 
     internal val carEvents: CarEvents get() = events
 
+    /** What the root is once it loaded, or null while it loads or after it failed. */
+    private enum class RootKind { Tabs, Rows }
+
+    private var root: RootKind? = null
+
+    /** The top level changed its shape while the driver was in a folder. It changes when they come back (#1193). */
+    private var rootDue = false
+
     private fun showRoot(host: CarHost) {
         forget()
         host.setRoot(ROOT, CarScreen.Message(null, labels.loading, null))
+        loadRoot(host)
+    }
+
+    private fun loadRoot(host: CarHost) {
+        rootJob?.cancel()
+        rootDue = false
         rootJob = scope.launch {
             val load = browser.children(MediaLibrary.ROOT_ID, request(host))
             if (this@KitePlayerCarPlay.host !== host) return@launch
             val nodes = when (load) {
                 is LibraryLoad.Failed -> {
-                    host.setRoot(ROOT, carList(null, null, 0, load, labels, host.maxItems, host.maxSections))
+                    // What the driver sees stays when only the reload of it failed.
+                    if (root == null) host.setRoot(ROOT, carList(null, null, 0, load, labels, host.maxItems, host.maxSections))
                     return@launch
                 }
                 is LibraryLoad.Loaded -> load.nodes
             }
-            when (val shape = LibraryBrowser.rootShape(nodes, host.maxTabs)) {
-                is LibraryRootShape.Tabs -> {
-                    val tabs = shape.nodes.map { node ->
-                        val key = newKey()
-                        lists[key] = CarList(node.id, node.title, node, depth = 1)
-                        CarTab(key, node, CarScreen.Message(node.title, labels.loading, null))
-                    }
-                    host.setRoot(ROOT, CarScreen.Tabs(tabs))
-                    tabs.forEach { reload(it.key) }
+            val shape = LibraryBrowser.rootShape(nodes, host.maxTabs)
+            val kind = if (shape is LibraryRootShape.Tabs) RootKind.Tabs else RootKind.Rows
+            if (root != null && root != kind) {
+                // A new root takes everything that is open off the screen, so it waits for the driver.
+                if (!host.atTop) {
+                    rootDue = true
+                    return@launch
                 }
+                forgetLists()
+            }
+            val before = root
+            root = kind
+            when (shape) {
+                is LibraryRootShape.Tabs -> showTabs(host, shape.nodes)
                 is LibraryRootShape.Rows -> {
-                    lists[ROOT] = CarList(MediaLibrary.ROOT_ID, null, null, depth = 0)
-                    host.setRoot(ROOT, carList(null, null, 0, load, labels, host.maxItems, host.maxSections))
+                    if (before != kind) lists[ROOT] = CarList(MediaLibrary.ROOT_ID, null, null, depth = 0)
+                    val screen = carList(null, null, 0, load, labels, host.maxItems, host.maxSections)
+                    if (before == kind) host.update(ROOT, screen) else host.setRoot(ROOT, screen)
                 }
             }
         }
     }
 
+    /** Shows [nodes] as the tabs. A folder that has a tab already keeps its key, and with it its list. */
+    private fun showTabs(host: CarHost, nodes: List<LibraryNode>) {
+        val old = lists.filterValues { it.tab }.entries.associate { it.value.parentId to it.key }.toMutableMap()
+        val tabs = nodes.map { node ->
+            val key = old.remove(node.id) ?: newKey()
+            lists.put(key, CarList(node.id, node.title, node, depth = 1, tab = true))?.job?.cancel()
+            CarTab(key, node, CarScreen.Message(node.title, labels.loading, null))
+        }
+        old.values.forEach { lists.remove(it)?.job?.cancel() }
+        host.setRoot(ROOT, CarScreen.Tabs(tabs))
+        tabs.forEach { reload(it.key) }
+    }
+
     private fun changed(parentId: String) {
         val host = host ?: return
         if (parentId == MediaLibrary.ROOT_ID) {
-            showRoot(host)
+            loadRoot(host)
             return
         }
         lists.filterValues { it.parentId == parentId }.keys.forEach(::reload)
@@ -225,6 +264,12 @@ public class KitePlayerCarPlay internal constructor(
     private fun forget() {
         rootJob?.cancel()
         rootJob = null
+        root = null
+        rootDue = false
+        forgetLists()
+    }
+
+    private fun forgetLists() {
         lists.values.forEach { it.job?.cancel() }
         lists.clear()
     }
@@ -232,7 +277,7 @@ public class KitePlayerCarPlay internal constructor(
     private fun newKey(): String = "list-${keys++}"
 
     /** One list on the car screen: the children of [parentId], [depth] levels below the top level. */
-    private class CarList(val parentId: String, val title: String?, val parent: LibraryNode?, val depth: Int) {
+    private class CarList(val parentId: String, val title: String?, val parent: LibraryNode?, val depth: Int, val tab: Boolean = false) {
         var job: Job? = null
     }
 

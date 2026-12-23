@@ -423,6 +423,7 @@ public class HlsMediaPlaylist internal constructor(
  *
  * The served text keeps every `EXT-X-KEY` line, with its address resolved, so FFmpeg decrypts each
  * segment itself. The switch gives each address the bytes encrypted as the served text says (#866).
+ * An `EXT-X-DATERANGE` line names the assets of an interstitial by their resolved addresses too.
  */
 @HiddenFromObjC
 @JvmSynthetic
@@ -531,6 +532,7 @@ public fun readSwitchablePlaylist(
                 ended = true
                 served.append(line).append('\n')
             }
+            line.startsWith("#EXT-X-DATERANGE:") -> served.append(withAssetsResolved(line, base)).append('\n')
             line.startsWith("#") -> served.append(line).append('\n')
             else -> {
                 val address = Playlists.resolve(base, line)
@@ -587,6 +589,15 @@ private fun withUri(line: String, uri: String): String {
     if (close < 0) return line
     return line.substring(0, at + 5) + uri + line.substring(close)
 }
+
+private val ASSET_ADDRESS = Regex("([:,]\\s*X-ASSET-(?:URI|LIST)=\")([^\"]*)\"")
+
+/**
+ * [line], an `EXT-X-DATERANGE` tag, with the addresses of an interstitial's assets resolved against
+ * [base]. The served playlist has an address of the switch, where a relative one finds nothing.
+ */
+private fun withAssetsResolved(line: String, base: String): String =
+    ASSET_ADDRESS.replace(line) { found -> found.groupValues[1] + Playlists.resolve(base, found.groupValues[2]) + "\"" }
 
 /** The file extension of [address] with its dot, which FFmpeg's extension check may look at, or nothing. */
 private fun extensionOf(address: String): String {

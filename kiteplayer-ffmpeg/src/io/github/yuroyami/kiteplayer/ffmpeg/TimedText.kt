@@ -32,10 +32,18 @@ internal class TimedTextSample(val text: String, val runs: List<TimedTextRun>)
 /**
  * The default style of a track from its sample description: display flags (4 bytes), the two
  * justifications (2), the background colour (4) and the text box (8), then the 12-byte
- * StyleRecord. Null when [extradata] is too short to hold it.
+ * StyleRecord, then the font table, `ftab`. Null when [extradata] has another layout.
+ *
+ * FFmpeg says `mov_text` for the text tracks of QuickTime too, whose description has no `ftab` and
+ * holds zeros where the style is, so their text was drawn with no colour (#1389). A default colour
+ * that cannot be seen is a field left at zero, and reads as white.
  */
-internal fun timedTextDefaultStyle(extradata: ByteArray?): TimedTextStyle? =
-    if (extradata == null || extradata.size < DEFAULT_STYLE_AT + STYLE_RECORD_BYTES) null else styleAt(extradata, DEFAULT_STYLE_AT)
+internal fun timedTextDefaultStyle(extradata: ByteArray?): TimedTextStyle? {
+    if (extradata == null || extradata.size < FONT_TABLE_TYPE_AT + 4) return null
+    if (extradata.decodeToString(FONT_TABLE_TYPE_AT, FONT_TABLE_TYPE_AT + 4) != "ftab") return null
+    val style = styleAt(extradata, DEFAULT_STYLE_AT)
+    return if (style.argb ushr 24 == 0) style.copy(argb = 0xFFFFFFFF.toInt()) else style
+}
 
 /**
  * The text and the style runs of one sample. Text that starts with the UTF-16 byte order mark is
@@ -165,3 +173,6 @@ private const val STYLE_RECORD_BYTES = 12
 private const val FACE_BOLD = 1
 private const val FACE_ITALIC = 2
 private const val FACE_UNDERLINE = 4
+
+/** Where the type of the font table that follows the default style stands. */
+private const val FONT_TABLE_TYPE_AT = DEFAULT_STYLE_AT + STYLE_RECORD_BYTES + 4

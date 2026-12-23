@@ -978,6 +978,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- The text of a QuickTime movie, and of an MP4 whose default style is all zero, is white, where it
+  was an outline with no fill (#1389).
 - A subtitle language preference picks the full track before one with only the forced lines (#1380).
 - A broadcast without captions lists no empty `CC1` track (#1348).
 - Norwegian matches Norwegian: a `nb-NO` or `nn-NO` preference finds tracks tagged `nor`, and `fil`

@@ -146,4 +146,27 @@ class TimedTextTest {
         assertEquals(listOf("hi", "é"), spans.map { it.text })
         assertTrue(spans[1].style.italic)
     }
+
+    @Test
+    fun theTextOfAQuickTimeMovieHasAColourThatCanBeSeen() {
+        // Flags, justification, background, box, 8 reserved bytes, font, face, 3 reserved bytes, a white colour, an empty name.
+        val quickTime = bytes(
+            "00000000 00000001 000000000000 00000000003c0140 0000000000000000 0000 0000 000000 ffffffffffff 00",
+        )
+        assertNull(timedTextDefaultStyle(quickTime))
+        assertEquals(0xFFFFFFFF.toInt(), spans(sample("Hello"), timedTextDefaultStyle(quickTime)).single().style.primaryColor)
+    }
+
+    @Test
+    fun aDefaultStyleLeftAtZeroIsWhite() {
+        val zeroed = description.copyOf().also { it.fill(0, 18, 30) }
+        assertEquals(0xFFFFFFFF.toInt(), spans(sample("Hello"), timedTextDefaultStyle(zeroed)).single().style.primaryColor)
+    }
+
+    /** An author can hide a run on purpose, so its colour stays as it is. */
+    @Test
+    fun aRunWithoutOpacityStaysHidden() {
+        val hidden = spans(sample("a b", (2 to 3) to (0 to 0x00000000L)), timedTextDefaultStyle(description))
+        assertEquals(0, hidden.last().style.primaryColor)
+    }
 }

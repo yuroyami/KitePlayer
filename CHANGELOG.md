@@ -505,6 +505,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An HLS item plays through a custom `MediaIo` that leaves `location` null, and one that cannot open
+  other addresses says so at once (#1211).
 - A live 4K stream goes on with the software decoder when its hardware decoder dies (#1210).
 - The waveform of a voice memo that states no length fills the whole drawing (#1208).
 - An ad that fails halfway counts as played for as long as it played, so the film goes on after that

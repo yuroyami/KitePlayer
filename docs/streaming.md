@@ -79,8 +79,9 @@ as [HLS interstitials](interstitials.md) describe (#1010).
   When the last segments of a stream fail, the stream ends with `PlaybackError.SourceUnavailable`.
 - `MediaItem.headers` go only to the scheme, host and port of the item's own address, because a
   playlist can name segments on any server.
-- Your own `MediaIo` can serve HLS too: report the address it read in `location`, and open the
-  addresses the playlist names in `openRelated`.
+- Your own `MediaIo` can serve HLS too: open the addresses the playlist names in `openRelated`, and
+  report the address it read in `location` when it was redirected. Without a `location`, the item's
+  own address is the base of relative addresses.
 
 ### How a stream changes variant
 

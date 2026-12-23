@@ -491,6 +491,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- Choosing a subtitle track that the player cannot decode leaves the subtitle file of the app
+  showing (#1220). Its lines used to go although the choice was refused.
 - A log sink of the app that throws no longer ends playback or fails an open (#1218). The one line
   it was given is lost.
 - On Android the clock no longer runs ahead of the sound after a resume or a seek, until the

@@ -6,6 +6,12 @@ package io.github.yuroyami.kiteplayer
  *
  * A new setting of the worker player joins this class, so it needs no new overload of `start`.
  *
+ * The worker reads each network item through one of the two async modules (#568), so a read that
+ * waits for the network leaves the worker free to decode, draw and answer the page. Set both to
+ * null to read with synchronous requests instead, as releases before 0.5.0 did. A live stream then
+ * blocks the worker while it waits for its next segment. When neither module loads, the worker
+ * also reads with synchronous requests.
+ *
  * @property workerUrl the worker binary, `kiteplayer-web-worker.mjs`, as the page serves it.
  * @property codecUrl the codec module, `kite.mjs`. A relative address is read against the page's,
  *           as [workerUrl] is.
@@ -26,12 +32,6 @@ package io.github.yuroyami.kiteplayer
  *           the page's.
  * @property asyncifyUrl the async codec module `kite-asyncify.mjs`, for every other browser. By
  *           default it is beside [codecUrl]. A relative address is read against the page's.
- *
- * The worker reads each network item through one of the two async modules (#568), so a read that
- * waits for the network leaves the worker free to decode, draw and answer the page. Set both to
- * null to read with synchronous requests instead, as releases before 0.5.0 did. A live stream then
- * blocks the worker while it waits for its next segment. When neither module loads, the worker
- * also reads with synchronous requests.
  */
 public class WorkerOptions(
     public val workerUrl: String = "./kiteplayer-web-worker.mjs",

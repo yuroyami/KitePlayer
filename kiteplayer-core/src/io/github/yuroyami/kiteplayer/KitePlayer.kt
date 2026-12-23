@@ -65,12 +65,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * ### What is not here
  *
- * External subtitles, filter chains, the open-option escape hatch, chapters, the queue, shuffle, a
- * secondary subtitle track, frame stepping and the gapless queue handoff were on this list and are
- * all here now: [addExternalSubtitle], [MediaItem.videoFilter], [MediaItem.openOptions],
- * [chapterAt] with [seekToChapter], [openQueue] with [next] and [previous], [setShuffle],
- * [selectSecondarySubtitle], [stepFrame], [setBalance] and [QueueConfig]. A member that describes
- * something still unbuilt says so in its own documentation.
+ * The player plays no media with digital rights management, whose open fails with a typed error. It does
+ * not cast to another device, and it has no menus of an optical disc.
  */
 public class KitePlayer internal constructor(private val core: PlaybackCore) : AutoCloseable {
 
@@ -247,6 +243,10 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * itself when it falls inside a picture that stays on screen, such as a slide: that picture shows
      * then, and past the last picture the last one does.
      *
+     * A live HLS or DASH stream that lists a window of recent segments, [Progress.liveWindow], can
+     * seek inside it (#677): the player opens the stream again at the segment that holds [to] and
+     * decodes forward to it. A target outside the window is moved to the nearer end of it.
+     *
      * @param to a finite position at or after zero. Past the end of the media it is clamped to the end.
      * @throws IllegalArgumentException when [to] is infinite or negative.
      * @throws IllegalStateException when nothing is open, or when the seek had to be aborted
@@ -254,10 +254,6 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *         seek changed nothing: playback continues at the old position. It is thrown too when the
      *         source moved and then gave nothing at all for ten seconds; a slow source that still
      *         delivers is waited for.
-     * A live HLS or DASH stream that lists a window of recent segments, [Progress.liveWindow], can
-     * seek inside it (#677): the player opens the stream again at the segment that holds [to] and
-     * decodes forward to it. A target outside the window is moved to the nearer end of it.
-     *
      * @throws UnsupportedOperationException when the source is not seekable and has no live window.
      */
     @Throws(Exception::class)
@@ -338,7 +334,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * playlist that has ended, can go to a time of day this way.
      *
      * @throws IllegalArgumentException when the stream states no position for [epochMillis].
-     * @throws UnsupportedOperationException when the source cannot seek, which a live stream cannot.
+     * @throws UnsupportedOperationException when the source is not seekable and has no live window.
      * @throws IllegalStateException as [seek] does.
      */
     @Throws(Exception::class)

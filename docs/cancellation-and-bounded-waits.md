@@ -83,14 +83,17 @@ protocols, a reader, and a test's scripted source. And only the engine can end a
 ## Network waits
 
 `kiteplayer-network` takes an `HttpReaderPolicy` in `KtorMediaIo.open` and in
-`KtorMediaIoResolver`. The automatic provider uses the defaults. To change them, install a
+`KtorMediaIoResolver`. The automatic provider makes its own from `BufferPolicy.stallTimeout`: each
+wait is at most 10 seconds and at most that time, and `reconnectFor` lasts one wait longer than it, so
+the player's stall timeout ends a session whose server stays silent (#863). To change them, install a
 `KtorMediaIoResolver` with your own policy as `NetworkConfig.ioResolver`.
 
 | Field | Default | What it limits |
 |---|---|---|
 | `connectTimeout` | 10 s | The connection and the response headers of one request. A seek makes a new request, so this limits a seek too. |
 | `readTimeout` | 10 s | The wait for the next bytes of a response that has started. |
-| `maxReconnects` | 5 | The reconnects that one read may make before it fails. |
+| `maxReconnects` | 5 | The reconnects that one read may make before it fails. It has no effect when `reconnectFor` is set. |
+| `reconnectFor` | 0 s | How long one read may go without a new byte and still reconnect. |
 | `initialBackoff` | 0.5 s | The wait before the first reconnect. Each later wait is twice as long. |
 | `maxBackoff` | 4 s | The longest wait between two reconnects. |
 
@@ -232,7 +235,7 @@ server answers. Each platform's status has a test where its platform can run one
 | Wait | Limit | Result |
 |---|---|---|
 | A backend open that reads through a reader | A stop, a close or a cancelled `open()`: at once. No progress for the stall timeout. | The open is cancelled. A stall fails with `SourceStalled`. |
-| A backend open over http or tcp through the URL fallback | FFmpeg's 5 s connect limit, and a 10 s read timeout on each read | FFmpeg fails the open. |
+| A backend open over http or tcp through the URL fallback | FFmpeg's 5 s connect limit, and the stall timeout on each read | FFmpeg fails the open. |
 | A packet read during playback | No progress for the stall timeout | `SourceStalled` |
 | A read of an external subtitle file | No bytes for the stall timeout | The file is skipped with a warning. |
 | A container seek | A stop or a close: at once. A newer seek: at once, when the source can read again after a cut. 10 s otherwise, and a 2 s grace. | A newer seek takes over. At 10 s, a source that can read again refuses the seek and playback goes on from where it was, and any other one fails the session with `SourceUnavailable`. |
@@ -247,7 +250,7 @@ An item takes the URL fallback when it has no reader and no resolver answers for
 then opens the URI with the protocols of the build: file, fd, pipe, data, http, tcp, udp, rtp and
 rtmp, with the rtsp and sdp demuxers over them.
 
-- Every http and tcp read waits at most 10 seconds. The backend sets FFmpeg's `rw_timeout` option,
+- Every http and tcp read waits at most `BufferPolicy.stallTimeout`. The backend sets FFmpeg's `rw_timeout` option,
   in microseconds, unless the item sets `rw_timeout` in `MediaItem.openOptions`. FFmpeg limits the
   connection itself to 5 seconds.
 - The URL fallback has no https, because the build has no TLS. It does not reconnect, and it

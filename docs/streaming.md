@@ -297,8 +297,8 @@ the server sends it as text, XML or bytes, by its root element.
   stream run that plays ends once a refresh lists a segment of the next stream run. The player
   opens the next stream run ahead, at its first segment, and joins it with no gap, so no segment
   is lost, and the position runs on. A stream run listed too late to open ahead opens at the end
-  of the one before it, and the picture holds for a moment. A live stream has no length and no
-  seek, and `PlayerEvent.Ended` does not come at the join. An open again after a
+  of the one before it, and the picture holds for a moment. Such a stream, with a codec that
+  changes along it, has no length and no seek, and `PlayerEvent.Ended` does not come at the join. An open again after a
   network failure starts at the live edge, in whichever stream run plays there.
 - The player does not resolve `xlink:href`, so a remote Period, as an ad slot often is, arrives
   with no adaptation sets. Such a Period, and any other with no picture and no sound, is left out:

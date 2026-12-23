@@ -5768,7 +5768,7 @@ internal class PlaybackCore(
                 built.applyClip(item)
                 // A live stream's time counts from its window's start at the item's first open (#677).
                 source.liveWindow?.takeIf { timeline == null }?.let { window ->
-                    val origin = (if (pending == null) liveOriginUs else null) ?: window.start.inWholeMicroseconds
+                    val origin = (if (pending == null) liveOriginUs else pending.liveOriginUs) ?: window.start.inWholeMicroseconds
                     if (pending == null) liveOriginUs = origin
                     built.liveOriginUs = origin
                 }
@@ -12094,6 +12094,9 @@ internal class PlaybackCore(
         /** Events an open would emit, emitted at the swap instead. */
         val events = mutableListOf<PlayerEvent>()
         var tracks: Tracks = Tracks.Empty
+
+        /** Where the live stream's time started, when this build goes back to it after an interstitial (#1111). */
+        var liveOriginUs: Long? = null
     }
 
     /** Warnings of a preloaded item, held until it becomes the current one. Safe from any thread. */
@@ -14426,6 +14429,7 @@ internal class PlaybackCore(
             if (openableResumeUs(playing, resumeItemUs) != resumeItemUs) return true
             val resumeFileUs = resumeFileUs(playing, playedUs)
             val build = PendingBuild(nextSessionToken++)
+            build.liveOriginUs = liveOriginUs
             val job = scope.async(dispatchers.session) {
                 try {
                     val built = buildSession(

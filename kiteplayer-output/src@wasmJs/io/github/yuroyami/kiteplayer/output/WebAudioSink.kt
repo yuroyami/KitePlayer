@@ -114,6 +114,7 @@ internal class WebAudioSink(
     override suspend fun drain() {
         feeder?.cancelAndJoin()
         feeder = null
+        device.endOfMedia()
         val format = accepted ?: return
         val queueNanos = highWaterFrames.toLong() * 1_000_000_000L / format.sampleRate
         val deadline = clock.nanos() + queueNanos + 500_000_000L
@@ -145,10 +146,9 @@ internal class WebAudioSink(
         val callback = render ?: return
         val buffer = block ?: return
         val frames = deviceBufferFrames
-        // Only silence played while this sink feeds is an underrun. The device counts every frame
-        // of silence it plays, during a seek's stop, before the first block and after the end, and a
-        // worker's sinks share one device, so a count from before this feed was reported as the
-        // first refill's underrun and spent the engine's one warning of the session (#668).
+        // Only silence played while this sink feeds is an underrun. A worker's sinks share one device,
+        // so a count from before this feed is not this sink's (#668). The device itself leaves out the
+        // silence of a seek, of a start and of the end, because this figure is too old to do it (#1207).
         reportedUnderrunFrames = device.underrunFrames()
         while (coroutineContext.isActive) {
             while (coroutineContext.isActive && device.queuedFrames() + frames <= highWaterFrames) {
@@ -260,7 +260,7 @@ internal interface WebAudioDevice {
     /** Frames handed over that have not yet left the queue. */
     fun queuedFrames(): Int
 
-    /** Frames of silence the device invented because the queue was dry. Monotonic. */
+    /** Frames of silence the device invented because the queue ran dry between a block and a [flush]. Monotonic. */
     fun underrunFrames(): Int
 
     /** Seconds between handing a frame over and hearing it, or null when the platform has no figure. */
@@ -271,6 +271,9 @@ internal interface WebAudioDevice {
 
     /** Drops everything unplayed. */
     fun flush()
+
+    /** No block follows the queued ones, so the silence after them is no underrun (#1207). */
+    fun endOfMedia()
 
     suspend fun resume()
 

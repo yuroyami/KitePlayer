@@ -49,6 +49,7 @@ class WebAudioSinkTest {
         var flushes = 0
         var resumes = 0
         var suspends = 0
+        var ends = 0
         var closed = false
 
         override fun queuedFrames(): Int = queued
@@ -63,6 +64,10 @@ class WebAudioSinkTest {
         override fun flush() {
             flushes++
             queued = 0
+        }
+
+        override fun endOfMedia() {
+            ends++
         }
 
         override suspend fun resume() {
@@ -320,6 +325,20 @@ class WebAudioSinkTest {
         assertTrue(seen.isNotEmpty(), "a dry device while feeding must be reported")
         collector.cancel()
         sink.stop()
+        sink.close()
+    }
+
+    /** The end of the media is told to the device, so the silence after it is no underrun (#1207). */
+    @Test
+    fun drainTellsTheDeviceThatNothingFollows() = runTest {
+        val device = FakeDevice()
+        val sink = newSink(device)
+        sink.open(request, PatternCallback())
+        sink.start()
+        runCurrent()
+        device.queued = 0
+        sink.drain()
+        assertEquals(1, device.ends)
         sink.close()
     }
 

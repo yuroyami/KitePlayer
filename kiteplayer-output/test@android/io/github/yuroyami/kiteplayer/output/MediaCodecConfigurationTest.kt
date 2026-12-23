@@ -702,7 +702,6 @@ class MediaCodecConfigurationTest {
         assertNull(composeMediaCodecOutputContract(requirement, sdkInt = 30))
         val contract = requireNotNull(composeMediaCodecOutputContract(requirement, sdkInt = 31))
         assertEquals(MediaFormat.COLOR_TRANSFER_SDR_VIDEO, contract.requestedColorTransfer)
-        assertFalse(contract.requireExplicitOutputColor)
         assertEquals(ColorSpaceInfo(), contract.trustedOutputColor)
         assertTrue(
             requireNotNull(contract.validateOutput).invoke(
@@ -730,12 +729,10 @@ class MediaCodecConfigurationTest {
         )
         val preserved = requireNotNull(composeMediaCodecOutputContract(sdr, sdkInt = 31))
         assertNull(preserved.requestedColorTransfer)
-        assertFalse(preserved.requireExplicitOutputColor)
 
         val guessedSd = requirement.copy(colorSpace = ColorSpaceInfo.guessFor(720, 576))
         val guessedContract = requireNotNull(composeMediaCodecOutputContract(guessedSd, sdkInt = 31))
-        assertEquals(MediaFormat.COLOR_TRANSFER_SDR_VIDEO, guessedContract.requestedColorTransfer)
-        assertTrue(guessedContract.requireExplicitOutputColor)
+        assertNull(guessedContract.requestedColorTransfer, "a standard range guess is not tone mapped (#1422)")
         assertNull(guessedContract.trustedOutputColor)
 
         val hlg = pq.copy(transfer = ColorTransfer.Hlg)

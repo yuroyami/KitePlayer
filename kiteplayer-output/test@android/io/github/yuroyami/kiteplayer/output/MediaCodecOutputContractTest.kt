@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.output
 
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.spi.ColorMatrix
 import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
@@ -27,7 +28,6 @@ class MediaCodecOutputContractTest {
 
             assertEquals(MediaFormat.COLOR_TRANSFER_SDR_VIDEO, contract.requestedColorTransfer)
             assertEquals(ColorSpaceInfo(), contract.trustedOutputColor)
-            assertFalse(contract.requireExplicitOutputColor)
             assertTrue(
                 requireNotNull(contract.validateOutput).invoke(
                     MediaCodecOutputColor(ColorSpaceInfo(), reliable = true),
@@ -51,78 +51,40 @@ class MediaCodecOutputContractTest {
         }
     }
 
+    /** A guess is as good as a declaration here: the codec hears it, and what it reports wins (#1422). */
     @Test
-    fun guessedInputNeedsARecognizedOutputStandardEvenAfterTransferRequestAcceptance() {
-        val contract = requireNotNull(
-            composeMediaCodecOutputContract(
-                requirement(ColorSpaceInfo.guessFor(720, 576)),
-                sdkInt = 31,
-            ),
-        )
-        assertTrue(contract.requireExplicitOutputColor)
+    fun aStandardRangeGuessIsKeptAndWhatTheCodecReportsWins() {
+        val guess = ColorSpaceInfo.guessFor(720, 576)
+        val contract = requireNotNull(composeMediaCodecOutputContract(requirement(guess), sdkInt = 31))
+        assertNull(contract.requestedColorTransfer)
         assertNull(contract.trustedOutputColor)
 
-        val unspecified = mediaCodecOutputColorFromCodes(
+        val silent = mediaCodecOutputColorFromCodes(
             standard = 0,
             transferCode = 0,
             range = 0,
-            fallback = ColorSpaceInfo.guessFor(720, 576),
+            fallback = guess,
             outputContract = contract,
             sourceColorDeclared = true,
         )
-        assertFalse(unspecified.reliable)
-        assertFalse(requireNotNull(contract.validateOutput).invoke(unspecified))
+        assertEquals(guess, silent.colorSpace)
+        assertTrue(requireNotNull(contract.validateOutput).invoke(silent))
 
         val bt709 = mediaCodecOutputColorFromCodes(
             standard = MediaFormat.COLOR_STANDARD_BT709,
-            transferCode = null,
+            transferCode = MediaFormat.COLOR_TRANSFER_SDR_VIDEO,
             range = MediaFormat.COLOR_RANGE_LIMITED,
-            fallback = ColorSpaceInfo.guessFor(720, 576),
+            fallback = guess,
             outputContract = contract,
             sourceColorDeclared = true,
         )
-        assertTrue(bt709.reliable, "the accepted request proves the omitted SDR transfer only")
         assertEquals(ColorSpaceInfo(), bt709.colorSpace)
         assertTrue(contract.validateOutput.invoke(bt709))
     }
 
     @Test
-    fun conventionalHdGuessStaysDirectWhileAmbiguousSdGuessesNeedOutputEvidence() {
-        val kiteCodecSdGuess = ColorSpaceInfo(
-            matrix = ColorMatrix.Bt470bg,
-            primaries = ColorPrimaries.Bt470bg,
-            transfer = ColorTransfer.Bt709,
-            rangeSpecified = false,
-        )
-        listOf(
-            ColorSpaceInfo.guessFor(720, 576),
-            kiteCodecSdGuess,
-        ).forEach { guessed ->
-            val contract = requireNotNull(
-                composeMediaCodecOutputContract(requirement(guessed), sdkInt = 31),
-            )
-
-            assertEquals(MediaFormat.COLOR_TRANSFER_SDR_VIDEO, contract.requestedColorTransfer)
-            assertTrue(contract.requireExplicitOutputColor)
-            assertNull(contract.trustedOutputColor)
-        }
-
-        val conventionalHd = requireNotNull(
-            composeMediaCodecOutputContract(requirement(ColorSpaceInfo.guessFor(1920, 1080)), sdkInt = 31),
-        )
-        assertNull(conventionalHd.requestedColorTransfer)
-        assertFalse(conventionalHd.requireExplicitOutputColor)
-
-        val declared = requireNotNull(
-            composeMediaCodecOutputContract(requirement(ColorSpaceInfo()), sdkInt = 31),
-        )
-        assertNull(declared.requestedColorTransfer)
-        assertFalse(declared.requireExplicitOutputColor)
-    }
-
-    @Test
     fun unknownColorCodesNeverBecomeExplicitEvidence() {
-        val contract = MediaCodecOutputContract(requireExplicitOutputColor = true)
+        val contract = MediaCodecOutputContract()
         val fallback = ColorSpaceInfo.Unspecified
 
         val detected = mediaCodecOutputColorFromCodes(
@@ -156,8 +118,24 @@ class MediaCodecOutputContractTest {
             composeMediaCodecOutputContract(requirement(ColorSpaceInfo.Unspecified), sdkInt = 31),
         )
 
-        assertTrue(contract.requireExplicitOutputColor)
+        assertNull(contract.requestedColorTransfer)
         assertNull(contract.trustedOutputColor)
+        assertFalse(
+            requireNotNull(contract.validateOutput)
+                .invoke(MediaCodecOutputColor(ColorSpaceInfo.Unspecified, reliable = true)),
+        )
+    }
+
+    /** A stream that names nothing opens with the guess for its size, and keeps a range it states. */
+    @Test
+    fun aStreamThatNamesNoColourOpensWithTheGuess() {
+        val size = VideoSize(720, 576)
+        assertEquals(ColorSpaceInfo.guessFor(720, 576), colorOrGuess(null, size))
+        assertEquals(ColorSpaceInfo.guessFor(720, 576), colorOrGuess(ColorSpaceInfo.Unspecified, size))
+        val fullRange = colorOrGuess(ColorSpaceInfo.Unspecified.copy(fullRange = true, rangeSpecified = true), size)
+        assertTrue(fullRange.fullRange && fullRange.rangeSpecified)
+        val stated = ColorSpaceInfo(transfer = ColorTransfer.Pq)
+        assertEquals(stated, colorOrGuess(stated, size))
     }
 
     private fun requirement(color: ColorSpaceInfo): MediaCodecStreamRequirement =

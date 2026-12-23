@@ -63,7 +63,6 @@ internal data class MediaCodecStreamRequirement(
  */
 internal data class MediaCodecOutputContract(
     val requestedColorTransfer: Int? = null,
-    val requireExplicitOutputColor: Boolean = false,
     val trustedOutputColor: ColorSpaceInfo? = null,
     val validateOutput: ((MediaCodecOutputColor) -> Boolean)? = null,
 )
@@ -187,7 +186,7 @@ internal class MediaCodecVideoDecoderFactory(
             return refuseMediaCodec(hwdec, "the stream has invalid coded size ${size.width}x${size.height}")
         }
 
-        val baseCodec = codecInput(stream) ?: return refuseMediaCodec(
+        val baseCodec = codecInput(stream, size) ?: return refuseMediaCodec(
             hwdec,
             "the ${stream.codec} configuration is missing, malformed, ambiguous, or outside Android's proved profiles",
         )
@@ -423,13 +422,14 @@ private data class CodecInput(
     }
 }
 
-private fun codecInput(stream: PlayerStreamInfo): CodecInput? {
+private fun codecInput(stream: PlayerStreamInfo, size: VideoSize): CodecInput? {
     val parsed = parseMediaCodecConfiguration(stream.codec, stream.codecExtradata, stream.vp9) ?: return null
-    val color = if (parsed.declaredColor == null) {
+    val declared = if (parsed.declaredColor == null) {
         stream.colorSpace
     } else {
         mergeMediaCodecColor(stream.colorSpace, parsed.declaredColor) ?: return null
     }
+    val color = colorOrGuess(declared, size)
     val profile = mediaCodecProfileForColor(parsed.mime, parsed.profile, color)
     return CodecInput(
         mime = parsed.mime,
@@ -441,6 +441,16 @@ private fun codecInput(stream: PlayerStreamInfo): CodecInput? {
         bitDepth = parsed.bitDepth,
         highTier = parsed.highTier,
     )
+}
+
+/** [declared], or this library's guess for a picture of [size] when it names no colour at all (#1422). */
+internal fun colorOrGuess(declared: ColorSpaceInfo?, size: VideoSize): ColorSpaceInfo {
+    val namesNothing = declared == null || declared.matrix == ColorMatrix.Unspecified &&
+        declared.primaries == ColorPrimaries.Unspecified && declared.transfer == ColorTransfer.Unspecified
+    if (declared != null && !namesNothing) return declared
+    val guess = ColorSpaceInfo.guessFor(size.width, size.height)
+    if (declared == null || !declared.rangeSpecified) return guess
+    return guess.copy(fullRange = declared.fullRange, rangeSpecified = true)
 }
 
 /** Selects Android's HDR profile only when the stream declaration proves that stronger contract. */
@@ -619,7 +629,6 @@ private class MediaCodecVideoDecoder(
     private var outputColor: ColorSpaceInfo = outputContract.trustedOutputColor ?: stream.colorSpace
         ?: ColorSpaceInfo.guessFor(configuredSize.width, configuredSize.height)
     private var outputColorValidated: Boolean = outputContract.validateOutput == null ||
-        !outputContract.requireExplicitOutputColor &&
         (outputContract.trustedOutputColor ?: stream.colorSpace)?.let { declared ->
             outputContract.validateOutput.invoke(MediaCodecOutputColor(declared, reliable = true))
         } == true
@@ -1212,8 +1221,7 @@ internal fun mediaCodecOutputColorFromCodes(
         outputContract.requestedColorTransfer == MediaFormat.COLOR_TRANSFER_SDR_VIDEO
     ) {
         // Android's decoder-side HDR conversion contract is limited-range BT.709 SDR. This fills
-        // omitted transfer/range dimensions, while reliability below still requires a recognized
-        // standard when the source itself was only guessed.
+        // omitted transfer/range dimensions.
         ColorSpaceInfo()
     } else {
         fallback
@@ -1226,7 +1234,7 @@ internal fun mediaCodecOutputColorFromCodes(
     )
     val reliable = outputContract.trustedOutputColor != null ||
         (recognizedStandard != null && effectiveTransfer != null) ||
-        (!outputContract.requireExplicitOutputColor && sourceColorDeclared)
+        sourceColorDeclared
     return MediaCodecOutputColor(color, reliable)
 }
 

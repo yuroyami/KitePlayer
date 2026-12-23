@@ -577,6 +577,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- In Compose on Android, untagged PAL video, such as a DVD rip of 720x576, keeps its hardware
+  decoder. It decoded in software or started late (#1422).
 - On Android, PAL disc rips from HandBrake, recordings that OBS tags as sRGB and other standard
   range files with uncommon colour tags decode straight to the screen instead of being copied
   and drawn in software (#1408).

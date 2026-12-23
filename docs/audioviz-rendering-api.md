@@ -261,7 +261,7 @@ resolution.
   past the ring, which the flow carries away. A drop turns the ink gold from the core out over one
   beat, and the gold cools back from the rim over two cycles.
 - The ink takes the cool end of the palette's ramp. Its colour is walked by the ink's age and by
-  `Genes.walk`, and leans towards the song's key when the key is known. Gold is the one fixed
+  `Genes.walk`, and turns towards the song's key with the palette. Gold is the one fixed
   accent.
 - Under Artist, Alchemy 1 shows its own look: the stops of Prism turned 20 degrees, which is the
   turn Prism takes towards a sure key. The ink is blue-violet, teal green and green-gold on near

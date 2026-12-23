@@ -39,13 +39,13 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.spark
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.streak
 import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Envelope
-import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Slew
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Spring
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderProgram
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.canDrawRuntimeShaders
 import io.github.yuroyami.kiteplayer.audioviz.viz.vividLightness
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cbrt
 import kotlin.math.cos
 import kotlin.math.exp
@@ -56,6 +56,8 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import io.github.yuroyami.kiteplayer.audioviz.viz.cuspLightness
+import io.github.yuroyami.kiteplayer.audioviz.viz.thereAndBack
 
 /**
  * A garden of flowers made of the spectrum. Each bloom is three rings of elements round a white core,
@@ -166,7 +168,6 @@ internal class TwinBloom : Layered(
     /** The stereo balance, -1 all left to 1 all right, eased over half a second of heard time. */
     private var balance = 0f
     private val presence = Envelope(2f, 0.5f)
-    private val keyLean = Slew(maxPerSecond = KEY_TURN_PER_SECOND)
     private var sway = 0f
     private var light = IDLE_LIGHT
     // The far-to-near drawing order, and the live waveform along a stem.
@@ -423,7 +424,6 @@ internal class TwinBloom : Layered(
         carpet.size(kit.aspect)
         carpet.advance(drift, step)
         sway = sin(gestures.cyclePhase * TAU) * presence.value * state.motionScale.coerceIn(0f, 1f)
-        leanTowardsKey(frame, walkOf(state.palette), step)
         light = state.lightScale.coerceIn(0f, 1f) * max(IDLE_LIGHT * (1f - frame.audible), lightFor(state.energy))
         val upcoming = state.future?.nextEvent(AudioEventKind.Drop)
         val nearing = if (upcoming != null && upcoming.secondsUntil in 0f..BUILD_SECONDS) 1f - upcoming.secondsUntil / BUILD_SECONDS else 0f
@@ -484,15 +484,6 @@ internal class TwinBloom : Layered(
         var sum = 0f
         for (sample in wave) sum += sample * sample
         return if (wave.isEmpty()) 0f else sum / wave.size
-    }
-
-    /** Turns every bloom's hue up to [KEY_TURN] degrees towards the key, as sure as the key is, on heard time. */
-    private fun leanTowardsKey(frame: io.github.yuroyami.kiteplayer.audioviz.SpectrumFrame, palette: VizPalette, heard: Float) {
-        val sure = ((frame.keyConfidence - 0.6f) / 0.4f).coerceIn(0f, 1f)
-        var towards = frame.keyHue * 360f - (palette.baseHue + 0.5f * palette.hueSpan)
-        while (towards > 180f) towards -= 360f
-        while (towards < -180f) towards += 360f
-        keyLean.advance(towards.coerceIn(-KEY_TURN, KEY_TURN) * sure, heard)
     }
 
     /** The next shape a section steps to: spoke, petal, disc and round again. Calm music skips the disc. */
@@ -577,7 +568,7 @@ internal class TwinBloom : Layered(
     /** Places every bloom and its elements for this frame, and colours them. */
     private fun layout(state: VizRenderState) {
         val bands = state.frame.bands
-        paint(walkOf(state.palette))
+        paint(state.palette)
         val loud = loudOf(state)
         val kick = punch.value.coerceIn(-0.3f, 1.4f)
         val open = OPEN_REST + (1f - OPEN_REST) * loud
@@ -658,7 +649,7 @@ internal class TwinBloom : Layered(
 
     /**
      * Reads each ring's colour family from its place on the palette: the genes' walk plus a step for
-     * each birth before the bloom and a step for the ring, leaned toward the key. The tip takes that
+     * each birth before the bloom and a step for the ring. The tip takes that
      * place and the root a little before it, both through the vivid read.
      */
     private fun paint(palette: VizPalette) {
@@ -667,45 +658,49 @@ internal class TwinBloom : Layered(
             // The bass ring sits a step before the bloom's place, the treble ring a step after it.
             for (ring in 0 until RINGS) {
                 val place = FIRST_PLACE + genes.walk + order[bloom] * HUE_STEP + (ring - 1) * RING_STEP
-                val tipHue = hueAt(palette, place) + keyLean.value
-                val rootHue = hueAt(palette, place - ROOT_STEP) + keyLean.value
-                val cusp = cuspOf(tipHue)
                 val at = bloom * RINGS + ring
-                store(at, ROOT_FILL, ROOT_LIGHTNESS, rootHue)
-                store(at, TIP_FILL, vividLightness(tipHue, cusp, (cusp + FILL_LIFT).coerceIn(0f, 1f)), tipHue)
-                store(at, ROOT_RIM, (ROOT_LIGHTNESS + ROOT_RIM_LIFT).coerceAtMost(1f), rootHue)
-                store(at, TIP_RIM, vividLightness(tipHue, cusp, (cusp + RIM_LIFT).coerceIn(0f, 1f)), tipHue)
+                val circle = palette.circleShare
+                paintRing(at, palette, place, round = circle >= 1f)
+                // A fade between a whole circle and a span mixes the colours: the hues between them step (#1223).
+                if (circle > 0f && circle < 1f) {
+                    family.copyInto(spanFamily, 0, at * 12, at * 12 + 12)
+                    paintRing(at, palette, place, round = true)
+                    for (which in 0 until 4) blend(spanFamily, which * 3, family, at * 12 + which * 3, circle)
+                }
             }
         }
     }
 
-    /** The palette whose hue circle the blooms walk: Prism for the look, whose own palette walks no hue. */
-    private fun walkOf(palette: VizPalette): VizPalette = if (palette.name == ArtistLook.ARTIST_NAME) VizPalette.Prism else palette
+    private val spanFamily = FloatArray(12)
 
-    /** The hue at [place] on [palette], wrapped as the palette's own cycle wraps it. */
-    private fun hueAt(palette: VizPalette, place: Float): Float = palette.baseHue + (place - floor(place)) * palette.hueSpan
+    /** One ring's four colours at [place] of a walk that goes [round] the whole circle or there and back over the span. */
+    private fun paintRing(at: Int, palette: VizPalette, place: Float, round: Boolean) {
+        val tipHue = hueAt(palette, place, round)
+        val rootHue = hueAt(palette, place - ROOT_STEP, round)
+        val cusp = cuspLightness(tipHue)
+        store(at, ROOT_FILL, ROOT_LIGHTNESS, rootHue)
+        store(at, TIP_FILL, vividLightness(tipHue, cusp, (cusp + FILL_LIFT).coerceIn(0f, 1f)), tipHue)
+        store(at, ROOT_RIM, (ROOT_LIGHTNESS + ROOT_RIM_LIFT).coerceAtMost(1f), rootHue)
+        store(at, TIP_RIM, vividLightness(tipHue, cusp, (cusp + RIM_LIFT).coerceIn(0f, 1f)), tipHue)
+    }
 
     /**
-     * The lightness where [hue] is most colourful, searched from 0.2 upwards.
-     *
-     * The shared cusp table reads a false peak at black for magenta, red and cyan hues: every chroma
-     * is close to no light at all there, so it passes the gamut test. Starting the search above the
-     * dark end finds the real peak.
+     * Moves the colour at [to] of [into], in lightness, chroma and hue, back to [share] of the way from
+     * the one at [start] of [from]. Straight across the circle of hues, so opposite hues never swap sides.
      */
-    private fun cuspOf(hue: Float): Float {
-        var best = CUSP_FROM
-        var most = -1f
-        var lightness = CUSP_FROM
-        while (lightness <= 1f) {
-            val chroma = mostChroma(lightness, hue)
-            if (chroma > most) {
-                most = chroma
-                best = lightness
-            }
-            lightness += CUSP_STEP
-        }
-        return best
+    private fun blend(from: FloatArray, start: Int, into: FloatArray, to: Int, share: Float) {
+        val fromHue = from[start + 2] * DEGREES
+        val toHue = into[to + 2] * DEGREES
+        val a = from[start + 1] * cos(fromHue) * (1f - share) + into[to + 1] * cos(toHue) * share
+        val b = from[start + 1] * sin(fromHue) * (1f - share) + into[to + 1] * sin(toHue) * share
+        into[to] = from[start] + (into[to] - from[start]) * share
+        into[to + 1] = sqrt(a * a + b * b)
+        into[to + 2] = atan2(b, a) / DEGREES
     }
+
+    /** The hue at [place] on [palette], cycled as the palette's own reads cycle it. */
+    private fun hueAt(palette: VizPalette, place: Float, round: Boolean): Float =
+        palette.baseHue + (if (round) place - floor(place) else thereAndBack(place)) * palette.hueSpan
 
     private fun store(ring: Int, which: Int, lightness: Float, hue: Float) {
         val at = (ring * 4 + which) * 3
@@ -1261,7 +1256,6 @@ internal class TwinBloom : Layered(
         balance = 0f
         lastCentroid = 0f
         presence.reset()
-        keyLean.reset()
         sway = 0f
         light = IDLE_LIGHT
         coreRadius.fill(0f)
@@ -1274,7 +1268,7 @@ internal class TwinBloom : Layered(
 
     internal companion object {
         /** The look under Artist: Prism's stops, the colours Twin Bloom showed under Artist before it had a look. */
-        val LOOK: ArtistLook = VizPalette.Prism.let { ArtistLook(it.background, it.low, it.mid, it.high, it.cap) }
+        val LOOK: ArtistLook = VizPalette.Prism.let { ArtistLook(it.background, it.low, it.mid, it.high, it.cap, walks = it) }
 
         /** The most blooms the garden holds. */
         const val BLOOMS = 5
@@ -1421,8 +1415,6 @@ half4 main(float2 position) {
         const val FIRST_PLACE = 0.9f
         const val ROOT_STEP = 0.1f
         const val ROOT_LIGHTNESS = 0.45f
-        const val KEY_TURN = 20f
-        const val KEY_TURN_PER_SECOND = 12f
 
         const val LOCK_BEATS = 16
         const val MORPH_BEATS = 0.8f
@@ -1448,8 +1440,7 @@ half4 main(float2 position) {
         const val ROOT_RIM = 2
         const val TIP_RIM = 3
 
-        const val CUSP_FROM = 0.2f
-        const val CUSP_STEP = 0.005f
+        const val DEGREES = TAU / 360f
         const val FILL_LIFT = -0.04f
         const val RIM_LIFT = 0.06f
         const val ROOT_RIM_LIFT = 0.12f

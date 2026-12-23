@@ -5,13 +5,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.Oklch
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
+import io.github.yuroyami.kiteplayer.audioviz.viz.ownOrStops
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.abs
 import kotlin.math.cbrt
@@ -351,13 +351,13 @@ internal class PaperInk {
     private var preparedFor: VizPalette? = null
     private var preparedLight = Float.NaN
 
-    /** Works out the colours for [palette] at [light]; [artist] is Contour's own look, shown as it is. */
-    fun prepare(palette: VizPalette, artist: ArtistLook, light: Float) {
+    /** Works out the colours for [palette] at [light]. The palette of Contour's own look shows [ARTIST_STOPS]. */
+    fun prepare(palette: VizPalette, light: Float) {
         val bright = light.coerceIn(0f, 1f)
         if (palette === preparedFor && bright == preparedLight) return
         preparedFor = palette
         preparedLight = bright
-        val stops = if (palette === artist.palette) ARTIST_STOPS else stopsOf(palette)
+        val stops = ownOrStops(palette.ownShare, ARTIST_STOPS) { stopsOf(palette) }
         put(deep, stops[0], bright)
         put(water, stops[1], bright)
         put(upLow, stops[2], bright)

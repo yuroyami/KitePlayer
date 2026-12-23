@@ -98,6 +98,7 @@ internal object RenderHarness {
         onGround: (ImageBitmap, Int) -> Unit = { _, _ -> },
         beforeDraw: (VizRenderState) -> Unit = {},
         delta: Float = 1f / 60f,
+        paletteAt: (Int) -> VizPalette = { palette },
         onFrame: (ImageBitmap, Int) -> Unit,
     ) {
         val scale = if (visualization.bloom > 0) SOFT_BUFFER_SCALE else 1f
@@ -119,7 +120,7 @@ internal object RenderHarness {
             elapsed += delta
             val frame = source(step)
             musicTime += delta * frame.motionRate
-            val state = VizRenderState(frame, elapsed, delta, palette, musicTime, future())
+            val state = VizRenderState(frame, elapsed, delta, paletteAt(step), musicTime, future())
             beforeDraw(state)
             if (visualization.trailAt(frame.mood) > 0f) {
                 val previous = if (echoes == 0) null else back

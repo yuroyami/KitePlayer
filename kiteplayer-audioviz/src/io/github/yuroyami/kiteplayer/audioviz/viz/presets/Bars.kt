@@ -24,6 +24,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
+import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -134,9 +135,13 @@ internal class Bars : Layered(
     private var coloursFor: VizPalette? = null
     private var coloursLight = Float.NaN
     private var coloursInverted = false
-    private var paperColour = Color.Black
-    private var inkColour = Color.Black
-    private var markColour = Color.White
+    private var plainPaper = Color.Black
+    private var plainInk = Color.Black
+    private var plainMark = Color.White
+
+    /** The paper colour of the last frame drawn, after the light. */
+    internal var paper: Color = Color.Black
+        private set
 
     override val forms: FormReadout
         get() = FormReadout(FORMS[if (morph < 0.5f) formFrom else formTo], evolution.morphs, evolution.births)
@@ -157,9 +162,6 @@ internal class Bars : Layered(
             val from = GUTTER[formFrom]
             return from + (GUTTER[formTo] - from) * shown + SPACING[spacing.value]
         }
-
-    /** The paper colour of the last frame drawn, after the light. */
-    internal val paper: Color get() = paperColour
 
     /** The plate the colours are moving towards. */
     internal val plateIndex: Int get() = plate
@@ -324,10 +326,15 @@ internal class Bars : Layered(
         viewWidth = wide
         viewHeight = tall
         prepareColours(state.palette)
-        val living = state.palette === LOOK.palette && inverted.value < 0.5f
-        if (living) paperColour = lit(livingPaper(), if (light.isNaN()) 1f else light)
-        else if (state.palette === LOOK.palette) inkColour = lit(livingPaper(), if (light.isNaN()) 1f else light)
-        if (state.palette === LOOK.palette) markColour = lit(labColour(shown, MARK), if (light.isNaN()) 1f else light)
+        // The living plates, by the share of the own look: a change of palette fades them (#1463).
+        val own = state.palette.ownShare
+        val dark = inverted.value >= 0.5f
+        val living = own > 0f && !dark
+        val bright = if (light.isNaN()) 1f else light
+        val paperColour = if (dark) plainPaper else ownOr(own, { lit(livingPaper(), bright) }, { plainPaper })
+        val inkColour = if (dark) ownOr(own, { lit(livingPaper(), bright) }, { plainInk }) else plainInk
+        val markColour = ownOr(own, { lit(labColour(shown, MARK), bright) }, { plainMark })
+        paper = paperColour
         drawRect(paperColour)
         val count = body.size
         if (count == 0 || wide <= 0f || tall <= 0f) return
@@ -350,7 +357,7 @@ internal class Bars : Layered(
             r = min(r, wide)
             previousRight = r
             val top = topOf(body[index], tall)
-            if (bottom - top > 0.001f) drawRect(if (living) livingInk(index, count) else inkColour, Offset(l, top), Size(r - l, bottom - top))
+            if (bottom - top > 0.001f) drawRect(if (living) ownOr(own, { livingInk(index, count) }, { inkColour }) else inkColour, Offset(l, top), Size(r - l, bottom - top))
             if (!showMarks) continue
             // At low quality only the marks of small columns go.
             if (state.poolShare < 1f && r - l < SMALL_COLUMN) continue
@@ -385,9 +392,9 @@ internal class Bars : Layered(
         val bright = if (light.isNaN()) 1f else light
         val paper = if (dark) neutral else strong
         val ink = if (dark) strong else neutral
-        paperColour = lit(paper, bright)
-        inkColour = if (dark) lit(ink, bright) else ink
-        markColour = lit(palette.cap, bright)
+        plainPaper = lit(paper, bright)
+        plainInk = if (dark) lit(ink, bright) else ink
+        plainMark = lit(palette.cap, bright)
     }
 
     override fun DrawScope.drawTop(state: VizRenderState) {}

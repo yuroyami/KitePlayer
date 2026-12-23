@@ -37,6 +37,8 @@ internal class NeonLoFiPaint {
     private var vividFor = Float.NaN
     private var quiet = 1f
 
+    private val ownRoles = FloatArray(ROLES * 3)
+
     fun prepare(state: VizRenderState, world: NeonLoFiWorld) {
         // Light follows the level; a parked car's share holds only in silence, and a pause keeps it.
         if (!state.frame.held) quiet = 1f - state.frame.audible.coerceIn(0f, 1f)
@@ -51,9 +53,11 @@ internal class NeonLoFiPaint {
         val palette = state.palette
         if (palette === paletteFor && vivid == vividFor) return
         paletteFor = palette; vividFor = vivid
-        if (palette === LOOK.palette) {
+        val own = palette.ownShare
+        if (own > 0f) {
             for (role in 0 until ROLES) put(role, ARTIST[role], vivid)
-            return
+            if (own >= 1f) return
+            roles.copyInto(ownRoles)
         }
         put(SKY_TOP, held(palette.background, 0.17f, 0.05f), vivid)
         put(SKY_LOW, held(palette.low, 0.40f, 0.12f), vivid)
@@ -68,6 +72,8 @@ internal class NeonLoFiPaint {
         put(WARM, held(palette.mid, 0.74f, 0.15f), vivid)
         put(METAL, held(palette.background, 0.32f, 0.02f), vivid)
         put(PAINT, held(palette.high, 0.82f, 0.02f), vivid)
+        // In the middle of a change of palette, each role is on its way between the two (#1463).
+        if (own > 0f) for (i in roles.indices) roles[i] += (ownRoles[i] - roles[i]) * own
     }
 
     /** [colour]'s hue at a fixed [lightness], with its chroma held under [chroma]. */

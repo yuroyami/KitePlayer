@@ -1135,6 +1135,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A live DASH stream that numbers its segments by a length that is no whole number of microseconds,
   such as 94 AAC frames, no longer asks for segments that do not exist yet. The count was a hundred
   segments too high for a stream that counts from 1970, and the channel did not play (#1135).
+- The key of the music turns every drawing's colours once, slowly and by the same amount. Some
+  drawings added a turn of their own, or turned at once (#1474).
+- A change of palette fades in every drawing of the visualiser, also to and from the drawing's own
+  look (#1463).
 - The visualiser's colours no longer jump each time a walk along a palette comes round (#1223).
 - `VizPalette.fromImage` reads a cover in about a hundred calls instead of thousands, and copies a
   hardware bitmap once (#1462).

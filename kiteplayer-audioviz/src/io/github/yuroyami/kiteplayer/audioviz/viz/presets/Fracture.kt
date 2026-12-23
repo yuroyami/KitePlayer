@@ -30,6 +30,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Envelope
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Evolution
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Genes
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gestures
+import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
 import io.github.yuroyami.kiteplayer.audioviz.viz.sampleAt
 import kotlin.math.PI
 import kotlin.math.abs
@@ -126,7 +127,6 @@ internal class Fracture : Visualization, HasArtistLook {
             VizDrive(VizDriver.BodyHit, VizProperty.Shape, VizCurve.Scaled, VizResponse.envelope(FLIP_SECONDS)),
             // The main crack carries the waveform, and the strip hue turns toward the key.
             VizDrive(VizDriver.Waveform, VizProperty.Shape),
-            VizDrive(VizDriver.Key, VizProperty.Colour),
             // The drive sets the flight speed, which moves every strip along the corridor.
             VizDrive(VizDriver.Mood, VizProperty.Shape, response = VizResponse.Rate),
             // A drop bursts the shards outward, and a breakdown fuses them into one plane.
@@ -220,8 +220,6 @@ internal class Fracture : Visualization, HasArtistLook {
     internal val glintValue: Float get() = glint
 
     // The key the strip hue turns toward, as a hue from 0 to 1, and how sure the analysis is of it.
-    private var keyHue = 0f
-    private var keyConfidence = 0f
 
     // A drop's burst, 1 to 0 over a cycle, and a breakdown's fuse, 0 to 1 while it lasts.
     private var burst = 0f
@@ -362,9 +360,9 @@ internal class Fracture : Visualization, HasArtistLook {
         advance(state)
         // A dim lit space: the palette's background lifted toward its low colour as the music gets louder.
         // The look reads Prism's own colours, so the clear matches Prism to the bit.
-        val palette = if (state.palette.name == ArtistLook.ARTIST_NAME) VizPalette.Prism else state.palette
-        val background = palette.background
-        val low = palette.low
+        val palette = state.palette
+        val background = ownOr(palette.ownShare, { VizPalette.Prism.background }, { palette.background })
+        val low = ownOr(palette.ownShare, { VizPalette.Prism.low }, { palette.low })
         val lift = CLEAR_LIFT * light
         drawRect(Color(
             background.red + (low.red - background.red) * lift,
@@ -439,19 +437,21 @@ internal class Fracture : Visualization, HasArtistLook {
 
     /** Fills the column colours: the page's hue on Prism and the look, or the palette by band and walk. */
     private fun colourColumns(palette: VizPalette) {
-        if (palette.name == VizPalette.Prism.name || palette.name == ArtistLook.ARTIST_NAME) {
+        // The page's hue moves with the loudness, turned towards the key as the palette is (#1474).
+        setHue(hueFor(loudness) + palette.keyTurn)
+        val own = (palette.ownShare + palette.circleShare).coerceIn(0f, 1f)
+        if (own >= 1f) {
             columnRed.fill(red)
             columnGreen.fill(green)
             columnBlue.fill(blue)
             return
         }
-        // The key moves the colours along the palette as far as the analysis is sure of it.
-        val start = recipe.walk + KEY_TURN / 360f * keyConfidence
         for (column in 0..NUM_BARS) {
-            val colour = palette.cycled(position = column / (NUM_BARS - 1f) * SHARD_SPAN + start)
-            columnRed[column] = colour.red
-            columnGreen[column] = colour.green
-            columnBlue[column] = colour.blue
+            val colour = palette.cycled(position = column / (NUM_BARS - 1f) * SHARD_SPAN + recipe.walk)
+            // A change of palette mixes the two (#1463).
+            columnRed[column] = colour.red + (red - colour.red) * own
+            columnGreen[column] = colour.green + (green - colour.green) * own
+            columnBlue[column] = colour.blue + (blue - colour.blue) * own
         }
     }
 
@@ -564,8 +564,6 @@ internal class Fracture : Visualization, HasArtistLook {
     private fun read(frame: SpectrumFrame, reads: Int) {
         analyser.update(frame)
         dust.listen(fed ?: analyser.frequencyBytes, reads)
-        keyHue = frame.keyHue
-        keyConfidence = frame.keyConfidence.coerceIn(0f, 1f)
         // The strips hear the engine's bands on the page's byte scale, so the page's laws keep their units.
         val bands = frame.bands
         var sum = 0f
@@ -580,16 +578,6 @@ internal class Fracture : Visualization, HasArtistLook {
             lastLoudness = loudness
         }
         squeeze = squeezeFor(loudness)
-        setHue(towardKey(hueFor(loudness)))
-    }
-
-    /** [degrees] turned up to [KEY_TURN] degrees toward the key, as far as the analysis is sure of it. */
-    private fun towardKey(degrees: Double): Double {
-        if (keyConfidence <= 0f) return degrees
-        val key = keyHue * 360.0
-        val apart = euclideanModulo(key - degrees + 180.0, 360.0) - 180.0
-        val most = KEY_TURN * keyConfidence
-        return degrees + apart.coerceIn(-most.toDouble(), most.toDouble())
     }
 
     /**
@@ -835,8 +823,6 @@ internal class Fracture : Visualization, HasArtistLook {
         waveMax = 0f
         flip.fill(0f)
         glint = 0f
-        keyHue = 0f
-        keyConfidence = 0f
         burst = 0f
         inCollapse = false
         fuse.reset()
@@ -846,7 +832,7 @@ internal class Fracture : Visualization, HasArtistLook {
         const val SEED = 2_131L
 
         /** Fracture's own look: Prism's colours, with the strips in the page's one hue from the loudness. */
-        val LOOK = VizPalette.Prism.let { ArtistLook(it.background, it.low, it.mid, it.high, it.cap) }
+        val LOOK = VizPalette.Prism.let { ArtistLook(it.background, it.low, it.mid, it.high, it.cap, walks = it) }
         val FORMS = listOf("Corridor", "Spiral", "Shatter", "Fuse")
         const val CORRIDOR_FORM = 0
         const val SPIRAL_FORM = 1
@@ -915,7 +901,6 @@ internal class Fracture : Visualization, HasArtistLook {
         const val FLIP_TURN = 0.35f
 
         /** The most the strip hue turns toward the key, in degrees. */
-        const val KEY_TURN = 30f
 
         /** How much of the palette's span the columns cover. */
         const val SHARD_SPAN = 0.6f

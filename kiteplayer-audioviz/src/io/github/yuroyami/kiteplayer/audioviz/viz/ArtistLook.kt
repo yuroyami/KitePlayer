@@ -19,8 +19,10 @@ internal class ArtistLook(
     val high: Color,
     val cap: Color,
     val materials: Map<String, Color> = emptyMap(),
+    /** The palette whose hues this look walks, or null for a look whose hue stays still. */
+    walks: VizPalette? = null,
 ) {
-    /** The look as a concrete palette, built once. Its hue stays still: Artist walks no hue. */
+    /** The look as a concrete palette, built once. */
     val palette: VizPalette = run {
         val middle = mid.toOklab().toOklch()
         VizPalette(
@@ -30,8 +32,9 @@ internal class ArtistLook(
             high.toOklab().toOklch(),
             cap.toOklab().toOklch(),
             background.toOklab().toOklch(),
-            baseHue = middle.hue,
-            hueSpan = 0f,
+            baseHue = walks?.baseHue ?: middle.hue,
+            hueSpan = walks?.hueSpan ?: 0f,
+            ownShare = 1f,
         )
     }
 

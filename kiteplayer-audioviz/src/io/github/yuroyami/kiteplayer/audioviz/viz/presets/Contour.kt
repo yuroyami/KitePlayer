@@ -300,7 +300,7 @@ internal class Contour : ShaderPreset(
     }
 
     override fun extraUniforms(program: ShaderProgram, state: VizRenderState) {
-        ink.prepare(state.palette, LOOK, shownLight())
+        ink.prepare(state.palette, shownLight())
         sizePaper(viewWidth, viewHeight)
         val picture = if (relief.wide) landscape else portrait
         if (uploaded != built || uploadedTo !== picture) {
@@ -342,7 +342,7 @@ internal class Contour : ShaderPreset(
     }
 
     override fun DrawScope.drawFallback(state: VizRenderState) {
-        ink.prepare(state.palette, LOOK, shownLight())
+        ink.prepare(state.palette, shownLight())
         sizePaper(size.width, size.height)
         val stride = if (state.poolShare < 1f) 3 else 2
         march.draw(this, relief, ink, stride, paper)

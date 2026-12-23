@@ -59,6 +59,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
 
 /**
  * A black frozen lake seen from above, with two wells under the ice that send out rings.
@@ -123,7 +124,6 @@ internal class ThinIce : Layered(
         VizDrive(VizDriver.Mood, VizProperty.Speed, response = VizResponse.Rate),
         // A section rings both wells once.
         VizDrive(VizDriver.Section, VizProperty.Spawn, VizCurve.Discrete, VizResponse.lifetime(8f)),
-        VizDrive(VizDriver.Key, VizProperty.Colour),
         VizDrive(VizDriver.Breakdown, VizProperty.Brightness, VizCurve.Discrete, VizResponse.envelope(2f)),
         // A breakdown is Frost, a drop breaks the ice and goes under it, and a section freezes a new lake.
         VizDrive(VizDriver.Breakdown, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(2f)),
@@ -197,7 +197,6 @@ internal class ThinIce : Layered(
 
     /** The share of light the flash guard allows. The floors below sit under it, so they follow it too. */
     private var allowed = 1f
-    private val keyTurn = Slew(maxPerSecond = 20f)
 
     // The break: a copy of the picture, the pieces cut from it, and how long ago it broke.
     private var snapshot: ImageBitmap? = null
@@ -218,7 +217,6 @@ internal class ThinIce : Layered(
     private val hot = Array(WELLS) { FloatArray(3) }
     private val cool = Array(WELLS) { FloatArray(3) }
     private var colourFor: VizPalette? = null
-    private var colourTurn = Float.NaN
 
     private val cosTable = FloatArray(POINTS) { cos(TAU * it / POINTS) }
     private val sinTable = FloatArray(POINTS) { sin(TAU * it / POINTS) }
@@ -363,7 +361,7 @@ internal class ThinIce : Layered(
 
         allowed = state.lightScale.coerceIn(0f, 1f)
         light = allowed * max(IDLE_LIGHT * (1f - frame.audible), lightFor(state.energy)) * (1f - 0.4f * calm)
-        updateKey(state, step)
+        updateColours(state.palette)
         lastFrame = frame
         followTheMix(frame, step)
         // The two wells are the actors, each keeping its own anchor when they swap roles.
@@ -858,42 +856,24 @@ internal class ThinIce : Layered(
         crackCreeping[slot] = creeping
     }
 
-    /** The key turns both wells' colours by up to thirty degrees. */
-    private fun updateKey(state: VizRenderState, step: Float) {
-        val frame = state.frame
-        val sure = ((frame.keyConfidence - 0.6f) / 0.4f).coerceIn(0f, 1f)
-        var towards = frame.keyHue * 360f - CYAN_HUE
-        while (towards > 180f) towards -= 360f
-        while (towards < -180f) towards += 360f
-        keyTurn.advance(towards.coerceIn(-KEY_TURN, KEY_TURN) * sure, step)
-        val degrees = kotlin.math.round(keyTurn.value)
-        val palette = state.palette
-        if (palette === colourFor && degrees == colourTurn) return
+    /**
+     * The colours of both wells: the swatches under the own look and under Prism, the palette's own
+     * under any other, and a mix of the two while one fades into the other (#1463).
+     */
+    private fun updateColours(palette: VizPalette) {
+        if (palette === colourFor) return
         colourFor = palette
-        colourTurn = degrees
-        if (palette.name == VizPalette.Prism.name || ownLook(palette)) {
-            swatch(CYAN_L, CYAN_C, CYAN_HUE + degrees, hot[0])
-            swatch(DEEP_BLUE_L, DEEP_BLUE_C, DEEP_BLUE_HUE + degrees, cool[0])
-            swatch(ORCHID_L, ORCHID_C, ORCHID_HUE + degrees, hot[1])
-            swatch(DEEP_VIOLET_L, DEEP_VIOLET_C, DEEP_VIOLET_HUE + degrees, cool[1])
-        } else {
-            palette.vivid(0.2f).into(hot[0])
-            palette.vividAt(0.2f, DEEP_BLUE_L).into(cool[0])
-            palette.vivid(0.75f).into(hot[1])
-            palette.vividAt(0.75f, DEEP_VIOLET_L).into(cool[1])
-        }
+        val own = (palette.ownShare + palette.circleShare).coerceIn(0f, 1f)
+        val turn = palette.keyTurn
+        ownOr(own, { swatch(CYAN_L, CYAN_C, CYAN_HUE + turn) }, { palette.vivid(0.2f) }).into(hot[0])
+        ownOr(own, { swatch(DEEP_BLUE_L, DEEP_BLUE_C, DEEP_BLUE_HUE + turn) }, { palette.vividAt(0.2f, DEEP_BLUE_L) }).into(cool[0])
+        ownOr(own, { swatch(ORCHID_L, ORCHID_C, ORCHID_HUE + turn) }, { palette.vivid(0.75f) }).into(hot[1])
+        ownOr(own, { swatch(DEEP_VIOLET_L, DEEP_VIOLET_C, DEEP_VIOLET_HUE + turn) }, { palette.vividAt(0.75f, DEEP_VIOLET_L) }).into(cool[1])
     }
-
-    /** True for this drawing's own look, or a fade into it, which draws exactly as Prism does. */
-    private fun ownLook(palette: VizPalette): Boolean = palette.name == ArtistLook.ARTIST_NAME
-
-    /** The bubbles walk Prism's whole circle under the own look too, as they did before the look existed. */
-    private fun spritePalette(palette: VizPalette): VizPalette = if (ownLook(palette)) VizPalette.Prism else palette
 
     /** A swatch at its own lightness, at the most chroma the screen shows there, never above [chroma]. */
-    private fun swatch(lightness: Float, chroma: Float, hue: Float, into: FloatArray) {
-        colourOf(lightness, min(chroma, mostChroma(lightness, hue) - 0.005f).coerceAtLeast(0f), hue).into(into)
-    }
+    private fun swatch(lightness: Float, chroma: Float, hue: Float): Color =
+        colourOf(lightness, min(chroma, mostChroma(lightness, hue) - 0.005f).coerceAtLeast(0f), hue)
 
     private fun Color.into(target: FloatArray) {
         target[0] = red
@@ -920,7 +900,7 @@ internal class ThinIce : Layered(
             drawDrift()
             drawIce(state, broken = false)
             if (breakAge >= 0f) drawPieces(state)
-            if (form == UNDERWATER) with(bubbles) { drawSprites(spritePalette(state.palette), genes.walk, alpha = light) }
+            if (form == UNDERWATER) with(bubbles) { drawSprites(state.palette, genes.walk, alpha = light) }
         }
     }
 
@@ -1346,7 +1326,6 @@ internal class ThinIce : Layered(
         sinceGlint = LONG_AGO
         hats = 0
         light = IDLE_LIGHT
-        keyTurn.reset()
         colourFor = null
         breakPending = false
         breakAge = -1f
@@ -1444,7 +1423,6 @@ internal class ThinIce : Layered(
         /** The share of full light the lake keeps in a silence. */
         const val IDLE_LIGHT = 0.3f
         const val LONG_AGO = 99f
-        const val KEY_TURN = 30f
         /** The shortest gap between two glints, in heard seconds: under 2.5 glints a second. */
         const val GLINT_GAP = 0.4f
 
@@ -1472,6 +1450,8 @@ internal class ThinIce : Layered(
             mid = colourOf(CYAN_L, min(CYAN_C, mostChroma(CYAN_L, CYAN_HUE) - 0.005f), CYAN_HUE),
             high = colourOf(ORCHID_L, min(ORCHID_C, mostChroma(ORCHID_L, ORCHID_HUE) - 0.005f), ORCHID_HUE),
             cap = VizPalette.Prism.cap,
+            // The bubbles walk the whole circle, as they do under Prism.
+            walks = VizPalette.Prism,
             materials = mapOf(
                 "deep violet" to colourOf(DEEP_VIOLET_L, min(DEEP_VIOLET_C, mostChroma(DEEP_VIOLET_L, DEEP_VIOLET_HUE) - 0.005f), DEEP_VIOLET_HUE),
             ),

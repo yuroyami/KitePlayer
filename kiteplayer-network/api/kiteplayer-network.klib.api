@@ -130,6 +130,7 @@ final object io.github.yuroyami.kiteplayer.network.dash/Dash { // io.github.yuro
 
 final object io.github.yuroyami.kiteplayer.network/KiteDownloads { // io.github.yuroyami.kiteplayer.network/KiteDownloads|null[0]
     final fun download(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.network/DownloadSelection = ..., io.github.yuroyami.kiteplayer/SegmentStore): kotlinx.coroutines.flow/Flow<io.github.yuroyami.kiteplayer.network/DownloadProgress> // io.github.yuroyami.kiteplayer.network/KiteDownloads.download|download(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.network.DownloadSelection;io.github.yuroyami.kiteplayer.SegmentStore){}[0]
+    final fun items(io.github.yuroyami.kiteplayer/SegmentStore): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.network/KiteDownloads.items|items(io.github.yuroyami.kiteplayer.SegmentStore){}[0]
     final fun remove(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer/SegmentStore) // io.github.yuroyami.kiteplayer.network/KiteDownloads.remove|remove(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.SegmentStore){}[0]
     final fun status(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer/SegmentStore): io.github.yuroyami.kiteplayer.network/DownloadProgress? // io.github.yuroyami.kiteplayer.network/KiteDownloads.status|status(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.SegmentStore){}[0]
 }

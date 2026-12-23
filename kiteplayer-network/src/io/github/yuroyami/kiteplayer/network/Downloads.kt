@@ -61,8 +61,53 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
     private fun own(kind: String): String =
         sha256Hex(listOf(kind, store.namespace, itemUri).joinToString("\u0000").encodeToByteArray())
 
+    /** The names that the list of this download holds, or none when it has no list. */
+    fun listed(): List<String> = store.open(listName).use { entry -> entry.record?.let(::decodeList) }.orEmpty()
+
+    /** Writes the list of this download, and adds its item to those of the store. */
+    fun list(names: List<String>) = indexLock.withLock {
+        store.open(listName).use { it.putRecord(encodeList(names)) }
+        val items = items(store)
+        if (itemUri !in items) putItems(items + itemUri)
+    }
+
+    /** Removes this download, and each of its resources that no other download of the store lists (#1277). */
+    fun remove() = indexLock.withLock {
+        val items = items(store)
+        val names = listed()
+        if (names.isNotEmpty()) {
+            val needed = HashSet<String>()
+            for (other in items) if (other != itemUri) needed += Downloads(store, offline = false, other).listed()
+            for (name in names) if (name !in needed) store.remove(name)
+        }
+        store.remove(listName)
+        store.remove(stateName)
+        if (itemUri in items) putItems(items - itemUri)
+    }
+
+    private fun putItems(items: List<String>) {
+        if (items.isEmpty()) return store.remove(indexName(store))
+        store.open(indexName(store)).use { it.putRecord((listOf(INDEX_HEADER) + items).joinToString("\n").encodeToByteArray()) }
+    }
+
     companion object {
         private const val LIST_HEADER = "kite-download 1"
+        private const val INDEX_HEADER = "kite-downloads 1"
+
+        /**
+         * Held while a list or the index changes. Two stores of one process can share a directory,
+         * so it belongs to the process and not to a store.
+         */
+        private val indexLock = StoreLock()
+
+        private fun indexName(store: SegmentStore): String =
+            sha256Hex(listOf("downloads", store.namespace).joinToString("\u0000").encodeToByteArray())
+
+        /** The addresses of the items that [store] holds a download of, in the order they were first listed. */
+        fun items(store: SegmentStore): List<String> {
+            val lines = store.open(indexName(store)).use { it.record }?.decodeToString()?.split('\n').orEmpty()
+            return if (lines.firstOrNull() == INDEX_HEADER) lines.drop(1).filter { it.isNotEmpty() } else emptyList()
+        }
 
         /** The record of [entry] when every byte of its resource is stored, or null. */
         fun completeRecord(entry: SegmentStoreEntry): StoredResponse? {

@@ -96,7 +96,7 @@ class DownloadsTest {
     /** Notes in [store] that [item] is downloaded and is made of [names]. */
     private fun list(store: SegmentStore, item: MediaItem, names: List<String>) {
         val downloads = Downloads(store, offline = false, item.uri)
-        store.open(downloads.listName).use { it.putRecord(Downloads.encodeList(names)) }
+        downloads.list(names)
         store.open(downloads.stateName).use { it.putRecord(DownloadState(names.size, names.size, 100L * names.size).encode()) }
     }
 
@@ -132,6 +132,24 @@ class DownloadsTest {
             store.clear()
         }
         open().use { assertEquals(0, it.sizeBytes, "a cleared download came back") }
+    }
+
+    @Test
+    fun aSegmentThatTwoDownloadsShareGoesWithTheLastOne() = open().use { store ->
+        val one = MediaItem("https://cdn.example/one.m3u8")
+        val two = MediaItem("https://cdn.example/two.m3u8")
+        val intro = keep(store, "https://cdn.example/intro.ts")
+        list(store, one, listOf(intro, keep(store, "https://cdn.example/one-1.ts")))
+        list(store, two, listOf(intro, keep(store, "https://cdn.example/two-1.ts")))
+        assertEquals(listOf(one.uri, two.uri), KiteDownloads.items(store))
+        KiteDownloads.remove(one, store)
+        assertEquals(listOf(two.uri), KiteDownloads.items(store))
+        val found = Downloads(store, offline = true, two.uri)
+        assertNotNull(found.find("https://cdn.example/intro.ts"), "the second download lost the segment they share").second.close()
+        assertNull(found.find("https://cdn.example/one-1.ts"), "a segment that nobody needs stayed")
+        KiteDownloads.remove(two, store)
+        assertEquals(emptyList(), KiteDownloads.items(store))
+        assertEquals(0, store.sizeBytes)
     }
 
     /** The mark of a removal stands beside the directory, where a start that reads no entry still sees it (#1293). */

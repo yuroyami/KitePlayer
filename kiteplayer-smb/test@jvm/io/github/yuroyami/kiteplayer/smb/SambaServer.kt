@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.smb
 
+import org.junit.AssumptionViolatedException
 import java.io.File
 import java.net.ServerSocket
 import java.net.Socket
@@ -98,14 +99,13 @@ internal class SambaServer(val shareDir: File, extra: List<String> = emptyList()
         }
 
         /**
-         * True when the Samba tests can run. With no smbd they print why and skip, unless
+         * Skips the test where there is no smbd, so the report counts it as skipped (#1159), unless
          * `KITEPLAYER_REQUIRE_SAMBA` is 1, as in CI's Linux job, where a missing smbd fails them.
          */
-        fun runsHere(suite: String): Boolean {
-            if (available) return true
+        fun requireHere(suite: String) {
+            if (available) return
             check(System.getenv("KITEPLAYER_REQUIRE_SAMBA") != "1") { "$suite: KITEPLAYER_REQUIRE_SAMBA is set and there is no smbd" }
-            println("$suite: no smbd on this machine, so nothing ran. Install samba to run it.")
-            return false
+            throw AssumptionViolatedException("$suite: no smbd on this machine. Install samba to run it")
         }
     }
 }

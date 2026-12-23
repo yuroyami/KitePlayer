@@ -63,7 +63,7 @@ class NfsPlaybackTest {
     }
 
     private fun withPlayer(block: suspend (NfsServer, KitePlayer, CountingRenderer) -> Unit) = runBlocking {
-        if (!NfsServer.runsHere("NfsPlaybackTest")) return@runBlocking
+        NfsServer.requireHere("NfsPlaybackTest")
         check(clip.isFile) { "no ${clip.name}; run scripts/testmedia.sh" }
         val player = KitePlayer.create(
             PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), HeadlessOutput()), progressInterval = 50.milliseconds),

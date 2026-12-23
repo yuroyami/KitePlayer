@@ -53,6 +53,8 @@ plugins:
 
 # The JVM tests run in the module folder. They read the clips of scripts/testmedia.sh from here.
 test-settings@jvm:
+  # JUnit 4: a test with no server skips with JUnit 4's own exception.
+  junit: junit-4
   jvm:
     test:
       extraEnvironment:

@@ -243,7 +243,7 @@ class AudioTrackBitPerfectTest {
     }
 
     @Test
-    fun aMixerTheSystemWillNotTakePlaysPcmAndSaysWhy() = runBlocking {
+    fun aMixerTheSystemWillNotTakePlaysPcmAndSaysWhy() = runBlocking<Unit> {
         val factory = Factory()
         val probe = Probe(route = dac, takesPreference = false)
         val sink = AudioTrackSink(factory, Clock, HashMap(), probe)

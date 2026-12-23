@@ -97,7 +97,7 @@ class NfsServerTest {
     }
 
     private fun withServer(block: suspend (NfsServer) -> Unit) = runBlocking {
-        if (!NfsServer.runsHere("NfsServerTest")) return@runBlocking
+        NfsServer.requireHere("NfsServerTest")
         check(clip.isFile) { "no ${clip.name}; run scripts/testmedia.sh" }
         block(NfsServer.shared)
     }

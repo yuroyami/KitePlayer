@@ -629,6 +629,12 @@ jobs:
           . scripts/test-env.sh
           python3 scripts/test_runs.py run android-host
 
+      # JUnit 5 leaves out a test that returns a value and says nothing. This reads the classes that
+      # the JVM and Android steps above compiled (#1159).
+      - name: No test returns a value
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check-test-returns.py
+
       - name: No class compiled by two published modules
         if: ${{ !cancelled() }}
         run: |
@@ -992,7 +998,8 @@ jobs:
             part="$RUNNER_TEMP/test-logs/part.txt"
             adb shell am instrument -w "$@" "$pkg/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' | tee "$part"
             cat "$part" >> "$out"
-            grep -q '^OK (' "$part" || { echo "::error::$pkg: a test that reads clips failed"; status=1; }
+            # "OK (0 tests)" is what a filter that matches nothing gives.
+            grep -qE '^OK \([1-9][0-9]* tests?\)' "$part" || { echo "::error::$pkg: a test that reads clips failed"; status=1; }
           }
           ffmpeg_pkg=io.github.yuroyami.kiteplayer.ffmpeg.test
           compose_pkg=io.github.yuroyami.kiteplayer.compose.video.test
@@ -1076,6 +1083,10 @@ jobs:
               total = lambda *keys: sum(int(s.get(k, 0)) for s in suites for k in keys)
               cells = f"{total('tests')} | {total('failures', 'errors')} | {total('skipped')}"
               print(f"| :{project} | {cells if suites else 'no results | |'} |")
+              # Gradle's own output names no test that failed (#1159).
+              for case in (c for s in suites for c in s.iter("testcase")):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      print(f"::error:::{project}: {case.get('classname')}.{case.get('name')} failed", file=sys.stderr)
           print("\n### Android emulator: device tests that read clips\n")
           print("| Test APK | Tests | Failed |\n|---|---:|---:|")
           for pkg in ("io.github.yuroyami.kiteplayer.ffmpeg.test",

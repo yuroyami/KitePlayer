@@ -124,7 +124,7 @@ class SmbTamperTest {
     }
 
     private fun withSamba(vararg extra: String, block: suspend (SambaServer) -> Unit) = runBlocking {
-        if (!SambaServer.runsHere("SmbTamperTest")) return@runBlocking
+        SambaServer.requireHere("SmbTamperTest")
         check(clip.isFile) { "no ${clip.name}; run scripts/testmedia.sh" }
         SambaServer(clip.parentFile, extra.toList()).use { block(it) }
     }

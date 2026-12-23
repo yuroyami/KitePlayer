@@ -810,14 +810,16 @@ internal class PlaybackCore(
         // The same self-announcement the backend's parser routes on: labelling every
         // non-VTT file SubRip told a track list that an ASS script was something it is not.
         val isAss = trimmed.trimStart(' ', '\r', '\n').startsWith("[Script Info]", ignoreCase = true)
-        val isLrc = !isAss && !isVtt && looksLikeLrc(trimmed)
         val parsed = runCatching { parser.parse(trimmed, isVtt) }.getOrElse { failure ->
             return ExternalSubtitleParse.Failed(
                 "the external subtitle file failed to parse: ${redactUri(sourceFile.uri)}${causeDetail(failure)}",
             )
         }
+        // A SubViewer 1 file has a tag and time stamps in brackets too, and no words after them, so it
+        // is lyrics only when the lyrics reader found some (#1360).
+        val isLrc = !isAss && !isVtt && parsed.isNotEmpty() && looksLikeLrc(trimmed)
         // A format the text readers do not know is the parser's other readers' to read (#492).
-        val other = if (parsed.isNotEmpty() || isAss || isVtt || isLrc) {
+        val other = if (parsed.isNotEmpty() || isAss || isVtt) {
             null
         } else {
             try {

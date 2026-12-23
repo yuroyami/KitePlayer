@@ -62,7 +62,7 @@ class MediaCodecLostFramesTest {
             override val width: Int = 4
             override val height: Int = 2
             override fun clearToBlack() {}
-            override fun drawFrame(argb: IntArray, sourceWidth: Int, sourceHeight: Int, layout: FrameLayout) {}
+            override fun drawFrame(rgba: ByteArray, sourceWidth: Int, sourceHeight: Int, layout: FrameLayout) {}
             override fun drawOverlayImage(
                 rgba: ByteArray, width: Int, height: Int, left: Float, top: Float,
                 drawWidth: Float, drawHeight: Float, contentHash: Long, imageIndex: Int,

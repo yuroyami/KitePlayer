@@ -92,7 +92,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * ### One seam for Android graphics
  *
  * Every `Surface`, `Canvas` and `Bitmap` call sits behind [CanvasTarget], and everything above that
- * seam is ordinary Kotlin: the ownership rules, the byte validation, the swizzle and the geometry. That
+ * seam is ordinary Kotlin: the ownership rules, the byte validation and the geometry. That
  * is what lets the whole of this class be tested on a development machine, where the Android graphics
  * classes exist as stubs that throw the moment they are called. The real Surface is proved separately,
  * once, by a device test.
@@ -141,6 +141,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      * `SurfaceView` has RGB 565, which shows bands in skies and dark scenes (#1397).
      *
      * @param convert converts a frame to tightly packed RGBA, one byte per component, no row padding.
+     *   It may give the same array each time. The renderer reads the array until its next call, to draw
+     *   a held picture again.
      */
     public constructor(
         surface: Surface,
@@ -250,8 +252,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     /** The picture controls while their gamma is not 1: a colour filter has no power curve, so the pixels take them (#1424). */
     private val pixelAdjustments = atomic<io.github.yuroyami.kiteplayer.VideoAdjustments?>(null)
 
-    /** Reusable pixels for [pixelAdjustments]. Worker thread only. */
-    private var adjustedArgb = IntArray(0)
+    /** Reusable bytes for [pixelAdjustments]. Worker thread only. */
+    private var adjustedRgba = EMPTY_BYTES
 
     /** The size of the last canvas the worker locked. The overlay drawn into it covers it whole. */
     private val lastCanvasSize = atomic<VideoSize?>(null)
@@ -280,22 +282,14 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     private val hdrAnnouncer = HdrAnnouncer { eventFlow.tryEmit(it) }
 
     /**
-     * The ARGB pixels of the frame being drawn, kept between frames.
-     *
-     * A 1080p frame is 8.3 MB of `Int`, so allocating one per frame is 500 MB/s of garbage for the
-     * collector to walk. It is replaced only when the pixel count changes, which happens when the track
-     * changes and not otherwise. Only the worker touches it, and [close] releases it after joining that
-     * worker, so a draw already running always finishes with the buffer it started with.
-     */
-    private var argb: IntArray = EMPTY_ARGB
-
-    /**
-     * How the software picture in [argb] was last drawn, so a change of its look draws it again from
+     * How the last software picture was drawn, so a change of its look draws it again from
      * those pixels (#541), or null when no software picture is on screen. Worker thread only.
      */
     private var held: HeldPicture? = null
 
     private class HeldPicture(
+        /** The converter's own array, which it leaves alone until the next frame. */
+        val rgba: ByteArray,
         val size: VideoSize,
         val rotationDegrees: Int,
         val mirrored: Boolean,
@@ -338,13 +332,13 @@ public class AndroidSurfaceVideoRenderer internal constructor(
 
     /** The flash guard's factor for [picture], measured on a sparse lattice of it. Worker thread only. */
     @OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
-    private fun flashFactorFor(picture: IntArray, size: VideoSize): Float {
+    private fun flashFactorFor(picture: ByteArray, size: VideoSize): Float {
         val on = flashGuardOn.value
         val forget = flashGuardForgets.getAndSet(false)
         if (on != flashGuarding || forget) flashGuard.reset()
         flashGuarding = on
         if (!on) return 1f
-        io.github.yuroyami.kiteplayer.spi.VideoFlashGuard.cellsFromPackedRgb(picture, size.width, size.height, into = flashCells)
+        io.github.yuroyami.kiteplayer.spi.VideoFlashGuard.cellsFromRgba(picture, size.width, size.height, into = flashCells)
         return flashGuard.factorFor(flashCells, flashNanos())
     }
 
@@ -830,6 +824,9 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         // crop of its own to apply, turned as the viewer turned it (#428).
         geometry?.picture(size.cropped(crop), videoTransform.value.orient(rotation, mirrored).rotationDegrees, null)
         if (toneMapped(frame)) hdrAnnouncer.announce(frame.colorSpace.transfer.name)
+        // The converter may write into the array of the held picture, so that one is gone now, whether
+        // or not this frame is drawn.
+        held = null
         val converted = try {
             convert(frame)
         } catch (failure: Throwable) {
@@ -839,9 +836,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             // Ownership ends here. Everything below works on bytes this renderer owns.
             frame.close()
         }
-        val picture = converted?.let { swizzle(it, size) } ?: return
-        // The pixels of the held picture are gone now, whether or not this frame is drawn.
-        held = null
+        val picture = converted?.takeIf { hasWholePicture(it, size) } ?: return
         if (synchronized(pictureLock) { pictureEpoch != epoch }) {
             // The picture was taken off while this frame was converted (#530).
             superseded.incrementAndGet()
@@ -853,7 +848,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         // Measured before it is drawn, so the picture that completes a flashing run is already dimmed.
         val flashFactor = flashFactorFor(picture, size)
         if (draw(picture, size, rotation, mirrored, framePts, crop, epoch, redraw = false, flashFactor = flashFactor)) {
-            held = HeldPicture(size, rotation, mirrored, framePts, crop, epoch, flashFactor)
+            held = HeldPicture(picture, size, rotation, mirrored, framePts, crop, epoch, flashFactor)
             softwareShowing.value = true
         } else if (wanted) {
             redrawWanted.value = true
@@ -879,7 +874,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             null,
         )
         draw(
-            argb, picture.size, picture.rotationDegrees, picture.mirrored, picture.framePts, picture.crop,
+            picture.rgba, picture.size, picture.rotationDegrees, picture.mirrored, picture.framePts, picture.crop,
             picture.epoch, redraw = true,
             // A held picture is not measured again: it keeps its factor until the guard goes off.
             flashFactor = if (flashGuardOn.value && !flashGuardForgets.value) picture.flashFactor else 1f,
@@ -972,64 +967,28 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     }
 
     /**
-     * Turns tightly packed RGBA bytes into the ARGB integers a bitmap wants, or counts the frame as
-     * failed and returns null.
+     * True when [rgba] holds exactly the tightly packed picture of [size]. A converter that returns
+     * another number of bytes has a bug, and the choice here is between a typed failure and a picture
+     * drawn from whatever was in the buffer. So the frame is counted, reported and refused, and no
+     * partial picture is ever drawn.
      *
-     * The two orders are easy to confuse and the mistake is invisible in a grey test pattern: Android
-     * bitmaps are ARGB integers, whose bytes on a little-endian machine are stored BGRA, while the
-     * converter hands over RGBA in address order. Reading the bytes as an integer therefore swaps red
-     * and blue, and the picture comes out with skies orange and skin blue. Building each integer from
-     * named components instead cannot be got wrong by accident, and the byte order of the machine stops
-     * mattering.
-     *
-     * The size check is the other half. A converter that returns fewer bytes than the frame needs is a
-     * bug in the converter, and the choice here is between a typed failure and a picture drawn from
-     * whatever was in the buffer beyond the end of the data. Anything other than exactly one tightly
-     * packed RGBA quad per pixel is counted, reported and refused, and no partial picture is ever
-     * drawn.
-     *
-     * The alpha byte is not read. Video frames are opaque, the canvas underneath was cleared to opaque
-     * black, and a converter that writes a zero alpha would otherwise draw nothing at all onto it. This
-     * is the same choice the Apple fallback makes when it asks Core Graphics to skip the alpha channel.
+     * The bytes go to the bitmap as they are. An `ARGB_8888` bitmap stores a pixel as R, G, B and A in
+     * that order, which is the order the converter writes (#1415). The alpha byte is not used: video is
+     * opaque, and a converter that writes a zero alpha would otherwise draw nothing at all.
      */
-    private fun swizzle(rgba: ByteArray, size: VideoSize): IntArray? {
+    private fun hasWholePicture(rgba: ByteArray, size: VideoSize): Boolean {
         val width = size.width
         val height = size.height
         if (width <= 0 || height <= 0) {
             failFrame("a ${width}x$height frame has no pixels to draw")
-            return null
+            return false
         }
-        val pixels = width.toLong() * height.toLong()
-        if (pixels > Int.MAX_VALUE.toLong()) {
-            failFrame("a ${width}x$height frame is larger than one buffer can hold")
-            return null
-        }
-        val required = pixels * RGBA_BYTES_PER_PIXEL
+        val required = width.toLong() * height.toLong() * RGBA_BYTES_PER_PIXEL
         if (rgba.size.toLong() != required) {
             failFrame("the converter returned ${rgba.size} bytes for a ${width}x$height frame, which needs $required")
-            return null
+            return false
         }
-
-        val count = pixels.toInt()
-        val buffer = argbBuffer(count)
-        var at = 0
-        for (index in 0 until count) {
-            val red = rgba[at].toInt() and 0xFF
-            val green = rgba[at + 1].toInt() and 0xFF
-            val blue = rgba[at + 2].toInt() and 0xFF
-            buffer[index] = OPAQUE_ALPHA or (red shl 16) or (green shl 8) or blue
-            at += RGBA_BYTES_PER_PIXEL.toInt()
-        }
-        return buffer
-    }
-
-    /** The reusable ARGB buffer, replaced only when the pixel count changes. Worker thread only. */
-    private fun argbBuffer(pixels: Int): IntArray {
-        val existing = argb
-        if (existing.size == pixels) return existing
-        val replacement = IntArray(pixels)
-        argb = replacement
-        return replacement
+        return true
     }
 
     /**
@@ -1047,8 +1006,9 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      * A [redraw] of the held picture is not a frame, so it counts nothing and reports only a loss.
      * Returns true when the picture was posted.
      */
+    @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
     private fun draw(
-        picture: IntArray,
+        picture: ByteArray,
         size: VideoSize,
         rotationDegrees: Int,
         mirrored: Boolean,
@@ -1091,8 +1051,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
                 )
             } else {
                 val shown = if (inPixels == null) picture else {
-                    if (adjustedArgb.size != picture.size) adjustedArgb = IntArray(picture.size)
-                    adjustedArgb.also { adjustArgb(picture, inPixels, flashFactor, it) }
+                    adjustRgba(picture, inPixels, flashFactor, into = adjustedRgba).also { adjustedRgba = it }
                 }
                 canvas.drawFrame(shown, size.width, size.height, layout)
                 overlay.value?.let { active ->
@@ -1489,15 +1448,14 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     /** Once the worker has ended: what only it used. */
     private fun releaseDrawing() {
         held = null
-        argb = EMPTY_ARGB
+        adjustedRgba = EMPTY_BYTES
         target.release()
         dispatcher.close()
     }
 
     private companion object {
         private const val RGBA_BYTES_PER_PIXEL: Long = 4L
-        private const val OPAQUE_ALPHA: Int = 0xFF shl 24
-        private val EMPTY_ARGB: IntArray = IntArray(0)
+        private val EMPTY_BYTES: ByteArray = ByteArray(0)
 
         /** A draw holds its canvas for tens of milliseconds, so only a stuck one outlasts this. */
         private const val SURFACE_FENCE_TIMEOUT_MS: Long = 1_000L
@@ -1649,7 +1607,7 @@ internal class SwitchingSurfaceCanvasTarget(
  *
  * A locked canvas, a bitmap and a Surface cannot be had on a development machine: the classes exist
  * there as stubs whose every method throws. Putting them behind this interface is what lets the frame
- * ownership, the byte validation, the swizzle and the geometry above it be pinned by ordinary host
+ * ownership, the byte validation and the geometry above it be pinned by ordinary host
  * tests, and leaves exactly one implementation that needs a real device to prove.
  *
  * The lock and the post are separate calls rather than one block, deliberately: the renderer owns the
@@ -1697,11 +1655,11 @@ internal interface TargetCanvas {
     fun clearToBlack()
 
     /**
-     * Draws [argb] ([sourceWidth] by [sourceHeight] pixels, row major) where [layout] says, turned by
+     * Draws [rgba] ([sourceWidth] by [sourceHeight] pixels, tightly packed, its alpha ignored) where [layout] says, turned by
      * [FrameLayout.rotationDegrees] about the destination centre, and mirrored first when
      * [FrameLayout.mirrored] says so. Only the layout's source rectangle of the bitmap is drawn.
      */
-    fun drawFrame(argb: IntArray, sourceWidth: Int, sourceHeight: Int, layout: FrameLayout)
+    fun drawFrame(rgba: ByteArray, sourceWidth: Int, sourceHeight: Int, layout: FrameLayout)
 
     /**
      * Composites one subtitle image above whatever [drawFrame] painted, into the rectangle given
@@ -1812,15 +1770,6 @@ internal class SurfaceCanvasTarget(private val surface: Surface) : CanvasTarget 
         overlayBitmaps.clear()
     }
 
-    private fun bitmapFor(width: Int, height: Int): Bitmap {
-        val existing = bitmap
-        if (existing != null && !existing.isRecycled && existing.width == width && existing.height == height) {
-            return existing
-        }
-        existing?.recycle()
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap = it }
-    }
-
     private inner class SurfaceTargetCanvas(val canvas: Canvas) : TargetCanvas {
 
         override val width: Int get() = canvas.width
@@ -1833,9 +1782,13 @@ internal class SurfaceCanvasTarget(private val surface: Surface) : CanvasTarget 
             canvas.drawColor(Color.BLACK, PorterDuff.Mode.SRC)
         }
 
-        override fun drawFrame(argb: IntArray, sourceWidth: Int, sourceHeight: Int, layout: FrameLayout) {
-            val picture = bitmapFor(sourceWidth, sourceHeight)
-            picture.setPixels(argb, 0, sourceWidth, 0, 0, sourceWidth, sourceHeight)
+        override fun drawFrame(rgba: ByteArray, sourceWidth: Int, sourceHeight: Int, layout: FrameLayout) {
+            val picture = PixelBuffer.ofBytes(rgba, sourceWidth, sourceHeight, PixelLayout.RgbaBytes, AlphaKind.Opaque)
+                .toAndroidBitmap(reuse = bitmap)
+            if (picture !== bitmap) {
+                bitmap?.recycle()
+                bitmap = picture
+            }
             destination.set(layout.drawLeft, layout.drawTop, layout.drawRight, layout.drawBottom)
             val saved = canvas.save()
             try {

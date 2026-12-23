@@ -176,9 +176,13 @@ private class FakeCanvas(override val width: Int, override val height: Int) : Ta
         cleared += 1
     }
 
-    override fun drawFrame(argb: IntArray, sourceWidth: Int, sourceHeight: Int, layout: FrameLayout) {
+    /** Keeps the colours as opaque ARGB, whatever the alpha of the bytes, as the real canvas draws them. */
+    override fun drawFrame(rgba: ByteArray, sourceWidth: Int, sourceHeight: Int, layout: FrameLayout) {
         throwOnDraw?.let { throw it }
-        drawnPictures += argb.copyOf()
+        drawnPictures += IntArray(sourceWidth * sourceHeight) { pixel ->
+            fun channel(at: Int) = rgba[pixel * 4 + at].toInt() and 0xFF
+            (0xFF shl 24) or (channel(0) shl 16) or (channel(1) shl 8) or channel(2)
+        }
         drawnLayouts += layout
     }
 
@@ -538,7 +542,7 @@ class AndroidSurfaceVideoRendererTest {
     }
 
     @Test
-    fun `red stays red and blue stays blue through the swizzle`() = runBlocking {
+    fun `red stays red and blue stays blue on the way to the canvas`() = runBlocking {
         val target = FakeTarget(canvasWidth = 4, canvasHeight = 2)
         val r = AndroidSurfaceVideoRenderer(
             convert = { frame ->

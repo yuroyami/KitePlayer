@@ -75,7 +75,7 @@ private class MobileAndroidPlayerViewRenderer(
 
 /**
  * The converter one renderer uses, holding the arrays it converted the last frame with. The renderer
- * converts on its one worker and swizzles the bytes into its own buffer before the next frame, so
+ * converts on its one worker and is done with the bytes of a picture when it asks for the next one, so
  * the arrays are free again by then.
  */
 private fun reusingConverter(): (io.github.yuroyami.kiteplayer.spi.VideoFrame) -> ByteArray {

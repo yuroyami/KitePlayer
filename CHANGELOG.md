@@ -407,6 +407,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works
   only with the screen on there (#1190).
+- A software-decoded picture in `KitePlayerView` reaches its bitmap with one copy, without the pass
+  over every pixel and the extra array of 8.3 MB for 1080p (#1415).
 - `PlaybackProfile.Battery` also turns off debanding, sharper scaling, the animation upscaler and
   smooth motion, and keeps a hardware decoder that the caller requires (#1266).
 - `InterstitialPlayback.dateRange` is null for an interstitial of the application (#1296).

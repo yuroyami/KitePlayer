@@ -47,22 +47,6 @@ public fun adjustRgba(
     return out
 }
 
-/** [adjustRgba] for opaque ARGB pixels, written into [into], which has the size of [argb]. */
-internal fun adjustArgb(argb: IntArray, adjustments: VideoAdjustments, flashFactor: Float, into: IntArray) {
-    val m = byteColorMatrix(adjustments, flashFactor)
-    val curve = if (adjustments.gamma != 1f) gammaCurve(adjustments.gamma) else null
-    for (at in argb.indices) {
-        val pixel = argb[at]
-        val r = ((pixel ushr 16) and 0xFF).toFloat()
-        val g = ((pixel ushr 8) and 0xFF).toFloat()
-        val b = (pixel and 0xFF).toFloat()
-        val red = toByte(m[0] * r + m[1] * g + m[2] * b + m[4], curve).toInt() and 0xFF
-        val green = toByte(m[5] * r + m[6] * g + m[7] * b + m[9], curve).toInt() and 0xFF
-        val blue = toByte(m[10] * r + m[11] * g + m[12] * b + m[14], curve).toInt() and 0xFF
-        into[at] = (pixel and 0xFF000000.toInt()) or (red shl 16) or (green shl 8) or blue
-    }
-}
-
 /** The colour matrix with [flashFactor] in it, its offsets in 0..255 instead of 0..1. */
 private fun byteColorMatrix(adjustments: VideoAdjustments, flashFactor: Float): FloatArray {
     val m = adjustments.toColorMatrix()

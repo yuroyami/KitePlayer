@@ -17,6 +17,8 @@ import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,6 +36,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * The HTTP reader recovers from a dropped connection: it reconnects with a `Range` request at the
@@ -391,6 +394,73 @@ class KtorMediaIoResilienceTest {
         } finally {
             io.close()
         }
+    }
+
+    /** Opens the file, seeks, and reads on through a server that answers the seek with [status] once. */
+    private fun aBusyServerIsAskedAgainAfterASeek(status: HttpStatusCode) = runBlocking {
+        val asked = MutableStateFlow(listOf<TimeSource.Monotonic.ValueTimeMark>())
+        val url = serve { range ->
+            asked.update { it + TimeSource.Monotonic.markNow() }
+            if (asked.value.size == 2) {
+                response.header(HttpHeaders.RetryAfter, "1")
+                respondBytes(ByteArray(0), status = status)
+            } else {
+                respondRange(range)
+            }
+        }
+        val io = KtorMediaIo.open(url, policy = quick.copy(readTimeout = 2.seconds, reconnectFor = 10.seconds))
+        try {
+            io.seek(150_000)
+            val read = ByteArray(100)
+            val count = withTimeout(20.seconds) { io.read(read, 0, read.size) }
+            assertTrue(count > 0)
+            assertContentEquals(bytes.copyOfRange(150_000, 150_000 + count), read.copyOf(count))
+            val times = asked.value
+            assertEquals(3, times.size)
+            assertTrue(times[2] - times[1] >= 1.seconds, "the server asked for one second and got ${times[2] - times[1]}")
+        } finally {
+            io.close()
+        }
+    }
+
+    @Test
+    fun aSeekAnsweredTooManyRequestsWaitsAsAskedAndGoesOn() = aBusyServerIsAskedAgainAfterASeek(HttpStatusCode.TooManyRequests)
+
+    @Test
+    fun aSeekAnsweredRequestTimeoutWaitsAsAskedAndGoesOn() = aBusyServerIsAskedAgainAfterASeek(HttpStatusCode.RequestTimeout)
+
+    @Test
+    fun aSeekAnsweredUnavailableWaitsAsAskedAndGoesOn() = aBusyServerIsAskedAgainAfterASeek(HttpStatusCode.ServiceUnavailable)
+
+    @Test
+    fun aWaitLongerThanTheReaderTriesFailsAtOnceAndNamesTheTime() = runBlocking {
+        val url = serve { range ->
+            if (range == "bytes=0-") {
+                respondRange(range)
+            } else {
+                response.header(HttpHeaders.RetryAfter, "120")
+                respondBytes(ByteArray(0), status = HttpStatusCode.TooManyRequests)
+            }
+        }
+        val io = KtorMediaIo.open(url, policy = quick)
+        try {
+            io.seek(150_000)
+            val failure = withTimeout(20.seconds) { assertFailsWith<KtorMediaIoException> { io.read(ByteArray(10), 0, 10) } }
+            assertTrue("2m" in failure.message.orEmpty(), "the failure must name the time: ${failure.message}")
+            assertEquals(2, ranges().size, "the server asked to be left alone")
+        } finally {
+            io.close()
+        }
+    }
+
+    @Test
+    fun aRetryDateIsReadAgainstTheServersOwnClock() {
+        val date = "Thu, 01 Jan 1970 00:02:01 GMT"
+        assertEquals(1.seconds, parseRetryAfter("1", null))
+        assertEquals(1.seconds, parseRetryAfter("Thu, 01 Jan 1970 00:02:02 GMT", date))
+        assertEquals(0.seconds, parseRetryAfter("Thu, 01 Jan 1970 00:02:00 GMT", date))
+        assertNull(parseRetryAfter("soon", date))
+        assertNull(parseRetryAfter(null, date))
     }
 
     @Test

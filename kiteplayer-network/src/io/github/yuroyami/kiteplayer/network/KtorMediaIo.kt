@@ -24,6 +24,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
+import io.ktor.http.fromHttpToGmtDate
 import io.ktor.util.encodeBase64
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.ByteReadChannel
@@ -41,6 +42,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
@@ -215,12 +219,13 @@ public class KtorMediaIo private constructor(
                 if (failure is KtorMediaIoException && failure.streamEnded) return -1
                 throw failure
             }
+            val wait = policy.waitBefore(reconnects + 1, lastBytes.elapsedNow(), failure)
             reconnects++
             dropBody()
             warningSink(
                 PlaybackWarning.SourceReconnecting(position, reconnects, failure.message ?: failure.toString()),
             )
-            delay(policy.backoff(reconnects))
+            delay(wait)
         }
     }
 
@@ -315,9 +320,10 @@ public class KtorMediaIo private constructor(
                 failure
             }
             if (closed || !policy.mayReconnect(attempts, started.elapsedNow()) || !mayOpenAgainAfter(failure, rule)) throw failure
+            val wait = policy.waitBefore(attempts + 1, started.elapsedNow(), failure)
             attempts++
             warningSink(PlaybackWarning.SourceReconnecting(0, attempts, failure.message ?: failure.toString()))
-            delay(policy.backoff(attempts))
+            delay(wait)
         }
     }
 
@@ -605,7 +611,7 @@ public class KtorMediaIo private constructor(
                     }.execute { response ->
                         redirects?.refuseHidden(response, shown)
                         if (live) {
-                            checkLiveAnswer(response.status, response.headers[HttpHeaders.ContentType])
+                            checkLiveAnswer(response)
                         } else {
                             checkRangedAnswer(response, target)
                         }
@@ -673,8 +679,9 @@ public class KtorMediaIo private constructor(
             }
             throw KtorMediaIoException(
                 "server answered ${response.status} to a ranged read at byte $target of $shown$changed",
-                // A server error may pass. A refusal, or no ranges at all, will not.
-                retryable = response.status.value >= 500,
+                // A busy server may pass. A refusal, or no ranges at all, will not.
+                retryable = mayPass(response.status),
+                retryAfter = retryAfter(response),
             )
         }
         // The bytes must start where the reader stands, in the same file, or they would
@@ -720,7 +727,8 @@ public class KtorMediaIo private constructor(
      * a body of another type than the stream's, such as a page of markup that would reach the
      * decoder as sound. A 404 or 410 says the station is gone, for now or for good.
      */
-    private fun checkLiveAnswer(status: HttpStatusCode, type: String?) {
+    private fun checkLiveAnswer(response: HttpResponse) {
+        val status = response.status
         if (status == HttpStatusCode.NotFound || status == HttpStatusCode.Gone) {
             throw KtorMediaIoException(
                 "the live stream $shown is gone: the reconnect was answered $status",
@@ -732,11 +740,12 @@ public class KtorMediaIo private constructor(
             related.answered(uri, status)
             throw KtorMediaIoException(
                 "server answered $status to a reconnect to the live stream $shown",
-                retryable = status.value >= 500 || status == HttpStatusCode.RequestTimeout || status == HttpStatusCode.TooManyRequests,
+                retryable = mayPass(status),
+                retryAfter = retryAfter(response),
             )
         }
         val was = contentType?.substringBefore(';')?.trim()?.lowercase()
-        val now = type?.substringBefore(';')?.trim()?.lowercase()
+        val now = response.headers[HttpHeaders.ContentType]?.substringBefore(';')?.trim()?.lowercase()
         if (was != null && now != null && was != now) {
             throw KtorMediaIoException("the live stream $shown was $was and its reconnect answered $now")
         }
@@ -988,13 +997,10 @@ public class KtorMediaIo private constructor(
                                 else -> {
                                     // An address the item's reader opens after the item did (#453).
                                     related.answered(uri, response.status)
-                                    // A server error, an overloaded server or a slow request may pass.
-                                    val retryable = response.status.value >= 500 ||
-                                        response.status == HttpStatusCode.RequestTimeout ||
-                                        response.status == HttpStatusCode.TooManyRequests
+                                    val retryable = mayPass(response.status)
                                     // An answer that is final leaves nothing stored for the address.
                                     if (!retryable) plan?.refused()
-                                    throw KtorMediaIoException("cannot open $shown: ${response.status}", retryable = retryable)
+                                    throw KtorMediaIoException("cannot open $shown: ${response.status}", retryable, retryAfter = retryAfter(response))
                                 }
                             }
                             copyMeasured(response.bodyAsChannel(), pipe, meter, sent)
@@ -1282,9 +1288,35 @@ public class KtorMediaIoException internal constructor(
     internal val retryable: Boolean,
     /** True when a live stream's reconnect was answered 404 or 410: the station may have ended (#508). */
     internal val streamEnded: Boolean = false,
+    /** How long the server asks to be left alone before the next request, from `Retry-After`, or null (#1170). */
+    internal val retryAfter: Duration? = null,
 ) : Exception(message) {
     /** A failure that a reconnect cannot cure. */
     public constructor(message: String) : this(message, retryable = false)
+}
+
+/**
+ * Whether the reason for [status] may pass, so that the same request is worth making again: a server
+ * error, an overloaded server or a request that took too long. An open, a ranged read and a live
+ * stream's reconnect all go by this one rule (#1170).
+ */
+internal fun mayPass(status: HttpStatusCode): Boolean =
+    status.value >= 500 || status == HttpStatusCode.RequestTimeout || status == HttpStatusCode.TooManyRequests
+
+/** The wait that [response]'s `Retry-After` asks for, or null. */
+internal fun retryAfter(response: HttpResponse): Duration? =
+    parseRetryAfter(response.headers[HttpHeaders.RetryAfter], response.headers[HttpHeaders.Date])
+
+/**
+ * The wait that a `Retry-After` [value] asks for, a number of seconds or a date (RFC 9110, 10.2.3),
+ * or null. A date counts from [serverDate], the answer's own `Date`, because the device's clock may be wrong.
+ */
+internal fun parseRetryAfter(value: String?, serverDate: String?): Duration? {
+    val asked = value?.trim() ?: return null
+    asked.toLongOrNull()?.let { return it.coerceAtLeast(0).seconds }
+    val until = runCatching { asked.fromHttpToGmtDate() }.getOrNull() ?: return null
+    val now = serverDate?.let { runCatching { it.fromHttpToGmtDate().timestamp }.getOrNull() } ?: (wallClockSeconds() * 1000)
+    return (until.timestamp - now).coerceAtLeast(0).milliseconds
 }
 
 /**

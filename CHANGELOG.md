@@ -1089,6 +1089,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - TTML files that count time in frames, as Final Cut Pro and Compressor write them
   (`ttp:timeBase="smpte"`), no longer drift 3.6 seconds an hour at 23.976 frames a second. Dropped
   frames and a frame rate multiplier written with a colon are read too (#1358).
+- A server that answers 429 or 408 is asked again, like one that answers 503, and the reader waits
+  as long as `Retry-After` says. When the server asks for more time than the reader has left, the
+  read fails at once and its message says so (#1170).
 - A playlist, a manifest or a file that a server sends compressed is read whole. The reader took the
   compressed size for the size of the file and stopped in the middle. It now asks for plain bytes,
   and reads a compressed copy from its start when that is all the server has (#1104).

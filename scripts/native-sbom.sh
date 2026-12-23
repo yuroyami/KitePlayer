@@ -17,6 +17,11 @@
 # FFmpeg reaches KitePlayer only as the kiteffmpeg Maven dependency, which KitePlayer does not
 # bundle, so its contents belong in the KiteFFmpeg repository's own bill of materials.
 #
+# One file is an exception: KitePlayerKit.xcframework, the binary of the Swift package on the GitHub
+# release page, links KiteFFmpeg and so holds FFmpeg, dav1d, libopus, LAME and libvpx. This document
+# does not list them. The bill of materials of the KiteFFmpeg version that KitePlayer depends on does,
+# and the framework carries their licence texts under Licenses/ (#1136).
+#
 #   ./scripts/native-sbom.sh                  # writes build/sbom/kiteplayer-<VERSION>-native.spdx.json
 #   ./scripts/native-sbom.sh --out FILE       # writes FILE
 #   ./scripts/native-sbom.sh --chains DIR     # keeps the downloaded archives in DIR, and reuses them

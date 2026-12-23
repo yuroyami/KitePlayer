@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULE = "kiteplayer-swift"
@@ -51,6 +52,24 @@ PRIVACY = {
          "NSPrivacyAccessedAPITypeReasons": ["C617.1", "3B52.1"]},
     ],
 }
+
+
+# The licence texts of what the framework links, by their folder under Licenses/ in each framework.
+# The folder kiteffmpeg holds the texts that the kiteffmpeg-jvm jar of Maven Central carries.
+LICENSES = {
+    "kiteplayer": ["LICENSE", "NOTICE"],
+    "kiteffmpeg": ["kiteplayer-swift/licenses/kiteffmpeg/*"],
+    "kiteplayer-libass": ["kiteplayer-libass/resources@jvm/META-INF/licenses/kiteplayer-libass/*-[CF]*"],
+    "kiteplayer-output": ["kiteplayer-output/resources@android/META-INF/licenses/kiteplayer-output/*"],
+    "kiteplayer-subtitles": ["kiteplayer-subtitles/resources@jvm/META-INF/licenses/kiteplayer-subtitles/*"],
+}
+# What a release zip must hold in every framework, or --zip fails (#1136).
+REQUIRED_LICENSES = [
+    "kiteplayer/LICENSE", "kiteplayer/NOTICE", "kiteffmpeg/COPYING.LGPLv2.1", "kiteffmpeg/COPYING.lame",
+    "kiteffmpeg/COPYING.dav1d", "kiteffmpeg/COPYING.opus", "kiteffmpeg/COPYING.libvpx",
+    "kiteplayer-libass/fribidi-COPYING", "kiteplayer-libass/libass-COPYING", "kiteplayer-libass/harfbuzz-COPYING",
+    "kiteplayer-libass/freetype-FTL.TXT",
+]
 
 
 def run(cmd, **kw):
@@ -104,6 +123,28 @@ def link_command(platform):
     return target, libraries
 
 
+def write_licenses(resources):
+    """Copies the licence texts into a framework, so an app that embeds it carries them too."""
+    for folder, patterns in LICENSES.items():
+        target = os.path.join(resources, "Licenses", folder)
+        os.makedirs(target, exist_ok=True)
+        for pattern in patterns:
+            files = [f for f in sorted(glob.glob(os.path.join(ROOT, pattern))) if "libiconv" not in f]
+            if not files:
+                sys.exit(f"no licence text matches {pattern}")
+            for file in files:
+                shutil.copyfile(file, os.path.join(target, os.path.basename(file)))
+
+
+def missing_licenses(names):
+    """What a zip with these entry names lacks: each framework needs every text of REQUIRED_LICENSES."""
+    frameworks = {m.group(1) for n in names for m in [re.match(r"(.*?/" + FRAMEWORK + r"\.framework)/", n)] if m}
+    if not frameworks:
+        return ["any framework"]
+    return [f"{framework}: {text}" for framework in sorted(frameworks) for text in REQUIRED_LICENSES
+            if not any(n.startswith(framework + "/") and n.endswith("/Licenses/" + text) for n in names)]
+
+
 def link_framework(platform, ver):
     target, libraries = link_command(platform)
     main = next(l for l in libraries if l.endswith(f"/{MODULE}.klib"))
@@ -126,6 +167,7 @@ def link_framework(platform, ver):
     resources = os.path.join(framework, "Resources") if platform.startswith("macos") else framework
     with open(os.path.join(resources, "PrivacyInfo.xcprivacy"), "wb") as f:
         plistlib.dump(PRIVACY, f)
+    write_licenses(resources)
     return framework
 
 
@@ -212,6 +254,11 @@ def main():
         if os.path.exists(archive):
             os.remove(archive)
         run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", xcframework, archive])
+        with zipfile.ZipFile(archive) as packed:
+            missing = missing_licenses(packed.namelist())
+        if missing:
+            os.remove(archive)
+            sys.exit("the zip lacks licence texts:\n  " + "\n  ".join(missing))
         checksum = subprocess.run(["swift", "package", "compute-checksum", archive],
                                   check=True, capture_output=True, text=True, cwd=ROOT).stdout.strip()
         print(f"wrote {os.path.relpath(archive, ROOT)} ({os.path.getsize(archive)} bytes)")

@@ -266,7 +266,8 @@ constructor argument must be passed, the ones with defaults too.
 ## Not in this version
 
 Paging, a common search call, error and sign-in states, the queue on the car screen, shuffle and
-repeat buttons, CarPlay grids, CarPlay video, and Media3.
+repeat buttons, CarPlay grids, CarPlay video, and Media3. [`kiteplayer-media3`](media3.md) puts a player
+behind the `Player` of Media3, and an app with a `MediaLibraryService` of its own can use it there.
 
 ## Proven and not proven on hardware
 

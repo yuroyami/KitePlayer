@@ -12,11 +12,13 @@ dependencies:
   - //kiteplayer-compose
   - //kiteplayer-compose-interop
   - //kiteplayer-compose-video
+  - //kiteplayer-media3
   - //kiteplayer-sample-shared
   - $compose.runtime
   - $compose.ui
   - $compose.foundation
   - $libs.androidx.activity.compose
+  - $libs.androidx.media3.ui
   - $libs.kotlinx.coroutines.android
 
 settings:

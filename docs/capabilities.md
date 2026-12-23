@@ -22,6 +22,7 @@ A tick is every target of the platform; otherwise the cell names the targets the
 | `kiteplayer-ffmpeg` | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ | androidNativeArm32, androidNativeArm64, androidNativeX64 | ✓ | ✓ |
 | `kiteplayer-io` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `kiteplayer-libass` | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ | androidNativeArm32, androidNativeArm64, androidNativeX64 | ✓ | ✓ |
+| `kiteplayer-media3` | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `kiteplayer-network` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `kiteplayer-nfs` | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
 | `kiteplayer-output` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |

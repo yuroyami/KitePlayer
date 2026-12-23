@@ -24,6 +24,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
   of the main content plays, where the main content resumes, and what a seek does across one.
 - [Background playback](background-playback.md): the Android media notification, and what each
   other platform does in the background.
+- [KitePlayer behind Media3](media3.md): `PlayerView`, a `MediaSession` and a `Player.Listener` of
+  AndroidX Media3 on a KitePlayer, and what has no equal there.
 - [KitePlayer in Swift](swift.md): the Swift package for iOS and macOS, with no Kotlin in the app.
 - [Media library for cars](media-library.md): one browse tree for Android Auto, Android
   Automotive and CarPlay, and how a pick from the car plays.

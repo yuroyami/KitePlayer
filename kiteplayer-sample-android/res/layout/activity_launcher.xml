@@ -90,6 +90,19 @@
             android:text="@string/demo_view_model_detail" />
 
         <Button
+            android:id="@+id/media3"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/demo_media3" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:gravity="center"
+            android:text="@string/demo_media3_detail" />
+
+        <Button
             android:id="@+id/picked_file"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

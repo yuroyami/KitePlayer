@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `kiteplayer-media3`, a new Android module, gives a KitePlayer the `Player` interface of AndroidX
+  Media3, for a `PlayerView`, a `MediaSession` or a `Player.Listener` (#1301).
 - Java can attach the media session with `KitePlayerMediaSession.attach`, on Android and the
   desktop, and build the notification options with `MediaNotificationOptionsBuilder` (#1222).
 - `systemCaptionsWanted` reads on Android and Apple whether the viewer turned captions on for every

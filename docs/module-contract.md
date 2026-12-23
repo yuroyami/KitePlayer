@@ -386,6 +386,11 @@ CarPlay. The app forwards `connect(interfaceController)` and `disconnect()` from
 delegate, declares the CarPlay scene in `Info.plist`, and holds Apple's CarPlay audio entitlement.
 The module has a klib dump only and no API pages.
 
+**AndroidX Media3 (#1301).** `kiteplayer-media3` is an Android-only module that exports `kiteplayer` and
+`media3-common`. `KitePlayer.asMedia3Player(looper, toMediaItem)` answers a `Player` for a `PlayerView`, a
+`MediaSession` or a `Player.Listener`, and `kiteMediaItem` is the default mapping of an item. No other
+module depends on androidx for it. [KitePlayer behind Media3](media3.md) lists what has no equal.
+
 ## Default player controls
 
 The contract for #469. Everything lives in `kiteplayer-compose-ui`, in the

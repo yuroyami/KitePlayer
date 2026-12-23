@@ -95,6 +95,7 @@ android-host       android                kiteplayer-ffmpeg            all
 android-host       android                kiteplayer-srt               all
 android-host       android                kiteplayer-smb               all
 android-host       android                kiteplayer-nfs               all
+android-host       android                kiteplayer-media3            all
 
 ios-simulator      iosSimulatorArm64      kiteplayer-core              all
 ios-simulator      iosSimulatorArm64      kiteplayer-subtitles         all

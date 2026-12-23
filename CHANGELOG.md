@@ -502,6 +502,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An ad with a relative address is looked for beside the media playlist that names it, not beside
+  the master playlist (#1141).
 - A file with a missing piece plays up to it and goes on after it, with the warning `SourceDamaged`,
   where playback ended up to 30 seconds before it (#1137).
 - An item with a `startPosition` shows that place first, not a picture from up to ten seconds before

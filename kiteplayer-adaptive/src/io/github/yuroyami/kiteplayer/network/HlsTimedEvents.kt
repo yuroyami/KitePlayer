@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.DashEvent
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.HlsDateRange
 import io.github.yuroyami.kiteplayer.PeriodStart
+import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.TimedEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
@@ -44,10 +45,14 @@ public interface InbandEventSource {
 /**
  * The date range of an `EXT-X-DATERANGE` tag's attribute [list] (RFC 8216, section 4.3.2.7), at
  * position zero, which the reader of the stream's timeline replaces. Null for a tag with no `ID` or
- * no `START-DATE` it can read, which RFC 8216 requires of every date range.
+ * no `START-DATE` it can read, which RFC 8216 requires of every date range. The addresses of an
+ * interstitial's assets are resolved against [base], the playlist's own address, since only here is
+ * it known which playlist held the tag (#1141).
  */
-internal fun parseHlsDateRange(list: String): HlsDateRange? {
-    val attributes = parseHlsAttributes(list)
+internal fun parseHlsDateRange(list: String, base: String): HlsDateRange? {
+    val attributes = parseHlsAttributes(list).mapValues { (name, value) ->
+        if (base.isNotEmpty() && (name == "X-ASSET-URI" || name == "X-ASSET-LIST")) Playlists.resolve(base, value) else value
+    }
     val id = attributes["ID"] ?: return null
     val start = attributes["START-DATE"]?.let(::parseProgramDateTimeMicros) ?: return null
     fun seconds(name: String): Duration? = attributes[name]?.trim()?.toDoubleOrNull()

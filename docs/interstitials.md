@@ -15,8 +15,8 @@ lists it in `KitePlayer.timedEvents`. These attributes of the tag decide how it 
 
 | Attribute | Meaning |
 | --- | --- |
-| `X-ASSET-URI` | The address of the one asset to play, relative to the item's address. |
-| `X-ASSET-LIST` | The address of a JSON list of assets, `{"ASSETS": [{"URI": ..., "DURATION": ...}]}`, played in turn. |
+| `X-ASSET-URI` | The address of the one asset to play, relative to the media playlist that holds the tag. |
+| `X-ASSET-LIST` | The address of a JSON list of assets, relative to that playlist too, `{"ASSETS": [{"URI": ..., "DURATION": ...}]}`, played in turn. |
 | `X-RESUME-OFFSET` | Where the main content resumes, in seconds after the date range's start. |
 | `X-PLAYOUT-LIMIT` | The most time, in seconds, that the assets play in all. |
 | `X-RESTRICT` | `SKIP`: the assets cannot be skipped or sought out of. `JUMP`: a seek may not jump over the interstitial without playing it. |

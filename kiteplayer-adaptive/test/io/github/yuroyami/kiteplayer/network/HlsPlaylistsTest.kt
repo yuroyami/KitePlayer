@@ -293,6 +293,21 @@ class HlsPlaylistsTest {
         assertNull(next.className)
     }
 
+    /** An interstitial's address is relative to the playlist that holds its tag (#1141). */
+    @Test
+    fun theAssetsOfADateRangeAreFoundBesideTheirPlaylist() {
+        val text = playlist(0, 2, mapOf(0L to "2026-10-07T21:34:00Z")).replace(
+            "#EXTM3U\n",
+            "#EXTM3U\n" +
+                "#EXT-X-DATERANGE:ID=\"a\",START-DATE=\"2026-10-07T21:34:01Z\",X-ASSET-LIST=\"ads/break1.json\",X-NOTE=\"ads/note\"\n" +
+                "#EXT-X-DATERANGE:ID=\"b\",START-DATE=\"2026-10-07T21:34:02Z\",X-ASSET-URI=\"https://ads.example/b.m3u8\"\n",
+        )
+        val (a, b) = assertNotNull(readDatedPlaylist(text, "https://cdn.example/show/v5/prog.m3u8")).dateRanges
+        assertEquals("https://cdn.example/show/v5/ads/break1.json", a.attributes["X-ASSET-LIST"])
+        assertEquals("ads/note", a.attributes["X-NOTE"], "any other attribute is as the tag wrote it")
+        assertEquals("https://ads.example/b.m3u8", b.attributes["X-ASSET-URI"])
+    }
+
     @Test
     fun theStandInsEventsComeBackOnTheSegmentTheyPrecede() {
         val event = io.github.yuroyami.kiteplayer.DashEvent(

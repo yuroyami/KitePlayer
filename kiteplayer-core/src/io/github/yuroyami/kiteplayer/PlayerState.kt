@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer
 
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.ZERO
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Everything about the player that changes rarely, as one immutable value.
@@ -441,6 +442,18 @@ public class PlayerSnapshot(
     public val audioContent: AudioContent
         get() = (media?.audioContent ?: AudioContent.Automatic)
             .resolve(hasPicture = tracks.selectedTrack(TrackKind.Video)?.isCoverArt == false)
+
+    /** [abLoopA] in milliseconds, or null when there is none. For Java, which cannot read a [Duration] (#1241). */
+    public val abLoopAMillis: Long? get() = abLoopA?.inWholeMilliseconds
+
+    /** [abLoopB] in milliseconds, or null when there is none. For Java, which cannot read a [Duration] (#1241). */
+    public val abLoopBMillis: Long? get() = abLoopB?.inWholeMilliseconds
+
+    /** [audioDelay] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val audioDelayMillis: Long get() = audioDelay.inWholeMilliseconds
+
+    /** [subtitleDelay] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val subtitleDelayMillis: Long get() = subtitleDelay.inWholeMilliseconds
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -1057,6 +1070,10 @@ public class Progress(
 
     /** [bufferedAhead] in milliseconds. For Java, which cannot read a [Duration] (#394). */
     public val bufferedAheadMillis: Long get() = bufferedAhead.inWholeMilliseconds
+
+    /** [bufferedRanges] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val bufferedRangesMillis: List<LongRange>
+        get() = bufferedRanges.map { it.start.inWholeMilliseconds..it.endInclusive.inWholeMilliseconds }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -1784,6 +1801,12 @@ public class Chapter(
         start.inWholeMicroseconds <= positionMicros &&
             (end == null || positionMicros < end.inWholeMicroseconds)
 
+    /** [start] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val startMillis: Long get() = start.inWholeMilliseconds
+
+    /** [end] in milliseconds, or null when there is none. For Java, which cannot read a [Duration] (#1241). */
+    public val endMillis: Long? get() = end?.inWholeMilliseconds
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is Chapter) return false
@@ -1836,6 +1859,15 @@ internal fun List<Chapter>.chapterHolding(positionMicros: Long): Chapter? =
  * [id] is the application's own name for it and means nothing to the engine.
  */
 public class Marker(public val position: Duration, public val id: String) {
+    /** [position] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val positionMillis: Long get() = position.inWholeMilliseconds
+
+    public companion object {
+        /** A marker [positionMillis] milliseconds into the item. For Java, which cannot make a [Duration] (#1241). */
+        @kotlin.jvm.JvmStatic
+        public fun ofMillis(positionMillis: Long, id: String): Marker = Marker(positionMillis.milliseconds, id)
+    }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is Marker) return false

@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleFont
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Keeps a block of one config builder from setting the fields of the builder around it. */
 @DslMarker
@@ -65,8 +66,18 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
     /** See [PlayerConfig.progressInterval]. */
     public var progressInterval: Duration = from.progressInterval
 
+    /** [PlayerConfig.progressInterval] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var progressIntervalMillis: Long
+        get() = progressInterval.inWholeMilliseconds
+        set(value) { progressInterval = value.milliseconds }
+
     /** See [PlayerConfig.statsInterval]. */
     public var statsInterval: Duration = from.statsInterval
+
+    /** [PlayerConfig.statsInterval] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var statsIntervalMillis: Long
+        get() = statsInterval.inWholeMilliseconds
+        set(value) { statsInterval = value.milliseconds }
 
     /** See [PlayerConfig.frameEvents]. */
     public var frameEvents: Boolean = from.frameEvents
@@ -237,6 +248,11 @@ public class SubtitleConfigBuilder(from: SubtitleConfig = SubtitleConfig()) {
     /** See [SubtitleConfig.delay]. */
     public var delay: Duration = from.delay
 
+    /** [SubtitleConfig.delay] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var delayMillis: Long
+        get() = delay.inWholeMilliseconds
+        set(value) { delay = value.milliseconds }
+
     /** See [SubtitleConfig.fontScale]. */
     public var fontScale: Float = from.fontScale
 
@@ -373,11 +389,21 @@ public class BufferPolicyBuilder(from: BufferPolicy = BufferPolicy()) {
     /** See [BufferPolicy.readyDuration]. */
     public var readyDuration: Duration = from.readyDuration
 
+    /** [BufferPolicy.readyDuration] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var readyDurationMillis: Long
+        get() = readyDuration.inWholeMilliseconds
+        set(value) { readyDuration = value.milliseconds }
+
     /** See [BufferPolicy.readyPackets]. */
     public var readyPackets: Int = from.readyPackets
 
     /** See [BufferPolicy.softTarget]. */
     public var softTarget: Duration = from.softTarget
+
+    /** [BufferPolicy.softTarget] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var softTargetMillis: Long
+        get() = softTarget.inWholeMilliseconds
+        set(value) { softTarget = value.milliseconds }
 
     /** See [BufferPolicy.totalBytes]. */
     public var totalBytes: Long = from.totalBytes
@@ -385,14 +411,29 @@ public class BufferPolicyBuilder(from: BufferPolicy = BufferPolicy()) {
     /** See [BufferPolicy.totalDuration]. */
     public var totalDuration: Duration = from.totalDuration
 
+    /** [BufferPolicy.totalDuration] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var totalDurationMillis: Long
+        get() = totalDuration.inWholeMilliseconds
+        set(value) { totalDuration = value.milliseconds }
+
     /** See [BufferPolicy.videoFrameQueue]. */
     public var videoFrameQueue: Int = from.videoFrameQueue
 
     /** See [BufferPolicy.stallTimeout]. */
     public var stallTimeout: Duration = from.stallTimeout
 
+    /** [BufferPolicy.stallTimeout] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var stallTimeoutMillis: Long
+        get() = stallTimeout.inWholeMilliseconds
+        set(value) { stallTimeout = value.milliseconds }
+
     /** See [BufferPolicy.liveDelay]. */
     public var liveDelay: Duration? = from.liveDelay
+
+    /** [BufferPolicy.liveDelay] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var liveDelayMillis: Long?
+        get() = liveDelay?.inWholeMilliseconds
+        set(value) { liveDelay = value?.milliseconds }
 
     /** The [BufferPolicy] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)
@@ -414,6 +455,11 @@ public class QueueConfigBuilder(from: QueueConfig = QueueConfig()) {
     /** See [QueueConfig.preloadNext]. */
     public var preloadNext: Duration = from.preloadNext
 
+    /** [QueueConfig.preloadNext] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var preloadNextMillis: Long
+        get() = preloadNext.inWholeMilliseconds
+        set(value) { preloadNext = value.milliseconds }
+
     /** See [QueueConfig.gapless]. */
     public var gapless: Boolean = from.gapless
 
@@ -425,6 +471,11 @@ public class QueueConfigBuilder(from: QueueConfig = QueueConfig()) {
 
     /** See [QueueConfig.crossfade]. */
     public var crossfade: Duration = from.crossfade
+
+    /** [QueueConfig.crossfade] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var crossfadeMillis: Long
+        get() = crossfade.inWholeMilliseconds
+        set(value) { crossfade = value.milliseconds }
 
     /** The [QueueConfig] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)

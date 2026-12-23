@@ -617,7 +617,7 @@ class ChannelMixerTest {
      * native order, so the right answer here is still the content unmoved: what must NOT happen is
      * the surround channels going silent because the target's speaker names did not match.
      *
-     * Red by removing the side-and-back equivalence from `reorder`, which drops both surrounds.
+     * Red by removing the side pair's rule from `downmix`, which drops both surrounds.
      */
     @Test
     fun `equal counts are matched by speaker and never leave the surrounds silent`() {
@@ -660,5 +660,44 @@ class ChannelMixerTest {
             target = format(6, MixLayout.Surround51.mask),
         )
         assertTrue(mixer.isIdentity, "the same six speakers in the same order need no work at all")
+    }
+
+    /**
+     * Equal counts with other speakers lose no channel (#1092): each source channel alone is heard
+     * somewhere, except the low-frequency one, and lands where the downmix puts it.
+     */
+    @Test
+    fun equalCountsWithOtherSpeakersLoseNoChannel() {
+        // The source, the device, the source channel that had no speaker, and what it now plays as.
+        class Row(val name: String, val source: Long, val target: Long, val channel: Int, vararg val heard: Pair<Int, Float>)
+        val rows = listOf(
+            Row("3.0 on 2.1", 0x7L, 0xBL, 2, 0 to M, 1 to M),
+            Row("4.0 on quad", 0x107L, 0x33L, 2, 0 to M, 1 to M),
+            Row("4.0 on quad", 0x107L, 0x33L, 3, 2 to M, 3 to M),
+            Row("7.0 on 6.1", 0x637L, 0x70FL, 3, 4 to M),
+            Row("7.0 on 6.1", 0x637L, 0x70FL, 4, 4 to M),
+            Row("6.0 on 5.1", 0x707L, 0x3FL, 3, 4 to M, 5 to M),
+            Row("6.0 on 5.1 side", 0x707L, 0x60FL, 3, 4 to M, 5 to M),
+            Row("7.1 wide on 7.1", 0xFFL, 0x63FL, 6, 0 to 1f),
+            Row("7.1 wide on 7.1", 0xFFL, 0x63FL, 7, 1 to 1f),
+            Row("7.1 wide side on 7.1", 0x6CFL, 0x63FL, 4, 0 to 1f),
+            Row("5.1.2 on 7.1", 0x503FL, 0x63FL, 6, 0 to M),
+            Row("5.1.2 side on 7.1", 0x560FL, 0x63FL, 7, 1 to M),
+        )
+        for (row in rows) {
+            val channels = row.source.countOneBits()
+            assertEquals(channels, row.target.countOneBits(), row.name)
+            val mixer = ChannelMixer(format(channels, row.source), format(channels, row.target))
+            for (channel in 0 until channels) {
+                val output = FloatArray(channels)
+                mixer.mix(FloatArray(channels).also { it[channel] = 1f }, output, 1)
+                val speaker = (0 until 64).filter { (row.source shr it) and 1L == 1L }[channel]
+                if (speaker != 3) assertTrue(output.any { it != 0f }, "channel $channel of ${row.name} was silent")
+                if (channel == row.channel) {
+                    val expected = FloatArray(channels).also { row.heard.forEach { (out, gain) -> it[out] = gain } }
+                    for (out in 0 until channels) assertEquals(expected[out], output[out], TOLERANCE, "channel $channel of ${row.name} on output $out")
+                }
+            }
+        }
     }
 }

@@ -135,12 +135,12 @@ internal enum class MixLayout(val mask: Long, val channels: Int, val label: Stri
  *
  * ### Equal channel counts are not automatically a copy
  *
- * When the source and the device both name a layout and those layouts differ, the channels are
- * PERMUTED into the device's order. Six channels are 5.1 with side surrounds or 5.1 with back
- * surrounds, and copying one into the other puts the surround content in speakers the mix never
- * meant. A speaker the source does not carry is left silent rather than filled, because inventing
- * content for it is upmixing. When either side names no layout, or both name the same one, the
- * copy is still right and is still what runs.
+ * When the source and the device both name a layout and those layouts differ, the same matrix rules
+ * place the channels by speaker. A side pair plays from a device's back pair at unity, and a channel
+ * the device has no speaker for goes where a downmix puts it, such as the centre of 3.0 into the
+ * front pair of a 2.1 device (#1092). A speaker the source does not carry is left silent rather than
+ * filled, because inventing content for it is upmixing. When either side names no layout, or both
+ * name the same one, the copy is still right and is still what runs.
  *
  * ### Upmixing
  *
@@ -384,6 +384,9 @@ internal class ChannelMixer(
             matrix == null && sourceChannels > targetChannels ->
                 "mask 0x${mask.toString(16)} has a speaker the downmix rules do not cover, $kept"
 
+            matrix == null && sourceChannels == targetChannels && targetMask != null && !ruled(sourceMask) ->
+                "mask 0x${mask.toString(16)} has a speaker the downmix rules do not cover, so the channels pass through"
+
             matrix == null && sourceChannels != targetChannels ->
                 "no matrix maps ${describe(sourceMask)} to $targetChannels channels, $kept"
 
@@ -421,8 +424,8 @@ internal class ChannelMixer(
         /**
          * The matrix for one layout pair, or null when the channels are to be copied instead.
          *
-         * Equal counts are a copy, or a permutation when both sides name different layouts. A
-         * smaller target is a downmix derived per speaker. A wider target is an upmix only when
+         * Equal counts are a copy, or a downmix derived per speaker when both sides name different
+         * layouts. A smaller target is such a downmix too. A wider target is an upmix only when
          * [upmix] asks for one, and otherwise has one exception: mono into stereo.
          */
         private fun matrixFor(
@@ -436,7 +439,8 @@ internal class ChannelMixer(
             if (sourceChannels == targetChannels) {
                 // Same count, same layout, or a layout either side did not name: a copy is right.
                 if (sourceMask == null || targetMask == null || sourceMask == targetMask) return null
-                return reorder(sourceMask, targetMask, sourceChannels)
+                // The downmix's rules place each channel the device has no speaker for (#1092).
+                return downmix(sourceMask, targetMask, sourceChannels, targetChannels, policy)?.takeUnless { isCopy(it, sourceChannels) }
             }
             if (sourceMask == null) return null
             if (targetChannels > sourceChannels) {
@@ -510,50 +514,9 @@ internal class ChannelMixer(
             return rows
         }
 
-        /**
-         * Puts [sourceMask]'s channels into [targetMask]'s speakers, by speaker and never by position.
-         *
-         * A target speaker the source does not carry takes its nearest equivalent, which in
-         * practice means the side and back surrounds standing in for each other: a device with back
-         * speakers playing a mix authored for side speakers should play the surround content from
-         * the back, not go silent. Anything with no equivalent at all is left silent, because
-         * filling it would be upmixing, which a reorder never does.
-         *
-         * Null when the mapping turns out to be the identity, which keeps the plain copy path.
-         */
-        private fun reorder(sourceMask: Long, targetMask: Long, channels: Int): FloatArray? {
-            val sourceSpeakers = speakersOf(sourceMask)
-            val targetSpeakers = speakersOf(targetMask)
-            val rows = FloatArray(channels * channels)
-            var identity = true
-            for (out in targetSpeakers.indices) {
-                val speaker = targetSpeakers[out]
-                var from = sourceSpeakers.indexOf(speaker)
-                if (from < 0) from = sourceSpeakers.indexOf(equivalentOf(speaker))
-                if (from < 0) {
-                    identity = false
-                    continue
-                }
-                if (from != out) identity = false
-                rows[out * channels + from] = 1f
-            }
-            return if (identity) null else rows
-        }
-
-        /**
-         * The speaker that stands in for one the source does not have.
-         *
-         * Only the side and back surrounds, because they are the only pair that carries the same
-         * content under two names. Everything else answers with itself, which finds nothing and
-         * leaves the speaker silent.
-         */
-        private fun equivalentOf(speaker: Int): Int = when (speaker) {
-            BACK_LEFT_BIT -> SIDE_LEFT_BIT
-            BACK_RIGHT_BIT -> SIDE_RIGHT_BIT
-            SIDE_LEFT_BIT -> BACK_LEFT_BIT
-            SIDE_RIGHT_BIT -> BACK_RIGHT_BIT
-            else -> speaker
-        }
+        /** True for a square matrix that hands every channel on as it is. */
+        private fun isCopy(rows: FloatArray, channels: Int): Boolean =
+            rows.indices.all { rows[it] == (if (it / channels == it % channels) 1f else 0f) }
 
         /** The speaker bits of a mask, lowest first, which IS the channel order in a buffer. */
         private fun speakersOf(mask: Long): List<Int> =

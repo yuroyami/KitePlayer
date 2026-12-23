@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,6 +46,67 @@ class DecoderWatchTest {
         assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
         harness.close()
         assertEquals(0, harness.ledger.liveCount)
+    }
+
+    /** A decoder with a worker of its own refuses packets while it catches up (#1275). */
+    @Test
+    fun aSoundDecoderThatRefusesForAMomentPlaysOn() = runTest {
+        val faults = FaultPlan()
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 10_000_000, hasVideo = false), faults = faults)
+        harness.open("song.flac")
+        harness.core.play()
+        harness.run(2.seconds)
+        faults.audioSendsRefused = true
+        harness.run(0.1.seconds)
+        faults.audioSendsRefused = false
+        harness.run(12.seconds)
+        assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status, "${harness.core.snapshots.value.error}")
+        val refusals = harness.sink.framesPlayed
+        assertTrue(refusals >= 480_000L, "a packet was lost: $refusals frames of 480000")
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
+
+    @Test
+    fun aSoundDecoderThatStopsAnsweringFails() = runTest {
+        val faults = FaultPlan()
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 30_000_000, hasVideo = false), faults = faults)
+        harness.open("song.flac")
+        harness.core.play()
+        harness.run(2.seconds)
+        faults.audioSendsRefused = true
+        harness.run(12.seconds)
+        assertEquals(PlaybackStatus.Failed, harness.core.snapshots.value.status)
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
+
+    /** An output that takes no more sound and says nothing is opened again, once for each time it played (#1147). */
+    @Test
+    fun anOutputThatStopsWithoutAWordIsOpenedAgain() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000))
+        harness.openWithRenderer("film.mp4")
+        harness.core.play()
+        harness.run(3.seconds)
+        val second = ScriptedSink()
+        harness.output.laterSinks += second
+        harness.stopDevice()
+        harness.run(8.seconds)
+        assertEquals(0, second.openCount, "eight seconds are not enough")
+        harness.run(4.seconds)
+        assertEquals(1, second.openCount, "nothing noticed that the output stands")
+        assertTrue(harness.sink.closed)
+        // Nothing drives the second output either, and it is not replaced for ever.
+        val stood = harness.core.position()
+        harness.run(30.seconds)
+        assertEquals(1, second.openCount)
+        assertTrue(!second.closed)
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        val device = backgroundScope.launch { second.runDevice(harness.clock) }
+        harness.run(2.seconds)
+        assertTrue(harness.core.position() > stood + 1.seconds, "the new output does not play on")
+        device.cancel()
+        harness.close()
     }
 
     /** Three seconds for each picture is slow, and not broken. */

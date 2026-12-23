@@ -500,6 +500,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A gapless queue goes on past an item whose sound track holds nothing, where it stood still for
+  ever (#1107).
 - A new title or an automatic quality step no longer makes the position of a live stream jump
   (#1102).
 - An exact seek that decodes for longer than half a second no longer shows a picture from before its

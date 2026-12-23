@@ -116,6 +116,17 @@ public interface VideoDecoder : AutoCloseable {
     public fun skipNonReferenceFrames(skip: Boolean) {}
 
     /**
+     * The speed the player plays at, 1 for normal (#1413). A decoder that plans for a frame rate, such
+     * as a platform codec, plans for the frame rate times [speed].
+     *
+     * The engine calls it on the decoder's own worker, before the first packet that goes in at another
+     * speed than the last one it told, and a new decoder starts at 1. A [flush] leaves it as it was.
+     * It only helps to plan, so a decoder that cannot use it ignores it, as the default does, and it
+     * never throws.
+     */
+    public fun setSpeed(speed: Double) {}
+
+    /**
      * Whether this decoder composes a Dolby Vision frame whose base layer is not a picture of its
      * own before handing it over (#459). The engine passes false when the renderer composes such
      * frames in its shader; the decoder then fills [VideoFrame.dolbyVision] instead. The default

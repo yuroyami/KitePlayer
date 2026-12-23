@@ -17913,6 +17913,8 @@ internal class PlaybackCore(
         var ending = false
         // Set when a late packet was thrown away and cleared by the next keyframe; see skipToKeyframe.
         var skippingToKeyframe = false
+        // The speed the decoder was last told, which is 1 for a new one (#1413).
+        var toldSpeed = 1.0
         // What the decoder was last told to skip; see skipNonReferenceBeforeTarget. A flush leaves
         // the decoder's setting as it was, so this carries across one too.
         var skippingNonReference = false
@@ -17944,6 +17946,7 @@ internal class PlaybackCore(
                     val current = session.videoDecoder ?: return
                     if (current !== decoder) {
                         skippingNonReference = false
+                        toldSpeed = 1.0
                         captions = PacketCaptions.forLane(session.videoStream, current)
                     }
                     decoder = current
@@ -18052,6 +18055,12 @@ internal class PlaybackCore(
                         throw failure
                     }
                     skippingNonReference = skipNonReference
+                }
+                // A trim that follows another clock moves the speed by a hair, which changes no plan.
+                val speedNow = video.speed
+                if (abs(speedNow - toldSpeed) > toldSpeed * SPEED_WORTH_TELLING) {
+                    decoder.setSpeed(speedNow)
+                    toldSpeed = speedNow
                 }
                 sendVideoPacket(session, worker, video, decoder, packet, epoch, held, captions, readCaptions = true)
             }
@@ -20389,6 +20398,9 @@ internal class PlaybackCore(
          * rather than merely wobbling.
          */
         const val LATE_BEFORE_DECODE_US: Long = 500_000L
+
+        /** The change of the speed, as a share of it, that a decoder is told about (#1413). */
+        const val SPEED_WORTH_TELLING: Double = 0.02
 
         /** An ASS event whose container declares no duration holds five seconds, libass' own habit. */
         const val TYPESET_DEFAULT_HOLD_MICROS: Long = 5_000_000L

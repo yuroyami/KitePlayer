@@ -8,6 +8,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
+import android.os.Bundle
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.HwdecKind
 import io.github.yuroyami.kiteplayer.HwdecPolicy
@@ -222,7 +223,6 @@ internal class MediaCodecVideoDecoderFactory(
         val configurationFailures = mutableListOf<String>()
         // Each decoder gets the full plan first, and then a plain format, for a device that refuses the plan.
         val attempts = decoderProbe.decoders.flatMap { listOf(it to true, it to false) }
-            .filter { (_, planned) -> planned || stream.largestVideoSize != null }
         for ((candidate, planned) in attempts) {
             val format = mediaCodecFormat(
                 codec = codec,
@@ -298,6 +298,10 @@ private fun mediaCodecFormat(
     stream.frameRate?.takeIf { it.isFinite() && it > 0.0 && !isTimeBase(it) }?.let {
         setFloat(MediaFormat.KEY_FRAME_RATE, it.toFloat())
     }
+    if (planned) {
+        operatingRate(stream.frameRate, speed = 1.0)?.let { setFloat(MediaFormat.KEY_OPERATING_RATE, it) }
+        setInteger(MediaFormat.KEY_PRIORITY, REALTIME_PRIORITY)
+    }
     stream.bitrate?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.let {
         setInteger(MediaFormat.KEY_BIT_RATE, it.toInt())
     }
@@ -318,6 +322,9 @@ private fun mediaCodecFormat(
         setInteger(MediaFormat.KEY_ROTATION, it)
     }
 }
+
+/** The `KEY_PRIORITY` of a codec that must keep up with playback. */
+private const val REALTIME_PRIORITY = 0
 
 /**
  * Says why MediaCodec does not take a stream, in the log and to the engine, which goes on to the next
@@ -458,6 +465,11 @@ private fun codecInput(stream: PlayerStreamInfo, size: VideoSize): CodecInput? {
 internal fun isTimeBase(frameRate: Double): Boolean = frameRate > MAX_FRAME_RATE
 
 private const val MAX_FRAME_RATE = 240.0
+
+/** The pictures a codec must decode each second at [speed], or null when the file states no frame rate. */
+internal fun operatingRate(frameRate: Double?, speed: Double): Float? = frameRate
+    ?.takeIf { it.isFinite() && it > 0.0 && !isTimeBase(it) }
+    ?.let { (it * speed).toFloat() }
 
 /** [declared], or this library's guess for a picture of [size] when it names no colour at all (#1422). */
 internal fun colorOrGuess(declared: ColorSpaceInfo?, size: VideoSize): ColorSpaceInfo {
@@ -665,6 +677,9 @@ internal interface CodecPort {
     /** Writes the size of the input buffers to ask for into [format]. */
     fun askInputSize(format: MediaFormat, bytes: Int)
 
+    /** The pictures each second that a running codec plans for. */
+    fun setOperatingRate(rate: Float)
+
     /** Calls [report] with the time stamp of each frame that was shown, and when. */
     fun reportRendered(report: (ptsUs: Long, atNanos: Long) -> Unit)
 }
@@ -689,6 +704,8 @@ private class PlatformCodec(private val codec: MediaCodec) : CodecPort {
     override fun releaseOutputBuffer(index: Int, renderNanos: Long) = codec.releaseOutputBuffer(index, renderNanos)
     override fun setOutputSurface(surface: android.view.Surface) = codec.setOutputSurface(surface)
     override fun scaleToFit() = codec.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+    override fun setOperatingRate(rate: Float) =
+        codec.setParameters(Bundle().apply { putFloat(MediaFormat.KEY_OPERATING_RATE, rate) })
     override fun reportRendered(report: (ptsUs: Long, atNanos: Long) -> Unit) {
         // A null handler runs the callback on MediaCodec's own thread; the ledger locks.
         codec.setOnFrameRenderedListener({ _, ptsUs, atNanos -> report(ptsUs, atNanos) }, null)
@@ -949,6 +966,17 @@ internal class MediaCodecVideoDecoder(
         }
         releaseCommands.add(command)
         if (closed && releaseCommands.remove(command)) command.complete(rendered = false)
+    }
+
+    /** The codec plans for the pictures of each second it must decode, more at a higher speed (#1413). */
+    override fun setSpeed(speed: Double) {
+        val rate = operatingRate(stream.frameRate, speed) ?: return
+        // A plan that a codec refuses costs nothing but the plan.
+        val _ = runCatching {
+            codecCall { setOperatingRate(rate) }
+            // For a codec that starts again.
+            format.setFloat(MediaFormat.KEY_OPERATING_RATE, rate)
+        }.onFailure { KiteLog.log(MEDIA_CODEC_LOG_TAG, "the codec refused an operating rate of $rate: ${it.message}") }
     }
 
     override fun close() {

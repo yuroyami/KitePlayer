@@ -313,6 +313,7 @@ private class ConsumerGuardedDecoder(
     override val output get() = delegate.output
     override val isDrained: Boolean get() = delegate.isDrained
     override val damagedInputs: Long get() = delegate.damagedInputs
+    override fun setSpeed(speed: Double) = delegate.setSpeed(speed)
 
     override suspend fun send(packet: PlayerPacket?): Boolean {
         session.check()

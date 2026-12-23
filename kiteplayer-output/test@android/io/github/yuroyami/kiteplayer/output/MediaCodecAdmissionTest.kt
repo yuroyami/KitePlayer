@@ -1,9 +1,13 @@
 package io.github.yuroyami.kiteplayer.output
 
 import android.media.MediaFormat
+import io.github.yuroyami.kiteplayer.spi.ColorMatrix
+import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
+import io.github.yuroyami.kiteplayer.spi.ColorTransfer
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -20,5 +24,32 @@ class MediaCodecAdmissionTest {
                 setOf(MediaFormat.COLOR_STANDARD_BT601_PAL, MediaFormat.COLOR_STANDARD_BT601_NTSC),
         )
         assertNull(mediaCodecColorHints(ColorSpaceInfo.guessFor(3840, 2160)).range, "a guessed range is not sent")
+    }
+
+    /** The tags of ordinary files, which the software path shows no better (#1408). */
+    @Test
+    fun standardRangeTagsWithNoAndroidKeyAreTaken() {
+        fun tagged(primaries: ColorPrimaries, transfer: ColorTransfer, matrix: ColorMatrix) =
+            ColorSpaceInfo(matrix = matrix, primaries = primaries, transfer = transfer)
+
+        val pal = tagged(ColorPrimaries.Bt470bg, ColorTransfer.Bt709, ColorMatrix.Smpte170m)
+        assertEquals(MediaFormat.COLOR_STANDARD_BT601_PAL, mediaCodecColorHints(pal).standard)
+        val taken = listOf(
+            pal,
+            tagged(ColorPrimaries.Bt470bg, ColorTransfer.Gamma28, ColorMatrix.Bt470bg),
+            tagged(ColorPrimaries.Bt709, ColorTransfer.Srgb, ColorMatrix.Bt709),
+            tagged(ColorPrimaries.Bt709, ColorTransfer.Bt709, ColorMatrix.Smpte170m),
+            tagged(ColorPrimaries.DisplayP3, ColorTransfer.Bt709, ColorMatrix.Bt709),
+            tagged(ColorPrimaries.Bt470bg, ColorTransfer.Bt709, ColorMatrix.Bt709).copy(primariesSpecified = false),
+        )
+        for (color in taken) assertTrue(canRepresentMediaCodecColorExactly(color), "$color")
+
+        val refused = listOf(
+            tagged(ColorPrimaries.Bt2020, ColorTransfer.Bt2020Ten, ColorMatrix.Bt2020Cl),
+            tagged(ColorPrimaries.Bt709, ColorTransfer.Log, ColorMatrix.Bt709),
+            tagged(ColorPrimaries.Bt709, ColorTransfer.LogSqrt, ColorMatrix.Bt709),
+            tagged(ColorPrimaries.DisplayP3, ColorTransfer.Pq, ColorMatrix.Bt2020Ncl),
+        )
+        for (color in refused) assertFalse(canRepresentMediaCodecColorExactly(color), "$color")
     }
 }

@@ -1048,6 +1048,8 @@ private fun MediaFormat.applyColorHints(color: ColorSpaceInfo?) {
     hints.range?.let { setInteger(MediaFormat.KEY_COLOR_RANGE, it) }
 }
 
+private val BT601_MATRICES = setOf(ColorMatrix.Bt601, ColorMatrix.Bt470bg, ColorMatrix.Smpte170m)
+
 internal data class MediaCodecColorHints(
     val standard: Int?,
     val transfer: Int?,
@@ -1063,16 +1065,16 @@ internal data class MediaCodecColorHints(
 internal fun mediaCodecColorHints(color: ColorSpaceInfo): MediaCodecColorHints = MediaCodecColorHints(
     standard = when {
         !color.matrixSpecified && !color.primariesSpecified && color.isHdr -> null
-        color.matrix == ColorMatrix.Unspecified && color.primaries == ColorPrimaries.Unspecified -> null
         color.matrix == ColorMatrix.Bt709 && color.primaries == ColorPrimaries.Bt709 ->
             MediaFormat.COLOR_STANDARD_BT709
-        color.matrix == ColorMatrix.Bt470bg && color.primaries == ColorPrimaries.Bt470bg ->
-            MediaFormat.COLOR_STANDARD_BT601_PAL
-        color.matrix == ColorMatrix.Smpte170m && color.primaries == ColorPrimaries.Smpte170m ->
-            MediaFormat.COLOR_STANDARD_BT601_NTSC
-        // The guess for standard definition. Both keys have its matrix.
-        color.matrix == ColorMatrix.Bt601 && color.primaries == ColorPrimaries.Bt601 && !color.primariesSpecified ->
-            MediaFormat.COLOR_STANDARD_BT601_NTSC
+        // Matrix 5 and matrix 6 of ITU-T H.273 are the same numbers, so the primaries choose the key (#1408).
+        color.matrix in BT601_MATRICES -> when (color.primaries) {
+            ColorPrimaries.Bt470bg -> MediaFormat.COLOR_STANDARD_BT601_PAL
+            ColorPrimaries.Smpte170m -> MediaFormat.COLOR_STANDARD_BT601_NTSC
+            // The guess for standard definition. Both keys have its matrix.
+            ColorPrimaries.Bt601 -> MediaFormat.COLOR_STANDARD_BT601_NTSC.takeUnless { color.primariesSpecified }
+            else -> null
+        }
         color.matrix == ColorMatrix.Bt2020Ncl && color.primaries == ColorPrimaries.Bt2020 ->
             MediaFormat.COLOR_STANDARD_BT2020
         else -> null
@@ -1133,18 +1135,37 @@ internal fun hdrStaticInfo(stream: PlayerStreamInfo): ByteBuffer? {
     return buffer
 }
 
-/** A declared value must either have an exact Android key or stay on the software decoder. */
+/**
+ * Whether MediaCodec can show [color] as well as the software path does.
+ *
+ * A standard range stream whose tags have no Android key is taken with no key (#1408): the codec
+ * reads the tags from the bitstream, and the software path ignores the primaries and the standard
+ * range transfer. What Android has no conversion for stays in software, such as BT.2020 constant
+ * luminance and the camera log curves. An HDR stream needs its exact key.
+ */
 internal fun canRepresentMediaCodecColorExactly(color: ColorSpaceInfo?): Boolean {
     color ?: return true
-    val hints = mediaCodecColorHints(color)
-    // A matrix and primaries that are both a guess name no standard (#606), so they are not a
-    // declaration the codec has to be told, and the codec's own default stands in for them.
+    when (color.matrix) {
+        ColorMatrix.Bt2020Cl,
+        ColorMatrix.ICtCp,
+        ColorMatrix.Identity,
+        ColorMatrix.YCgCo,
+        ColorMatrix.Smpte240m,
+        -> return false
+        else -> Unit
+    }
+    when (color.transfer) {
+        ColorTransfer.Log,
+        ColorTransfer.LogSqrt,
+        ColorTransfer.SmpteSt428,
+        -> return false
+        else -> Unit
+    }
+    if (!color.isHdr) return true
+    // A matrix and primaries that are both a guess are no declaration the codec has to be told.
     val standardDeclared = (color.matrixSpecified || color.primariesSpecified) &&
         (color.matrix != ColorMatrix.Unspecified || color.primaries != ColorPrimaries.Unspecified)
-    val transferDeclared = color.transfer != ColorTransfer.Unspecified
-    return (!standardDeclared || hints.standard != null) &&
-        (!transferDeclared || hints.transfer != null) &&
-        (!color.rangeSpecified || hints.range != null)
+    return !standardDeclared || mediaCodecColorHints(color).standard != null
 }
 
 internal fun isRecognizedMediaCodecColorStandard(value: Int?): Boolean = when (value) {

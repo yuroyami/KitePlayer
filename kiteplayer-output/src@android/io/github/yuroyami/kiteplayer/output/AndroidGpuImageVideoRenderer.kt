@@ -2937,21 +2937,20 @@ internal fun androidRgbColorSpace(color: ColorSpaceInfo): AndroidRgbColorSpace =
         "Compose GPU output cannot tag $color as an Android RGB color space"
     }
 
+/**
+ * The space of the RGB that the codec's own matrix makes of [color], which its primaries name. The
+ * matrix does not have to be the usual one for them: a PAL disc rip has matrix 6 (#1408).
+ */
 internal fun androidRgbColorSpaceOrNull(color: ColorSpaceInfo): AndroidRgbColorSpace? = when {
-    color.matrix == ColorMatrix.Bt709 && color.primaries == ColorPrimaries.Bt709 &&
-        color.transfer == ColorTransfer.Srgb -> AndroidRgbColorSpace.Srgb
-    color.matrix == ColorMatrix.Bt709 && color.primaries == ColorPrimaries.Bt709 &&
-        color.transfer == ColorTransfer.Bt709 -> AndroidRgbColorSpace.Bt709
-    color.matrix == ColorMatrix.Smpte170m && color.primaries == ColorPrimaries.Smpte170m &&
-        (color.transfer == ColorTransfer.Bt601 || color.transfer == ColorTransfer.Bt709) ->
-        AndroidRgbColorSpace.SmpteC
-    color.matrix == ColorMatrix.Bt470bg && color.primaries == ColorPrimaries.Bt470bg &&
-        (color.transfer == ColorTransfer.Bt601 || color.transfer == ColorTransfer.Bt709) ->
-        AndroidRgbColorSpace.Bt601Pal
-    color.matrix == ColorMatrix.Bt2020Ncl && color.primaries == ColorPrimaries.Bt2020 &&
-        (color.transfer == ColorTransfer.Bt2020Ten || color.transfer == ColorTransfer.Bt2020Twelve) ->
-        AndroidRgbColorSpace.Bt2020
-    else -> null
+    color.isHdr || !canRepresentMediaCodecColorExactly(color) -> null
+    else -> when (color.primaries) {
+        ColorPrimaries.Bt709 ->
+            if (color.transfer == ColorTransfer.Srgb) AndroidRgbColorSpace.Srgb else AndroidRgbColorSpace.Bt709
+        ColorPrimaries.Smpte170m -> AndroidRgbColorSpace.SmpteC
+        ColorPrimaries.Bt470bg -> AndroidRgbColorSpace.Bt601Pal
+        ColorPrimaries.Bt2020 -> AndroidRgbColorSpace.Bt2020
+        else -> null
+    }
 }
 
 /**

@@ -154,7 +154,8 @@ public class PlayerMemento(
      * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding` and `.selectImmediately`,
      * for each linked file `queue.N.linkedFile.M.uri`, and `queue.N.thumbnails.uri`; then `queueOrder` as space-separated
      * positions when there is one, one key per setting, durations in microseconds, and
-     * `audioLanguage` and `subtitleLanguage` only when known.
+     * `audioLanguage` and `subtitleLanguage` only when known, and for each of the three tracks
+     * that was selected its `.place`, `.title` and `.channels`, as `audioTrack.place`.
      *
      * The text carries credentials by default (#915): each address whole, its query string and any
      * login in it included, and each request header's value, an `Authorization` header among them,
@@ -216,6 +217,9 @@ public class PlayerMemento(
         put("audioDelay", audioDelay.inWholeMicroseconds.toString())
         audioLanguage?.let { put("audioLanguage", it) }
         subtitleLanguage?.let { put("subtitleLanguage", it) }
+        putTrack("audioTrack.", audioTrack)
+        putTrack("subtitleTrack.", subtitleTrack)
+        putTrack("secondarySubtitleTrack.", secondarySubtitleTrack)
         put("subtitlesOff", subtitlesOff.toString())
         secondarySubtitleLanguage?.let { put("secondarySubtitleLanguage", it) }
         put("balance", balance.toString())
@@ -386,6 +390,9 @@ public class PlayerMemento(
                 subtitleLanguage = properties["subtitleLanguage"],
                 subtitlesOff = need("subtitlesOff").toBooleanStrict(),
                 secondarySubtitleLanguage = properties["secondarySubtitleLanguage"],
+                audioTrack = properties.track("audioTrack."),
+                subtitleTrack = properties.track("subtitleTrack."),
+                secondarySubtitleTrack = properties.track("secondarySubtitleTrack."),
                 balance = properties["balance"]?.toFloat() ?: 0f,
                 stereoMode = properties["stereoMode"]?.let { StereoMode.valueOf(it) } ?: StereoMode.Stereo,
                 nightMode = properties["nightMode"]?.toBooleanStrict() ?: false,
@@ -486,6 +493,9 @@ public class PlayerMemento(
             subtitleDelay == other.subtitleDelay &&
             audioDelay == other.audioDelay &&
             audioLanguage == other.audioLanguage &&
+            audioTrack == other.audioTrack &&
+            subtitleTrack == other.subtitleTrack &&
+            secondarySubtitleTrack == other.secondarySubtitleTrack &&
             subtitleLanguage == other.subtitleLanguage &&
             subtitlesOff == other.subtitlesOff &&
             secondarySubtitleLanguage == other.secondarySubtitleLanguage &&
@@ -527,6 +537,9 @@ public class PlayerMemento(
         result = 31 * result + subtitleDelay.hashCode()
         result = 31 * result + audioDelay.hashCode()
         result = 31 * result + audioLanguage.hashCode()
+        result = 31 * result + audioTrack.hashCode()
+        result = 31 * result + subtitleTrack.hashCode()
+        result = 31 * result + secondarySubtitleTrack.hashCode()
         result = 31 * result + subtitleLanguage.hashCode()
         result = 31 * result + subtitlesOff.hashCode()
         result = 31 * result + secondarySubtitleLanguage.hashCode()
@@ -561,6 +574,7 @@ public class PlayerMemento(
             "preservePitch=$preservePitch, volume=$volume, muted=$muted, loop=$loop, " +
             "shuffle=$shuffle, subtitleDelay=$subtitleDelay, audioDelay=$audioDelay, " +
             "audioLanguage=$audioLanguage, subtitleLanguage=$subtitleLanguage, " +
+            "audioTrack=$audioTrack, subtitleTrack=$subtitleTrack, secondarySubtitleTrack=$secondarySubtitleTrack, " +
             "subtitlesOff=$subtitlesOff, secondarySubtitleLanguage=$secondarySubtitleLanguage, " +
             "balance=$balance, equalizer=$equalizer, subtitleScale=$subtitleScale, " +
             "subtitlePosition=$subtitlePosition, forcedPicturesOnly=$forcedPicturesOnly, " +
@@ -703,6 +717,48 @@ public class PlayerMemento(
         stereo3dMode = this.stereo3dMode,
     )
 }
+
+/**
+ * Which one of the tracks of a language was selected (#1160). [place] counts from 0 among the tracks
+ * of that kind and language, in the order of [Tracks.all]. [title] and [channels] are what the
+ * container says of the track, or null.
+ */
+public class TrackMemento(
+    public val place: Int,
+    public val title: String? = null,
+    public val channels: Int? = null,
+) {
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is TrackMemento && place == other.place && title == other.title && channels == other.channels)
+
+    override fun hashCode(): Int = (place * 31 + title.hashCode()) * 31 + channels.hashCode()
+
+    override fun toString(): String = "TrackMemento(place=$place, title=$title, channels=$channels)"
+
+    internal companion object {
+        /** What tells [track] from the others of its language in [tracks]. */
+        fun of(track: TrackInfo, tracks: List<TrackInfo>): TrackMemento = TrackMemento(
+            place = tracks.filter { it.language == track.language }.indexOfFirst { it.id == track.id }.coerceAtLeast(0),
+            title = track.title,
+            channels = track.channels,
+        )
+    }
+
+    /** The track of [candidates], all of one language, that is most like this one, or null when there is none. */
+    internal fun bestOf(candidates: List<TrackInfo>): TrackInfo? = candidates.withIndex().maxByOrNull { (at, track) ->
+        (if (track.title == title) 4 else 0) + (if (track.channels == channels) 2 else 0) + (if (at == place) 1 else 0)
+    }?.value
+}
+
+private fun MutableMap<String, String>.putTrack(prefix: String, track: TrackMemento?) {
+    if (track == null) return
+    put("${prefix}place", track.place.toString())
+    track.title?.let { put("${prefix}title", it) }
+    track.channels?.let { put("${prefix}channels", it.toString()) }
+}
+
+private fun Map<String, String>.track(prefix: String): TrackMemento? =
+    this["${prefix}place"]?.let { TrackMemento(it.toInt(), this["${prefix}title"], this["${prefix}channels"]?.toInt()) }
 
 /** Writes only what differs from the default policy, so an item with the default adds no keys. */
 private fun MutableMap<String, String>.putDemux(prefix: String, demux: DemuxPolicy) {

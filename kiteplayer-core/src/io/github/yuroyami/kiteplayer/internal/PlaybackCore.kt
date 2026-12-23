@@ -1873,10 +1873,10 @@ internal class PlaybackCore(
         awaitReply(reply, stopOnCancellation = true)
     }
 
-    suspend fun openQueue(items: List<MediaItem>, startIndex: Int) {
+    suspend fun openQueue(items: List<MediaItem>, startIndex: Int, startAt: Duration? = null) {
         val reply = CompletableDeferred<Unit>()
         // The command copies the list as it is made, before anything can suspend (#409).
-        send(CoreCommand.OpenQueue(items, startIndex, reply))
+        send(CoreCommand.OpenQueue(items, startIndex, reply, startAt))
         awaitReply(reply, stopOnCancellation = true)
     }
 
@@ -3193,7 +3193,7 @@ internal class PlaybackCore(
                 queueIndex = command.startIndex
                 failedQueueIndices = emptySet()
                 rebuildQueueOrder()
-                openQueueItem(command.reply, step = 1)
+                openQueueItem(command.reply, step = 1, startAt = command.startAt)
             }
             is CoreCommand.QueueNext -> jumpQueue(neighbourInOrder(1), command.reply, "next")
             is CoreCommand.QueuePrevious -> jumpQueue(neighbourInOrder(-1), command.reply, "previous")
@@ -4411,7 +4411,12 @@ internal class PlaybackCore(
             // keyframe at or before the target and nothing from the beginning of the media is
             // decoded, presented or heard. The exact landing is the second half below, made
             // cheap by this half: the refine walks forward within one group of pictures.
-            val start = itemStart(command.media, built.source, built.timeline)
+            // A restored position that cannot be taken, such as the very end, is left to the restore.
+            val start = command.startAt?.let { at ->
+                itemStart(command.media.copy(startPosition = at), built.source, built.timeline) { refused ->
+                    if (!built.source.seekable) warn(refused)
+                }
+            } ?: itemStart(command.media, built.source, built.timeline)
             val timeline = built.timeline
             if (timeline != null && timeline.playsApart(start.run, built.openedKey)) {
                 // The part the item starts in is in another file, or another stream run, which the
@@ -13790,7 +13795,7 @@ internal class PlaybackCore(
      * places along the play order, until one opens; the player fails with the last error when the
      * order runs out or when every item in the queue has failed in a row (#487).
      */
-    private suspend fun openQueueItem(reply: CompletableDeferred<Unit>, step: Int) {
+    private suspend fun openQueueItem(reply: CompletableDeferred<Unit>, step: Int, startAt: Duration? = null) {
         val skip = config.queue.onItemFailure == QueueItemFailure.Skip
         var failedInARow = 0
         while (true) {
@@ -13801,7 +13806,7 @@ internal class PlaybackCore(
             if (primed != null) {
                 runOpenPrepared(primed, reply, absorb)
             } else {
-                runOpen(CoreCommand.Open(queueItems[target], reply), absorb)
+                runOpen(CoreCommand.Open(queueItems[target], reply, startAt.takeIf { failedInARow == 0 }), absorb = absorb)
             }
             val error = failure
             if (error == null) {
@@ -19727,12 +19732,19 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     /** Applies the newest waiting value of the latest-value setting [kind] (#483). */
     class ApplyLatest(val kind: kotlin.reflect.KClass<out CoreCommand>) : CoreCommand("applyLatest", CompletableDeferred<Unit>())
 
-    class Open(val media: MediaItem, val reply: CompletableDeferred<Unit>) : CoreCommand("open", reply)
+    class Open(
+        val media: MediaItem,
+        val reply: CompletableDeferred<Unit>,
+        /** Where the item starts in place of its own start position, for a restored player (#1133). */
+        val startAt: Duration? = null,
+    ) : CoreCommand("open", reply)
 
     class OpenQueue(
         items: List<MediaItem>,
         val startIndex: Int,
         val reply: CompletableDeferred<Unit>,
+        /** As [Open.startAt], for the item the queue starts with. */
+        val startAt: Duration? = null,
     ) : CoreCommand("openQueue", reply) {
         /** A copy taken as the command is made, so the caller's list is its own again at once (#409). */
         val items: List<MediaItem> = items.toList()

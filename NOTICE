@@ -71,6 +71,12 @@ License. The license text heads the generated file, EastAsianTables.kt, and
 ships inside the JVM and Android artifacts under
 META-INF/licenses/kiteplayer-subtitles/.
 
+KitePlayerKit.xcframework, the binary of the Swift package, links KiteFFmpeg,
+the libass chain and KitePlayer together. So it is the one file in which
+KitePlayer itself hands out FFmpeg, LAME, libopus, dav1d and, in the macOS
+framework, libvpx. Each framework in it carries this file and the license texts
+under Licenses/.
+
 Visualiser drawings
 -------------------
 kiteplayer-audioviz ports five browser visualisers, and it carries shader and

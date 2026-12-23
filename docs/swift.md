@@ -54,6 +54,15 @@ The video views:
 Everything else is on `player.kotlin`, the Kotlin `KitePlayer`, as Kotlin's Objective-C export
 shapes it. A Kotlin call that can fail throws a Swift error there too.
 
+## Licenses
+
+KitePlayer is Apache-2.0. The framework also holds FFmpeg, LAME and FriBidi, which use the LGPL, and
+other libraries whose licenses ask for their text. An app that ships the framework has the duties
+that [App size and licensing](../README.md#app-size-and-licensing) lists.
+
+The texts are in the `Licenses` folder of each framework, which is `Resources/Licenses` on macOS.
+[NOTICE](../NOTICE) lists each component.
+
 ## Build the framework
 
 The Kotlin Toolchain has no framework product, so `scripts/build-xcframework.py` links the framework

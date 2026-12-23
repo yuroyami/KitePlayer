@@ -20,6 +20,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   app, and `SubtitleConfig.withSystemCaptions` chooses subtitle tracks by it (#1333).
 - On Android, `KitePlayerMediaButtonReceiver` lets the play button of a headset play what
   `KitePlayerResumption` saved after Android stopped the app (#1332).
+- `AndroidPlayerViewRendererFactory.create` has a form with `onTransform`,
+  `AndroidSurfaceVideoRenderer` has `onVideoTransform`, and `VideoRenderer` has `framesHeldPicture`,
+  for a host that places the Surface itself (#1398).
 - `VideoDecoder.setSpeed` tells a decoder the speed of the player. Android's hardware decoder plans
   for the pictures it must decode each second at that speed (#1413).
 - `diagnosticsDump()` says why a video decoder was passed over, such as the direct decoder of the
@@ -581,6 +584,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- `KitePlayerView` on Android applies the zoom, the pan and the forced aspect of `setVideoTransform`
+  to a hardware-decoded picture too, by placing its Surface. Before, only a software picture
+  followed them (#1398).
 - In `KitePlayerView` with the flash guard on, a stream that changes its picture size is no longer
   stretched into the old shape, and a slow draw no longer loses a new Surface. Closing the renderer
   no longer waits without a limit (#1417).

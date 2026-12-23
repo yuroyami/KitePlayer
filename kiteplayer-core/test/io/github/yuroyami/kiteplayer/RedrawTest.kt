@@ -114,6 +114,24 @@ class RedrawTest {
         android.close()
     }
 
+    /** Android's view moves and scales the Surface, so a pinch on a paused picture decodes nothing (#1398). */
+    @Test
+    fun aHostThatFramesTheHeldPictureIsDecodedForOnlyWhenItTurns() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))
+        val renderer = assertNotNull(harness.renderer)
+        renderer.redrawsHeldPictureOverride = false
+        renderer.framesHeldPictureOverride = true
+        val player = harness.pausedAt(2.seconds)
+        val before = renderer.count
+        for (step in 1..20) player.setVideoTransform(VideoTransform(zoom = 1f + step / 20f, panX = 0.1f, aspectOverride = 2f))
+        harness.run(1.seconds)
+        assertEquals(before, renderer.count, "a zoom decoded the picture again")
+        player.setVideoTransform(VideoTransform(zoom = 2f, rotationDegrees = 90))
+        harness.run(1.seconds)
+        assertTrue(renderer.count > before, "the turned picture was not drawn")
+        harness.close()
+    }
+
     /**
      * Thirty values in a row, as a slider gives, cost no more redraws than the engine can serve: one
      * runs and the next waits with the newest value, so the redraws never fall behind (#463). Each

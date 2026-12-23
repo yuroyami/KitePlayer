@@ -1028,8 +1028,10 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             val inPixels = pixelAdjustments.value
             target.setVideoColorMatrix(if (inPixels != null) null else dimColorMatrix(videoColorMatrix.value, flashFactor))
             val layout = frameLayout(
-                canvas.width, canvas.height, size, rotationDegrees, scaleMode.value,
-                videoTransform.value, mirrored, crop,
+                canvas.width, canvas.height, size, rotationDegrees,
+                // The host gave the canvas the shape of the picture, so nothing is left to fit.
+                if (onVideoTransform == null) scaleMode.value else io.github.yuroyami.kiteplayer.VideoScale.Stretch,
+                drawnTransform(), mirrored, crop,
             )
             if (layout == null) {
                 drawFailure = IllegalStateException(
@@ -1301,7 +1303,34 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         requestRedraw()
     }
 
+    /**
+     * Hears the viewer's framing controls, for a host that places the Surface itself (#1398).
+     *
+     * MediaCodec writes the whole picture into the Surface, so a zoom, a pan and a forced aspect can
+     * only move and scale the Surface, which its host does. Set this before the renderer is attached.
+     * This renderer then draws a software picture over the whole Surface, turned and mirrored but with
+     * no framing of its own, so both kinds of picture are framed once. Null, the default, frames a
+     * software picture here and leaves a MediaCodec picture unframed. The calls come from the engine,
+     * not from the main thread.
+     */
+    @Volatile
+    public var onVideoTransform: ((io.github.yuroyami.kiteplayer.VideoTransform) -> Unit)? = null
+
+    override val framesHeldPicture: Boolean get() = onVideoTransform != null || redrawsHeldPicture
+
+    /** The framing this renderer draws with: only the turn and the mirrors where the host does the rest. */
+    private fun drawnTransform(): io.github.yuroyami.kiteplayer.VideoTransform {
+        val asked = videoTransform.value
+        if (onVideoTransform == null) return asked
+        return io.github.yuroyami.kiteplayer.VideoTransform(
+            rotationDegrees = asked.rotationDegrees,
+            mirrorHorizontal = asked.mirrorHorizontal,
+            mirrorVertical = asked.mirrorVertical,
+        )
+    }
+
     override fun setTransform(transform: io.github.yuroyami.kiteplayer.VideoTransform) {
+        onVideoTransform?.invoke(transform)
         // The same as the adjustments.
         if (videoTransform.getAndSet(transform) != transform) requestRedraw()
     }

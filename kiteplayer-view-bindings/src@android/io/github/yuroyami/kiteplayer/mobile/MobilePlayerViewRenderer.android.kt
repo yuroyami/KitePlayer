@@ -4,6 +4,7 @@ import android.view.Surface
 import io.github.yuroyami.kiteplayer.PictureCrop
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoSize
+import io.github.yuroyami.kiteplayer.VideoTransform
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegVideoFrame
 import io.github.yuroyami.kiteplayer.ffmpeg.SoftwareConverter
 import io.github.yuroyami.kiteplayer.output.AndroidSurfaceVideoRenderer
@@ -19,13 +20,20 @@ public object MobileAndroidPlayerViewRendererFactory : AndroidPlayerViewRenderer
         onOverlay: (SubtitleOverlay?) -> Unit,
         onVideoGeometry: (VideoSize, Int, PictureCrop?) -> Unit,
         onScaleMode: (VideoScale) -> Unit,
+    ): AndroidPlayerViewRenderer = create(onOverlay, onVideoGeometry, onScaleMode, onTransform = null)
+
+    override fun create(
+        onOverlay: (SubtitleOverlay?) -> Unit,
+        onVideoGeometry: (VideoSize, Int, PictureCrop?) -> Unit,
+        onScaleMode: (VideoScale) -> Unit,
+        onTransform: ((VideoTransform) -> Unit)?,
     ): AndroidPlayerViewRenderer = MobileAndroidPlayerViewRenderer(
         AndroidSurfaceVideoRenderer(
             convert = reusingConverter(),
             onOverlay = onOverlay,
             onVideoGeometry = onVideoGeometry,
             toneMapped = { frame -> SoftwareConverter.toneMapsHdr(frame.colorSpace) },
-        ),
+        ).also { it.onVideoTransform = onTransform },
         onScaleMode,
     )
 }

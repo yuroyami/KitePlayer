@@ -18,6 +18,7 @@ public final class io/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer$
 	public static fun getComposesDolbyVision (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
 	public static fun getDrawsAnaglyph (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
 	public static fun getFlashGuardChoosesDecoder (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
+	public static fun getFramesHeldPicture (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
 	public static fun getLostFrames (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Ljava/lang/Long;
 	public static fun getOutputSize (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Lio/github/yuroyami/kiteplayer/VideoSize;
 	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)J
@@ -41,6 +42,11 @@ public final class io/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer$
 
 public abstract interface class io/github/yuroyami/kiteplayer/view/AndroidPlayerViewRendererFactory {
 	public abstract fun create (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;
+	public fun create (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/AndroidPlayerViewRendererFactory$DefaultImpls {
+	public static fun create (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRendererFactory;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;
 }
 
 public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/FrameLayout {
@@ -245,6 +251,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun getComposesDolbyVision (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getDrawsAnaglyph (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getFlashGuardChoosesDecoder (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
+	public static fun getFramesHeldPicture (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getLostFrames (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Ljava/lang/Long;
 	public static fun getOutputSize (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Lio/github/yuroyami/kiteplayer/VideoSize;
 	public static fun getPresentLeadNanos (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)J

@@ -302,4 +302,98 @@ class InterstitialTest {
         assertEquals(1, started(), "the pre-roll played again")
         harness.close()
     }
+
+    /** A track change of the film is no new open of it, so its pre-roll is not due again (#1199). */
+    @Test
+    fun aPreRollPlaysOnceThroughATrackChange() = runTest {
+        val harness = CoreHarness(
+            this,
+            script = MediaScript(
+                durationUs = 30_000_000, timedEvents = listOf(0L to listOf<TimedEvent>(range("CUE" to "PRE"))),
+                additionalAudioTracks = listOf(ScriptedAudioTrack(index = 2, marker = 0.5f)),
+            ),
+        )
+        harness.backend.scriptFor = { item -> if (item.uri == "scripted://ad") ad else null }
+        val seen = watch(harness)
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(20.seconds) { seen.any { it.event is PlayerEvent.InterstitialEnded } }, "the pre-roll ended")
+        harness.run(2.seconds)
+        assertTrue(harness.core.selectTrack(TrackKind.Audio, TrackId(2)) is TrackChange.Applied)
+        harness.run(3.seconds)
+        assertEquals(1, seen.count { it.event is PlayerEvent.InterstitialStarted }, "the pre-roll played again")
+        assertTrue(harness.core.position() > 3.seconds, "${harness.core.position()}")
+        harness.close()
+    }
+
+    /** The range allows three seconds. The second asset gets what the failed first one left (#1206). */
+    @Test
+    fun anAssetThatFailedCountsAgainstTheLimitOfTheBreak() = runTest {
+        val range = range("X-ASSET-LIST" to "https://cdn.test/ads.json", "X-PLAYOUT-LIMIT" to "3").let {
+            it.copy(attributes = it.attributes - "X-ASSET-URI")
+        }
+        val list = """{"ASSETS": [{"URI": "scripted://first", "DURATION": 60}, {"URI": "scripted://second", "DURATION": 60}]}"""
+        val harness = CoreHarness(
+            this,
+            script = MediaScript(durationUs = 60_000_000, hasVideo = false, timedEvents = listOf(0L to listOf<TimedEvent>(range))),
+            config = PlayerConfig(
+                network = NetworkConfig(
+                    ioResolver = MediaIoResolver { uri ->
+                        if (uri.startsWith("https://cdn.test/ads.json")) MediaIo.ofBytes(list.encodeToByteArray()).open() else null
+                    },
+                ),
+                // Little is read ahead, so the failure is heard before the break's three seconds are over.
+                buffer = BufferPolicy(softTarget = 500.milliseconds, totalDuration = 1.seconds),
+            ),
+        )
+        harness.backend.scriptFor = { item ->
+            if (item.uri == "scripted://media") null else MediaScript(durationUs = 60_000_000, hasVideo = false)
+        }
+        val seen = watch(harness)
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(10.seconds) { harness.core.interstitial.value?.assetUri == "scripted://first" }, "the first asset started")
+        harness.run(1.seconds)
+        harness.backend.sessions.last().scriptedSource.readFailure = IllegalStateException("the server went away")
+        assertTrue(harness.runUntil(90.seconds) { seen.count { it.event is PlayerEvent.InterstitialEnded } == 2 }, "both assets ended: ${seen.map { it.event }}")
+        val ends = seen.map { it.event }.filterIsInstance<PlayerEvent.InterstitialEnded>()
+        assertEquals(InterstitialEnd.Failed, ends[0].reason)
+        val total = ends[0].playback.position + ends[1].playback.position
+        assertTrue(total >= 2.8.seconds && total <= 3.3.seconds, "the break played $total")
+        harness.close()
+    }
+
+    /** The film's own subtitle file and the quality the viewer chose come back too (#1194). */
+    @Test
+    fun theMainContentComesBackWithItsSubtitleFileAndItsQuality() = runTest {
+        val variants = listOf(
+            StreamVariant(index = 0, bitrate = 5_000_000, width = 1920, height = 1080),
+            StreamVariant(index = 1, bitrate = 800_000, width = 640, height = 360),
+        )
+        for (rate in listOf(48_000, 44_100)) {
+            val harness = CoreHarness(
+                this,
+                script = MediaScript(
+                    durationUs = 12_000_000, hasVideo = false, variants = variants, timedEvents = listOf(0L to listOf<TimedEvent>(range())),
+                ),
+            )
+            harness.backend.scriptFor = { item ->
+                if (item.uri == "scripted://ad") MediaScript(durationUs = 2_000_000, hasVideo = false, sampleRate = rate) else null
+            }
+            val seen = watch(harness)
+            harness.open()
+            harness.core.selectVariant(1)
+            val file = harness.core.addExternalSubtitle(
+                SubtitleSource("memory://file.srt", io = MediaIo.ofBytes("1\n00:00:00,000 --> 00:00:11,000\nfile line\n".encodeToByteArray())),
+            )
+            harness.core.play()
+            assertTrue(harness.runUntil(20.seconds) { seen.any { it.event is PlayerEvent.InterstitialEnded } }, "the asset ended")
+            harness.run(1.seconds)
+            val tracks = harness.core.snapshots.value.tracks
+            assertEquals(1, tracks.selectedVariant, "at $rate Hz")
+            assertEquals(file, tracks.selectedSubtitle, "at $rate Hz")
+            assertEquals(1, harness.core.subtitleCues.value.size, "at $rate Hz the line shows")
+            harness.close()
+        }
+    }
 }

@@ -1,10 +1,16 @@
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.Pts
+import io.github.yuroyami.kiteplayer.spi.AudioFormat
+import io.github.yuroyami.kiteplayer.spi.AudioSinkBuffer
+import io.github.yuroyami.kiteplayer.spi.SampleFormat
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -64,17 +70,64 @@ class NightStageTest {
         assertTrue(gap < 27.0 - 12.0, "the 27 dB gap shrank only to $gap dB")
     }
 
+    /** [samples] as the ring's limiter hands them to the device. */
+    private fun behindTheRing(samples: FloatArray): FloatArray {
+        val format = AudioFormat(rate, 2, SampleFormat.F32)
+        val frames = samples.size / 2
+        val ring = KotlinAudioRing(format, frames)
+        assertEquals(frames, ring.write(samples, 0, frames, Pts(0)))
+        val out = FloatArray(samples.size)
+        var at = 0
+        val buffer = object : AudioSinkBuffer {
+            override val format: AudioFormat = format
+            override fun writeInterleaved(source: FloatArray, sourceOffset: Int, destinationFrameOffset: Int, frames: Int) {
+                source.copyInto(out, (at + destinationFrameOffset) * 2, sourceOffset, sourceOffset + frames * 2)
+            }
+            override fun writeSilence(frameOffset: Int, frames: Int) = Unit
+        }
+        while (at < frames) {
+            val want = minOf(512, frames - at)
+            assertEquals(want, ring.render(buffer, want, deadlineNanos = 1_000L + at))
+            at += want
+        }
+        return out
+    }
+
+    /** The amplitude of the left channel at [hz], over the frames [from] until [to]. */
+    private fun amplitudeAt(samples: FloatArray, from: Int, to: Int, hz: Double): Double {
+        var real = 0.0
+        var imaginary = 0.0
+        for (frame in from until to) {
+            val angle = 2 * PI * hz * frame / rate
+            real += samples[frame * 2] * cos(angle)
+            imaginary += samples[frame * 2] * sin(angle)
+        }
+        return 2 * sqrt(real * real + imaginary * imaginary) / (to - from)
+    }
+
+    /**
+     * The start of a loud sound is turned down, not cut flat (#1249): a full-scale tone straight
+     * after quiet speech, while the gain still lifts the speech, has no harmonics of a cut in its
+     * first 8 ms, and the ring's limiter keeps it within full scale.
+     */
     @Test
-    fun theOutputNeverPassesFullScale() {
+    fun theStartOfALoudSoundIsTurnedDownRatherThanCut() {
         val stage = NightStage(2, rate).apply { set(true) }
-        stage.run(tone(1.0, -33.0))
-        // A full-scale explosion straight after quiet speech, while the gain still lifts the speech.
-        val input = tone(0.5, -0.1)
-        val loud = stage.run(input)
-        // Nothing louder than the ceiling, unless the input itself was: the stage raises none past it.
-        val raised = loud.indices.filter { abs(loud[it]) > maxOf(NightStage.CEILING, abs(input[it])) + 1e-6f }
-        assertTrue(raised.isEmpty(), "${raised.size} samples were raised past the ceiling, the first to ${raised.firstOrNull()?.let { loud[it] }}")
-        assertTrue(loud.all { abs(it) <= 1f }, "the loudest sample was ${loud.maxOf { abs(it) }}")
+        val quiet = stage.run(tone(1.0, -40.0))
+        val loud = stage.run(tone(0.5, 0.0))
+        val heard = behindTheRing(quiet + loud)
+        assertTrue(heard.all { abs(it) <= 1f }, "the loudest sample was ${heard.maxOf { abs(it) }}")
+        val from = quiet.size / 2
+        val to = from + rate * 8 / 1_000
+        // Through a Hann window, because the gain moves inside these 8 ms and a bare cut-out of a
+        // tone that changes level leaks into every frequency.
+        val windowed = FloatArray((to - from) * 2) { index ->
+            val shape = 0.5 - 0.5 * cos(2.0 * PI * (index / 2) / (to - from))
+            (heard[from * 2 + index] * shape).toFloat()
+        }
+        val tone = amplitudeAt(windowed, 0, to - from, 1_000.0)
+        val odd = sqrt((3..15 step 2).sumOf { amplitudeAt(windowed, 0, to - from, it * 1_000.0).pow(2) })
+        assertTrue(odd < 0.001 * tone, "the odd harmonics are ${100 * odd / tone} percent of the tone")
     }
 
     @Test

@@ -9,7 +9,6 @@ import io.github.yuroyami.kiteffmpeg.StreamInfo
 import io.github.yuroyami.kiteplayer.spi.SubtitleFileReading
 import io.github.yuroyami.kiteplayer.subtitle.AssParser
 import io.github.yuroyami.kiteplayer.subtitle.BitmapRegion
-import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import io.github.yuroyami.kiteplayer.uri.FileUri
 import kotlinx.coroutines.CancellationException
@@ -39,8 +38,9 @@ internal object SubtitleFiles {
                 readNow(bytes, text, uri)
             } catch (cancellation: CancellationException) {
                 throw cancellation
-            } catch (_: Throwable) {
-                // FFmpeg has no reader for it, or the bytes are not what their name says.
+            } catch (_: Exception) {
+                // FFmpeg has no reader for it, or the bytes are not what their name says. An Error,
+                // such as a memory that ran out, goes to the engine, which names it (#1094).
                 null
             }
         }
@@ -86,6 +86,7 @@ internal object SubtitleFiles {
     private fun decodeAll(source: MediaSource, stream: StreamInfo, images: Boolean): List<SubtitleCue> {
         val track = AssParser.trackParser("")
         val cues = mutableListOf<SubtitleCue>()
+        val unpacked = UnpackedPictures()
         source.openSubtitleDecoder(stream).use { decoder ->
             source.openPacketReader(listOf(stream)).use { reader ->
                 while (cues.size < MAX_CUES) {
@@ -105,7 +106,7 @@ internal object SubtitleFiles {
                                 ?: packetEnd?.takeIf { it > start }
                                 ?: SubtitleCue.OPEN_END
                             if (images) {
-                                cues += picture(subtitle, start, end)
+                                cues += picture(subtitle, start, end, unpacked)
                             } else {
                                 subtitle.texts.forEach { event -> track.parseEvent(event, start, end)?.let(cues::add) }
                             }
@@ -118,7 +119,12 @@ internal object SubtitleFiles {
         return closed(cues)
     }
 
-    private fun picture(subtitle: io.github.yuroyami.kiteffmpeg.Subtitle, start: Long, end: Long): SubtitleCue.Bitmap {
+    private fun picture(
+        subtitle: io.github.yuroyami.kiteffmpeg.Subtitle,
+        start: Long,
+        end: Long,
+        unpacked: UnpackedPictures,
+    ): SubtitleCue.Bitmap {
         val images = subtitle.images.filter { it.width > 0 && it.height > 0 }
         val width = subtitle.canvasWidth.takeIf { it > 0 } ?: images.maxOfOrNull { it.x + it.width } ?: 1
         val height = subtitle.canvasHeight.takeIf { it > 0 } ?: images.maxOfOrNull { it.y + it.height } ?: 1
@@ -133,7 +139,7 @@ internal object SubtitleFiles {
                     height = image.height,
                     canvasWidth = width,
                     canvasHeight = height,
-                    bitmap = RgbaBitmap(image.width, image.height, image.rgba),
+                    bitmap = packedBitmap(image.width, image.height, image.rgba, unpacked),
                     forced = image.forced,
                 )
             },

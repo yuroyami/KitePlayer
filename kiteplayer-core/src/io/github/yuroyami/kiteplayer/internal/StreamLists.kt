@@ -122,7 +122,7 @@ private fun listOnDisk(item: MediaItem): ByteArray? {
     val hint = item.formatHint
     val named = if (hint == null) LIST_ENDINGS.any { name.endsWith(it) } else hint.lowercase() in LIST_HINTS
     if (!named) return null
-    return (readExternalFile(path, LIST_BYTES) as? ExternalFile.Read)?.bytes
+    return (readExternalFile(path, FileLimit(LIST_BYTES, "playlist")) as? ExternalFile.Read)?.bytes
 }
 
 /** The reader of [address] from the reader that [own] opens, which stays open until the stream's closes. */

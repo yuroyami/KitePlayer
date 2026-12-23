@@ -8,7 +8,7 @@ import platform.posix.FILE
 import platform.posix.fclose
 import platform.posix.fgetc
 
-internal actual fun readExternalFile(path: String, limit: Int): ExternalFile {
+internal actual fun readExternalFile(path: String, limit: FileLimit): ExternalFile {
     // fgetc and nothing else, deliberately. fseek, ftell and fread all speak platform-width
     // numbers (long, size_t), and this file compiles in the intermediate nativeMain source set,
     // which spans 32-bit watch targets beside the 64-bit world; the compiler rightly refuses
@@ -17,14 +17,16 @@ internal actual fun readExternalFile(path: String, limit: Int): ExternalFile {
     // is read once per selection; this is not a hot path.
     val file = openForReading(path) ?: return ExternalFile.Unreadable
     try {
-        var buffer = ByteArray(minOf(INITIAL_CAPACITY, limit))
+        var buffer = ByteArray(INITIAL_CAPACITY)
         var length = 0
+        var most = limit.bytes
         while (true) {
             val value = fgetc(file)
             if (value == EOF) break
-            if (length == limit) return ExternalFile.TooLarge
-            if (length == buffer.size) buffer = buffer.copyOf((buffer.size * 2).coerceAtMost(limit))
+            if (length == most) return ExternalFile.TooLarge
+            if (length == buffer.size) buffer = buffer.copyOf((buffer.size * 2).coerceAtMost(most))
             buffer[length++] = value.toByte()
+            if (length == SUBTITLE_HEAD_BYTES) most = limit.of(buffer, length)
         }
         return ExternalFile.Read(buffer.copyOf(length))
     } finally {

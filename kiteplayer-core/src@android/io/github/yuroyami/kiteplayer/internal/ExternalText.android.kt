@@ -1,20 +1,36 @@
 package io.github.yuroyami.kiteplayer.internal
 
-internal actual fun readExternalFile(path: String, limit: Int): ExternalFile {
+internal actual fun readExternalFile(path: String, limit: FileLimit): ExternalFile {
     val file = java.io.File(path)
     if (!file.isFile || !file.canRead()) return ExternalFile.Unreadable
-    // The length first, then a bounded read, because the file can grow between the two.
-    if (file.length() > limit) return ExternalFile.TooLarge
     return runCatching {
         file.inputStream().use { input ->
-            val buffer = ByteArray(minOf(file.length(), limit.toLong()).toInt() + 1)
+            val head = ByteArray(SUBTITLE_HEAD_BYTES)
             var length = 0
-            while (length < buffer.size) {
+            while (length < head.size) {
+                val read = input.read(head, length, head.size - length)
+                if (read < 0) break
+                length += read
+            }
+            val most = limit.of(head, length)
+            // The length first, then a bounded read, because the file can grow between the two.
+            val declared = file.length()
+            if (declared > most) return@use ExternalFile.TooLarge
+            var buffer = head.copyOf(maxOf(declared.toInt(), length))
+            while (true) {
+                if (length == buffer.size) {
+                    val more = input.read()
+                    if (more < 0) break
+                    if (length == most) return@use ExternalFile.TooLarge
+                    buffer = buffer.copyOf(minOf(most.toLong(), buffer.size * 2L).toInt())
+                    buffer[length++] = more.toByte()
+                    continue
+                }
                 val read = input.read(buffer, length, buffer.size - length)
                 if (read < 0) break
                 length += read
             }
-            if (length > limit) ExternalFile.TooLarge else ExternalFile.Read(buffer.copyOf(length))
+            ExternalFile.Read(if (length == buffer.size) buffer else buffer.copyOf(length))
         }
     }.getOrElse { ExternalFile.Unreadable }
 }

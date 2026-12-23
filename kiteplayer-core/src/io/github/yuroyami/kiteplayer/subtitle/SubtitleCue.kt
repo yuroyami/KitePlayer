@@ -799,10 +799,11 @@ public class RgbaBitmap internal constructor(
      * often to protect against a caller who mutates it is the wrong trade. Treat it as read-only:
      * writing to it changes what every other consumer of the same cue draws.
      *
-     * A bitmap made from a [source] builds this array on the first read and keeps it.
+     * A bitmap made from a [source] builds this array on the first read and keeps it, unless the
+     * source shares an array of its own.
      */
     public val pixels: ByteArray
-        get() = built ?: buildFromSource()
+        get() = built ?: source?.sharedPixels() ?: buildFromSource()
 
     init {
         require(width > 0 && height > 0) { "bitmap must have positive dimensions, got ${width}x$height" }
@@ -839,6 +840,12 @@ public class RgbaBitmap internal constructor(
 public fun interface RgbaPixelSource {
     /** Copies all `width * height * 4` premultiplied RGBA bytes into [destination] from [destinationOffset]. */
     public fun copyInto(destination: ByteArray, destinationOffset: Int)
+
+    /**
+     * The pixels in an array that this source looks after, for a source that decides itself how long
+     * they stay in memory, or null for the bitmap to build and keep one (#1094).
+     */
+    public fun sharedPixels(): ByteArray? = null
 }
 
 /** A bitmap whose [RgbaBitmap.pixels] are built from [source] when something first reads them (#898). */

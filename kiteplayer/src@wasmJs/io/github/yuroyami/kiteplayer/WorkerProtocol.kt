@@ -1189,6 +1189,8 @@ private fun encodeStats(stats: PlaybackStats): JsAny = record {
     put("syncMode", stats.syncMode)
     put("masterClock", stats.masterClock)
     put("lostFrames", stats.lostFrames)
+    put("damagedVideoInputs", stats.damagedVideoInputs)
+    put("damagedAudioInputs", stats.damagedAudioInputs)
 }
 
 private fun encodeTimedWarning(timed: TimedWarning): JsAny = record {
@@ -2388,6 +2390,8 @@ private fun decodeStats(o: JsAny): PlaybackStats {
         syncMode = o.enum<SyncMode>("syncMode") ?: default.syncMode,
         masterClock = o.enum<MasterClock>("masterClock") ?: default.masterClock,
         lostFrames = o.long("lostFrames"),
+        damagedVideoInputs = o.long("damagedVideoInputs") ?: default.damagedVideoInputs,
+        damagedAudioInputs = o.long("damagedAudioInputs") ?: default.damagedAudioInputs,
     )
 }
 

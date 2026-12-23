@@ -120,6 +120,11 @@ class WarningAuditTest {
                 "stopRecording, stop and close ends a running recording, or the file cannot be finished",
             "KiteFFmpegSource's packet copy in :kiteplayer-ffmpeg, when a write to the recording fails",
         )
+        is PlaybackWarning.SourceDamaged -> listOf(
+            "KiteFFmpegSource.readPacket in :kiteplayer-ffmpeg, when FFmpeg answers a read with invalid " +
+                "data and the next reads go on",
+            "PlaybackCore.noteDamage, when a decoder of the item first counts a damaged packet it skipped",
+        )
         is PlaybackWarning.AudioTapFailed -> listOf(
             "PlaybackCore.dropTap, when an attached AudioTap throws from onAudio on the feed worker " +
                 "or from onDiscontinuity where the ring is flushed; the tap is detached first",

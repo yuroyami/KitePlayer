@@ -82,6 +82,13 @@ public interface VideoDecoder : AutoCloseable {
     public val isDrained: Boolean
 
     /**
+     * How many damaged inputs this decoder skipped since it was made (#1335), for
+     * [io.github.yuroyami.kiteplayer.PlaybackStats.damagedVideoInputs]. The engine reads it from its
+     * actor, as it does [isDrained], so it is a pure read. The default is for a decoder that cannot tell.
+     */
+    public val damagedInputs: Long get() = 0
+
+    /**
      * Discards all internal state and enters [newGeneration].
      *
      * This is the only epoch boundary a decoder has. Every frame received after it carries
@@ -137,6 +144,13 @@ public interface AudioDecoder : AutoCloseable {
 
     /** True once [receive] has reported the end of the stream. See [VideoDecoder.isDrained]. */
     public val isDrained: Boolean
+
+    /**
+     * How many damaged inputs this decoder skipped since it was made (#1335), for
+     * [io.github.yuroyami.kiteplayer.PlaybackStats.damagedAudioInputs]. The engine reads it from its
+     * actor, as it does [isDrained], so it is a pure read. The default is for a decoder that cannot tell.
+     */
+    public val damagedInputs: Long get() = 0
 
     /** The only epoch boundary. See [VideoDecoder.flush]. */
     public suspend fun flush(newGeneration: Generation)

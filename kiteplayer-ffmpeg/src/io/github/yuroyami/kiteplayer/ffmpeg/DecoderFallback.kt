@@ -227,8 +227,21 @@ private class ReplayFallbackDecoder(
 
     private val drained = atomic(false)
 
+    /** Over the hardware decoder and the software one after it (#1335). */
+    override val damagedInputs: Long get() = damaged.value
+    private val damaged = atomic(0L)
+    private var damagedBefore = 0L
+    private var damagedOf: VideoDecoder? = null
+
     /** On the worker: what [isDrained] answers until the worker's next call. */
     private fun publishDrained() {
+        active?.let { decoder ->
+            if (decoder !== damagedOf) {
+                damagedBefore = damaged.value
+                damagedOf = decoder
+            }
+            damaged.value = damagedBefore + decoder.damagedInputs
+        }
         drained.value = !closed && replayOutputs.isEmpty() && hardwareOutputs.isEmpty() &&
             active?.isDrained == true && replaySuppressRemaining == 0L
     }

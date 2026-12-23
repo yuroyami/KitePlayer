@@ -1680,6 +1680,8 @@ private class KiteFFmpegVideoDecoder(
         // A graph can also exist with no chain, to convert a layout the engine does not model (#740).
         get() = decoder.isDrained && filteredPending.isEmpty() && (filterGraph == null || filterFlushed)
 
+    override val damagedInputs: Long get() = decoder.corruptDataSkipped
+
     override suspend fun receive(): VideoFrame? {
         val decoded = nextDecodedFrame() ?: return null
         val frame = decoded.picture
@@ -2108,6 +2110,8 @@ private class KiteFFmpegAudioDecoder(
     override val isDrained: Boolean
         get() = decoder.isDrained &&
             (filterDescription == null || filterGraph == null || (filterFlushed && filteredPending.isEmpty()))
+
+    override val damagedInputs: Long get() = decoder.corruptDataSkipped
 
     override suspend fun receive(): AudioBuffer? {
         val frame = nextFrame() ?: return null

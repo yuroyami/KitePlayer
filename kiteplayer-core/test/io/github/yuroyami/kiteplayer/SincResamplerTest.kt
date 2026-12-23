@@ -312,4 +312,44 @@ class SincResamplerTest {
         val below = noiseBelowTone(output, produced, 48_000, 10_000.0)
         assertTrue(below >= 85.0, "the resampler's noise sits only $below dB under a 10 kHz tone")
     }
+
+    /**
+     * From 176.4 kHz and more the filter has the same room in time as from 48 (#1129): a tone just
+     * past the new Nyquist stays under -70 dB where it folds, and 18 kHz keeps its level.
+     */
+    @Test
+    fun aLargeStepDownFoldsNothingBackAndKeepsTheTop() {
+        // From, to, a tone past the new Nyquist, and where it would come back.
+        val rows = listOf(
+            listOf(192_000, 44_100, 26_100, 18_000),
+            listOf(352_800, 48_000, 30_000, 18_000),
+            listOf(384_000, 48_000, 28_000, 20_000),
+            listOf(705_600, 48_000, 33_000, 15_000),
+        )
+        for ((from, to, hz, alias) in rows) {
+            val folded = runAll(resampler(from, to), tone(from / 2, from, hz = hz.toDouble()), from / 2)
+            val measured = folded.copyOfRange(100, folded.size - 100)
+            val down = -20.0 * kotlin.math.log10(amplitudeAt(measured, measured.size, to, alias.toDouble()))
+            assertTrue(down >= 70.0, "$hz Hz from $from to $to came back at $alias Hz only $down dB down")
+
+            val kept = runAll(resampler(from, to), tone(from / 2, from, hz = 18_000.0), from / 2)
+            val top = kept.copyOfRange(100, kept.size - 100)
+            val loss = -20.0 * kotlin.math.log10(amplitudeAt(top, top.size, to, 18_000.0))
+            assertTrue(loss < 0.5, "18 kHz lost $loss dB from $from to $to")
+        }
+    }
+
+    /** The longer filter's noise under a tone, and the tail it holds, stay as good as the short one's (#1129). */
+    @Test
+    fun theLongFilterCarriesOnlyItsOwnNoiseAndLosesNoTail() {
+        val resampler = resampler(192_000, 44_100)
+        val input = tone(192_000, 192_000, hz = 10_000.0)
+        val output = FloatArray(resampler.outputCapacity(192_000))
+        val produced = resampler.process(input, 192_000, output)
+        val below = noiseBelowTone(output, produced, 44_100, 10_000.0)
+        assertTrue(below >= 85.0, "the resampler's noise sits only $below dB under a 10 kHz tone")
+        val tail = FloatArray(resampler.outputCapacity(0))
+        val total = produced + resampler.flush(tail)
+        assertTrue(abs(total - 44_100) <= 1, "$total frames came out of one second")
+    }
 }

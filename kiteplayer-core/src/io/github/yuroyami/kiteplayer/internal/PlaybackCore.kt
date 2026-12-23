@@ -121,6 +121,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.channels.BufferOverflow
@@ -140,6 +141,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
@@ -2086,8 +2089,9 @@ internal class PlaybackCore(
 
     /**
      * The seek bar picture for [position] of the item that plays (#433). The actor names where the
-     * pictures come from, and the image is read here, off the actor, so a slow download holds no
-     * command. The picture's times count from the item's start and stay within it.
+     * pictures come from, and the image is read on the pictures' own lane, so a slow download holds
+     * no command and no thread of the caller. The picture's times count from the item's start and
+     * stay within it.
      */
     suspend fun thumbnailAt(position: Duration): io.github.yuroyami.kiteplayer.StreamThumbnail? {
         val reply = CompletableDeferred<ThumbnailTarget?>()
@@ -2098,7 +2102,7 @@ internal class PlaybackCore(
         val span = target.spans.lastOrNull { it.atUs <= positionUs } ?: return null
         val atUs = span.startUs + (positionUs - span.atUs)
         if (span.endUs != null && atUs >= span.endUs) return null
-        val picture = target.thumbnails.at(Pts(atUs)) ?: return null
+        val picture = readPicture(target.thumbnails, Pts(atUs)) ?: return null
         fun itemTime(fileTime: Duration): Duration {
             val us = fileTime.inWholeMicroseconds.coerceAtLeast(span.startUs).let { if (span.endUs != null) it.coerceAtMost(span.endUs) else it }
             return (us - span.startUs + span.atUs).microseconds
@@ -2113,6 +2117,32 @@ internal class PlaybackCore(
             start = itemTime(picture.start),
             end = itemTime(picture.end),
         )
+    }
+
+    /** Held while a picture is read, so one read runs at a time and the next finds its image kept. */
+    private val pictureLock = Mutex()
+
+    /**
+     * Reads one picture on the pictures' lane (#1365). A caller that gives up leaves a download that
+     * runs to finish, because the next step of its drag wants the same image, and a download given up
+     * at every step never ended. A call given up before its turn reads nothing.
+     */
+    private suspend fun readPicture(
+        thumbnails: io.github.yuroyami.kiteplayer.spi.PlayerThumbnails,
+        at: Pts,
+    ): io.github.yuroyami.kiteplayer.StreamThumbnail? {
+        val wanted = atomic(true)
+        val read = scope.async(dispatchers.pictures + looseWork) {
+            pictureLock.withLock { if (wanted.value) thumbnails.at(at) else null }
+        }
+        return try {
+            read.await()
+        } catch (cancellation: CancellationException) {
+            wanted.value = false
+            // The caller's own cancellation goes on. A read that the closing player ended has no picture.
+            currentCoroutineContext().ensureActive()
+            null
+        }
     }
 
     /** Where the pictures of the item that plays come from, and its clip, or null when it has none. Actor only. */

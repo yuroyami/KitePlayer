@@ -13,6 +13,7 @@ import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.Tracks
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
@@ -166,6 +167,35 @@ class ControlsStateTest {
         target.progress.value = Progress(position = 5.seconds)
         bar.stepBy((-10).seconds)
         assertEquals(listOf("seek 1m 40s KeyframeThenRefine", "seek 0s KeyframeThenRefine"), target.callsSoFar())
+    }
+
+    /** A drag inside one picture costs one call, and a drag past it asks once more, for the newest place (#1365). */
+    @Test
+    fun `a drag asks for one picture at a time`() {
+        fun tile(from: Int) = StreamThumbnail(ByteArray(4), "image/jpeg", 0, 0, 160, 90, from.seconds, (from + 10).seconds)
+        val answers = ArrayDeque<CompletableDeferred<StreamThumbnail?>>()
+        val target = ScriptedTarget(playing().copy(tracks = Tracks(thumbnails = ThumbnailSet())))
+        target.thumbnails = { CompletableDeferred<StreamThumbnail?>().also { answer -> answers += answer }.await() }
+        val bar = SeekBarState(target.source(), unconfined)
+
+        bar.startScrub(0.20f)
+        for (step in 1..9) bar.scrubTo(0.20f + step / 100f)
+        assertEquals(1, answers.size)
+        val first = tile(20)
+        answers[0].complete(first)
+        assertSame(first, bar.preview, "the answer still fits the newest place")
+        assertEquals(1, answers.size)
+
+        bar.scrubTo(0.45f)
+        bar.scrubTo(0.65f)
+        assertEquals(2, answers.size)
+        answers[1].complete(tile(40))
+        assertNull(bar.preview, "a picture of another place never shows")
+        val last = tile(60)
+        answers[2].complete(last)
+        assertSame(last, bar.preview)
+        assertEquals(listOf("thumbnail 20s", "thumbnail 45s", "thumbnail 1m 5s"), target.callsSoFar().filter { it.startsWith("thumbnail") })
+        bar.endScrub()
     }
 
     @Test

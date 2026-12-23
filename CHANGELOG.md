@@ -548,6 +548,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A drag along the seek bar shows its preview pictures on a slow network: one download runs to its
+  end, and the newest place is asked for next (#1365).
 - A station list opened with `open` keeps the headers of each entry, the names it gives and its text
   encoding, and works from a file on the disk too (#1312).
 - In Swift, `play` and `setSpeed` throw a typed error (#1204).

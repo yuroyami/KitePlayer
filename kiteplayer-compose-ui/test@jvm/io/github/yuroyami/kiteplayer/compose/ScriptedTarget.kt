@@ -19,7 +19,7 @@ internal class ScriptedTarget(snapshot: PlayerSnapshot = PlayerSnapshot(), progr
     val snapshot = mutableStateOf(snapshot)
     val progress = mutableStateOf(progress)
     val calls = mutableListOf<String>()
-    var thumbnails: (Duration) -> StreamThumbnail? = { null }
+    var thumbnails: suspend (Duration) -> StreamThumbnail? = { null }
     var refuseEverything = false
 
     fun source(scope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined)): ControlsSource =

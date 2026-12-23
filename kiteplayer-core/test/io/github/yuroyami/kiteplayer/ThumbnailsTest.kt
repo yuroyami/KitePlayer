@@ -2,11 +2,13 @@ package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.parseThumbnailVtt
 import io.github.yuroyami.kiteplayer.spi.PlayerThumbnails
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -93,6 +95,35 @@ class ThumbnailsTest {
             waited += 10.milliseconds
         }
         return true
+    }
+
+    /** A drag cancels each question before it is answered, and the image downloads once all the same (#1365). */
+    @Test
+    fun aDragThatGivesUpEachQuestionDownloadsAnImageOnce() = runTest {
+        var reading = 0
+        var overlapped = false
+        val started = mutableListOf<Long>()
+        val slow = object : PlayerThumbnails {
+            val inner = StreamPictures()
+            override val set = inner.set
+            override suspend fun at(position: Pts): StreamThumbnail {
+                if (reading++ > 0) overlapped = true
+                started += position.micros
+                kotlinx.coroutines.delay(300)
+                reading--
+                return inner.at(position)
+            }
+        }
+        val harness = opened(MediaItem("scripted://media"), MediaScript(durationUs = 60_000_000, thumbnails = slow))
+        for (step in 1..10) {
+            val question = launch { harness.core.thumbnailAt(step.seconds) }
+            harness.run(16.milliseconds)
+            question.cancel()
+        }
+        assertEquals(StreamThumbnail::class, harness.core.thumbnailAt(15.seconds)?.let { it::class })
+        assertEquals(listOf(1_000_000L, 15_000_000L), started, "the questions given up before their turn read nothing")
+        assertFalse(overlapped)
+        harness.close()
     }
 
     @Test

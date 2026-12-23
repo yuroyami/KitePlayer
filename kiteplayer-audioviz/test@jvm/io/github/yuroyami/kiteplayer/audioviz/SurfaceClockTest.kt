@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
@@ -196,5 +198,41 @@ class SurfaceClockTest {
 
     private companion object {
         const val DISPLAY_RATE = 120
+    }
+
+    /** Holding the picture on a drop must not keep the drawing from its steps, or nothing asks for the next frame (#1461). */
+    @Test
+    fun aDropDoesNotFreezeACustomDrawingInALayer() {
+        val drawnAt = ArrayList<Long>()
+        var drops = 0
+        val drawing = object : Visualization {
+            override val name: String = "custom"
+            override fun DrawScope.draw(state: VizRenderState) {
+                if (state.deltaSeconds <= 0f) return
+                drawnAt += state.frame.ptsMicros
+                if (state.frame.drop) drops++
+            }
+        }
+        val frame = mutableStateOf(SpectrumFrame.silent(8, 16))
+        val bars = FloatArray(8) { 0.5f }
+        var step = 0
+        val screen = Screen {
+            Box(Modifier.graphicsLayer()) {
+                VisualizerSurface(drawing, { frame.value }, VizPalette.Prism, Modifier.fillMaxSize())
+            }
+        }
+        try {
+            screen.play(1f) {
+                val pulse = if (step < 30) 0f else (1f - (step - 30) / 60f).coerceAtLeast(0f)
+                frame.value = SpectrumFrame(step * 1_000_000L / DISPLAY_RATE, bars, bars, FloatArray(16), 0.5f, 0.5f, 0.5f, 0.5f, 0f, 0f,
+                    drop = step == 30, dropPulse = pulse)
+                step++
+            }
+        } finally {
+            screen.close()
+        }
+        val late = drawnAt.count { it > 60 * 1_000_000L / DISPLAY_RATE }
+        assertTrue(late > 50, "of the last sixty frames the drawing got $late")
+        assertEquals(1, drops, "the drop itself")
     }
 }

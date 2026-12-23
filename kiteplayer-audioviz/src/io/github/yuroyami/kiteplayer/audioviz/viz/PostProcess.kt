@@ -271,6 +271,7 @@ internal fun PostProcessedBox(
     content: @Composable () -> Unit,
 ) {
     val scene = rememberGraphicsLayer()
+    val unseen = rememberGraphicsLayer()
     val steady = rememberPassLayers()
     val arriving = rememberPassLayers()
     val grain = remember { lazy { ShaderBrush(ImageShader(grainTile(), TileMode.Repeated, TileMode.Repeated)) } }
@@ -318,7 +319,11 @@ internal fun PostProcessedBox(
             // The moment a drop lands the picture sticks for two frames, the way a signal catches,
             // and then it tears.
             val glitch = post.glitch || incoming?.spec?.glitch == true
-            if (!(glitch && hold.holding(current.dropPulse))) {
+            if (glitch && hold.holding(current.dropPulse)) {
+                // The drawing still runs, out of sight. It gets the drop itself, and its read of the
+                // clock is what brings the next frame: without it nothing drew again (#1461).
+                unseen.record { this@drawWithContent.drawContent() }
+            } else {
                 scene.record { this@drawWithContent.drawContent() }
                 hold.recorded = true
             }

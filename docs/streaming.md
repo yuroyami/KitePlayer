@@ -245,6 +245,11 @@ the server sends it as text, XML or bytes, by its root element.
 - An audio or subtitle track takes its set's `Label` as its title, `main` sound is the default,
   `forced-subtitle` is a forced track, and the player marks `caption` and `description` as
   accessibility tracks.
+- One picture plays: the first video set with the role `main`, or else the first with no role. Its
+  qualities are its own representations and those of the sets that belong to it: a set that the
+  `adaptation-set-switching` property joins to it, or one of the same `Viewpoint` with the role
+  `main` or no role, such as the same film in another codec. Another picture, such as sign language
+  or a second camera, is left out (#1164).
 - Segment templates, numbered or with a timeline, segment lists, and single files all play: an
   MP4 file through its segment index (`sidx`), and a WebM file through its `Cues`.
 - Subtitle sets of WebVTT play as they are. The player serves sets of TTML, and of TTML or WebVTT

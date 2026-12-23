@@ -95,7 +95,9 @@ public open class KitePlayerView @JvmOverloads constructor(
                 val generation = ++rendererGeneration
                 val renderer = factory.create(
                     onOverlay = { overlay ->
-                        runForRenderer(generation) { subtitleView.showOverlay(overlay) }
+                        // Built here, on the engine's thread, so the main thread only draws them (#1420).
+                        val prepared = subtitleView.prepare(overlay)
+                        runForRenderer(generation) { subtitleView.show(prepared) }
                     },
                     onVideoGeometry = { size, rotationDegrees, crop ->
                         runForRenderer(generation) {
@@ -126,7 +128,7 @@ public open class KitePlayerView @JvmOverloads constructor(
                             configurationFailure.addSuppressed(closeFailure)
                         }
                     } finally {
-                        subtitleView.showOverlay(null)
+                        subtitleView.show(subtitleView.prepare(null))
                         setVideoGeometry(null, 0, null)
                     }
                     throw configurationFailure
@@ -155,7 +157,7 @@ public open class KitePlayerView @JvmOverloads constructor(
                 presentedBefore += renderer.presentedFrames
                 supersededBefore += renderer.supersededFrames
                 failedBefore += renderer.failedFrames
-                subtitleView.showOverlay(null)
+                subtitleView.show(subtitleView.prepare(null))
                 setVideoGeometry(null, 0, null)
             }
         },

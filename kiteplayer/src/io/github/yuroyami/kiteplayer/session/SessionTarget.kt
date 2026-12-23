@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PlaybackStatus
+import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.TrackKind
 
 /**
@@ -41,6 +42,10 @@ internal fun KitePlayer.pauseFromRemote() {
     val _ = runCatching { pause() }
 }
 
+/** Whether the item plays a picture, and not only a cover. See [SessionTarget.hasPicture]. */
+internal val PlayerSnapshot.playsPicture: Boolean
+    get() = tracks.selectedTrack(TrackKind.Video)?.isCoverArt == false
+
 internal class PlayerSessionTarget(private val player: KitePlayer) : SessionTarget {
     // Buffering and a queue's next open count: the engine starts the sound by itself once data
     // arrives, so a guard that waited for Playing let it start over a call (#226).
@@ -48,7 +53,7 @@ internal class PlayerSessionTarget(private val player: KitePlayer) : SessionTarg
     override val transportMark: Long get() = player.transportMark
     override val videoEnabled: Boolean get() = player.state.value.videoEnabled
     override val hasPicture: Boolean
-        get() = player.state.value.tracks.selectedTrack(TrackKind.Video)?.isCoverArt == false
+        get() = player.state.value.playsPicture
     override fun play() = player.playFromRemote()
     override fun pause() = player.pauseFromRemote()
     override fun setDuckLevel(level: Float) = player.setDuckLevel(level)

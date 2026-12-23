@@ -122,8 +122,35 @@ class InterruptionMachineTest {
         assertFalse(decision.ducked)
     }
 
+    /** A listener who presses play while the prompt speaks must not hear the song over it (#1480). */
     @Test
-    fun `a paused player is not ducked`() {
-        assertFalse(machine().on(InterruptionEvent.LostTransientCanDuck, playing = false).ducked)
+    fun aPausedPlayerIsDuckedUntilTheGain() {
+        val machine = machine()
+        assertTrue(machine.on(InterruptionEvent.LostTransientCanDuck, playing = false).ducked)
+        val gained = machine.on(InterruptionEvent.Gained, playing = false)
+        assertFalse(gained.ducked)
+        assertEquals(SessionTransport.None, gained.transport)
+    }
+
+    /** A call that begins before the navigation prompt ends finds the player paused (#1480). */
+    @Test
+    fun aSecondShortLossKeepsThePromiseToPlayAgain() {
+        for (first in listOf(InterruptionEvent.LostTransientCanDuck, InterruptionEvent.LostTransient)) {
+            val machine = InterruptionMachine(InterruptionPolicy(duckOnTransient = false))
+            assertEquals(SessionTransport.Pause, machine.on(first, playing = true).transport)
+            assertEquals(SessionTransport.None, machine.on(InterruptionEvent.LostTransient, playing = false).transport)
+            assertEquals(SessionTransport.Resume, machine.on(InterruptionEvent.Gained, playing = false).transport)
+        }
+    }
+
+    @Test
+    fun headphonesPulledOutBetweenTwoShortLossesEndTheResume() {
+        for (ends in listOf(InterruptionEvent.BecameNoisy, InterruptionEvent.Lost)) {
+            val machine = machine()
+            machine.on(InterruptionEvent.LostTransient, playing = true)
+            machine.on(ends, playing = false)
+            machine.on(InterruptionEvent.LostTransient, playing = false)
+            assertEquals(SessionTransport.None, machine.on(InterruptionEvent.Gained, playing = false).transport, "$ends")
+        }
     }
 }

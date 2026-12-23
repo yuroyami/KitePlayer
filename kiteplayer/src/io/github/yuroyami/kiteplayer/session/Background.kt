@@ -84,6 +84,22 @@ internal class BackgroundMachine(private val policy: BackgroundPolicy) {
         return decide(seenBefore, playing, videoEnabled)
     }
 
+    /**
+     * The item got a picture: a slow open finished, or the queue went from a song to a film. When
+     * nobody sees it, it is parked as one that was there when the application left (#1465).
+     */
+    fun onPicture(videoEnabled: Boolean): BackgroundDecision =
+        if (seen || policy != BackgroundPolicy.ContinueAudio || !videoEnabled) NOTHING
+        else goneFromView(playing = false, videoEnabled = true)
+
+    /** The handle closes: a picture the policy parked comes back, and nothing is played. */
+    fun onRelease(): BackgroundDecision {
+        val parked = videoParkedByPolicy
+        videoParkedByPolicy = false
+        pausedByPolicy = false
+        return BackgroundDecision(SessionTransport.None, if (parked) true else null)
+    }
+
     private fun decide(seenBefore: Boolean, playing: Boolean, videoEnabled: Boolean): BackgroundDecision =
         when {
             seen == seenBefore -> NOTHING
@@ -187,6 +203,16 @@ internal class BackgroundApplier(
     /** A picture in picture window opened, or closed. */
     fun handleWindow(showing: Boolean) {
         apply(machine.onWindow(showing, target.playing, parkablePicture))
+    }
+
+    /** Whether the item has a picture. The platform handle tells each change, on its own thread. */
+    fun handlePicture(present: Boolean) {
+        if (present) apply(machine.onPicture(parkablePicture))
+    }
+
+    /** Gives back what the policy took, on close. A player that closed first refuses, and needs nothing. */
+    fun release() {
+        val _ = runCatching { apply(machine.onRelease()) }
     }
 
     /**

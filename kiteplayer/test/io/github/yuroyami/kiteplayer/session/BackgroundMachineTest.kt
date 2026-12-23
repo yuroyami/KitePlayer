@@ -280,4 +280,53 @@ class BackgroundMachineTest {
         assertNull(activities.onStopped(earlier, changingConfiguration = false), "the later activity is still on screen")
         assertEquals(false, activities.onStopped(later, changingConfiguration = false))
     }
+
+    /** A slow open, or a queue that goes from a song to a film, brings the picture while away (#1465). */
+    @Test
+    fun aPictureThatStartsWhileTheAppIsAwayIsParkedUntilItReturns() {
+        val target = FakeTarget(hasPicture = false)
+        val applier = BackgroundApplier(target, BackgroundPolicy.ContinueAudio)
+        applier.handlePicture(present = false)
+        applier.handle(foreground = false)
+        target.hasPicture = true
+        applier.handlePicture(present = true)
+        assertEquals(false, target.videoEnabled, "a film decodes its picture for a screen nobody sees")
+        target.hasPicture = false
+        applier.handlePicture(present = false)
+        target.hasPicture = true
+        applier.handlePicture(present = true)
+        applier.handle(foreground = true)
+        assertEquals(listOf("video false", "video true"), target.calls)
+        applier.handlePicture(present = true)
+        assertEquals(listOf("video false", "video true"), target.calls, "a picture on the screen is not parked")
+    }
+
+    @Test
+    fun aPictureTheAppTurnedOffOrMayDecodeIsLeftAlone() {
+        val off = FakeTarget(videoEnabled = false)
+        BackgroundApplier(off, BackgroundPolicy.ContinueAudio).apply {
+            handle(foreground = false)
+            handlePicture(present = true)
+            release()
+        }
+        assertEquals(emptyList(), off.calls)
+        val ignored = FakeTarget(hasPicture = false)
+        BackgroundApplier(ignored, BackgroundPolicy.Ignore).apply {
+            handle(foreground = false)
+            ignored.hasPicture = true
+            handlePicture(present = true)
+        }
+        assertEquals(emptyList(), ignored.calls)
+    }
+
+    /** A session closed in the background left the player with sound and no picture (#1465). */
+    @Test
+    fun closingWhileAwayGivesThePictureBack() {
+        val target = FakeTarget()
+        val applier = BackgroundApplier(target, BackgroundPolicy.ContinueAudio)
+        applier.handle(foreground = false)
+        applier.release()
+        applier.release()
+        assertEquals(listOf("video false", "video true"), target.calls)
+    }
 }

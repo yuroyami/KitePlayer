@@ -86,6 +86,9 @@ class SecondarySubtitleTest {
             texts(harness.core.subtitleCues.value),
             "a secondary track chosen with the primary off drew nothing",
         )
+        // The dump marks the second track as selected too (#1275).
+        val marked = harness.core.diagnosticsDump().lines().filter { it.startsWith("  * ") }
+        assertTrue(marked.any { "${TrackId(3)} " in it }, "$marked")
         harness.core.selectSecondarySubtitle(null)
         harness.run(300.milliseconds)
         assertEquals(emptyList(), texts(harness.core.subtitleCues.value), "clearing the only track left its line on screen")

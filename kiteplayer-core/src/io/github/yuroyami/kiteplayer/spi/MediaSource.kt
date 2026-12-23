@@ -271,7 +271,7 @@ public interface PlayerMediaSource : AutoCloseable {
      * concurrently with, or after, the backend session's close.
      *
      * @return false when this source cannot interrupt, in which case the caller must keep
-     *         waiting, exactly as every engine before this member existed did.
+     *         waiting.
      */
     public fun interrupt(): Boolean = false
 

@@ -1546,9 +1546,6 @@ public class DownmixConfig(
      * and summing it into two full-range speakers makes film audio boom and eats the headroom the
      * dialogue needs.
      *
-     * The engine used to fold it in at -3 dB, and the surround fixtures kept their LFE silent so
-     * that the disagreement with FFmpeg never showed up in a test.
-     *
      * True folds it in, at -3 dB into each front speaker or at unity into a lone centre, which is
      * FFmpeg with an LFE level of 1. That is for a caller who would rather keep the content than
      * match the reference.

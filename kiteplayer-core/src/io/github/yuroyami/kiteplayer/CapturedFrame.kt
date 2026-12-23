@@ -18,11 +18,8 @@ import io.github.yuroyami.kiteplayer.spi.VideoFrame
  * say so with [PlaybackWarning.HdrToneMapped]. **A captured frame has had none of that done to
  * it.** Its samples carry the source's own transfer function, so a PQ or HLG capture converted
  * naively as if it were SDR shows flat highlights and reads dull. [colorSpace] carries what it
- * actually is; convert accordingly.
- *
- * This used to be announced as a `TonemappingUnavailable` warning during playback, which told
- * every viewer about a caveat that only concerns a caller doing its own conversion
- * It lives here now, where that caller will meet it.
+ * actually is; convert accordingly. No warning during playback says so, because this concerns only
+ * a caller that does its own conversion.
  */
 public class CapturedFrame internal constructor(
     override val pts: Pts,

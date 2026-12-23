@@ -137,7 +137,15 @@ public interface AudioDecoder : AutoCloseable {
     /** What this decoder produces. May change mid-stream, which the engine handles. */
     public val outputFormat: AudioFormat
 
-    /** Offers a packet, or null to start the drain. False means receive before offering again, as for [VideoDecoder.send]. */
+    /**
+     * Offers a packet, or null to start the drain.
+     *
+     * @return false when the decoder did not accept the packet and the caller must [receive] before
+     *         offering it again. Refuse a packet only while a decoded buffer waits, because the player
+     *         ends playback when that [receive] gives null. This is stricter than [VideoDecoder.send],
+     *         whose caller offers the packet again. A decoder with a worker of its own waits in here,
+     *         until it can take the packet or has a buffer to give.
+     */
     public suspend fun send(packet: PlayerPacket?): Boolean
     /** The next decoded buffer, or null when more input is needed. The caller closes it. */
     public suspend fun receive(): AudioBuffer?

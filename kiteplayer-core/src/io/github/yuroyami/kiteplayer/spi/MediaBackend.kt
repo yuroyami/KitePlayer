@@ -7,12 +7,7 @@ import io.github.yuroyami.kiteplayer.MediaItem
  *
  * A backend is asked to open a media item and answers with a [BackendSession]: the packet cursor plus
  * the decoder factories that go with it. The engine never assembles those pieces itself, and that is
- * the whole point of this interface.
- *
- * The shape it replaces was a bag of independent factories. It could not build a generic session,
- * because it had no audio decoder factory and no subtitle decoder factory, so the one working pipeline
- * in the repository reached the decoders by downcasting the source to the FFmpeg implementation. A
- * downcast in the engine is a backend the engine cannot replace.
+ * the whole point of this interface: a backend brings all of it, so an application can replace it.
  *
  * Nothing is discovered. Kotlin/Native has no classpath service lookup, so there is no such thing as
  * "the platform default found on the classpath": whoever creates the player passes a backend in, or

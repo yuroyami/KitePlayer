@@ -1,0 +1,206 @@
+import Foundation
+import KitePlayerKit
+
+// The rest of the player's waiting calls. Each one is `async throws`, throws what `open` throws,
+// and is cancelled with its Swift task.
+
+extension KitePlayer {
+
+    // MARK: Tracks
+
+    /// Selects `track`, one of the tracks of the snapshot. Its kind comes with it.
+    @discardableResult
+    public func selectTrack(_ track: TrackInfo) async throws -> TrackChange {
+        try await kotlinCall { done in KiteSwift.shared.selectTrack(player: self.kotlin, kind: track.kind, track: track.id, done: done) }
+    }
+
+    /// Turns the tracks of `kind` off, for example the subtitles.
+    @discardableResult
+    public func deselectTrack(_ kind: TrackKind) async throws -> TrackChange {
+        try await kotlinCall { done in KiteSwift.shared.deselectTrack(player: self.kotlin, kind: kind, done: done) }
+    }
+
+    /// Shows `track` as a second line of subtitles.
+    @discardableResult
+    public func selectSecondarySubtitle(_ track: TrackInfo) async throws -> TrackChange {
+        try await kotlinCall { done in KiteSwift.shared.selectSecondarySubtitle(player: self.kotlin, track: track.id, done: done) }
+    }
+
+    /// Takes the second line of subtitles away.
+    @discardableResult
+    public func deselectSecondarySubtitle() async throws -> TrackChange {
+        try await kotlinCall { done in KiteSwift.shared.deselectSecondarySubtitle(player: self.kotlin, done: done) }
+    }
+
+    /// Picks one entry of `snapshot.tracks.variants`, or nil to let the player choose.
+    public func selectVariant(_ index: Int?) async throws {
+        try await kotlinCall { done in
+            if let index { return KiteSwift.shared.selectVariant(player: self.kotlin, index: Int32(index), done: done) }
+            return KiteSwift.shared.selectVariantAutomatically(player: self.kotlin, done: done)
+        }
+    }
+
+    /// Picks a program of a stream that carries several, or nil to let the player choose.
+    public func selectProgram(_ number: Int?) async throws {
+        try await kotlinCall { done in
+            if let number { return KiteSwift.shared.selectProgram(player: self.kotlin, number: Int32(number), done: done) }
+            return KiteSwift.shared.selectProgramAutomatically(player: self.kotlin, done: done)
+        }
+    }
+
+    /// Picks one of `snapshot.editions`.
+    public func selectEdition(_ index: Int) async throws {
+        try await kotlinCall { done in KiteSwift.shared.selectEdition(player: self.kotlin, index: Int32(index), done: done) }
+    }
+
+    // MARK: Subtitles
+
+    /// Adds a subtitle file to the item that plays, and returns the id of its track.
+    @discardableResult
+    public func addExternalSubtitle(_ source: SubtitleSource) async throws -> Int32 {
+        let value: KotlinInt = try await kotlinCall { done in KiteSwift.shared.addExternalSubtitle(player: self.kotlin, source: source, done: done) }
+        return value.int32Value
+    }
+
+    /// Reads an added subtitle file again, with `encoding` when its own guess was wrong.
+    public func reloadExternalSubtitle(_ track: TrackInfo, encoding: String? = nil) async throws {
+        try await kotlinCall { done in KiteSwift.shared.reloadExternalSubtitle(player: self.kotlin, track: track.id, encoding: encoding, done: done) }
+    }
+
+    /// Seeks to a line of the subtitles: 0 the one showing, 1 the next, -1 the one before. Returns the new position.
+    @discardableResult
+    public func seekToSubtitleLine(offset: Int = 0) async throws -> TimeInterval {
+        let value: KotlinDouble = try await kotlinCall { done in KiteSwift.shared.seekToSubtitleLine(player: self.kotlin, offset: Int32(offset), done: done) }
+        return value.doubleValue
+    }
+
+    /// Moves the subtitle delay so that the line `offset` away shows now. Returns the new delay.
+    @discardableResult
+    public func stepSubtitleDelay(offset: Int) async throws -> TimeInterval {
+        let value: KotlinDouble = try await kotlinCall { done in KiteSwift.shared.stepSubtitleDelay(player: self.kotlin, offset: Int32(offset), done: done) }
+        return value.doubleValue
+    }
+
+    // MARK: Chapters and live streams
+
+    /// Seeks to the start of one of `snapshot.chapters`.
+    public func seekToChapter(_ index: Int) async throws {
+        try await kotlinCall { done in KiteSwift.shared.seekToChapter(player: self.kotlin, index: Int32(index), done: done) }
+    }
+
+    public func nextChapter() async throws {
+        try await kotlinCall { done in KiteSwift.shared.nextChapter(player: self.kotlin, done: done) }
+    }
+
+    /// Goes to the start of the chapter, or to the one before when it has only just started.
+    public func previousChapter() async throws {
+        try await kotlinCall { done in KiteSwift.shared.previousChapter(player: self.kotlin, done: done) }
+    }
+
+    /// Seeks to the newest part of a live stream.
+    public func seekToLiveEdge() async throws {
+        try await kotlinCall { done in KiteSwift.shared.seekToLiveEdge(player: self.kotlin, done: done) }
+    }
+
+    /// Seeks to what was broadcast at `date`, in a stream that states its time of day.
+    public func seek(toTimeOfDay date: Date) async throws {
+        try await kotlinCall { done in KiteSwift.shared.seekToTimeOfDay(player: self.kotlin, epochMillis: Int64(date.timeIntervalSince1970 * 1000), done: done) }
+    }
+
+    /// Skips the advertisement that plays. False when none can be skipped now.
+    @discardableResult
+    public func skipInterstitial() async throws -> Bool {
+        let value: KotlinBoolean = try await kotlinCall { done in KiteSwift.shared.skipInterstitial(player: self.kotlin, done: done) }
+        return value.boolValue
+    }
+
+    // MARK: Queue
+
+    /// Opens a list of items at `startIndex`.
+    public func openQueue(_ items: [MediaItem], startIndex: Int = 0) async throws {
+        try await kotlinCall { done in KiteSwift.shared.openQueue(player: self.kotlin, items: items, startIndex: Int32(startIndex), done: done) }
+    }
+
+    /// Opens a playlist file, such as M3U.
+    public func openPlaylist(_ url: URL, startIndex: Int = 0, headers: [String: String] = [:]) async throws {
+        try await kotlinCall { done in KiteSwift.shared.openPlaylist(player: self.kotlin, uri: Self.address(url), startIndex: Int32(startIndex), headers: headers, done: done) }
+    }
+
+    /// Reads a playlist file and opens nothing.
+    public func readPlaylist(_ url: URL, headers: [String: String] = [:]) async throws -> [MediaItem] {
+        try await kotlinCall { done in KiteSwift.shared.readPlaylist(player: self.kotlin, uri: Self.address(url), headers: headers, done: done) }
+    }
+
+    public func next() async throws {
+        try await kotlinCall { done in KiteSwift.shared.next(player: self.kotlin, done: done) }
+    }
+
+    public func previous() async throws {
+        try await kotlinCall { done in KiteSwift.shared.previous(player: self.kotlin, done: done) }
+    }
+
+    /// Adds items at `index`, or at the end for nil.
+    public func addToQueue(_ items: [MediaItem], at index: Int? = nil) async throws {
+        try await kotlinCall { done in
+            if let index { return KiteSwift.shared.insertInQueue(player: self.kotlin, items: items, index: Int32(index), done: done) }
+            return KiteSwift.shared.addToQueue(player: self.kotlin, items: items, done: done)
+        }
+    }
+
+    public func removeFromQueue(at index: Int) async throws {
+        try await kotlinCall { done in KiteSwift.shared.removeFromQueue(player: self.kotlin, index: Int32(index), done: done) }
+    }
+
+    public func moveInQueue(from: Int, to: Int) async throws {
+        try await kotlinCall { done in KiteSwift.shared.moveInQueue(player: self.kotlin, from: Int32(from), to: Int32(to), done: done) }
+    }
+
+    /// Removes every item but the one that plays.
+    public func clearQueue() async throws {
+        try await kotlinCall { done in KiteSwift.shared.clearQueue(player: self.kotlin, done: done) }
+    }
+
+    /// Names the item that plays, for the lock screen.
+    public func setItemDetails(title: String?, artist: String? = nil, album: String? = nil) async throws {
+        try await kotlinCall { done in KiteSwift.shared.setItemDetails(player: self.kotlin, title: title, artist: artist, album: album, done: done) }
+    }
+
+    /// Goes back to what `kotlin.memento()` noted, for example after the app was ended.
+    public func restore(_ memento: PlayerMemento) async throws {
+        try await kotlinCall { done in KiteSwift.shared.restore(player: self.kotlin, memento: memento, done: done) }
+    }
+
+    // MARK: Pictures and recording
+
+    /// Shows the next frame of a paused player, or the one before.
+    public func stepFrame(_ direction: StepDirection = .forward) async throws {
+        try await kotlinCall { done in KiteSwift.shared.stepFrame(player: self.kotlin, direction: direction, done: done) }
+    }
+
+    /// The picture on screen, at its own size.
+    public func captureFrame(withSubtitles: Bool = false) async throws -> CapturedFrame {
+        try await kotlinCall { done in KiteSwift.shared.captureFrame(player: self.kotlin, withSubtitles: withSubtitles, done: done) }
+    }
+
+    /// The seek bar picture for a moment, or nil when the item has none.
+    public func thumbnail(at seconds: TimeInterval) async throws -> StreamThumbnail? {
+        try await kotlinCallOrNil { done in KiteSwift.shared.thumbnailAt(player: self.kotlin, seconds: seconds, done: done) }
+    }
+
+    /// Writes what plays to a file at `path`, with no new encoding, until ``stopRecording()``.
+    public func startRecording(to path: String) async throws {
+        try await kotlinCall { done in KiteSwift.shared.startRecording(player: self.kotlin, path: path, done: done) }
+    }
+
+    public func stopRecording() async throws {
+        try await kotlinCall { done in KiteSwift.shared.stopRecording(player: self.kotlin, done: done) }
+    }
+
+    /// Reads what a file or a stream holds, with no playback. `cover` also reads its picture.
+    public func inspect(_ item: MediaItem, cover: Bool = false) async throws -> MediaInspection {
+        try await kotlinCall { done in KiteSwift.shared.inspect(player: self.kotlin, media: item, cover: cover, done: done) }
+    }
+
+    /// What the player opens for `url`: the path of a file, or the whole address.
+    nonisolated static func address(_ url: URL) -> String { url.isFileURL ? url.path : url.absoluteString }
+}

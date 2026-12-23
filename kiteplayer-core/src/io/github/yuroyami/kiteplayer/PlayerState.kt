@@ -3,6 +3,8 @@ package io.github.yuroyami.kiteplayer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.ZERO
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.experimental.ExperimentalObjCName
+import kotlin.native.ObjCName
 
 /**
  * Everything about the player that changes rarely, as one immutable value.
@@ -1010,6 +1012,9 @@ public enum class PlaybackStatus {
 }
 
 /** Position and buffered extent, sampled on a timer. */
+// Foundation has a Progress too, so Swift reads this one by another name (#1090).
+@OptIn(ExperimentalObjCName::class)
+@ObjCName(swiftName = "PlayerProgress")
 public class Progress(
     public val position: Duration = ZERO,
     /** How far ahead of [position] the demuxer has read, as a duration of media. */

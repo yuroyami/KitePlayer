@@ -2,7 +2,7 @@ import Foundation
 import KitePlayerKit
 
 /// Why a call to the player failed.
-public enum KitePlayerFailure: Error, CustomStringConvertible {
+public enum KitePlayerFailure: LocalizedError, CustomStringConvertible {
     /// Playback stopped for a reason the player names.
     case playback(PlayerError, message: String)
     /// The call was not legal now, or an argument was out of range.
@@ -14,6 +14,9 @@ public enum KitePlayerFailure: Error, CustomStringConvertible {
         case let .refused(message): return message
         }
     }
+
+    /// The same text, which is what `localizedDescription` gives.
+    public var errorDescription: String? { description }
 }
 
 /// The Swift error for a Kotlin throwable. A Kotlin cancellation becomes Swift's `CancellationError`.
@@ -25,7 +28,19 @@ func swiftError(_ throwable: KotlinThrowable) -> Error {
     return KitePlayerFailure.refused(throwable.message ?? "\(throwable)")
 }
 
-/// Holds the Kotlin task of a call, so a Swift cancellation that comes first or later reaches it.
+/// Runs a Kotlin call that returns at once, and gives its exception as the error that every other call
+/// throws. Kotlin's own form is an `NSError` with the exception inside.
+func kotlinThrows(_ call: () throws -> Void) throws {
+    do {
+        try call()
+    } catch let error as NSError {
+        guard let throwable = error.userInfo["KotlinException"] as? KotlinThrowable else { throw error }
+        throw swiftError(throwable)
+    }
+}
+
+/// Holds the Kotlin task of a call or a watch, so a Swift cancellation that comes first or later reaches
+/// it. A Kotlin task can be cancelled from any thread.
 private final class TaskBox: @unchecked Sendable {
     private let lock = NSLock()
     private var task: KiteTask?
@@ -65,38 +80,45 @@ func kotlinCall(_ start: @escaping (@escaping (KotlinThrowable?) -> Void) -> Kit
 
 /// [kotlinCall] for a call with a result.
 func kotlinCall<T>(_ start: @escaping (@escaping (T?, KotlinThrowable?) -> Void) -> KiteTask) async throws -> T {
+    guard let value = try await kotlinCallOrNil(start) else {
+        throw KitePlayerFailure.refused("the call returned nothing")
+    }
+    return value
+}
+
+/// [kotlinCall] for a call whose result can be nothing.
+func kotlinCallOrNil<T>(_ start: @escaping (@escaping (T?, KotlinThrowable?) -> Void) -> KiteTask) async throws -> T? {
     let box = TaskBox()
-    return try await withTaskCancellationHandler {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
+    let result: Handed<T?> = try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Handed<T?>, Error>) in
             box.set(start { value, failure in
-                if let failure {
-                    continuation.resume(throwing: swiftError(failure))
-                } else if let value {
-                    continuation.resume(returning: value)
-                } else {
-                    continuation.resume(throwing: KitePlayerFailure.refused("the call returned nothing"))
-                }
+                if let failure { continuation.resume(throwing: swiftError(failure)) } else { continuation.resume(returning: Handed(value)) }
             })
         }
     } onCancel: {
         box.cancel()
     }
+    return result.value
+}
+
+/// Carries a Kotlin value to the task that waits for it. The Kotlin side keeps nothing of it.
+private struct Handed<T>: @unchecked Sendable {
+    let value: T
+    init(_ value: T) { self.value = value }
 }
 
 /// Each value of a Kotlin flow as a Swift `AsyncStream`, through `transform`, which drops a value by
-/// returning nil. Ending the loop stops the watch.
-func kotlinStream<T>(_ flow: Kotlinx_coroutines_coreFlow, _ transform: @escaping (Any?) -> T?) -> AsyncStream<T> {
-    AsyncStream { continuation in
-        let task = KiteSwift.shared.watch(flow: flow) { value in
+/// returning nil. `buffering` says what a slow loop gets. Ending the loop stops the watch.
+func kotlinStream<T>(
+    _ flow: Kotlinx_coroutines_coreFlow,
+    _ buffering: AsyncStream<T>.Continuation.BufferingPolicy,
+    _ transform: @escaping (Any?) -> T?
+) -> AsyncStream<T> {
+    AsyncStream(bufferingPolicy: buffering) { continuation in
+        let box = TaskBox()
+        box.set(KiteSwift.shared.watch(flow: flow) { value in
             if let mapped = transform(value) { continuation.yield(mapped) }
-        }
-        continuation.onTermination = { _ in task.cancel() }
-    }
-}
-
-extension TimeInterval {
-    /// A Kotlin `Duration`, which Swift sees as its raw `Int64` value.
-    init(kotlinDuration: Int64) {
-        self = KiteSwift.shared.seconds(duration: kotlinDuration)
+        })
+        continuation.onTermination = { _ in box.cancel() }
     }
 }

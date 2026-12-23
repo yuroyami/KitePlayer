@@ -210,6 +210,8 @@ jobs:
           # The script wrote the Swift enums again from the framework's header (#1209).
           git diff --exit-code -- swift/Sources/KitePlayer/Generated.swift
           KITEPLAYER_LOCAL_XCFRAMEWORK=1 swift test
+          # The package builds in Swift 5 mode, and an app in Swift 6 mode compiles against it too.
+          KITEPLAYER_LOCAL_XCFRAMEWORK=1 swift build --target KitePlayer --scratch-path build/swift-6 -Xswiftc -swift-version -Xswiftc 6
           KITEPLAYER_LOCAL_XCFRAMEWORK=1 xcodebuild -scheme KitePlayer \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/swift-ios build
 

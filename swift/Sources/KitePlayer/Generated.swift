@@ -5,7 +5,7 @@ import KitePlayerKit
 /// Why playback stopped, from Kotlin's `PlaybackError`.
 ///
 /// Each case carries the Kotlin value, whose properties hold the details.
-public enum PlayerError {
+public enum PlayerError: @unchecked Sendable {
     case audioDeviceUnavailable(KitePlayerKit.PlaybackError.AudioDeviceUnavailable)
     case configurationInvalid(KitePlayerKit.PlaybackError.ConfigurationInvalid)
     case decoderFailed(KitePlayerKit.PlaybackError.DecoderFailed)
@@ -46,7 +46,7 @@ public enum PlayerError {
 /// Something that went wrong while playback went on, from Kotlin's `PlaybackWarning`.
 ///
 /// Each case carries the Kotlin value, whose properties hold the details.
-public enum PlayerWarning {
+public enum PlayerWarning: @unchecked Sendable {
     case addressRenewed(KitePlayerKit.PlaybackWarning.AddressRenewed)
     case audioDeviceChanged(KitePlayerKit.PlaybackWarning.AudioDeviceChanged)
     case audioDeviceUnderrun(KitePlayerKit.PlaybackWarning.AudioDeviceUnderrun)
@@ -169,7 +169,7 @@ public enum PlayerWarning {
 /// Something that happened once, from Kotlin's `PlayerEvent`.
 ///
 /// Each case carries the Kotlin value, whose properties hold the details.
-public enum PlayerEvent {
+public enum KitePlayerEvent: @unchecked Sendable {
     case audioFormatChanged(KitePlayerKit.PlayerEventAudioFormatChanged)
     case audioOutputBecameNoisy(KitePlayerKit.PlayerEventAudioOutputBecameNoisy)
     case chapterChanged(KitePlayerKit.PlayerEventChapterChanged)

@@ -1469,7 +1469,8 @@ public class EqualizerSettings @Throws(IllegalArgumentException::class) construc
  * Which loudness measurement to honour, when the container carries one.
  *
  * Almost every music file has one: FLAC and Ogg write it as a Vorbis comment, MP3 as an ID3v2
- * frame, Opus as `R128_TRACK_GAIN` in its own unit. Honouring it is what stops a quiet album
+ * frame, Opus as `R128_TRACK_GAIN` in its own unit, Matroska as `REPLAYGAIN_GAIN` on the track or
+ * the album. Honouring it is what stops a quiet album
  * playing quiet and a loud one being painful, without touching the volume the user set.
  */
 public enum class ReplayGainMode {

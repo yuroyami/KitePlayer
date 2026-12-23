@@ -60,6 +60,11 @@ internal fun parsePeak(value: String): Float? {
  * Keys are matched case-insensitively because containers disagree, and the STREAM wins: FFmpeg
  * surfaces ReplayGain on the audio stream for some containers and on the format for others, and
  * when both carry one the stream is the more specific answer.
+ *
+ * Matroska has one name for both, `REPLAYGAIN_GAIN` and `REPLAYGAIN_PEAK`, and the target of its tag
+ * says which is meant (#1285). FFmpeg puts a tag of a track on the stream and one of the album on the
+ * container, there with `ALBUM/` before the name when the file names the target. So those names are
+ * read from each side on its own, before the two are merged, and only when the names above say nothing.
  */
 internal fun parseReplayGain(container: Map<String, String>, stream: Map<String, String>): ReplayGainTags {
     val merged = HashMap<String, String>(container.size + stream.size)
@@ -70,11 +75,18 @@ internal fun parseReplayGain(container: Map<String, String>, stream: Map<String,
         merged[replayGainKey]?.let { parseGainDb(it, r128 = false) }
             ?: merged[r128Key]?.let { parseGainDb(it, r128 = true) }
 
+    fun ofStream(key: String): String? = stream.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value
+    fun ofAlbum(key: String): String? =
+        container.entries.firstOrNull { it.key.equals("ALBUM/$key", ignoreCase = true) }?.value
+            ?: container.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value
+
     return ReplayGainTags(
-        trackGainDb = gain("REPLAYGAIN_TRACK_GAIN", "R128_TRACK_GAIN"),
-        albumGainDb = gain("REPLAYGAIN_ALBUM_GAIN", "R128_ALBUM_GAIN"),
-        trackPeak = merged["REPLAYGAIN_TRACK_PEAK"]?.let { parsePeak(it) },
-        albumPeak = merged["REPLAYGAIN_ALBUM_PEAK"]?.let { parsePeak(it) },
+        trackGainDb = gain("REPLAYGAIN_TRACK_GAIN", "R128_TRACK_GAIN")
+            ?: ofStream("REPLAYGAIN_GAIN")?.let { parseGainDb(it, r128 = false) },
+        albumGainDb = gain("REPLAYGAIN_ALBUM_GAIN", "R128_ALBUM_GAIN")
+            ?: ofAlbum("REPLAYGAIN_GAIN")?.let { parseGainDb(it, r128 = false) },
+        trackPeak = (merged["REPLAYGAIN_TRACK_PEAK"] ?: ofStream("REPLAYGAIN_PEAK"))?.let { parsePeak(it) },
+        albumPeak = (merged["REPLAYGAIN_ALBUM_PEAK"] ?: ofAlbum("REPLAYGAIN_PEAK"))?.let { parsePeak(it) },
     )
 }
 

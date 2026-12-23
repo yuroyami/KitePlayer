@@ -898,6 +898,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- ReplayGain works for Matroska files that carry the tags of the Matroska standard,
+  `REPLAYGAIN_GAIN` and `REPLAYGAIN_PEAK` (#1285).
 - `AudioPlayback`: when the device refuses to start, the position stays where it stood, a dialogue
   level that is no number is refused, and every suspend function declares its exceptions, so a Swift
   caller can catch them (#1288).

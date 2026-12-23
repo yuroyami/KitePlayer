@@ -3,7 +3,7 @@
  *
  * Kotlin/Native reaches it through cinterop, the JVM and Android through the JNI adapter beside
  * it, the web through an emscripten export table. All three used to risk drifting apart in the
- * one place that must not drift: how an ASS_Image becomes premultiplied RGBA. So the driver is a
+ * one place that must not drift: how an ASS_Image becomes a picture of the player. So the driver is a
  * header of static functions, included by each binding and compiled into it, and the bindings are
  * left with nothing but argument marshalling.
  *
@@ -12,11 +12,11 @@
  *
  *   int32 regionCount
  *   regionCount x { int32 x, y, w, h, pixelByteCount }
- *   the pixel blobs back to back, each premultiplied RGBA8888, row major, no padding
+ *   the blobs back to back: red, green, blue, opacity, then w * h bytes of coverage, row major
  *
- * Premultiplied because RgbaBitmap documents premultiplied bytes and every consumer uploads them
- * unconverted. libass colour is RRGGBBAA with AA as TRANSPARENCY (0 opaque), inverted once here,
- * and each channel is scaled by the pixel's own alpha at emit. The size arithmetic goes through
+ * The colour is straight, and CoverageMask on the Kotlin side owns what premultiplied pixels it and
+ * the coverage make (#1378). libass colour is RRGGBBAA with AA as TRANSPARENCY (0 opaque), inverted
+ * once here. The size arithmetic goes through
  * libass_pack_limits.h, whose ceiling keeps a hostile script from wrapping a 32-bit size_t. The
  * family name of a font added from memory comes from kite_font_name.h, and each image's colour is
  * matched to the video through the script's YCbCr Matrix header by kite_ass_color.h (#499).
@@ -409,9 +409,10 @@ static inline int kite_ass_find_part(const kite_ass *self, const kite_part *part
 }
 
 /*
- * Packs the image list into self->packed. A region whose pixels are those of a region of the last
- * packed picture carries no pixels: its byte count is -(index of that region + 1) (#1378). Returns 0
- * when the total would pass the ceiling, or when memory ran out.
+ * Packs the image list into self->packed. A region's blob is its colour, as red, green, blue and
+ * opacity, and then one byte of coverage for each pixel, a quarter of its size in RGBA (#1378). A
+ * region whose pixels are those of a region of the last packed picture carries no blob: its byte count
+ * is -(index of that region + 1). Returns 0 when the total would pass the ceiling, or when memory ran out.
  */
 static inline int kite_ass_pack(kite_ass *self, ASS_Image *image) {
     int count = 0;
@@ -443,8 +444,8 @@ static inline int kite_ass_pack(kite_ass *self, ASS_Image *image) {
         int same = kite_ass_find_part(self, part, from);
         if (same >= 0) from = same + 1;
         size_t bytes = kite_region_bytes(at->w, at->h);
-        if (bytes == 0) return 0;
-        if (same >= 0) bytes = 0;
+        if (bytes == 0) return 0; /* The player can still ask for this region in RGBA, so that must fit. */
+        bytes = same >= 0 ? 0 : bytes / 4u + 4u;
         if (kite_add_passes_ceiling(pixel_bytes, bytes) ||
             kite_add_passes_ceiling(header_bytes + pixel_bytes, 5u * sizeof(int32_t))) {
             return 0;
@@ -479,30 +480,17 @@ static inline int kite_ass_pack(kite_ass *self, ASS_Image *image) {
          * there would be signed overflow. */
         kite_ass_put_int(packed + header_at, same >= 0
                          ? -(int32_t) same - 1
-                         : (int32_t) ((size_t) part->width * (size_t) part->height * 4u));
+                         : (int32_t) ((size_t) part->width * (size_t) part->height + 4u));
         header_at += sizeof(int32_t);
         if (same >= 0) continue;
 
-        /* An image has one colour, so its 256 coverages have 256 pixels. Dividing for each pixel
-         * took five times as long (#1378). */
-        unsigned char table[256][4];
-        int red = (int) ((part->color >> 24) & 0xFF);
-        int green = (int) ((part->color >> 16) & 0xFF);
-        int blue = (int) ((part->color >> 8) & 0xFF);
-        int opacity = 255 - (int) (part->color & 0xFF);
-        for (int coverage = 0; coverage < 256; coverage++) {
-            int alpha = (coverage * opacity) / 255;
-            table[coverage][0] = (unsigned char) ((red * alpha) / 255);
-            table[coverage][1] = (unsigned char) ((green * alpha) / 255);
-            table[coverage][2] = (unsigned char) ((blue * alpha) / 255);
-            table[coverage][3] = (unsigned char) alpha;
-        }
+        packed[pixel_at++] = (unsigned char) ((part->color >> 24) & 0xFF);
+        packed[pixel_at++] = (unsigned char) ((part->color >> 16) & 0xFF);
+        packed[pixel_at++] = (unsigned char) ((part->color >> 8) & 0xFF);
+        packed[pixel_at++] = (unsigned char) (255u - (part->color & 0xFF));
         for (int row = 0; row < part->height; row++) {
-            const unsigned char *source = part->bitmap + (size_t) row * (size_t) part->stride;
-            for (int column = 0; column < part->width; column++) {
-                memcpy(packed + pixel_at, table[source[column]], 4);
-                pixel_at += 4;
-            }
+            memcpy(packed + pixel_at, part->bitmap + (size_t) row * (size_t) part->stride, (size_t) part->width);
+            pixel_at += (size_t) part->width;
         }
     }
     kite_part *old = self->parts;

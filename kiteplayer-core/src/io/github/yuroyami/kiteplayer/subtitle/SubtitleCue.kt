@@ -773,6 +773,8 @@ public class BitmapRegion(
  * Premultiplied is what the platform rasterizers produce and what the renderers upload without a
  * conversion, so do not multiply these pixels by their alpha again: white text at half opacity would
  * turn grey. A producer that computes straight colour premultiplies once, when it makes the bitmap.
+ *
+ * A bitmap of one colour can hold a [coverage] in place of its pixels (#1378).
  */
 @OptIn(KitePlayerInternalApi::class)
 public class RgbaBitmap internal constructor(
@@ -791,6 +793,26 @@ public class RgbaBitmap internal constructor(
 ) {
     public constructor(width: Int, height: Int, pixels: ByteArray) : this(width, height, pixels, null)
 
+    /** A bitmap of one colour, which takes a quarter of the memory while nothing reads its [pixels] (#1378). */
+    public constructor(width: Int, height: Int, coverage: CoverageMask) :
+        this(width, height, null, CoverageSource(coverage)) {
+        val needed = width.toLong() * height.toLong()
+        require(coverage.bytes.size >= needed) {
+            "coverage needs $needed bytes for ${width}x$height, got ${coverage.bytes.size}"
+        }
+    }
+
+    /**
+     * The one colour of this bitmap and how much of it each pixel gets, or null for a bitmap that has
+     * pixels of its own. A typesetter gives these for ASS subtitles (#1378).
+     *
+     * A renderer that can tint a texture of one channel uploads these bytes, a quarter of the size, and
+     * draws them in [CoverageMask.color]. Any other renderer reads [pixels] and needs no change. On the
+     * web, a typeset picture stays in JavaScript, and this is null.
+     */
+    public val coverage: CoverageMask?
+        get() = (source as? CoverageSource)?.mask
+
     @Volatile
     private var built: ByteArray? = built
 
@@ -799,8 +821,8 @@ public class RgbaBitmap internal constructor(
      * often to protect against a caller who mutates it is the wrong trade. Treat it as read-only:
      * writing to it changes what every other consumer of the same cue draws.
      *
-     * A bitmap made from a [source] builds this array on the first read and keeps it, unless the
-     * source shares an array of its own.
+     * A bitmap made from a [source] or a [coverage] builds this array on the first read and keeps it,
+     * unless the source shares an array of its own.
      */
     public val pixels: ByteArray
         get() = built ?: source?.sharedPixels() ?: buildFromSource()
@@ -829,6 +851,57 @@ public class RgbaBitmap internal constructor(
         return array
     }
 }
+
+/**
+ * One byte of coverage for each pixel, row major with no padding, and the one [color] they are drawn in
+ * (#1378). This is what an ASS image is: a glyph, an outline or a drawing in a single colour.
+ */
+public class CoverageMask(
+    /** 0 for a pixel that gets nothing of [color], 255 for one that gets all of it. Shared, not copied: treat it as read-only. */
+    public val bytes: ByteArray,
+    /** The colour as `0xAARRGGBB`. It is straight: its red, green and blue are not multiplied by its alpha. */
+    public val color: Int,
+)
+
+@OptIn(KitePlayerInternalApi::class)
+private class CoverageSource(val mask: CoverageMask) : RgbaPixelSource {
+    override fun copyInto(destination: ByteArray, destinationOffset: Int) {
+        val palette = coveragePalette(mask.color)
+        val count = minOf(mask.bytes.size, (destination.size - destinationOffset) / RGBA_BYTES)
+        for (pixel in 0 until count) {
+            val from = (mask.bytes[pixel].toInt() and 0xFF) * RGBA_BYTES
+            val to = destinationOffset + pixel * RGBA_BYTES
+            destination[to] = palette[from]
+            destination[to + 1] = palette[from + 1]
+            destination[to + 2] = palette[from + 2]
+            destination[to + 3] = palette[from + 3]
+        }
+    }
+}
+
+/**
+ * The premultiplied RGBA of [color], `0xAARRGGBB` and straight, at each of the 256 coverages, back to
+ * back (#1378). Every conversion of a [CoverageMask] to pixels looks up in this, so all give the same bytes.
+ */
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public fun coveragePalette(color: Int): ByteArray {
+    val opacity = color ushr 24
+    val palette = ByteArray(COVERAGES * RGBA_BYTES)
+    for (coverage in 0 until COVERAGES) {
+        val alpha = coverage * opacity / 255
+        val at = coverage * RGBA_BYTES
+        palette[at] = ((color ushr 16 and 0xFF) * alpha / 255).toByte()
+        palette[at + 1] = ((color ushr 8 and 0xFF) * alpha / 255).toByte()
+        palette[at + 2] = ((color and 0xFF) * alpha / 255).toByte()
+        palette[at + 3] = alpha.toByte()
+    }
+    return palette
+}
+
+private const val COVERAGES = 256
+private const val RGBA_BYTES = 4
 
 /**
  * Fills an [RgbaBitmap]'s pixels on demand, for pixels that live outside the Kotlin heap (#898).

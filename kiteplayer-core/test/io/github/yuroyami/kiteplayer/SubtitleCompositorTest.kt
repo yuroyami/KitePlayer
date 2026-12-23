@@ -2,8 +2,10 @@ package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
+import io.github.yuroyami.kiteplayer.subtitle.CoverageMask
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -90,6 +92,17 @@ class SubtitleCompositorTest {
         ).drawOver(rgba, 4, 4)
         assertEquals(listOf(9, 9, 9, 255), rgba.pixelAt(3, 3, 4))
         assertTrue(rgba.pixelAt(0, 0, 4).all { it == 0 }, "a clipped pixel wrapped to the other side")
+    }
+
+    /** A screenshot of a typeset scene has the same text as when the image was RGBA (#1378). */
+    @Test
+    fun coverageIsBurnedInAsItsPixelsAre() {
+        val mask = CoverageMask(ByteArray(16) { (it * 17).toByte() }, 0x90F08020.toInt())
+        val burned = listOf(RgbaBitmap(4, 4, mask), RgbaBitmap(4, 4, RgbaBitmap(4, 4, mask).pixels)).map { image ->
+            picture(4, 4, fill = 0x40).also { overlay(OverlayImage(0, 0, image)).drawOver(it, 4, 4) }
+        }
+        assertContentEquals(burned[1], burned[0])
+        assertTrue(burned[0].any { it != 0x40.toByte() }, "nothing was drawn")
     }
 
     @Test

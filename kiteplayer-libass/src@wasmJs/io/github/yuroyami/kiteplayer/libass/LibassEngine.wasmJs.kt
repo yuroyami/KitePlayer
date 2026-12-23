@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
 import io.github.yuroyami.kiteplayer.spi.TypesetTrackRefused
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
+import io.github.yuroyami.kiteplayer.subtitle.WebCoverage
 import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
 import io.github.yuroyami.kiteplayer.subtitle.rgbaBitmapFromSource
 import kotlin.js.JsAny
@@ -278,7 +279,8 @@ private fun writeBytes(module: JsAny, pointer: Int, bytes: ByteArray) {
 /**
  * The packed picture at [pointer], read in place: only the region headers cross into Kotlin, and
  * each region's pixels stay in JavaScript as a copy of the module's memory (#898). The layout is
- * the one `unpackOverlay` reads on the other platforms.
+ * the one `unpackOverlay` reads on the other platforms, except that a page can host a `kiteass.mjs`
+ * from before #1378, which gives RGBA and no colour. The byte counts of the two never agree.
  */
 @OptIn(KitePlayerInternalApi::class)
 private fun heapImages(module: JsAny, pointer: Int, size: Int, previous: List<OverlayImage>): List<OverlayImage> {
@@ -300,10 +302,20 @@ private fun heapImages(module: JsAny, pointer: Int, size: Int, previous: List<Ov
             images += OverlayImage(x = x, y = y, bitmap = keptBitmap(previous, byteCount, width, height))
             continue
         }
-        require(byteCount == width * height * 4 && pixelAt + byteCount <= size) {
+        val covered = byteCount == width * height + COLOR_BYTES
+        require((covered || byteCount == width * height * 4) && pixelAt + byteCount <= size) {
             "packed region $index is ${width}x$height with $byteCount bytes at $pixelAt of $size"
         }
-        val pixels = WebRgbaPixels(heapSlice(module, pointer + pixelAt, byteCount))
+        val at = pointer + pixelAt
+        val pixels = if (covered) {
+            val color = heapInt32(module, at)
+            WebCoverage(
+                heapSlice(module, at + COLOR_BYTES, width * height),
+                coverageColor(color.toByte(), (color shr 8).toByte(), (color shr 16).toByte(), (color shr 24).toByte()),
+            )
+        } else {
+            WebRgbaPixels(heapSlice(module, at, byteCount))
+        }
         pixelAt += byteCount
         images += OverlayImage(x = x, y = y, bitmap = rgbaBitmapFromSource(width, height, pixels))
     }

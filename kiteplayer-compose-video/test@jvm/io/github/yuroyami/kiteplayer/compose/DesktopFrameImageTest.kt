@@ -1,5 +1,13 @@
 package io.github.yuroyami.kiteplayer.compose
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -109,6 +117,27 @@ class DesktopFrameImageTest {
         target.readPixels(pixels)
         val grey = (pixels[0] shr 16) and 0xFF
         assertTrue(grey in 127..129, "half-alpha white over black is mid grey, got $grey")
+    }
+
+    /**
+     * Coverage drawn with a tint is its colour over the picture, within two steps of the exact sum
+     * (#1378). The same image as RGBA has its fractions cut off twice, so it can sit one step further off.
+     */
+    @Test
+    fun coverageIsDrawnInItsTint() {
+        val color = 0xC0F08020.toInt()
+        val under = 0xFF204060.toInt()
+        val target = ImageBitmap(32, 8)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(target), Size(32f, 8f)) {
+            drawRect(Color(under))
+            drawImage(coverageImageBitmap(ByteArray(256) { it.toByte() }, 32, 8), colorFilter = ColorFilter.tint(Color(color)))
+        }
+        val drawn = IntArray(256).also { target.readPixels(it) }
+        for (coverage in 0 until 256) for (shift in 0..16 step 8) {
+            val alpha = coverage / 255.0 * (color ushr 24) / 255.0
+            val exact = (color shr shift and 0xFF) * alpha + (under shr shift and 0xFF) * (1 - alpha)
+            assertEquals(exact, (drawn[coverage] shr shift and 0xFF).toDouble(), 2.0, "coverage $coverage, channel $shift")
+        }
     }
 
     private fun red(image: androidx.compose.ui.graphics.ImageBitmap): Int {

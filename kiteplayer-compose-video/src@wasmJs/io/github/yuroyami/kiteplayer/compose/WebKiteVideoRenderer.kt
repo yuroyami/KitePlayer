@@ -30,6 +30,7 @@ import io.github.yuroyami.kiteplayer.output.browserVideoFrame
 import io.github.yuroyami.kiteplayer.output.webCodecsDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
+import io.github.yuroyami.kiteplayer.subtitle.WebCoverage
 import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -83,7 +84,16 @@ internal class WebOverlay(
     val viewportWidth: Int,
     val viewportHeight: Int,
 ) {
-    internal class Item(val x: Int, val y: Int, val width: Int, val height: Int, val pixels: JsAny)
+    internal class Item(
+        val x: Int,
+        val y: Int,
+        val width: Int,
+        val height: Int,
+        /** Premultiplied RGBA, or one byte of coverage for each pixel when there is a [tint]. */
+        val pixels: JsAny,
+        /** The one colour of an image of coverage, `0xAARRGGBB` and straight, or null (#1378). */
+        val tint: Int? = null,
+    )
 }
 
 /**
@@ -487,7 +497,9 @@ internal class WebKiteVideoRenderer(
             overlay.images.mapNotNull { image ->
                 val bitmap = image.bitmap
                 if (bitmap.width <= 0 || bitmap.height <= 0) return@mapNotNull null
-                WebOverlay.Item(image.x, image.y, bitmap.width, bitmap.height, overlayPixels(bitmap))
+                (bitmap.source as? WebCoverage)?.let { coverage ->
+                    WebOverlay.Item(image.x, image.y, bitmap.width, bitmap.height, coverage.array, coverage.color)
+                } ?: WebOverlay.Item(image.x, image.y, bitmap.width, bitmap.height, overlayPixels(bitmap))
             }
         } catch (failure: Throwable) {
             // The hash stays where it was, so the next call is the retry.

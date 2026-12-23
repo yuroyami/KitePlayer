@@ -201,9 +201,7 @@ private class FakeCanvas(override val width: Int, override val height: Int) : Ta
     val drawnOverlays = mutableListOf<OverlayDraw>()
 
     override fun drawOverlayImage(
-        rgba: ByteArray,
-        width: Int,
-        height: Int,
+        bitmap: io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap,
         left: Float,
         top: Float,
         drawWidth: Float,

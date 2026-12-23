@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.libass
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
+import io.github.yuroyami.kiteplayer.subtitle.CoverageMask
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 
 /**
@@ -11,14 +12,16 @@ import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
  *
  *   int32 regionCount
  *   regionCount x { int32 x, y, w, h, pixelByteCount }
- *   the pixel blobs back to back, premultiplied RGBA8888
+ *   the blobs back to back: red, green, blue, opacity, then w * h bytes of coverage
  *
  * A negative pixelByteCount means that region number -(count + 1) of the picture before has the same
  * pixels, and no blob follows. That region's bitmap, out of [previous], is used again, so a renderer
  * can tell by the bitmap that it holds this picture already (#1378).
  *
- * The pixel bytes are COPIED out of the packed buffer into one array per region, because
- * [RgbaBitmap] shares its array with every renderer that draws it, and the packed buffer is reused
+ * An ASS image has one colour, so it crosses as coverage, a quarter of its size in RGBA (#1378).
+ *
+ * The coverage is COPIED out of the packed buffer into one array per region, because
+ * [CoverageMask] shares its array with every renderer that draws it, and the packed buffer is reused
  * by the next render.
  */
 internal fun unpackOverlay(packed: ByteArray, previous: List<OverlayImage> = emptyList()): List<OverlayImage> {
@@ -40,12 +43,13 @@ internal fun unpackOverlay(packed: ByteArray, previous: List<OverlayImage> = emp
             images += OverlayImage(x = x, y = y, bitmap = keptBitmap(previous, byteCount, width, height))
             continue
         }
-        require(byteCount == width * height * 4 && pixelAt + byteCount <= packed.size) {
+        require(byteCount == width * height + COLOR_BYTES && pixelAt + byteCount <= packed.size) {
             "packed region $index is ${width}x$height with $byteCount bytes at $pixelAt of ${packed.size}"
         }
-        val pixels = packed.copyOfRange(pixelAt, pixelAt + byteCount)
+        val color = coverageColor(packed[pixelAt], packed[pixelAt + 1], packed[pixelAt + 2], packed[pixelAt + 3])
+        val coverage = packed.copyOfRange(pixelAt + COLOR_BYTES, pixelAt + byteCount)
         pixelAt += byteCount
-        images += OverlayImage(x = x, y = y, bitmap = RgbaBitmap(width, height, pixels))
+        images += OverlayImage(x = x, y = y, bitmap = RgbaBitmap(width, height, CoverageMask(coverage, color)))
     }
     return images
 }
@@ -68,6 +72,16 @@ internal fun keptBitmap(previous: List<OverlayImage>, byteCount: Int, width: Int
     }
     return bitmap
 }
+
+/** The bytes of colour in front of a region's coverage. */
+internal const val COLOR_BYTES = 4
+
+/** The colour in front of a region's coverage, as [CoverageMask.color] wants it. */
+internal fun coverageColor(red: Byte, green: Byte, blue: Byte, opacity: Byte): Int =
+    ((opacity.toInt() and 0xFF) shl 24) or
+        ((red.toInt() and 0xFF) shl 16) or
+        ((green.toInt() and 0xFF) shl 8) or
+        (blue.toInt() and 0xFF)
 
 private fun ByteArray.int32At(offset: Int): Int =
     (this[offset].toInt() and 0xFF) or

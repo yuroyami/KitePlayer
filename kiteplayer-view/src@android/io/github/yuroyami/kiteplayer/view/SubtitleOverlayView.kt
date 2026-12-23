@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.view.View
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
+import io.github.yuroyami.kiteplayer.subtitle.coverageBitmap
 
 /**
  * Draws the engine's sparse subtitle bitmaps in a transparent layer above the video Surface. The
@@ -23,8 +24,13 @@ internal class SubtitleOverlayView(context: Context) : View(context) {
         isDither = false
         isFilterBitmap = true
     }
+
+    /** Draws coverage in its one colour, which an ALPHA_8 bitmap takes from the paint (#1378). */
+    private val tintPaint = Paint(paint)
     private val destination = RectF()
-    private val pictures = OverlayPictures(::uploadPremultiplied)
+
+    @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+    private val pictures = OverlayPictures(::coverageBitmap, ::uploadPremultiplied)
     private var shown: PreparedOverlay<Bitmap>? = null
 
     init {
@@ -50,7 +56,8 @@ internal class SubtitleOverlayView(context: Context) : View(context) {
             val bitmap = active.pictures.getOrNull(index) ?: return@forEachIndexed
             val box = overlayDestination(width, height, active.overlay, image) ?: return@forEachIndexed
             destination.set(box.left, box.top, box.right, box.bottom)
-            canvas.drawBitmap(bitmap, null, destination, paint)
+            val drawn = image.bitmap.coverage?.let { coverage -> tintPaint.apply { color = coverage.color } } ?: paint
+            canvas.drawBitmap(bitmap, null, destination, drawn)
         }
     }
 }
@@ -68,10 +75,14 @@ private fun uploadPremultiplied(rgba: ByteArray, width: Int, height: Int): Bitma
 internal class PreparedOverlay<P : Any>(val overlay: SubtitleOverlay, val pictures: List<P?>)
 
 /**
- * Turns overlays into pictures with [upload], once for each [SubtitleOverlay.contentHash]. A sign that
- * stands still keeps its picture while a line beside it moves (#1378). Any thread.
+ * Turns overlays into pictures with [upload], or with [uploadCoverage] for an image of one colour,
+ * once for each [SubtitleOverlay.contentHash]. A sign that stands still keeps its picture while a line
+ * beside it moves (#1378). Any thread.
  */
-internal class OverlayPictures<P : Any>(private val upload: (ByteArray, Int, Int) -> P) {
+internal class OverlayPictures<P : Any>(
+    private val uploadCoverage: (ByteArray, Int, Int) -> P,
+    private val upload: (ByteArray, Int, Int) -> P,
+) {
     private var last: PreparedOverlay<P>? = null
 
     @Synchronized
@@ -90,10 +101,11 @@ internal class OverlayPictures<P : Any>(private val upload: (ByteArray, Int, Int
     }
 
     private fun pictureOf(image: OverlayImage): P? {
-        val rgba = image.bitmap.pixels
         val width = image.bitmap.width
         val height = image.bitmap.height
         if (width <= 0 || height <= 0) return null
+        image.bitmap.coverage?.let { return uploadCoverage(it.bytes, width, height) }
+        val rgba = image.bitmap.pixels
         // A longer array is allowed, as one from a pool is: only its first bytes are the picture.
         if (rgba.size < width.toLong() * height * RGBA_BYTES) return null
         return upload(rgba, width, height)

@@ -21,6 +21,14 @@ class WebRgbaPixelsTest {
         assertContentEquals(ByteArray(16 * 16 * 4) { it.toByte() }, bitmap.pixels)
         assertEquals(1, source.copies)
     }
+
+    /** Read as RGBA, coverage kept in JavaScript gives the bytes that coverage in Kotlin gives (#1378). */
+    @Test
+    fun coverageInJavaScriptReadsAsTheSamePixels() {
+        val color = 0x80FF6633.toInt()
+        val bitmap = rgbaBitmapFromSource(16, 16, WebCoverage(jsRamp(256), color))
+        assertContentEquals(RgbaBitmap(16, 16, CoverageMask(ByteArray(256) { it.toByte() }, color)).pixels, bitmap.pixels)
+    }
 }
 
 @JsFun("(n) => { const a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = i & 255; return a; }")

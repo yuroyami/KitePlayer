@@ -12,6 +12,7 @@ import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
+import io.github.yuroyami.kiteplayer.subtitle.WebCoverage
 import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
 import io.github.yuroyami.kiteplayer.subtitle.rgbaBitmapFromSource
 import kotlin.coroutines.Continuation
@@ -55,6 +56,10 @@ class WebCanvasOverlaySourceTest {
     fun aTypesetPictureIsDrawnFromItsJavaScriptArray() {
         val installed = installPixelStageIfMissing()
         try {
+            // Every kind of coverage in one half transparent colour, as itself and as its pixels (#1378).
+            val coverage = WebCoverage(jsCopyOf(ByteArray(width * height) { (it * 37 + 5).toByte() }), 0x90F08020.toInt())
+            val covered = RgbaBitmap(width, height, rgbaBitmapFromSource(width, height, coverage).pixels)
+            val copiesBefore = coverage.copies
             val source = WebRgbaPixels(jsCopyOf(premultiplied))
             val canvas = recordingCanvas()
             val renderer = WebCanvasVideoRenderer(canvas) { _, destination ->
@@ -67,6 +72,8 @@ class WebCanvasOverlaySourceTest {
                     images = listOf(
                         OverlayImage(0, 0, RgbaBitmap(width, height, premultiplied.copyOf())),
                         OverlayImage(0, 8, rgbaBitmapFromSource(width, height, source)),
+                        OverlayImage(16, 0, covered),
+                        OverlayImage(16, 8, rgbaBitmapFromSource(width, height, coverage)),
                     ),
                     viewportWidth = 64,
                     viewportHeight = 32,
@@ -79,8 +86,10 @@ class WebCanvasOverlaySourceTest {
                 assertTrue(drawn, "the renderer refused the picture")
                 assertEquals(0, source.copies, "the canvas built the Kotlin pixels of a typeset picture")
                 val draws = drawCount(canvas)
-                val fromArray = readBack(canvas, draws - 2, width * height * 4)
-                val fromSource = readBack(canvas, draws - 1, width * height * 4)
+                val fromArray = readBack(canvas, draws - 4, width * height * 4)
+                val fromSource = readBack(canvas, draws - 3, width * height * 4)
+                assertEquals(copiesBefore, coverage.copies, "the canvas built the Kotlin pixels of coverage")
+                assertEquals(readBack(canvas, draws - 2, width * height * 4), readBack(canvas, draws - 1, width * height * 4))
                 assertEquals(fromArray, fromSource, "the two paths drew different pixels")
                 // Node's stage keeps the bytes as written; a browser canvas may round faint pixels.
                 if (installed) assertEquals(straight(premultiplied), fromSource)

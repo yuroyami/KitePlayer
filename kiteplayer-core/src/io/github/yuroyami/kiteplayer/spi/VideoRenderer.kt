@@ -456,6 +456,10 @@ public sealed interface RendererEvent {
  * image that did not change then has the same [RgbaBitmap] instance as before, and a renderer keeps
  * what it made of it (#1378).
  *
+ * An image of a typeset scene has one colour, and its [RgbaBitmap.coverage] holds it with one byte for
+ * each pixel. A renderer that can tint a texture of one channel uploads a quarter of the bytes. One that
+ * reads [RgbaBitmap.pixels] gets the same image as premultiplied RGBA and needs to know nothing of it.
+ *
  * A renderer maps the rectangle of [viewportWidth] by [viewportHeight] onto its whole output, each
  * axis on its own, and draws it unturned above the picture and its bars: rule 1 of
  * docs/subtitle-placement.md.

@@ -75,7 +75,8 @@ public interface SubtitleTypesetter : AutoCloseable {
      * Returns null when nothing changed since the previous render, which is the common answer
      * during a static line and what keeps a per-frame cadence cheap. Returns an empty list when
      * the picture changed to nothing, and a list of images positioned in the frame's own output
-     * pixels otherwise.
+     * pixels otherwise. An image of one colour is best made from a
+     * [CoverageMask][io.github.yuroyami.kiteplayer.subtitle.CoverageMask], a quarter of the bytes (#1378).
      */
     public fun render(timeMillis: Long, frame: TypesetFrame): List<OverlayImage>?
 

@@ -17,6 +17,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `kiteplayer-analysis`, a new module, gives an app without Compose the spectrum, the level and the
   beat of the sound that is heard now: `player.audioAnalysis().latest()?.level`. It also builds for
   tvOS, watchOS, Linux and Windows. `kiteplayer-audioviz` brings it in and keeps its names (#1325).
+- A subtitle image can be a `CoverageMask`, one byte for each pixel and one colour, and
+  `RgbaBitmap.coverage` gives it to a renderer that can tint an image. `RgbaBitmap.pixels` is still
+  premultiplied RGBA for every image, so a renderer that reads only that needs no change (#1378).
 - `KitePlayerJava` has `requestSeekBy`, `readPlaylistEntriesAsync` and `reconfigureAsync`, and Java
   can make an `Interstitial` with every setting and a `ProbeDepth.Custom` in milliseconds.
 - `TimedMetadata`, a timed event for each ID3 tag inside an HLS segment or an MPEG transport stream.
@@ -490,7 +493,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The outline, the shadow and the box of a subtitle grow with its text. They had the same few pixels
   on a phone and on a 4K television, so large text looked bare and small text drowned (#1492).
 - Typeset subtitles use less time and memory while a line moves beside signs that stand still: only
-  what changed is converted and uploaded (#1378).
+  what changed is converted and uploaded. Their images take a quarter of the memory on the way to
+  the screen on Android, in Compose and on the web (#1378).
 - `Dash.manifest` and `Dash.open` throw `KtorMediaIoException` with the status when the server
   refuses the manifest, in place of `IllegalArgumentException` (#1329).
 - The visualiser does less work twice: a change of palette mixes only the colours that a drawing

@@ -5347,6 +5347,16 @@ public final class io/github/yuroyami/kiteplayer/subtitle/BitmapRegion {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/subtitle/CoverageBitmapKt {
+	public static final fun coverageBitmap ([BII)Landroid/graphics/Bitmap;
+}
+
+public final class io/github/yuroyami/kiteplayer/subtitle/CoverageMask {
+	public fun <init> ([BI)V
+	public final fun getBytes ()[B
+	public final fun getColor ()I
+}
+
 public final class io/github/yuroyami/kiteplayer/subtitle/CueAlignment : java/lang/Enum {
 	public static final field BottomCenter Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;
 	public static final field BottomLeft Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;
@@ -5509,7 +5519,9 @@ public final class io/github/yuroyami/kiteplayer/subtitle/CueWrap : java/lang/En
 }
 
 public final class io/github/yuroyami/kiteplayer/subtitle/RgbaBitmap {
+	public fun <init> (IILio/github/yuroyami/kiteplayer/subtitle/CoverageMask;)V
 	public fun <init> (II[B)V
+	public final fun getCoverage ()Lio/github/yuroyami/kiteplayer/subtitle/CoverageMask;
 	public final fun getHeight ()I
 	public final fun getPixels ()[B
 	public final synthetic fun getSource ()Lio/github/yuroyami/kiteplayer/subtitle/RgbaPixelSource;
@@ -5599,6 +5611,7 @@ public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text : io/
 }
 
 public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleCueKt {
+	public static final synthetic fun coveragePalette (I)[B
 	public static final synthetic fun rgbaBitmapFromSource (IILio/github/yuroyami/kiteplayer/subtitle/RgbaPixelSource;)Lio/github/yuroyami/kiteplayer/subtitle/RgbaBitmap;
 }
 

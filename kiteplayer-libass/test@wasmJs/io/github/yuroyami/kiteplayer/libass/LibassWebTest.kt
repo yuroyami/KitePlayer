@@ -12,7 +12,7 @@ import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.SubtitleTypesetters
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
 import io.github.yuroyami.kiteplayer.spi.TypesetTrackRefused
-import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
+import io.github.yuroyami.kiteplayer.subtitle.WebCoverage
 import kotlinx.coroutines.await
 import kotlinx.coroutines.test.runTest
 import kotlin.js.JsAny
@@ -188,7 +188,7 @@ class LibassWebTest {
             val first = assertNotNull(typesetter.render(2_000, frame), "the first render must answer")
             assertTrue(first.isNotEmpty(), "the sign drew nothing")
             val sources = first.map { image ->
-                assertNotNull(image.bitmap.source as? WebRgbaPixels, "a region's pixels left JavaScript")
+                assertNotNull(image.bitmap.source as? WebCoverage, "a region's pixels left JavaScript")
             }
             assertEquals(listOf(0), sources.map { it.copies }.distinct(), "rendering built the Kotlin pixels")
             assertNotNull(typesetter.render(2_500, frame), "a moving sign half a second later is a changed picture")

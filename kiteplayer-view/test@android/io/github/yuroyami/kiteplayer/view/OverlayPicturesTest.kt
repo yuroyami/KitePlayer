@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
+import io.github.yuroyami.kiteplayer.subtitle.CoverageMask
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,9 +13,10 @@ import kotlin.test.assertSame
 /** The bitmaps of the subtitle layer are made with the overlay and not in the draw (#1420). */
 class OverlayPicturesTest {
     private val uploaded = mutableListOf<String>()
-    private val pictures = OverlayPictures { rgba, width, height ->
-        "${width}x$height from ${rgba.size}".also { uploaded += it }
-    }
+    private val pictures = OverlayPictures(
+        uploadCoverage = { coverage, width, height -> "${width}x$height of coverage ${coverage.size}".also { uploaded += it } },
+        upload = { rgba, width, height -> "${width}x$height from ${rgba.size}".also { uploaded += it } },
+    )
 
     private fun overlay(hash: Long, vararg bitmaps: RgbaBitmap) = SubtitleOverlay(
         images = bitmaps.map { OverlayImage(x = 0, y = 0, bitmap = it) },
@@ -57,5 +59,13 @@ class OverlayPicturesTest {
         val second = assertNotNull(pictures.prepare(overlay(2, RgbaBitmap(2, 1, ByteArray(8)), sign)))
         assertEquals(listOf("4x2 from 32", "1x1 from 4", "2x1 from 8"), uploaded)
         assertSame(first.pictures[0], second.pictures[1])
+    }
+
+    /** A typeset image goes up as one byte for each pixel, and its colour is the paint's (#1378). */
+    @Test
+    fun anImageOfOneColourIsUploadedAsCoverage() {
+        val sign = RgbaBitmap(4, 2, CoverageMask(ByteArray(8), color = 0x80FF0000.toInt()))
+        assertNotNull(pictures.prepare(overlay(1, sign, RgbaBitmap(1, 1, ByteArray(4)))))
+        assertEquals(listOf("4x2 of coverage 8", "1x1 from 4"), uploaded)
     }
 }

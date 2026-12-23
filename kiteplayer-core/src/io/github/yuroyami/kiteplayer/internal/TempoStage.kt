@@ -361,7 +361,7 @@ internal class TempoStage(
 
     /**
      * Measures how far ahead of the ideal line the attacks the last hop played came out, and
-     * moves [onsetLead] a fifth of the way there. Waiting for an attack to pass before a splice
+     * moves [onsetLead] a part of the way there, [ONSET_LEAD_GAIN]. Waiting for an attack to pass before a splice
      * lets the output fall behind at a speedup and run ahead at a slowdown, so without this the
      * attacks, which are what a viewer matches to the picture, would land late or early by
      * tens of milliseconds. The search centre moves against [onsetLead], so the next attacks land

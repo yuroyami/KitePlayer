@@ -17,11 +17,11 @@
  * callback, initialise, start, stop, pause and dispose are all here, and `CoreAudioSink` in
  * `kiteplayer-output` is a thin owner of two opaque handles that never touches an `AudioUnit`.
  *
- * PLATFORM. macOS uses DefaultOutput and iOS uses RemoteIO; both install this same callback body.
- * The iOS owner acquires an activated AVAudioSession before it creates this sink, so session policy
- * stays off the callback thread and outside this C boundary. tvOS, watchOS and every non-Apple target
- * still compile the entry points below as refusals, so an unsupported target gets a runtime verdict
- * rather than a missing symbol at link time.
+ * PLATFORM. macOS uses DefaultOutput, iOS and tvOS use RemoteIO; all install this same callback body.
+ * The owner on iOS and tvOS acquires an activated AVAudioSession before it creates this sink, so session policy
+ * stays off the callback thread and outside this C boundary. Every other target takes the
+ * same entry points from kite_rt_sink_unsupported.c as refusals, so it gets a runtime verdict rather
+ * than a missing symbol at link time.
  *
  * TRANSACTIONAL OPEN, which is defect D23 moved into C. Every failure path in `kprt_sink_create`
  * disposes precisely what it had created and returns a verdict, so a refused open leaves nothing
@@ -30,10 +30,7 @@
 
 #include "kite_rt.h"
 
-/* Needed by BOTH branches below, which is why it is here rather than inside the supported-Apple
- * one. Measured: with this include inside the guard, unsupported targets failed with nine "use of
- * undeclared identifier 'NULL'" errors, because `kite_rt.h` includes only <stdint.h> and the active
- * branch got NULL for free from AudioToolbox. Compiling one target would never have shown it. */
+/* For NULL, because `kite_rt.h` includes only <stdint.h>. */
 #include <stddef.h>
 
 #if defined(__APPLE__)
@@ -378,7 +375,7 @@ static OSStatus kprt_render_cb(void *ref,
      * same clock read a moment earlier, and the substitution is counted.
      *
      * `mach_absolute_time` and not `AudioGetCurrentHostTime`: the former is the direct monotonic
-     * clock on both supported targets. `tests/test_sink_timebase.c` measures the macOS conversion,
+     * clock on every supported target. `tests/test_sink_timebase.c` measures the macOS conversion,
      * and keeping CoreAudio.framework off this path preserves the exact audited call set. */
     if (stamp != NULL && (stamp->mFlags & kAudioTimeStampHostTimeValid) != 0) {
         host_ticks = stamp->mHostTime;
@@ -476,7 +473,7 @@ __attribute__((noinline)) static AudioComponent kprt_hal_output_component(void)
 /* Makes the output unit for `device_id` and binds it, with no format set and nothing started.
  *
  * Zero is the system default output: the DefaultOutput unit on macOS, which follows the default
- * device, and RemoteIO on iOS, where the audio session owns the route. Any other value is a macOS
+ * device, and RemoteIO on iOS and tvOS, where the audio session owns the route. Any other value is a macOS
  * AudioDeviceID. On a refusal nothing is left behind. */
 static int32_t kprt_make_unit(uint32_t device_id, AudioComponentInstance *out_instance,
                               int32_t *out_os_status)
@@ -489,7 +486,7 @@ static int32_t kprt_make_unit(uint32_t device_id, AudioComponentInstance *out_in
     memset(&description, 0, sizeof(description));
     description.componentType = kAudioUnitType_Output;
 #if KPRT_REMOTE_IO
-    /* The audio session owns the route on iOS, so there is no device to bind. */
+    /* The audio session owns the route here, so there is no device to bind. */
     if (device_id != 0)
         return KPRT_SINK_BAD_ARGUMENT;
     description.componentSubType = kAudioUnitSubType_RemoteIO;
@@ -904,4 +901,4 @@ void kprt_sink_read_stats(const kprt_sink *sink, kprt_sink_stats *out)
         atomic_load_explicit(&sink->device_buffer_frames, memory_order_relaxed);
 }
 
-#endif /* macOS or iOS */
+#endif /* macOS, iOS or tvOS */

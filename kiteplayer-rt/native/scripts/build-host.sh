@@ -77,7 +77,7 @@ INTERPOSE_LIB="$LIB/libkprt_interpose_alloc.dylib"
 
 # The suites. Keep this list and run-c-tests.sh in agreement.
 #
-# The first six cover the ring. The last two cover the device callback:
+# The test_ring ones cover the ring. The test_sink ones cover the device side:
 # test_sink_callback drives the shipped callback body five million times with no device at all and
 # also compiles a host-only seam around the actual CoreAudio entry point for malformed buffer-list
 # fixtures. KPRT_TESTING is never set by CompileKiteRt, so that seam cannot enter a shipped

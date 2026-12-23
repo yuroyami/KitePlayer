@@ -2136,7 +2136,7 @@ internal class PlaybackCore(
     /**
      * Draws whatever subtitles were showing, at the captured frame's own size.
      *
-     * Null when nothing was showing, when this build has no platform rasterizer, when the
+     * Null when nothing was showing, when this build has nothing to draw it with, when the
      * frame's size is not a size, or when the rasterizer failed. A screenshot without its subtitles
      * is half a screenshot, and a screenshot with the text laid out for a screen of a different
      * shape is worse than either. The limits of the on-screen overlay hold here too.
@@ -2145,9 +2145,10 @@ internal class PlaybackCore(
         captured: io.github.yuroyami.kiteplayer.CapturedFrame,
         moment: CaptureMoment,
     ): io.github.yuroyami.kiteplayer.spi.SubtitleOverlay? {
-        val rasterizer = output.subtitleRasterizer ?: return null
-        val cues = moment.cues
-        if (cues.isEmpty()) return null
+        // A typeset track is drawn by its typesetter, and only the cues beside it here (#1349).
+        val typeset = moment.typeset?.takeIf { it.failed.value == null }
+        val cues = if (typeset == null) moment.cues else moment.typesetOthers
+        if (cues.isEmpty() && typeset == null) return null
         // What the screen showed of the picture, so the text sits where it did once the caller crops.
         val shown = captured.size.cropped(captured.crop)
         // Laid out on the picture as it is turned, as the screen lays it out, so the text is upright (#428).
@@ -2156,14 +2157,29 @@ internal class PlaybackCore(
         val height = if (quarterTurned) shown.displayWidth else shown.height
         if (width <= 0 || height <= 0) return null
         val images = withContext(dispatchers.raster) {
-            rasterizer.rasterizeWithinLimits(
+            val typesetImages = typeset?.captureNow(
+                timeMillis = (captured.pts.micros - moment.subtitleDelayUs).coerceAtLeast(0L) / 1000,
+                frame = io.github.yuroyami.kiteplayer.spi.TypesetFrame(
+                    width = width,
+                    height = height,
+                    videoWidth = width,
+                    videoHeight = height,
+                    fontScale = moment.scale,
+                    linePosition = moment.position,
+                    videoColor = moment.colorTarget,
+                    storageWidth = if (quarterTurned) shown.height else shown.width,
+                    storageHeight = if (quarterTurned) shown.width else shown.height,
+                ),
+            ).orEmpty()
+            val drawn = if (cues.isEmpty()) null else output.subtitleRasterizer?.rasterizeWithinLimits(
                 io.github.yuroyami.kiteplayer.subtitle.SubtitleSafeArea.None,
                 applyOverride(matchAssColors(cues, moment.colorTarget), moment.style),
                 width, height, moment.scale, moment.position,
                 ::warnUndrawnSubtitles,
             )
+            typesetImages + drawn.orEmpty()
         }
-        if (images.isNullOrEmpty()) return null
+        if (images.isEmpty()) return null
         return io.github.yuroyami.kiteplayer.spi.SubtitleOverlay(
             images = images,
             viewportWidth = width,
@@ -2183,6 +2199,10 @@ internal class PlaybackCore(
         val style: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?,
         val scale: Float,
         val position: Float,
+        val subtitleDelayUs: Long,
+        /** The lane that typeset the subtitles on the screen, or null, and the cues drawn beside it (#1349). */
+        val typeset: TypesetLane?,
+        val typesetOthers: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
     )
 
     /** The capture state now. The video schedule calls this as it copies a frame, on its own lane. */
@@ -2193,6 +2213,9 @@ internal class PlaybackCore(
         style = subtitleStyle,
         scale = subtitleScale,
         position = subtitlePosition,
+        subtitleDelayUs = subtitleDelay.inWholeMicroseconds,
+        typeset = session?.typeset,
+        typesetOthers = session?.typeset?.lastRequestOthers.orEmpty(),
     )
 
     /** Decodes one audio track without playing it, with playback's reader rules. See [io.github.yuroyami.kiteplayer.KitePlayer.scanAudio]. */

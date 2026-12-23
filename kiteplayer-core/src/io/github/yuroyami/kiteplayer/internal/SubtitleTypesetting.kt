@@ -67,6 +67,13 @@ internal class TypesetLane(
     /** Set by the raster lane when the engine threw; the actor then falls back to the Kotlin tier. */
     val failed = atomic<Throwable?>(null)
 
+    /** Raster lane only: what the typesetter drew last, whether for the glass or for a capture. */
+    private var drawn: List<OverlayImage> = emptyList()
+
+    /** Raster lane only: true when [drawn] may be a capture's, so "unchanged" says nothing of the glass. */
+    private var captured = false
+    private var closed = false
+
     /** The images of the last render that changed something, kept so unchanged frames republish them. */
     var lastImages: List<OverlayImage> = emptyList()
 
@@ -103,6 +110,30 @@ internal class TypesetLane(
      * it was; a list is what the glass should show now.
      */
     fun renderNow(request: TypesetRequest): List<OverlayImage>? {
+        val answered = draw(request.timeMillis, request.frame)
+        // After a capture "unchanged" speaks of the captured picture, which the glass never showed.
+        val shown = if (captured) drawn else answered
+        captured = false
+        return shown
+    }
+
+    /**
+     * Raster lane only: the picture at [timeMillis] on a [frame] of a capture's own size (#1349). The
+     * next render for the screen sets its own frame back. Empty once the lane is closed, or when the
+     * typesetter fails: a capture is not worth the track.
+     */
+    fun captureNow(timeMillis: Long, frame: TypesetFrame): List<OverlayImage> {
+        if (closed) return emptyList()
+        captured = true
+        return try {
+            draw(timeMillis, frame)
+            drawn
+        } catch (failure: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun draw(timeMillis: Long, frame: TypesetFrame): List<OverlayImage>? {
         val ops = synchronized(lock) {
             val taken = staged
             staged = ArrayList()
@@ -117,11 +148,12 @@ internal class TypesetLane(
                 TypesetOp.Clear -> typesetter.clearEvents()
             }
         }
-        return typesetter.render(request.timeMillis, request.frame)
+        return typesetter.render(timeMillis, frame)?.also { drawn = it }
     }
 
     /** Raster lane only, after the job has ended. */
     fun close() {
+        closed = true
         typesetter.close()
     }
 }

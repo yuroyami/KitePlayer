@@ -614,4 +614,27 @@ class SubtitleTypesettingTest {
             SubtitleTypesetters.resetForTesting()
         }
     }
+
+    /** A screenshot takes the picture of the typesetter, on the size of the frame, and leaves the screen as it was (#1349). */
+    @Test
+    fun aCaptureCarriesTheTypesetSubtitles() = runTest {
+        val fake = FakeTypesetter()
+        SubtitleTypesetters.register(FakeProvider { fake })
+        val harness = CoreHarness(this, script = assScript(), config = config())
+        harness.renderer!!.outputSizeOverride = VideoSize(1000, 500)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1500.milliseconds)
+
+        val captured = harness.core.captureFrame(withSubtitles = true)
+        val overlay = assertNotNull(captured.overlay, "the capture lost the typeset line")
+        assertEquals(1, overlay.images.size)
+        assertEquals(captured.size.displayWidth to captured.size.height, overlay.viewportWidth to overlay.viewportHeight)
+        assertTrue(harness.output.rasterizedCueTexts.flatten().isEmpty(), "the typeset line was drawn twice")
+
+        harness.run(300.milliseconds)
+        assertEquals(1000 to 500, fake.lastFrame!!.let { it.width to it.height }, "the screen was not laid out again")
+        assertTrue(harness.renderer!!.overlays.filterNotNull().last().images.isNotEmpty(), "the capture took the line off the screen")
+        harness.close()
+    }
 }

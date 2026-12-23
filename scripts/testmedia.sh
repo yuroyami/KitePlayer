@@ -1176,9 +1176,14 @@ mkv_part editions/loop.raw.mkv 2 320x180 770 -c:a aac -b:a 96k
 "$python" "$rewrite_tool" editions/ed.raw.mkv editions/season/ed.mkv --uid $uid_ed
 "$python" "$rewrite_tool" editions/episode.raw.mkv editions/season/episode.mkv --uid $uid_episode --editions "[
   {\"uid\": 100, \"name\": \"Episode\", \"default\": true, \"ordered\": true, \"chapters\": [
-    {\"uid\": 101, \"name\": \"Opening\", \"start\": 0.5, \"end\": 3.5, \"segment\": \"$uid_op\"},
+    {\"uid\": 101, \"name\": \"Opening\", \"start\": 0.5, \"end\": 3.5, \"skip\": 1, \"segment\": \"$uid_op\"},
     {\"uid\": 102, \"name\": \"Part A\", \"start\": 0, \"end\": 4},
     {\"uid\": 103, \"name\": \"Ending\", \"start\": 1, \"end\": 3, \"segment\": \"$uid_ed\"}]}]"
+# An edition that is not ordered: ordinary chapters, of which one says it is the recap.
+"$python" "$rewrite_tool" editions/op.raw.mkv editions/chapters.mkv --editions "[
+  {\"uid\": 600, \"default\": true, \"chapters\": [
+    {\"uid\": 601, \"name\": \"Before\", \"start\": 0, \"end\": 1.5, \"skip\": 3},
+    {\"uid\": 602, \"name\": \"Story\", \"start\": 1.5, \"end\": 4}]}]"
 cp editions/season/episode.mkv editions/season/ed.mkv editions/season-no-op/
 # The film's theatrical cut plays 0 s to 3 s and 5 s to 8 s, past a disabled chapter, and its last
 # chapter is hidden, so it plays and is not listed. The extended cut plays the scene between.

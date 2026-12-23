@@ -346,9 +346,6 @@ Each of these is a later issue if it is wanted:
 
 - **Hard-linked segments**, which chain whole files through `PrevUUID` and `NextUUID` with no
   ordered edition. KiteFFmpeg reports them, and nothing here plays them.
-- **Skip types.** A chapter's `ChapterSkipType` says it is an opening, an ending, a recap or a
-  preview, which is what a "skip intro" button needs. KiteFFmpeg reports it; `Chapter` does not carry
-  it yet.
 - **Editions in `inspect()`**, for a library scanner.
 - **Choosing an edition by its UID or name** across files, such as "always the extended cut".
 

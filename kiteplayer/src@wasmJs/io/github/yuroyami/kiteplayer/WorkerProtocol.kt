@@ -849,6 +849,7 @@ private fun encodeChapter(chapter: Chapter): JsAny = record {
     put("start", chapter.start)
     put("end", chapter.end)
     put("title", chapter.title)
+    put("skipType", chapter.skipType)
 }
 
 private fun encodeEdition(edition: MediaEdition): JsAny = record {
@@ -2063,6 +2064,7 @@ private fun decodeChapter(o: JsAny): Chapter = Chapter(
     start = o.micros("start") ?: missing("start"),
     end = o.micros("end"),
     title = o.str("title"),
+    skipType = o.enum<ChapterSkipType>("skipType"),
 )
 
 private fun decodeEdition(o: JsAny): MediaEdition = MediaEdition(

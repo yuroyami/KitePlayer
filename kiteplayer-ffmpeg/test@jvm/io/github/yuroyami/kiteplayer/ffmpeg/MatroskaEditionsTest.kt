@@ -2,12 +2,14 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.AudioTap
 import io.github.yuroyami.kiteplayer.Backends
+import io.github.yuroyami.kiteplayer.ChapterSkipType
 import io.github.yuroyami.kiteplayer.DemuxPolicy
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.LinkedFile
+import io.github.yuroyami.kiteplayer.MediaClip
 import io.github.yuroyami.kiteplayer.MediaItem
-import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.PlaybackStatus
+import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.PlayerConfig
 import io.github.yuroyami.kiteplayer.PlayerEvent
 import io.github.yuroyami.kiteplayer.Pts
@@ -23,14 +25,6 @@ import io.github.yuroyami.kiteplayer.spi.RendererEvent
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
@@ -40,6 +34,14 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The editions of a Matroska file, as the FFmpeg backend reports them and as the player lists them
@@ -520,6 +522,27 @@ class MatroskaEditionsTest {
 
         override fun onAudio(pts: Pts, interleaved: FloatArray, frames: Int, format: AudioFormat) {
             blocks += pts to format.durationOf(frames).asDuration
+        }
+    }
+
+    /** What the file says a chapter is reaches the app, for a button that skips it (#1294). */
+    @Test
+    fun aChapterSaysWhatItIs() = runBlocking {
+        val player = KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput())))
+        try {
+            withTimeout(30.seconds) { player.open(MediaItem(fixture("season/episode.mkv").absolutePath)) }
+            val ordered = player.state.value.chapters
+            assertEquals(listOf(ChapterSkipType.OpeningCredits, null, null), ordered.map { it.skipType }, "an ordered edition")
+            val plain = MediaItem(fixture("chapters.mkv").absolutePath)
+            player.stop()
+            withTimeout(30.seconds) { player.open(plain) }
+            assertEquals(listOf(ChapterSkipType.Recap, null), player.state.value.chapters.map { it.skipType }, "ordinary chapters")
+            assertEquals(listOf(ChapterSkipType.Recap, null), player.inspect(plain).chapters.map { it.skipType }, "inspect")
+            player.stop()
+            withTimeout(30.seconds) { player.open(plain.copy(clip = MediaClip(1.seconds, 3.seconds))) }
+            assertEquals(listOf(ChapterSkipType.Recap, null), player.state.value.chapters.map { it.skipType }, "a clip")
+        } finally {
+            player.closeAndAwait()
         }
     }
 }

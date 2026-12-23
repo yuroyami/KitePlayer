@@ -1779,6 +1779,30 @@ public enum class FrameDropPolicy {
     LateAndDecode,
 }
 
+/** What a chapter is, as a Matroska file states it in its `ChapterSkipType` (#1294). See [Chapter.skipType]. */
+public enum class ChapterSkipType {
+    /** The opening credits, which a "Skip intro" button skips. */
+    OpeningCredits,
+
+    /** The credits at the end. */
+    EndCredits,
+
+    /** What happened in the episodes before. */
+    Recap,
+
+    /** A preview of the next episode. */
+    NextPreview,
+
+    /** A preview of the episode itself. */
+    Preview,
+
+    /** An advertisement. */
+    Advertisement,
+
+    /** An intermission. */
+    Intermission,
+}
+
 /**
  * One chapter of the current media item, read from the container's own table and
  * surfaced on the facade with [io.github.yuroyami.kiteplayer.KitePlayer.chapterAt],
@@ -1789,7 +1813,23 @@ public class Chapter(
     public val start: Duration,
     public val end: Duration?,
     public val title: String?,
+    /**
+     * What the file says this chapter is, such as the opening credits, for a button that skips it,
+     * or null when it says nothing (#1294).
+     */
+    public val skipType: ChapterSkipType? = null,
 ) {
+    /** The constructor from before [skipType], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        index: Int,
+        start: Duration,
+        end: Duration?,
+        title: String?,
+    ) : this(
+        index, start, end, title, skipType = null,
+    )
+
     /**
      * True when [positionMicros] falls inside this chapter: at or after [start], and before [end].
      *
@@ -1813,7 +1853,8 @@ public class Chapter(
         return index == other.index &&
             start == other.start &&
             end == other.end &&
-            title == other.title
+            title == other.title &&
+            skipType == other.skipType
     }
 
     override fun hashCode(): Int {
@@ -1821,11 +1862,12 @@ public class Chapter(
         result = 31 * result + start.hashCode()
         result = 31 * result + end.hashCode()
         result = 31 * result + title.hashCode()
+        result = 31 * result + skipType.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "Chapter(index=$index, start=$start, end=$end, title=$title)"
+        "Chapter(index=$index, start=$start, end=$end, title=$title, skipType=$skipType)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -1833,11 +1875,24 @@ public class Chapter(
         start: Duration = this.start,
         end: Duration? = this.end,
         title: String? = this.title,
+        skipType: ChapterSkipType? = this.skipType,
     ): Chapter = Chapter(
         index = index,
         start = start,
         end = end,
         title = title,
+        skipType = skipType,
+    )
+
+    /** The copy from before [skipType], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        index: Int = this.index,
+        start: Duration = this.start,
+        end: Duration? = this.end,
+        title: String? = this.title,
+    ): Chapter = Chapter(
+        index, start, end, title, skipType = this.skipType,
     )
 }
 

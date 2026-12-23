@@ -34,6 +34,7 @@ internal fun List<Chapter>.inClip(startUs: Long, endUs: Long?): List<Chapter> {
             start = (maxOf(chapterStart, startUs) - startUs).microseconds,
             end = end?.let { (it - startUs).microseconds },
             title = chapter.title,
+            skipType = chapter.skipType,
         )
     }
     return clipped

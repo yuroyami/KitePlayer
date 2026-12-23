@@ -142,7 +142,7 @@ class WorkerProtocolTest {
         seekable = true,
         videoSize = VideoSize(1920, 1080, 4, 3),
         tracks = tracks,
-        chapters = listOf(Chapter(0, Duration.ZERO, 60.seconds, "Opening"), Chapter(1, 60.seconds, null, null)),
+        chapters = listOf(Chapter(0, Duration.ZERO, 60.seconds, "Opening", ChapterSkipType.OpeningCredits), Chapter(1, 60.seconds, null, null)),
         editions = listOf(
             MediaEdition(0, "Theatrical", uid = -7_215_344_861_243_197_441L, isDefault = true, isHidden = false, isOrdered = true, duration = 95.minutes),
             MediaEdition(1, null, uid = null, isDefault = false, isHidden = true, isOrdered = false, duration = null),

@@ -14,7 +14,7 @@ match.
 Editions JSON is a list of editions, each with "uid", "name", "default", "hidden", "ordered" and
 "chapters"; each chapter has "uid", "name", "start" and "end" in seconds, and may have "segment"
 (the HEX32 UID of the file it plays), "edition" (the edition UID of that file to play whole),
-"hidden" and "enabled". Without --editions the file keeps no chapters.
+"hidden", "enabled" and "skip", the number of its ChapterSkipType. Without --editions the file keeps no chapters.
 
 Projection JSON has "type", "equirectangular" or "cubemap", and may have "yaw", "pitch" and "roll"
 in degrees, the pose. An equirectangular picture that is a tile of the whole one has "left", "top",
@@ -73,6 +73,7 @@ CHAPTER_FLAG_HIDDEN = 0x98
 CHAPTER_FLAG_ENABLED = 0x4598
 CHAPTER_SEGMENT_UUID = 0x6E67
 CHAPTER_SEGMENT_EDITION_UID = 0x6EBC
+CHAPTER_SKIP_TYPE = 0x4588
 CHAPTER_DISPLAY = 0x80
 CHAP_STRING = 0x85
 CHAP_LANGUAGE = 0x437C
@@ -166,6 +167,8 @@ def chapters_element(editions):
                 atom += element(CHAPTER_SEGMENT_UUID, bytes.fromhex(chapter["segment"]))
             if chapter.get("edition") is not None:
                 atom += uint(CHAPTER_SEGMENT_EDITION_UID, chapter["edition"])
+            if chapter.get("skip") is not None:
+                atom += uint(CHAPTER_SKIP_TYPE, chapter["skip"])
             if chapter.get("name"):
                 atom += element(CHAPTER_DISPLAY, text(CHAP_STRING, chapter["name"]) + text(CHAP_LANGUAGE, "eng"))
             body += element(CHAPTER_ATOM, atom)

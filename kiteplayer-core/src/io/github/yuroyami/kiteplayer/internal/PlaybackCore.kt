@@ -7851,6 +7851,8 @@ internal class PlaybackCore(
         if (variantInPlace === request) variantInPlace = null
         if (session !== from) return
         if (moved) {
+            // The rate so far is that of the old variant (#1168).
+            from.readRate.measureAgain()
             tracks = tracks.copy(selectedVariant = from.source.selectedVariant)
             // An asset's variant says nothing of the item it interrupts (#1116).
             if (detour == null) media = media?.let { it.copy(demux = it.demux.copy(variant = request.index)) }

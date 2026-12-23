@@ -502,6 +502,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An automatic quality step down stops at the variant the link carries, where it went on to the
+  lowest (#1168).
 - An MPEG-TS ad without the timed metadata of its programme plays with no new open (#1167).
 - `timedEvents` holds the SCTE-35 splices of the selected programme only, not of every channel of
   the transport stream (#1165).

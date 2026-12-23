@@ -1135,6 +1135,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A live DASH stream that numbers its segments by a length that is no whole number of microseconds,
   such as 94 AAC frames, no longer asks for segments that do not exist yet. The count was a hundred
   segments too high for a stream that counts from 1970, and the channel did not play (#1135).
+- On a tall phone screen, the ink of Alchemy 1 and Twin Bloom shows where it was drawn (#1464).
 - Contour's outlines follow its paper shapes where two hills meet at a corner (#1240).
 - Magenta, red and cyan no longer come out as near black in the visualiser's vivid colours (#1466).
 - With reduced motion, the visualiser no longer stays dim after a seek or a short silence. Its light

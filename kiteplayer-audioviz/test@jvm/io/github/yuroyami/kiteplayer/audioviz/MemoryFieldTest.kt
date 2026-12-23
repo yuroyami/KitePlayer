@@ -83,4 +83,40 @@ class MemoryFieldTest {
         field.advance(Flows.Tunnel(5f), 0f)
         assertEquals(before, field.inkAt(0f, 0f))
     }
+
+    /** The shader stretches the columns over the whole width, so ink for the middle has to sit in the middle column (#1464). */
+    @Test
+    fun inkShowsWhereItWasPutOnAnyShapeOfView() {
+        val wrong = ArrayList<String>()
+        for (rows in listOf(54, 108)) for (aspect in listOf(0.3f, 0.4615f, 0.5625f, 1f, 1.7778f, 2.4f, 3.5556f, 5f)) {
+            val field = io.github.yuroyami.kiteplayer.audioviz.viz.field.MemoryField(rows = rows)
+            field.size(aspect)
+            for (at in listOf(0f, 0.8f)) {
+                field.clear()
+                field.disc(at * aspect, 0f, 0.05f, 1f)
+                var sum = 0f
+                var weighted = 0f
+                for (column in 0 until field.columns) {
+                    val ink = field.inkAt(field.xOf(column), 0f)
+                    sum += ink
+                    weighted += ink * (column + 0.5f) / field.columns
+                }
+                val shown = weighted / sum
+                val right = (at + 1f) / 2f
+                if (!(kotlin.math.abs(shown - right) < 0.03f)) wrong += "$rows rows at $aspect: ink for $right shows at $shown"
+            }
+        }
+        assertTrue(wrong.isEmpty(), wrong.joinToString("; "))
+    }
+
+    /** A view whose size animates keeps its ink (#1464). */
+    @Test
+    fun aChangeOfShapeKeepsTheInk() {
+        val field = io.github.yuroyami.kiteplayer.audioviz.viz.field.MemoryField(rows = 54)
+        field.size(1f)
+        field.disc(0f, 0.3f, 0.3f, 1f)
+        for (i in 1..10) field.size(1f + i * 0.05f)
+        assertTrue(field.inkAt(0f, 0.3f) > 0.8f, "the ink after ten sizes: ${field.inkAt(0f, 0.3f)}")
+        assertEquals(0f, field.inkAt(1.3f, 0.3f), 0.05f)
+    }
 }

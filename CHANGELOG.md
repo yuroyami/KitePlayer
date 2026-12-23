@@ -105,6 +105,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   buffer (#1156).
 - `AudioSinkEvent.FormatChangeRequested.replace`, with which an audio sink says that it will never
   play again (#1099).
+- The fonts in `SubtitleConfig.fonts` draw SubRip, WebVTT, TTML and every other text subtitle, on
+  Android, Apple, the desktop and the web. Name one by its family with
+  `SubtitleStyleOverride(fontFamily = "Brand")`. They served ASS tracks only, and on Android there
+  was no way at all (#1382).
 - `setSubtitleStyle` and `SubtitleConfig.style` change the dialogue of an ASS track that libass
   draws. Signs that the script places keep their look (#1350).
 - The public shape of passthrough to a receiver (#180): `AudioEncoding` (AC-3, E-AC-3, E-AC-3

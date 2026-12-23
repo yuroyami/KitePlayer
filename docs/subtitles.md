@@ -90,7 +90,10 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   counts as BT.601 at studio range. `None` keeps the script's colors, and so do HDR and RGB video.
   The built-in styling does the same, and `SubtitleConfig.assColorMatching = false` keeps every
   color as authored.
-- Fonts attached to a Matroska file load for the track, and `SubtitleConfig.fonts` adds your own.
+- `SubtitleConfig.fonts` adds your own fonts for every text track, and a
+  `SubtitleStyleOverride(fontFamily = "Brand")` names one by the family in its file (#1382). A browser
+  reads them in the background, so its first cue can come in another font.
+- Fonts attached to a Matroska file load for its ASS tracks.
   Apple and Windows find system fonts through CoreText and DirectWrite, while Android and Linux load
   a limited set of system font files.
 - `setSubtitleSafeArea` keeps the built-in text out of a display cutout, rounded corners or a

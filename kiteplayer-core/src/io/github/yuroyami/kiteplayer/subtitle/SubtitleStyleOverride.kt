@@ -18,6 +18,11 @@ package io.github.yuroyami.kiteplayer.subtitle
  * a [backgroundColor] replaces [shadowColor].
  */
 public class SubtitleStyleOverride(
+    /**
+     * A font family of `SubtitleConfig.fonts`, or one that the platform knows: a system font, and on
+     * Apple, the desktop and a web page also one that the application registered itself. A name that
+     * nothing knows draws in the platform's default font.
+     */
     public val fontFamily: String? = null,
     public val fontSizePx: Float? = null,
     public val primaryColor: Int? = null,

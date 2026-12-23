@@ -10,6 +10,7 @@ import io.github.yuroyami.kiteplayer.subtitle.CueStyle
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleFont
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CValue
 import kotlinx.cinterop.alloc
@@ -18,6 +19,12 @@ import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import platform.CoreFoundation.CFArrayGetCount
+import platform.CoreFoundation.CFDataCreate
+import platform.CoreFoundation.CFRetain
+import platform.CoreText.CTFontCreateWithFontDescriptor
+import platform.CoreText.CTFontManagerCreateFontDescriptorsFromData
+import kotlinx.cinterop.reinterpret
+import kotlin.concurrent.Volatile
 import platform.CoreFoundation.CFArrayGetValueAtIndex
 import platform.CoreGraphics.CGContextFillRect
 import platform.CoreGraphics.CGContextAddRect
@@ -104,6 +111,32 @@ import kotlin.math.roundToInt
  * [RgbaBitmap] says.
  */
 internal class AppleSubtitleRasterizer : SubtitleRasterizer {
+
+    /** Each font is a retained CTFontDescriptor, which lives as long as the player's output. */
+    @Volatile
+    private var faces = SubtitleFaces<COpaquePointer>(emptyList()) { _, _ -> null }
+
+    override fun useFonts(fonts: List<SubtitleFont>) {
+        faces = SubtitleFaces(fonts) { font, _ -> descriptorOf(font.data) }
+    }
+
+    private fun descriptorOf(bytes: ByteArray): COpaquePointer? {
+        val data = bytes.usePinned { pinned ->
+            CFDataCreate(null, pinned.addressOf(0).reinterpret(), bytes.size.convert())
+        } ?: return null
+        val descriptors = CTFontManagerCreateFontDescriptorsFromData(data)
+        CFRelease(data)
+        if (descriptors == null) return null
+        val first = if (CFArrayGetCount(descriptors) > 0) CFArrayGetValueAtIndex(descriptors, 0) else null
+        first?.let { CFRetain(it) }
+        CFRelease(descriptors)
+        return first
+    }
+
+    /** The application's font that the style names, or null when it names none of them (#1382). */
+    private fun appFont(style: CueStyle, sizePx: Float): CTFontRef? =
+        faces.find(style.fontFamily, style.bold, style.italic)
+            ?.let { CTFontCreateWithFontDescriptor(it.font.reinterpret(), sizePx.toDouble(), null) }
 
     override fun rasterize(
         cues: List<SubtitleCue>,
@@ -333,7 +366,8 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
             cursor += span.text.length
             val style = span.style
             val sizePx = metrics.fontSize(style)
-            val baseFont = namedFont(style.fontFamily, sizePx)
+            val baseFont = appFont(style, sizePx)
+                ?: namedFont(style.fontFamily, sizePx)
                 ?: CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, sizePx.toDouble(), null)
             var font = baseFont
             if (style.bold || style.italic) {

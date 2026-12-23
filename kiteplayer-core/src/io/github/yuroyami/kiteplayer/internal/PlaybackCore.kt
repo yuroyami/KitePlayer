@@ -248,6 +248,18 @@ internal class PlaybackCore(
      */
     private val looseWork = SupervisorJob(scope.coroutineContext[Job])
 
+    /**
+     * The rasterizer with the application's fonts (#1382). Read on the raster lane only, because a font
+     * takes a while to read.
+     */
+    private val fontedRasterizer by lazy {
+        output.subtitleRasterizer?.also { rasterizer ->
+            val fonts = config.subtitles.fonts
+            // A cue in another font is better than none.
+            if (fonts.isNotEmpty()) { val _ = runCatching { rasterizer.useFonts(fonts) } }
+        }
+    }
+
     private val commands = Channel<CoreCommand>(Channel.UNLIMITED)
     private val outcomes = Channel<WorkerOutcome>(Channel.UNLIMITED)
 
@@ -2181,7 +2193,7 @@ internal class PlaybackCore(
                 ),
                 style = moment.style,
             ).orEmpty()
-            val drawn = if (cues.isEmpty()) null else output.subtitleRasterizer?.rasterizeWithinLimits(
+            val drawn = if (cues.isEmpty()) null else fontedRasterizer?.rasterizeWithinLimits(
                 io.github.yuroyami.kiteplayer.subtitle.SubtitleSafeArea.None,
                 applyOverride(matchAssColors(cues, moment.colorTarget), moment.style),
                 width, height, moment.scale, moment.position,
@@ -10674,7 +10686,7 @@ internal class PlaybackCore(
         session: OpenSession,
         active: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
     ) {
-        val rasterizer = output.subtitleRasterizer ?: return
+        if (output.subtitleRasterizer == null) return
         // The canvas is the SURFACE, not the video. Text drawn at the video's size and stretched to
         // the surface is resampled before it is ever seen, which on a phone showing an 800p film is
         // 40 pixel glyphs blown up by 1.4: the soft, ragged lettering the owner reported on
@@ -10706,7 +10718,7 @@ internal class PlaybackCore(
         session.rasterJob?.cancel()
         session.rasterJob = scope.launch(dispatchers.raster) {
             // A rasterizer that failed publishes the empty overlay, so the text it replaced goes.
-            val images = rasterizer.rasterizeWithinLimits(
+            val images = fontedRasterizer?.rasterizeWithinLimits(
                 safeArea, applyOverride(cues, subtitleStyle), width, height, subtitleScale, subtitlePosition, picture,
                 ::warnUndrawnSubtitles,
             ).orEmpty()
@@ -11060,7 +11072,7 @@ internal class PlaybackCore(
             } else {
                 // The typeset images keep the author's placement; the cues beside them keep to the
                 // safe area, rule 3 of docs/subtitle-placement.md.
-                output.subtitleRasterizer?.rasterizeWithinLimits(
+                fontedRasterizer?.rasterizeWithinLimits(
                     request.otherSafeArea,
                     applyOverride(matchAssColors(request.otherCues, frame.videoColor), request.style),
                     frame.width,

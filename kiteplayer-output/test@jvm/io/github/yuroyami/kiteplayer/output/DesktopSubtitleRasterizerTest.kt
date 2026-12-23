@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
+import io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer
 import io.github.yuroyami.kiteplayer.subtitle.BitmapRegion
 import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueLayout
@@ -740,5 +741,30 @@ class DesktopSubtitleRasterizerTest {
                 assertEquals(0, cut, "solid ink in column $x of ${image.bitmap.width}, italic $italic")
             }
         }
+    }
+
+    /** The A of the application's own font is a filled box, which no system font draws (#1382). */
+    @Test
+    fun anAppFontDrawsACue() {
+        val style = CueStyle(fontFamily = "Brand", outlineWidthPx = 0f, shadowOffsetPx = 0f)
+        fun share(rasterizer: SubtitleRasterizer): Float {
+            val image = rasterizer.rasterize(listOf(cue("AAA", style = style)), 640, 360, 4f).single()
+            return solidShare(image.bitmap.pixels, image.bitmap.width)
+        }
+        val own = DesktopSubtitleRasterizer().apply { useFonts(listOf(boxFont("Brand"))) }
+        assertTrue(share(own) > 0.95f, "the box font was not used: ${share(own)}")
+        assertTrue(share(DesktopSubtitleRasterizer()) < 0.9f, "a system font drew a box")
+    }
+
+    /** AWT looks nowhere else for a letter that a font named by itself lacks. */
+    @Test
+    fun aLetterTheAppFontLacksComesFromAnother() {
+        val own = DesktopSubtitleRasterizer().apply { useFonts(listOf(boxFont("Brand"))) }
+        fun ink(text: String): Int {
+            val style = CueStyle(fontFamily = "Brand", outlineWidthPx = 0f, shadowOffsetPx = 0f)
+            val image = own.rasterize(listOf(cue(text, style = style)), 640, 360, 4f).singleOrNull() ?: return 0
+            return image.bitmap.pixels.count { it.toInt() != 0 }
+        }
+        assertTrue(ink("AHA") > ink("A A"), "the H is not there")
     }
 }

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -13,6 +14,7 @@ import android.text.TextPaint
 import android.text.style.AlignmentSpan
 import android.text.style.CharacterStyle
 import android.text.style.ForegroundColorSpan
+import android.text.style.MetricAffectingSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.TypefaceSpan
@@ -25,6 +27,8 @@ import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueStyle
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleFont
+import java.io.File
 import java.nio.ByteBuffer
 
 /**
@@ -41,6 +45,25 @@ import java.nio.ByteBuffer
  * well: the text painted first in the outline colour with a stroke, then filled on top.
  */
 internal class AndroidSubtitleRasterizer : SubtitleRasterizer {
+
+    @Volatile
+    private var faces = SubtitleFaces<Typeface>(emptyList()) { _, _ -> null }
+
+    override fun useFonts(fonts: List<SubtitleFont>) {
+        faces = SubtitleFaces(fonts) { font, _ -> typefaceOf(font.data) }
+    }
+
+    /** A typeface of a font in memory. Android reads one from a file on every version, and keeps it open. */
+    private fun typefaceOf(data: ByteArray): Typeface? = runCatching {
+        val file = File.createTempFile("kite-subtitle", ".font")
+        try {
+            file.writeBytes(data)
+            // Unlike Typeface.createFromFile, this answers null for a file that is no font.
+            Typeface.Builder(file).build()
+        } finally {
+            file.delete()
+        }
+    }.getOrNull()
 
     override fun rasterize(
         cues: List<SubtitleCue>,
@@ -99,7 +122,8 @@ internal class AndroidSubtitleRasterizer : SubtitleRasterizer {
             // Typeface.create never fails: a family this device does not have comes back as the
             // default face, which IS the fallback and is why no lookup check is needed here.
             style.fontFamily?.takeIf { it.isNotBlank() }?.let { family ->
-                text.setSpan(TypefaceSpan(family), start, end, 0)
+                val own = faces.find(family, style.bold, style.italic)
+                text.setSpan(if (own != null) AppFontSpan(own, style) else TypefaceSpan(family), start, end, 0)
             }
         }
         if (text.isEmpty()) return null
@@ -320,5 +344,26 @@ internal class AndroidSubtitleRasterizer : SubtitleRasterizer {
             tp.strokeWidth = widthPx
             tp.color = color
         }
+    }
+}
+
+/**
+ * Puts one of the application's fonts on a span (#1382). `TypefaceSpan` takes one from Android 9
+ * only, and drops the bold and the italic of the span.
+ */
+private class AppFontSpan(own: SubtitleFaces.Entry<Typeface>, style: CueStyle) : MetricAffectingSpan() {
+    private val typeface = own.font
+    // A file that is bold already is not made bolder.
+    private val fakeBold = style.bold && !own.face.bold
+    private val slant = if (style.italic && !own.face.italic) -0.25f else 0f
+
+    override fun updateMeasureState(paint: TextPaint) = apply(paint)
+
+    override fun updateDrawState(paint: TextPaint) = apply(paint)
+
+    private fun apply(paint: TextPaint) {
+        paint.typeface = typeface
+        paint.isFakeBoldText = fakeBold
+        paint.textSkewX = slant
     }
 }

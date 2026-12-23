@@ -240,6 +240,8 @@ the server sends it as text, XML or bytes, by its root element.
   `http-xsdate`, `http-iso` or `http-head`. Without an answer, the player uses the device's clock
   and writes a line in the log. A refresh follows the manifest's `Location`. In a browser,
   `http-head` answers only from a server that exposes its `Date` header.
+- A live stream can be rewound for the length of its `timeShiftBufferDepth`. A manifest that names
+  none keeps every segment, so its stream can be rewound to its start, for a day at most (#1189).
 - An audio or subtitle track takes its set's `Label` as its title, `main` sound is the default,
   `forced-subtitle` is a forced track, and the player marks `caption` and `description` as
   accessibility tracks.

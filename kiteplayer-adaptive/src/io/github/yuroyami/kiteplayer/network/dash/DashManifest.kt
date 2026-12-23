@@ -1465,7 +1465,8 @@ public object DashManifestParser {
      * A static presentation gives all its segments. A dynamic one gives those available at
      * [nowMicros], microseconds since 1970 UTC: a segment is available once its end has passed
      * the presentation's availability start plus the Period's start, and it stays so for the
-     * time-shift buffer, or for [DEFAULT_LIVE_WINDOW_MICROS] when the manifest names none. A
+     * time-shift buffer. One that names none keeps every segment, and [MAX_LIVE_WINDOW_MICROS]
+     * of them are listed at most (#1189). A
      * representation with no segment addressing is one segment, the whole of its BaseURL, which
      * needs a duration to say how long it is.
      *
@@ -1508,8 +1509,12 @@ public object DashManifestParser {
         }
     }
 
-    /** The default time-shift buffer of a live presentation that names none: two minutes. */
-    internal const val DEFAULT_LIVE_WINDOW_MICROS: Long = 120_000_000L
+    /**
+     * How far back a live presentation that names no time-shift buffer is listed: a day. Such a
+     * manifest keeps its whole history, so a late viewer can start at the beginning of an event
+     * (#1189). A channel that never ends would make a list of every segment since its first day.
+     */
+    internal const val MAX_LIVE_WINDOW_MICROS: Long = 86_400_000_000L
 
     /** The span of Period time, in microseconds, whose segments a live presentation has available. */
     private class LiveWindow(val fromMicros: Long, val edgeMicros: Long)
@@ -1543,7 +1548,7 @@ public object DashManifestParser {
         }
         val now = requireNotNull(nowMicros) { "a live manifest needs the time of day" }
         val edge = now - start - periodStartMicros
-        return LiveWindow(edge - (manifest.timeShiftBufferDepthMicros ?: DEFAULT_LIVE_WINDOW_MICROS), edge)
+        return LiveWindow(edge - (manifest.timeShiftBufferDepthMicros ?: MAX_LIVE_WINDOW_MICROS), edge)
     }
 
     /** Whether a segment that ends at [endMicros] of Period time is in this window, or anywhere when there is none. */
@@ -1693,7 +1698,7 @@ public object DashManifestParser {
         limit: Long?,
         presentationTimeOffset: Long = 0,
     ): List<TimelineSegment> {
-        val out = mutableListOf<TimelineSegment>()
+        val out = ArrayDeque<TimelineSegment>()
         var time = 0L
         var index = 0L
         fun micros(units: Long) = rescale(units, 1_000_000L, timescale, "a segment time")
@@ -1732,6 +1737,8 @@ public object DashManifestParser {
                     continue
                 }
                 if (startMicros + durationMicros > 0 && window.holds(startMicros + durationMicros)) {
+                    // A live window past the limit keeps the segments nearest its edge (#1189).
+                    if (window != null && out.size >= MAX_PLAN_URLS) out.removeFirst()
                     require(out.size < MAX_PLAN_URLS) { "the segment plan needs more than $MAX_PLAN_URLS URLs" }
                     out += TimelineSegment(index, time, startMicros, durationMicros)
                 }

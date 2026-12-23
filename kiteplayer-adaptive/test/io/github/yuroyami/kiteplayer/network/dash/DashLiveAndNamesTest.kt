@@ -483,6 +483,15 @@ class DashLiveAndNamesTest {
         assertEquals(30 * 86_400L * 4 - 1, fast.last().number)
     }
 
+    /** With one segment in hand the next is listed too late, so a short delay is lengthened to two (#1298). */
+    @Test
+    fun aShortSuggestedDelayStillStartsTwoSegmentsBehind() {
+        val plan = DashTimedPlan(null, null, livePlan("""timescale="1" duration="4"/>""", 60_000_000L))
+        fun tag(delay: Long) = DashHls.mediaPlaylist(plan, live = true, startBehindLiveMicros = delay).lines().single { it.startsWith("#EXT-X-START") }
+        assertEquals("#EXT-X-START:TIME-OFFSET=-8.000000", tag(4_000_000L))
+        assertEquals("#EXT-X-START:TIME-OFFSET=-12.000000", tag(12_000_000L))
+    }
+
     private suspend fun MediaIo.readAll(): ByteArray {
         var out = ByteArray(0)
         val buffer = ByteArray(4096)

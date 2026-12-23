@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.DirectedVisualizerSurface
 import io.github.yuroyami.kiteplayer.audioviz.viz.VisualizerSurface
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDirector
@@ -43,28 +44,28 @@ class FlashCaptureTest {
             // The policy allows no saturated red flashing at all (#784), so every run is read for it (#1050).
             val fast = busiest(drawing, SyntheticSong.drumLoop(frames / 60f + 4f, beatsPerMinute = 200f))
             val fastSwing = swing
-            noRed(drawing, "at 200 BPM", problems)
+            clean(drawing, "at 200 BPM", problems)
             val loop = busiest(drawing, SyntheticSong.drumLoop(frames / 60f + 4f))
-            noRed(drawing, "on the drum loop", problems)
+            clean(drawing, "on the drum loop", problems)
             val calm = busiest(drawing, SyntheticSong.drumLoop(frames / 60f + 4f, beatsPerMinute = 200f), reducedMotion = true)
-            noRed(drawing, "with reduced motion", problems)
+            clean(drawing, "with reduced motion", problems)
             println("  ${drawing.name.padEnd(20)} $fast $loop calm $calm   swing ${(fastSwing * 100).toInt()} ${(swing * 100).toInt()}")
-            if (fast > MOST || loop > MOST) problems += "${drawing.name}: $fast and $loop"
+            read.clear()
             // Reduced motion has to bring the picture inside the policy and never make it worse.
             // It slows the reading a drawing sees rather than stopping the drawing, so it cannot
             // promise none at all: a drawing with its own fast actors still moves them.
-            if (calm > MOST || calm > fast + 1) problems += "${drawing.name}: $calm with reduced motion, $fast without"
+            if (calm > fast + 1) problems += "${drawing.name}: $calm with reduced motion, $fast without"
         }
         assertTrue(problems.isEmpty(), "drawings whose finished picture flashes too often:\n" + problems.joinToString("\n"))
     }
 
     /**
-     * The red rule read beyond the default look: every other palette, a phone in portrait with and
+     * Both rules read beyond the default look: every other palette, a phone in portrait with and
      * without reduced motion, every control at its highest value, and the canvas path of a drawing
      * that has one (#1050). The fixture is the fast drum loop of the main test.
      */
     @Test
-    fun noPaletteSizeOrControlFlashesSaturatedRed() {
+    fun noPaletteSizeOrControlPassesTheLimits() {
         val problems = ArrayList<String>()
         val chosen = System.getenv("AUDIOVIZ_SURVEY")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()?.takeIf { it.isNotEmpty() }
         val names = VizCatalog.create().map { it.name }.filter { chosen == null || it in chosen }
@@ -79,18 +80,18 @@ class FlashCaptureTest {
                 if (palette === VizPalette.Prism) continue
                 val drawing = fresh(name)
                 busiest(drawing, song, palette = palette)
-                noRed(drawing, "in ${palette.name}", problems)
+                clean(drawing, "in ${palette.name}", problems)
             }
             for (calm in listOf(false, true)) {
                 val drawing = fresh(name)
                 busiest(drawing, song, reducedMotion = calm, wide = height, tall = width)
-                noRed(drawing, if (calm) "on a phone with reduced motion" else "on a phone", problems)
+                clean(drawing, if (calm) "on a phone with reduced motion" else "on a phone", problems)
             }
             val strongest = fresh(name)
             if (strongest.params.isNotEmpty()) {
                 for (param in strongest.params) param.value = param.max
                 busiest(strongest, song)
-                noRed(strongest, "with every control at its highest", problems)
+                clean(strongest, "with every control at its highest", problems)
             }
             val portable = fresh(name)
             val forced = when (portable) {
@@ -100,11 +101,11 @@ class FlashCaptureTest {
             }
             if (forced) {
                 busiest(portable, song)
-                noRed(portable, "on the canvas path", problems)
+                clean(portable, "on the canvas path", problems)
             }
-            println("  ${name.padEnd(20)} red checked in ${palettes.size - 1} palettes, phone, controls" + if (forced) ", canvas" else "")
+            printRead(name)
         }
-        assertTrue(problems.isEmpty(), "drawings that flash saturated red:\n" + problems.joinToString("\n"))
+        assertTrue(problems.isEmpty(), "drawings that flash too often or in saturated red:\n" + problems.joinToString("\n"))
     }
 
     /**
@@ -118,16 +119,30 @@ class FlashCaptureTest {
             ("staccato" to SyntheticSong.chord(CHORD_SECONDS + 4f, 4f, open = 0.2f)))
     }
 
+    /** A loud song that breaks down and drops, which starts the largest changes of light (#1105). */
+    @Test
+    fun noDropFlashesMoreThanThePolicyAllows() {
+        overTheCatalogue(listOf("drop" to SyntheticSong.breakdownAndDrop(DROP_SECONDS + 4f)), (DROP_SECONDS * 60f).toInt())
+    }
+
     /** Ten seconds of a sample song, because real music is uneven where the loops repeat themselves (#1259). */
     @Test
     fun noSampleSongFlashesMoreThanThePolicyAllows() {
         overTheCatalogue(listOf("song" to sampleSong("hurry-up-2021.mp3", from = 40f, seconds = SONG_SECONDS + 4f)), (SONG_SECONDS * 60f).toInt())
     }
 
+    /** The palette changed twice a second, through all of them (#1105). */
+    @Test
+    fun repeatedPaletteChangesStayInsideThePolicy() {
+        val palettes = VizPalette.entries + VizPalette.Artist
+        overTheCatalogue(listOf("palettes" to SyntheticSong.drumLoop(CHORD_SECONDS + 4f)), paletteAt = { palettes[it / 30 % palettes.size] })
+    }
+
     /** Runs every drawing over every one of [songs], in Artist, and fails on each count over its limit. */
     private fun overTheCatalogue(
         songs: List<Pair<String, FloatArray>>,
         count: Int = (CHORD_SECONDS * 60f).toInt(),
+        paletteAt: (Int) -> VizPalette = { VizPalette.Artist },
     ) {
         val chosen = System.getenv("AUDIOVIZ_SURVEY")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()?.takeIf { it.isNotEmpty() }
         val names = VizCatalog.create().map { it.name }.filter { chosen == null || it in chosen }
@@ -137,8 +152,10 @@ class FlashCaptureTest {
             val reader = FlashCaptureTest()
             for ((song, samples) in songs) {
                 val drawing = VizCatalog.create().first { it.name == name }
-                reader.capture(samples, count) { frame ->
-                    VisualizerSurface(drawing, frame, VizPalette.Artist, Modifier.fillMaxSize())
+                var step = 0
+                val palette = mutableStateOf(paletteAt(0))
+                reader.capture(samples, count, onFrame = { palette.value = paletteAt(++step) }) { frame ->
+                    VisualizerSurface(drawing, frame, palette.value, Modifier.fillMaxSize())
                 }
                 reader.clean(drawing, song, found)
             }
@@ -194,12 +211,7 @@ class FlashCaptureTest {
         assertTrue(problems.isEmpty(), "changes between Bars and Silk that flash saturated red:\n" + problems.joinToString("\n"))
     }
 
-    /** Adds a problem when the last run flashed saturated red at all (#784). */
-    private fun noRed(drawing: Visualization, where: String, problems: MutableList<String>) {
-        if (redFlashesSeen > 0) problems += "${drawing.name}: $redFlashesSeen saturated red flashes a second $where"
-    }
-
-    /** Adds a problem when the last run passed either limit: three flashes a second, and no red one at all (#784). */
+    /** Adds a problem when the last run passed either limit: three flashes a second, and no red one at all (#784, #1105). */
     private fun clean(drawing: Visualization, where: String, problems: MutableList<String>) {
         read += "$where $flashesSeen/$redFlashesSeen"
         if (flashesSeen > MOST) problems += "${drawing.name}: $flashesSeen flashes a second $where"
@@ -540,6 +552,7 @@ class FlashCaptureTest {
         const val TRANSITION_SECONDS = 20f
         const val CHORD_SECONDS = 8f
         const val SONG_SECONDS = 10f
+        const val DROP_SECONDS = 14f
 
         /** The opposing change in relative luminance that makes a leg of a flash. WCAG 2.2. */
         const val STEP = 0.10f

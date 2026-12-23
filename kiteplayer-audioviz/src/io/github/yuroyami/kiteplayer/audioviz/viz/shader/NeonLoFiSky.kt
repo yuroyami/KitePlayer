@@ -265,7 +265,7 @@ float3 nGround(float2 p, float aspect) {
     // softer, so a dash passing by never flashes a cell.
     float nearRipple = 1.0 - smoothstep(6.0, 28.0, d);
     float rough = mix(nNoise(float2(across * 1.4, zw * 4.0), 512.0), nNoise(float2(across * 0.9, zw), 128.0), nearRipple);
-    float contrast = clamp(mix(0.85, 0.3, nearRipple) * (1.0 + 0.6 * treble), 0.0, 0.95);
+    float contrast = clamp(mix(0.85, 0.12, nearRipple) * (1.0 + 0.6 * treble), 0.0, 0.95);
     float broken = mix(1.0, smoothstep(0.3, 0.72, rough), contrast);
     float fresnel = mix(0.55, 1.0, smoothstep(3.0, 40.0, d));
     float sheen = column * fresnel * broken * nLight.w * wet * flare;

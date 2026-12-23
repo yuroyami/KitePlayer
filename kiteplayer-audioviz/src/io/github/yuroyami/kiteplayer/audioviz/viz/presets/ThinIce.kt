@@ -150,6 +150,9 @@ internal class ThinIce : Layered(
     private val groupLevel = FloatArray(GROUPS)
     private val wellGroup = IntArray(WELLS)
     private val sinceRing = FloatArray(WELLS)
+
+    /** True while a well's last ring came by itself, so the next hit rings however soon it follows. */
+    private val rangItself = BooleanArray(WELLS)
     private var lastSpawned = -1
 
     // Rings: well A's slots first, then well B's. Centres are shares of the screen, sizes are in
@@ -431,7 +434,10 @@ internal class ThinIce : Layered(
         // so a held tone still draws the map.
         for (well in 0 until WELLS) {
             sinceRing[well] += step
-            if (step > 0f && sinceRing[well] > beat) spawn(well, 0.3f + 0.5f * groupLevel[groupOf(well)], frame)
+            if (step > 0f && sinceRing[well] > beat) {
+                spawn(well, 0.3f + 0.5f * groupLevel[groupOf(well)], frame)
+                rangItself[well] = true
+            }
         }
         if (gestures.hat > 0f) {
             // A hat that rang no ring still lands in the impulse list, at the hats' place.
@@ -717,6 +723,11 @@ internal class ThinIce : Layered(
     /** A new ring of [pool]'s centred at [x], [y] in shares of the screen. */
     private fun ring(pool: Int, x: Float, y: Float, hit: Float, frame: SpectrumFrame) {
         val well = pool
+        // Each ring lights the place it is born in, so hits closer together than this would flash it (#1105).
+        if (!gestures.turn && !rangItself[well]) for (slot in well * PER_WELL until (well + 1) * PER_WELL) {
+            if (alive[slot] && age[slot] < RING_GAP) return
+        }
+        rangItself[well] = false
         val slot = slotFor(well)
         lastSpawned = slot
         sinceRing[pool] = 0f
@@ -1298,6 +1309,7 @@ internal class ThinIce : Layered(
         wellGroup[0] = 0
         wellGroup[1] = 1
         sinceRing.fill(0f)
+        rangItself.fill(false)
         lastSpawned = -1
         lastFrame = null
         hitX = 0.5f
@@ -1431,6 +1443,9 @@ internal class ThinIce : Layered(
 
         /** The share of full light the lake keeps in a silence. */
         const val IDLE_LIGHT = 0.3f
+
+        /** The shortest gap between two hits' rings in one well, in heard seconds: under three rings a second. */
+        const val RING_GAP = 0.34f
         const val LONG_AGO = 99f
         /** The shortest gap between two glints, in heard seconds: under 2.5 glints a second. */
         const val GLINT_GAP = 0.4f

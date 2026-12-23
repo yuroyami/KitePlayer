@@ -608,7 +608,11 @@ internal class Fracture : Visualization, HasArtistLook {
         waveMax = 0f
         val mainReach = crackLength[MAIN_CRACK]
         if (mainReach <= 0f) return
-        val main = ((CRACK_LIGHT + MAIN_GLINT * glint) * light * 255f + 0.5f).toInt().coerceIn(0, 255)
+        // On a narrow screen the waveform swings the crack through the same places again and again, so it
+        // is dimmer there (#1105).
+        val wide = ((frameWidth / frameHeight - 0.6f) / 0.9f).coerceIn(0f, 1f)
+        val share = NARROW_CRACK + (1f - NARROW_CRACK) * wide
+        val main = ((CRACK_LIGHT + MAIN_GLINT * glint) * share * light * 255f + 0.5f).toInt().coerceIn(0, 255)
         val mainColour = (0xFF shl 24) or (main shl 16) or (main shl 8) or main
         val base = MAIN_CRACK * CRACK_POINTS
         var lastX = 0f
@@ -862,7 +866,7 @@ internal class Fracture : Visualization, HasArtistLook {
         const val FUSE_FORM = 3
 
         /** The fall of a column that shows as a change of the picture, as a share of a full band. */
-        const val SWING = 0.12f
+        const val SWING = 0.11f
 
         /** The light kept in a silence, and how far the clear lifts toward the palette's low colour at full light. */
         const val IDLE_LIGHT = 0.25f
@@ -906,6 +910,7 @@ internal class Fracture : Visualization, HasArtistLook {
         const val CRACK_WIDTH = 0.003f
         const val CRACK_LIGHT = 0.6f
         const val MAIN_GLINT = 0.3f
+        const val NARROW_CRACK = 0.55f
 
         /**
          * The waveform on the main crack: samples drawn along it, the sideways reach of a full-scale sample per unit

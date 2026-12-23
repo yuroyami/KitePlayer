@@ -234,6 +234,8 @@ public class PlayerSnapshot(
     public val audioOutput: AudioOutputState? = null,
     /** What the player shows of a stereo 3D video (#697). See [KitePlayer.setStereo3dMode]. */
     public val stereo3dMode: Stereo3dMode = Stereo3dMode.PrimaryEye,
+    /** The sound settings that can change during playback, as the app last asked for them (#1267). */
+    public val audioSettings: AudioSettings = AudioSettings(),
 ) {
     /** The constructor from before [stereo3dMode], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -518,7 +520,8 @@ public class PlayerSnapshot(
             sphericalView == other.sphericalView &&
             shownAspect == other.shownAspect &&
             audioOutput == other.audioOutput &&
-            stereo3dMode == other.stereo3dMode
+            stereo3dMode == other.stereo3dMode &&
+            audioSettings == other.audioSettings
     }
 
     override fun hashCode(): Int {
@@ -581,6 +584,7 @@ public class PlayerSnapshot(
         result = 31 * result + shownAspect.hashCode()
         result = 31 * result + audioOutput.hashCode()
         result = 31 * result + stereo3dMode.hashCode()
+        result = 31 * result + audioSettings.hashCode()
         return result
     }
 
@@ -605,7 +609,8 @@ public class PlayerSnapshot(
             "dialogueLevelDb=$dialogueLevelDb, pitchSemitones=$pitchSemitones, " +
             "skipSilence=$skipSilence, reconnecting=$reconnecting, flashGuard=$flashGuard, " +
             "editions=$editions, edition=$edition, sphericalView=$sphericalView, " +
-            "shownAspect=$shownAspect, audioOutput=$audioOutput, stereo3dMode=$stereo3dMode)"
+            "shownAspect=$shownAspect, audioOutput=$audioOutput, stereo3dMode=$stereo3dMode, " +
+            "audioSettings=$audioSettings)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -668,6 +673,7 @@ public class PlayerSnapshot(
         shownAspect: Float? = this.shownAspect,
         audioOutput: AudioOutputState? = this.audioOutput,
         stereo3dMode: Stereo3dMode = this.stereo3dMode,
+        audioSettings: AudioSettings = this.audioSettings,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -728,6 +734,7 @@ public class PlayerSnapshot(
         shownAspect = shownAspect,
         audioOutput = audioOutput,
         stereo3dMode = stereo3dMode,
+        audioSettings = audioSettings,
     )
 
     /** The copy from before [stereo3dMode], kept for compiled callers. */

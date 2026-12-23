@@ -218,10 +218,17 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * no download. True does it for an address too, and false never.
      */
     public val thumbnailsFromVideo: Boolean? = null,
+    /**
+     * The ReplayGain of this item in decibels, for a file that carries none (#1267), such as what
+     * `AudioAnalysis.measureLoudness` found. It counts while ReplayGain is on, in place of
+     * [AudioSettings.replayGainFallbackDb], and a gain in the file goes before it. As with every
+     * gain whose peak is not known, it can turn the sound down and not up past the file's own level.
+     */
+    public val replayGainDb: Float? = null,
 ) {
     public companion object {}
 
-    /** The constructor from before [interstitials] and [thumbnailsFromVideo], kept for compiled callers. */
+    /** The constructor from before [interstitials], [thumbnailsFromVideo] and [replayGainDb], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
@@ -269,6 +276,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         linkedFiles = linkedFiles,
         interstitials = emptyList(),
         thumbnailsFromVideo = null,
+        replayGainDb = null,
     )
 
     init {
@@ -277,6 +285,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
 
     @OptIn(KitePlayerLowLevelApi::class)
     private fun refuseSeekBreakingOptions() {
+        require(replayGainDb == null || replayGainDb.isFinite()) { "replayGainDb must be finite, was $replayGainDb" }
         // MP3 seeking is only correct when the table of contents is used AND fast seek is unset.
         // Either key on its own gives seeking that lands in the wrong place, looks like a player
         // bug, and is invisible until somebody compares against another player. The engine owns
@@ -323,6 +332,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (runsIntoNext) append(", runsIntoNext")
         if (interstitials.isNotEmpty()) append(", interstitials=").append(interstitials.size)
         if (thumbnailsFromVideo != null) append(", thumbnailsFromVideo=").append(thumbnailsFromVideo)
+        if (replayGainDb != null) append(", replayGainDb=").append(replayGainDb)
         append(")")
     }
 
@@ -354,7 +364,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             externalAudio == other.externalAudio &&
             linkedFiles == other.linkedFiles &&
             interstitials == other.interstitials &&
-            thumbnailsFromVideo == other.thumbnailsFromVideo
+            thumbnailsFromVideo == other.thumbnailsFromVideo &&
+            replayGainDb == other.replayGainDb
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -381,6 +392,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + linkedFiles.hashCode()
         result = 31 * result + interstitials.hashCode()
         result = 31 * result + thumbnailsFromVideo.hashCode()
+        result = 31 * result + replayGainDb.hashCode()
         return result
     }
 
@@ -410,6 +422,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         linkedFiles: List<LinkedFile> = this.linkedFiles,
         interstitials: List<Interstitial> = this.interstitials,
         thumbnailsFromVideo: Boolean? = this.thumbnailsFromVideo,
+        replayGainDb: Float? = this.replayGainDb,
     ): MediaItem = MediaItem(
         uri = uri,
         headers = headers,
@@ -433,9 +446,10 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         linkedFiles = linkedFiles,
         interstitials = interstitials,
         thumbnailsFromVideo = thumbnailsFromVideo,
+        replayGainDb = replayGainDb,
     )
 
-    /** The copy from before [interstitials] and [thumbnailsFromVideo], kept for compiled callers. */
+    /** The copy from before [interstitials], [thumbnailsFromVideo] and [replayGainDb], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
@@ -483,6 +497,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         linkedFiles = linkedFiles,
         interstitials = interstitials,
         thumbnailsFromVideo = thumbnailsFromVideo,
+        replayGainDb = replayGainDb,
     )
 }
 

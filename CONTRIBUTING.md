@@ -72,7 +72,7 @@ classes:
   `DownloadProgress` and `LibraryRequest`.
 - What a caller passes in: `MediaItem`, `LinkedFile`, `AudioSource`, `SubtitleSource`,
   `ThumbnailSource`, `FileGrowth`, `PlayerConfig`, `Backends`, `AudioConfig`, `DownmixConfig`,
-  `EqualizerSettings`, `SubtitleConfig`, `QueueConfig`, `BufferPolicy`, `IoCachePolicy`,
+  `EqualizerSettings`, `AudioSettings`, `SubtitleConfig`, `QueueConfig`, `BufferPolicy`, `IoCachePolicy`,
   `NetworkConfig`, `NetworkRecovery`, `ExternalClockPolicy`, `DemuxPolicy`, `VariantFit`,
   `HttpReaderPolicy`, `DownloadSelection`, `DashUrlPolicy`, `VideoAdjustments`, `VideoTransform`, `RenderQuality`,
   `SphericalView`, `SubtitleStyleOverride`, `InterruptionPolicy`, `MediaNotificationOptions`,

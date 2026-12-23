@@ -608,6 +608,46 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.post(CoreCommand.SetDialogueLevel(db, CompletableDeferred()))
     }
 
+    /**
+     * Changes the ReplayGain (#1267): which gain counts, what is added to each, and the gain of an item
+     * that has none and names none in [MediaItem.replayGainDb]. The item that plays takes it at once,
+     * with a short glide in place of a click, and is heard once the audio already buffered has
+     * played, as a [setBalance] change is. It starts from [AudioConfig.replayGain] and is published as
+     * [PlayerSnapshot.audioSettings]. [PlayerSnapshot.appliedReplayGainDb] is what the item gets.
+     *
+     * @throws IllegalArgumentException when [preampDb] or [fallbackDb] is not finite.
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setReplayGain(mode: ReplayGainMode, preampDb: Float = 0f, fallbackDb: Float = 0f) {
+        require(preampDb.isFinite()) { "the preamp must be finite, was $preampDb" }
+        require(fallbackDb.isFinite()) { "the fallback gain must be finite, was $fallbackDb" }
+        core.post(CoreCommand.SetReplayGain(mode, preampDb, fallbackDb, CompletableDeferred()))
+    }
+
+    /**
+     * Turns the binaural downmix for headphones on or off, as [AudioConfig.binauralDownmix] describes
+     * it (#1267). An app that hears the headphones come out turns it off here. The sound goes on in a
+     * new output at the same position, which can be heard as a short gap, and the picture goes on.
+     * Published as [PlayerSnapshot.audioSettings].
+     */
+    @Throws(IllegalStateException::class)
+    public fun setBinauralDownmix(enabled: Boolean) {
+        core.post(CoreCommand.SetBinauralDownmix(enabled, CompletableDeferred()))
+    }
+
+    /**
+     * Changes how the sound leaves the device, as [AudioConfig.outputMode] and
+     * [AudioConfig.passthrough] describe it (#1267), for a switch in the settings of a television app.
+     * The sound goes on in a new output at the same position, which can be heard as a short gap, and
+     * the picture goes on. When the device cannot do it, the sound plays as [AudioOutputMode.Pcm] with
+     * one [PlaybackWarning.AudioOutputModeRefused]. The wish is published as
+     * [PlayerSnapshot.audioSettings], and what the output does as [PlayerSnapshot.audioOutput].
+     */
+    @Throws(IllegalStateException::class)
+    public fun setOutputMode(mode: AudioOutputMode, passthrough: PassthroughConfig = PassthroughConfig.Everything) {
+        core.post(CoreCommand.SetOutputMode(mode, passthrough, CompletableDeferred()))
+    }
+
     private fun checkDelay(name: String, value: Duration) =
         require(value.isFinite() && value.absoluteValue <= DELAY_MAX) {
             "$name must be finite and at most $DELAY_MAX either way, was $value"

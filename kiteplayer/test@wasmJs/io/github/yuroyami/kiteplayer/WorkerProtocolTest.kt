@@ -71,6 +71,7 @@ class WorkerProtocolTest {
         growth = FileGrowth(endsAfter = 5.seconds),
         thumbnails = ThumbnailSource("https://example.com/thumbs.vtt"),
         runsIntoNext = true,
+        replayGainDb = -7.5f,
         externalAudio = listOf(
             AudioSource("https://example.com/dub.m4a", title = "Dub", language = "fr"),
             AudioSource("https://example.com/commentary.opus"),
@@ -206,6 +207,10 @@ class WorkerProtocolTest {
         shownAspect = 0.5625f,
         audioOutput = AudioOutputState(AudioOutputMode.Passthrough, 6, 48_000, codec = "eac3", spatialized = true),
         stereo3dMode = Stereo3dMode.Anaglyph,
+        audioSettings = AudioSettings(
+            ReplayGainMode.Album, -3f, 1.5f, binauralDownmix = true, AudioOutputMode.Passthrough,
+            PassthroughConfig(setOf(AudioEncoding.Ac3), dtsCoreFallback = false),
+        ),
     )
 
     private val stats = PlaybackStats(
@@ -545,6 +550,9 @@ class WorkerProtocolTest {
             Control.SetStereoMode(StereoMode.LeftOnly),
             Control.SetNightMode(true),
             Control.SetDialogueLevel(-3.5f),
+            Control.SetReplayGain(ReplayGainMode.Track, 2f, -6f),
+            Control.SetBinauralDownmix(true),
+            Control.SetOutputMode(AudioOutputMode.Passthrough, PassthroughConfig(setOf(AudioEncoding.Dts), dtsCoreFallback = false)),
             Control.SetPitch(7.0),
             Control.SetSkipSilence(true),
             Control.SetMuted(true),
@@ -587,7 +595,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(39, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(42, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test

@@ -23,7 +23,8 @@ import kotlin.time.Duration.Companion.microseconds
  * These settings of the player stay behind, and the application sets them again:
  * [KitePlayer.setMarkers], [KitePlayer.setExternalClock], [KitePlayer.setKeyframeChoice],
  * [KitePlayer.setDuckLevel], [KitePlayer.setSubtitleSafeArea], [KitePlayer.setControlsInset] and
- * [KitePlayer.setSleepTimer], as well as the [PlayerConfig] the player was built with. They belong
+ * [KitePlayer.setSleepTimer], [KitePlayer.setReplayGain], [KitePlayer.setBinauralDownmix] and
+ * [KitePlayer.setOutputMode], as well as the [PlayerConfig] the player was built with. They belong
  * to the application or to the moment, not to what the viewer chose. Every other setting travels.
  *
  * Tracks are remembered by LANGUAGE rather than by id, because ids belong to one open of one
@@ -158,7 +159,7 @@ public class PlayerMemento(
      * `queue.N.clipStart` and `queue.N.clipEnd` (microseconds) for a clipped item,
      * `queue.N.growth` (microseconds) for a file still being written,
      * `queue.N.title`, `queue.N.artist`, `queue.N.album`, `queue.N.audioContent` when it is not
-     * automatic, `queue.N.header.<name>`,
+     * automatic, `queue.N.replayGainDb` when the item has one, `queue.N.header.<name>`,
      * `queue.N.option.<key>`, `queue.N.demux.<field>`, for each external audio input
      * `queue.N.externalAudio.M.uri`, `.title` and `.language`, for each external subtitle
      * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding` and `.selectImmediately`,
@@ -380,6 +381,7 @@ public class PlayerMemento(
                     }
                     .toList(),
                 thumbnailsFromVideo = properties["${at}thumbnailsFromVideo"]?.toBooleanStrict(),
+                replayGainDb = properties["${at}replayGainDb"]?.toFloat(),
             )
 
             val size = need("queue.size").toInt()
@@ -903,6 +905,7 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
         asked.assets.forEachIndexed { k, asset -> putItem("${into}asset.$k.", asset, includeSecrets) }
     }
     item.thumbnailsFromVideo?.let { put("${at}thumbnailsFromVideo", it.toString()) }
+    item.replayGainDb?.let { put("${at}replayGainDb", it.toString()) }
 }
 
 /** This time as the memento writes it: microseconds, or a word for the end of an item of any length. */

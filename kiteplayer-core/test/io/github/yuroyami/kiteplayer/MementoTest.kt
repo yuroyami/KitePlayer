@@ -557,7 +557,7 @@ class MementoTest {
                         LinkedFile("ending.mkv", io = MediaIoFactory { error("never opened") }),
                     ),
                 ),
-                MediaItem("plain.mkv"),
+                MediaItem("plain.mkv", replayGainDb = -7.5f),
             ),
             queueIndex = 0,
             position = 0.seconds,
@@ -574,6 +574,7 @@ class MementoTest {
             subtitlesOff = false,
         )
         val back = PlayerMemento.fromProperties(memento.asProperties())
+        assertEquals(listOf(null, -7.5f), back.queue.map { it.replayGainDb }, "the gain of an item (#1267)")
         assertEquals(
             listOf(listOf("https://example.test/opening.mkv", "ending.mkv"), emptyList()),
             back.queue.map { item -> item.linkedFiles.map { it.uri } },

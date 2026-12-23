@@ -37,6 +37,8 @@ import io.github.yuroyami.kiteplayer.SubtitleSource
 import io.github.yuroyami.kiteplayer.HearingImpairedNotes
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.AudioSettings
+import io.github.yuroyami.kiteplayer.PassthroughConfig
 import io.github.yuroyami.kiteplayer.PlaybackStats
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlaybackWarning
@@ -1557,6 +1559,12 @@ internal class PlaybackCore(
     /** Whether the silent stretches are shortened (#429). A player property; see [cutsSilence]. */
     private var skipSilence: Boolean = false
     private var equalizer: EqualizerSettings = config.audio.equalizer
+
+    /** The sound settings a caller can change on the way (#1267). */
+    private var audioSettings = AudioSettings(
+        config.audio.replayGain, config.audio.replayGainPreampDb, config.audio.replayGainFallbackDb,
+        config.audio.binauralDownmix, config.audio.outputMode, config.audio.passthrough,
+    )
     private var videoEnabled: Boolean = config.videoEnabled
 
     /** The armed sleep timer and its fade length. */
@@ -2484,7 +2492,13 @@ internal class PlaybackCore(
     private val transport = atomic(TransportStamp(0L, Long.MIN_VALUE))
 
     /** An output that asked to be opened again, and why. The sink's lane sets it and the actor takes it (#563). */
-    private class OutputChange(val playback: AudioPlayback, val detail: String, val replace: Boolean)
+    private class OutputChange(
+        val playback: AudioPlayback,
+        val detail: String,
+        val replace: Boolean,
+        /** The caller changed a setting, so the new output is taken whatever it opens as (#1267). */
+        val setting: Boolean = false,
+    )
 
     private val outputChangeAsked = atomic<OutputChange?>(null)
 
@@ -3927,6 +3941,38 @@ internal class PlaybackCore(
                 dialogueLevelDb = command.db
                 session?.audio?.dialogueLevelDb = command.db
                 publishSnapshot()
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.SetReplayGain -> {
+                audioSettings = audioSettings.copy(
+                    replayGain = command.mode, replayGainPreampDb = command.preampDb, replayGainFallbackDb = command.fallbackDb,
+                )
+                session?.let { active ->
+                    active.audio?.replayGain = replayGainFor(active.audioLane?.stream, active.source.metadata, active.itemGainDb)
+                }
+                publishSnapshot()
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.SetBinauralDownmix -> {
+                if (audioSettings.binauralDownmix != command.enabled) {
+                    audioSettings = audioSettings.copy(binauralDownmix = command.enabled)
+                    reopenOutputFor("the binaural downmix changed")
+                    publishSnapshot()
+                }
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.SetOutputMode -> {
+                if (audioSettings.outputMode != command.mode || audioSettings.passthrough != command.passthrough) {
+                    audioSettings = audioSettings.copy(outputMode = command.mode, passthrough = command.passthrough)
+                    // A new choice is tried from the start, and its refusal is told again.
+                    outputModeRefusalWarned = false
+                    session?.let { active ->
+                        active.passthroughBlocked.clear()
+                        active.passthroughDeaths = 0
+                    }
+                    reopenOutputFor("the output mode changed to ${command.mode}")
+                    publishSnapshot()
+                }
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetSleepTimer -> {
@@ -5398,7 +5444,7 @@ internal class PlaybackCore(
                 createdPlayback.volume = volume
                 createdPlayback.setDuckLevel(duckLevel)
                 createdPlayback.muted = muted
-                createdPlayback.replayGain = replayGainFor(audioStream, source.metadata)
+                createdPlayback.replayGain = replayGainFor(audioStream, source.metadata, item.replayGainDb)
                 createdPlayback.balance = balance
                 createdPlayback.stereoMode = stereoMode
                 createdPlayback.nightMode = nightMode
@@ -5497,6 +5543,7 @@ internal class PlaybackCore(
                 reportsTo = report,
                 source = source,
                 videoFilter = itemVideoFilter,
+                itemGainDb = item.replayGainDb,
                 videoStream = videoStream,
                 videoDecoder = if (videoStream == null) null else videoDecoder,
                 videoDecoderOrigin = if (videoStream == null) null else selectedVideoDecoder?.origin,
@@ -5861,7 +5908,7 @@ internal class PlaybackCore(
      */
     private suspend fun passthroughDecoderFor(stream: PlayerStreamInfo, decoding: suspend () -> AudioDecoder?): AudioDecoder? {
         passthroughRefusal = null
-        if (config.audio.outputMode != AudioOutputMode.Passthrough) return null
+        if (audioSettings.outputMode != AudioOutputMode.Passthrough) return null
         val rate = stream.sampleRate ?: 0
         val channels = stream.channels ?: 0
         if (rate <= 0 || channels <= 0) {
@@ -5876,7 +5923,7 @@ internal class PlaybackCore(
         }
         val plan = planPassthrough(
             mode = AudioOutputMode.Passthrough,
-            config = config.audio.passthrough,
+            config = audioSettings.passthrough,
             speed = speed,
             codec = stream.codec,
             profile = stream.codecProfile,
@@ -7795,8 +7842,8 @@ internal class PlaybackCore(
      * there and every container tag was silently missed. The tests caught it because a cancelling
      * preamp came out at twice the level instead of the same one.
      */
-    private fun replayGainFor(stream: PlayerStreamInfo?, containerTags: Map<String, String>): Float {
-        val mode = config.audio.replayGain
+    private fun replayGainFor(stream: PlayerStreamInfo?, containerTags: Map<String, String>, itemGainDb: Float?): Float {
+        val mode = audioSettings.replayGain
         if (mode == ReplayGainMode.Off) return 1f
         val tags = parseReplayGain(
             container = containerTags,
@@ -7805,8 +7852,8 @@ internal class PlaybackCore(
         return replayGainLinear(
             tags = tags,
             mode = mode,
-            preampDb = config.audio.replayGainPreampDb,
-            fallbackDb = config.audio.replayGainFallbackDb,
+            preampDb = audioSettings.replayGainPreampDb,
+            fallbackDb = itemGainDb ?: audioSettings.replayGainFallbackDb,
         )
     }
 
@@ -7823,7 +7870,7 @@ internal class PlaybackCore(
         downmix = config.audio.downmix,
         resampler = config.audio.resampler.takeUnless { resamplerRefused.value },
         upmix = config.audio.upmix,
-    ).also { it.binauralDownmix = config.audio.binauralDownmix }
+    ).also { it.binauralDownmix = audioSettings.binauralDownmix }
 
     /** Builds a dormant device path; ownership transfers only when the lane transaction commits. */
     private suspend fun prepareAudioPath(decoder: AudioDecoder, stream: PlayerStreamInfo?): PreparedAudioPath {
@@ -7839,7 +7886,7 @@ internal class PlaybackCore(
             playback.volume = volume
             playback.setDuckLevel(duckLevel)
             playback.muted = muted
-            playback.replayGain = replayGainFor(stream, session?.source?.metadata ?: emptyMap())
+            playback.replayGain = replayGainFor(stream, session?.source?.metadata ?: emptyMap(), session?.itemGainDb)
             playback.balance = balance
             playback.stereoMode = stereoMode
             playback.nightMode = nightMode
@@ -8094,7 +8141,7 @@ internal class PlaybackCore(
         } else if (targetStream != null) {
             // A reused path still carries the previous stream's ReplayGain and peak clamp (#288).
             // Set here, after the ring flush succeeded, so a refused switch keeps the old gain.
-            session.audio?.replayGain = replayGainFor(targetStream, session.source.metadata)
+            session.audio?.replayGain = replayGainFor(targetStream, session.source.metadata, session.itemGainDb)
         }
         targetQueue?.dropBefore(
             commitAt.micros - audioSwitchHistoryUs(),
@@ -8174,14 +8221,18 @@ internal class PlaybackCore(
         if (TrackKind.Audio in pendingSelections || !active.ownsAudio) return
         // The next item takes over once this output has played its first sample. A dead one never
         // does, so the next item gives way and opens again after the change (#1099).
-        if (asked.replace && pendingNext != null) dropPending(null)
+        if ((asked.replace || asked.setting) && pendingNext != null) dropPending(null)
         if (pendingNext != null || active.crossfade.value != null) return
         outputChangeAsked.compareAndSet(asked, null)
         // The last sound of the item is already in the ring, and a new ring would never get it.
         if (active.audioEosRequested.value || endOfStream.draining) return
 
         fun refused(why: String) =
-            warn(PlaybackWarning.AudioDeviceChanged("the device requested a format change: ${asked.detail}, $why"))
+            warn(
+                PlaybackWarning.AudioDeviceChanged(
+                    if (asked.setting) "${asked.detail}, $why" else "the device requested a format change: ${asked.detail}, $why",
+                ),
+            )
 
         // The decoder that goes with the new output: the one that plays, or another when the sound
         // starts or stops passing through to a receiver (#1148).
@@ -8201,8 +8252,9 @@ internal class PlaybackCore(
         }
         // An output that is dead goes even when the new one is just like it, and so does one that
         // plays in another mode, which the snapshot tells the app (#1099).
+        val wasPassing = lane.decoder.passing != null
         val sameMode = prepared.sink.outputState?.mode == active.sink?.outputState?.mode
-        if (!asked.replace && sameMode && prepared.negotiated == active.negotiatedFormat) {
+        if (!asked.replace && !asked.setting && sameMode && prepared.negotiated == active.negotiatedFormat) {
             prepared.playback.close()
             if (decoder !== lane.decoder) closePreparedAudioDecoder(decoder)
             return
@@ -8253,6 +8305,11 @@ internal class PlaybackCore(
         emitEvent(PlayerEvent.AudioFormatChanged(prepared.negotiated.sampleRate, prepared.negotiated.channels))
         startAudioEventCollector(active)
         active.audioDeviceNeedsStart = playRequested
+        // Silence cannot fill the gap in compressed sound, so its first unit moved the clock by what
+        // the old output still held. A seek reads the sound again from here (#1267).
+        if (decoder.passing != null && !wasPassing && active.source.seekable && pendingSeek == null) {
+            queueSeek(SeekRequest(SeekTarget.Absolute(commitAt), SeekMode.Precise), null)
+        }
         publishSnapshot()
     }
 
@@ -8261,8 +8318,8 @@ internal class PlaybackCore(
      * compressed sound through and the old one did not, or the other way (#1148).
      */
     private suspend fun decoderForNewOutput(active: OpenSession, lane: AudioLane, outputDied: Boolean): AudioDecoder {
-        if (config.audio.outputMode != AudioOutputMode.Passthrough) return lane.decoder
         val passed = lane.decoder.passing != null
+        if (audioSettings.outputMode != AudioOutputMode.Passthrough && !passed) return lane.decoder
         // A receiver that says yes and dies each time would be opened for ever.
         if (passed && outputDied && ++active.passthroughDeaths > 1) {
             active.passthroughBlocked[lane.stream.index] = "the output stopped taking the compressed sound"
@@ -8276,6 +8333,14 @@ internal class PlaybackCore(
         }
         withContext(dispatchers.audioDecode) { planned.flush(requestedEpoch) }
         return planned
+    }
+
+    /** Opens the output again with a setting that the pipeline or the output reads only when it is made (#1267). */
+    private fun reopenOutputFor(what: String) {
+        val playback = session?.audio ?: return
+        outputChangeAsked.update { waiting ->
+            OutputChange(playback, what, replace = waiting?.playback === playback && waiting.replace, setting = true)
+        }
     }
 
     /** Asks for an output that decodes when the units of the sound cannot be read for a receiver (#1178). */
@@ -13201,7 +13266,7 @@ internal class PlaybackCore(
             active.crossfadeEpoch = requestedEpoch
             return
         }
-        val ratio = replayGainFor(incoming.audioStream, incoming.source.metadata) / audio.replayGain
+        val ratio = replayGainFor(incoming.audioStream, incoming.source.metadata, incoming.itemGainDb) / audio.replayGain
         active.crossfadeEpoch = requestedEpoch
         next.fading = true
         active.crossfade.value = Crossfade(requestedEpoch, startUs, endUs, ratio, incoming)
@@ -13263,7 +13328,7 @@ internal class PlaybackCore(
         // The fade's share of the next item goes on from where the mix left it (#434).
         active.crossfade.getAndSet(null)?.let { fade -> incoming.fadeInRest = takeFadeInRest(fade, incoming) }
         // ReplayGain is applied on the way in, so the next item's own value holds from its first sample.
-        audio.replayGain = replayGainFor(incoming.audioStream, incoming.source.metadata)
+        audio.replayGain = replayGainFor(incoming.audioStream, incoming.source.metadata, incoming.itemGainDb)
         audio.beginJoin()
         when (val step = next.detour) {
             is DetourStep.Into -> audio.speed = pipelineSpeed(speed, step.planned)
@@ -13372,7 +13437,7 @@ internal class PlaybackCore(
     private suspend fun createAudioSink(content: AudioContent): AudioSink {
         val created = probedSink?.also { probedSink = null } ?: output.audioSink.create()
         created.setContent(content)
-        val wanted = config.audio.outputMode
+        val wanted = audioSettings.outputMode
         speedRefusal = if (wanted == AudioOutputMode.BitPerfect && speed != 1.0) {
             "bit-perfect output plays only at speed 1, and the speed is $speed"
         } else {
@@ -13390,7 +13455,7 @@ internal class PlaybackCore(
      * with the reason the engine or the sink gives (#432).
      */
     private fun warnIfOutputModeRefused(opened: AudioSink) {
-        val requested = config.audio.outputMode
+        val requested = audioSettings.outputMode
         if (requested == AudioOutputMode.Pcm || outputModeRefusalWarned) return
         val got = opened.outputState?.mode ?: AudioOutputMode.Pcm
         if (got == requested) return
@@ -13439,7 +13504,7 @@ internal class PlaybackCore(
             playback.volume = volume
             playback.setDuckLevel(duckLevel)
             playback.muted = muted
-            playback.replayGain = replayGainFor(lane.stream, target.source.metadata)
+            playback.replayGain = replayGainFor(lane.stream, target.source.metadata, target.itemGainDb)
             playback.balance = balance
             playback.stereoMode = stereoMode
             playback.nightMode = nightMode
@@ -16957,12 +17022,13 @@ internal class PlaybackCore(
             skipSilence = skipSilence,
             videoEnabled = videoEnabled,
             equalizer = equalizer,
+            audioSettings = audioSettings,
             sleepTimer = sleepTimer,
             /* Reported as APPLIED, in dB, so a gain the peak clamp reduced shows the reduced
              * figure. Null when nothing is applied at all, which a plain 1.0 could not say: a file
              * measured as needing no change publishes 0 dB, not nothing. */
             appliedReplayGainDb = session?.audio?.replayGain
-                ?.takeIf { config.audio.replayGain != ReplayGainMode.Off }
+                ?.takeIf { audioSettings.replayGain != ReplayGainMode.Off }
                 ?.let { (20.0 * log10(it.toDouble())).toFloat() },
             muted = muted,
             loop = loop,
@@ -17571,7 +17637,8 @@ internal class PlaybackCore(
                         // A request that says the output is dead stays one, whatever comes after it (#1099).
                         outputChangeAsked.update { waiting ->
                             val dead = waiting?.playback === audio && waiting.replace
-                            OutputChange(audio, event.detail, replace = event.replace || dead)
+                            val setting = waiting?.playback === audio && waiting.setting
+                            OutputChange(audio, event.detail, replace = event.replace || dead, setting = setting)
                         }
                     // The actor stops the session, the same way it handles a dead worker. This lane
                     // may not touch the session itself.
@@ -19611,6 +19678,8 @@ internal class PlaybackCore(
         val reportsTo: (PlaybackWarning) -> Unit,
         /** The item's own video filter, which keeps the stream off a renderer's decoder (#609). */
         val videoFilter: String?,
+        /** The item's own ReplayGain, for a file with none (#1267). */
+        val itemGainDb: Float?,
         videoStream: PlayerStreamInfo?,
         /**
          * Set before the video decode worker starts: at build, at the swap for a preload, or with
@@ -21380,6 +21449,11 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class SetBalance(val value: Float, val reply: CompletableDeferred<Unit>) : CoreCommand("setBalance", reply), LatestValueSetting
     class SetStereoMode(val mode: StereoMode, val reply: CompletableDeferred<Unit>) : CoreCommand("setStereoMode", reply), LatestValueSetting
     class SetNightMode(val on: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setNightMode", reply), LatestValueSetting
+    class SetReplayGain(val mode: ReplayGainMode, val preampDb: Float, val fallbackDb: Float, val reply: CompletableDeferred<Unit>) :
+        CoreCommand("setReplayGain", reply), LatestValueSetting
+    class SetBinauralDownmix(val enabled: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setBinauralDownmix", reply), LatestValueSetting
+    class SetOutputMode(val mode: AudioOutputMode, val passthrough: PassthroughConfig, val reply: CompletableDeferred<Unit>) :
+        CoreCommand("setOutputMode", reply), LatestValueSetting
     class SetDialogueLevel(val db: Float, val reply: CompletableDeferred<Unit>) : CoreCommand("setDialogueLevel", reply), LatestValueSetting
     class SetPitch(val semitones: Double, val reply: CompletableDeferred<Unit>) : CoreCommand("setPitch", reply), LatestValueSetting
     class SetSkipSilence(val on: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setSkipSilence", reply), LatestValueSetting

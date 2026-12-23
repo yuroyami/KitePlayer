@@ -1024,8 +1024,12 @@ public enum class QueueItemFailure {
 
 /**
  * How the player handles sound: which track to pick, the pitch law, the downmix, the volume
- * ceiling, the equaliser, ReplayGain and the resampler. A fresh player starts from these values,
- * and the setters on [KitePlayer] change most of them while it plays.
+ * ceiling, the equaliser, ReplayGain and the resampler. A fresh player starts from these values.
+ *
+ * [KitePlayer.setPreservePitch], [KitePlayer.setEqualizer], [KitePlayer.setReplayGain],
+ * [KitePlayer.setBinauralDownmix] and [KitePlayer.setOutputMode] change theirs while it plays. The
+ * others stay for the life of the player: [preferredLanguages], [downmix], [volumeCeiling],
+ * [resampler], [upmix] and [matchOutputChannels].
  */
 public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
     /**

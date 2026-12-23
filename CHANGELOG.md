@@ -94,6 +94,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `maxVideoHeight`, `variant`, `program`, `fit`, `edition`, `orderedEditions`, `liveStart` and
   `liveStartMillis`. A Java app had to call a constructor with all of them to cap the quality of one
   stream.
+- `KitePlayer.setReplayGain`, `setBinauralDownmix` and `setOutputMode` change these settings while
+  media plays. `PlayerSnapshot.audioSettings` shows them, and `MediaItem.replayGainDb` gives an item
+  without tags its gain (#1267).
 - `EncodedAudioFormat.bitrate`, the bit rate that the stream states, and
   `EncodedRenderCallback.NOT_STARTED`, with which a passthrough device says that it only fills its
   buffer (#1156).

@@ -3,6 +3,8 @@ package io.github.yuroyami.kiteplayer
 import io.github.yuroyami.kiteplayer.internal.EqualizerStage
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -185,5 +187,32 @@ class EqualizerStageTest {
             subnormal += block.count { it != 0f && abs(it) < minNormal }
         }
         assertEquals(0, subnormal, "subnormal samples in four seconds of silence")
+    }
+
+    /** The gain at [hz] on one channel at [sampleRate], from the sum of squares over whole seconds. */
+    private fun gainDbAt(hz: Double, sampleRate: Int, settings: EqualizerSettings): Double {
+        val stage = EqualizerStage(channels = 1, sampleRate = sampleRate)
+        stage.set(settings)
+        // The lowest band takes a third of a second to settle to a hundredth of a decibel.
+        val settle = sampleRate * 2 / 3
+        val samples = FloatArray(settle + sampleRate) { 0.1f * sin(2.0 * PI * hz * it / sampleRate).toFloat() }
+        val original = samples.copyOf()
+        stage.apply(samples, samples.size)
+        var power = 0.0
+        var before = 0.0
+        for (i in settle until samples.size) {
+            power += samples[i].toDouble() * samples[i]
+            before += original[i].toDouble() * original[i]
+        }
+        return 10 * log10(power / before)
+    }
+
+    /** The lowest band is as exact at the rate of a DSD file as at 48 kHz (#1234). */
+    @Test
+    fun theLowestBandIsExactAtTheRateOfADsdFile() {
+        val db = gainDbAt(31.25, 352_800, bandGains(0 to 6f))
+        val gain = 10.0.pow(db / 20)
+        assertTrue(gain in 1.95..2.05, "+6 dB at 31.25 Hz measured a factor of $gain")
+        assertEquals(1.0, gainDbAt(20.0, 352_800, bandGains(0 to 6f)) / gainDbAt(20.0, 48_000, bandGains(0 to 6f)), 0.02, "the gain at 20 Hz")
     }
 }

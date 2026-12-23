@@ -220,4 +220,25 @@ class FlashGuardTest {
         /** Past 2^17 seconds, where a Float step of 8.33 ms stops adding correctly. */
         const val LONG_UPTIME_SECONDS = 131_100.0
     }
+
+    /** A rise the budget does not pay for comes out slowly; it must not stay out of sight for good (#1452). */
+    @Test
+    fun aHeldRiseReachesItsLightInTheEnd() {
+        val guard = FlashGuard(mostPerSecond = 0)
+        repeat(120) { guard.limit(0.61f, 0f, step) }
+        repeat(6) { guard.limit(0.06f, 0f, step) }
+        val shown = List(600) { guard.limit(0.61f, 0f, step) }
+        assertTrue(shown.last() > 0.55f, "ten seconds after the dip the picture still shows ${shown.last()} of 0.61")
+        assertTrue(busiest(shown) == 0, "the way back counts as ${busiest(shown)} flashes")
+    }
+
+    @Test
+    fun aTrainOfFlashesDuringTheWayBackIsStillHeld() {
+        val guard = FlashGuard(mostPerSecond = 0)
+        val frames = List(120) { 0.61f } + List(6) { 0.06f } + List(20) { 0.61f } +
+            List(180) { if ((it / 3) % 2 == 0) 0.05f else 0.85f }
+        // The first dip is a fall, which nothing can hold: only light can be taken away.
+        val shown = run(guard, frames).drop(126)
+        assertTrue(busiest(shown) == 0, "the guard let ${busiest(shown)} flashes through")
+    }
 }

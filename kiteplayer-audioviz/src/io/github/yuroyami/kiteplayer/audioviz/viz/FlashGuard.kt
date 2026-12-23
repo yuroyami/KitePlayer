@@ -93,6 +93,12 @@ public class FlashGuard(
         private var extreme = Float.NaN
         private var rising = true
         private var halfway = false
+
+        /** A held rise is on its way out as a slow ramp, [ramped] is the last value of it shown. */
+        private var holding = false
+        private var ramped = 0f
+        private var rampedAt = 0.0
+        private var rampTop = 0f
         private val flashes = ArrayDeque<Double>()
 
         fun recent(now: Double): Int {
@@ -103,6 +109,7 @@ public class FlashGuard(
         fun reset() {
             extreme = Float.NaN
             halfway = false
+            holding = false
             flashes.clear()
             shownCount = 0
         }
@@ -150,6 +157,7 @@ public class FlashGuard(
                 extreme = wanted
                 return wanted
             }
+            if (holding && wanted <= ramped) return fallFromRamp(wanted, now)
             val swing = wanted - extreme
             val away = if (rising) swing >= 0f else swing <= 0f
             if (away) {
@@ -157,7 +165,10 @@ public class FlashGuard(
                 return wanted
             }
             val back = if (rising) extreme - wanted else wanted - extreme
-            if (back < step || minOf(wanted, extreme) >= dark) return wanted
+            if (back < step || minOf(wanted, extreme) >= dark) {
+                if (holding) rampTo(wanted, now)
+                return wanted
+            }
             // A flash is a fast change. A picture that takes longer than this to cross the step is
             // fading, and holding a fade would stop the picture rather than protect anyone. It
             // crossed quickly when the light shown within QUICK lies a whole step away, on the side
@@ -166,6 +177,7 @@ public class FlashGuard(
             val quick = from != null && (if (rising) from - wanted else wanted - from) >= step
             if (!quick) {
                 halfway = false
+                holding = false
                 rising = !rising
                 extreme = wanted
                 return wanted
@@ -175,9 +187,20 @@ public class FlashGuard(
             // every rise is held whichever leg it is. A slow fade turns the guard round, and a pair
             // that starts with a rise would then complete on a fall, which cannot be held.
             if (!rising && flashes.size >= most) {
-                // Hold just inside the step. The picture still moves and the pair never qualifies.
-                return extreme + step * HOLD
+                // Held just inside the step until the oldest flash leaves the second.
+                if (most > 0) return extreme + step * HOLD
+                // No flash ever leaves to make room under a limit of 0. The rise comes out as a ramp that stays inside the step for any [QUICK] seconds,
+                // so it is no flash and yet it ends. Held at one value, the light never came
+                // back, because each later frame was a quick rise again (#1452).
+                if (!holding) {
+                    holding = true
+                    rampTop = 0f
+                    rampTo(lastShown(), now)
+                }
+                rampTo(minOf(wanted, ramped + (step * HOLD / QUICK * (now - rampedAt)).toFloat()), now)
+                return ramped
             }
+            holding = false
             if (halfway) {
                 flashes.addLast(now)
                 halfway = false
@@ -188,6 +211,30 @@ public class FlashGuard(
             extreme = wanted
             return wanted
         }
+
+        /**
+         * The light asked for less than the ramp shows. Light may always fall, so it does. A fall of
+         * a whole step from the top of the ramp is a leg, as from any other height.
+         */
+        private fun fallFromRamp(wanted: Float, now: Double): Float {
+            ramped = wanted
+            rampedAt = now
+            if (rampTop - wanted >= step && minOf(rampTop, wanted) < dark) {
+                if (halfway) flashes.addLast(now)
+                halfway = !halfway
+                rampTop = wanted
+            }
+            extreme = wanted
+            return wanted
+        }
+
+        private fun rampTo(value: Float, now: Double) {
+            ramped = value
+            rampedAt = now
+            rampTop = maxOf(rampTop, value)
+        }
+
+        private fun lastShown(): Float = shownValue[(shownHead - 1 + HISTORY) % HISTORY]
 
         private fun forget(now: Double) {
             while (flashes.isNotEmpty() && now - flashes.first() > 1.0) flashes.removeFirst()

@@ -1025,6 +1025,7 @@ private fun encodeEqualizer(value: EqualizerSettings): JsAny = record {
 }
 
 /** Every field of [config] that is a plain value (#902). [crossingRefusal] refuses the rest before it gets here. */
+@OptIn(KitePlayerLowLevelApi::class)
 private fun encodeConfig(config: PlayerConfig): JsAny = record {
     put("renderQuality", encodeRenderQuality(config.renderQuality))
     put("syncMode", config.syncMode)
@@ -1060,6 +1061,8 @@ private fun encodeConfig(config: PlayerConfig): JsAny = record {
     put("interstitials", config.interstitials)
     put("maxBitrate", config.maxBitrate)
     put("maxVideoHeight", config.maxVideoHeight)
+    put("lowDelayDecode", config.decoderTuning.lowDelayDecode)
+    put("decoderOptions", config.decoderTuning.options.toJsObject())
 }
 
 private fun encodeBuffer(value: BufferPolicy): JsAny = record {
@@ -2295,6 +2298,10 @@ private fun decodeConfig(o: JsAny): PlayerConfig {
         interstitials = o.bool("interstitials") ?: default.interstitials,
         maxBitrate = o.long("maxBitrate"),
         maxVideoHeight = o.int("maxVideoHeight"),
+        decoderTuning = DecoderTuning(
+            lowDelayDecode = o.bool("lowDelayDecode") ?: false,
+            options = o.map("decoderOptions"),
+        ),
     )
 }
 

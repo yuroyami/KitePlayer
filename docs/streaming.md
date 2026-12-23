@@ -45,7 +45,7 @@ bytes, plays too.
 
 An interstitial, a date range that asks for another asset in the middle of the main content, is
 reported as a timed event, and the player plays its asset there and then resumes the main content,
-as [HLS interstitials](interstitials.md) describe (#1010).
+as [Interstitials](interstitials.md) describes (#1010).
 
 - A master playlist plays one variant: the one that `DemuxPolicy.variant` names, or else the one
   with the highest bitrate within `DemuxPolicy.maxBitrate` and `DemuxPolicy.maxVideoHeight`.

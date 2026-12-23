@@ -16979,6 +16979,7 @@ internal class PlaybackCore(
         appendLine()
         appendLine("config")
         appendLine("  backend           ${config.backends.backend?.describeForDiagnostics() ?: "none"}")
+        appendLine("  decoder tuning    ${config.decoderTuning}")
         appendLine("  output            ${config.backends.output?.let(::typeName) ?: "none"}")
         appendLine("  hardwareDecode    ${config.hardwareDecode}")
         appendLine("  frameDrop         ${config.frameDrop}")

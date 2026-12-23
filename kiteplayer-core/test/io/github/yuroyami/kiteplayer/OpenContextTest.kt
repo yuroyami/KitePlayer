@@ -30,9 +30,12 @@ class OpenContextTest {
     private val config = PlayerConfig(
         buffer = BufferPolicy(stallTimeout = 7.seconds),
         network = NetworkConfig(segmentStore = store, proxy = proxy),
+        decoderTuning = DecoderTuning(lowDelayDecode = true),
     )
 
-    private val expected = OpenContext(stallTimeout = 7.seconds, proxy = proxy, segmentStore = store)
+    private val expected = OpenContext(
+        stallTimeout = 7.seconds, proxy = proxy, segmentStore = store, decoderTuning = DecoderTuning(lowDelayDecode = true),
+    )
 
     @Test
     fun theBackendGetsThePlayersSettingsForTheItemAndEachAudioInput() = runTest {
@@ -84,7 +87,7 @@ class OpenContextTest {
         harness.attachRenderer()
         harness.core.open(MediaItem("rtsp://camera.test/stream"))
         harness.core.inspect(MediaItem("scripted://media"))
-        val direct = OpenContext(stallTimeout = 7.seconds, proxy = null, segmentStore = store)
+        val direct = expected.copy(proxy = null)
         assertEquals(listOf(direct, direct), harness.backend.openContexts)
         val told = harness.core.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.ProxyIgnored>()
         assertEquals(1, told.size, "told $told")

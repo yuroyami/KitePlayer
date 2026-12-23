@@ -381,6 +381,7 @@ class WorkerProtocolTest {
         interstitials = false,
         maxBitrate = 2_000_000,
         maxVideoHeight = 480,
+        decoderTuning = DecoderTuning(lowDelayDecode = true, options = mapOf("skip_frame" to "nokey")),
     )
 
     @Test

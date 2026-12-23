@@ -121,6 +121,12 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
     public val maxBitrate: Long? = null,
     /** The tallest picture, in pixels, of the variant the player chooses. As [maxBitrate], beside [DemuxPolicy.maxVideoHeight]. */
     public val maxVideoHeight: Int? = null,
+    /**
+     * How the backend opens its video decoders, for every item (#1266). [PlaybackProfile.applyTo] sets
+     * it. A backend with settings of its own, such as the constructor of `KiteFFmpegMediaBackend`,
+     * adds these to them, and these win.
+     */
+    public val decoderTuning: DecoderTuning = DecoderTuning(),
 ) {
     init {
         checkVariantLimits(maxBitrate, maxVideoHeight)
@@ -154,7 +160,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             flashGuard == other.flashGuard &&
             interstitials == other.interstitials &&
             maxBitrate == other.maxBitrate &&
-            maxVideoHeight == other.maxVideoHeight
+            maxVideoHeight == other.maxVideoHeight &&
+            decoderTuning == other.decoderTuning
     }
 
     override fun hashCode(): Int {
@@ -180,6 +187,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + interstitials.hashCode()
         result = 31 * result + maxBitrate.hashCode()
         result = 31 * result + maxVideoHeight.hashCode()
+        result = 31 * result + decoderTuning.hashCode()
         return result
     }
 
@@ -191,7 +199,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             "videoEnabled=$videoEnabled, deinterlace=$deinterlace, queue=$queue, " +
             "hdrPolicy=$hdrPolicy, externalClock=$externalClock, keyframeChoice=$keyframeChoice, " +
             "flashGuard=$flashGuard, interstitials=$interstitials, " +
-            "maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight)"
+            "maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
+            "decoderTuning=$decoderTuning)"
 
     /** The constructor from before [interstitials], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -264,6 +273,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         interstitials: Boolean = this.interstitials,
         maxBitrate: Long? = this.maxBitrate,
         maxVideoHeight: Int? = this.maxVideoHeight,
+        decoderTuning: DecoderTuning = this.decoderTuning,
     ): PlayerConfig = PlayerConfig(
         renderQuality = renderQuality,
         syncMode = syncMode,
@@ -287,6 +297,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         interstitials = interstitials,
         maxBitrate = maxBitrate,
         maxVideoHeight = maxVideoHeight,
+        decoderTuning = decoderTuning,
     )
 
     /** The copy from before [interstitials], kept for compiled callers. */
@@ -335,6 +346,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         interstitials = interstitials,
         maxBitrate = maxBitrate,
         maxVideoHeight = maxVideoHeight,
+        decoderTuning = decoderTuning,
     )
 }
 

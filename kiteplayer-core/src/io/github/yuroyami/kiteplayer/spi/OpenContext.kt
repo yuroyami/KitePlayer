@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.spi
 
+import io.github.yuroyami.kiteplayer.DecoderTuning
 import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.SegmentStore
 import kotlin.time.Duration
@@ -36,6 +37,8 @@ public class OpenContext(
      * [io.github.yuroyami.kiteplayer.PlaybackError.NotDownloaded].
      */
     public val offline: Boolean = false,
+    /** How video decoders are opened, from [io.github.yuroyami.kiteplayer.PlayerConfig.decoderTuning] (#1266). */
+    public val decoderTuning: DecoderTuning = DecoderTuning(),
 ) {
     /** The constructor from before [downloadStore], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -52,7 +55,8 @@ public class OpenContext(
             proxy == other.proxy &&
             segmentStore == other.segmentStore &&
             downloadStore == other.downloadStore &&
-            offline == other.offline
+            offline == other.offline &&
+            decoderTuning == other.decoderTuning
     }
 
     override fun hashCode(): Int {
@@ -61,12 +65,13 @@ public class OpenContext(
         result = 31 * result + segmentStore.hashCode()
         result = 31 * result + downloadStore.hashCode()
         result = 31 * result + offline.hashCode()
+        result = 31 * result + decoderTuning.hashCode()
         return result
     }
 
     override fun toString(): String =
         "OpenContext(stallTimeout=$stallTimeout, proxy=$proxy, segmentStore=$segmentStore, " +
-            "downloadStore=$downloadStore, offline=$offline)"
+            "downloadStore=$downloadStore, offline=$offline, decoderTuning=$decoderTuning)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -75,12 +80,14 @@ public class OpenContext(
         segmentStore: SegmentStore? = this.segmentStore,
         downloadStore: SegmentStore? = this.downloadStore,
         offline: Boolean = this.offline,
+        decoderTuning: DecoderTuning = this.decoderTuning,
     ): OpenContext = OpenContext(
         stallTimeout = stallTimeout,
         proxy = proxy,
         segmentStore = segmentStore,
         downloadStore = downloadStore,
         offline = offline,
+        decoderTuning = decoderTuning,
     )
 
     /** The copy from before [downloadStore], kept for compiled callers. */

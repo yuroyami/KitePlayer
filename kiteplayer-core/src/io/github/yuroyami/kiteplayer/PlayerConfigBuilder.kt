@@ -118,6 +118,9 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
     /** See [PlayerConfig.maxVideoHeight]. */
     public var maxVideoHeight: Int? = from.maxVideoHeight
 
+    /** See [PlayerConfig.decoderTuning]. */
+    public var decoderTuning: DecoderTuning = from.decoderTuning
+
     /** Changes [audio] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun audio(build: AudioConfigBuilder.() -> Unit) {
@@ -173,6 +176,7 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
         interstitials = interstitials,
         maxBitrate = maxBitrate,
         maxVideoHeight = maxVideoHeight,
+        decoderTuning = decoderTuning,
     )
 }
 

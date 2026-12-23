@@ -20,6 +20,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   app, and `SubtitleConfig.withSystemCaptions` chooses subtitle tracks by it (#1333).
 - On Android, `KitePlayerMediaButtonReceiver` lets the play button of a headset play what
   `KitePlayerResumption` saved after Android stopped the app (#1332).
+- `VideoDecoder.setSpeed` tells a decoder the speed of the player. Android's hardware decoder plans
+  for the pictures it must decode each second at that speed (#1413).
 - `diagnosticsDump()` says why a video decoder was passed over, such as the direct decoder of the
   Android view, and Android logs each reason (#1409).
 - `KitePlayer.reconfigure` changes the configuration of a player that plays, such as hardware

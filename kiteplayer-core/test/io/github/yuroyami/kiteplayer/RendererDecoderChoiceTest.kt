@@ -21,6 +21,7 @@ class RendererDecoderChoiceTest {
     ) : VideoDecoderFactory {
         val asked = mutableListOf<HwdecPolicy>()
         val streams = mutableListOf<PlayerStreamInfo>()
+        val speeds = mutableListOf<Double>()
         override val name: String = "the view's own"
         override suspend fun create(stream: PlayerStreamInfo, hwdec: HwdecPolicy): VideoDecoder? {
             asked += hwdec
@@ -28,7 +29,11 @@ class RendererDecoderChoiceTest {
             refusal?.let { throw IllegalArgumentException(it) }
             val kinds = (hwdec as? HwdecPolicy.Prefer)?.order
             if (kinds != null && HwdecKind.MediaCodec !in kinds) return null
-            return ScriptedVideoDecoder(script, ledger, FaultPlan.None)
+            return object : VideoDecoder by ScriptedVideoDecoder(script, ledger, FaultPlan.None) {
+                override fun setSpeed(speed: Double) {
+                    speeds += speed
+                }
+            }
         }
     }
 
@@ -102,6 +107,30 @@ class RendererDecoderChoiceTest {
         )
         harness.openWithRenderer()
         assertEquals(listOf<VideoSize?>(VideoSize(3840, 2160)), factory.streams.map { it.largestVideoSize })
+        harness.close()
+    }
+
+    /** A codec plans for the pictures it must decode each second, which the speed changes (#1413). */
+    @Test
+    fun theDecoderLearnsEachChangeOfTheSpeed() = runTest {
+        val script = MediaScript(durationUs = 30_000_000)
+        val ledger = LeakLedger()
+        val factory = RendererFactory(script, ledger)
+        val harness = CoreHarness(
+            this,
+            script = script,
+            ledger = ledger,
+            renderer = RecordingRenderer(decoderFactories = listOf(factory)),
+        )
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1.seconds)
+        assertEquals(emptyList(), factory.speeds, "a new decoder starts at normal speed")
+        harness.core.setSpeed(2.0)
+        harness.run(2.seconds)
+        harness.core.setSpeed(1.0)
+        harness.run(2.seconds)
+        assertEquals(listOf(2.0, 1.0), factory.speeds)
         harness.close()
     }
 

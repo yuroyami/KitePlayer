@@ -30,6 +30,7 @@ class MediaCodecScriptTest {
 
         /** The next call for an output fails, as a codec that met data it cannot decode. */
         var failsNext = false
+        var refusesRate = false
 
         override val inputFormat: MediaFormat = MediaFormat()
         override val outputFormat: MediaFormat = MediaFormat()
@@ -67,6 +68,10 @@ class MediaCodecScriptTest {
         override fun releaseOutputBuffer(index: Int, renderNanos: Long) = Unit
         override fun setOutputSurface(surface: Surface) = Unit
         override fun scaleToFit() = Unit
+        override fun setOperatingRate(rate: Float) {
+            calls += "rate $rate"
+            if (refusesRate) throw IllegalStateException("no such parameter")
+        }
         override fun reportRendered(report: (ptsUs: Long, atNanos: Long) -> Unit) = Unit
     }
 
@@ -236,5 +241,26 @@ class MediaCodecScriptTest {
             assertEquals(input(mime).maxInputSize(high), input(mime).maxInputSize(low, largest = high))
             assertEquals(input(mime).maxInputSize(high), input(mime).maxInputSize(high, largest = low))
         }
+    }
+
+    /** At a speed of 2 the codec must decode twice the pictures of the file (#1413). */
+    @Test
+    fun aChangeOfTheSpeedReachesTheCodec() = runBlocking<Unit> {
+        val codec = ScriptedCodec()
+        val decoder = decoder(codec)
+        decoder.setSpeed(2.0)
+        decoder.setSpeed(1.0)
+        assertEquals(listOf("configure", "start", "rate 50.0", "rate 25.0"), codec.calls)
+        codec.refusesRate = true
+        decoder.setSpeed(2.0)
+        assertEquals(listOf(0L), decoder.feed(Packet(unit(0x65, 1), Pts(0), isKeyframe = true)) + decoder.drain())
+        decoder.close()
+    }
+
+    @Test
+    fun aFileWithNoFrameRatePlansNothing() {
+        assertEquals(120f, operatingRate(60.0, 2.0))
+        assertEquals(null, operatingRate(null, 2.0))
+        assertEquals(null, operatingRate(1000.0, 2.0), "a time base is no frame rate")
     }
 }

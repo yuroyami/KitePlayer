@@ -1146,6 +1146,7 @@ abstract interface io.github.yuroyami.kiteplayer.spi/VideoDecoder : kotlin/AutoC
     abstract suspend fun receive(): io.github.yuroyami.kiteplayer.spi/VideoFrame? // io.github.yuroyami.kiteplayer.spi/VideoDecoder.receive|receive(){}[0]
     abstract suspend fun send(io.github.yuroyami.kiteplayer.spi/PlayerPacket?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoDecoder.send|send(io.github.yuroyami.kiteplayer.spi.PlayerPacket?){}[0]
     open fun composeDolbyVision(kotlin/Boolean) // io.github.yuroyami.kiteplayer.spi/VideoDecoder.composeDolbyVision|composeDolbyVision(kotlin.Boolean){}[0]
+    open fun setSpeed(kotlin/Double) // io.github.yuroyami.kiteplayer.spi/VideoDecoder.setSpeed|setSpeed(kotlin.Double){}[0]
     open fun skipNonReferenceFrames(kotlin/Boolean) // io.github.yuroyami.kiteplayer.spi/VideoDecoder.skipNonReferenceFrames|skipNonReferenceFrames(kotlin.Boolean){}[0]
 }
 

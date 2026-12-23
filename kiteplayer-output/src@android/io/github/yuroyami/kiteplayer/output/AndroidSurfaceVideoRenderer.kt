@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.DisplayRateMatch
 import io.github.yuroyami.kiteplayer.spi.SphericalLens
 import io.github.yuroyami.kitecanvas.pixels.AlphaKind
 import io.github.yuroyami.kitecanvas.pixels.PixelBuffer
@@ -1233,25 +1234,64 @@ public class AndroidSurfaceVideoRenderer internal constructor(
 
     /**
      * The OS's own frame-rate matching (API 30+): the display can switch to the video's cadence.
-     * The rate comes from the frames themselves, because the renderer is handed frames and no track
-     * metadata. It is the rate frames reach the screen, so it follows a new stream and a new speed
+     * The rate comes from the frames themselves, and under [DisplayRateMatch.Always] first from what
+     * the file states, so a television changes its mode before the film and not in its first scene
+     * (#1400). It is the rate frames reach the screen, so it follows a new stream and a new speed
      * on the same Surface (#598); a new Surface starts a new request, and taking the picture off
      * withdraws it.
      */
     @Volatile private var matchedSurface: Surface? = null
     @Volatile private var frameRateRequest = SurfaceFrameRateRequest()
 
-    /** Writes a rate to a Surface, or null below API 30. Host tests put a recorder here. */
-    internal var frameRateWriter: ((Surface, Float) -> Unit)? =
+    @Volatile private var displayRateMatch = DisplayRateMatch.Seamless
+
+    /** The rate the file states, or the last one measured, or null. Only [DisplayRateMatch.Always] uses it. */
+    @Volatile private var knownFrameRate: Double? = null
+
+    /** Frames since the last withdrawal. One alone is a held picture drawn again, and asks for nothing. */
+    private val framesSinceClear = atomic(0)
+
+    /** Whether the video asks the display for its frame rate, and how far the display may go for it (#1400). */
+    public fun setDisplayRateMatch(match: DisplayRateMatch) {
+        if (displayRateMatch == match || closed.value) return
+        clearFrameRate()
+        displayRateMatch = match
+        askKnownFrameRate()
+    }
+
+    override fun setContentFrameRate(framesPerSecond: Double?) {
+        if (knownFrameRate == framesPerSecond && !frameRateRequest.nothingAsked) return
+        knownFrameRate = framesPerSecond
+        askKnownFrameRate()
+    }
+
+    /** Under [DisplayRateMatch.Always], asks before anything is measured. */
+    private fun askKnownFrameRate() {
+        if (displayRateMatch != DisplayRateMatch.Always || closed.value) return
+        val write = frameRateWriter ?: return
+        val surface = matchedSurface ?: return
+        val fps = knownFrameRate?.let(frameRateRequest::askKnown) ?: return
+        val _ = runCatching { write(surface, fps, true) }
+    }
+
+    /**
+     * Writes a rate to a Surface, or null below API 30. The last value says whether the display may go
+     * black for it. Host tests put a recorder here.
+     */
+    internal var frameRateWriter: ((Surface, Float, Boolean) -> Unit)? =
         if (android.os.Build.VERSION.SDK_INT >= 30) ::writeSurfaceFrameRate else null
 
     private fun matchFrameRate(ptsUs: Long, targetUs: Long, generation: Long) {
+        if (displayRateMatch == DisplayRateMatch.Off) return
         val write = frameRateWriter ?: return
         val surface = matchedSurface ?: return
+        // A video that plays again after its end asked for nothing since, and its rate is known.
+        if (framesSinceClear.incrementAndGet() == 2 && frameRateRequest.nothingAsked) askKnownFrameRate()
         // A target on a refresh edge sits up to half a refresh off the frame's ideal time (#738).
         val slackUs = if (vsyncAnchorNanos() != null) (displayVsyncNanos ?: 0L) / 1_000L else 0L
         val fps = frameRateRequest.offer(ptsUs, targetUs, generation, slackUs) ?: return
-        val _ = runCatching { write(surface, fps) }
+        knownFrameRate = fps.toDouble()
+        val _ = runCatching { write(surface, fps, displayRateMatch == DisplayRateMatch.Always) }
     }
 
     /** Withdraws the rate asked for: zero is no preference. The next frames measure again. */
@@ -1259,8 +1299,11 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         val write = frameRateWriter ?: return
         // A fresh object, not a reset, as in setSurface: present may be inside the old one.
         frameRateRequest = SurfaceFrameRateRequest()
+        framesSinceClear.value = 0
         val surface = matchedSurface ?: return
-        val _ = runCatching { write(surface, 0f) }
+        // A rate that is never asked for has nothing to withdraw.
+        if (displayRateMatch == DisplayRateMatch.Off) return
+        val _ = runCatching { write(surface, 0f, displayRateMatch == DisplayRateMatch.Always) }
     }
 
     public fun setDisplayRefreshRate(hz: Float) {
@@ -1387,11 +1430,12 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         val previous = matchedSurface
         if (surface !== previous) {
             val write = frameRateWriter
-            if (previous != null && write != null) {
-                val _ = runCatching { write(previous, 0f) }
+            if (previous != null && write != null && displayRateMatch != DisplayRateMatch.Off) {
+                val _ = runCatching { write(previous, 0f, displayRateMatch == DisplayRateMatch.Always) }
             }
             matchedSurface = surface
             frameRateRequest = SurfaceFrameRateRequest()
+            askKnownFrameRate()
         }
         runCatching { directTarget.update(surface) }
             .onFailure { failure ->
@@ -1896,6 +1940,11 @@ internal fun blankThroughEgl(surface: Surface): Boolean {
 
 /** Asks the display for [fps]; zero withdraws the request. API 30+. */
 @android.annotation.TargetApi(30)
-private fun writeSurfaceFrameRate(surface: Surface, fps: Float) {
-    surface.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+private fun writeSurfaceFrameRate(surface: Surface, fps: Float, mayGoBlack: Boolean) {
+    if (mayGoBlack && Build.VERSION.SDK_INT >= 31) {
+        surface.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS)
+    } else {
+        // Two arguments mean "only if seamless" on every version.
+        surface.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+    }
 }

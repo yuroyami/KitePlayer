@@ -244,6 +244,14 @@ public interface VideoRenderer : AutoCloseable {
      */
     public fun setAnaglyph(layout: io.github.yuroyami.kiteplayer.Stereo3dLayout?) {}
 
+    /**
+     * The frame rate the video that plays states in its file, or null when it states none, is a still
+     * picture, or nothing plays (#1400). Told when an item opens, before its first frame, when the
+     * picture changes to another track, and when a renderer is attached. The playback speed is not in
+     * it. A renderer that asks its display for a refresh rate can then ask before the first picture.
+     */
+    public fun setContentFrameRate(framesPerSecond: Double?) {}
+
     /** Composited above the video. Replaced wholesale rather than diffed. */
     public suspend fun setOverlay(overlay: SubtitleOverlay?)
 

@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.view
 
 import android.graphics.SurfaceTexture
 import android.view.Surface
+import io.github.yuroyami.kiteplayer.DisplayRateMatch
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteplayer.spi.RendererEvent
@@ -30,6 +31,9 @@ class RendererPreparationTest {
         override fun setSurface(surface: Surface?) {
             calls += if (surface == null) "no surface" else "surface"
         }
+        override fun setDisplayRateMatch(match: DisplayRateMatch) {
+            calls += "match $match"
+        }
         override fun setDisplayRefreshRate(hz: Float) {
             calls += "refresh $hz"
         }
@@ -45,15 +49,16 @@ class RendererPreparationTest {
             object : Surface(null as SurfaceTexture?) {},
             120f,
             DisplayHdrFacts(intArrayOf(2, 3), 4f),
+            DisplayRateMatch.Always,
         )
-        assertEquals(listOf("surface", "refresh 120.0", "hdr [2, 3] 4.0"), calls)
+        assertEquals(listOf("match Always", "surface", "refresh 120.0", "hdr [2, 3] 4.0"), calls)
     }
 
     /** A view outside a window has no display, and says so rather than standard range for ever. */
     @Test
     fun aViewWithNoDisplaySaysNothingAboutHdr() {
         val calls = mutableListOf<String>()
-        Recorded(calls).prepareForAttach(null, 0f, null)
-        assertEquals(listOf("no surface", "refresh 0.0"), calls)
+        Recorded(calls).prepareForAttach(null, 0f, null, DisplayRateMatch.Seamless)
+        assertEquals(listOf("match Seamless", "no surface", "refresh 0.0"), calls)
     }
 }

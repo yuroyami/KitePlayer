@@ -13,6 +13,7 @@ import android.util.AttributeSet
 import android.view.Surface
 import android.view.View
 import android.widget.FrameLayout
+import io.github.yuroyami.kiteplayer.DisplayRateMatch
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PictureCrop
 import io.github.yuroyami.kiteplayer.PlaybackStatus
@@ -113,7 +114,7 @@ public open class KitePlayerView @JvmOverloads constructor(
                 )
                 try {
                     // Before the attach, so the first open already knows the display (#1418).
-                    renderer.prepareForAttach(currentSurface, display?.refreshRate ?: 0f, displayHdr())
+                    renderer.prepareForAttach(currentSurface, display?.refreshRate ?: 0f, displayHdr(), displayRateMatch)
                     reportSubtitleArea(renderer)
                     renderer
                 } catch (configurationFailure: Throwable) {
@@ -306,6 +307,20 @@ public open class KitePlayerView @JvmOverloads constructor(
         set(value) {
             field = value
             displayAwake.enabled = value
+        }
+
+    /**
+     * Whether the video asks the display for its own frame rate, on Android 11 and later. The default,
+     * [DisplayRateMatch.Seamless], changes the display only where nobody sees the change, which a
+     * television never allows. [DisplayRateMatch.Always] lets a television change its mode for a film,
+     * with a black screen of one to two seconds, when the viewer allows it in the device's settings.
+     * [DisplayRateMatch.Off] never asks. A change takes effect at once (#1400).
+     */
+    public var displayRateMatch: DisplayRateMatch = DisplayRateMatch.Seamless
+        set(value) {
+            if (field == value) return
+            field = value
+            binding.activeSession?.setDisplayRateMatch(value)
         }
 
     /** The [keepScreenOn] the app had set before the hold, which the release puts back (#932). */
@@ -719,6 +734,12 @@ public interface AndroidPlayerViewRenderer : PlayerViewRenderer {
      * that report nothing about HDR.
      */
     public fun setDisplayHdr(types: IntArray, headroom: Float) {}
+
+    /**
+     * Whether the renderer may ask the display for the frame rate of the video, from
+     * [KitePlayerView.displayRateMatch]. Default: ignored, for renderers that never ask.
+     */
+    public fun setDisplayRateMatch(match: DisplayRateMatch) {}
 }
 
 /** What the view knows of its display's HDR. See [AndroidPlayerViewRenderer.setDisplayHdr]. */
@@ -728,7 +749,13 @@ internal class DisplayHdrFacts(val types: IntArray, val headroom: Float)
  * Gives a new renderer the Surface and the display before a player gets it. The engine asks whether
  * the renderer shows HDR when it opens an item, and picks the variant by the answer (#1418).
  */
-internal fun AndroidPlayerViewRenderer.prepareForAttach(surface: Surface?, refreshRate: Float, hdr: DisplayHdrFacts?) {
+internal fun AndroidPlayerViewRenderer.prepareForAttach(
+    surface: Surface?,
+    refreshRate: Float,
+    hdr: DisplayHdrFacts?,
+    rateMatch: DisplayRateMatch,
+) {
+    setDisplayRateMatch(rateMatch)
     setSurface(surface)
     setDisplayRefreshRate(refreshRate)
     if (hdr != null) setDisplayHdr(hdr.types, hdr.headroom)

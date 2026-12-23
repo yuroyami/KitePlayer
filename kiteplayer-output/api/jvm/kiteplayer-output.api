@@ -39,6 +39,7 @@ public final class io/github/yuroyami/kiteplayer/output/AwtCanvasVideoRenderer :
 	public fun setAdjustments (Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public fun setAnaglyph (Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
 	public final fun setCanvas (Ljava/awt/Canvas;)V
+	public fun setContentFrameRate (Ljava/lang/Double;)V
 	public final fun setDecoration (Lio/github/yuroyami/kiteplayer/output/AwtCanvasDecoration;)V
 	public fun setFlashGuard (Lio/github/yuroyami/kiteplayer/FlashGuard;)V
 	public fun setHdrPolicy (Lio/github/yuroyami/kiteplayer/HdrPolicy;)V

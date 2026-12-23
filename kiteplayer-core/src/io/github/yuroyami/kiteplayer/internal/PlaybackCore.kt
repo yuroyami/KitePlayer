@@ -10961,7 +10961,7 @@ internal class PlaybackCore(
             if (audio != null) {
                 // drain bounds its own wait now and throws when the device stopped taking audio (#831).
                 val finished = try {
-                    withTimeoutOrNull(DRAIN_DEADLINE) { audio.drain() } != null
+                    withTimeoutOrNull(DRAIN_DEADLINE + audio.deviceHolds) { audio.drain() } != null
                 } catch (stopped: IllegalStateException) {
                     false
                 }

@@ -92,11 +92,12 @@ public object Waveforms {
                 statedMicros = chosen.durationMicros?.takeIf { it > 0 } ?: source.durationMicros?.takeIf { it > 0 }
             }
             var samplesSoFar = 0L
+            val planeBytes = PlaneBytes()
             source.decodedFrames(chosen).collect { frame ->
                 frame.use { decoded ->
                     val info = decoded.info
                     if (info.sampleCount == 0 || info.sampleRate <= 0) return@use
-                    val floats = AudioSamples.toFloatInterleaved(decoded)
+                    val floats = planeBytes.of(decoded) { bytes, count -> decodeToFloat(bytes, info, byteCount = count) }
                     val channels = info.channelCount
                     for (sample in 0 until info.sampleCount) {
                         var mono = 0f

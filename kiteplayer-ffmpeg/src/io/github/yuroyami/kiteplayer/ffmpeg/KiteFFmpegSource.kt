@@ -2115,6 +2115,7 @@ private class KiteFFmpegAudioDecoder(
      */
     private var anchorMicros: Long = 0
     private var samplesSinceAnchor: Long = 0
+    private val planeBytes = PlaneBytes()
 
     override var outputFormat: AudioFormat = audioFormat(
         sampleRate = stream.sampleRate ?: 48_000,
@@ -2170,7 +2171,7 @@ private class KiteFFmpegAudioDecoder(
             if (rate > 0) Pts(anchorMicros + samplesSinceAnchor * 1_000_000L / rate) else Pts(anchorMicros)
         }
         samplesSinceAnchor += info.sampleCount
-        return KiteFFmpegAudioBuffer(frame, pts, generation, outputFormat)
+        return KiteFFmpegAudioBuffer(frame, pts, generation, outputFormat, planeBytes)
     }
 
     override suspend fun flush(newGeneration: Generation) {
@@ -2458,6 +2459,8 @@ internal class KiteFFmpegAudioBuffer(
     override val pts: Pts,
     override val generation: Generation,
     override val format: AudioFormat,
+    /** The decoder's own array for the bytes of its frames (#1313). */
+    private val planeBytes: PlaneBytes = PlaneBytes(),
 ) : AudioBuffer {
 
     private val info = frame.info
@@ -2469,7 +2472,7 @@ internal class KiteFFmpegAudioBuffer(
      * decodeToFloat itself maps source channels onto the requested count.
      */
     private val samplesDecoded: Lazy<FloatArray> = lazy {
-        decodeToFloat(frame.copyPlanesToByteArray(), info, format.channels)
+        FloatArray(info.sampleCount.coerceAtLeast(0) * format.channels.coerceAtLeast(1)).also { decodeInto(it, 0) }
     }
     private val samples: FloatArray by samplesDecoded
 
@@ -2488,8 +2491,12 @@ internal class KiteFFmpegAudioBuffer(
         if (samplesDecoded.isInitialized()) {
             samples.copyInto(into, offset, 0, frameCount * format.channels)
         } else {
-            decodeToFloatInto(frame.copyPlanesToByteArray(), info, format.channels, into, offset)
+            decodeInto(into, offset)
         }
+    }
+
+    private fun decodeInto(into: FloatArray, offset: Int) = planeBytes.of(frame) { bytes, count ->
+        decodeToFloatInto(bytes, info, format.channels, into, offset, count)
     }
 
     internal fun interleaved(): FloatArray = samples

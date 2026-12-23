@@ -29,6 +29,7 @@ public object AudioAnalysis {
         val meters = ArrayList<LoudnessMeter>()
         var format: Triple<Int, Int, Long?>? = null
         var language: String? = null
+        val planeBytes = PlaneBytes()
         eachRun(item) { place, source ->
             val stream = if (place.first) {
                 source.primaryAudio ?: throw IllegalArgumentException("${item.label} has no audio stream to measure")
@@ -45,7 +46,9 @@ public object AudioAnalysis {
                         meters += LoudnessMeter(info.sampleRate, info.channelCount, info.channelLayoutMask)
                         format = now
                     }
-                    meters.last().feed(AudioSamples.toFloatInterleaved(decoded), info.sampleCount)
+                    planeBytes.of(decoded) { bytes, count ->
+                        meters.last().feed(decodeToFloat(bytes, info, byteCount = count), info.sampleCount)
+                    }
                 }
             }
         }

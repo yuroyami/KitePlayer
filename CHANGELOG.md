@@ -505,6 +505,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- `PlayerMemento.fromProperties` reads a queue of thousands of items at once, where the time grew
+  with the square of its length (#1205).
 - A pre-roll no longer plays again in the middle of a film after a reconnect or a track change
   (#1199).
 - A film that opens again after an ad keeps the sound track, the subtitles and the quality it had

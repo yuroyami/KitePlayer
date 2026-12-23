@@ -327,9 +327,22 @@ public class PlayerMemento(
                 "unsupported memento format version $version; this build reads 1 to $FORMAT_VERSION"
             }
             fun need(key: String): String = requireNotNull(properties[key]) { "memento is missing $key" }
-            fun tagged(prefix: String): Map<String, String> = properties
-                .filterKeys { it.startsWith(prefix) }
-                .mapKeys { (key, _) -> key.removePrefix(prefix) }
+            // The headers and the open options of every item, from one walk through the keys: a walk
+            // for each item took seconds for a queue of thousands (#1205).
+            val headers = HashMap<Int, MutableMap<String, String>>()
+            val options = HashMap<Int, MutableMap<String, String>>()
+            for ((key, value) in properties) {
+                if (!key.startsWith(QUEUE_PREFIX)) continue
+                val dot = key.indexOf('.', QUEUE_PREFIX.length)
+                if (dot < 0) continue
+                val into = when {
+                    key.startsWith("header.", dot + 1) -> headers
+                    key.startsWith("option.", dot + 1) -> options
+                    else -> continue
+                }
+                val item = key.substring(QUEUE_PREFIX.length, dot).toIntOrNull() ?: continue
+                into.getOrPut(item) { LinkedHashMap() }[key.substring(dot + 1 + "header.".length)] = value
+            }
 
             val size = need("queue.size").toInt()
             require(size >= 0) { "queue.size must not be negative, was $size" }
@@ -339,10 +352,10 @@ public class PlayerMemento(
             val queue = List(size) { n ->
                 MediaItem(
                     uri = need("queue.$n.uri"),
-                    headers = tagged("queue.$n.header."),
+                    headers = headers[n].orEmpty(),
                     startPosition = properties["queue.$n.startPosition"]?.toLong()?.microseconds,
                     formatHint = properties["queue.$n.formatHint"],
-                    openOptions = tagged("queue.$n.option."),
+                    openOptions = options[n].orEmpty(),
                     demux = demuxFrom(properties, "queue.$n.demux."),
                     title = properties["queue.$n.title"],
                     artist = properties["queue.$n.artist"],
@@ -819,6 +832,9 @@ private fun MutableMap<String, String>.putDemux(prefix: String, demux: DemuxPoli
 }
 
 /** Reads what [putDemux] wrote. A missing key is the default for its field. */
+/** What the keys of the queue's items start with, before the item's number. */
+private const val QUEUE_PREFIX: String = "queue."
+
 private fun demuxFrom(properties: Map<String, String>, prefix: String): DemuxPolicy {
     fun need(key: String): String = requireNotNull(properties[prefix + key]) { "memento is missing $prefix$key" }
     val probe = when (val name = properties["${prefix}probe"]) {

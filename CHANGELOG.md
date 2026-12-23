@@ -892,6 +892,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- The lowest equalizer bands are exact at high sample rates, for example for a DSD file, where they
+  were off and added noise (#1234).
 - A 3.0 file on a 2.1 output, and other pairs with the same number of channels but other speakers,
   no longer loses the channels whose speaker the output does not have. They play from the nearest
   ones (#1092).

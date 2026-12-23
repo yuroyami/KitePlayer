@@ -21,9 +21,9 @@ import kotlin.math.sin
  * identity, so an ordinary file pays nothing at all.
  *
  * State is per band per channel, which is what stops the left channel's history leaking into the
- * right one. Direct form 1, because its two output-history taps are the ones a `Float` can hold
- * without the coefficient quantisation of the transposed form biting at 31 Hz, where the poles sit
- * very close to the unit circle at 48 kHz.
+ * right one. The coefficients and the history are `Double`: the poles of a low band sit so close to
+ * the unit circle, and closer the higher the rate, that a `Float` moved the 31 Hz band by up to
+ * 1.3 dB at the 352.8 kHz of a DSD file (#1234). The samples stay `Float`.
  *
  * Not thread safe. The feeder owns it, and a settings change is applied by that same worker between
  * buffers, which is also why a change is a coefficient swap rather than an interpolation: the
@@ -40,12 +40,12 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
     private val bandCount = EqualizerSettings.Bands.size
 
     /** Per band: b0, b1, b2, a1, a2, already normalised by a0. */
-    private val coefficients = FloatArray(bandCount * 5)
+    private val coefficients = DoubleArray(bandCount * 5)
 
     /** Per band per channel: x1, x2, y1, y2. */
-    private val history = FloatArray(bandCount * channels * 4)
+    private val history = DoubleArray(bandCount * channels * 4)
 
-    private var preamp = 1f
+    private var preamp = 1.0
 
     /** True while the stage would do nothing, in which case [apply] does nothing. */
     var isFlat: Boolean = true
@@ -60,7 +60,7 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
     private val bandActive = BooleanArray(bandCount)
 
     fun set(settings: EqualizerSettings) {
-        preamp = 10f.pow(settings.preampDb / 20f)
+        preamp = 10.0.pow(settings.preampDb / 20.0)
         isFlat = settings.isFlat
         if (isFlat) {
             reset()
@@ -82,16 +82,16 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
         val alpha = sin(w0) / (2.0 * Q)
         val a0 = 1.0 + alpha / a
         val at = band * 5
-        coefficients[at] = ((1.0 + alpha * a) / a0).toFloat()
-        coefficients[at + 1] = ((-2.0 * cos(w0)) / a0).toFloat()
-        coefficients[at + 2] = ((1.0 - alpha * a) / a0).toFloat()
-        coefficients[at + 3] = ((-2.0 * cos(w0)) / a0).toFloat()
-        coefficients[at + 4] = ((1.0 - alpha / a) / a0).toFloat()
+        coefficients[at] = (1.0 + alpha * a) / a0
+        coefficients[at + 1] = (-2.0 * cos(w0)) / a0
+        coefficients[at + 2] = (1.0 - alpha * a) / a0
+        coefficients[at + 3] = (-2.0 * cos(w0)) / a0
+        coefficients[at + 4] = (1.0 - alpha / a) / a0
     }
 
     /** Forgets every filter's history. Called on a flush, so a seek carries no tail across. */
     fun reset() {
-        history.fill(0f)
+        history.fill(0.0)
     }
 
     /**
@@ -125,29 +125,28 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
                     history[h + 2] = out
                     value = out
                 }
-                samples[base + channel] = value
+                samples[base + channel] = value.toFloat()
             }
             base += channels
         }
-        // After sound turns to digital silence the history decays through the subnormal floats,
-        // a quarter of a second for the 31 Hz band, and on x86, where the JVM flushes nothing to
-        // zero, every multiply on them is slow. A value this small is far below any output's
-        // resolution, so it is snapped to zero once a block (#824).
+        // After sound turns to digital silence the history decays towards zero, and the samples it
+        // gives would pass through the subnormal floats, which x86 multiplies slowly. A value this
+        // small is far below any output's resolution, so it is snapped to zero once a block (#824).
         for (i in history.indices) {
-            if (abs(history[i]) < DENORMAL_FLOOR) history[i] = 0f
+            if (abs(history[i]) < DENORMAL_FLOOR) history[i] = 0.0
         }
     }
 
     private companion object {
         /** Below this a filter's history is silence; well above the subnormal floats, near 1.2e-38. */
-        const val DENORMAL_FLOOR = 1e-15f
+        const val DENORMAL_FLOOR = 1e-15
 
         /**
          * The bandwidth of each filter.
          *
-         * 1.41 puts the half-power points about two thirds of an octave either side, so ten octave
-         * bands overlap enough to be continuous and little enough that moving one is audible as
-         * that band rather than as its neighbours.
+         * 1.41 puts the points of half the gain half an octave either side, so ten octave bands
+         * overlap enough to be continuous and little enough that moving one is audible as that band
+         * rather than as its neighbours.
          */
         const val Q = 1.41
     }

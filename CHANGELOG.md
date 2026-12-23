@@ -1089,6 +1089,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - TTML files that count time in frames, as Final Cut Pro and Compressor write them
   (`ttp:timeBase="smpte"`), no longer drift 3.6 seconds an hour at 23.976 frames a second. Dropped
   frames and a frame rate multiplier written with a colon are read too (#1358).
+- A live DASH stream that suggests a delay shorter than two segments no longer stops to buffer at
+  every segment (#1298).
 - A live DASH stream whose manifest names no `timeShiftBufferDepth` can be rewound to its start, for
   a day at most. It could be rewound for two minutes (#1189).
 - The window of a live DASH stream no longer moves when the system sets the device's clock, and a

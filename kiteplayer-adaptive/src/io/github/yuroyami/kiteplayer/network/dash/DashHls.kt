@@ -272,7 +272,9 @@ internal object DashHls {
         /**
          * How far behind the live edge a player should start, the manifest's
          * `suggestedPresentationDelay`, written as `EXT-X-START` so that FFmpeg starts there (#627).
-         * Null, and any playlist that is not live, writes none.
+         * Null, and any playlist that is not live, writes none. A delay shorter than two segments
+         * is lengthened to two: with one in hand the next is listed only once that one has been
+         * played, and the player stopped to wait at every segment (#1298).
          */
         startBehindLiveMicros: Long? = null,
         /**
@@ -302,7 +304,7 @@ internal object DashHls {
             if (live && !ended && startAtFirstSegment) {
                 append("#EXT-X-START:TIME-OFFSET=0\n")
             } else if (live && !ended && startBehindLiveMicros != null && startBehindLiveMicros > 0) {
-                append("#EXT-X-START:TIME-OFFSET=-").append(seconds(startBehindLiveMicros)).append('\n')
+                append("#EXT-X-START:TIME-OFFSET=-").append(seconds(maxOf(startBehindLiveMicros, 2 * longest))).append('\n')
             }
             // A thumbnail set's playlist is an image playlist: each segment one grid image, whose
             // tiles share its time evenly (#433).

@@ -9,6 +9,9 @@ import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
 import io.github.yuroyami.kiteplayer.network.dash.DashDownloads
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * One run of [KiteDownloads.download] (#680). A file that is no playlist and no manifest is one
@@ -91,17 +94,49 @@ internal class Downloader(
             }
             finishWhenWhole()
             report(progress)
-            for ((name, address) in missing) {
-                val moved: suspend (Long) -> Unit = {
-                    bytes += it
-                    report(progress)
+            fetchAll(missing, { name, address, moved ->
+                if (plan.file) fetchFile(root, name, moved) else fetch(root, name, address, moved)
+            }) { step ->
+                bytes += step.bytes
+                if (step.last) {
+                    done++
+                    finishWhenWhole()
                 }
-                bytes += if (plan.file) fetchFile(root, name, moved) else fetch(root, name, address, moved)
-                done++
-                finishWhenWhole()
                 report(progress)
             }
         }
+    }
+
+    /** That the store gained [bytes], and whether they are the [last] of a resource. */
+    private class Step(val bytes: Long, val last: Boolean)
+
+    /**
+     * Runs [fetch] for each of [missing], a few at a time, so the waits for the server overlap
+     * (#1356). [step] is told in turn of what they stored. A failure of one, or a cancel, ends all.
+     */
+    private suspend fun fetchAll(
+        missing: Map<String, String>,
+        fetch: suspend (name: String, address: String, moved: suspend (Long) -> Unit) -> Long,
+        step: suspend (Step) -> Unit,
+    ) = coroutineScope {
+        val waiting = Channel<Map.Entry<String, String>>(Channel.UNLIMITED)
+        missing.entries.forEach { val _ = waiting.trySend(it) }
+        waiting.close()
+        val steps = Channel<Step>()
+        launch {
+            coroutineScope {
+                repeat(REQUESTS) {
+                    launch {
+                        for ((name, address) in waiting) {
+                            val rest = fetch(name, address) { steps.send(Step(it, last = false)) }
+                            steps.send(Step(rest, last = true))
+                        }
+                    }
+                }
+            }
+            steps.close()
+        }
+        for (each in steps) step(each)
     }
 
     /** Writes how far the download has come where [KiteDownloads.status] reads it, and tells [progress]. */
@@ -401,6 +436,12 @@ internal class Downloader(
 
         /** The choice that the state of a plain file names. */
         const val FILE = "file"
+
+        /**
+         * How many resources are fetched at a time. Small and the same for every server, because
+         * some limit the requests of one client.
+         */
+        const val REQUESTS = 4
 
         /** How much of a file is stored at a time. A stopped download loses less than this. */
         const val PART_BYTES = 4L * 1024 * 1024

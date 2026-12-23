@@ -92,17 +92,17 @@ class OfflineDownloadPlaybackTest {
     /**
      * Downloads [uri] in two runs over [directory]: the first stops once half the resources are in,
      * and a new store over the same directory finishes it. Returns every path the server was asked
-     * for, in both runs, and checks that the second run fetched nothing the first had stored.
+     * for, in both runs, and checks that the second run fetched nothing the first had stored whole.
      */
     private suspend fun downloadInTwoRuns(server: Server, directory: File, uri: String, selection: DownloadSelection): List<String> {
         val item = MediaItem(uri)
-        val half = openStore(directory).let { store ->
+        val (half, stopped) = openStore(directory).let { store ->
             try {
                 val stopped = KiteDownloads.download(item, selection, store).first { it.resourcesTotal > 0 && it.resourcesDone * 2 >= it.resourcesTotal }
                 val status = assertNotNull(KiteDownloads.status(item, store), "a stopped download has no status")
                 assertFalse(status.finished, "a download stopped half way reads as finished: $status")
                 assertTrue(status.resourcesDone >= stopped.resourcesDone, "the status lost what was stored: $status after $stopped")
-                stopped
+                stopped to status
             } finally {
                 store.close()
             }
@@ -121,8 +121,12 @@ class OfflineDownloadPlaybackTest {
         assertTrue(last.finished, "the resumed download did not finish: $last")
         assertEquals(half.resourcesTotal, last.resourcesTotal, "the two runs listed different resources")
         val segment = Regex("""\.(ts|m4s|key)$""")
-        val again = second.filter { segment.containsMatchIn(it) && it in first }
-        assertEquals(emptyList(), again, "the resumed download fetched segments the first run had stored")
+        val fetched = second.filter { segment.containsMatchIn(it) }
+        assertEquals(fetched.distinct(), fetched, "the resumed download fetched a segment twice")
+        // The first run was cut off in the middle of a few segments (#1356), and those are finished here.
+        val missing = last.resourcesTotal - stopped.resourcesDone
+        assertTrue(fetched.size <= missing, "$missing resources were missing, and the resumed download fetched ${fetched.size}: $fetched")
+        assertTrue(fetched.count { it in first } <= 4, "the resumed download fetched segments the first run had stored: $fetched after $first")
         return first + second
     }
 

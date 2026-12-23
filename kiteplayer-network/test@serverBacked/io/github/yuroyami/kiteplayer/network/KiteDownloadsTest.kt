@@ -9,9 +9,13 @@ import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.network.dash.DashDownloads
 import io.github.yuroyami.kiteplayer.network.dash.DashManifestParser
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -22,6 +26,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** [KiteDownloads] against a local server, with the files of the store in memory (#680, #1341). */
 class KiteDownloadsTest {
@@ -181,7 +187,7 @@ class KiteDownloadsTest {
         val full = assertIs<PlaybackError.StoreFailed>(assertFailsWith<PlaybackException> { download(item("/film.m3u8")) }.error)
         assertEquals("cannot store film.m3u8: No space left on device", full.message)
         files.room = Long.MAX_VALUE
-        server.refusal = { HttpStatusCode.NotFound.takeIf { _ -> it.path == "/2.ts" } }
+        server.refusal = { HttpStatusCode.NotFound.takeIf { _ -> it.path.endsWith(".ts") } }
         assertIs<PlaybackError.SourceUnavailable>(assertFailsWith<PlaybackException> { download(item("/film.m3u8")) }.error)
         server.refusal = { null }
         assertTrue(download(item("/film.m3u8")).finished)
@@ -194,7 +200,7 @@ class KiteDownloadsTest {
         for (part in 1..2) server.put("/$part.ts", ByteArray(1_500))
         val first = KiteDownloads.download(item("/film.m3u8"), store = store).first()
         assertEquals(4_000, first.bytesExpected, "8 seconds at 4000 bits per second")
-        assertEquals(listOf("/film.m3u8", "/video.m3u8"), server.take())
+        assertEquals(2, first.resourcesDone, "the playlists alone")
         assertEquals(4_000, KiteDownloads.status(item("/film.m3u8"), store)?.bytesExpected)
         server.put("/song.mp3", ByteArray(5_000))
         assertEquals(5_000, KiteDownloads.download(item("/song.mp3"), store = store).first().bytesExpected)
@@ -341,6 +347,35 @@ class KiteDownloadsTest {
         }
         assertEquals(setOf("/film.m3u8", "/master.m3u8", "/film.mpd"), server.take().toSet())
         assertEquals(emptySet(), kept(), "a refused download left files")
+    }
+
+    @Test
+    fun segmentsAreFetchedAFewAtATime() = runBlocking {
+        val names = List(40) { "$it.ts" }
+        server.put("/film.m3u8", playlist(*names.toTypedArray()))
+        for (name in names) server.put("/$name", ByteArray(1_000))
+        val now = MutableStateFlow(0)
+        val most = MutableStateFlow(0)
+        server.refusal = { request ->
+            if (request.path.endsWith(".ts")) {
+                val open = now.updateAndGet { it + 1 }
+                most.update { maxOf(it, open) }
+                delay(100)
+                now.update { it - 1 }
+            }
+            null
+        }
+        val started = TimeSource.Monotonic.markNow()
+        // Cancelled in the middle, and gone on with.
+        KiteDownloads.download(item("/film.m3u8"), store = store).first { it.resourcesDone > 15 }
+        val seen = KiteDownloads.download(item("/film.m3u8"), store = store).toList()
+        val took = started.elapsedNow()
+        assertTrue(seen.last().finished)
+        assertTrue(seen.first().resourcesDone > 15, "the second run started at ${seen.first()}")
+        assertEquals(seen.map { it.resourcesDone }.sorted(), seen.map { it.resourcesDone })
+        assertTrue(most.value in 3..8, "${most.value} requests at a time, of two runs of four")
+        assertTrue(took < 2.seconds, "40 waits of 100 ms took $took")
+        for (name in names) assertEquals(1_000, offline("/$name", item("/film.m3u8")).size)
     }
 
     /** A master playlist with one picture and the sound in English and in French. */

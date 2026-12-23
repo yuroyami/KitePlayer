@@ -72,9 +72,9 @@ class PipeTest {
                 // are raised by hand. The frame is built at the step the sound starts or later, so its band
                 // array is fresh and safe to change. Before that every band is quiet.
                 val frame = InjectedFrames.frame(VizDriver.Bands, step.coerceAtLeast(InjectedFrames.STEP_AT))
-                for (band in frame.bandsRel.indices) {
-                    val bass = step >= InjectedFrames.STEP_AT && band < frame.bandsRel.size / 4
-                    frame.bandsRel[band] = if (bass) 1f else 0.05f
+                for (band in frame.bands.indices) {
+                    val bass = step >= InjectedFrames.STEP_AT && band < frame.bands.size / 4
+                    frame.bands[band] = if (bass) 1f else 0.05f
                 }
                 frame
             }) { bitmap, step ->
@@ -117,7 +117,7 @@ class PipeTest {
             source = { step ->
                 // Only fresh band arrays are changed: before the step the baseline is shared.
                 val frame = InjectedFrames.frame(VizDriver.Bands, step.coerceAtLeast(InjectedFrames.STEP_AT))
-                for (band in frame.bandsRel.indices) frame.bandsRel[band] = if (band < frame.bandsRel.size / 4) 1f else 0.05f
+                for (band in frame.bands.indices) frame.bands[band] = if (band < frame.bands.size / 4) 1f else 0.05f
                 frame
             }) { bitmap, step ->
             if (step == 299) {

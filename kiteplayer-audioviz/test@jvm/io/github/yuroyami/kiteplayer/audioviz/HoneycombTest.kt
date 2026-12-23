@@ -39,7 +39,7 @@ class HoneycombTest {
         delta: Float = 1f / 60f,
     ): SpectrumFrame = SpectrumFrame(
         ptsMicros = (step * delta * 1_000_000).toLong(), bands = bands, peaks = bands, scope = FloatArray(64),
-        level = 0.5f, bass = 0f, mid = 0f, treble = treble, beat = kick, pulse = kick, kick = kick, energy = energy,
+        level = energy, bass = 0f, mid = 0f, treble = treble, beat = kick, pulse = kick, kick = kick,
     )
 
     private fun flat(value: Float) = FloatArray(BANDS) { value }

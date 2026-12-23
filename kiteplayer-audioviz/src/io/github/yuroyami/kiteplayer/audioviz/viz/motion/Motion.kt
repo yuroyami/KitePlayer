@@ -381,39 +381,6 @@ public class MusicClock(
         return phase
     }
 
-    /**
-     * Moves the turn on by one frame and answers the new phase.
-     *
-     * [moodPaced] is the speed used when no tempo is known, and it is scaled by the mood
-     * so a calm passage still turns slowly rather than at the same rate as a chorus.
-     */
-    @Deprecated("Use the SpectrumFrame overload for accepted rhythm evidence and unknown meter.")
-    public fun advance(
-        deltaSeconds: Float,
-        bpm: Float,
-        beatConfidence: Float,
-        phrasePhase: Float,
-        moodPaced: Float,
-    ): Float {
-        val locked = beatConfidence > 0.4f && bpm > 0f
-        val turnsPerSecond = if (locked) bpm / 60f / beatsPerCycle else moodPaced
-        phase += turnsPerSecond * deltaSeconds
-
-        if (locked) {
-            // Where in this cycle the music says we should be. The phrase position is used as a
-            // running count of beats, so any cycle length that divides a phrase lines up.
-            val beatsIntoPhrase = phrasePhase * 16f
-            val target = (beatsIntoPhrase % beatsPerCycle) / beatsPerCycle
-            var error = target - phase
-            // Round rather than floor, so it corrects whichever way round is shorter.
-            error -= kotlin.math.round(error)
-            phase += error * pullPerSecond * deltaSeconds
-        }
-
-        phase -= kotlin.math.floor(phase)
-        return phase
-    }
-
     public fun reset() {
         phase = 0f
         rhythmMix = 0f

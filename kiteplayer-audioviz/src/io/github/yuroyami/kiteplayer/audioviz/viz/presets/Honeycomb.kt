@@ -337,13 +337,13 @@ internal class Honeycomb : Layered(
 
         motion = state.motionScale.coerceIn(0f, 1f)
         val allowed = state.lightScale.coerceIn(0f, 1f)
-        val wanted = lightFor(frame.energy) * allowed
+        val wanted = lightFor(frame.level) * allowed
         lastAllowance = allowed
         light = if (light.isNaN()) wanted else light + (wanted - light) * (1f - exp(-dt / LIGHT_SECONDS))
         // The flash guard's cut is never eased: it lands at once.
         light = min(light, allowed)
 
-        projector.project(frame.bandsRel, zones)
+        projector.project(frame.bands, zones)
         val field = field ?: return
         val layout = layout ?: return
         syncOffshoots(field)
@@ -352,13 +352,13 @@ internal class Honeycomb : Layered(
         val fade = exp(-dt / RECENT_SECONDS)
         val hop = 1f / speed.value
         val width = WAVE_WIDTH * (1f + 1.5f * (1f - motion))
-        val treble = frame.trebleRel
+        val treble = frame.treble
         // The level keeps a faint pilot light in the channel, so its form shows in any music.
-        val pilot = PILOT * frame.energy.coerceIn(0f, 1f)
+        val pilot = PILOT * frame.level.coerceIn(0f, 1f)
         // Between hits a slow swell of light drifts up the channel, slower under reduced motion.
         drift = (drift + dt * DRIFT_RATE * (CALM_DRIFT + (1f - CALM_DRIFT) * motion)) % 1f
         // The hue bands flow up the channel as fast as the music is loud.
-        flow = (flow + dt * FLOW_RATE * frame.energy.coerceIn(0f, 1f) * (CALM_DRIFT + (1f - CALM_DRIFT) * motion)) % 1f
+        flow = (flow + dt * FLOW_RATE * frame.level.coerceIn(0f, 1f) * (CALM_DRIFT + (1f - CALM_DRIFT) * motion)) % 1f
         frontAge = min(frontAge + dt, FRONT_AGE_LIMIT)
         val front = frontAge / FRONT_HOP
         if (front > frontReach + FRONT_WIDTH + 1f) ink.settle()

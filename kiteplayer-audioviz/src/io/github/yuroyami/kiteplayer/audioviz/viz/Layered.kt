@@ -68,7 +68,7 @@ internal class Kit(
         evolution.update(stepped, gestures)
         genes.advance(gestures, dt, evolution.morph)
         camera.advance(stepped)
-        split.update(stepped.frame.bandsRel)
+        split.update(stepped.frame.bands)
         ground?.walk = genes.walk
         detail?.walk = genes.walk
         return stepped

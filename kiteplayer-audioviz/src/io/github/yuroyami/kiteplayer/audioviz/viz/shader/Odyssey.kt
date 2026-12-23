@@ -298,7 +298,7 @@ internal class Odyssey : ShaderPreset(
         if (evolution.birth) birth()
 
         // The belts drift on heard time at the music's pace, and nothing moves in a silence.
-        drift += step * (0.02f + 0.12f * frame.energy) * cloudSpeed.value * (0.3f + 0.7f * motion)
+        drift += step * (0.02f + 0.12f * frame.level) * cloudSpeed.value * (0.3f + 0.7f * motion)
         swirl += step * SWIRL_PER_SECOND * cloudSpeed.value * (0.3f + 0.7f * motion)
         stir += (frame.bass - stir) * (1f - exp(-step / 0.4f))
         treble += (frame.treble.coerceIn(0f, 1f) - treble) * (1f - exp(-step / 0.12f))

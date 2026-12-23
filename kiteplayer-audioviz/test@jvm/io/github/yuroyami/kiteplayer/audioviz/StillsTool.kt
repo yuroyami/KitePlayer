@@ -154,7 +154,7 @@ class StillsTool {
                 }
             }
             if (step == nextTarget) {
-                results += Still(output.toBufferedImage(), frame.energy, frame.mood, frame.bpm, frame.kickPulse)
+                results += Still(output.toBufferedImage(), frame.level, frame.mood, frame.bpm, frame.kickPulse)
             }
         }
         return results

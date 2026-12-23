@@ -68,8 +68,8 @@ them. A quiet passage crosses that level less often, which is the contrast the s
 
 - A drawing compares energy with fixed levels. It does not rank values within a frame, and it
   does not stretch values to their own recent range.
-- `SpectrumFrame.bandPercentile` and `VizRenderState.percentile` are deprecated. They ranked the
-  bars of one frame, so a quiet passage lit as many bars as a loud one.
+- There is no rank of a bar within its frame, because a quiet passage then lights as many bars as a
+  loud one.
 - `SpectrumSplit` used a separate automatic range per third of the spectrum, with a floor that let
   a quiet third fill the picture. Each third now maps through one fixed range instead. The ranges
   differ between thirds because the thirds hold different amounts of energy: on the loud drum
@@ -87,7 +87,7 @@ them. A quiet passage crosses that level less often, which is the contrast the s
 Two shared values pace every drawing. `VizRenderState.lift` says how much light the main parts
 give. `VizRenderState.drive` says how hard the music pushes, which is speed.
 
-`lift` follows `frame.energy`, the height of this moment under the shared gain. It does not follow
+`lift` follows `frame.level`, the height of this moment under the shared gain. It does not follow
 `drive`, because `drive` mixes in mood and density, and those say how busy the music is rather
 than how loud. With the light on `drive`, a passage 12 dB down still read most of the way up: the
 shared light fell only from 0.52 to 0.45, and every drawing that used it hid the change.
@@ -118,8 +118,15 @@ reference to the fixture's own programme power, which is what a song map measure
 
 ## The declaration
 
-`Visualization.mapping` returns a `VizMapping`, or null for a drawing that declares nothing. Every
-built-in drawing declares one. A drive covers the whole picture, including the ground, the detail
+`Visualization.mapping` returns a `VizMapping`, or null for a drawing that declares nothing. A drawing
+outside the library says what it needs and what it can give up:
+
+```kotlin
+override val mapping: VizMapping = VizMapping(needs = setOf(VizNeed.MonoScope))
+```
+
+The library reads nothing else, so the rest of a declaration is internal (#1316). Every built-in
+drawing has one, with its drives. A drive covers the whole picture, including the ground, the detail
 layer and the camera, because that is what a viewer sees and what the tests measure.
 
 A layered drawing declares its drives through `mappingOf`, which fills in what the drawing needs
@@ -138,7 +145,7 @@ override val mapping: VizMapping by mappingOf(
 
 | Driver | Source | Missing or silent |
 | --- | --- | --- |
-| `Level` | `level`, `energy`, `loudShort`: fast overall height | 0; the drawing shows its silence behaviour |
+| `Level` | `level`: fast overall height | 0; the drawing shows its silence behaviour |
 | `SlowLevel` | `loudLong`: 100 ms rise, 2 s fall | 0 |
 | `Bands` | `bands` and the falling `peaks` above them | All 0 |
 | `Bass` | `bass`: fast height below 250 Hz | 0 |

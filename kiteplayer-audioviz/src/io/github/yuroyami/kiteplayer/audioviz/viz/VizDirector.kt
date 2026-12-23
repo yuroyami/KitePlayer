@@ -129,10 +129,6 @@ public class VizDirector(
      */
     internal var onSlotLooks: ((showing: Visualization, shown: VizPalette, arriving: Visualization?, arrivingShown: VizPalette?) -> Unit)? = null
 
-    /** Seconds until the next change, or -1 when it is not known. */
-    public var nextChangeSeconds: Float = -1f
-        private set
-
     private val boundaries = MusicalBoundaryGate()
     private var heldSeconds = 0f
     private var transitionSeconds = 0f
@@ -141,6 +137,7 @@ public class VizDirector(
 
     /** Starts on a named drawing, or the first one if the name is not in the list. */
     public fun startWith(name: String) {
+        endChange()
         current = catalogue.firstOrNull { it.name == VizCatalog.canonicalName(name) } ?: catalogue.first()
         remember(current)
     }
@@ -158,7 +155,6 @@ public class VizDirector(
         val boundary = boundaries.read(frame)
         // Tracked every frame, including during a change, so a beat is never counted twice.
         val beat = passedBeat(frame)
-        nextChangeSeconds = -1f
         if (incoming != null) {
             transitionSeconds += dt
             progress = (transitionSeconds / transitionLength).coerceIn(0f, 1f)
@@ -271,7 +267,6 @@ public class VizDirector(
         preferred?.let { if (it in offered && !(calm && it == VizTransition.StrobeCut)) return it }
         if (calm) return VizTransition.Crossfade
         val suited = when {
-            frame.mood > 0.7f -> LIVELY
             frame.mood > 0.45f -> MOVING
             else -> QUIET
         }
@@ -322,7 +317,6 @@ public class VizDirector(
         // StrobeCut is not here on purpose. It alternates the two scenes about four times inside
         // one change, which is a flash train by itself whenever the two differ in brightness. It
         // stays in VizTransition for a caller that asks for it by name.
-        val LIVELY = listOf(VizTransition.Iris, VizTransition.NoiseWipe, VizTransition.WarpHandoff)
         val MOVING = listOf(VizTransition.Iris, VizTransition.NoiseWipe, VizTransition.WarpHandoff)
         val QUIET = listOf(VizTransition.Crossfade)
     }

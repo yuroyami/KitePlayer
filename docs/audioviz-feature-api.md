@@ -115,9 +115,9 @@ with a -50 dB floor, fast 10/120 ms attack/release and slow 100 ms/2 s attack/re
 seconds. Peak power holds 500 ms and then falls 12 dB/s. Snapshot diagnostics expose the shared
 gain, its limiting/handover state, and the number of saturated drivers in that analysis.
 
-Compatibility names `bandsRel`, `levelRel`, `bassRel`, `midRel` and `trebleRel` now alias the
-shared-gain fast drivers. Their former per-band/per-driver automatic ranges are removed. The
-legacy long bass display is removed; a future resolved spectrum needs its own measurement time.
+Each height has one name on `SpectrumFrame`: `bands`, `level`, `bass`, `mid`, `treble` and the slow
+`loudLong` (#1316). The former per-band/per-driver automatic ranges are removed. The legacy long
+bass display is removed; a future resolved spectrum needs its own measurement time.
 The old constructor options for per-frame smoothing, gravity, dB floor and log-frequency limits
 are removed in this breaking authoring API update. The standard's fixed defaults apply uniformly.
 

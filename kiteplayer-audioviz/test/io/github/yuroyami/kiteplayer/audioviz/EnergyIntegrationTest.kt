@@ -72,19 +72,14 @@ class EnergyIntegrationTest {
     }
 
     @Test
-    fun everyLegacyLevelAliasUsesTheSameGainAndQuietPassagesStayQuiet() {
+    fun everyHeightUsesTheSameGainAndQuietPassagesStayQuiet() {
         val analyzer = SpectrumAnalyzer(sampleRate = 8_000)
         analyzer.setSongReferencePower(1.0)
         feed(analyzer, 8_000, 250.0, 0.5, 3.0)
         val loud = analyzer.latest
         val drivers = assertNotNull(loud.drivers)
         assertEquals(1.0, drivers.powerGain, 1e-10)
-        assertEquals(loud.level, loud.levelRel)
-        assertEquals(loud.bass, loud.bassRel)
-        assertEquals(loud.mid, loud.midRel)
-        assertEquals(loud.treble, loud.trebleRel)
         assertEquals(drivers.overall.fast, loud.level)
-        assertEquals(loud.bands.toList(), loud.bandsRel.toList())
         for (band in loud.bands.indices) {
             assertEquals(drivers.band(band).fast, loud.bands[band])
             assertEquals(drivers.band(band).peak, loud.peaks[band])

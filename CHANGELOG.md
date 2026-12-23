@@ -474,6 +474,15 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   what changed is converted and uploaded (#1378).
 - `Dash.manifest` and `Dash.open` throw `KtorMediaIoException` with the status when the server
   refuses the manifest, in place of `IllegalArgumentException` (#1329).
+- The parts of the visualiser that a custom drawing uses have one name for each value (#1316). In
+  `SpectrumFrame`, `bandsRel` is `bands`, `levelRel`, `energy` and `loudShort` are `level`,
+  `bassRel` is `bass`, `midRel` is `mid` and `trebleRel` is `treble`; `bandPercentile`, `barPhase`
+  and `phrasePhase` are gone. In `VizRenderState`, `ahead(s)` is `future?.at(s)`, `nextOnsetIn` is
+  `future?.nextOnsetSeconds` and `calm` is `1f - mood`; `percentile`, `anticipation`, `texture` and
+  `presence` are gone. In `Gestures`, `barSeconds` is `cycleSeconds`; `bar`, `phrase`, `bars`,
+  `phrases`, `barPhase` and `phrasePhase` are gone, and so are the second `MusicClock.advance` and
+  `VizDirector.nextChangeSeconds`. `SongMap`, `KeySegment` and the drives of a `VizMapping` are
+  internal.
 - A paused visualiser stops drawing after six seconds and starts again at once with the music or
   with a change of its settings. It redrew the same picture on every frame. A hidden one
   rests too (#1304).
@@ -1144,6 +1153,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A live DASH stream that numbers its segments by a length that is no whole number of microseconds,
   such as 94 AAC frames, no longer asks for segments that do not exist yet. The count was a hundred
   segments too high for a stream that counts from 1970, and the channel did not play (#1135).
+- `VizDirector.startWith` ends a change that is running, so the drawing it puts on screen stays
+  (#1316).
 - A film no longer has its whole sound decoded and analysed for a visualiser that is not on screen
   (#1124).
 - The visualiser's settings show only the finishing and detail controls that the drawing on screen

@@ -10,7 +10,7 @@ import kotlin.test.assertFalse
 
 class GestureEvidenceTest {
     @Test
-    fun freeMotionDoesNotManufactureBarsPhrasesOrRecipeChanges() {
+    fun freeMotionDoesNotChangeARecipe() {
         val gestures = Gestures()
         val genes = Genes(1).apply { choice("layout", 4) }
         repeat(60 * 60) { index ->
@@ -18,11 +18,7 @@ class GestureEvidenceTest {
                 0.3f, 0.3f, 0.3f, 0.3f, 0f, 0f)
             gestures.update(VizRenderState(frame, index / 60f, 1f / 60f, VizPalette.Classic))
             genes.advance(gestures, 1f / 60f)
-            assertFalse(gestures.bar)
-            assertFalse(gestures.phrase)
         }
-        assertEquals(0, gestures.bars)
-        assertEquals(0, gestures.phrases)
         assertEquals(0, genes.changes)
     }
 

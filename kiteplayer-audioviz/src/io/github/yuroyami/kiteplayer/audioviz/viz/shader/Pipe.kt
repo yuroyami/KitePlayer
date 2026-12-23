@@ -237,7 +237,7 @@ internal class Pipe : ShaderPreset(
         // The newest ring follows the current spectrum until the next ring is born. On the first
         // frame every ring takes it, so the tube is whole from the start rather than filling up.
         val first = moved == 0.0 && ringsPassed == 0L && flow == 0f
-        cellsFrom(frame.bandsRel, frame.audible, step)
+        cellsFrom(frame.bands, frame.audible, step)
         if (first) for (ring in 1 until RINGS) light.copyInto(light, ring * CELLS, 0, CELLS)
         flow += (moved * pace).toFloat()
         while (flow >= 1f) {
@@ -401,7 +401,7 @@ internal class Pipe : ShaderPreset(
      * so a silence still shows the tube as an ember. The flash guard's scale multiplies all of it.
      */
     private fun glowOf(state: VizRenderState): Float =
-        (state.lightScale * (GLOW_FLOOR + (1f - GLOW_FLOOR) * lightFor(state.frame.energy))).coerceIn(0f, 1f)
+        (state.lightScale * (GLOW_FLOOR + (1f - GLOW_FLOOR) * lightFor(state.frame.level))).coerceIn(0f, 1f)
 
     override fun extraUniforms(program: ShaderProgram, state: VizRenderState) {
         for (ring in 0 until RINGS) {

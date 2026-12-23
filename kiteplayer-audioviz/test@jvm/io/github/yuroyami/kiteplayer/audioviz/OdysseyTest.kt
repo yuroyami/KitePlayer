@@ -498,9 +498,8 @@ class OdysseyTest {
         return SpectrumFrame(
             ptsMicros = base.ptsMicros, bands = bands, peaks = bands, scope = base.scope,
             level = base.level, bass = base.bass, mid = base.mid, treble = base.treble, beat = 0f, pulse = 0f,
-            bandsRel = bands, levelRel = base.levelRel, bassRel = base.bassRel, midRel = base.midRel,
-            trebleRel = base.trebleRel, energy = base.energy, density = base.density, mood = base.mood,
-            loudShort = base.loudShort, loudLong = base.loudLong, trend = base.trend,
+            density = base.density, mood = base.mood,
+            loudLong = base.loudLong, trend = base.trend,
             generation = base.generation, hasTimestamp = true, events = base.events,
         )
     }

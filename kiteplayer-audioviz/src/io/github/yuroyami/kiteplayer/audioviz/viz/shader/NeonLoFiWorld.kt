@@ -175,12 +175,12 @@ internal class NeonLoFiWorld {
         layoutInitialized = true
         flight.motion = state.motionScale.coerceIn(0f, 1f)
         // The music sets the pace: louder drives faster, a drop faster still, rain slows the car.
-        val drive = (DRIVE_FLOOR + DRIVE_RANGE * (if (available) f.energy.coerceIn(0f, 1f) else 0f)) *
+        val drive = (DRIVE_FLOOR + DRIVE_RANGE * (if (available) f.level.coerceIn(0f, 1f) else 0f)) *
             (1f + DROP_SPEED * open) * (1f - RAIN_SLOW * rain)
         flight.advance(dt, audible, if (available) f.mood else 0f, controls[6] * drive, beatSeconds)
         rememberTravel(f.ptsMicros)
         if (available && audible > 0f) regions.advance(dt, audible, controls[0].toInt() - 1,
-            controls[5], layout, f.energy, f.density, f.centroid, structural)
+            controls[5], layout, f.level, f.density, f.centroid, structural)
         time += (dt * audible * flight.motion).toDouble()
         // The headland eases past over HEADLAND_SECONDS of heard time.
         if (headlandAge >= 0f) {
@@ -192,8 +192,8 @@ internal class NeonLoFiWorld {
         openHold -= dt * audible
         if (openHold <= 0f) openTarget = 0f
         open = NeonLoFiFlight.approach(open, openTarget, dt * audible, OPEN_EASE)
-        if (available && audible > 0f && f.energy < 0.22f && f.density < 0.2f) rainWanted = true
-        if (available && f.energy > 0.42f) rainWanted = false
+        if (available && audible > 0f && f.level < 0.22f && f.density < 0.2f) rainWanted = true
+        if (available && f.level > 0.42f) rainWanted = false
         val targetRain = if (audible > 0f && (rainWanted || breakdownRain)) 1f else 0f
         rain = NeonLoFiFlight.approach(rain, targetRain, dt, if (targetRain > rain) (if (breakdownRain) BREAKDOWN_RAIN_SECONDS else 8f) else 10f)
         wet = (BASE_WET + RAIN_WET * rain * controls[9]).coerceIn(0f, 1f)

@@ -97,58 +97,6 @@ class MotionTest {
     }
 
     @Test
-    fun theMusicClockLocksToTheBeatAndKeepsGoingWithoutOne() {
-        val clock = MusicClock(beatsPerCycle = 4f)
-        // No tempo: it still turns, at the pace it was given.
-        repeat(60) { clock.advance(frame, bpm = 0f, beatConfidence = 0f, phrasePhase = 0f, moodPaced = 0.5f) }
-        println("free running phase after a second: ${clock.phase}")
-        assertTrue(clock.phase > 0.3f, "with no tempo it should still turn, reached ${clock.phase}")
-
-        // A tempo arrives, and it should settle onto the music rather than jump.
-        val locked = MusicClock(beatsPerCycle = 4f)
-        var phrase = 0.6f
-        var worstJump = 0f
-        var previous = locked.phase
-        repeat(240) {
-            phrase = (phrase + frame * 130f / 60f / 16f) % 1f
-            locked.advance(frame, bpm = 130f, beatConfidence = 1f, phrasePhase = phrase, moodPaced = 0.2f)
-            var jump = abs(locked.phase - previous)
-            if (jump > 0.5f) jump = 1f - jump
-            worstJump = maxOf(worstJump, jump)
-            previous = locked.phase
-        }
-        val target = (phrase * 16f % 4f) / 4f
-        var error = abs(locked.phase - target)
-        if (error > 0.5f) error = 1f - error
-        println("locked phase ${locked.phase} against ${target}, worst single step $worstJump")
-        assertTrue(worstJump < 0.1f, "it should never jump, worst step was $worstJump")
-        assertTrue(error < 0.12f, "after four seconds it should be on the music, was $error out")
-    }
-
-    @Test
-    fun anticipationRisesAsTheOnsetApproaches() {
-        fun stateWith(secondsAway: Float): VizRenderState {
-            val frameData = SpectrumFrame.silent(8, 16)
-            return VizRenderState(
-                frame = frameData,
-                timeSeconds = 0f,
-                deltaSeconds = frame,
-                palette = VizPalette.Classic,
-                future = object : io.github.yuroyami.kiteplayer.audioviz.viz.VizFuture {
-                    override fun at(secondsAhead: Float): SpectrumFrame = frameData
-                    override val nextOnsetSeconds: Float = secondsAway
-                },
-            )
-        }
-        assertTrue(stateWith(0.5f).anticipation() == 0f, "a distant beat should not pull yet")
-        val near = stateWith(0.05f).anticipation()
-        val nearer = stateWith(0.01f).anticipation()
-        println("anticipation at 50 ms $near, at 10 ms $nearer")
-        assertTrue(nearer > near, "it should build as the beat gets closer")
-        assertTrue(nearer > 0.85f, "and be nearly full right before it, was $nearer")
-    }
-
-    @Test
     fun aKickTimedByTheQueueLandsOnTheBeat() {
         val onset = 1f
         val step = 0.001f

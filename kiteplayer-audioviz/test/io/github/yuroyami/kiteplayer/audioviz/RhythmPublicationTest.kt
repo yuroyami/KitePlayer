@@ -8,14 +8,12 @@ import kotlin.test.assertNotNull
 
 class RhythmPublicationTest {
     @Test
-    fun theAnalyzerDoesNotBackdateUnknownBarAndPhrasePositionsIntoAFalseBoundary() {
+    fun aDrumLoopGivesAPulseGrid() {
         val rate = 8_000
         val analyzer = SpectrumAnalyzer(sampleRate = rate)
         var confident = 0
         analyzer.onAnalysis = { frame ->
             if (frame.beatConfidence > 0.6f) confident++
-            assertEquals(0f, frame.barPhase)
-            assertEquals(0f, frame.phrasePhase)
         }
         val song = SyntheticSong.drumLoop(10f, sampleRate = rate)
         analyzer.feed(song, song.size, 1, 0L)

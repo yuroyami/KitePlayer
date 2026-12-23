@@ -104,13 +104,10 @@ class FiniteContractTest {
             if (value.isFinite() && (value < low || value > high)) problems += "$where: $name = $value outside $low..$high"
         }
         listOf("level" to frame.level, "bass" to frame.bass, "mid" to frame.mid, "treble" to frame.treble,
-            "beat" to frame.beat, "pulse" to frame.pulse, "levelRel" to frame.levelRel, "bassRel" to frame.bassRel,
-            "midRel" to frame.midRel, "trebleRel" to frame.trebleRel, "kick" to frame.kick, "snare" to frame.snare,
+            "beat" to frame.beat, "pulse" to frame.pulse, "kick" to frame.kick, "snare" to frame.snare,
             "hat" to frame.hat, "onsetStrength" to frame.onsetStrength, "kickPulse" to frame.kickPulse,
-            "snarePulse" to frame.snarePulse, "hatPulse" to frame.hatPulse, "energy" to frame.energy,
-            "density" to frame.density, "mood" to frame.mood, "loudShort" to frame.loudShort,
-            "loudLong" to frame.loudLong, "dropPulse" to frame.dropPulse, "beatConfidence" to frame.beatConfidence,
-            "beatPhase" to frame.beatPhase, "barPhase" to frame.barPhase, "phrasePhase" to frame.phrasePhase,
+            "snarePulse" to frame.snarePulse, "hatPulse" to frame.hatPulse, "density" to frame.density, "mood" to frame.mood, "loudLong" to frame.loudLong, "dropPulse" to frame.dropPulse, "beatConfidence" to frame.beatConfidence,
+            "beatPhase" to frame.beatPhase,
             "keyHue" to frame.keyHue, "keyConfidence" to frame.keyConfidence, "centroid" to frame.centroid,
             "flatness" to frame.flatness, "width" to frame.width,
         ).forEach { (name, value) -> unit(name, value) }
@@ -123,7 +120,7 @@ class FiniteContractTest {
         }
         finite("waveformGain", frame.waveformGain)
         finite("motionRate", frame.motionRate)
-        for ((name, array) in listOf("bands" to frame.bands, "peaks" to frame.peaks, "bandsRel" to frame.bandsRel)) {
+        for ((name, array) in listOf("bands" to frame.bands, "peaks" to frame.peaks)) {
             array.forEachIndexed { index, value -> unit("$name[$index]", value) }
         }
         for ((name, array) in listOf("scope" to frame.scope, "scopeLeft" to frame.scopeLeft, "scopeRight" to frame.scopeRight)) {

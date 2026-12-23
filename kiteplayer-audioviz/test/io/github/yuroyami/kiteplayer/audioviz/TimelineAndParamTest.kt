@@ -96,12 +96,6 @@ class TimelineAndParamTest {
     }
 
     @Test
-    fun drawingHelperPreservesUnavailableLookahead() {
-        val state = VizRenderState(reading(0L, 1f, kick = 1f), 0f, 0.016f, VizPalette.Prism)
-        assertNull(state.ahead(0.05f), "the current kick must not masquerade as a future kick")
-    }
-
-    @Test
     fun staleFeaturesExpireInsteadOfHoldingAnOldKickForever() {
         val timeline = SpectrumTimeline(8)
         timeline.push(reading(0L, 0.8f, kick = 1f))

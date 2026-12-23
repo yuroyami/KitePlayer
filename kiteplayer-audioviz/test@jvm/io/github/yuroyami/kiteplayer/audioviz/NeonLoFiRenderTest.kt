@@ -22,7 +22,7 @@ internal fun neonState(index: Int, fps: Int = 60, held: Boolean = false, level: 
             (0.4f + 0.6f * max(0f, cos(time * 0.41f + b * 0.08f))))
     }
     val sound = SpectrumFrame(index * 1_000_000L / fps, bands, bands, FloatArray(0), level, level * 0.7f,
-        level * 0.6f, level * 0.5f, 0f, 0f, energy = level, loudLong = level,
+        level * 0.6f, level * 0.5f, 0f, 0f, loudLong = level,
         mood = 0.5f, density = 0.6f, centroid = 0.4f, held = held)
     return VizRenderState(sound, time, 1f / fps, palette).also { it.motionScale = motion }
 }

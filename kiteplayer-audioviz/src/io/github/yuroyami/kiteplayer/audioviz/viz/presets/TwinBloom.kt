@@ -413,7 +413,7 @@ internal class TwinBloom : Layered(
         for (i in 0 until BLOOMS) {
             if (!alive[i]) continue
             age[i] += step
-            stem[i] = min(1f, stem[i] + step * frame.energy.coerceIn(0f, 1f) / STEM_SECONDS)
+            stem[i] = min(1f, stem[i] + step * frame.level.coerceIn(0f, 1f) / STEM_SECONDS)
         }
         for (i in 0 until STEM_POINTS) stemWave[i] = frame.scope.sampleAt(i / (STEM_POINTS - 1f))
         // A pause holds the sway; a silence lets it settle.

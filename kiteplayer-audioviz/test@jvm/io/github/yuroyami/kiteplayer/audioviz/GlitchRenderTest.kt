@@ -310,7 +310,7 @@ internal object GlitchFrames {
         return SpectrumFrame(
             ptsMicros = pts, bands = bands, peaks = bands, scope = scope,
             level = level, bass = 0.3f, mid = 0.3f, treble = 0.3f, beat = 0f, pulse = 0f,
-            energy = 0.8f, mood = 0.5f, density = 0.4f,
+            mood = 0.5f, density = 0.4f,
             events = AudioEventDelivery(Generation.Initial, 0L, pts, events.toTypedArray()),
         )
     }

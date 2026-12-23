@@ -10,8 +10,7 @@ import io.github.yuroyami.kiteplayer.audioviz.AudioVizAuthoringApi
  * The energy drivers are heights under the one shared gain, so a fixed level means the same thing
  * in every song.
  */
-@AudioVizAuthoringApi
-public enum class VizDriver {
+internal enum class VizDriver {
     /** Fast overall height of the mix. Zero in silence. */
     Level,
 
@@ -76,8 +75,7 @@ public enum class VizDriver {
  * [Shape], [Spawn], [Camera] and [Cut] are measured as a change of the picture that the driver
  * causes. The qualification does not tell a camera move from a change of shape.
  */
-@AudioVizAuthoringApi
-public enum class VizProperty {
+internal enum class VizProperty {
     /** How big shapes are, or how much of the screen they cover. */
     Size,
 
@@ -107,31 +105,29 @@ public enum class VizProperty {
 }
 
 /** The fixed transform from a driver to a property. Nothing here rescales itself as a song plays. */
-@AudioVizAuthoringApi
-public sealed class VizCurve {
+internal sealed class VizCurve {
     /** The property follows the driver in proportion over the driver's whole range. */
-    public data object Linear : VizCurve()
+    data object Linear : VizCurve()
 
     /** For a hit: the response scales with the hit's strength. */
-    public data object Scaled : VizCurve()
+    data object Scaled : VizCurve()
 
     /** For an event: a response whose size does not follow the event's strength. */
-    public data object Discrete : VizCurve()
+    data object Discrete : VizCurve()
 
     /** A declared artistic range: nothing below [from], all of it above [to]. */
-    public class Range(public val from: Float, public val to: Float) : VizCurve() {
+    class Range(val from: Float, val to: Float) : VizCurve() {
         override fun toString(): String = "Range($from, $to)"
     }
 
     /** On above a fixed height, off below it. */
-    public class Threshold(public val level: Float) : VizCurve() {
+    class Threshold(val level: Float) : VizCurve() {
         override fun toString(): String = "Threshold($level)"
     }
 }
 
 /** How a drawing's own timing shapes a response. This is on top of the analysis envelopes. */
-@AudioVizAuthoringApi
-public enum class VizResponseKind {
+internal enum class VizResponseKind {
     /** The property follows the driver in the same frame. */
     Direct,
 
@@ -156,33 +152,31 @@ public enum class VizResponseKind {
  * response for the next visual cycle. Every other response starts in the frame that carries the
  * change.
  */
-@AudioVizAuthoringApi
-public class VizResponse(
-    public val kind: VizResponseKind,
-    public val seconds: Float = 0f,
-    public val delaySeconds: Float = 0f,
+internal class VizResponse(
+    val kind: VizResponseKind,
+    val seconds: Float = 0f,
+    val delaySeconds: Float = 0f,
 ) {
     override fun toString(): String = "${kind.name}($seconds, delay=$delaySeconds)"
 
-    public companion object {
-        public val Direct: VizResponse = VizResponse(VizResponseKind.Direct)
-        public val Rate: VizResponse = VizResponse(VizResponseKind.Rate)
-        public fun envelope(seconds: Float, delaySeconds: Float = 0f): VizResponse =
+    companion object {
+        val Direct: VizResponse = VizResponse(VizResponseKind.Direct)
+        val Rate: VizResponse = VizResponse(VizResponseKind.Rate)
+        fun envelope(seconds: Float, delaySeconds: Float = 0f): VizResponse =
             VizResponse(VizResponseKind.Envelope, seconds, delaySeconds)
-        public fun spring(seconds: Float, delaySeconds: Float = 0f): VizResponse =
+        fun spring(seconds: Float, delaySeconds: Float = 0f): VizResponse =
             VizResponse(VizResponseKind.Spring, seconds, delaySeconds)
-        public fun lifetime(seconds: Float, delaySeconds: Float = 0f): VizResponse =
+        fun lifetime(seconds: Float, delaySeconds: Float = 0f): VizResponse =
             VizResponse(VizResponseKind.Lifetime, seconds, delaySeconds)
     }
 }
 
 /** One driver moving one property, through one fixed curve, with one response timing. */
-@AudioVizAuthoringApi
-public class VizDrive(
-    public val driver: VizDriver,
-    public val property: VizProperty,
-    public val curve: VizCurve = VizCurve.Linear,
-    public val response: VizResponse = VizResponse.Direct,
+internal class VizDrive(
+    val driver: VizDriver,
+    val property: VizProperty,
+    val curve: VizCurve = VizCurve.Linear,
+    val response: VizResponse = VizResponse.Direct,
 ) {
     override fun toString(): String = "${driver.name} -> ${property.name} $curve $response"
 }
@@ -234,8 +228,7 @@ public enum class VizNeed {
 }
 
 /** What a drawing does when there is nothing to hear. */
-@AudioVizAuthoringApi
-public enum class VizSilence {
+internal enum class VizSilence {
     /** A restrained motion continues, well below what the music produces. */
     Idle,
 
@@ -257,27 +250,32 @@ public enum class VizQualityControl {
 }
 
 /**
- * What a drawing does with the audio, in a form a test and a menu can read.
+ * What a drawing needs from the library, and what it can give up under load.
  *
- * The drives say which audio value moves which part of the picture, through which fixed curve and
- * with which timing. `DriverInjectionTest` renders the drawing twice, with one driver changed, and
- * checks that the declared part answers. A driver that moves the picture as much as the declared
- * ones and is not listed fails the same test, so a declaration cannot hide a response.
+ * The drawings of the catalogue also declare their drives here: which audio value moves which part
+ * of the picture, through which fixed curve and with which timing. `DriverInjectionTest` renders
+ * such a drawing twice, with one driver changed, and checks that the declared part answers. A
+ * driver that moves the picture as much as the declared ones and is not listed fails the same
+ * test, so a declaration cannot hide a response.
  */
 @AudioVizAuthoringApi
-public class VizMapping(
-    public val drives: List<VizDrive>,
+public class VizMapping internal constructor(
+    internal val drives: List<VizDrive>,
     public val needs: Set<VizNeed> = emptySet(),
-    public val silence: VizSilence = VizSilence.Idle,
+    internal val silence: VizSilence = VizSilence.Idle,
     public val quality: List<VizQualityControl> = emptyList(),
     /** Seconds of silence after which the silence comparison starts. */
-    public val silenceSettleSeconds: Float = 2f,
+    internal val silenceSettleSeconds: Float = 2f,
 ) {
+    /** A mapping of a drawing outside the library, which has only what the library reads. */
+    public constructor(needs: Set<VizNeed> = emptySet(), quality: List<VizQualityControl> = emptyList()) :
+        this(emptyList(), needs, quality = quality)
+
     /** The drives of one driver, in declaration order. */
-    public fun of(driver: VizDriver): List<VizDrive> = drives.filter { it.driver == driver }
+    internal fun of(driver: VizDriver): List<VizDrive> = drives.filter { it.driver == driver }
 
     /** Every driver this drawing declares. */
-    public val drivers: Set<VizDriver> get() = drives.mapTo(LinkedHashSet()) { it.driver }
+    internal val drivers: Set<VizDriver> get() = drives.mapTo(LinkedHashSet()) { it.driver }
 }
 
 /**

@@ -5868,6 +5868,7 @@ internal class PlaybackCore(
             profile = stream.codecProfile,
             sampleRate = rate,
             channels = channels,
+            bitrate = stream.bitrate ?: 0L,
             supports = { format ->
                 (probe as? PassthroughAudioSink)?.let { runCatching { it.supportsPassthrough(format) }.getOrDefault(false) } == true
             },
@@ -12895,8 +12896,9 @@ internal class PlaybackCore(
         }
         val format = incoming.audioDecoder?.outputFormat ?: return "the next item has no selected audio track"
         // A receiver opened for one compressed format takes no other, and PCM cannot follow it (#180).
-        val ourPass = (active.audioLane?.decoder as? PassthroughDecoder)?.format
-        val theirPass = (incoming.audioDecoder as? PassthroughDecoder)?.format
+        // Another bit rate of the same format goes through the same output.
+        val ourPass = (active.audioLane?.decoder as? PassthroughDecoder)?.format?.copy(bitrate = 0L)
+        val theirPass = (incoming.audioDecoder as? PassthroughDecoder)?.format?.copy(bitrate = 0L)
         if (ourPass != theirPass) return "the next item does not pass through as ${ourPass?.encoding ?: "PCM"}"
         val device = active.deviceRequest ?: return "the current item has no audio device open"
         if (format.sampleRate != device.sampleRate || format.channels != device.channels) {

@@ -784,6 +784,11 @@ abstract fun interface io.github.yuroyami.kiteplayer.spi/AudioResamplerFactory {
 
 abstract fun interface io.github.yuroyami.kiteplayer.spi/EncodedRenderCallback { // io.github.yuroyami.kiteplayer.spi/EncodedRenderCallback|null[0]
     abstract fun onRender(io.github.yuroyami.kiteplayer.spi/EncodedSinkBuffer, kotlin/Int, kotlin/Long): kotlin/Int // io.github.yuroyami.kiteplayer.spi/EncodedRenderCallback.onRender|onRender(io.github.yuroyami.kiteplayer.spi.EncodedSinkBuffer;kotlin.Int;kotlin.Long){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer.spi/EncodedRenderCallback.Companion|null[0]
+        final const val NOT_STARTED // io.github.yuroyami.kiteplayer.spi/EncodedRenderCallback.Companion.NOT_STARTED|{}NOT_STARTED[0]
+            final fun <get-NOT_STARTED>(): kotlin/Long // io.github.yuroyami.kiteplayer.spi/EncodedRenderCallback.Companion.NOT_STARTED.<get-NOT_STARTED>|<get-NOT_STARTED>(){}[0]
+    }
 }
 
 abstract fun interface io.github.yuroyami.kiteplayer.spi/SubtitleFileParser { // io.github.yuroyami.kiteplayer.spi/SubtitleFileParser|null[0]
@@ -2257,8 +2262,10 @@ final class io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping { // io.githu
 }
 
 final class io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat { // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat|null[0]
-    constructor <init>(io.github.yuroyami.kiteplayer/AudioEncoding, kotlin/Int, kotlin/Int, kotlin/String) // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.<init>|<init>(io.github.yuroyami.kiteplayer.AudioEncoding;kotlin.Int;kotlin.Int;kotlin.String){}[0]
+    constructor <init>(io.github.yuroyami.kiteplayer/AudioEncoding, kotlin/Int, kotlin/Int, kotlin/String, kotlin/Long = ...) // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.<init>|<init>(io.github.yuroyami.kiteplayer.AudioEncoding;kotlin.Int;kotlin.Int;kotlin.String;kotlin.Long){}[0]
 
+    final val bitrate // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.bitrate|{}bitrate[0]
+        final fun <get-bitrate>(): kotlin/Long // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.bitrate.<get-bitrate>|<get-bitrate>(){}[0]
     final val channels // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.channels|{}channels[0]
         final fun <get-channels>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.channels.<get-channels>|<get-channels>(){}[0]
     final val codec // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.codec|{}codec[0]
@@ -2268,7 +2275,7 @@ final class io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat { // io.github.
     final val sampleRate // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.sampleRate|{}sampleRate[0]
         final fun <get-sampleRate>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.sampleRate.<get-sampleRate>|<get-sampleRate>(){}[0]
 
-    final fun copy(io.github.yuroyami.kiteplayer/AudioEncoding = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/String = ...): io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.copy|copy(io.github.yuroyami.kiteplayer.AudioEncoding;kotlin.Int;kotlin.Int;kotlin.String){}[0]
+    final fun copy(io.github.yuroyami.kiteplayer/AudioEncoding = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/String = ..., kotlin/Long = ...): io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.copy|copy(io.github.yuroyami.kiteplayer.AudioEncoding;kotlin.Int;kotlin.Int;kotlin.String;kotlin.Long){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/EncodedAudioFormat.toString|toString(){}[0]

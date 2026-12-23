@@ -2171,6 +2171,9 @@ internal class ScriptedSink(
     /** The compressed formats this device passes to a receiver (#180). None by default. */
     var passthroughEncodings: Set<io.github.yuroyami.kiteplayer.AudioEncoding> = emptySet()
 
+    /** How many compressed units the device takes before it starts to play, as a real one does (#1156). */
+    var unitsBeforeStart: Int = 0
+
     /** Every passthrough format asked about, in order. */
     val passthroughAsked: MutableList<io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat> = mutableListOf()
 
@@ -2367,6 +2370,15 @@ internal class ScriptedSink(
     private fun pumpEncoded(callback: io.github.yuroyami.kiteplayer.spi.EncodedRenderCallback, nowNanos: Long) {
         if (!running) return
         val rate = negotiated?.sampleRate ?: return
+        if (unitsPlayed.size < unitsBeforeStart) {
+            val filling = ScriptedEncodedBuffer(64 * 1024)
+            val frames = callback.onRender(filling, 1, io.github.yuroyami.kiteplayer.spi.EncodedRenderCallback.NOT_STARTED)
+            if (frames <= 0) return
+            unitsPlayed += filling.written()
+            framesPlayed += frames
+            if (unitsPlayed.size == unitsBeforeStart) encodedHeldUntilNanos = nowNanos + framesPlayed * 1_000_000_000L / rate
+            return
+        }
         if (encodedHeldUntilNanos > nowNanos + bufferNanos()) return
         val start = maxOf(nowNanos, encodedHeldUntilNanos)
         val sink = ScriptedEncodedBuffer(64 * 1024)

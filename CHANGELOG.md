@@ -94,6 +94,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `maxVideoHeight`, `variant`, `program`, `fit`, `edition`, `orderedEditions`, `liveStart` and
   `liveStartMillis`. A Java app had to call a constructor with all of them to cap the quality of one
   stream.
+- `EncodedAudioFormat.bitrate`, the bit rate that the stream states, and
+  `EncodedRenderCallback.NOT_STARTED`, with which a passthrough device says that it only fills its
+  buffer (#1156).
 - `AudioSinkEvent.FormatChangeRequested.replace`, with which an audio sink says that it will never
   play again (#1099).
 - The public shape of passthrough to a receiver (#180): `AudioEncoding` (AC-3, E-AC-3, E-AC-3
@@ -900,6 +903,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- Android passthrough starts soon after an open or a seek, the picture waits for the first sound,
+  and the end of an item is no longer cut (#1156).
 - A short loop takes a change of the audio output, for example to headphones, at its next turn. It
   kept the old channels for as long as it ran (#1103).
 - The sound comes back after iOS resets its media services, and after a USB DAC is unplugged in

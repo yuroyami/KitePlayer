@@ -96,6 +96,10 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   app that applies them itself. On Android the style is null while the viewer has captions off.
   Nothing follows the settings unless the app asks, and a typeset ASS track keeps its own look
   (#679).
+- The same settings say whether the viewer wants captions, and in which languages.
+  `systemCaptionsWanted(context)` on Android and `systemCaptionsWanted()` on Apple read that, and
+  `SubtitleConfig().withSystemCaptions(...)` chooses the tracks of each open by it: always, only under
+  sound in another language, or not at all. That too is off until the app asks (#1333).
 
 ## libass
 

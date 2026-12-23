@@ -23,6 +23,7 @@ import javax.swing.ImageIcon
 import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -201,6 +202,18 @@ public class KitePlayerMediaSession internal constructor(
             // Beside the scope's one lane, which a slow seek would hold.
             val _ = scope.launch(Dispatchers.Default) { val _ = runCatching { action() } }
         }
+    }
+
+    public companion object {
+        /**
+         * Creates the media session of [player], as the Kotlin extension `attachMediaSession` does,
+         * for Java, which cannot call a function that takes a [Duration] (#1222). The skip interval
+         * is in milliseconds and may be left out.
+         */
+        @JvmStatic
+        @JvmOverloads
+        public fun attach(player: KitePlayer, skipIntervalMillis: Long = 15_000): KitePlayerMediaSession =
+            player.attachMediaSession(skipIntervalMillis.milliseconds)
     }
 }
 

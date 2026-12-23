@@ -367,6 +367,15 @@ Canceling a future cancels its call. The other calls, such as `play()`, `pause()
 `setVolume(float)`, are on `getPlayer()`. A listener only receives the events that happen after you
 add it.
 
+On Android, Java attaches the media session and its notification with builders of their own:
+
+```java
+MediaNotificationOptions options = new MediaNotificationOptionsBuilder(R.drawable.ic_notification)
+        .pausedForegroundTimeoutMillis(600_000)
+        .build();
+KitePlayerMediaSession.attach(player.getPlayer(), context, options);
+```
+
 Do not use a type marked `@KitePlayerInternalApi` from Java. Those types are shared between
 KitePlayer's own modules and can change in any release. Java sees the types, but not the marked
 functions and properties.

@@ -22,7 +22,9 @@ import platform.CoreGraphics.CGColorGetComponents
 import platform.CoreGraphics.CGColorGetNumberOfComponents
 import platform.CoreGraphics.CGColorRelease
 import platform.Foundation.CFBridgingRelease
+import platform.Foundation.NSLocale
 import platform.Foundation.NSNotificationCenter
+import platform.Foundation.preferredLanguages
 import platform.posix.RTLD_LAZY
 import platform.posix.dlopen
 import platform.posix.dlsym
@@ -40,6 +42,14 @@ public fun systemSubtitleStyle(): SubtitleStyleOverride? = AppleCaptionAppearanc
 
 /** The caption text size the viewer set there, as a factor for [KitePlayer.setSubtitleScale]: 1 for the standard size. */
 public fun systemSubtitleScale(): Float = AppleCaptionAppearance.scale()
+
+/**
+ * When the viewer wants captions, and in which languages (#1333), from Accessibility, Subtitles and
+ * Captioning, or null on a system with no caption settings to read. With no language chosen there, it
+ * is the languages of the device. [SubtitleConfig.withSystemCaptions] applies it to the choice of a
+ * track.
+ */
+public fun systemCaptionsWanted(): SystemCaptions? = AppleCaptionAppearance.wanted()
 
 /**
  * Applies the viewer's system caption settings to this player now, its [systemSubtitleStyle] and
@@ -89,6 +99,17 @@ private object AppleCaptionAppearance {
         ?.reinterpret<CFunction<(Long, CPointer<LongVar>?) -> Long>>()
     private val relativeSize = symbol("MACaptionAppearanceGetRelativeCharacterSize")
         ?.reinterpret<CFunction<(Long, CPointer<LongVar>?) -> Double>>()
+
+    private val displayType = symbol("MACaptionAppearanceGetDisplayType")
+        ?.reinterpret<CFunction<(Long) -> Long>>()
+    private val copyLanguages = symbol("MACaptionAppearanceCopySelectedLanguages")
+        ?.reinterpret<CFunction<(Long) -> COpaquePointer?>>()
+
+    fun wanted(): SystemCaptions? {
+        val type = displayType?.invoke(DOMAIN_USER) ?: return null
+        val chosen = (CFBridgingRelease(copyLanguages?.invoke(DOMAIN_USER)) as? List<*>)?.filterIsInstance<String>().orEmpty()
+        return SystemCaptions(captionsWantedOf(type), chosen.ifEmpty { NSLocale.preferredLanguages.filterIsInstance<String>() })
+    }
 
     /** The name of the notification sent when the viewer changes a caption setting. */
     val changedNotification: String? = symbol("kMACaptionAppearanceSettingsChangedNotification")
@@ -160,4 +181,11 @@ private object AppleCaptionAppearance {
     private const val EDGE_DEPRESSED = 3L
     private const val EDGE_UNIFORM = 4L
     private const val EDGE_DROP_SHADOW = 5L
+}
+
+/** Apple's caption display type: only forced captions, automatic, or always on. Later systems add more, read as automatic. */
+internal fun captionsWantedOf(displayType: Long): CaptionsWanted = when (displayType) {
+    0L -> CaptionsWanted.No
+    2L -> CaptionsWanted.Always
+    else -> CaptionsWanted.OtherLanguage
 }

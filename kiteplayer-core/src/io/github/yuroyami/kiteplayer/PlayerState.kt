@@ -1357,6 +1357,13 @@ public class PlaybackStats(
      * frame was lost, and null says a loss would go unseen.
      */
     public val lostFrames: Long? = null,
+    /**
+     * Damaged video packets the decoders skipped, so a film with holes in it does not read as a
+     * slow device (#1335). Zero from a decoder that does not count them, such as a platform codec.
+     */
+    public val damagedVideoInputs: Long = 0,
+    /** Damaged sound packets the decoders skipped. As [damagedVideoInputs]. */
+    public val damagedAudioInputs: Long = 0,
 ) {
     /** The constructor from before [lostFrames], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -1425,7 +1432,9 @@ public class PlaybackStats(
             syncMode == other.syncMode &&
             masterClock == other.masterClock &&
             audioLimitedFrames == other.audioLimitedFrames &&
-            lostFrames == other.lostFrames
+            lostFrames == other.lostFrames &&
+            damagedVideoInputs == other.damagedVideoInputs &&
+            damagedAudioInputs == other.damagedAudioInputs
     }
 
     override fun hashCode(): Int {
@@ -1456,6 +1465,8 @@ public class PlaybackStats(
         result = 31 * result + masterClock.hashCode()
         result = 31 * result + audioLimitedFrames.hashCode()
         result = 31 * result + lostFrames.hashCode()
+        result = 31 * result + damagedVideoInputs.hashCode()
+        result = 31 * result + damagedAudioInputs.hashCode()
         return result
     }
 
@@ -1471,7 +1482,8 @@ public class PlaybackStats(
             "ioBytesPerSecond=$ioBytesPerSecond, decodeTimeP50=$decodeTimeP50, " +
             "decodeTimeP95=$decodeTimeP95, presentLatenessP95=$presentLatenessP95, " +
             "containerBitrate=$containerBitrate, syncMode=$syncMode, masterClock=$masterClock, " +
-            "audioLimitedFrames=$audioLimitedFrames, lostFrames=$lostFrames)"
+            "audioLimitedFrames=$audioLimitedFrames, lostFrames=$lostFrames, " +
+            "damagedVideoInputs=$damagedVideoInputs, damagedAudioInputs=$damagedAudioInputs)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -1502,6 +1514,8 @@ public class PlaybackStats(
         masterClock: MasterClock = this.masterClock,
         audioLimitedFrames: Long = this.audioLimitedFrames,
         lostFrames: Long? = this.lostFrames,
+        damagedVideoInputs: Long = this.damagedVideoInputs,
+        damagedAudioInputs: Long = this.damagedAudioInputs,
     ): PlaybackStats = PlaybackStats(
         decodedVideoFrames = decodedVideoFrames,
         submittedFrames = submittedFrames,
@@ -1530,6 +1544,8 @@ public class PlaybackStats(
         masterClock = masterClock,
         audioLimitedFrames = audioLimitedFrames,
         lostFrames = lostFrames,
+        damagedVideoInputs = damagedVideoInputs,
+        damagedAudioInputs = damagedAudioInputs,
     )
 
     /** The copy from before [lostFrames], kept for compiled callers. */

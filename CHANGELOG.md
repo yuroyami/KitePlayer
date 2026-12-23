@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `PlaybackStats` counts the damaged packets each decoder skipped, so holes in a file look different
+  from a slow device (#1335).
 - `KitePlayerListener` has `onSubtitleCues`, `onCoverArt` and `onStats` for Java apps (#1334).
 - `KitePlayer.inspect` can give the cover picture of a song, for a list of albums (#1330).
 - `Chapter.skipType` says whether a chapter is the opening, the end credits or a recap, for a "Skip

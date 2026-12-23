@@ -597,6 +597,9 @@ internal class FaultPlan(
     /** True makes every read fail, as a source does while the network is gone (#461). */
     var readsFail: Boolean = false
 
+    /** Video packets in this range are damaged: the decoder takes each one and gives only a count (#1335). */
+    var damagedVideoUs: LongRange? = null
+
     /** What a failing read throws, or null for the source's own IllegalStateException. */
     var readFailure: Throwable? = null
 
@@ -1839,6 +1842,9 @@ internal class ScriptedVideoDecoder(
     private var delivered = 0
     private var lastOut: FakeVideoFrame? = null
 
+    override var damagedInputs: Long = 0L
+        private set
+
     var closed: Boolean = false
         private set
     var flushes: Int = 0
@@ -1858,6 +1864,10 @@ internal class ScriptedVideoDecoder(
         if (faults.videoDecodeSendDelay > Duration.ZERO) delay(faults.videoDecodeSendDelay)
         if (faults.emptyDecode() || faults.videoDecodeProducesNothing) return true
         val pts = packet.pts ?: Pts.Zero
+        if (faults.damagedVideoUs?.contains(pts.micros) == true) {
+            damagedInputs++
+            return true
+        }
         if (skippingNonReference && script.isNonReferenceVideo(pts.micros, packet.isKeyframe)) {
             script.videoProbe.skippedUs += pts.micros
             return true

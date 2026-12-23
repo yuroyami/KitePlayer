@@ -4463,6 +4463,7 @@ internal class PlaybackCore(
         publishedPositionMicros.value = 0L
         progressState.value = Progress(position = Duration.ZERO, bufferedAhead = Duration.ZERO)
         firstFrameSeen = false
+        damageTold.value = false
         divergencesReported = false
         undrawnSubtitlesLimited.value = false
         endOfStream.reset()
@@ -4572,7 +4573,7 @@ internal class PlaybackCore(
                     // A slow source is not a dead one: the session is real, so Opened stands, but the
                     // caller is told the pipeline was not primed instead of being left to infer it.
                     FillOutcome.TimedOut -> warn(
-                        PlaybackWarning.StartupIncomplete("no stream reached readiness within $OPEN_FILL_DEADLINE"),
+                        PlaybackWarning.StartupIncomplete("no stream reached readiness within $OPEN_FILL_DEADLINE${damageNote(built)}"),
                     )
                     FillOutcome.Ready -> Unit
                     // A stop or a close is already on the channel. Everything below this point
@@ -5927,7 +5928,7 @@ internal class PlaybackCore(
             FirstFrame.None -> warn(
                 PlaybackWarning.StartupIncomplete(
                     "no frame left the schedule within $OPEN_FILL_DEADLINE, so the $what finished " +
-                        "on no picture",
+                        "on no picture${damageNote(session)}",
                 ),
             )
         }
@@ -12704,6 +12705,7 @@ internal class PlaybackCore(
         videoRecoveryAttempted = false
         forceBackendSoftwareForMedia = false
         firstFrameSeen = false
+        damageTold.value = false
         divergencesReported = false
         undrawnSubtitlesLimited.value = false
         endOfStream.reset()
@@ -15393,6 +15395,8 @@ internal class PlaybackCore(
             droppedFramesLate = retiredDroppedLate,
             droppedFramesDecode = retiredDroppedDecode,
             refusedFrames = retiredRefused,
+            damagedVideoInputs = retiredDamagedVideo,
+            damagedAudioInputs = retiredDamagedAudio,
             repeatedFrames = retiredRepeated,
             audioUnderruns = retiredUnderruns,
             audioLimitedFrames = retiredLimited,
@@ -15549,6 +15553,26 @@ internal class PlaybackCore(
         if (session.ownsAudio) retiredUnderruns += session.audio?.underruns ?: 0
         if (session.ownsAudio) retiredLimited += session.audio?.limitedFrames ?: 0
         retiredIoBytes += ioBytesOf(session)
+        retiredDamagedVideo += session.damagedVideo.read(session.videoDecoder?.damagedInputs, session.videoDecoder)
+        retiredDamagedAudio += session.damagedAudio.read(session.audioDecoder?.damagedInputs, session.audioDecoder)
+    }
+
+    /** Damaged packets the decoders of retired sessions skipped. */
+    private var retiredDamagedVideo = 0L
+    private var retiredDamagedAudio = 0L
+
+    /** The damaged packets the decoders of [session] skipped, the picture's and the sound's, with the first one of an item told (#1335). */
+    private fun noteDamage(session: OpenSession): Pair<Long, Long> {
+        val video = session.damagedVideo.read(session.videoDecoder?.damagedInputs, session.videoDecoder)
+        val audio = session.damagedAudio.read(session.audioDecoder?.damagedInputs, session.audioDecoder)
+        if (video + audio > 0) warn(PlaybackWarning.SourceDamaged(position()))
+        return video to audio
+    }
+
+    /** What a late start says about damaged data, or nothing when no decoder met any. */
+    private fun damageNote(session: OpenSession): String {
+        val (video, audio) = noteDamage(session)
+        return if (video + audio > 0) ", and the decoders skipped ${video + audio} damaged packets" else ""
     }
 
     /** The bytes a session read over its reader and over every reader opened for its media. */
@@ -16037,7 +16061,10 @@ internal class PlaybackCore(
                 0L
             }
 
+            val (damagedVideo, damagedAudio) = session?.let(::noteDamage) ?: (0L to 0L)
             statsState.value = PlaybackStats(
+                damagedVideoInputs = retiredDamagedVideo + damagedVideo,
+                damagedAudioInputs = retiredDamagedAudio + damagedAudio,
                 ioBytesTotal = ioBytesNow,
                 ioBytesPerSecond = ioPerSecond,
                 decodedVideoFrames = decoded,
@@ -16136,6 +16163,9 @@ internal class PlaybackCore(
 
     /** Events the buffer could not take. Published as a stat and printed in the dump. */
     private val droppedEvents = atomic(0L)
+
+    /** Whether the damage of the open item was told, by its source or by a decoder's count (#1335). */
+    private val damageTold = atomic(false)
 
     private fun warn(warning: PlaybackWarning) {
         if (warning is PlaybackWarning.SourceDamaged && !damageTold.compareAndSet(expect = false, update = true)) return
@@ -18439,6 +18469,23 @@ internal class PlaybackCore(
      * Held as one object so teardown is one place, and so the workers get a single reference rather than
      * a handful of fields that could be swapped underneath them.
      */
+    /** The damaged packets of one lane, over every decoder the lane had (#1335). Actor only. */
+    private class DamageCount {
+        private var before = 0L
+        private var decoder: Any? = null
+        private var now = 0L
+
+        fun read(count: Long?, of: Any?): Long {
+            if (of !== decoder) {
+                before += now
+                now = 0L
+                decoder = of
+            }
+            if (count != null) now = maxOf(now, count)
+            return before + now
+        }
+    }
+
     private class OpenSession(
         val token: Long,
         val backendSession: BackendSession,
@@ -19098,6 +19145,9 @@ internal class PlaybackCore(
          */
         val pictureSwitchDiscardBeforeUs = atomic(Long.MIN_VALUE)
         val schedulerMode = atomic(SCHEDULER_IDLE)
+        val damagedVideo = DamageCount()
+        val damagedAudio = DamageCount()
+
         val firstVideo = FirstTimestamp()
 
         /** Before the precise discard, so the overshoot ladder judges the landing and not the filter. */

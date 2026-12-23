@@ -114,6 +114,8 @@ private class AsyncVideoDecoder(
 
     override val isDrained: Boolean get() = decoder.isDrained
 
+    override val damagedInputs: Long get() = decoder.corruptDataSkipped
+
     override fun skipNonReferenceFrames(skip: Boolean) {
         if (openingSkip >= DecoderSkip.NonReference) return
         this.skip = if (skip) DecoderSkip.NonReference else openingSkip
@@ -323,6 +325,8 @@ private class AsyncAudioDecoder(
         private set
 
     override val isDrained: Boolean get() = decoder.isDrained
+
+    override val damagedInputs: Long get() = decoder.corruptDataSkipped
 
     override suspend fun send(packet: PlayerPacket?): Boolean = decoder.send((packet as AsyncPlayerPacket?)?.packet?.native)
 

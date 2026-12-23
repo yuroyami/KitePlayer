@@ -210,6 +210,8 @@ class WorkerProtocolTest {
         decodeTimeP95 = 9_800.microseconds, presentLatenessP95 = (-2).milliseconds, containerBitrate = 4_500_000L,
         syncMode = SyncMode.AudioMaster, masterClock = MasterClock.Audio, audioLimitedFrames = 31L,
         lostFrames = 32L,
+        damagedVideoInputs = 33L,
+        damagedAudioInputs = 34L,
     )
 
     @Suppress("DEPRECATION")

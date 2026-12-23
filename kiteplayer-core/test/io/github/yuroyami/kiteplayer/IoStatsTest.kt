@@ -2,12 +2,13 @@
 
 package io.github.yuroyami.kiteplayer
 
-import kotlinx.coroutines.test.runTest
+import io.github.yuroyami.kiteplayer.PlaybackWarning
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.test.runTest
 
 /**
  * How fast the bytes are arriving.
@@ -144,5 +145,22 @@ class IoStatsTest {
             "a reopen reset the total from $afterFirst to ${harness.core.stats.value.ioBytesTotal}",
         )
         harness.close()
+    }
+
+    /** Holes in the media are counted and told once, so they do not read as a slow device (#1335). */
+    @Test
+    fun damagedPacketsAreCountedAndToldOnce() = runTest {
+        val faults = FaultPlan().also { it.damagedVideoUs = 1_000_000L..1_999_999L }
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 5_000_000), faults = faults)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(4.seconds)
+        val told = harness.core.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.SourceDamaged>()
+        assertEquals(1, told.size, "told once: $told")
+        assertTrue(harness.core.stats.value.damagedVideoInputs in 20L..70L, "counted ${harness.core.stats.value.damagedVideoInputs}")
+        assertEquals(0L, harness.core.stats.value.damagedAudioInputs)
+        val count = harness.core.stats.value.damagedVideoInputs
+        harness.close()
+        assertEquals(count, harness.core.stats.value.damagedVideoInputs, "the total stays after the close")
     }
 }

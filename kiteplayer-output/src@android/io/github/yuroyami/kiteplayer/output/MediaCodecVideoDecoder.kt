@@ -920,6 +920,8 @@ private class MediaCodecVideoDecoder(
 
     override fun switchTo(snapshot: MediaCodecSurfaceTarget.Snapshot) {
         synchronized(codecLock) {
+            // Closing: this waited for the codec to let go of the old Surface, and that is all (#1391).
+            if (codecReleased) return
             ensureCodecHealthyLocked()
             val desired = snapshot.surface?.takeIf { snapshot.isDisplayable } ?: fallbackSurface
             val desiredVersion = snapshot.version.takeIf { desired !== fallbackSurface }

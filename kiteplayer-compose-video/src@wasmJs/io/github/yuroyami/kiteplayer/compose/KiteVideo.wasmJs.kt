@@ -68,7 +68,10 @@ internal actual fun PlatformKiteVideo(state: KiteVideoState, modifier: Modifier)
                             val rendered = target.render {
                                 uploadMillis = pass.draw(target.size.width, target.size.height, picture, web.overlay, web.look)
                             }
-                            if (picture != null) web.uploaded(picture.generation, uploadMillis)
+                            if (picture != null) {
+                                web.uploaded(picture.generation, uploadMillis)
+                                if (rendered) web.drawn(picture)
+                            }
                             rendered
                         }
                         if (drawn) break

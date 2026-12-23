@@ -33,6 +33,7 @@ internal actual fun kiteCodecRgbaConverter(): FrameConverter {
             converter.convert(frame, hardware) { reuse -> SoftwareConverter.toRgba(decoded, reuse) }
         },
         close = converter::close,
+        trim = converter::trim,
     )
 }
 
@@ -78,6 +79,11 @@ internal class HardwareFrameConverter(
             return null
         }
         return ready.readRgba(frame, picture, toneMapped = true, reuse = rgba).also { rgba = it }
+    }
+
+    /** Lets go of the array of the last frame (#1442). */
+    fun trim() {
+        rgba = null
     }
 
     /** Closes the reader, if one was made. A second call does nothing. */

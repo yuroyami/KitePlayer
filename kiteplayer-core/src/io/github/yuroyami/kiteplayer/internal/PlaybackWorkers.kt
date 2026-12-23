@@ -373,6 +373,7 @@ internal class AttachableRenderer : VideoRenderer {
     }
 
     override val appliesAdjustments: Boolean get() = delegate?.appliesAdjustments ?: true
+    override val appliesGamma: Boolean get() = delegate?.appliesGamma ?: true
 
     override val appliesRenderQuality: Boolean get() = delegate?.appliesRenderQuality ?: true
 

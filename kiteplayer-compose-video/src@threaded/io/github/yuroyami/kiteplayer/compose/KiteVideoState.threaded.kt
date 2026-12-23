@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.compose
 
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import io.github.yuroyami.kiteplayer.VideoAdjustments
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -21,6 +22,8 @@ public actual class KiteVideoState internal constructor(
     toneMapped: (VideoFrame) -> Boolean = { false },
     /** Releases what [convert] holds, on the renderer's worker, when the renderer closes. */
     closeConverter: () -> Unit = {},
+    /** Lets go of the arrays [convert] keeps, on the renderer's worker, after a still picture (#1442). */
+    trimConverter: () -> Unit = {},
 ) {
     public actual constructor() : this(FrameImagePool(), { null })
 
@@ -36,6 +39,7 @@ public actual class KiteVideoState internal constructor(
     ) : this(
         convert = converter.toRgba,
         closeConverter = converter.close,
+        trimConverter = converter.trim,
         makeImage = { rgba, width, height -> pool.imageFor(rgba, width, height) },
         releaseImages = { pool.release() },
         hardwareRendererFactory = hardwareRendererFactory,
@@ -119,7 +123,13 @@ public actual class KiteVideoState internal constructor(
         val plain = videoColorFilter.value
         // Read every time, so turning the guard off redraws a paused picture that was held dim.
         val guarded = flashGuardOn.value
-        return if (guarded && frame.dim < 1f) dimmedPictureFilter(frame.dim) else plain
+        val dimmed = guarded && frame.dim < 1f
+        return when {
+            dimmed -> dimmedPictureFilter(if (frame.adjusted) VideoAdjustments.Identity else pictureAdjustments, frame.dim)
+            // The controls are in the frame's pixels already (#1424).
+            frame.adjusted -> null
+            else -> plain
+        }
     }
 
     /**
@@ -127,12 +137,10 @@ public actual class KiteVideoState internal constructor(
      * during a flashing run. Built in the draw phase and kept while the factor holds, which is most
      * of a run; outside a run the draw uses [videoColorFilter] and pays nothing.
      */
-    private fun dimmedPictureFilter(dim: Float): androidx.compose.ui.graphics.ColorFilter {
-        val key = pictureAdjustments to dim
+    private fun dimmedPictureFilter(adjustments: VideoAdjustments, dim: Float): androidx.compose.ui.graphics.ColorFilter {
+        val key = adjustments to dim
         dimmedFilter?.takeIf { dimmedFilterFor == key }?.let { return it }
-        val built = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
-            androidx.compose.ui.graphics.ColorMatrix(dimmedColorMatrix(key.first, dim)),
-        )
+        val built = pictureColorFilter(adjustments, dim)
         dimmedFilterFor = key
         dimmedFilter = built
         return built
@@ -179,6 +187,7 @@ public actual class KiteVideoState internal constructor(
     private val videoRenderer = KiteVideoRenderer(
         convert = convert,
         closeConverter = closeConverter,
+        trimConverter = trimConverter,
         toneMapped = toneMapped,
         makeImage = makeImage,
         publish = ::publishFrame,
@@ -195,11 +204,7 @@ public actual class KiteVideoState internal constructor(
             videoColorFilter.value = if (adjustments.isIdentity) {
                 null
             } else {
-                // The engine's one matrix law, respelled into Compose's convention: same 4x5
-                // rows, translation column in the 0..255 domain instead of the unit domain.
-                androidx.compose.ui.graphics.ColorFilter.colorMatrix(
-                    androidx.compose.ui.graphics.ColorMatrix(dimmedColorMatrix(adjustments, 1f)),
-                )
+                pictureColorFilter(adjustments, 1f)
             }
         },
         publishFilterQuality = { quality -> filterQuality.value = quality },
@@ -276,6 +281,7 @@ public actual class KiteVideoState internal constructor(
                 drawn !in drawingFrames &&
                 drawn !in pendingCommits
         }
+        if (recorded) drawn.noteDrawn()
         if (retire) drawn.close()
     }
 

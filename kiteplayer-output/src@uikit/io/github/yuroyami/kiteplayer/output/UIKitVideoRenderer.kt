@@ -145,6 +145,9 @@ public class UIKitVideoRenderer internal constructor(
 
     /** False when [pendingImage] is the background a clear shows, which no frame counter counts. */
     private var pendingIsPicture: Boolean = true
+
+    /** The time of the frame [pendingImage] was made from, or null for a redraw. Under [deliveryLock]. */
+    private var pendingPts: io.github.yuroyami.kiteplayer.Pts? = null
     private var deliveryQueued: Boolean = false
     private var lastDeliveredImage: CGImageRef? = null
 
@@ -223,6 +226,7 @@ public class UIKitVideoRenderer internal constructor(
         val rotation = quarterTurn(frame.rotationDegrees)
         val mirrored = frame.mirrored
         val crop = frame.crop
+        val pts = frame.pts
         val image = try {
             if (toneMapped(frame)) hdrAnnouncer.announce(frame.colorSpace.transfer.name)
             val rgba = convert(frame)
@@ -247,7 +251,7 @@ public class UIKitVideoRenderer internal constructor(
             failed.incrementAndGet()
             return
         }
-        deliver(image)
+        deliver(image, pts = pts)
     }
 
     /* Worker-thread confined, like every conversion input. */
@@ -310,7 +314,7 @@ public class UIKitVideoRenderer internal constructor(
         deliver(image, picture = false)
     }
 
-    private fun deliver(image: CGImageRef, picture: Boolean = true) {
+    private fun deliver(image: CGImageRef, picture: Boolean = true, pts: io.github.yuroyami.kiteplayer.Pts? = null) {
         var displaced: CGImageRef? = null
         var rejected = false
         var shouldEnqueue = false
@@ -323,6 +327,7 @@ public class UIKitVideoRenderer internal constructor(
                 if (displaced != null && pendingIsPicture) superseded.incrementAndGet()
                 pendingImage = image
                 pendingIsPicture = picture
+                pendingPts = pts
                 if (!deliveryQueued) {
                     deliveryQueued = true
                     shouldEnqueue = true
@@ -354,6 +359,7 @@ public class UIKitVideoRenderer internal constructor(
             deliveryQueued = false
             val image = pendingImage
             val picture = pendingIsPicture
+            val pts = pendingPts
             pendingImage = null
             if (image == null) return@synchronized
             if (closed.value) {
@@ -364,6 +370,10 @@ public class UIKitVideoRenderer internal constructor(
             try {
                 deliverImage(image)
                 if (picture) presented.incrementAndGet()
+                // Best effort: the layer has the picture, the closest this path can observe.
+                if (pts != null) {
+                    eventFlow.tryEmit(RendererEvent.FramePresented(pts, atNanos = AppleHostClock.nanos(), exact = false))
+                }
                 lastDeliveredImage?.let(::CGImageRelease)
                 lastDeliveredImage = image
             } catch (_: Throwable) {

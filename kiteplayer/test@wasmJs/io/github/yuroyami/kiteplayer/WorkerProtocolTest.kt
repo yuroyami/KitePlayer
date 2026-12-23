@@ -217,6 +217,7 @@ class WorkerProtocolTest {
     @Suppress("DEPRECATION")
     private val warnings = listOf(
         PlaybackWarning.RendererFailed("lost context"),
+        PlaybackWarning.FrameNotDrawn("no pixels"),
         PlaybackWarning.OptionsUnused(listOf("probesize", "typo")),
         PlaybackWarning.DeinterlaceUnavailable("mpeg2video", "no filters"),
         PlaybackWarning.HardwareDecodeUnavailable("hevc", "no decoder"),

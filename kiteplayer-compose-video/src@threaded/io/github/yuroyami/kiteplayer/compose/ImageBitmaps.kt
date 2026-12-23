@@ -45,13 +45,32 @@ internal expect class FrameImagePool() {
  * installs it. So a frame always draws its own pixels with its own dim, crop and turn: with one
  * image, a draw could show the next frame's pixels under this frame's facts. Two images cost one
  * frame of memory and no allocation per frame. A new frame size makes two new images.
+ *
+ * The first picture of a size, and one that comes [STILL_AFTER_NANOS] after the last, gets a plain
+ * image instead. A cover is one such picture for a whole song, and two live images of it with their
+ * two buffers each would hold four more copies (#1442).
  */
 @OptIn(ExperimentalKiteCanvasApi::class)
-internal class LiveFrames {
+internal class LiveFrames(private val nanos: () -> Long = monotonicNanos()) {
     private var images: Array<LiveImage>? = null
     private var next = 0
+    private var lastSize: Pair<Int, Int>? = null
+    private var lastNanos = 0L
+
+    /** Whether live images are held now. */
+    internal val holdsLiveImages: Boolean get() = images != null
 
     fun imageFor(rgba: ByteArray, width: Int, height: Int): FrameImage {
+        val size = width to height
+        val now = nanos()
+        val still = size != lastSize || now - lastNanos >= STILL_AFTER_NANOS
+        lastSize = size
+        lastNanos = now
+        val pixels = PixelBuffer.ofBytes(rgba, width, height, PixelLayout.RgbaBytes, AlphaKind.Opaque)
+        if (still) {
+            images = null
+            return FrameImage(pixels.toImageBitmap())
+        }
         val pair = images?.takeIf { it[0].width == width && it[0].height == height }
             ?: Array(2) { LiveImage(width, height, opaque = true) }.also {
                 images = it
@@ -59,7 +78,7 @@ internal class LiveFrames {
             }
         val live = pair[next]
         next = 1 - next
-        live.write(PixelBuffer.ofBytes(rgba, width, height, PixelLayout.RgbaBytes, AlphaKind.Opaque))
+        live.write(pixels)
         return FrameImage({ live.bitmap })
     }
 
@@ -75,6 +94,8 @@ internal class LiveFrames {
 internal class FrameConverter(
     val toRgba: (VideoFrame) -> ByteArray,
     val close: () -> Unit = {},
+    /** Lets go of the arrays kept for the next frame, on the worker, after a still picture (#1442). */
+    val trim: () -> Unit = {},
 )
 
 /**

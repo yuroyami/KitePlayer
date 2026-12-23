@@ -52,6 +52,10 @@ internal class KiteVideoFrame(
      * controls make it, and below 1 dims it while a flashing run lasts.
      */
     val dim: Float = 1f,
+    /** True when the picture controls are in the pixels already, so the draw applies none (#1424). */
+    val adjusted: Boolean = false,
+    /** Told once, when a draw has recorded this picture (#1423). */
+    private val onDrawn: () -> Unit = {},
 ) : AutoCloseable {
     constructor(
         image: ImageBitmap,
@@ -62,7 +66,8 @@ internal class KiteVideoFrame(
         mirrored: Boolean = false,
         crop: PictureCrop? = null,
         dim: Float = 1f,
-    ) : this({ image }, size, rotationDegrees, requiresCommitFence, release, mirrored, crop, dim)
+        adjusted: Boolean = false,
+    ) : this({ image }, size, rotationDegrees, requiresCommitFence, release, mirrored, crop, dim, adjusted)
 
     /** The image to draw. Read it in the draw phase only. */
     val image: ImageBitmap get() = imageSource()
@@ -71,9 +76,12 @@ internal class KiteVideoFrame(
     val shownSize: VideoSize get() = size.cropped(crop)
 
     private val closed = atomic(false)
+    private val drawnTold = atomic(false)
 
-    /** Set once when a converter refuses the backend's frame type; see [UnsupportedFrameType]. */
-    private val unsupportedPairing = atomic(false)
+    /** A node has recorded this picture. Several nodes and redraws of a held one count once. */
+    internal fun noteDrawn() {
+        if (drawnTold.compareAndSet(expect = false, update = true)) onDrawn()
+    }
 
     /** Guarded by KiteVideoState's frame fence; one image may be drawn by several nodes. */
     internal var gpuCompletionCounted: Boolean = false
@@ -127,6 +135,8 @@ internal class KiteVideoRenderer(
     private val toneMapped: (VideoFrame) -> Boolean = { false },
     /** Releases what [convert] holds. Called once by close, on the worker, after the last conversion. */
     private val closeConverter: () -> Unit = {},
+    /** Lets go of the arrays [convert] keeps for the next frame. Called on the worker after a still picture (#1442). */
+    private val trimConverter: () -> Unit = {},
     /** Builds the drawable image and, when pooled, its asynchronous-consumer lease. */
     private val makeImage: (rgba: ByteArray, width: Int, height: Int) -> FrameImage,
     /** Publishes the newest finished frame, or null at close. Production writes snapshot state. */
@@ -160,16 +170,96 @@ internal class KiteVideoRenderer(
     /** Optional platform GPU tier. Software frames still use this renderer's worker. */
     private val hardwareRenderer: KiteVideoHardwareRenderer? = null,
     /** The flash guard's clock, in nanoseconds: when each converted picture is about to show. */
-    private val guardNanos: () -> Long = monotonicGuardClock(),
+    private val guardNanos: () -> Long = monotonicNanos(),
+    /** The clock that tells a still picture from a video frame (#1442). */
+    private val stillNanos: () -> Long = monotonicNanos(),
 ) : VideoRenderer {
 
     override fun setScaleMode(mode: io.github.yuroyami.kiteplayer.VideoScale) {
         publishScaleMode(mode)
+        // The hardware tier sizes its images for the area the picture covers (#1403).
+        if (!closed.value) hardwareRenderer?.setScaleMode(mode)
+        scaleMode.value = mode
+        refitStill()
     }
 
+    // What the view shows of a picture, which sizes a still one (#1442).
+    private val scaleMode = atomic(io.github.yuroyami.kiteplayer.VideoScale.Fit)
+    private val transform = atomic(io.github.yuroyami.kiteplayer.VideoTransform.Identity)
+
+    // Both need every pixel of the picture.
+    private val anaglyphDrawn = atomic(false)
+    private val sphereDrawn = atomic(false)
+
+    /** The still picture shown smaller than it was decoded, or null. Worker thread only. */
+    private var still: Still? = null
+
+    /** Whether [still] is set, for the threads that change the view. */
+    private val stillHeld = atomic(false)
+
+    /**
+     * A still picture and its frame, kept open so a view that grows can get the picture again. The
+     * decoded planes cost a third of an RGBA copy.
+     */
+    private class Still(val frame: VideoFrame, val shown: androidx.compose.ui.unit.IntSize, val dim: Float, val epoch: Long)
+
+    private fun dropStill() {
+        still?.frame?.close()
+        still = null
+        stillHeld.value = false
+    }
+
+    /** Wakes the worker to look whether the still picture is large enough for what the view shows now. */
+    private fun refitStill() {
+        if (stillHeld.value) signal.trySend(Unit)
+    }
+
+    private fun sizeForStill(size: VideoSize, rotation: Int, headroom: Float): androidx.compose.ui.unit.IntSize? =
+        if (anaglyphDrawn.value || sphereDrawn.value) null
+        else stillPixelSize(size, rotation, surfaceWidth.value, surfaceHeight.value, scaleMode.value, transform.value, headroom)
+
+    /** Makes the still picture again when the view shows more of it than it holds. Worker thread only. */
+    private fun refitStillNow() {
+        val held = still ?: return
+        val gone = kotlinx.atomicfu.locks.synchronized(pictureLock) { pictureEpoch != held.epoch }
+        if (gone) return dropStill()
+        val frame = held.frame
+        val rotation = quarterTurn(frame.rotationDegrees)
+        val needed = sizeForStill(frame.size, rotation, 1f)
+        if (needed != null && needed.width <= held.shown.width && needed.height <= held.shown.height) return
+        // Half as large again as the view needs, so a window that is dragged larger does not make
+        // the picture again for each of its sizes.
+        val target = if (needed == null) null else sizeForStill(frame.size, rotation, 1.5f)
+        still = null
+        stillHeld.value = false
+        val rgba = try {
+            convert(frame)
+        } catch (failure: Throwable) {
+            frame.close()
+            return failFrame(failure.message ?: "the converter failed")
+        }
+        show(frame, rgba, target, held.dim, held.epoch, again = true)
+        trimConverter()
+    }
+
+    /**
+     * The draw applies the controls with a colour filter, so a change shows at once. Where that
+     * filter has no power curve, a gamma other than 1 moves all of them into the pixels: the worker
+     * writes them into a software picture and the platform GPU tier draws them in its blit. Each
+     * frame says which it is, so no frame gets them twice (#1424).
+     */
     override fun setAdjustments(adjustments: io.github.yuroyami.kiteplayer.VideoAdjustments) {
+        val inPixels = adjustments.takeIf { it.gamma != 1f && !gammaFilterDrawable }
+        pixelAdjustments.value = inPixels
+        hardwareRenderer?.setAdjustments(inPixels ?: io.github.yuroyami.kiteplayer.VideoAdjustments.Identity)
         publishAdjustments(adjustments)
     }
+
+    /** The controls the pixels take, or null while the draw's filter can apply them all. */
+    private val pixelAdjustments = atomic<io.github.yuroyami.kiteplayer.VideoAdjustments?>(null)
+
+    /** Whether the last software picture has the controls in its pixels. */
+    private val lastAdjusted = atomic(false)
 
     /**
      * The flash guard's mode (#500). This renderer guards the pictures it converts itself; it cannot
@@ -210,6 +300,8 @@ internal class KiteVideoRenderer(
         publishTransform(transform)
         // The hardware tier sizes its images for the turned picture (#428); the draw turns it.
         if (!closed.value) hardwareRenderer?.setTransform(transform)
+        this.transform.value = transform
+        refitStill()
     }
 
     /** The whole sphere and a tile of it, where this platform runs the program that draws views (#460). */
@@ -228,6 +320,8 @@ internal class KiteVideoRenderer(
     ) {
         val drawn = projection?.takeIf { view.projected && projects(it.kind) }
         publishSphere(drawn?.let { SphereView(it, view) })
+        sphereDrawn.value = drawn != null
+        refitStill()
         if (!closed.value) hardwareRenderer?.setProjection(drawn, view)
     }
 
@@ -240,6 +334,8 @@ internal class KiteVideoRenderer(
 
     override fun setAnaglyph(layout: io.github.yuroyami.kiteplayer.Stereo3dLayout?) {
         publishAnaglyph(layout?.takeIf { drawsAnaglyph })
+        anaglyphDrawn.value = layout != null && drawsAnaglyph
+        refitStill()
     }
 
     /**
@@ -315,6 +411,7 @@ internal class KiteVideoRenderer(
         try {
             while (!closed.value) {
                 signal.receive()
+                refitStillNow()
                 convertPending()
             }
         } catch (_: ClosedReceiveChannelException) {
@@ -365,10 +462,12 @@ internal class KiteVideoRenderer(
     /**
      * The hardware tier's answer while its frame is the one shown, because its blit runs only when
      * a codec frame latches and a held picture there shows a change only after the engine decodes
-     * it again (#736); this renderer's own image is drawn again by Compose, so true otherwise.
+     * it again (#736); this renderer's own image is drawn again by Compose, so true otherwise, but
+     * for a picture with the controls in its pixels.
      */
     override val redrawsHeldPicture: Boolean
-        get() = if (lastFromHardware.value) hardwareRenderer?.redrawsHeldPicture ?: true else true
+        get() = if (lastFromHardware.value) hardwareRenderer?.redrawsHeldPicture ?: true
+        else pixelAdjustments.value == null && !lastAdjusted.value
 
     /**
      * The hardware tier's lead while its frame is the one shown, because it holds its images until
@@ -390,6 +489,11 @@ internal class KiteVideoRenderer(
         val surface = frame.hardwareSurface
         if (hardware != null && surface != null && surface in hardware.supportedHardwareSurfaces()) {
             lastFromHardware.value = true
+            if (stillHeld.value) {
+                // The still picture is behind this one now, and must not be made again over it.
+                kotlinx.atomicfu.locks.synchronized(pictureLock) { pictureEpoch += 1 }
+                refitStill()
+            }
             return hardware.present(frame, targetNanos)
         }
         lastFromHardware.value = false
@@ -415,13 +519,7 @@ internal class KiteVideoRenderer(
             epoch = pictureEpoch
             pending.getAndSet(null)
         } ?: return
-        val size = frame.size
-        val rotation = quarterTurn(frame.rotationDegrees)
-        val mirrored = frame.mirrored
-        val crop = frame.crop?.takeIf { !it.isEmpty && it.fits(size.width, size.height) }
-        // The cost clock starts before the conversion and stops after the image build, because
-        // that pair is exactly the CPU work this software path pays per published frame.
-        val started = kotlin.time.TimeSource.Monotonic.markNow()
+        dropStill()
         // A refused PAIRING is refused for this renderer's whole life. Retrying it per
         // frame pays the same doomed conversion thirty times a second and republishes the same
         // sentence; the frame is still closed and still counted, because silence would be worse.
@@ -430,6 +528,9 @@ internal class KiteVideoRenderer(
             failed.incrementAndGet()
             return
         }
+        // The cost clock starts before the conversion and stops after the image build, because
+        // that pair is exactly the CPU work this software path pays per published frame.
+        val started = kotlin.time.TimeSource.Monotonic.markNow()
         if (toneMapped(frame)) {
             val now = toneMapClock.elapsedNow().inWholeMilliseconds
             if (toneMapSaidAt == Long.MIN_VALUE || now - toneMapSaidAt >= 1_000L) {
@@ -437,42 +538,87 @@ internal class KiteVideoRenderer(
                 eventFlow.tryEmit(RendererEvent.ToneMapEngaged(transfer = frame.colorSpace.transfer.name))
             }
         }
+        val size = frame.size
         val rgba = try {
             convert(frame)
         } catch (refusal: UnsupportedFrameType) {
             unsupportedPairing.value = true
-            failFrame(refusal.message ?: "this renderer cannot read the backend's frames")
+            // Every frame of this backend would fail the same way, so the renderer is finished.
+            failed.incrementAndGet()
+            eventFlow.tryEmit(RendererEvent.Failed(refusal.message ?: "this renderer cannot read the backend's frames"))
             null
         } catch (failure: Throwable) {
             failFrame(failure.message ?: "the converter failed")
             null
-        } finally {
-            // Ownership ends here. Everything below works on bytes this renderer owns.
-            frame.close()
         }
-        if (rgba == null) return
+        if (rgba == null) return frame.close()
 
         val width = size.width
         val height = size.height
         if (width <= 0 || height <= 0) {
+            frame.close()
             failFrame("a ${width}x$height frame has no pixels to draw")
             return
         }
         val required = width.toLong() * height.toLong() * RGBA_BYTES_PER_PIXEL
         if (rgba.size.toLong() != required) {
+            frame.close()
             failFrame("the converter returned ${rgba.size} bytes for a ${width}x$height frame, which needs $required")
             return
         }
 
         // Measured before the image is built, so the picture that completes a run is already dimmed.
         val dim = dimFor(rgba, width, height)
+        val now = stillNanos()
+        val alone = size != lastSize || now - lastPictureNanos >= STILL_AFTER_NANOS
+        lastSize = size
+        lastPictureNanos = now
+        // The crop counts pixels of the whole picture, so a cropped one stays whole.
+        val target = if (alone && frame.crop == null) sizeForStill(size, quarterTurn(frame.rotationDegrees), 1f) else null
+        show(frame, rgba, target, dim, epoch, again = false, started)
+        // One picture is likely all there is for a while, and its arrays are as large as it is.
+        if (alone) trimConverter()
+    }
+
+    // The last picture's size and time, which tell a still from a video. Worker thread only.
+    private var lastSize: VideoSize? = null
+    private var lastPictureNanos = 0L
+
+    /**
+     * Builds the image of [frame] from [rgba] and publishes it, at [target] when it is a still
+     * picture shown smaller than it is. Closes the frame, or keeps it for [refitStillNow]. Worker
+     * thread only.
+     */
+    private fun show(
+        frame: VideoFrame,
+        rgba: ByteArray,
+        target: androidx.compose.ui.unit.IntSize?,
+        dim: Float,
+        epoch: Long,
+        again: Boolean,
+        started: kotlin.time.TimeSource.Monotonic.ValueTimeMark = kotlin.time.TimeSource.Monotonic.markNow(),
+    ) {
+        val size = frame.size
+        val rotation = quarterTurn(frame.rotationDegrees)
+        val mirrored = frame.mirrored
+        val crop = frame.crop?.takeIf { !it.isEmpty && it.fits(size.width, size.height) }
+        val pts = frame.pts
+        val inPixels = pixelAdjustments.value
+        // Ownership ends here for a picture shown whole. Everything below works on this renderer's bytes.
+        if (target == null) frame.close()
         val image = try {
-            makeImage(rgba, width, height)
+            val fitted = if (target == null) rgba else areaAveraged(rgba, size.width, size.height, target.width, target.height)
+            makeImage(
+                if (inPixels != null) adjustPixels(fitted, inPixels) else fitted,
+                target?.width ?: size.width,
+                target?.height ?: size.height,
+            )
         } catch (failure: Throwable) {
+            if (target != null) frame.close()
             failFrame(failure.message ?: "building the image failed")
             return
         }
-        cost.record(started.elapsedNow().inWholeNanoseconds)
+        if (!again) cost.record(started.elapsedNow().inWholeNanoseconds)
         val finished = KiteVideoFrame(
             imageSource = { image.image },
             size = size,
@@ -482,18 +628,35 @@ internal class KiteVideoRenderer(
             mirrored = mirrored,
             crop = crop,
             dim = dim,
+            adjusted = inPixels != null,
+            // Best effort: the display list has the picture, and nothing tells when it is on glass.
+            onDrawn = {
+                if (!again) {
+                    eventFlow.tryEmit(
+                        RendererEvent.FramePresented(pts, atNanos = io.github.yuroyami.kiteplayer.MonotonicClock.System.nanos(), exact = false),
+                    )
+                }
+            },
         )
+        lastAdjusted.value = inPixels != null
         val current = kotlinx.atomicfu.locks.synchronized(pictureLock) {
             if (pictureEpoch == epoch) publish(finished)
             pictureEpoch == epoch
         }
         if (!current) {
             // The picture was taken off while this frame was converted (#530).
+            if (target != null) frame.close()
             finished.close()
-            superseded.incrementAndGet()
+            if (!again) superseded.incrementAndGet()
             return
         }
-        presented.incrementAndGet()
+        if (target != null) {
+            still = Still(frame, target, dim, epoch)
+            stillHeld.value = true
+            // The view may have changed while this picture was made.
+            refitStill()
+        }
+        if (!again) presented.incrementAndGet()
     }
 
     /**
@@ -514,6 +677,7 @@ internal class KiteVideoRenderer(
             pictureEpoch += 1
             publish(null)
         }
+        refitStill()
         guardForgets.value = true
     }
 
@@ -523,10 +687,10 @@ internal class KiteVideoRenderer(
         hardwareRenderer?.playbackEnded()
     }
 
-    /** Counts the frame and reports why. */
+    /** Counts the frame and reports why. The renderer is fine; this frame was not. */
     private fun failFrame(detail: String) {
         failed.incrementAndGet()
-        eventFlow.tryEmit(RendererEvent.Failed(detail))
+        eventFlow.tryEmit(RendererEvent.FrameFailed(detail))
     }
 
     /** Closes and counts a frame nobody will convert. */
@@ -542,6 +706,7 @@ internal class KiteVideoRenderer(
         surfaceWidth.value = (width * scale).toInt()
         surfaceHeight.value = (height * scale).toInt()
         if (!closed.value) hardwareRenderer?.setViewport(width, height, scale)
+        refitStill()
     }
 
     private val surfaceWidth = atomic(0)
@@ -590,7 +755,7 @@ internal class KiteVideoRenderer(
                     makeOverlayImage(bitmap.pixels, bitmap.width, bitmap.height)
                 } catch (failure: Throwable) {
                     anyFailed = true
-                    eventFlow.tryEmit(RendererEvent.Failed(failure.message ?: "building an overlay image failed"))
+                    eventFlow.tryEmit(RendererEvent.FrameFailed(failure.message ?: "building an overlay image failed"))
                     return@mapNotNull null
                 },
             )
@@ -640,6 +805,8 @@ internal class KiteVideoRenderer(
         hardwareEventJob?.let { runBlocking { it.join() } }
         step {
             drainPending()
+            // The worker has ended, so its still picture is this thread's to close.
+            dropStill()
             publish(null)
             releasePublishedFrames()
             kotlinx.atomicfu.locks.synchronized(overlayPublishLock) { publishOverlay(null) }
@@ -658,8 +825,8 @@ internal class KiteVideoRenderer(
     }
 }
 
-/** A monotonic clock in nanoseconds from its first reading, for the flash guard. */
-private fun monotonicGuardClock(): () -> Long {
+/** A monotonic clock in nanoseconds from its first reading. */
+internal fun monotonicNanos(): () -> Long {
     val start = kotlin.time.TimeSource.Monotonic.markNow()
     return { start.elapsedNow().inWholeNanoseconds }
 }

@@ -14,6 +14,7 @@ class WarningAuditTest {
     /** One sample per type, which is also the census the test iterates. */
     private val samples: List<PlaybackWarning> = listOf(
         PlaybackWarning.RendererFailed("x"),
+        PlaybackWarning.FrameNotDrawn("x"),
         PlaybackWarning.HardwareDecodeUnavailable("h264", "x"),
         PlaybackWarning.DeinterlaceUnavailable("h264", "x"),
         PlaybackWarning.FrameDropping(1),
@@ -188,6 +189,9 @@ class WarningAuditTest {
         is PlaybackWarning.SubtitleCharsetGuessed -> listOf(
             "PlaybackCore.parseExternalSubtitle, when an external subtitle file carries no " +
                 "byte-order mark and does not validate as UTF-8, so its encoding was inferred",
+        )
+        is PlaybackWarning.FrameNotDrawn -> listOf(
+            "PlaybackCore.watchRendererEvents, on RendererEvent.FrameFailed, once for each reason of an item",
         )
         is PlaybackWarning.RendererFailed -> listOf(
             "PlaybackCore.watchRendererEvents, on RendererEvent.Failed from the attached renderer",

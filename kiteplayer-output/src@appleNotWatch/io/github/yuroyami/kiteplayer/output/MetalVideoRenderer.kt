@@ -422,7 +422,7 @@ public class MetalVideoRenderer internal constructor(
             if (!composer.canEncode(picture)) {
                 failed.incrementAndGet()
                 eventFlow.tryEmit(
-                    RendererEvent.Failed("the Metal renderer cannot wrap this picture's pixel format"),
+                    RendererEvent.FrameFailed("the Metal renderer cannot wrap this picture's pixel format"),
                 )
                 return
             }
@@ -487,7 +487,7 @@ public class MetalVideoRenderer internal constructor(
             retainForRedraw(frame, picture)
         } catch (failure: Throwable) {
             failed.incrementAndGet()
-            eventFlow.tryEmit(RendererEvent.Failed(failure.message ?: "Metal encode failed"))
+            eventFlow.tryEmit(RendererEvent.FrameFailed(failure.message ?: "Metal encode failed"))
         } finally {
             // A picture that did not become the retained one is read no more (#840).
             if (resolved !== retainedPicture) (resolved as? MetalPicture.SoftwarePlanes)?.release()
@@ -597,7 +597,7 @@ public class MetalVideoRenderer internal constructor(
             if (!composer.canEncode(picture)) {
                 (picture as? MetalPicture.SoftwarePlanes)?.release()
                 failed.incrementAndGet()
-                eventFlow.tryEmit(RendererEvent.Failed("the Metal renderer cannot wrap this picture's pixel format"))
+                eventFlow.tryEmit(RendererEvent.FrameFailed("the Metal renderer cannot wrap this picture's pixel format"))
                 return
             }
             if (picture is MetalPicture.CorePixelBuffer) platform.CoreVideo.CVPixelBufferRetain(picture.buffer.reinterpret())
@@ -616,7 +616,7 @@ public class MetalVideoRenderer internal constructor(
             upcoming = Held(picture, meta, frame.pts, handed.targetNanos, frame.generation)
         } catch (failure: Throwable) {
             failed.incrementAndGet()
-            eventFlow.tryEmit(RendererEvent.Failed(failure.message ?: "Metal hold failed"))
+            eventFlow.tryEmit(RendererEvent.FrameFailed(failure.message ?: "Metal hold failed"))
         } finally {
             frame.close()
         }
@@ -733,7 +733,7 @@ public class MetalVideoRenderer internal constructor(
             }
         } catch (failure: Throwable) {
             failed.incrementAndGet()
-            eventFlow.tryEmit(RendererEvent.Failed(failure.message ?: "Metal encode failed"))
+            eventFlow.tryEmit(RendererEvent.FrameFailed(failure.message ?: "Metal encode failed"))
         }
     }
 
@@ -795,7 +795,7 @@ public class MetalVideoRenderer internal constructor(
                 presented.incrementAndGet()
             }
         } catch (failure: Throwable) {
-            eventFlow.tryEmit(RendererEvent.Failed(failure.message ?: "Metal mix failed"))
+            eventFlow.tryEmit(RendererEvent.FrameFailed(failure.message ?: "Metal mix failed"))
         }
     }
 
@@ -907,7 +907,7 @@ public class MetalVideoRenderer internal constructor(
             )
             shownFlashFactor.value = factor
         } catch (failure: Throwable) {
-            eventFlow.tryEmit(RendererEvent.Failed(failure.message ?: "Metal redraw failed"))
+            eventFlow.tryEmit(RendererEvent.FrameFailed(failure.message ?: "Metal redraw failed"))
         }
     }
 

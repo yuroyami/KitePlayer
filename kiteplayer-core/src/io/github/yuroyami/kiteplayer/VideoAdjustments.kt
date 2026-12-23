@@ -16,11 +16,12 @@ import kotlin.math.sin
  * it is a second step that runs on the matrix's output.
  *
  * Not every renderer can apply every control:
- * - The Metal renderer, the Android GPU image renderer and the Apple Core Graphics renderers apply
- *   all five.
- * - The Android view renderer and the Compose video draw apply the matrix through the platform's
- *   own colour filter. That filter has no power curve, so they ignore [gamma].
+ * - The Metal renderer, the Android renderers, the Apple Core Graphics renderers and the Compose
+ *   video draw apply all five.
  * - The desktop AWT renderer, the web canvas renderer and the sample-buffer renderer apply none.
+ *
+ * A control that the attached renderer does not draw is told by
+ * [PlaybackWarning.PictureControlsUnavailable].
  */
 public class VideoAdjustments @Throws(IllegalArgumentException::class) constructor(
     /** Additive lift, -1 to 1. 0 is neutral; positive lightens. */

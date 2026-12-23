@@ -205,12 +205,20 @@ public sealed class PlaybackWarning {
         get() = mapOf("warning" to (this::class.simpleName ?: "PlaybackWarning"))
 
     /**
-     * The attached renderer reported an unrecoverable failure through its own event feed.
-     * Playback continues; the schedule keeps pacing and the renderer keeps refusing, so the
-     * degradation is a black or frozen picture, which is exactly why it is worth a warning.
+     * The attached renderer reported an unrecoverable failure through its own event feed. The
+     * player detached it, and playback continues without a picture until another is attached.
      */
     public data class RendererFailed(val detail: String) : PlaybackWarning() {
         override val message: String get() = "the renderer failed: $detail"
+    }
+
+    /**
+     * The attached renderer could not draw a picture or a subtitle image, for the reason in
+     * [detail]. It stays attached and gets the next one (#1391). Sent once for each reason of an
+     * item; the renderer counts every one in its `failedFrames`.
+     */
+    public data class FrameNotDrawn(val detail: String) : PlaybackWarning() {
+        override val message: String get() = "a picture was not drawn: $detail"
     }
 
     /**
@@ -583,12 +591,12 @@ public sealed class PlaybackWarning {
 
     /**
      * The picture controls of [KitePlayer.setVideoAdjustments] are set, and the attached [renderer]
-     * does not draw them, so the picture shows as decoded (#610). Told once for each renderer while
-     * the controls are other than the neutral ones. The snapshot still reports what was set.
+     * does not draw them, or draws all but the gamma (#610, #1424). Told once for each renderer while
+     * a control that it does not draw is other than the neutral one. The snapshot still reports what was set.
      */
     public data class PictureControlsUnavailable(val renderer: String) : PlaybackWarning() {
         override val message: String
-            get() = "the picture controls are set, and the renderer $renderer does not draw them"
+            get() = "picture controls are set that the renderer $renderer does not draw"
     }
 
     /**

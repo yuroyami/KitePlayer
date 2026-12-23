@@ -72,6 +72,8 @@ internal class WebStagedPicture(
     val crop: PictureCrop?,
     /** The flash guard's factor for this picture (#500): 1 draws it as the controls make it. */
     val dim: Float,
+    /** The frame's own time, told when a node draws it first (#1423). */
+    val pts: io.github.yuroyami.kiteplayer.Pts,
 )
 
 /** The subtitle images, each already in a browser array, and the viewport they were laid out for. */
@@ -253,7 +255,9 @@ internal class WebKiteVideoRenderer(
                 frames.paint(frame, destination)
             } catch (refusal: UnsupportedFrameType) {
                 unsupportedPairing = true
-                failFrame(refusal.message ?: "this renderer cannot read the backend's frames")
+                // Every frame of this backend would fail the same way, so the renderer is finished.
+                failed++
+                eventFlow.tryEmit(RendererEvent.Failed(refusal.message ?: "this renderer cannot read the backend's frames"))
                 return picture
             } catch (failure: Throwable) {
                 failFrame(failure.message ?: "the converter failed")
@@ -274,6 +278,7 @@ internal class WebKiteVideoRenderer(
                 mirrored = frame.mirrored,
                 crop = crop,
                 dim = dim,
+                pts = frame.pts,
             )
             picture = staged
             // The texture now takes this array, so the browser frame shown before is done with.
@@ -314,6 +319,7 @@ internal class WebKiteVideoRenderer(
             mirrored = frame.mirrored,
             crop = frame.crop?.takeIf { !it.isEmpty && it.fits(size.width, size.height) },
             dim = dim,
+            pts = frame.pts,
         )
         releaseShownBrowserFrame()
         shownBrowserFrame = frame
@@ -322,6 +328,17 @@ internal class WebKiteVideoRenderer(
         paintNanos = started.elapsedNow().inWholeNanoseconds
         paintNanosFor = generation
         return staged
+    }
+
+    private var drawnGeneration = -1L
+
+    /** A node drew [picture] into its target. Several nodes and redraws of a held picture count once. */
+    fun drawn(picture: WebStagedPicture) {
+        if (picture.generation == drawnGeneration) return
+        drawnGeneration = picture.generation
+        eventFlow.tryEmit(
+            RendererEvent.FramePresented(picture.pts, atNanos = io.github.yuroyami.kiteplayer.output.WebMonotonicClock.nanos(), exact = false),
+        )
     }
 
     /** A node uploaded picture [generation] in [millis]; the first upload completes its cost. */
@@ -372,7 +389,7 @@ internal class WebKiteVideoRenderer(
 
     private fun failFrame(detail: String) {
         failed++
-        eventFlow.tryEmit(RendererEvent.Failed(detail))
+        eventFlow.tryEmit(RendererEvent.FrameFailed(detail))
     }
 
     override fun vsyncIntervalNanos(): Long? = null
@@ -450,7 +467,7 @@ internal class WebKiteVideoRenderer(
             }
         } catch (failure: Throwable) {
             // The hash stays where it was, so the next call is the retry.
-            eventFlow.tryEmit(RendererEvent.Failed(failure.message ?: "building an overlay image failed"))
+            eventFlow.tryEmit(RendererEvent.FrameFailed(failure.message ?: "building an overlay image failed"))
             return
         }
         overlayHash = overlay.contentHash

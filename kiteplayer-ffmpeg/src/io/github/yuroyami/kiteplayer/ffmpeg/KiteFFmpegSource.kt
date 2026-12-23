@@ -962,7 +962,7 @@ public class KiteFFmpegSource internal constructor(
             stream.index,
             lowDelay = videoLowDelay,
             decoder = decoder,
-            options = videoDecoderOptions.takeIf { it.isNotEmpty() }?.let { DecoderOptions(options = it) },
+            options = routeDecoderOptions(videoDecoderOptions, hardwareAccel).takeIf { it.isNotEmpty() }?.let { DecoderOptions(options = it) },
             hardwareAccel = hardwareAccel,
         ),
         stream = stream,

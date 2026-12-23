@@ -536,6 +536,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- On Windows, MPEG-2, VC-1, WMV and AV1 keep decoding on the graphics chip, with a surface for each
+  picture the player holds (#1219).
 - On the JVM and Android, a reader or subtitle module that cannot load is said and left out, instead
   of stopping every item from opening (#1326).
 - The desktop floating window takes the shape of each new video, clicks with a shaking hand, says

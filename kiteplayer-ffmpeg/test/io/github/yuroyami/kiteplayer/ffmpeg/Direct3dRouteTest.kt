@@ -34,6 +34,20 @@ class Direct3dRouteTest {
         assertTrue(decoderSelection(HwdecPolicy.Auto, "av1".d3d11vaRoute()).mayFallback, "dav1d must still play it")
     }
 
+    /** The frames the player holds used up the decoder's surfaces, and it moved to the CPU (#1219). */
+    @Test
+    fun aDirect3dDecoderGetsASurfaceForEachFrameThePlayerHolds() {
+        assertEquals(mapOf("extra_hw_frames" to "6"), routeDecoderOptions(emptyMap(), HardwareAccel.D3d11va))
+        assertEquals(
+            mapOf("threads" to "2", "extra_hw_frames" to "6"),
+            routeDecoderOptions(mapOf("threads" to "2"), HardwareAccel.D3d11va),
+        )
+        val own = mapOf("extra_hw_frames" to "12")
+        assertEquals(own, routeDecoderOptions(own, HardwareAccel.D3d11va), "the backend's own value wins")
+        assertEquals(emptyMap(), routeDecoderOptions(emptyMap(), HardwareAccel.VideoToolbox))
+        assertEquals(emptyMap(), routeDecoderOptions(emptyMap(), null), "software")
+    }
+
     @Test
     fun codecsTheLibraryDoesNotAttachStaySoftware() {
         listOf("vp8", "mpeg4", "prores", "mjpeg", "theora", "").forEach { codec ->

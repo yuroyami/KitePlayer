@@ -155,8 +155,8 @@ internal class Fracture : Visualization, HasArtistLook {
      */
     internal val visual = FloatArray(NUM_BARS)
 
-    /** Keeps a column from falling more than three times a second, which the strips would show as flashes (#1456). */
-    private val swings = SwingHold(SWING * 255f)
+    /** Keeps a column from falling more than twice a second. Its neighbours and the light add flashes of their own (#1456). */
+    private val swings = SwingHold(SWING * 255f, most = 2)
 
     // The pacer, and the strips' past: four heard seconds of reads, one row for each strip's age.
     private val gestures = Gestures()

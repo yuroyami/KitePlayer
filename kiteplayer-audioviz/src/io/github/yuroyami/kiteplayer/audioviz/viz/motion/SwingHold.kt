@@ -1,23 +1,23 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.motion
 
 /**
- * Keeps values that a picture follows from swinging more than three times in a second (#1456).
+ * Keeps values that a picture follows from swinging more than a few times in a second (#1456).
  *
  * The flash guard limits the light a drawing is told to give. It does not see a shape that covers and
  * uncovers a bright ground, or a colour that follows a band, and a chord that a gate cuts five times a
  * second moves those as often. A value here rises at once, so every hit still lands. It also falls at
- * once, until it has fallen [MOST] times in the last second. It then stays within less than a step of
+ * once, until it has fallen [most] times in the last second. It then stays within less than a step of
  * its top, and that top comes down slowly, until the oldest fall is a second old.
  *
  * A [step] is the fall that a viewer sees as a change of the picture, in the value's own unit.
  */
-internal class SwingHold(private val step: Float) {
+internal class SwingHold(private val step: Float, private val most: Int = MOST) {
     private var seconds = 0.0
     private var top = FloatArray(0)
     private var low = FloatArray(0)
     private var fallen = BooleanArray(0)
 
-    /** The last [MOST] falls of each value, written round. */
+    /** The last [most] falls of each value, written round. */
     private var falls = DoubleArray(0)
     private var fallCount = IntArray(0)
     private var passed = 0f
@@ -30,7 +30,7 @@ internal class SwingHold(private val step: Float) {
         top = FloatArray(count)
         low = FloatArray(count)
         fallen = BooleanArray(count)
-        falls = DoubleArray(count * MOST)
+        falls = DoubleArray(count * most)
         fallCount = IntArray(count)
     }
 
@@ -48,8 +48,8 @@ internal class SwingHold(private val step: Float) {
             return wanted
         }
         if (wanted > top[index] - step) return wanted
-        val oldest = index * MOST + fallCount[index] % MOST
-        if (fallCount[index] >= MOST && seconds - falls[oldest] < WINDOW) {
+        val oldest = index * most + fallCount[index] % most
+        if (fallCount[index] >= most && seconds - falls[oldest] < WINDOW) {
             top[index] = maxOf(wanted, top[index] - step * SINK * passed)
             return maxOf(wanted, top[index] - step * HOLD)
         }

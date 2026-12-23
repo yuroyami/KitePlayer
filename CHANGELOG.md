@@ -667,6 +667,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- Fracture stays inside three flashes a second on a drop and on gated chords.
 - On Apple platforms a playlist that its server sends compressed as a range arrives whole. It
   stopped after its first 16 KiB (#1104).
 - The menus of the ready-made controls name each language in a Kotlin/JS app. They showed the bare

@@ -16,7 +16,7 @@ package io.github.yuroyami.kiteplayer.internal
  * scheme, only a slash that starts a path counts, and no path means nothing comes out.
  */
 internal fun redactUri(uri: String): String {
-    val stripped = uri.substringBefore('#').substringBefore('?')
+    val stripped = withoutQuery(uri)
     val schemeEnd = stripped.indexOf("://")
     val basename = if (schemeEnd < 0) {
         stripped.substringAfterLast('/')
@@ -25,6 +25,15 @@ internal fun redactUri(uri: String): String {
         if ('/' in rest) rest.substringAfterLast('/') else ""
     }
     return basename.ifEmpty { "(redacted)" }
+}
+
+/**
+ * [uri] without its query and its fragment. Only an address with a scheme has them: in a bare path
+ * `#` and `?` are part of the name, as in `/music/Symphony #40.mp3` (#1110).
+ */
+internal fun withoutQuery(uri: String): String {
+    val barePath = !uri.startsWith("file:", ignoreCase = true) && localPathOf(uri) != null
+    return if (barePath) uri else uri.substringBefore('#').substringBefore('?')
 }
 
 /**

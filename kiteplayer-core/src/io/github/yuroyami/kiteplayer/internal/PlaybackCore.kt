@@ -2476,7 +2476,7 @@ internal class PlaybackCore(
 
     /** Whether [uri] names a playlist file by its name: `.m3u`, `.pls` or `.xspf`, and never `.m3u8`, which is HLS. */
     private fun namesPlaylist(uri: String): Boolean {
-        val path = uri.substringBefore('#').substringBefore('?').lowercase()
+        val path = withoutQuery(uri).lowercase()
         return path.endsWith(".m3u") || path.endsWith(".pls") || path.endsWith(".xspf")
     }
 

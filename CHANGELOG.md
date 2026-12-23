@@ -500,6 +500,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A local file whose name holds `#` or `?` keeps its whole name in `MediaItem.label`, in a stored
+  `PlayerMemento`, in the hints of a subtitle name and in a playlist inside a playlist (#1110). The
+  cut meant for the query of a web address applied to paths too.
 - Six small faults in the state of the player (#1248). `playRequested` stays true while the item
   after a removed one opens, and shows a `play()` made during an open. An external clock that
   answers below zero, before its start, is not followed and causes no seeks. A slow drag with

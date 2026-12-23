@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.withoutQuery
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 
@@ -755,7 +756,7 @@ private fun demuxFrom(properties: Map<String, String>, prefix: String): DemuxPol
 
 /** [uri] without its query string, its fragment and any login before its host (#915). */
 internal fun withoutSecrets(uri: String): String {
-    val bare = uri.substringBefore('#').substringBefore('?')
+    val bare = withoutQuery(uri)
     val scheme = bare.indexOf("://")
     if (scheme < 0) return bare
     val authorityStart = scheme + 3

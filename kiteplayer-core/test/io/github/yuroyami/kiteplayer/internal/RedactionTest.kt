@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.withoutSecrets
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -62,5 +64,16 @@ class RedactionTest {
     @Test
     fun `text with no uri in it is returned unchanged`() {
         assertEquals("the decoder refused frame 12", redactUrisIn("the decoder refused frame 12"))
+    }
+
+    /** Only an address has a query and a fragment; in a bare path both characters are part of the name (#1110). */
+    @Test
+    fun aHashOrAQuestionMarkInALocalNameStays() {
+        assertEquals("Symphony #40.mp3", MediaItem("/music/Symphony #40.mp3").label)
+        assertEquals("Who's Afraid?.mkv", MediaItem("/films/Who's Afraid?.mkv").label)
+        assertEquals("/music/Symphony #40.mp3", withoutSecrets("/music/Symphony #40.mp3"))
+        assertEquals("a.mp3", MediaItem("https://host/a.mp3?token=SECRET#t").label)
+        assertEquals("a.mp3", MediaItem("file:///music/a.mp3?x#y").label)
+        assertEquals("SAMI", subtitleFormatNamed("/films/Part #2.smi"))
     }
 }

@@ -855,6 +855,9 @@ internal class KotlinAudioRing(
     override fun flush() {
         ending.value = false
         anchorValid.value = false
+        // The reader's last good answer goes too, as in the C ring, or a reader that runs out of
+        // tries after a seek answers with the old position (#1282).
+        readerValid.value = false
         // Left valid, the cache would date fresh samples from the abandoned position.
         cacheValid.value = false
         segmentsRetired.value = 0

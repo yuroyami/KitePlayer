@@ -43,9 +43,9 @@ AR="${KPRT_AR:-/usr/bin/ar}"
 OTOOL="${KPRT_OTOOL:-/usr/bin/otool}"
 
 # The flag set the shipped archive is built with, copied from
-# build-plugins/build-support/src/CompileKiteRt.kt. Checked against that file below rather than trusted,
-# because an audit compiled with different flags than the shipped object audits nothing.
-SHIPPED_FLAGS="-O2 -std=c11 -fvisibility=hidden -fPIC -Wall -Wextra -Werror -Werror=vla"
+# build-plugins/build-support/src/CompileKiteRt.kt. Checked against that file below, in both
+# directions, rather than trusted, because an audit compiled with different flags than the shipped object audits nothing.
+SHIPPED_FLAGS="-O2 -std=c11 -ffp-contract=off -fvisibility=hidden -fPIC -Wall -Wextra -Werror -Werror=vla"
 
 # The only undefined symbols the real-time unit may have.
 #
@@ -396,6 +396,19 @@ else
         bad "CompileKiteRt does not carry these flags this audit compiles with:$missing"
     else
         ok "every flag this audit compiles with is in CompileKiteRt's COMPILER_FLAGS"
+    fi
+    # And back: a flag the shipped build gained and this audit does not have (#1282).
+    shipped="$(sed -n '/val COMPILER_FLAGS/,/^        )/p' "$TASK" | grep -o '"-[^"]*"' | tr -d '"')"
+    absent=""
+    for flag in $shipped; do
+        case " $SHIPPED_FLAGS " in *" $flag "*) ;; *) absent="$absent $flag" ;; esac
+    done
+    if [ -z "$shipped" ]; then
+        bad "no flag was read from COMPILER_FLAGS in CompileKiteRt, so nothing was compared"
+    elif [ -n "$absent" ]; then
+        bad "this audit does not compile with these flags of CompileKiteRt:$absent"
+    else
+        ok "every flag in CompileKiteRt's COMPILER_FLAGS is one this audit compiles with"
     fi
 fi
 

@@ -78,4 +78,17 @@ class AudioRingBoundedTest {
         assertEquals(1_015_000L, assertNotNull(ring.anchor()).pts.micros)
         assertEquals(1L, ring.anchorGiveups)
     }
+
+    /** After a flush, a reader that runs out of tries has no last answer, as in the C ring (#1282). */
+    @Test
+    fun aFlushTakesTheLastGoodReadingAway() {
+        val ring = KotlinAudioRing(format, 4_800)
+        ring.write(FloatArray(960 * 2), 0, 960, Pts(1_000_000))
+        ring.render(NullBuffer(format), 480, 0L)
+        assertNotNull(ring.anchor())
+        ring.flush()
+        ring.beginAnchorWriteForTest()
+        assertNull(ring.anchor(), "the old position came back after the flush")
+        ring.endAnchorWriteForTest()
+    }
 }

@@ -336,4 +336,15 @@ class CaptionsInsideVideoTest {
         harness.close()
         assertEquals(0, harness.ledger.liveCount)
     }
+
+    /** A program without captions sends empty CEA-608 pairs, which make no track (#1348). */
+    @Test
+    fun theEmptyPairsOfAPictureMakeNoTrack() = runTest {
+        val padding = byteArrayOf(0xFC.toByte(), 0x80.toByte(), 0x80.toByte(), 0xFD.toByte(), 0x80.toByte(), 0x80.toByte(), 0xFA.toByte(), 0, 0)
+        val harness = opened(MediaScript(durationUs = 3_000_000, videoCaptionBytes = { padding }))
+        harness.core.play()
+        harness.run(2.seconds)
+        assertEquals(emptyList(), harness.tracks.all.filter { it.kind == TrackKind.Subtitle }.map { it.title })
+        harness.close()
+    }
 }

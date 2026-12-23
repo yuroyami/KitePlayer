@@ -978,6 +978,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- A broadcast without captions lists no empty `CC1` track (#1348).
 - Norwegian matches Norwegian: a `nb-NO` or `nn-NO` preference finds tracks tagged `nor`, and `fil`
   finds `tgl` (#1347).
 - A screenshot with subtitles carries the lines of a styled ASS track as they look on the screen,

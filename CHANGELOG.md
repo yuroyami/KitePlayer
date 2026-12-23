@@ -974,6 +974,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- A MicroDVD file whose first line names its frame rate in another form, such as `{1}{1}23.976 fps`
+  or `{0}{0}25`, plays at that rate and not at the film's (#1384).
 - Hiding the notes of hearing-impaired subtitles also hides a note over two lines and a name after
   `>>`, and no longer cuts the hour from a time such as `7:30` in a line of capitals (#1379).
 - A SubViewer 1 file shows its subtitles, which the player took for lyrics with no words, and a

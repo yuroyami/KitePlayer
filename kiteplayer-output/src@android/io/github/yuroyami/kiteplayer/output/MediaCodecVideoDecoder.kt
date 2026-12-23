@@ -220,7 +220,10 @@ internal class MediaCodecVideoDecoderFactory(
         if (decoderProbe.decoders.isEmpty()) refuseMediaCodec(decoderProbe.reason)
 
         val configurationFailures = mutableListOf<String>()
-        for (candidate in decoderProbe.decoders) {
+        // Each decoder gets the full plan first, and then a plain format, for a device that refuses the plan.
+        val attempts = decoderProbe.decoders.flatMap { listOf(it to true, it to false) }
+            .filter { (_, planned) -> planned || stream.largestVideoSize != null }
+        for ((candidate, planned) in attempts) {
             val format = mediaCodecFormat(
                 codec = codec,
                 stream = stream,
@@ -229,6 +232,7 @@ internal class MediaCodecVideoDecoderFactory(
                 configuredProfile = candidate.configuredProfile,
                 applyCodecRotation = applyCodecRotation,
                 codecRotation = shownRotation,
+                planned = planned,
             )
             try {
                 val decoder = MediaCodecVideoDecoder(
@@ -278,6 +282,8 @@ private fun mediaCodecFormat(
     applyCodecRotation: Boolean,
     /** The turn MediaCodec applies when [applyCodecRotation]: the file's and the viewer's together (#428). */
     codecRotation: Int = normalizedQuarterTurn(stream.rotationDegrees),
+    /** False leaves out what only helps the codec to plan, for a device that refuses it. */
+    planned: Boolean = true,
 ): MediaFormat = MediaFormat.createVideoFormat(codec.mime, size.width, size.height).apply {
     setInteger(MediaFormat.KEY_PROFILE, configuredProfile)
     if (codec.levelDeclared) setInteger(MediaFormat.KEY_LEVEL, codec.androidLevel)
@@ -301,7 +307,12 @@ private fun mediaCodecFormat(
     outputContract.requestedColorTransfer?.let { requested ->
         setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, requested)
     }
-    setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, codec.maxInputSize(size))
+    // A stream that changes its variant stays in this codec, so it gets room for the largest (#1411).
+    setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, codec.maxInputSize(size, stream.largestVideoSize))
+    stream.largestVideoSize?.takeIf { planned }?.let { largest ->
+        setInteger(MediaFormat.KEY_MAX_WIDTH, maxOf(size.width, largest.width))
+        setInteger(MediaFormat.KEY_MAX_HEIGHT, maxOf(size.height, largest.height))
+    }
     setInteger(MediaFormat.KEY_ALLOW_FRAME_DROP, 0)
     codecRotation.takeIf { applyCodecRotation && it != 0 }?.let {
         setInteger(MediaFormat.KEY_ROTATION, it)
@@ -383,9 +394,11 @@ internal data class CodecInput(
 
     /**
      * Decoder input allocation using the same conservative compression floors as Media3.
-     * It is deliberately an upper bound: a dequeued input slot cannot be returned unfilled.
+     * It is deliberately an upper bound: a dequeued input slot cannot be returned unfilled. With
+     * [largest] it has room for the largest variant the stream can change to (#1411).
      */
-    fun maxInputSize(size: VideoSize): Int {
+    fun maxInputSize(size: VideoSize, largest: VideoSize? = null): Int {
+        if (largest != null) return maxOf(maxInputSize(size), maxInputSize(largest))
         val pixels = when (mime) {
             MediaFormat.MIMETYPE_VIDEO_AVC -> {
                 val blocksWide = (size.width.toLong() + 15L) / 16L
@@ -649,6 +662,9 @@ internal interface CodecPort {
     fun setOutputSurface(surface: android.view.Surface)
     fun scaleToFit()
 
+    /** Writes the size of the input buffers to ask for into [format]. */
+    fun askInputSize(format: MediaFormat, bytes: Int)
+
     /** Calls [report] with the time stamp of each frame that was shown, and when. */
     fun reportRendered(report: (ptsUs: Long, atNanos: Long) -> Unit)
 }
@@ -660,6 +676,7 @@ private class PlatformCodec(private val codec: MediaCodec) : CodecPort {
     override fun start() = codec.start()
     override fun flush() = codec.flush()
     override fun reset() = codec.reset()
+    override fun askInputSize(format: MediaFormat, bytes: Int) = format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, bytes)
     override fun stop() = codec.stop()
     override fun release() = codec.release()
     override fun dequeueInputBuffer(timeoutUs: Long): Int = codec.dequeueInputBuffer(timeoutUs)
@@ -760,6 +777,15 @@ internal class MediaCodecVideoDecoder(
     /** True from a damaged packet the codec got in part until the codec started again after it. */
     private var damageOffered: Boolean = false
 
+    /** The largest packet so far, and whether the codec ends to start again with buffers that hold it (#1411). */
+    private var inputNeeded: Int = 0
+    private var grownTo: Int = 0
+    private var growing: Boolean = false
+    private var growDeadlineNanos: Long = 0L
+
+    /** An input buffer the codec gave that nothing filled yet. */
+    private var spareInput: Int? = null
+
     /** True while the codec, started again, can take only a keyframe. */
     private var waitingForKeyframe: Boolean = false
 
@@ -806,6 +832,8 @@ internal class MediaCodecVideoDecoder(
         displayLedger?.clear()
         drainQueued = false
         eosOutputSeen = false
+        growing = false
+        spareInput = null
         outputEstablished = false
         pendingConfig.clear()
         synchronized(codecLock) {
@@ -860,7 +888,12 @@ internal class MediaCodecVideoDecoder(
         pendingInput = if (payload == null) {
             PendingInput(bytes = EMPTY_INPUT, ptsUs = 0L, eos = true)
         } else {
-            PendingInput(bytes = payload, ptsUs = requireNotNull(packet).let(::packetPts), eos = false)
+            PendingInput(
+                bytes = payload,
+                ptsUs = requireNotNull(packet).let(::packetPts),
+                eos = false,
+                keyframe = packet.isKeyframe,
+            )
         }
         outlivingDamage(Unit) { pumpInput() }
         return true
@@ -878,7 +911,7 @@ internal class MediaCodecVideoDecoder(
             }
         }
         if (frame != null) return frame
-        if (eosOutputSeen) drained = true
+        if (eosOutputSeen && !growing) drained = true
         return null
     }
 
@@ -898,6 +931,8 @@ internal class MediaCodecVideoDecoder(
         generation = newGeneration
         drainQueued = false
         eosOutputSeen = false
+        growing = false
+        spareInput = null
         drained = false
         nextSyntheticPtsUs = 0L
         pendingInput = null
@@ -946,16 +981,19 @@ internal class MediaCodecVideoDecoder(
     }
 
     private fun pumpInput() {
+        if (growing && !finishGrowing()) return
         val bytes = pendingConfig.firstOrNull() ?: pendingInput?.bytes ?: return
-        val index = acquireInputOrStageOutput() ?: return
+        val index = spareInput ?: acquireInputOrStageOutput() ?: return
+        spareInput = null
         synchronized(codecLock) {
             ensureCodecHealthyLocked()
             val input = requireNotNull(codec.getInputBuffer(index)) {
                 "MediaCodec returned a null input buffer in synchronous byte-buffer mode"
             }
             input.clear()
+            if (pendingConfig.isEmpty() && !fits(requireNotNull(pendingInput), input.remaining(), index)) return
             check(bytes.size <= input.remaining()) {
-                "MediaCodec input holds ${input.remaining()} bytes, queued input needs ${bytes.size}"
+                "MediaCodec input holds ${input.remaining()} bytes, codec data needs ${bytes.size}"
             }
             input.put(bytes)
             if (pendingConfig.isNotEmpty()) {
@@ -969,6 +1007,44 @@ internal class MediaCodecVideoDecoder(
                 pendingInput = null
             }
         }
+    }
+
+    /**
+     * False when [offered] is larger than the codec's buffers, which come from the size at the open
+     * (#1411). A keyframe then waits while the codec gives its last pictures, and starts it again with
+     * larger buffers. Any other packet is dropped and counted, and the next keyframe does the same.
+     * [index] stays with this decoder, because a codec takes no buffer back unfilled.
+     */
+    private fun fits(offered: PendingInput, capacity: Int, index: Int): Boolean {
+        inputNeeded = maxOf(inputNeeded, offered.bytes.size)
+        if (inputNeeded <= capacity) return true
+        if (offered.keyframe && inputNeeded > grownTo) {
+            codec.queueInputBuffer(index, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            growing = true
+            growDeadlineNanos = System.nanoTime() + GROW_WAIT_NANOS
+            return false
+        }
+        // A keyframe that fits no buffer after that is an error, which the caller finds.
+        if (offered.bytes.size <= capacity || offered.keyframe) return true
+        spareInput = index
+        damaged += 1L
+        pendingInput = null
+        return false
+    }
+
+    /** True once the codec has started again with buffers of [inputNeeded] bytes. */
+    private fun finishGrowing(): Boolean {
+        maintainCodec()
+        if (readyFrames.isNotEmpty()) return false
+        if (!eosOutputSeen && pumpOutput()) return false
+        // The pictures out there belong to the codec that ends, so they are shown first. A paused
+        // player keeps them for as long as it likes, and then they are given up.
+        val finished = eosOutputSeen && outstanding.isEmpty()
+        if (!finished && System.nanoTime() < growDeadlineNanos) return false
+        grownTo = inputNeeded + inputNeeded / 2
+        codec.askInputSize(format, grownTo)
+        restart()
+        return true
     }
 
     /** One bounded codec poll. Null means the caller must receive before retrying the same packet. */
@@ -1211,11 +1287,14 @@ internal class MediaCodecVideoDecoder(
 
     private companion object {
         private const val DEQUEUE_POLL_US: Long = 2_000L
+
+        /** How long a codec that must start again waits for the pictures it gave to be shown. */
+        private const val GROW_WAIT_NANOS: Long = 1_000_000_000L
         private val EMPTY_INPUT: ByteArray = ByteArray(0)
     }
 }
 
-private data class PendingInput(val bytes: ByteArray, val ptsUs: Long, val eos: Boolean)
+private data class PendingInput(val bytes: ByteArray, val ptsUs: Long, val eos: Boolean, val keyframe: Boolean = false)
 
 private fun MediaFormat.intOrNull(key: String): Int? =
     if (containsKey(key)) runCatching { getInteger(key) }.getOrNull() else null

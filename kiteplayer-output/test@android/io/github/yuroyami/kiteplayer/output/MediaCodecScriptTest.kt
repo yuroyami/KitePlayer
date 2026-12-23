@@ -20,7 +20,7 @@ import kotlinx.coroutines.runBlocking
 class MediaCodecScriptTest {
 
     /** Gives one picture for each packet it takes, in the order they came. */
-    private class ScriptedCodec(private val inputCapacity: Int = 4096) : CodecPort {
+    private class ScriptedCodec(private var inputCapacity: Int = 4096) : CodecPort {
         val calls = mutableListOf<String>()
         val inputs = mutableListOf<List<Byte>>()
         private val buffers = HashMap<Int, ByteBuffer>()
@@ -40,6 +40,8 @@ class MediaCodecScriptTest {
             calls += "reset"
             outputs.clear()
         }
+        // MediaFormat holds nothing in a host test.
+        override fun askInputSize(format: MediaFormat, bytes: Int) { inputCapacity = bytes }
         override fun stop() = Unit
         override fun release() { calls += "release" }
         override fun dequeueInputBuffer(timeoutUs: Long): Int = nextInput++
@@ -187,5 +189,52 @@ class MediaCodecScriptTest {
         codec.failsNext = true
         assertFailsWith<IllegalStateException> { decoder.drain() }
         decoder.close()
+    }
+
+    /**
+     * An HLS stream climbs from 360p to 2160p in one codec (#464). A keyframe that no input buffer
+     * holds starts the codec again with larger ones, after the pictures it still had (#1411).
+     */
+    @Test
+    fun aKeyframeLargerThanTheInputBuffersStartsTheCodecAgainWithLargerOnes() = runBlocking<Unit> {
+        val codec = ScriptedCodec(inputCapacity = 64)
+        val decoder = decoder(codec)
+        val large = unit(0x65, *IntArray(100) { 1 })
+        val shown = decoder.feed(Packet(unit(0x65, 1), Pts(0), isKeyframe = true)) +
+            decoder.feed(Packet(unit(0x41, 1), Pts(40_000))) +
+            decoder.feed(Packet(large, Pts(80_000), isKeyframe = true)) +
+            decoder.feed(Packet(unit(0x41, 2), Pts(120_000))) +
+            decoder.drain()
+        assertEquals(listOf(0L, 40_000L, 80_000L, 120_000L), shown)
+        assertEquals(0L, decoder.damagedInputs)
+        assertEquals(listOf("configure", "start", "reset", "configure", "start"), codec.calls)
+        decoder.close()
+    }
+
+    @Test
+    fun aLaterPacketThatFitsNoBufferIsDroppedAndTheNextKeyframeMakesRoom() = runBlocking<Unit> {
+        val codec = ScriptedCodec(inputCapacity = 64)
+        val decoder = decoder(codec)
+        val large = unit(0x41, *IntArray(100) { 1 })
+        val shown = decoder.feed(Packet(unit(0x65, 1), Pts(0), isKeyframe = true)) +
+            decoder.feed(Packet(large, Pts(40_000))) +
+            decoder.feed(Packet(unit(0x41, 2), Pts(80_000))) +
+            decoder.feed(Packet(unit(0x65, 3), Pts(120_000), isKeyframe = true)) +
+            decoder.drain()
+        assertEquals(listOf(0L, 80_000L, 120_000L), shown)
+        assertEquals(1L, decoder.damagedInputs)
+        assertEquals(1, codec.calls.count { it == "reset" })
+        decoder.close()
+    }
+
+    @Test
+    fun theInputBuffersHaveRoomForTheLargestVariant() {
+        fun input(mime: String) = CodecInput(mime = mime, androidProfile = 1, androidLevel = 1, bitDepth = 8, highTier = false)
+        val low = VideoSize(640, 360)
+        val high = VideoSize(3840, 2160)
+        for (mime in listOf(MediaFormat.MIMETYPE_VIDEO_AVC, MediaFormat.MIMETYPE_VIDEO_VP9, MediaFormat.MIMETYPE_VIDEO_AV1)) {
+            assertEquals(input(mime).maxInputSize(high), input(mime).maxInputSize(low, largest = high))
+            assertEquals(input(mime).maxInputSize(high), input(mime).maxInputSize(high, largest = low))
+        }
     }
 }

@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- On Android, `KitePlayerMediaButtonReceiver` lets the play button of a headset play what
+  `KitePlayerResumption` saved after Android stopped the app (#1332).
 - `KitePlayer.reconfigure` changes the configuration of a player that plays, such as hardware
   decoding, the surround upmix or the crossfade, and opens the item again only where it must
   (#1246).
@@ -390,6 +392,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works
+  only with the screen on there (#1190).
 - `PlaybackProfile.Battery` also turns off debanding, sharper scaling, the animation upscaler and
   smooth motion, and keeps a hardware decoder that the caller requires (#1266).
 - `InterstitialPlayback.dateRange` is null for an interstitial of the application (#1296).
@@ -565,6 +569,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- On Android, a car or a watch that reads the description of the media session shows the artist
+  under the title (#1317).
 - In a live HLS event that already runs, a seek back lands where it was asked for (#1453), and the
   time of day is right after joining (#1454).
 - A VP9 variant with a short codec name counts as video (#1331).

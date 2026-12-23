@@ -213,7 +213,12 @@ public enum class WakeLockPolicy {
     /** Keeps the processor awake. Enough for media on the device. */
     Local,
 
-    /** Keeps the processor awake and Wi-Fi at full power. For media streamed over the network. */
+    /**
+     * Keeps the processor awake, and Wi-Fi at full power up to Android 13. For media streamed over the
+     * network. From Android 14 no application can keep Wi-Fi at full power with the screen off, so this
+     * is the same as [Local] there, and a larger `PlayerConfig.buffer` carries a stream over the pauses
+     * of a sleeping Wi-Fi (#1190).
+     */
     Network,
 }
 

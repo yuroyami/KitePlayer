@@ -22,8 +22,10 @@ does when the app is in the background.
   the item is music, speech or a film, from `MediaItem.audioContent`, which by default says film
   for a picture and music for sound alone. `interruptions = null` turns that off, and
   `background = null` leaves the app's background behavior alone.
-- While the player plays or buffers, the notification keeps the processor and Wi-Fi awake, so a
-  stream keeps loading with the screen off. That needs `WAKE_LOCK`. Pick another `wakeLocks`
+- While the player plays or buffers, the notification keeps the processor awake, so a stream keeps
+  loading with the screen off. Up to Android 13 it keeps Wi-Fi at full power too. Later versions let
+  no app do that with the screen off, so give a stream over weak Wi-Fi a larger read-ahead there, with
+  `BufferPolicy.totalDuration` and `totalBytes`. The lock needs `WAKE_LOCK`. Pick another `wakeLocks`
   policy in `MediaNotificationOptions`, or `WakeLockPolicy.None` to hold nothing.
 - After a pause, the service stays in the foreground for ten minutes (`pausedForegroundTimeout`).
   Then the user can swipe the notification away, which stops the service and leaves the player
@@ -38,6 +40,18 @@ does when the app is in the background.
 - Android Automotive shows no media notification. There the media session alone shows what plays,
   and a `KitePlayerLibraryService` keeps the app reachable. [Media library for cars](media-library.md)
   shows how to set it up.
+
+### Playing again after Android stopped the app
+
+`KitePlayerResumption.save` keeps what played. Two things play it again, and both use the app's own
+`KitePlayerResumptionService`, whose `onResume` builds the player:
+
+- the card that the media controls keep after a reboot, from Android 11
+- the play button of a headset, when the manifest also declares `KitePlayerMediaButtonReceiver` (#1332)
+
+The button needs `android:foregroundServiceType="mediaPlayback"` on the resumption service, because a
+press starts that service in the foreground. The KDoc of the receiver has both declarations. With nothing
+saved, a press does nothing.
 
 ## Apple
 

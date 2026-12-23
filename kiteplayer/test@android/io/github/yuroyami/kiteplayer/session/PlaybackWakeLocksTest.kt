@@ -61,8 +61,11 @@ class PlaybackWakeLocksTest {
 
     @Test
     fun thePolicyPicksTheLocks() {
-        assertEquals(false to false, PlaybackWakeLocks.locksFor(WakeLockPolicy.None))
-        assertEquals(true to false, PlaybackWakeLocks.locksFor(WakeLockPolicy.Local))
-        assertEquals(true to true, PlaybackWakeLocks.locksFor(WakeLockPolicy.Network))
+        for (sdk in listOf(26, 33, 34, 37)) {
+            assertEquals(false to false, PlaybackWakeLocks.locksFor(WakeLockPolicy.None, sdk))
+            assertEquals(true to false, PlaybackWakeLocks.locksFor(WakeLockPolicy.Local, sdk))
+        }
+        assertEquals(true to true, PlaybackWakeLocks.locksFor(WakeLockPolicy.Network, 33))
+        assertEquals(true to false, PlaybackWakeLocks.locksFor(WakeLockPolicy.Network, 34), "a lock that is off with the screen is not taken")
     }
 }

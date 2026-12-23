@@ -68,7 +68,7 @@ internal class FileServer : AutoCloseable {
         val same = call.request.headers[HttpHeaders.IfRange]?.let { it == file.tag } ?: true
         val range = request.range?.removePrefix("bytes=")?.takeIf { file.ranged && same }
         val from = range?.substringBefore('-')?.toInt() ?: 0
-        if (from > file.bytes.size) return call.respond(HttpStatusCode.RequestedRangeNotSatisfiable)
+        if (from > 0 && from >= file.bytes.size) return call.respond(HttpStatusCode.RequestedRangeNotSatisfiable)
         val end = range?.substringAfter('-')?.toIntOrNull()?.plus(1)?.coerceAtMost(file.bytes.size) ?: file.bytes.size
         if (range != null) call.response.header(HttpHeaders.ContentRange, "bytes $from-${end - 1}/${file.bytes.size}")
         call.respondBytesWriter(

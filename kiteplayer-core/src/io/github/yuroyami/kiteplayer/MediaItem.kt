@@ -579,7 +579,7 @@ public data class MediaClip @Throws(IllegalArgumentException::class) constructor
  *
  * The file is read through Kotlin rather than by FFmpeg's own file reader, which reports the end at
  * the first read that finds no more bytes. The item's [MediaItem.io] does that reading when it has
- * one. A local path with none needs a provider that serves local files, which `kiteplayer-io`
+ * one, and the readers of `http`, SMB and NFS addresses ask the server again. A local path with none needs a provider that serves local files, which `kiteplayer-io`
  * installs on the JVM, Android, Apple and Linux; without one, the item plays as a complete file
  * and the player says so with [PlaybackWarning.GrowthUnavailable].
  *

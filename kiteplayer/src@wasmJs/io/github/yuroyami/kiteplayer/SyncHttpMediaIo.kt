@@ -229,6 +229,15 @@ internal class SyncHttpMediaIo(
 
     override fun networkBitsPerSecond(): Long? = meter.bitsPerSecond()
 
+    private var warningSink: (PlaybackWarning) -> Unit = {}
+
+    override fun setWarningSink(sink: (PlaybackWarning) -> Unit) {
+        warningSink = sink
+    }
+
+    /** This reader keeps the end that the first answer gave (#1482). */
+    override fun followGrowth() = warningSink(PlaybackWarning.GrowthUnavailable(MediaItem(url).label))
+
     /**
      * The newest 401 or 403 that this reader or one it opened was answered (#453, #546), as the
      * player's other network reader keeps it, so the engine opens the item again for a fresh

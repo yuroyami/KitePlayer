@@ -502,6 +502,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- `timedEvents` holds the SCTE-35 splices of the selected programme only, not of every channel of
+  the transport stream (#1165).
 - A gapless join shows the whole picture of a video whose sound ends first, and starts the next one
   at its first picture (#1162).
 - A restored state plays the same sound and subtitle track among several of one language (#1160).

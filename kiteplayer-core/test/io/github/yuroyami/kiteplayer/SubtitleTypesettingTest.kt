@@ -36,7 +36,7 @@ import kotlin.time.Duration.Companion.seconds
  * The typesetting lane in virtual time, against a recording fake of the engine: an ASS track is
  * routed to the installed typesetter and the snapshot says so, the Kotlin tier stays in charge when
  * typesetting is off or the engine cannot start, an animated cue re-renders as time advances, a
- * seek clears and re-feeds, fonts arrive before the header, and deselecting withdraws the images.
+ * seek keeps the events and re-feeds, fonts arrive before the header, and deselecting withdraws the images.
  */
 class SubtitleTypesettingTest {
 
@@ -129,7 +129,8 @@ class SubtitleTypesettingTest {
         size: VideoSize? = null,
         turn: Int = 0,
     ) = MediaScript(
-        videoFrameSize = size?.let { { _ -> it } },
+        // The scripted stream says 1920x1080, so the size changes while it plays.
+        videoFrameSize = size?.let { { at -> if (at < 500_000) VideoSize(1920, 1080) else it } },
         videoRotationDegrees = turn,
         durationUs = 6_000_000,
         videoColor = videoColor,
@@ -360,7 +361,7 @@ class SubtitleTypesettingTest {
     }
 
     @Test
-    fun aSeekClearsTheEventsAndTheDemuxerRefeedsThem() = runTest {
+    fun aSeekKeepsTheEventsAndTheDemuxerRefeedsThem() = runTest {
         val fake = FakeTypesetter()
         SubtitleTypesetters.register(FakeProvider { fake })
         val harness = CoreHarness(this, script = assScript(), config = config())
@@ -370,7 +371,7 @@ class SubtitleTypesettingTest {
         assertEquals(1, fake.events.size)
         harness.core.seek(Pts(200_000), SeekMode.Precise)
         harness.run(1500.milliseconds)
-        assertEquals(1, fake.clears, "the seek did not clear the typesetter's events")
+        assertEquals(0, fake.clears, "a line that began before the landing was thrown away (#1387)")
         assertEquals(2, fake.events.size, "the seek did not re-feed the cue: ${fake.events}")
         assertTrue(fake.events.all { it == "0,0,Default,,0,0,0,,typeset me@1000+2000" })
         harness.close()
@@ -518,7 +519,7 @@ class SubtitleTypesettingTest {
         assertContentEquals(intArrayOf(0, 0, 0, 1), fittedMargins(641, 480, 640, 480, VideoScale.Fit))
         // Fill crops the picture, and a negative margin is what it cuts off (#1343).
         assertContentEquals(intArrayOf(-120, -120, 0, 0), fittedMargins(1280, 720, 640, 480, VideoScale.Fill))
-        assertContentEquals(intArrayOf(0, 0, -1593, -1594), fittedMargins(1080, 2400, 1920, 1080, VideoScale.Fill))
+        assertContentEquals(intArrayOf(0, 0, -1593, -1593), fittedMargins(1080, 2400, 1920, 1080, VideoScale.Fill))
         assertContentEquals(intArrayOf(0, 0, 0, 0), fittedMargins(1280, 720, 1920, 1080, VideoScale.Fill))
         // Stretch pulls the script with the picture.
         assertContentEquals(intArrayOf(0, 0, 0, 0), fittedMargins(1280, 720, 640, 480, VideoScale.Stretch))

@@ -53,13 +53,10 @@ class MissionBSubtitleRegressionTest {
     }
 
     @Test
-    fun aSeekIntoASpanningCueLosesItUntilASeekBeforeItsStart() = runTest {
-        // PINS A KNOWN LIMITATION, NOT A DESIRED OUTCOME. The real source redelivers packets from
-        // the seek landing forward in file order only, so a cue that STARTED before the landing
-        // and still spans it is not reconstructed (open). The scripted source used to
-        // be more generous than the real one here, which made this limit unprovable; this test holds the
-        // honest contract in place. If the limit is ever fixed with a bounded replay or a retained cue
-        // cache, flip the first assertion.
+    fun aSeekIntoASpanningCueKeepsALineReadBefore() = runTest {
+        // The real source redelivers packets from the seek landing forward in file order only, so a
+        // cue that STARTED before the landing is not read again. The engine keeps the lines around a
+        // seek target that it read before (#1387), here in the fill of the open.
         val harness = CoreHarness(
             this,
             script = MediaScript(
@@ -78,11 +75,7 @@ class MissionBSubtitleRegressionTest {
         harness.run(100.milliseconds)
 
         val afterSeekInto = harness.renderer!!.overlays.filterNotNull().lastOrNull { it.images.isNotEmpty() }
-        assertEquals(
-            null,
-            afterSeekInto,
-            "the spanning cue came back after a seek past its start: S16 is fixed, update this test",
-        )
+        assertEquals(1, afterSeekInto?.images?.size, "only the line that spans the target shows")
 
         // The positive half: a seek to BEFORE the cue's start puts its packet ahead of the file
         // cursor again, so it is redelivered and both equal-start cues become active at 1s.

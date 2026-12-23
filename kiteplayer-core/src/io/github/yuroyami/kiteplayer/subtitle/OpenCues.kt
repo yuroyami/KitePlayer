@@ -32,3 +32,15 @@ private fun SubtitleCue.endingAt(endMicros: Long): SubtitleCue = when (this) {
     is SubtitleCue.Text -> copy(endMicros = endMicros)
     is SubtitleCue.Bitmap -> copy(endMicros = endMicros)
 }
+
+/** Whether both are one line of a container, decoded twice. Pictures compare by their pixels. */
+internal fun SubtitleCue.sameAs(other: SubtitleCue): Boolean = when (this) {
+    is SubtitleCue.Text -> this == other
+    is SubtitleCue.Bitmap -> other is SubtitleCue.Bitmap && startMicros == other.startMicros && endMicros == other.endMicros &&
+        regions.size == other.regions.size && regions.indices.all { index ->
+            val mine = regions[index]
+            val theirs = other.regions[index]
+            mine.copy(bitmap = theirs.bitmap) == theirs && mine.bitmap.width == theirs.bitmap.width &&
+                mine.bitmap.pixels.contentEquals(theirs.bitmap.pixels)
+        }
+}

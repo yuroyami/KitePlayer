@@ -107,6 +107,7 @@ import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.subtitle.CueSelector
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
+import io.github.yuroyami.kiteplayer.subtitle.sameAs
 import kotlinx.atomicfu.AtomicLong
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -10204,7 +10205,7 @@ internal class PlaybackCore(
                 receiveBatches++
                 cuesInserted = true
                 val shown = withoutNotes(decoded, session.subtitleStream)
-                insertCues(session.subtitleCues, shown)
+                insertCues(session.subtitleCues, newCues(session, session.subtitleStream, session.subtitleCues, shown))
                 // A seek re-reads an embedded track from its landing and clears the table, and a
                 // line's start stays true after it, so the lines keep a record of their own (#491).
                 session.subtitleStream?.let { stream ->
@@ -10343,7 +10344,8 @@ internal class PlaybackCore(
                 }
                 receiveBatches++
                 cuesInserted = true
-                insertCues(session.subtitle2Cues, withoutNotes(decoded, session.subtitle2Stream))
+                val shown = withoutNotes(decoded, session.subtitle2Stream)
+                insertCues(session.subtitle2Cues, newCues(session, session.subtitle2Stream, session.subtitle2Cues, shown))
                 if (actorWorkWaiting()) {
                     interrupted = true
                     return
@@ -10548,6 +10550,26 @@ internal class PlaybackCore(
         val mode = config.subtitles.hearingImpairedNotes
         if (mode == HearingImpairedNotes.Keep || stream?.codec?.lowercase() in ASS_CODECS) return decoded
         return hideHearingImpairedNotes(decoded, mode)
+    }
+
+    /**
+     * [decoded] without the lines that [cues] kept through a seek and that the reads after it brought
+     * again (#1387). A decoder of captions or pictures starts empty after a seek and can draw such a
+     * line in part, and its cues have no end of their own, so a kept line stands in for all of them.
+     */
+    private fun newCues(
+        session: OpenSession,
+        stream: PlayerStreamInfo?,
+        cues: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
+        decoded: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
+    ): List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue> {
+        val kept = stream?.let { session.keptLineStarts[it.index] } ?: return decoded
+        return decoded.filterNot { cue ->
+            cue.startMicros in kept && cues.any {
+                it.startMicros == cue.startMicros &&
+                    (cue.endMicros == io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.OPEN_END || it.sameAs(cue))
+            }
+        }
     }
 
     private fun insertCues(
@@ -15849,7 +15871,7 @@ internal class PlaybackCore(
             // 4
             flushDecoders(session, epoch)
             // 5
-            clearBuffers(session, epoch)
+            clearBuffers(session, epoch, keepLinesAroundUs = target.micros - subtitleDelay.inWholeMicroseconds)
             // A blocking native call, so it is bounded, and it gives way to a stop, a close and a
             // newer seek. A source that was cut is not a broken one: it reads again after its next
             // seek (#1152).
@@ -16124,7 +16146,12 @@ internal class PlaybackCore(
         withContext(dispatchers.videoDecode) { session.videoStash.close(session) }
     }
 
-    private suspend fun clearBuffers(session: OpenSession, epoch: Generation) {
+    /**
+     * Empties everything read ahead of the position. With [keepLinesAroundUs], the target of a seek on
+     * the cue timeline, the lines read around it stay: a container stores a line once, at its start,
+     * so a line that began before the keyframe the reads go on from is not read again (#1387).
+     */
+    private suspend fun clearBuffers(session: OpenSession, epoch: Generation, keepLinesAroundUs: Long? = null) {
         session.allPacketQueues.forEach { it.flushTo(epoch) }
         // The ring and the queues no longer hold anything of a joined item, and the reads start
         // over, so a committed join commits again and a withdrawn one may be armed again (#456).
@@ -16145,7 +16172,20 @@ internal class PlaybackCore(
         session.lastSubtitlePruneCutoffUs = Long.MIN_VALUE
         // The pure selector makes seek reconstruction trivial: clear, re-decode from the landing
         // point, and the next pass's activeAt IS the rebuilt state, in either direction.
-        session.subtitleCueCaches.values.forEach { it.clear() }
+        session.keptLineStarts.clear()
+        for ((index, cache) in session.subtitleCueCaches) {
+            if (keepLinesAroundUs == null) {
+                cache.clear()
+                continue
+            }
+            cache.retainAll { cue ->
+                // A line with no end yet ends at the next one, which these reads may never meet.
+                cue.endMicros != io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.OPEN_END &&
+                    cue.endMicros >= keepLinesAroundUs - CUE_PRUNE_BEHIND_MICROS &&
+                    cue.startMicros <= keepLinesAroundUs + LINES_KEPT_AHEAD_MICROS
+            }
+            if (cache.isNotEmpty()) session.keptLineStarts[index] = cache.mapTo(HashSet()) { it.startMicros }
+        }
         session.subtitleCues = session.subtitleStream
             ?.let { stream -> session.subtitleCueCaches.getValue(stream.index) }
             ?: mutableListOf()
@@ -16157,9 +16197,10 @@ internal class PlaybackCore(
             ?.let { session.subtitleCues.addAll(externalCuesIn(session, it)) }
         session.publishedCueKey = null
         session.subtitleDecoder?.flush(epoch)
-        // The typesetter drops its events too and re-reads them as the demuxer redelivers.
+        // The typesetter keeps its events through a seek as well: it drops one that arrives again, by
+        // its ReadOrder (#1387).
         session.typeset?.let { lane ->
-            lane.stage(TypesetOp.Clear)
+            if (keepLinesAroundUs == null) lane.stage(TypesetOp.Clear)
             lane.lastRequestMillis = Long.MIN_VALUE
         }
         // The secondary lane's mirror of everything above.
@@ -20542,6 +20583,9 @@ internal class PlaybackCore(
          */
         var furthestPositionUs: Long = 0L
 
+        /** The starts of the lines each cache kept through the last seek, by the stream's index (#1387). */
+        val keptLineStarts: MutableMap<Int, Set<Long>> = HashMap()
+
         /** Per-container-track cue history. Only the actor mutates these start-sorted tables. */
         val subtitleCueCaches: MutableMap<Int, MutableList<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>> =
             subtitleQueues.keys.associateWith { mutableListOf<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>() }
@@ -20693,6 +20737,8 @@ internal class PlaybackCore(
 
         /** How soon after a seek the next one counts as part of the same drag (#1248). */
         val SEEK_FOLLOWS_WITHIN = 1.seconds
+        /** How far past a seek's target the lines already read are kept: a seek can land on the keyframe after it (#1387). */
+        const val LINES_KEPT_AHEAD_MICROS = 10_000_000L
 
         /** How far after a line's start a landing on it may read and still be on it (#491). */
         const val LINE_LANDING_SLACK_US = 1_000L

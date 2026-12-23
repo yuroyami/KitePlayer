@@ -72,6 +72,37 @@ class HlsLowLatencyPlaylistTest {
         assertEquals("${BASE}p14.1.m4s", reader.hint)
     }
 
+    /** A segment that comes back whole after a pause goes on after the parts that were seen (#1196). */
+    @Test
+    fun aSegmentWhosePartsWereMissedKeepsItsWholeLength() {
+        fun head(key: String) = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES\n" +
+            "#EXT-X-PART-INF:PART-TARGET=1.0\n#EXT-X-MEDIA-SEQUENCE:10\n$key"
+        fun whole(segment: Int) = "#EXTINF:4.0,\ns$segment.m4s\n"
+        fun part(segment: Int, part: Int) = "#EXT-X-PART:DURATION=1.0,URI=\"p$segment.$part.m4s\"\n"
+        fun seconds(text: String): List<Double> = text.lines().filter { it.startsWith("#EXTINF:") }.map { it.substringAfter(':').substringBefore(',').toDouble() }
+
+        val reader = HlsLowLatencyPlaylist()
+        reader.read(head("") + whole(10) + part(11, 0) + part(11, 1), BASE)
+        repeat(2) {
+            val later = reader.read(head("") + (10..16).joinToString("") { whole(it) } + part(17, 0), BASE)!!
+            assertEquals(listOf(4.0, 1.0, 1.0, 2.0, 4.0, 4.0, 4.0, 4.0, 4.0, 1.0), seconds(later))
+            val rest = reader.rest(served(later)[3])!!
+            assertEquals("${BASE}s11.m4s", rest.segment)
+            assertEquals(listOf("${BASE}p11.0.m4s", "${BASE}p11.1.m4s"), rest.parts.map { it.first })
+            assertFalse("EXT-X-DISCONTINUITY" in later)
+        }
+
+        // A segment encrypted as one cannot be read from its middle, so the jump is marked.
+        val key = "#EXT-X-KEY:METHOD=AES-128,URI=\"key\"\n"
+        val locked = HlsLowLatencyPlaylist()
+        locked.read(head(key) + whole(10) + part(11, 0), BASE)
+        repeat(2) {
+            val later = locked.read(head(key) + (10..13).joinToString("") { whole(it) }, BASE)!!.lines()
+            assertEquals(1, later.count { it == "#EXT-X-DISCONTINUITY" })
+            assertEquals("${BASE}s12.m4s", later[later.indexOf("#EXT-X-DISCONTINUITY") + 2])
+        }
+    }
+
     @Test
     fun aPartKeepsItsNumberAcrossReloads() {
         val reader = HlsLowLatencyPlaylist()

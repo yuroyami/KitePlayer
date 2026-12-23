@@ -16,7 +16,9 @@ import kotlin.native.HiddenFromObjC
  *
  * - Each part becomes a segment of the served playlist, with a sequence number of its own that never
  *   changes. A segment that the playlist first listed whole stays one segment; one that it first
- *   listed in parts stays in parts, after it is complete too.
+ *   listed in parts stays in parts, after it is complete too. When a reload lists it whole after
+ *   the player missed its last parts, the rest of it is one more segment, at an address of the
+ *   player's own that [HlsLowLatencyPlaylist.rest] explains (#1196).
  * - The served `EXT-X-TARGETDURATION` is the part target, rounded up, and FFmpeg reloads a live
  *   playlist after the length of its last segment, so it reloads at the part cadence.
  * - Each reload asks the server to hold its answer until the next part exists, with `_HLS_msn` and
@@ -31,6 +33,26 @@ import kotlin.native.HiddenFromObjC
  * Delta updates (`_HLS_skip`) and rendition reports are not asked for. A playlist without the
  * tags is not read here, and reaches FFmpeg as it always did.
  */
+
+/**
+ * The part of a whole segment that comes after [parts], the ones the player had seen when a pause
+ * or a slow network made it miss the others (#1196). A packager's whole segment is its parts, one
+ * after the other, so the rest begins after as many bytes as they have together.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
+@KitePlayerInternalApi
+public class HlsSegmentRest(
+    /** The address of the whole segment. */
+    public val segment: String,
+    /** The address of each part before the rest, and its length in bytes when the playlist stated one. */
+    public val parts: List<Pair<String, Long?>>,
+    /** Where the whole segment begins in its file. */
+    public val offset: Long,
+    /** The length of the whole segment, or null when it runs to the end of its file. */
+    public val length: Long?,
+)
 
 /**
  * The low-latency form of one live media playlist, read again at each reload (#458). See the note
@@ -58,6 +80,12 @@ public class HlsLowLatencyPlaylist {
     /** The served sequence number of each segment's first part, by the segment's own number. */
     private val partNumbers = HashMap<Long, Long>()
 
+    /** The rests served of segments whose last parts were missed, by the address each is served at (#1196). */
+    private val rests = HashMap<String, HlsSegmentRest>()
+
+    /** The segments whose rest cannot be served, so what follows them is marked as a jump (#1196). */
+    private val cut = HashSet<Long>()
+
     private var next = 0L
     private var lowLatency = false
 
@@ -83,7 +111,15 @@ public class HlsLowLatencyPlaylist {
         // The header, kept as written, less what is written again below.
         val header = ArrayList<String>()
         // Each segment: its own number, the tags before it, its EXTINF and range, its address, and its parts.
-        class Read(val number: Long, val tags: List<String>, val info: String?, val range: String?, val address: String?, val parts: List<Part>)
+        class Read(
+            val number: Long, val tags: List<String>, val info: String?, val range: String?, val address: String?, val parts: List<Part>,
+            /** The length and the offset of a segment that is a part of its file. */
+            val bytes: Pair<Long, Long>?,
+            /** Whether the whole segment is encrypted as one, so no part of it can be read alone. */
+            val encrypted: Boolean,
+        ) {
+            val seconds: Double? get() = info?.removePrefix("#EXTINF:")?.substringBefore(',')?.trim()?.toDoubleOrNull()
+        }
         val read = ArrayList<Read>()
         var sequence = 0L
         var ended = false
@@ -94,6 +130,8 @@ public class HlsLowLatencyPlaylist {
         var hint: String? = null
         // Where the last part of each address ended, for a part range that states no offset.
         val partEnds = HashMap<String, Long>()
+        var rangeEnd = 0L
+        var encrypted = false
         var started = false
         for (line in lines.drop(1)) {
             when {
@@ -129,10 +167,18 @@ public class HlsLowLatencyPlaylist {
                     line.startsWith("#EXT-X-PLAYLIST-TYPE:") || line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE:") ->
                     if (!started && read.isEmpty()) header += line else tags += line
                 // A map or a key names its address against the playlist's, which FFmpeg is not given.
-                line.startsWith("#EXT-X-MAP:") || line.startsWith("#EXT-X-KEY:") -> tags += resolvedUri(line, base)
+                line.startsWith("#EXT-X-MAP:") || line.startsWith("#EXT-X-KEY:") -> {
+                    if (line.startsWith("#EXT-X-KEY:")) encrypted = parseHlsAttributes(line.substringAfter(':'))["METHOD"] == "AES-128"
+                    tags += resolvedUri(line, base)
+                }
                 line.startsWith("#") -> tags += line
                 else -> {
-                    read += Read(sequence, tags, info, range, Playlists.resolve(base, line), parts)
+                    val bytes = range?.substringAfter(':')?.let(::parseHlsByteRange)?.let { (length, stated) ->
+                        val offset = stated ?: rangeEnd
+                        rangeEnd = offset + length
+                        length to offset
+                    }
+                    read += Read(sequence, tags, info, range, Playlists.resolve(base, line), parts, bytes, encrypted)
                     sequence++
                     tags = ArrayList()
                     parts = ArrayList()
@@ -142,7 +188,7 @@ public class HlsLowLatencyPlaylist {
             }
         }
         // The segment still being made, when its first parts are out.
-        if (parts.isNotEmpty()) read += Read(sequence, tags, null, null, null, parts)
+        if (parts.isNotEmpty()) read += Read(sequence, tags, null, null, null, parts, null, encrypted)
 
         // Each segment keeps the form and the numbers it was given when first read.
         for (segment in read) {
@@ -153,6 +199,19 @@ public class HlsLowLatencyPlaylist {
             }
             val known = partsOf.getOrPut(segment.number) { ArrayList() }
             for (index in known.size until segment.parts.size) known += segment.parts[index]
+            // Listed whole with no parts: the ones that came after the last read were never seen.
+            val whole = segment.address
+            val missed = (segment.seconds ?: 0.0) - known.sumOf { it.duration.toDoubleOrNull() ?: 0.0 }
+            if (whole != null && segment.parts.isEmpty() && known.isNotEmpty() && missed > MISSED_SECONDS && segment.number !in cut) {
+                if (segment.encrypted) {
+                    cut += segment.number
+                } else {
+                    val address = "$whole#kite-rest-${known.size}"
+                    val offset = segment.bytes?.second ?: 0L
+                    rests[address] = HlsSegmentRest(whole, known.map { it.address to it.length }, offset, segment.bytes?.first)
+                    known += Part(address, ((missed * 1_000_000).roundToLong() / 1_000_000.0).toString(), null, null, false)
+                }
+            }
             if (segment.number !in partNumbers && known.isNotEmpty()) {
                 partNumbers[segment.number] = next
             }
@@ -161,6 +220,8 @@ public class HlsLowLatencyPlaylist {
         }
         val oldest = read.firstOrNull()?.number
         if (oldest != null) {
+            for (gone in partsOf.keys.filter { it < oldest }) partsOf[gone].orEmpty().forEach { rests.remove(it.address) }
+            cut.removeAll { it < oldest - 1 }
             forms.keys.removeAll { it < oldest }
             partsOf.keys.removeAll { it < oldest }
             wholeNumbers.keys.removeAll { it < oldest }
@@ -177,12 +238,13 @@ public class HlsLowLatencyPlaylist {
         // The length of each unit served, a whole segment or a part, in order.
         val lengths = ArrayList<Double>()
         for (segment in read) {
+            if (segment.number - 1 in cut && "#EXT-X-DISCONTINUITY" !in segment.tags) body.append("#EXT-X-DISCONTINUITY\n")
             segment.tags.forEach { body.append(it).append('\n') }
             if (forms[segment.number] == Form.WHOLE) {
                 segment.info?.let { body.append(it).append('\n') }
                 segment.range?.let { body.append(it).append('\n') }
                 body.append(segment.address).append('\n')
-                lengths += segment.info?.removePrefix("#EXTINF:")?.substringBefore(',')?.trim()?.toDoubleOrNull() ?: 0.0
+                lengths += segment.seconds ?: 0.0
                 continue
             }
             for (part in partsOf[segment.number].orEmpty()) {
@@ -223,6 +285,14 @@ public class HlsLowLatencyPlaylist {
      * none, or named a byte range, which is fetched when FFmpeg asks for it.
      */
     public val hint: String? get() = nextHint
+
+    /** What [address] stands for when it is the rest of a segment whose last parts were missed (#1196), or null. */
+    public fun rest(address: String): HlsSegmentRest? = rests[address]
+
+    private companion object {
+        /** Parts that add up to this much less than their segment were not all seen; less is their rounding. */
+        const val MISSED_SECONDS = 0.01
+    }
 }
 
 /**

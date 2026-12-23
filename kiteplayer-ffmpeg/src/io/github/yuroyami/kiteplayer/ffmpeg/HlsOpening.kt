@@ -348,6 +348,7 @@ private suspend fun openRelatedIo(
                     else -> failover.open(address) { target -> io.openRelated(target) }
                 }
             }
+            reads != null && reads.owns(address) -> reads.open(address)
             failover.isEmpty -> openAt(address)
             else -> failover.open(address) { target -> openAt(target) }
         }

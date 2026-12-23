@@ -49,6 +49,7 @@ public final class io/github/yuroyami/kiteplayer/network/HlsLowLatencyPlaylist {
 	public final fun getHint ()Ljava/lang/String;
 	public final fun getReload ()Ljava/lang/String;
 	public final fun read (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public final fun rest (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/network/HlsSegmentRest;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/HlsMaster {
@@ -104,6 +105,14 @@ public final class io/github/yuroyami/kiteplayer/network/HlsSegment {
 	public final fun getOffset ()J
 	public final fun getSequence ()J
 	public final fun getStartMicros ()J
+}
+
+public final class io/github/yuroyami/kiteplayer/network/HlsSegmentRest {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;JLjava/lang/Long;)V
+	public final fun getLength ()Ljava/lang/Long;
+	public final fun getOffset ()J
+	public final fun getParts ()Ljava/util/List;
+	public final fun getSegment ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/HlsTtml {

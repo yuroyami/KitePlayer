@@ -74,4 +74,34 @@ class HlsLowLatencyReadsTest {
         assertEquals("bytes of p14.2.m4s", reads.text("${base}p14.2.m4s"), "the next early request")
         lifetime.cancel()
     }
+
+    /** The rest of a segment starts after the bytes of the parts before it, read or stated or asked for (#1196). */
+    @Test
+    fun theRestOfAMissedSegmentIsReadOutOfTheWholeOne() = runTest {
+        var paused = false
+        val lifetime = SupervisorJob()
+        val reads = HlsLowLatencyReads(
+            playlists = setOf(live),
+            upstream = { address ->
+                val text = when {
+                    address.startsWith(live) && !paused -> head(10) + whole(10) + part(11, 0) + part(11, 1)
+                    address.startsWith(live) -> head(10) + (10..16).joinToString("") { whole(it) } + part(17, 0)
+                    address.endsWith("/p11.0.m4s") -> "aaa"
+                    address.endsWith("/p11.1.m4s") -> "bb"
+                    address.endsWith("/s11.m4s") -> "aaabbccccd"
+                    else -> error("not asked for: $address")
+                }
+                BytesMediaIo(text.encodeToByteArray(), address)
+            },
+            lifetime = lifetime,
+        )
+        reads.text(live)
+        assertEquals("aaa", reads.text("${base}p11.0.m4s"))
+        paused = true
+        val served = reads.text(live).lines()
+        val rest = served[served.indexOf("${base}p11.1.m4s") + 2]
+        assertEquals("ccccd", reads.text(rest), rest)
+        assertEquals(true, reads.owns(rest))
+        lifetime.cancel()
+    }
 }

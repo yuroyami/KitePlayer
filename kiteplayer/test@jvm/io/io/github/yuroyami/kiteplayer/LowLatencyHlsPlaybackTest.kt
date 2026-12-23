@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSourceFactory
 import io.github.yuroyami.kiteplayer.network.HttpReaderPolicy
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
 import io.ktor.client.HttpClient
@@ -66,6 +67,44 @@ class LowLatencyHlsPlaybackTest {
             val refused = server.refused.single()
             val after = server.partRequests().map { it.removePrefix("p").removeSuffix(".m4s").toInt() }.filter { it > refused }
             assertTrue(after.toSet().size >= 60, "after part $refused was refused, only ${after.toSet().size} parts were read")
+        }
+    }
+
+    /**
+     * A reader that stops for longer than the server lists parts for, as a paused player's does.
+     * The newest segment was known in parts and is listed whole afterwards, and the parts not seen
+     * must not leave a hole in the picture (#1196). Read below the player, which may drop late pictures.
+     */
+    @Test
+    fun aPauseLeavesNoHoleInTheStream() = runBlocking {
+        LowLatencyHlsServer(parts(), lowLatency = true, history = HISTORY, window = 30).use { server ->
+            HttpClient().use { client ->
+                val reader = checkNotNull(KtorMediaIoResolver(client).resolve("${server.root}/live.m3u8"))
+                val source = KiteFFmpegSourceFactory().open(MediaItem("${server.root}/live.m3u8", io = { reader }))
+                try {
+                    val video = source.streams.first { it.kind == TrackKind.Video }.index
+                    source.selectStreams(setOf(video))
+                    val times = ArrayList<Long>()
+                    var stopped = false
+                    withTimeout(60.seconds) {
+                        while (times.isEmpty() || times.max() < 25_000_000) {
+                            val packet = source.readPacket() ?: break
+                            packet.use { it.pts?.let { pts -> times += pts.micros } }
+                            // In the middle of a segment, past the ones the server listed at the open.
+                            if (!stopped && "p44.m4s" in server.partRequests()) {
+                                stopped = true
+                                delay(20.seconds)
+                            }
+                        }
+                    }
+                    assertTrue(server.asked.any { it.startsWith("seg-") }, "the stop was too short: ${server.asked}")
+                    val holes = times.sorted().zipWithNext().filter { (one, next) -> next - one > 200_000 }
+                    assertEquals(emptyList(), holes, "pictures are missing between these times after ${server.asked}")
+                    assertEquals(times.size, times.toSet().size, "a picture came twice")
+                } finally {
+                    source.close()
+                }
+            }
         }
     }
 

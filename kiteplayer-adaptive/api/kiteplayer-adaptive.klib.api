@@ -489,6 +489,7 @@ final class io.github.yuroyami.kiteplayer.network/HlsLowLatencyPlaylist { // io.
         final fun <get-reload>(): kotlin/String? // io.github.yuroyami.kiteplayer.network/HlsLowLatencyPlaylist.reload.<get-reload>|<get-reload>(){}[0]
 
     final fun read(kotlin/String, kotlin/String): kotlin/String? // io.github.yuroyami.kiteplayer.network/HlsLowLatencyPlaylist.read|read(kotlin.String;kotlin.String){}[0]
+    final fun rest(kotlin/String): io.github.yuroyami.kiteplayer.network/HlsSegmentRest? // io.github.yuroyami.kiteplayer.network/HlsLowLatencyPlaylist.rest|rest(kotlin.String){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.network/HlsMaster { // io.github.yuroyami.kiteplayer.network/HlsMaster|null[0]
@@ -553,6 +554,19 @@ final class io.github.yuroyami.kiteplayer.network/HlsSegment { // io.github.yuro
         final fun <get-sequence>(): kotlin/Long // io.github.yuroyami.kiteplayer.network/HlsSegment.sequence.<get-sequence>|<get-sequence>(){}[0]
     final val startMicros // io.github.yuroyami.kiteplayer.network/HlsSegment.startMicros|{}startMicros[0]
         final fun <get-startMicros>(): kotlin/Long // io.github.yuroyami.kiteplayer.network/HlsSegment.startMicros.<get-startMicros>|<get-startMicros>(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.network/HlsSegmentRest { // io.github.yuroyami.kiteplayer.network/HlsSegmentRest|null[0]
+    constructor <init>(kotlin/String, kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/Long?>>, kotlin/Long, kotlin/Long?) // io.github.yuroyami.kiteplayer.network/HlsSegmentRest.<init>|<init>(kotlin.String;kotlin.collections.List<kotlin.Pair<kotlin.String,kotlin.Long?>>;kotlin.Long;kotlin.Long?){}[0]
+
+    final val length // io.github.yuroyami.kiteplayer.network/HlsSegmentRest.length|{}length[0]
+        final fun <get-length>(): kotlin/Long? // io.github.yuroyami.kiteplayer.network/HlsSegmentRest.length.<get-length>|<get-length>(){}[0]
+    final val offset // io.github.yuroyami.kiteplayer.network/HlsSegmentRest.offset|{}offset[0]
+        final fun <get-offset>(): kotlin/Long // io.github.yuroyami.kiteplayer.network/HlsSegmentRest.offset.<get-offset>|<get-offset>(){}[0]
+    final val parts // io.github.yuroyami.kiteplayer.network/HlsSegmentRest.parts|{}parts[0]
+        final fun <get-parts>(): kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/Long?>> // io.github.yuroyami.kiteplayer.network/HlsSegmentRest.parts.<get-parts>|<get-parts>(){}[0]
+    final val segment // io.github.yuroyami.kiteplayer.network/HlsSegmentRest.segment|{}segment[0]
+        final fun <get-segment>(): kotlin/String // io.github.yuroyami.kiteplayer.network/HlsSegmentRest.segment.<get-segment>|<get-segment>(){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.network/HlsVariant { // io.github.yuroyami.kiteplayer.network/HlsVariant|null[0]

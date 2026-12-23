@@ -155,7 +155,7 @@ internal object DashRuns {
             private val TEXT_AND_SOUND = listOf(DashHlsRole.Audio, DashHlsRole.Subtitles)
 
             fun of(period: DashPeriod): Offer {
-                val sets = period.adaptationSets.filter { !it.isProtected }.groupBy { DashHls.roleOf(it) }
+                val sets = DashHls.offered(period).map { it.value }.groupBy { DashHls.roleOf(it) }
                 val media = listOf(DashHlsRole.Video, DashHlsRole.Audio).filterTo(HashSet()) { !sets[it].isNullOrEmpty() }
                 // A set that states no language, or "und", may be any, so it neither offers nor asks for one.
                 val languages = TEXT_AND_SOUND.associateWith { role ->

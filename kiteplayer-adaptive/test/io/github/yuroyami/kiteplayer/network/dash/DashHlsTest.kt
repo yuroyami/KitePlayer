@@ -155,6 +155,47 @@ class DashHlsTest {
         assertEquals("desc", presentation.tracks.single { it.address == address }.set.id)
     }
 
+    private fun pictureSet(id: String, bandwidths: List<Int>, inner: String = "") =
+        """<AdaptationSet id="$id" contentType="video" mimeType="video/mp4">$inner""" +
+            """<SegmentTemplate media="$id-${'$'}RepresentationID${'$'}-${'$'}Number${'$'}.m4s" initialization="$id.mp4" timescale="1" duration="2"/>""" +
+            bandwidths.joinToString("") { """<Representation id="$id$it" bandwidth="$it"/>""" } + "</AdaptationSet>"
+
+    private fun role(value: String) = """<Role schemeIdUri="urn:mpeg:dash:role:2011" value="$value"/>"""
+
+    /** The bandwidths of the variants that a Period of [sets] offers. */
+    private fun ladder(vararg sets: String): List<Int> =
+        DashHls.presentation(parse("""<MPD type="static" mediaPresentationDuration="PT4S"><Period>${sets.joinToString("")}</Period></MPD>""").periods.single())
+            .master.lines().filter { it.startsWith("#EXT-X-STREAM-INF:") }.map { it.substringAfter("BANDWIDTH=").substringBefore(',').toInt() }
+
+    /** Another picture beside the film, such as sign language or a second camera, is no quality of the film (#1164). */
+    @Test
+    fun aSecondPictureIsNotAQualityOfTheFilm() {
+        val film = pictureSet("film", listOf(5_000, 3_000, 1_500), role("main"))
+        assertEquals(listOf(1_500, 3_000, 5_000), ladder(film, pictureSet("sign", listOf(1_000), role("sign"))))
+        assertEquals(listOf(1_500, 3_000, 5_000), ladder(pictureSet("sign", listOf(1_000), role("sign")), film), "whatever the order")
+        val camera = """<Viewpoint schemeIdUri="urn:mpeg:dash:viewpoint:2011" value="%%"/>"""
+        assertEquals(
+            listOf(3_000),
+            ladder(pictureSet("one", listOf(3_000), camera.replace("%%", "1")), pictureSet("two", listOf(1_000), camera.replace("%%", "2"))),
+        )
+        assertEquals(listOf(1_000), ladder(pictureSet("only", listOf(1_000), role("alternate"))), "a picture with no film beside it plays")
+    }
+
+    /** A ladder split over two sets, one per codec or joined by the switching property, stays whole (#1164). */
+    @Test
+    fun aLadderSplitOverTwoSetsStaysWhole() {
+        val joined = """<SupplementalProperty schemeIdUri="urn:mpeg:dash:adaptation-set-switching:2016" value="%%"/>"""
+        assertEquals(
+            listOf(1_000, 3_000),
+            ladder(
+                pictureSet("1", listOf(3_000), role("main") + joined.replace("%%", "2")),
+                pictureSet("2", listOf(1_000), role("alternate") + joined.replace("%%", "1")),
+                pictureSet("3", listOf(500), role("alternate")),
+            ),
+        )
+        assertEquals(listOf(1_000, 3_000), ladder(pictureSet("1", listOf(3_000), role("main")), pictureSet("2", listOf(1_000), role("main"))))
+    }
+
     /** A size the adaptation set states once holds for each of its representations, as Shaka Packager writes it (#623). */
     @Test
     fun aSizeOnTheAdaptationSetReachesItsRepresentations() {

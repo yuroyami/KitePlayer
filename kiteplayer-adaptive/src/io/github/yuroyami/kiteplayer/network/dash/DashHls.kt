@@ -95,9 +95,31 @@ internal object DashHls {
      * encrypted set does not decide it either, because the stand-in leaves it out (#404).
      */
     fun carries(period: DashPeriod): Boolean {
-        val media = period.adaptationSets.filter { !it.isProtected && (roleOf(it) == DashHlsRole.Video || roleOf(it) == DashHlsRole.Audio) }
+        val media = offered(period).map { it.value }.filter { roleOf(it) == DashHlsRole.Video || roleOf(it) == DashHlsRole.Audio }
         if (media.isEmpty()) return false
         return media.all { set -> set.representations.isNotEmpty() && set.representations.all { carriable(set, it) } }
+    }
+
+    /**
+     * The sets of [period] that the player offers, each with its place in the Period. An encrypted
+     * set is not (#404), and neither is a picture that is not the film (#1164): sign language or
+     * another camera, listed as one more quality, took the film's place on a slow link.
+     *
+     * The film is the first picture whose role is `main`, or else the first with no role, or else
+     * the first. A set belongs to it when one of the two names the other with the
+     * `adaptation-set-switching` property. Without that property a set belongs to it when it has the
+     * same `Viewpoint` and its role is `main`, none, or the film's own, because packagers put each
+     * codec of a ladder in a set of its own and often leave the property out.
+     */
+    fun offered(period: DashPeriod): List<IndexedValue<DashAdaptationSet>> {
+        val clear = period.adaptationSets.withIndex().filter { !it.value.isProtected }
+        val pictures = clear.map { it.value }.filter { roleOf(it) == DashHlsRole.Video }
+        if (pictures.size < 2) return clear
+        val film = pictures.firstOrNull { "main" in it.roles } ?: pictures.firstOrNull { it.roles.isEmpty() } ?: pictures.first()
+        fun belongs(set: DashAdaptationSet): Boolean = set === film ||
+            (set.id != null && set.id in film.switchableSetIds) || (film.id != null && film.id in set.switchableSetIds) ||
+            (set.viewpoints == film.viewpoints && (set.roles.isEmpty() || "main" in set.roles || set.roles == film.roles))
+        return clear.filter { (_, set) -> roleOf(set) != DashHlsRole.Video || belongs(set) }
     }
 
     /** Whether HLS can carry every Period of [manifest], which then play joined (#403). */
@@ -108,7 +130,7 @@ internal object DashHls {
      * representations of the default audio set are the variants, and every other audio set is an
      * audio rendition beside them, so an audio only stream in several languages or mixes offers each
      * one (#630). A [live] presentation offers no subtitle file that has no segments, because such a
-     * file has no length to give. An encrypted set is not offered at all (#404).
+     * file has no length to give. A set that [offered] leaves out is not in it.
      *
      * Each audio rendition is a tier of its set: its representations ranked by bandwidth (#859). Of
      * n variants ranked by bandwidth, the variant of rank i takes the tier of rank ⌈i·m/n⌉ of a set
@@ -137,8 +159,8 @@ internal object DashHls {
         fun track(role: DashHlsRole, setIndex: Int, set: DashAdaptationSet, index: Int, format: DashSubtitleFormat? = null) =
             DashHlsTrack("$root/$setIndex-$index.m3u8", role, setIndex, index, set, set.representations[index], format)
 
-        // An encrypted set keeps its place in the numbering, which the playlists look sets up by.
-        val sets = period.adaptationSets.withIndex().filter { !it.value.isProtected }
+        // A set that is not offered keeps its place in the numbering, which the playlists look sets up by.
+        val sets = offered(period)
         val videoSets = sets.filter { roleOf(it.value) == DashHlsRole.Video }
         val audioSets = sets.filter { roleOf(it.value) == DashHlsRole.Audio }
         val textSets = sets.filter { roleOf(it.value) == DashHlsRole.Subtitles }

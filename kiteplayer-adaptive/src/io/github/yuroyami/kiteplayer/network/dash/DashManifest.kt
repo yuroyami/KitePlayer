@@ -316,7 +316,29 @@ public class DashAdaptationSet(
      * announces. Empty when the set declares none, and then no `emsg` box is read.
      */
     public val inbandEventSchemes: List<String> = emptyList(),
+    /**
+     * The `id` of every set that the set's `urn:mpeg:dash:adaptation-set-switching:2016` property
+     * names (ISO/IEC 23009-1, 5.3.3.5): the sets a player may switch to from this one, as from one
+     * quality to another.
+     */
+    public val switchableSetIds: List<String> = emptyList(),
+    /** The `value` of every `Viewpoint` element of the set, which tells one camera from another. */
+    public val viewpoints: List<String> = emptyList(),
 ) {
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        contentType: String?,
+        mimeType: String?,
+        segmentTemplate: DashSegmentTemplate?,
+        representations: List<DashRepresentation>,
+        lang: String? = null,
+        id: String? = null,
+        label: String? = null,
+        roles: List<String> = emptyList(),
+        contentProtectionSchemes: List<String> = emptyList(),
+        inbandEventSchemes: List<String> = emptyList(),
+    ) : this(contentType, mimeType, segmentTemplate, representations, lang, id, label, roles, contentProtectionSchemes, inbandEventSchemes, emptyList(), emptyList())
+
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
         contentType: String?,
@@ -342,7 +364,9 @@ public class DashAdaptationSet(
             label == other.label &&
             roles == other.roles &&
             contentProtectionSchemes == other.contentProtectionSchemes &&
-            inbandEventSchemes == other.inbandEventSchemes
+            inbandEventSchemes == other.inbandEventSchemes &&
+            switchableSetIds == other.switchableSetIds &&
+            viewpoints == other.viewpoints
     }
 
     override fun hashCode(): Int {
@@ -356,6 +380,8 @@ public class DashAdaptationSet(
         result = 31 * result + roles.hashCode()
         result = 31 * result + contentProtectionSchemes.hashCode()
         result = 31 * result + inbandEventSchemes.hashCode()
+        result = 31 * result + switchableSetIds.hashCode()
+        result = 31 * result + viewpoints.hashCode()
         return result
     }
 
@@ -363,7 +389,8 @@ public class DashAdaptationSet(
         "DashAdaptationSet(contentType=$contentType, mimeType=$mimeType, " +
             "segmentTemplate=$segmentTemplate, representations=$representations, lang=$lang, id=$id, " +
             "label=$label, roles=$roles, contentProtectionSchemes=$contentProtectionSchemes, " +
-            "inbandEventSchemes=$inbandEventSchemes)"
+            "inbandEventSchemes=$inbandEventSchemes, " +
+            "switchableSetIds=$switchableSetIds, viewpoints=$viewpoints)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -377,6 +404,8 @@ public class DashAdaptationSet(
         roles: List<String> = this.roles,
         contentProtectionSchemes: List<String> = this.contentProtectionSchemes,
         inbandEventSchemes: List<String> = this.inbandEventSchemes,
+        switchableSetIds: List<String> = this.switchableSetIds,
+        viewpoints: List<String> = this.viewpoints,
     ): DashAdaptationSet = DashAdaptationSet(
         contentType = contentType,
         mimeType = mimeType,
@@ -388,6 +417,35 @@ public class DashAdaptationSet(
         roles = roles,
         contentProtectionSchemes = contentProtectionSchemes,
         inbandEventSchemes = inbandEventSchemes,
+        switchableSetIds = switchableSetIds,
+        viewpoints = viewpoints,
+    )
+
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        contentType: String? = this.contentType,
+        mimeType: String? = this.mimeType,
+        segmentTemplate: DashSegmentTemplate? = this.segmentTemplate,
+        representations: List<DashRepresentation> = this.representations,
+        lang: String? = this.lang,
+        id: String? = this.id,
+        label: String? = this.label,
+        roles: List<String> = this.roles,
+        contentProtectionSchemes: List<String> = this.contentProtectionSchemes,
+        inbandEventSchemes: List<String> = this.inbandEventSchemes,
+    ): DashAdaptationSet = copy(
+        contentType = contentType,
+        mimeType = mimeType,
+        segmentTemplate = segmentTemplate,
+        representations = representations,
+        lang = lang,
+        id = id,
+        label = label,
+        roles = roles,
+        contentProtectionSchemes = contentProtectionSchemes,
+        inbandEventSchemes = inbandEventSchemes,
+        switchableSetIds = this.switchableSetIds,
+        viewpoints = this.viewpoints,
     )
 
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -1051,6 +1109,10 @@ public object DashManifestParser {
                         inbandEventSchemes = (set.children("InbandEventStream") +
                             set.children("Representation").flatMap { it.children("InbandEventStream") })
                             .mapNotNull { it.attr("schemeIdUri")?.trim()?.takeIf(String::isNotEmpty) }.distinct(),
+                        switchableSetIds = set.children("SupplementalProperty")
+                            .filter { it.attr("schemeIdUri")?.trim().equals(SWITCHING_SCHEME, ignoreCase = true) }
+                            .flatMap { it.attr("value").orEmpty().split(',') }.map(String::trim).filter(String::isNotEmpty).distinct(),
+                        viewpoints = set.children("Viewpoint").mapNotNull { it.attr("value")?.trim() }.distinct(),
                     )
                 },
                 startMicros = period.attr("start")?.let(::parseIsoDurationMicros),
@@ -1246,6 +1308,9 @@ public object DashManifestParser {
 
     /** The CICP property scheme that names a picture's transfer characteristics. */
     private const val TRANSFER_SCHEME: String = "urn:mpeg:mpegB:cicp:TransferCharacteristics"
+
+    /** The property that names the sets a player may switch to from a set. */
+    private const val SWITCHING_SCHEME: String = "urn:mpeg:dash:adaptation-set-switching:2016"
 
     /** The DASH role scheme, whose values name what an adaptation set is for. */
     internal const val ROLE_SCHEME: String = "urn:mpeg:dash:role:2011"

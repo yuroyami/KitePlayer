@@ -510,6 +510,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A separate sound file that fails while the picture is off no longer ends the film (#1262).
 - `openPlaylist` and `readPlaylist` read and parse the list on a worker thread, where a large one
   froze the screen (#1254).
 - A renderer swap that times out can no longer leave the subtitles stopped for good (#1247).

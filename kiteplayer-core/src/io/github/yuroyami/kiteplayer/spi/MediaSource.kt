@@ -15,19 +15,21 @@ import io.github.yuroyami.kiteplayer.VideoSize
 import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.native.HiddenFromObjC
 
-/**
- * Opens media and produces a packet cursor over it.
- *
- * The engine never asks a source to decode, to buffer ahead, or to decide anything. A source is a
- * cursor and nothing more, which is what lets an FFmpeg source, a pure-Kotlin MP4 reader, a
- * WebCodecs-fed source and a scripted test fake all sit behind the same interface.
- */
+/** Nothing calls this interface. The engine opens every item through [MediaBackend.open]. */
+@Deprecated("The engine never calls it. Implement MediaBackend, whose open answers a BackendSession with the source.")
 public interface MediaSourceFactory {
     /** Opens [media] and returns a cursor at its start. Throws when the media cannot be read. */
     public suspend fun open(media: MediaItem): PlayerMediaSource
 }
 
-/** A packet cursor over one opened item. The engine closes it with its session. */
+/**
+ * A packet cursor over one opened item, which [MediaBackend.open] answers in its [BackendSession].
+ * The engine closes it with its session.
+ *
+ * The engine never asks a source to decode, to buffer ahead, or to decide anything. A source is a
+ * cursor and nothing more, which is what lets an FFmpeg source, a pure-Kotlin MP4 reader, a
+ * WebCodecs-fed source and a scripted test fake all sit behind the same interface.
+ */
 public interface PlayerMediaSource : AutoCloseable {
     /**
      * Every stream the container declares, including streams this build cannot decode.

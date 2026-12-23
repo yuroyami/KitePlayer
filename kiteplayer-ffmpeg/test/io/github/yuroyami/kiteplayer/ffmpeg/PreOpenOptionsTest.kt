@@ -105,7 +105,7 @@ class PreOpenOptionsTest {
             openOptions = mapOf("probesize" to "32768"),
         )
         assertFailsWith<PlaybackException> { KiteFFmpegMediaBackend().open(item) }
-        assertFailsWith<PlaybackException> { KiteFFmpegSourceFactory().open(item) }
+        assertFailsWith<PlaybackException> { openSource(item) }
         assertEquals(0, readersMade, "a refused open must not make a reader that it then has to close")
     }
 

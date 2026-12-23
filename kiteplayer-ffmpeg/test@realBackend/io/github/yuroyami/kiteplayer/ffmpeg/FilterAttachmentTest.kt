@@ -21,7 +21,7 @@ class FilterAttachmentTest {
     @Test
     fun attachedFilterScalesEveryDecodedFrame() = runBlocking {
         val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/sync1080p30.mp4")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/sync1080p30.mp4"))
         source.videoFilterDescription = "scale=160:90"
         try {
             val video = source.streams.first { it.kind == TrackKind.Video }
@@ -69,7 +69,7 @@ class FilterAttachmentTest {
     @Test
     fun hardwareStandsDownWithAWarningWhenAFilterIsAttached() = runBlocking {
         val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/sync1080p30.mp4")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/sync1080p30.mp4"))
         source.videoFilterDescription = "eq=brightness=0.1"
         val warnings = mutableListOf<PlaybackWarning>()
         source.onWarning = { warnings += it }
@@ -102,7 +102,7 @@ class FilterAttachmentTest {
     @Test
     fun aFilteredDecoderThatNeverDecodedStillDrains() = runBlocking {
         val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/sync1080p30.mp4")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/sync1080p30.mp4"))
         source.videoFilterDescription = "scale=160:90"
         try {
             val video = source.streams.first { it.kind == TrackKind.Video }

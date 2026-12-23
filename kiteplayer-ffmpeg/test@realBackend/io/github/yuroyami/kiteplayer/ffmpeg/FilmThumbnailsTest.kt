@@ -24,7 +24,7 @@ class FilmThumbnailsTest {
     @Test
     fun eachPlaceGetsTheKeyframeAtOrBeforeIt() = runBlocking {
         if (!hasClip()) return@runBlocking
-        val source = KiteFFmpegSourceFactory().open(MediaItem(path))
+        val source = openSource(MediaItem(path))
         try {
             val pictures = assertNotNull(source.thumbnails, "a local film has pictures")
             assertEquals(320 to 180, pictures.set.width to pictures.set.height)
@@ -53,12 +53,12 @@ class FilmThumbnailsTest {
         var opened = 0
         val served = MediaIoFactory { opened++; MediaIo.ofBytes(bytes).open() }
         val item = MediaItem("https://example.test/film.mp4", io = served)
-        val source = KiteFFmpegSourceFactory().open(item)
+        val source = openSource(item)
         assertNull(source.thumbnails)
         source.close()
         assertEquals(1, opened)
 
-        val asked = KiteFFmpegSourceFactory().open(item.copy(thumbnailsFromVideo = true))
+        val asked = openSource(item.copy(thumbnailsFromVideo = true))
         assertEquals(2, opened, "nothing more opens before a picture is asked for")
         assertEquals(3.seconds, asked.thumbnails?.at(Pts(3_300_000))?.start)
         assertEquals(3, opened)
@@ -66,7 +66,7 @@ class FilmThumbnailsTest {
         assertEquals(3, opened, "one second open for every picture")
         asked.close()
 
-        val refused = KiteFFmpegSourceFactory().open(MediaItem(path, thumbnailsFromVideo = false))
+        val refused = openSource(MediaItem(path, thumbnailsFromVideo = false))
         assertNull(refused.thumbnails)
         refused.close()
     }
@@ -75,7 +75,7 @@ class FilmThumbnailsTest {
     fun aSongHasNoFilmPictures() = runBlocking {
         val song = "${formatMatrixMediaDir() ?: "testmedia"}/coverart-song.mp3"
         if (readTestFile(song) == null) return@runBlocking println("skipped: no $song")
-        val source = KiteFFmpegSourceFactory().open(MediaItem(song))
+        val source = openSource(MediaItem(song))
         assertNull(source.thumbnails, "its cover is no film")
         source.close()
     }

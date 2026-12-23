@@ -1,8 +1,9 @@
 package io.github.yuroyami.kiteplayer
 
 import com.sun.net.httpserver.HttpServer
-import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSourceFactory
+import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.runBlocking
@@ -84,7 +85,7 @@ class HlsAudioRenditionsTest {
 
     private fun withSource(test: suspend (PlayerMediaSource) -> Unit) = runBlocking {
         val reader = KtorMediaIoResolver(client).resolve("$root/master.m3u8")
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$root/master.m3u8", io = { checkNotNull(reader) }))
+        val source = KiteFFmpegMediaBackend().open(MediaItem("$root/master.m3u8", io = { checkNotNull(reader) }), OpenContext()).source
         try {
             test(source)
         } finally {

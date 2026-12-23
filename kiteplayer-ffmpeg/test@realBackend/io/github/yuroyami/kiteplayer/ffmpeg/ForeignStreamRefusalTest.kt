@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
 class ForeignStreamRefusalTest {
 
     private suspend fun open(mediaDir: String) =
-        KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/sync1080p30.mp4")) as KiteFFmpegSource
+        openSource(MediaItem("$mediaDir/sync1080p30.mp4"))
 
     @Test
     fun selectStreamsRefusesAnIndexThisSourceDoesNotHave() = runBlocking {

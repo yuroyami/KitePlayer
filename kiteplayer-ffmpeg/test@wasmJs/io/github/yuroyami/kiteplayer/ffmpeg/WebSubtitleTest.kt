@@ -63,7 +63,7 @@ class WebSubtitleTest {
         codec: String,
         create: suspend (KiteFFmpegSource, PlayerStreamInfo) -> SubtitleDecoder?,
     ): List<SubtitleCue> {
-        val source = KiteFFmpegSourceFactory().open(MediaItem.from(MediaIo.ofBytes(bytes), label)) as KiteFFmpegSource
+        val source = openSource(MediaItem.from(MediaIo.ofBytes(bytes), label))
         try {
             val stream = source.streams.single { it.kind == TrackKind.Subtitle }
             assertEquals(codec, stream.codec)

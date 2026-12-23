@@ -32,7 +32,7 @@ class UploadPlanesCopyTest {
     private val mediaDir: String = platform.posix.getenv("KITEPLAYER_TESTMEDIA")?.toKString() ?: "testmedia"
 
     private suspend fun firstFrame(file: String, videoFilter: String? = null): Pair<KiteFFmpegSource, KiteFFmpegVideoFrame> {
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/$file", videoFilter = videoFilter)) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/$file", videoFilter = videoFilter))
         val stream = assertNotNull(source.firstVideo, "no video stream in $file")
         source.selectStreams(setOf(stream.index))
         val decoder = assertNotNull(source.videoDecoderFactories().first().create(stream, HwdecPolicy.Off))

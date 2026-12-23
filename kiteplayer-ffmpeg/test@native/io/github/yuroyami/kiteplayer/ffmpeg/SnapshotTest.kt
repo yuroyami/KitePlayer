@@ -66,7 +66,7 @@ class SnapshotTest {
 
     /** The first software-decoded frame of [file], with hwdec off so the planes are readable. */
     private suspend fun firstVideoFrame(file: String): Pair<KiteFFmpegSource, KiteFFmpegVideoFrame> {
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/$file")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/$file"))
         val stream = assertNotNull(source.firstVideo, "no video stream in $file")
         source.selectStreams(setOf(stream.index))
         val decoder = assertNotNull(source.videoDecoderFactories().first().create(stream, HwdecPolicy.Off))

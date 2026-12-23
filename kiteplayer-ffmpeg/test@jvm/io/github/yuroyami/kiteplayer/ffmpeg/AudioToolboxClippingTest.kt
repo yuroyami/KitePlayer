@@ -30,7 +30,7 @@ class AudioToolboxClippingTest {
 
     /** Decodes the whole clip through [decoder] and gives the largest sample magnitude and the format. */
     private suspend fun decode(clip: File, decoder: String): Decoded {
-        val source = KiteFFmpegSourceFactory().open(MediaItem(clip.path)) as KiteFFmpegSource
+        val source = openSource(MediaItem(clip.path))
         try {
             val stream = assertNotNull(source.firstAudio, "no audio stream in ${clip.name}")
             source.selectStreams(setOf(stream.index))

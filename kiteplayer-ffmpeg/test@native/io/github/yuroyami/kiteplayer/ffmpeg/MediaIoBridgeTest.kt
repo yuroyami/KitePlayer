@@ -74,7 +74,7 @@ class MediaIoBridgeTest {
         val io = SuspendingMemoryIo(MediaIo.ofBytes(readFile("$mediaDir/subbed.mkv")).open())
         // A factory, because the item carries one now. This test keeps a handle
         // on the reader it makes so it can assert the bridge read through it and closed it.
-        val session = KiteFFmpegSourceFactory().open(MediaItem("mem://subbed.mkv", io = { io }))
+        val session = openSource(MediaItem("mem://subbed.mkv", io = { io }))
         val source = session as KiteFFmpegSource
         try {
             assertTrue(source.streams.isNotEmpty(), "no streams demuxed through MediaIo")
@@ -97,7 +97,7 @@ class MediaIoBridgeTest {
     fun `byte array input decodes the same subtitled media as disk`() = runBlocking {
         val path = "$mediaDir/subbed.mkv"
         val factory = MediaIo.ofBytes(readFile(path))
-        val disk = KiteFFmpegSourceFactory().open(MediaItem(path)) as KiteFFmpegSource
+        val disk = openSource(MediaItem(path))
         val backend = KiteFFmpegMediaBackend().open(MediaItem.from(factory, "subbed.mkv"))
         try {
             val source = backend.source

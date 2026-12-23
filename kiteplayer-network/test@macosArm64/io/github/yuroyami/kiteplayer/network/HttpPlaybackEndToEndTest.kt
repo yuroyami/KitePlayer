@@ -5,13 +5,14 @@ package io.github.yuroyami.kiteplayer.network
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.TrackKind
-import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSourceFactory
+import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
 import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.Frame
 import io.github.yuroyami.kiteffmpeg.MediaSink
 import io.github.yuroyami.kiteffmpeg.PixelFormat
 import io.github.yuroyami.kiteffmpeg.Rational
 import io.github.yuroyami.kiteffmpeg.VideoEncoderSpec
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
@@ -150,7 +151,7 @@ class HttpPlaybackEndToEndTest {
 
         // A factory, because MediaItem.io became one so every open gets its own reader. This file was never
         // compiled after that change, so it had been red on macosArm64 ever since.
-        val source = KiteFFmpegSourceFactory().open(MediaItem(url, io = { KtorMediaIo.open(url) }))
+        val source = KiteFFmpegMediaBackend().open(MediaItem(url, io = { KtorMediaIo.open(url) }), OpenContext()).source
         try {
             assertTrue(source.seekable, "a ranged http source must be seekable end to end")
             val video = source.streams.firstOrNull { it.kind == TrackKind.Video }

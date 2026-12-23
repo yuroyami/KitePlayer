@@ -72,7 +72,7 @@ class DecodeAndConvertTest {
      * layouts included, and Auto now selects VideoToolbox on Apple, whose frames are opaque.
      */
     private suspend fun firstVideoFrame(file: String): Pair<KiteFFmpegSource, KiteFFmpegVideoFrame> {
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/$file")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/$file"))
         val stream = assertNotNull(source.firstVideo, "no video stream in $file")
         source.selectStreams(setOf(stream.index))
         val decoder = assertNotNull(
@@ -120,7 +120,7 @@ class DecodeAndConvertTest {
 
     @Test
     fun `stream metadata a track menu needs is populated`() = runBlocking {
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/subbed.mkv")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/subbed.mkv"))
         try {
             val subtitle = source.streams.firstOrNull { it.kind == TrackKind.Subtitle }
             assertNotNull(subtitle, "the Matroska fixture has a subtitle track")
@@ -391,7 +391,7 @@ class DecodeAndConvertTest {
 
     @Test
     fun `timestamps are monotonic across a whole clip and nothing leaks`() = runBlocking {
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/colors-bt709.mp4")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/colors-bt709.mp4"))
         val stream = assertNotNull(source.firstVideo)
         source.selectStreams(setOf(stream.index))
         // Off for the same reason as firstVideoFrame: the subject is the software path.

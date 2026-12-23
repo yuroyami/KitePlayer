@@ -46,7 +46,7 @@ class Direct3dFallbackTest {
 
     /** Every picture's time and plane bytes' hash, decoded with [selection]'s route or with none. */
     private suspend fun decode(clip: File, selection: DecoderSelection?, warnings: MutableList<PlaybackWarning> = ArrayList()): Decoded {
-        val source = KiteFFmpegSourceFactory().open(MediaItem(clip.absolutePath)) as KiteFFmpegSource
+        val source = openSource(MediaItem(clip.absolutePath))
         source.onWarning = { warnings += it }
         try {
             val stream = assertNotNull(source.firstVideo, "$CLIP has no picture")

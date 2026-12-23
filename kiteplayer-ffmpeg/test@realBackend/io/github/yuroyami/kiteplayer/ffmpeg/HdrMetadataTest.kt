@@ -20,7 +20,7 @@ class HdrMetadataTest {
     @Test
     fun aDecodedFrameCarriesTheMasteringDisplayAndTheContentLight() = runBlocking {
         val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/hdr10-meta.mp4")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/hdr10-meta.mp4"))
         try {
             val video = source.streams.first { it.kind == TrackKind.Video }
             source.selectStreams(setOf(video.index))

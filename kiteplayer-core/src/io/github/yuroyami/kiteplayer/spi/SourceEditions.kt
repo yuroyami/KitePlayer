@@ -10,7 +10,7 @@ import io.github.yuroyami.kiteplayer.Pts
  *
  * A backend reports what the file says and nothing more. It does not search for the files that
  * [parts] link to, and it does not play an ordered edition; the engine does both, through the same
- * [MediaSourceFactory.open] that opens every item.
+ * [MediaBackend.open] that opens every item.
  */
 public class SourceEdition(
     /** The `EditionUID`, or null when the file states none. */

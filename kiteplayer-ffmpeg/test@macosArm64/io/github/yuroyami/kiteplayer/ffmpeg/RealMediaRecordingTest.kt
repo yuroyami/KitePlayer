@@ -67,7 +67,7 @@ class RealMediaRecordingTest {
             withTimeoutOrNull(10.seconds) { player.state.first { it.status == PlaybackStatus.Idle } }
         }
 
-        val recorded = KiteFFmpegSourceFactory().open(MediaItem(path)) as KiteFFmpegSource
+        val recorded = openSource(MediaItem(path))
         try {
             assertEquals(listOf(TrackKind.Video, TrackKind.Audio), recorded.streams.map { it.kind })
             val seconds = assertNotNull(recorded.duration, "the file must state its duration").micros / 1e6

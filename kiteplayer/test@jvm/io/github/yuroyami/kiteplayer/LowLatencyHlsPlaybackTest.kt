@@ -1,8 +1,9 @@
 package io.github.yuroyami.kiteplayer
 
-import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSourceFactory
+import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
 import io.github.yuroyami.kiteplayer.network.HttpReaderPolicy
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +81,7 @@ class LowLatencyHlsPlaybackTest {
         LowLatencyHlsServer(parts(), lowLatency = true, history = HISTORY, window = 30).use { server ->
             HttpClient().use { client ->
                 val reader = checkNotNull(KtorMediaIoResolver(client).resolve("${server.root}/live.m3u8"))
-                val source = KiteFFmpegSourceFactory().open(MediaItem("${server.root}/live.m3u8", io = { reader }))
+                val source = KiteFFmpegMediaBackend().open(MediaItem("${server.root}/live.m3u8", io = { reader }), OpenContext()).source
                 try {
                     val video = source.streams.first { it.kind == TrackKind.Video }.index
                     source.selectStreams(setOf(video))

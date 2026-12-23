@@ -73,7 +73,7 @@ class ConversionCostTest {
         val file = File(dir, "sync1080p30.mp4")
         requireTestMedia(file.isFile, "no ${file.path}; run scripts/testmedia.sh")
 
-        val source = KiteFFmpegSourceFactory().open(MediaItem(file.absolutePath)) as KiteFFmpegSource
+        val source = openSource(MediaItem(file.absolutePath))
         try {
             val stream = assertNotNull(source.firstVideo, "${file.name} has no video stream")
             source.selectStreams(setOf(stream.index))

@@ -23,7 +23,7 @@ class ImageSubtitleDecodeTest {
     /** Every cue [bytes] decodes to, read through the real source and decoder. */
     private fun decode(bytes: ByteArray): List<SubtitleCue> = runBlocking {
         val item = MediaItem.from(MediaIo.ofBytes(bytes), label = "subtitles.sup")
-        val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val source = openSource(item)
         try {
             val stream = assertNotNull(source.streams.firstOrNull { it.kind == TrackKind.Subtitle }, "no subtitle stream")
             assertEquals("hdmv_pgs_subtitle", stream.codec)

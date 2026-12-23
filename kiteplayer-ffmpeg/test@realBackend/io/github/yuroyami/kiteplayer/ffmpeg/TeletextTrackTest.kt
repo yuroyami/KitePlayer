@@ -36,7 +36,7 @@ class TeletextTrackTest {
     private val secondPage = 0x1000000 or 0x150
 
     private suspend fun open(): KiteFFmpegSource =
-        KiteFFmpegSourceFactory().open(MediaItem.from(MediaIo.ofBytes(media), label = "teletext.ts")) as KiteFFmpegSource
+        openSource(MediaItem.from(MediaIo.ofBytes(media), label = "teletext.ts"))
 
     /** Every cue of the [chosen] tracks, by track, with the stream index each read packet carried. */
     private suspend fun KiteFFmpegSource.play(chosen: List<PlayerStreamInfo>): Pair<Map<Int, List<SubtitleCue.Text>>, List<Int>> {

@@ -38,7 +38,7 @@ class DeinterlaceTest {
     /** The combing of the first frame the backend decodes under [policy]. */
     private fun firstFrameCombing(policy: DeinterlacePolicy): Double = runBlocking {
         val item = MediaItem.from(MediaIo.ofBytes(INTERLACED), label = "interlaced.mkv")
-        val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+        val source = openSource(item)
         try {
             val stream = assertNotNull(source.streams.firstOrNull { it.kind == TrackKind.Video })
             assertEquals(FieldOrder.TopFirst, stream.fieldOrder, "the container says top field first")

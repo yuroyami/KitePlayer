@@ -1,9 +1,10 @@
 package io.github.yuroyami.kiteplayer
 
 import com.sun.net.httpserver.HttpServer
-import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegSourceFactory
+import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
 import io.github.yuroyami.kiteplayer.network.fileSegmentStore
+import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -107,7 +108,7 @@ class SegmentStoreThroughFFmpegTest {
         val resolver = KtorMediaIoResolver(client, segmentStore = store)
         try {
             val reader = checkNotNull(resolver.resolve(uri))
-            val source = KiteFFmpegSourceFactory().open(MediaItem(uri, io = { reader }))
+            val source = KiteFFmpegMediaBackend().open(MediaItem(uri, io = { reader }), OpenContext()).source
             try {
                 source.selectStreams(
                     source.streams.filter { it.kind == TrackKind.Video || it.kind == TrackKind.Audio }.map { it.index }.toSet(),

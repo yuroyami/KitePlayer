@@ -28,7 +28,7 @@ class Scte35SpliceTest {
         val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
         val file = checkNotNull(readTestFile("$mediaDir/tsoffset1400.ts")) { "testmedia is missing; run scripts/testmedia.sh" }
         val injected = Scte35Injection(file)
-        val source = KiteFFmpegSourceFactory().open(MediaItem.from(MediaIo.ofBytes(injected.bytes), label = "scte35.ts")) as KiteFFmpegSource
+        val source = openSource(MediaItem.from(MediaIo.ofBytes(injected.bytes), label = "scte35.ts"))
         try {
             assertTrue(source.streams.none { it.kind != TrackKind.Video && it.kind != TrackKind.Audio }, "the splice stream is shown: ${source.streams}")
             val video = source.streams.first { it.kind == TrackKind.Video }.index
@@ -65,7 +65,7 @@ class Scte35SpliceTest {
     }
 
     private suspend fun splicesOf(bytes: ByteArray): List<Scte35Splice> {
-        val source = KiteFFmpegSourceFactory().open(MediaItem.from(MediaIo.ofBytes(bytes), label = "scte35.ts")) as KiteFFmpegSource
+        val source = openSource(MediaItem.from(MediaIo.ofBytes(bytes), label = "scte35.ts"))
         val events = mutableListOf<TimedEvent>()
         try {
             source.selectStreams(source.streams.map { it.index }.toSet())

@@ -45,7 +45,7 @@ class ShownImageTest {
     @Test
     fun anEncodedSnapshotOfATurnedPictureIsTurned() = runBlocking {
         val dir = formatMatrixMediaDir() ?: return@runBlocking
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$dir/rotated90ccw.mp4")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$dir/rotated90ccw.mp4"))
         try {
             val frame = firstVideoFrame(source)
             try {

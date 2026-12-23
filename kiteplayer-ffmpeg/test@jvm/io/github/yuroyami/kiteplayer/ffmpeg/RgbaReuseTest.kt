@@ -71,7 +71,7 @@ class RgbaReuseTest {
     /** Decodes the first picture of the 1080p sync clip in software and hands it to [block]. */
     private fun withFirstFrame(block: (KiteFFmpegVideoFrame) -> Unit): Unit = runBlocking {
         val mediaDir = formatMatrixMediaDir() ?: error("testmedia missing; run scripts/testmedia.sh")
-        val source = KiteFFmpegSourceFactory().open(MediaItem("$mediaDir/sync1080p30.mp4")) as KiteFFmpegSource
+        val source = openSource(MediaItem("$mediaDir/sync1080p30.mp4"))
         try {
             val video = source.streams.first { it.kind == TrackKind.Video }
             source.selectStreams(setOf(video.index))

@@ -98,7 +98,7 @@ class SourceRecordingTest {
             val sink = MemorySink(seekable)
             if (!recordInto(sink)) return@runBlocking
             assertEquals(1, sink.closes, "the sink is closed once")
-            val recorded = KiteFFmpegSourceFactory().open(MediaItem("memory.mkv", io = MediaIo.ofBytes(sink.bytes))) as KiteFFmpegSource
+            val recorded = openSource(MediaItem("memory.mkv", io = MediaIo.ofBytes(sink.bytes)))
             try {
                 assertEquals(listOf(TrackKind.Video, TrackKind.Audio), recorded.streams.map { it.kind })
                 if (seekable) assertTrue(assertNotNull(recorded.duration).micros in 1_500_000..2_500_000)
@@ -362,7 +362,7 @@ class SourceRecordingTest {
     }
 
     private suspend fun openSource(path: String): KiteFFmpegSource =
-        KiteFFmpegSourceFactory().open(MediaItem(path)) as KiteFFmpegSource
+        openSource(MediaItem(path))
 
     /** Reads and drops packets until one is timed at [micros] or later, or the media ends. */
     private suspend fun KiteFFmpegSource.readUntil(micros: Long) {

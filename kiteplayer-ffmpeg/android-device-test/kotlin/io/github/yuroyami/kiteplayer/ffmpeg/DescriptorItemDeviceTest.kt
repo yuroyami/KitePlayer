@@ -39,7 +39,7 @@ internal class DescriptorItemDeviceTest {
             val item = descriptorItem(descriptor)
 
             repeat(2) { round ->
-                val source = KiteFFmpegSourceFactory().open(item) as KiteFFmpegSource
+                val source = openSource(item)
                 try {
                     assertTrue(source.seekable, "a regular file seeks")
                     source.selectStreams(setOf(source.streams.first { it.kind == TrackKind.Video }.index))
@@ -65,7 +65,7 @@ internal class DescriptorItemDeviceTest {
             runCatching { ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { it.write(bytes) } }
         }
         try {
-            val source = KiteFFmpegSourceFactory().open(descriptorItem(readEnd)) as KiteFFmpegSource
+            val source = openSource(descriptorItem(readEnd))
             try {
                 assertFalse(source.seekable, "a pipe cannot seek")
                 source.selectStreams(setOf(source.streams.first { it.kind == TrackKind.Video }.index))

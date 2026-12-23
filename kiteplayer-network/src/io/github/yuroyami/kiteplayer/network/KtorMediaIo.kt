@@ -18,6 +18,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import io.ktor.http.URLBuilder
@@ -46,6 +47,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
@@ -114,7 +116,7 @@ public class KtorMediaIo private constructor(
     internal val requestHeaders: Map<String, String>,
     /** The headers a related reader gets: the defaults on every address, the rest on the item's own. */
     internal val related: RelatedRequests,
-    override val size: Long?,
+    size: Long?,
     override val seekable: Boolean,
     override val location: String,
     override val contentType: String?,
@@ -149,6 +151,17 @@ public class KtorMediaIo private constructor(
     /** True when the open's 200 offered byte ranges and no ranged read has proved them yet (#870). */
     private var rangesUnproven: Boolean = false,
 ) : MediaIo, DownloadedMedia {
+
+    /** The file's size, which only a file that is still being written moves, see [followGrowth]. */
+    @Volatile
+    override var size: Long? = size
+        private set
+
+    /** True for a file that is still being written, whose end the server is asked about again (#1482). */
+    private var growing = false
+
+    /** When the server was last asked for bytes past the end, and had none. */
+    private var lastLook: TimeMark? = null
 
     /** Whether this reader answers from what was downloaded (#680), which a manifest never does out of the segment store. */
     override val isDownloaded: Boolean get() = stored != null && related.downloads != null
@@ -454,7 +467,7 @@ public class KtorMediaIo private constructor(
         val knownSize = size
         if (knownSize != null && position >= knownSize) {
             names?.end()
-            return -1
+            return if (growing) readPastTheEnd(into, offset, length) else -1
         }
         // The store answers, unless a response already streams from this very byte. Its bytes never
         // reach the meter, so a stored segment cannot raise the measured network rate.
@@ -513,6 +526,44 @@ public class KtorMediaIo private constructor(
             names?.end()
         }
         return pulled
+    }
+
+    /** True as the reader asks for what stands past the last known end. */
+    private var looking = false
+
+    /**
+     * A file that is still being written has reached the end that the last answer knew. The server is
+     * asked for the bytes from there on, at most once in [LOOK_EVERY]. Bytes there are read, and
+     * [checkRangedAnswer] takes the new size. A refusal or a lost connection leaves the end as it was,
+     * and the player asks again for as long as the item says (#1482).
+     */
+    private suspend fun readPastTheEnd(into: ByteArray, offset: Int, length: Int): Int {
+        if (lastLook?.let { it.elapsedNow() < LOOK_EVERY } == true) return -1
+        val before = size
+        looking = true
+        try {
+            openAt(position)
+        } catch (failure: Throwable) {
+            currentCoroutineContext().ensureActive()
+            lastLook = TimeSource.Monotonic.markNow()
+            // Another file at the address is no end. The reader says so as it does anywhere else.
+            if (failure is KtorMediaIoException && !failure.retryable && !failure.atEnd) throw failure
+            return -1
+        } finally {
+            looking = false
+        }
+        if (size == before) {
+            lastLook = TimeSource.Monotonic.markNow()
+            dropBody()
+            return -1
+        }
+        return readOnce(into, offset, length)
+    }
+
+    override fun followGrowth() {
+        // A response of unknown length already ends where the server ends it, and a stored file is whole.
+        if (size == null || live || stored != null) return
+        if (seekable) growing = true else warningSink(PlaybackWarning.GrowthUnavailable(shown))
     }
 
     /** What the end of the current response means: the end of the file, or a dropped connection. */
@@ -620,7 +671,7 @@ public class KtorMediaIo private constructor(
                             header(HttpHeaders.Range, "bytes=$target-")
                             // A server that honours this answers with the whole file, not a range, when
                             // the file changed since the first response.
-                            (entityTag ?: lastModified?.takeIf { stored != null })?.let { header(HttpHeaders.IfRange, it) }
+                            (entityTag ?: lastModified?.takeIf { stored != null })?.takeUnless { growing }?.let { header(HttpHeaders.IfRange, it) }
                         }
                     }.execute { response ->
                         redirects?.refuseHidden(response, shown)
@@ -682,6 +733,10 @@ public class KtorMediaIo private constructor(
             )
         }
         if (response.status == HttpStatusCode.PartialContent) rangesUnproven = false
+        // 416 at the end of a file that is still being written: nothing new yet (#1482).
+        if (looking && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
+            throw KtorMediaIoException("the file at $shown ends at byte $target", retryable = false, atEnd = true)
+        }
         if (!ok) {
             related.answered(uri, response.status)
             // The whole file in answer to a range is another file than the stored one.
@@ -715,10 +770,16 @@ public class KtorMediaIo private constructor(
         } else {
             response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
         }
-        if (size != null && total != size) {
+        val known = size
+        // A larger total is the same file with more in it, and its tag and date moved along (#1482).
+        if (growing && known != null && total != null && total >= known) {
+            size = total
+            return
+        }
+        if (known != null && total != known) {
             stored?.changed()
             throw KtorMediaIoException(
-                "the file at $shown changed since it was opened: it had $size bytes and has ${total ?: "an unknown size"}",
+                "the file at $shown changed since it was opened: it had $known bytes and has ${total ?: "an unknown size"}",
             )
         }
         val tag = response.headers[HttpHeaders.ETag]
@@ -775,6 +836,9 @@ public class KtorMediaIo private constructor(
 
     /** Opens readers. */
     public companion object {
+        /** How often a growing file's server is asked for more. */
+        private val LOOK_EVERY = 1.seconds
+
         /**
          * Probes [uri] and returns a reader positioned at byte zero. The probe's own response
          * body becomes the first stream, so a plain open costs exactly one request.
@@ -1304,6 +1368,8 @@ public class KtorMediaIoException internal constructor(
     internal val streamEnded: Boolean = false,
     /** How long the server asks to be left alone before the next request, from `Retry-After`, or null (#1170). */
     internal val retryAfter: Duration? = null,
+    /** True when the file has no byte where a read asked for one, which ends nothing in a growing file (#1482). */
+    internal val atEnd: Boolean = false,
 ) : Exception(message) {
     /** A failure that a reconnect cannot cure. */
     public constructor(message: String) : this(message, retryable = false)

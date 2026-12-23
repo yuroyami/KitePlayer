@@ -669,6 +669,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   picture and the position stood still for ever (#1147).
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- An item with `MediaItem.growth` at an `http` or `https` address plays on as the file grows, and a
+  seek in a file that has grown works. Before, it ended where the file ended at the open.
+  `MediaIo.followGrowth` tells a reader of your own about such an item (#1482).
 - A library load that fails because the app cancelled its own request shows as failed in Android
   Auto and CarPlay, where it stayed at "Loading" for ever (#1469).
 - On Android, an item that ends or is stopped during a navigation prompt no longer leaves the next

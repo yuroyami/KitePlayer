@@ -46,6 +46,16 @@ class IoStatsTest {
         }
 
         override fun close() = Unit
+
+        /** What a reader that counts its packets answers, such as the one of SRT (#1372). */
+        var link: TransportStats? = null
+        override fun transportStats(): TransportStats? = link
+
+        /** How often the player said that the file is still being written (#1482). */
+        var followed = 0
+        override fun followGrowth() {
+            followed++
+        }
     }
 
     @Test
@@ -145,6 +155,36 @@ class IoStatsTest {
             "a reopen reset the total from $afterFirst to ${harness.core.stats.value.ioBytesTotal}",
         )
         harness.close()
+    }
+
+    @Test
+    fun theLinkOfALiveStreamIsInTheStatistics() = runTest {
+        val io = CountingIo(4L * 1024 * 1024)
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 4_000_000), config = PlayerConfig(statsInterval = 200.milliseconds))
+        harness.openThroughIo { io }
+        harness.core.play()
+        harness.run(400.milliseconds)
+        assertEquals(null, harness.core.stats.value.transport, "a reader that counts nothing has no figures")
+        val link = TransportStats(receivedPackets = 900, lostPackets = 12, recoveredPackets = 10, skippedPackets = 2, roundTrip = 30.milliseconds)
+        io.link = link
+        harness.run(400.milliseconds)
+        assertEquals(link, harness.core.stats.value.transport)
+        harness.core.stop()
+        harness.run(400.milliseconds)
+        assertEquals(null, harness.core.stats.value.transport, "the figures stayed after the stream")
+        harness.close()
+    }
+
+    @Test
+    fun aReaderHearsThatItsFileIsStillWritten() = runTest {
+        for (growth in listOf(null, FileGrowth())) {
+            val io = CountingIo(1024L * 1024)
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 2_000_000))
+            harness.attachRenderer()
+            harness.core.open(MediaItem("scripted://media", io = { io }, growth = growth))
+            assertEquals(if (growth == null) 0 else 1, io.followed)
+            harness.close()
+        }
     }
 
     /** Holes in the media are counted and told once, so they do not read as a slow device (#1335). */

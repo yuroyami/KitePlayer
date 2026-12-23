@@ -5414,6 +5414,7 @@ internal class PlaybackCore(
         if (item.growth != null && suppliedIo == null) warn(io.github.yuroyami.kiteplayer.PlaybackWarning.GrowthUnavailable(item.label))
         // A reader that recovers from a dropped connection says so through the player's warnings.
         suppliedIo?.setWarningSink { warning -> report(warning) }
+        if (item.growth != null) suppliedIo?.followGrowth()
         // Every byte the reader delivers is progress for the stall timeout, so a slow reader that
         // still delivers is never taken for a stalled one.
         val stallWatch = StallWatch(clock)
@@ -17604,8 +17605,8 @@ internal class PlaybackCore(
                 syncMode = config.syncMode,
                 masterClock = masterClockKind(session),
                 lostFrames = session?.renderer?.lostFrames,
-            )
                 transport = session?.networkIo?.transportStats(),
+            )
         }
     }
 

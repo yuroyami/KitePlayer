@@ -62,7 +62,11 @@ public open class KitePlayerView @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
-    /** KiteCanvas's host of the video surface: a SurfaceView whose life cycle the client set in `init` follows. */
+    /**
+     * KiteCanvas's host of the video surface: a SurfaceView whose life cycle the client set in `init`
+     * follows. It gives the surface 8 bits for each channel, where Android's own default is RGB 565,
+     * which showed bands in software-decoded pictures (#1397).
+     */
     private val surfaceView = KiteSurfaceView(context, SurfaceKind.Overlay)
 
     /** The surface the host reported ready, or null between its gone and the next ready. */

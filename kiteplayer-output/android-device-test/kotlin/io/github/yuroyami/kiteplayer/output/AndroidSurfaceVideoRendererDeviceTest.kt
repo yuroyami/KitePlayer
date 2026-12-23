@@ -225,6 +225,42 @@ class AndroidSurfaceVideoRendererDeviceTest {
         }
     }
 
+    /** A ramp of 256 greys keeps its steps. On an RGB 565 Surface at most 32 values of red come back (#1397). */
+    @Test
+    fun aGreyRampKeepsMoreThan200ValuesOfRed(): Unit = runBlocking {
+        val scenario = ActivityScenario.launch(RendererTestActivity::class.java)
+        try {
+            var activity: RendererTestActivity? = null
+            scenario.onActivity { activity = it }
+            val host = activity!!
+            assertTrue(host.surfaceCreated.await(10, TimeUnit.SECONDS), "the Surface must be created")
+            val view = host.surfaceView
+            val renderer = AndroidSurfaceVideoRenderer(
+                surface = view.holder.surface,
+                convert = { frame ->
+                    val w = frame.size.width
+                    ByteArray(w * frame.size.height * 4) { at ->
+                        if (at % 4 == 3) -1 else (at / 4 % w * 256 / w).toByte()
+                    }
+                },
+            )
+            try {
+                assertTrue(renderer.present(DeviceFrame(view.width, view.height, rotationDegrees = 0), 0))
+                val started = System.nanoTime()
+                while (renderer.presentedFrames < 1 && System.nanoTime() - started < 5_000_000_000L) Thread.sleep(10)
+                assertEquals(1L, renderer.presentedFrames)
+                Thread.sleep(100) /* one composition */
+                val shown = pixelCopy(view)
+                val reds = (0 until view.width).map { Color.red(shown.getPixel(it, view.height / 2)) }.toSet()
+                assertTrue(reds.size > 200, "the ramp came back with ${reds.size} values of red")
+            } finally {
+                renderer.close()
+            }
+        } finally {
+            scenario.close()
+        }
+    }
+
     /**
      * Shows one picture whose left half is [left] and right half is [right] after each of
      * [before], and returns the renderer's [flag] with the red channel just right of the centre of

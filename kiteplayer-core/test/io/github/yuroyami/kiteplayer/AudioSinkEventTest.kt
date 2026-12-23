@@ -425,4 +425,25 @@ class AudioSinkEventTest {
         assertEquals(AudioOutputMode.Pcm, harness.core.snapshots.value.audioOutput?.mode)
         harness.close()
     }
+
+    /** Every pass is shorter than the preload, so a prepared pass always waits (#1103). */
+    @Test
+    fun aLoopShorterThanThePreloadStillTakesANewOutput() = runTest {
+        val harness = CoreHarness(this, script = centreOnly(), publishesSinkEvents = true)
+        harness.openWithRenderer()
+        val reply = CompletableDeferred<Unit>()
+        harness.core.post(CoreCommand.SetAbLoop(1_000.milliseconds, 5_000.milliseconds, reply))
+        reply.await()
+        harness.core.play()
+        harness.run(2_500.milliseconds)
+        val speakers = ScriptedSink(accepts = stereo, publishesEvents = true)
+        harness.output.laterSinks += speakers
+        backgroundScope.launch { speakers.runDevice(harness.clock) }
+        harness.sink.publish(AudioSinkEvent.FormatChangeRequested("the output now takes 2 channels"))
+        harness.run(8_000.milliseconds)
+
+        assertTrue(speakers.isRunning, "the new output plays after two passes")
+        assertTrue(harness.sink.closed)
+        harness.close()
+    }
 }

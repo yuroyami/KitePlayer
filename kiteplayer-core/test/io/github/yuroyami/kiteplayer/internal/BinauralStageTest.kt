@@ -145,7 +145,11 @@ class BinauralStageTest {
         val (measured, _) = HrirSet.rate48000.at(30)
         assertEquals(measured.sumOf { it.toDouble() }, left.sumOf { it.toDouble() }, 0.01)
         val layout = AudioFormat(96_000, 6, SampleFormat.F32, channelLayoutMask = 0x3FL)
-        assertHeardFrom(layout, 0, 30, set)
+        // The pipeline brings such a source down first (#1257), so the stage is asked directly.
+        val stage = assertNotNull(BinauralStage.create(layout, DownmixConfig()))
+        val out = FloatArray(set.taps * 2)
+        stage.mix(FloatArray(set.taps * 6).also { it[0] = 1f }, out, set.taps)
+        assertContentEquals(left.toList(), List(set.taps) { out[2 * it] }, "the left ear from 30 degrees at 96 kHz")
     }
 
     @Test
@@ -177,6 +181,29 @@ class BinauralStageTest {
         val on = AudioPipeline(source, target, binaural = true)
         on.process(input, 1024)
         assertFalse(expected.contentEquals(on.output.copyOf(frames * 2)), "the binaural downmix changed nothing")
+    }
+
+    /** The layouts AC-3 names with side speakers, and those with speakers above, all take the stage (#1253). */
+    @Test
+    fun everyLayoutOfThreeChannelsOrMoreTakesTheStage() {
+        val rate = 48_000
+        val set = HrirSet.rate48000
+        fun layout(mask: Long) = AudioFormat(rate, mask.countOneBits(), SampleFormat.F32, channelLayoutMask = mask)
+        // 5.0, quad and 3.0 as FFmpeg's AC-3 decoder names them.
+        assertHeardFrom(layout(0x607L), 3, 110, set)
+        assertHeardFrom(layout(0x607L), 4, 250, set)
+        assertHeardFrom(layout(0x603L), 2, 110, set)
+        assertHeardFrom(layout(0x7L), 2, 0, set)
+        // 7.1.4: the four above are heard from the direction below them.
+        val above = layout(0x2D63FL)
+        listOf(8 to 30, 9 to 330, 10 to 150, 11 to 210).forEach { (channel, azimuth) -> assertHeardFrom(above, channel, azimuth, set) }
+        // 7.1 wide: the pair beside the centre is heard from the front pair.
+        listOf(6 to 30, 7 to 330).forEach { (channel, azimuth) -> assertHeardFrom(layout(0xFFL), channel, azimuth, set) }
+        // A speaker with no direction, the top centre, reaches both ears at -3 dB.
+        val (left, right) = impulse(layout(0x803L), 2)
+        assertEquals(0.70710677f, left[0], FLOAT_TOLERANCE)
+        assertEquals(0.70710677f, right[0], FLOAT_TOLERANCE)
+        assertTrue(left.drop(1).all { it == 0f })
     }
 }
 

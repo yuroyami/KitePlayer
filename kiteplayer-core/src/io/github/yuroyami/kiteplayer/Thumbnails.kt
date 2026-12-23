@@ -5,7 +5,8 @@ import kotlin.time.Duration
 /**
  * The pictures a stream carries for a seek bar's preview (#433): a DASH adaptation set of
  * thumbnail tiles, an HLS image playlist, or a WebVTT thumbnail file the item names in
- * [MediaItem.thumbnails]. Each image is a grid of tiles, one tile for each stretch of time.
+ * [MediaItem.thumbnails], or else pictures made from the film ([MediaItem.thumbnailsFromVideo]).
+ * Each image is a grid of tiles, one tile for each stretch of time.
  * [Tracks.thumbnails] lists the set, and [KitePlayer.thumbnailAt] gives the tile for a position.
  */
 public class ThumbnailSet(

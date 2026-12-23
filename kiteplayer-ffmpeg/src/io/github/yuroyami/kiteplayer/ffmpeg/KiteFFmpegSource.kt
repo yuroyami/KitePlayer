@@ -127,6 +127,7 @@ internal fun OpenedItem.toSource(): KiteFFmpegSource =
  */
 internal fun KiteFFmpegSource.attachItemFilters(media: MediaItem, readTimeout: kotlin.time.Duration? = URL_FALLBACK_READ_TIMEOUT) {
     itemUri = media.uri
+    offerFilmThumbnails(media)
     this.readTimeout = fallbackReadTimeout(media.uri, media.openOptions, readTimeout)
     videoFilterDescription = media.videoFilter
     val audioChain = media.audioFilter ?: return
@@ -155,7 +156,7 @@ public class KiteFFmpegSource internal constructor(
     /** The reader of a file still being written, when the item is one (#430). */
     private val growing: GrowingMediaIo? = null,
     /** The seek bar pictures an HLS stream, or a DASH one through its stand-in, names (#433). */
-    override val thumbnails: io.github.yuroyami.kiteplayer.spi.PlayerThumbnails? = null,
+    private val listedThumbnails: io.github.yuroyami.kiteplayer.spi.PlayerThumbnails? = null,
     /** The time of day of an HLS stream's positions, or a DASH one's through its stand-in (#444). */
     private val times: HlsTimeOfDay? = null,
     /** Moves an HLS stream to another variant without a new open, when it has one (#464). */
@@ -239,6 +240,19 @@ public class KiteFFmpegSource internal constructor(
     }
 
     private var reader: SourceReader? = null
+
+    /** The seek bar pictures made from the film itself, for an item that has no other (#1274). */
+    internal var filmThumbnails: FilmThumbnails? = null
+
+    override val thumbnails: io.github.yuroyami.kiteplayer.spi.PlayerThumbnails? get() = listedThumbnails ?: filmThumbnails
+
+    /** Lets the seek bar pictures come from [media]'s own video, when it has no others and allows it (#1274). */
+    internal fun offerFilmThumbnails(media: MediaItem) {
+        // The async runtime of the web worker has one lane, which a second reader would hold up.
+        if (source.blocking == null || listedThumbnails != null || streamRuns != null) return
+        val stream = source.streams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }
+        filmThumbnails = FilmThumbnails.of(media, stream, source.isSeekable && source.durationMicros != null)
+    }
 
     /** The item's address, which a stalled read names (#863). */
     internal var itemUri: String = ""
@@ -887,6 +901,7 @@ public class KiteFFmpegSource internal constructor(
     override fun close() {
         closeInOrder(
             { recorder?.close() },
+            { filmThumbnails?.close() },
             { dropCopies() },
             { reader?.close() },
             { reader = null },

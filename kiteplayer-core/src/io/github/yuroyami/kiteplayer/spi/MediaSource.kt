@@ -1093,6 +1093,13 @@ public interface PlayerThumbnails {
     public val set: io.github.yuroyami.kiteplayer.ThumbnailSet
 
     /**
+     * True when each picture takes work of its own, as one decoded from the film does, so of the asks
+     * that wait only the newest is worth it (#1274). The player then answers the older ones with
+     * null. False for images that several positions share.
+     */
+    public val newestOnly: Boolean get() = false
+
+    /**
      * The picture for [position], on the source's own timeline, with its start and end on that
      * timeline too, or null where no picture stands for it.
      */

@@ -25,11 +25,11 @@
 # it proves is that the ordering decisions the design took are still written where the design put
 # them.
 #
-# EIGHTEEN ordering decisions are pinned below, and eighteen is the total the design took, so the
-# check count can be read as coverage of the ordering front for the first time: five checks landed
-# first and thirteen more later, after a review of the whole real-time audio work planted three
-# mutants on then-unpinned decisions and every one passed the full gate, including TSan, which
-# grades atomicity and not ordering strength. Two of those three were worse than untested: the
+# Every ordering decision the design takes is pinned below. A new release and acquire pair in the
+# sources gets its checks here and one planted defect for each in the same change: three pairs once
+# came without, and nothing noticed a weakened one (#1282). The first review of the real-time audio
+# work planted three mutants on then-unpinned decisions and every one passed the full gate, including
+# TSan, which grades atomicity and not ordering strength. Two of those three were worse than untested: the
 # `consumed` release/acquire pair is the only happens-before edge that stops the feeder
 # overwriting ring storage the consumer is still copying out of, and the `sink->ring`
 # release/acquire pair is the edge whose own comment says a callback could otherwise read
@@ -37,7 +37,7 @@
 #
 # Usage:
 #   ./scripts/source-discipline.sh                     check, and fail on any violation
-#   ./scripts/source-discipline.sh --prove-it-can-fail  plant the sixteen defects in copies and
+#   ./scripts/source-discipline.sh --prove-it-can-fail  plant one defect for each rule in copies and
 #                                                      require each one to be rejected
 #
 set -uo pipefail
@@ -179,12 +179,12 @@ check_publication_order() {
 }
 
 
-# ---- Rules 3 to 15. Every remaining load bearing ordering decision, pinned one by one ----
+# ---- Rule 3. Every remaining load bearing ordering decision, pinned one by one ----
 #
 # One check per decision, in the shape of rule 2: the function is extracted, the exact operation
 # with its exact memory order must be present. A downgrade to relaxed, a deleted fence, or a moved
-# operation makes the pattern miss and the check fail. The five checks above pin the teardown
-# order and the written/segment publication edge; these thirteen pin the rest of the eighteen.
+# operation makes the pattern miss and the check fail. The checks above pin the teardown
+# order and the written/segment publication edge; these pin the rest.
 check_pinned_decisions() {
     # check_pinned_decisions <src dir>
     local dir="$1"
@@ -200,7 +200,8 @@ check_pinned_decisions() {
             rc=1
             return
         fi
-        if printf '%s\n' "$body" | grep -qE -- "$pattern"; then
+        # In one line, because a statement can take two.
+        if printf '%s\n' "$body" | tr '\n' ' ' | grep -qE -- "$pattern"; then
             ok "$fn: $what"
         else
             bad "$fn does not hold: $what"
@@ -269,6 +270,32 @@ check_pinned_decisions() {
         'atomic_store_explicit\(&sink->ring, ring, memory_order_release' \
         "publishes sink->ring with release at attach"
 
+    # The hold: a render that sees it also sees the `silent` that was cleared before it, and the
+    # feeder that sees `silent` also sees everything the fade consumed.
+    pin kite_rt_ring.c kprt_ring_set_hold \
+        'atomic_store_explicit\(&ring->hold,[^;]*memory_order_release' \
+        "stores hold with release"
+    pin kite_rt_render.c kprt_ring_render \
+        'atomic_load_explicit\(&ring->hold,[^;]*memory_order_acquire' \
+        "loads hold with acquire"
+    pin kite_rt_render.c kprt_ring_render \
+        'atomic_store_explicit\(&ring->silent, 1,[^;]*memory_order_release' \
+        "stores silent with release when it holds from the start"
+    pin kite_rt_render.c kprt_ring_render \
+        '&ring->silent, holding[^;]*memory_order_release' \
+        "stores silent with release at the end of a render"
+    pin kite_rt_ring.c kprt_ring_is_silent \
+        'atomic_load_explicit\(&ring->silent,[^;]*memory_order_acquire' \
+        "loads silent with acquire"
+
+    # The limiter's restart after a flush: the render that sees it sees the new consumed count.
+    pin kite_rt_ring.c kprt_ring_flush \
+        'atomic_store_explicit\(&ring->lim_reset, 1,[^;]*memory_order_release' \
+        "stores lim_reset with release"
+    pin kite_rt_render.c kprt_limit \
+        'atomic_load_explicit\(&ring->lim_reset,[^;]*memory_order_acquire' \
+        "loads lim_reset with acquire"
+
     return $rc
 }
 
@@ -334,7 +361,7 @@ if [ "${1:-}" = "--prove-it-can-fail" ]; then
     plant_and_check "written-load-relaxed" publication kite_rt_render.c \
         's|written = atomic_load_explicit(&ring->written, memory_order_acquire)|written = atomic_load_explicit(\&ring->written, memory_order_relaxed)|'
 
-    # 4 to 16. One planted mutant per pinned decision, line-targeted so the
+    # The rest. One planted mutant per pinned decision, line-targeted so the
     # identical fence text in another function is not touched. The three mutants the review
     # planted are among them: begin_write's consumed acquire, render's consumed release, and
     # attach's sink->ring release, each of which passed the WHOLE gate including TSan before
@@ -370,6 +397,21 @@ if [ "${1:-}" = "--prove-it-can-fail" ]; then
         '/^int32_t kprt_render_into/,/^}/s|(&sink->ring, memory_order_acquire)|(\&sink->ring, memory_order_relaxed)|'
     plant_and_check "attach-ring-release-relaxed" pinned kite_rt_coreaudio.c \
         's|(&sink->ring, ring, memory_order_release)|(\&sink->ring, ring, memory_order_relaxed)|'
+    # The three pairs that came later (#1282).
+    plant_and_check "hold-release-relaxed" pinned kite_rt_ring.c \
+        's|(&ring->hold, held != 0 ? 1 : 0, memory_order_release)|(\&ring->hold, held != 0 ? 1 : 0, memory_order_relaxed)|'
+    plant_and_check "hold-acquire-relaxed" pinned kite_rt_render.c \
+        's|(&ring->hold, memory_order_acquire)|(\&ring->hold, memory_order_relaxed)|'
+    plant_and_check "silent-first-release-relaxed" pinned kite_rt_render.c \
+        's|(&ring->silent, 1, memory_order_release)|(\&ring->silent, 1, memory_order_relaxed)|'
+    plant_and_check "silent-last-release-relaxed" pinned kite_rt_render.c \
+        '/&ring->silent, holding/,/;/s|memory_order_release|memory_order_relaxed|'
+    plant_and_check "silent-acquire-relaxed" pinned kite_rt_ring.c \
+        's|(&ring->silent, memory_order_acquire)|(\&ring->silent, memory_order_relaxed)|'
+    plant_and_check "limiter-reset-release-relaxed" pinned kite_rt_ring.c \
+        's|(&ring->lim_reset, 1, memory_order_release)|(\&ring->lim_reset, 1, memory_order_relaxed)|'
+    plant_and_check "limiter-reset-acquire-relaxed" pinned kite_rt_render.c \
+        's|(&ring->lim_reset, memory_order_acquire)|(\&ring->lim_reset, memory_order_relaxed)|'
 fi
 
 say ""

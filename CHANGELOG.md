@@ -491,6 +491,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- Skipping an ad while paused leaves the next ad paused, and a stop while an ad opens ends the break
+  once, as stopped (#1232). It reported each ad of the break as failed and opened the film before it
+  stopped.
 - A closed player lets go of the cover picture and the timed events, and its last snapshot keeps the
   balance, the equaliser, the sleep timer and every other setting (#1225). Nine of them read as
   their defaults.

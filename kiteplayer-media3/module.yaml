@@ -19,6 +19,10 @@ test-dependencies:
   # The adapter needs a Looper that runs, which the stub Android classes of a host test do not have.
   - $libs.robolectric
 
+test-settings:
+  # Robolectric runs on JUnit 4.
+  junit: junit-4
+
 settings:
   kotlin:
     optIns: [ androidx.media3.common.util.UnstableApi ]

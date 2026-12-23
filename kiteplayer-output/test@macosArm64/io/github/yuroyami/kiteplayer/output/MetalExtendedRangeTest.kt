@@ -165,8 +165,10 @@ class MetalExtendedRangeTest {
         for (controls in listOf(VideoAdjustments(contrast = 1.2f), VideoAdjustments(brightness = 0.1f), VideoAdjustments(gamma = 1.4f), VideoAdjustments(contrast = 0.8f, gamma = 0.8f))) {
             for (y in listOf(60, 90, 120, 150)) {
                 val signal = renderLight(y, headroom = 1f, controls = controls)[1].toDouble().pow(1 / 2.2) * 255
+                // The standard range target stops at white.
+                val shown = signal.coerceAtMost(255.0)
                 val byte = renderStandard(y, controls)
-                assertTrue(abs(signal - byte) <= 1.5, "$controls luma $y: extended $signal, standard $byte")
+                assertTrue(abs(shown - byte) <= 1.5, "$controls luma $y: extended $signal, standard $byte")
             }
         }
     }

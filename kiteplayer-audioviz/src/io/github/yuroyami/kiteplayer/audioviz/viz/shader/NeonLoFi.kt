@@ -115,7 +115,7 @@ internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEne
         paint.prepare(state, world); view.prepare(width, height, world)
     }
 
-    /** Takes the uniform [name]: [count] numbers of [values] from [from] on, which are only good during the call. */
+    /** Takes one uniform: some numbers of an array, which are only good during the call. */
     internal fun interface UniformSink {
         fun put(name: String, values: FloatArray, from: Int, count: Int)
     }

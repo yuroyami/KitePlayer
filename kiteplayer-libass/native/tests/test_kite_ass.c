@@ -54,7 +54,7 @@ typedef struct {
 } picture_stats;
 
 static picture_stats inspect(const unsigned char *packed, int size) {
-    picture_stats stats = { 0, 0, 0, 1 };
+    picture_stats stats = { 0, 0, 0, 1, 0 };
     if (size < 4) return stats;
     int count = read_int(packed);
     stats.regions = count;

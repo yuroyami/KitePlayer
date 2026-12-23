@@ -57,7 +57,7 @@ internal class OwedSeek(val at: SeekTarget, val returning: Boolean)
  * The lane cannot be trusted to close it before a park without keep: a release followed at once
  * by such a park finds the lane still in its checkpoint, and it parks again without running. So
  * the actor closes it after every park without keep and before any change, through
- * [closeVideoStash]. A seek that goes on does the same after its own park.
+ * `closeVideoStash`. A seek that goes on does the same after its own park.
  */
 internal class VideoStash {
     var frame: VideoFrame? = null
@@ -728,8 +728,8 @@ internal class OpenSession(
      *
      * The audio twin above exists because a drained decoder and an empty packet queue say
      * "demuxing and decoding finished", not "nothing is still on its way". The
-     * video lane has the same gap between [videoDecoderReceive] returning a frame and
-     * [handOver] submitting it, and end-of-stream questions asked in that gap would answer
+     * video lane has the same gap between `videoDecoderReceive` returning a frame and
+     * `handOver` submitting it, and end-of-stream questions asked in that gap would answer
      * that no frame can arrive while one is in a worker's hand.
      */
     val videoInFlight = atomic(0)

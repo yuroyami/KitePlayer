@@ -8,6 +8,10 @@ import kotlinx.cinterop.autoreleasepool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import platform.CoreGraphics.CGRectMake
+import platform.Foundation.NSDate
+import platform.Foundation.NSRunLoop
+import platform.Foundation.dateWithTimeIntervalSinceNow
+import platform.Foundation.runUntilDate
 import platform.UIKit.UIView
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.ref.WeakReference
@@ -28,7 +32,12 @@ class DroppedControlsTest {
     @Test
     fun controlsThatWereClosedAreFreed() {
         val dropped = dropped()
-        repeat(3) { GC.collect() }
+        // UIKit holds a view until its layout is committed, and Kotlin releases UIKit objects on the main
+        // queue, so both need the main run loop to turn between the collections.
+        repeat(5) {
+            GC.collect()
+            autoreleasepool { NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.05)) }
+        }
         assertNull(dropped.value, "a block of a button still holds the controls")
     }
 

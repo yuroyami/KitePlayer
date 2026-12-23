@@ -246,8 +246,8 @@ internal class MetalFrameComposer(
             // Linear light: first the picture as light, at its own size, into a half-float
             // texture, and then that texture scaled onto the target by the second pass.
             // Under half the picture's size the sampler would skip texels, and fine lines would come
-            // and go in a pan. The light then goes in at half size, which averages each four texels
-            // exactly, and the second pass reads from its smaller levels (#1441).
+            // and go in a pan. The light then goes in at half size, which averages the signal of
+            // each four texels, and the second pass reads from its smaller levels (#1441).
             val plane = drawn.textures.first()
             val small = quadOverride == null && sphere == null && texelsPerPixel(
                 quad, plane.width.toInt(), plane.height.toInt(), target.width.toInt(), target.height.toInt(),

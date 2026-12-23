@@ -322,7 +322,7 @@ class SampleBufferVideoRendererTest {
                 as io.github.yuroyami.kiteplayer.spi.RendererEvent.SurfaceLost).detail.contains("interrupted"),
             "$events",
         )
-        assertEquals(io.github.yuroyami.kiteplayer.spi.RendererEvent.SurfaceAvailable, events.last(), "$events")
+        assertEquals(io.github.yuroyami.kiteplayer.spi.RendererEvent.SurfaceAvailable, events.last { it !is io.github.yuroyami.kiteplayer.spi.RendererEvent.FramePresented }, "$events")
         collector.cancel()
         renderer.close()
         sink.release()

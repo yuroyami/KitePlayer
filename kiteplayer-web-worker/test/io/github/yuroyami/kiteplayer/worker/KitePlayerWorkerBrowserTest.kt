@@ -1169,8 +1169,8 @@ class KitePlayerWorkerBrowserTest {
 
     /**
      * libass draws an ASS track in the worker. The worker loads `kiteass.mjs` from the address
-     * the page gives, and the ASS track of `subbed.mkv` is typeset by it through both of the clip's
-     * cues, at 0.5 to 3 s and 3.5 to 6 s.
+     * the page gives, and the ASS track of `typeset.mkv`, which brings its own font, is typeset by it
+     * through all of the clip's cues, the last of which ends after 7 s.
      *
      * The typesetter is named in the state as soon as the track has one, before the module has
      * landed, and named no more when the module fails to load, with
@@ -1196,11 +1196,11 @@ class KitePlayerWorkerBrowserTest {
             try {
                 subscribed.await()
                 player.setViewport(640, 360, 1f)
-                player.open(MediaItem("$media/subbed.mkv"))
-                assertEquals(TrackChange.Applied(TrackKind.Subtitle, TrackId(2)), player.selectTrack(TrackKind.Subtitle, TrackId(2)))
+                player.open(MediaItem("$media/typeset.mkv"))
+                assertEquals(TrackChange.Applied(TrackKind.Subtitle, TrackId(1)), player.selectTrack(TrackKind.Subtitle, TrackId(1)))
                 val typesetter = withTimeout(30.seconds) { player.state.first { it.subtitleTypesetter != null } }.subtitleTypesetter
                 player.play()
-                withTimeout(60.seconds) { player.progress.first { it.position >= 6.5.seconds } }
+                withTimeout(60.seconds) { player.progress.first { it.position >= 7.2.seconds } }
                 val unavailable = generateSequence { events.tryReceive().getOrNull() }
                     .mapNotNull { (it as? PlayerEvent.Warning)?.warning as? PlaybackWarning.TypesetterUnavailable }
                     .firstOrNull()

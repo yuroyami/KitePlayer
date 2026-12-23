@@ -9,7 +9,6 @@ import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.VideoTransform
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
-import kotlin.js.JsFun
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

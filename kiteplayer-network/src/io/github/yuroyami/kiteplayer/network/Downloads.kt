@@ -15,6 +15,9 @@ import io.github.yuroyami.kiteplayer.SegmentStoreEntry
 internal class Downloads(val store: SegmentStore, val offline: Boolean, val itemUri: String) {
     private val reuse = SegmentReuse(store)
 
+    /** An address that is read from the network although it is stored, or null (#1118). */
+    var refetched: String? = null
+
     /**
      * The name of the entry for [uri]: its address without a login. The login of the item does not
      * count, unlike in a playback cache, or a download is lost when its token changes (#1093).
@@ -26,6 +29,7 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
      * the spans, which a reader does when it closes.
      */
     fun find(uri: String): Pair<StoredResponse, StoredSpans>? {
+        if (uri == refetched) return null
         val name = name(uri)
         val entry = try {
             store.open(name)
@@ -60,6 +64,9 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
     private fun own(kind: String): String =
         sha256Hex(listOf(kind, store.namespace, itemUri).joinToString("\u0000").encodeToByteArray())
 
+    /** How far this download has come, or null when it never started. */
+    fun state(): DownloadState? = store.open(stateName).use { entry -> entry.record?.let(DownloadState::decode) }
+
     /** The names that the list of this download holds, or none when it has no list. */
     fun listed(): List<String> = store.open(listName).use { entry -> entry.record?.let(::decodeList) }.orEmpty()
 
@@ -70,15 +77,26 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
         if (itemUri !in items) putItems(items + itemUri)
     }
 
+    /** Cuts the list of this download down to [names], and removes the resources that only the rest of it needed. */
+    fun keepOnly(names: Set<String>) = indexLock.withLock {
+        val unneeded = listed().filter { it !in names }
+        if (unneeded.isEmpty()) return@withLock
+        drop(unneeded, items(store))
+        store.open(listName).use { it.putRecord(encodeList(names.toList())) }
+    }
+
+    /** Removes each of [names] that no other download among [items] lists (#1277). Called under [indexLock]. */
+    private fun drop(names: List<String>, items: List<String>) {
+        if (names.isEmpty()) return
+        val needed = HashSet<String>()
+        for (other in items) if (other != itemUri) needed += Downloads(store, offline = false, other).listed()
+        for (name in names) if (name !in needed) store.remove(name)
+    }
+
     /** Removes this download, and each of its resources that no other download of the store lists (#1277). */
     fun remove() = indexLock.withLock {
         val items = items(store)
-        val names = listed()
-        if (names.isNotEmpty()) {
-            val needed = HashSet<String>()
-            for (other in items) if (other != itemUri) needed += Downloads(store, offline = false, other).listed()
-            for (name in names) if (name !in needed) store.remove(name)
-        }
+        drop(listed(), items)
         store.remove(listName)
         store.remove(stateName)
         if (itemUri in items) putItems(items - itemUri)
@@ -131,8 +149,15 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
  * How far a download has come, in an entry of its own beside the list of its resources, so a
  * status reads one small record and not one for each segment (#1293).
  */
-internal class DownloadState(val done: Int, val total: Int, val bytes: Long) {
-    fun encode(): ByteArray = "$HEADER\ndone=$done\ntotal=$total\nbytes=$bytes".encodeToByteArray()
+internal class DownloadState(
+    val done: Int,
+    val total: Int,
+    val bytes: Long,
+    /** What the download was asked to take, as [DownloadSelection.key] writes it, so another choice is noticed (#1118). */
+    val selection: String = "",
+) {
+    fun encode(): ByteArray =
+        "$HEADER\ndone=$done\ntotal=$total\nbytes=$bytes\nselection=$selection".encodeToByteArray()
 
     companion object {
         private const val HEADER = "kite-download-state 1"
@@ -145,6 +170,7 @@ internal class DownloadState(val done: Int, val total: Int, val bytes: Long) {
                 done = values["done"]?.toIntOrNull() ?: return null,
                 total = values["total"]?.toIntOrNull() ?: return null,
                 bytes = values["bytes"]?.toLongOrNull() ?: return null,
+                selection = values["selection"].orEmpty(),
             )
         }
     }

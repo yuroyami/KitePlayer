@@ -37,6 +37,11 @@ Cancelling the collection pauses the download. Collecting again, even in a new p
 new store over the same directory, resumes it: a resource that is stored is not fetched again, and
 a large file goes on after its last stored part of about 4 MB. A file that changed on the server, by
 its tag, its date or its size, starts again, and so does one whose server gives no ranges.
+
+Collecting with another `DownloadSelection` changes the download. It reads the playlist from the
+server again and fetches what the new choice adds, such as a second language. The renditions of the
+old choice stay until the new ones are whole, and are removed then.
+
 `KiteDownloads.status` reads how far a download came with no request, and `KiteDownloads.remove`
 takes it out of the store. A segment that two downloads share stays until the last of them is
 removed. `KiteDownloads.items` lists the addresses of the items that a store holds.

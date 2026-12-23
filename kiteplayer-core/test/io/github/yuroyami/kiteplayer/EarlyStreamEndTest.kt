@@ -277,4 +277,26 @@ class EarlyStreamEndTest {
         assertTrue(tail > 48_000 / 10, "only $tail frames of the last sound were heard")
         harness.close()
     }
+
+    /** A stream that is over has nothing left to buffer, so it does not hold the figure at zero (#1233). */
+    @Test
+    fun aStreamThatEndedDoesNotHideWhatTheOtherHasBuffered() = runTest {
+        for (script in listOf(
+            MediaScript(durationUs = 120_000_000, videoIsCoverArt = true, videoEndUs = 40_000),
+            MediaScript(durationUs = 120_000_000, videoEndUs = 2_000_000),
+            MediaScript(
+                durationUs = 120_000_000,
+                hasAudio = false,
+                additionalAudioTracks = listOf(ScriptedAudioTrack(index = 1, marker = 1f, packetEndUs = 2_000_000)),
+            ),
+        )) {
+            val harness = CoreHarness(this, script = script)
+            harness.openWithRenderer()
+            harness.core.play()
+            harness.run(5.seconds)
+            val ahead = harness.core.progress.value.bufferedAhead
+            assertTrue(ahead > 5.seconds, "nothing is shown as buffered: $ahead")
+            harness.close()
+        }
+    }
 }

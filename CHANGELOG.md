@@ -491,6 +491,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- `Progress.bufferedAhead` leaves out a stream that has ended (#1233). It read zero for a song with
+  a cover picture, and for a film whose picture or sound ends first.
 - Skipping an ad while paused leaves the next ad paused, and a stop while an ad opens ends the break
   once, as stopped (#1232). It reported each ad of the break as failed and opened the film before it
   stopped.

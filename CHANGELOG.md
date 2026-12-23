@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- Java can attach the media session with `KitePlayerMediaSession.attach`, on Android and the
+  desktop, and build the notification options with `MediaNotificationOptionsBuilder` (#1222).
+- `systemCaptionsWanted` reads on Android and Apple whether the viewer turned captions on for every
+  app, and `SubtitleConfig.withSystemCaptions` chooses subtitle tracks by it (#1333).
 - On Android, `KitePlayerMediaButtonReceiver` lets the play button of a headset play what
   `KitePlayerResumption` saved after Android stopped the app (#1332).
 - `KitePlayer.reconfigure` changes the configuration of a player that plays, such as hardware

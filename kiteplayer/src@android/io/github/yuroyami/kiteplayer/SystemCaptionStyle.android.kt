@@ -30,6 +30,23 @@ public fun systemSubtitleScale(context: Context): Float {
 }
 
 /**
+ * Whether the viewer asked Android for captions, and in which language (#1333), or null when this
+ * device has no caption settings. Android has captions on or off, so the answer is
+ * [CaptionsWanted.Always] or [CaptionsWanted.No]. With no language chosen there, it is the language of
+ * the device. [SubtitleConfig.withSystemCaptions] applies it to the choice of a track.
+ */
+public fun systemCaptionsWanted(context: Context): SystemCaptions? {
+    val manager = context.getSystemService(CaptioningManager::class.java) ?: return null
+    return captionsWantedOf(manager.isEnabled, manager.locale, Locale.getDefault())
+}
+
+/** Android's caption switch and language, as the player reads them. */
+internal fun captionsWantedOf(enabled: Boolean, language: Locale?, device: Locale): SystemCaptions = SystemCaptions(
+    wanted = if (enabled) CaptionsWanted.Always else CaptionsWanted.No,
+    languages = listOf((language?.takeIf { it.language.isNotEmpty() } ?: device).toLanguageTag()),
+)
+
+/**
  * Applies the viewer's system caption settings to this player now, its [systemSubtitleStyle] and
  * [systemSubtitleScale], and again at every change of them, until the handle is closed (#679).
  * While the viewer has captions off, it takes the override away and sets the scale back to 1, so

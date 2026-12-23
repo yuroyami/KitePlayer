@@ -475,6 +475,33 @@ public class KitePlayerMediaSession(
         }
     }
 
+
+    public companion object {
+        /**
+         * Creates the media session of [player], as the Kotlin extension `attachMediaSession` does,
+         * for Java, which cannot call a function that takes a [Duration] (#1222). Each argument
+         * after [context] may be left out, and [skipIntervalMillis] is the skip interval in
+         * milliseconds.
+         *
+         * ```java
+         * KitePlayerMediaSession session = KitePlayerMediaSession.attach(player, context, options);
+         * ```
+         *
+         * @throws IllegalStateException when [notification] is given and the manifest does not
+         *         declare [KitePlayerMediaService].
+         */
+        @JvmStatic
+        @JvmOverloads
+        public fun attach(
+            player: KitePlayer,
+            context: Context,
+            notification: MediaNotificationOptions? = null,
+            background: BackgroundPolicy? = BackgroundPolicy.ContinueAudio,
+            interruptions: InterruptionPolicy? = InterruptionPolicy(),
+            skipIntervalMillis: Long = 15_000,
+        ): KitePlayerMediaSession =
+            player.attachMediaSession(context, notification, background, interruptions, skipIntervalMillis.milliseconds)
+    }
 }
 
 private const val LIBRARY_TAG = "MediaLibrary"

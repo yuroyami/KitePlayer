@@ -205,6 +205,25 @@ class PaletteTest {
         keyConfidence = keyConfidence,
     )
 
+    /** A rising walk of a palette never steps back to its first colour (#1223). */
+    @Test
+    fun aRisingWalkHasNoStepOnAnyPalette() {
+        val wrong = ArrayList<String>()
+        for (palette in VizPalette.entries) {
+            for ((read, colour) in listOf<Pair<String, (Float) -> Color>>("cycled" to { palette.cycled(it) }, "vivid" to { palette.vividAt(it, 0.7f) })) {
+                var most = 0f
+                var last = colour(-1f)
+                for (i in 1..4_000) {
+                    val now = colour(-1f + i / 1_000f)
+                    most = maxOf(most, now.toOklab().distanceTo(last.toOklab()))
+                    last = now
+                }
+                if (most > 0.02f) wrong += "${palette.name} $read steps by $most"
+            }
+        }
+        assertTrue(wrong.isEmpty(), wrong.joinToString("; "))
+    }
+
     /** At black every hue passes the gamut test, and the search must not take that for a cusp (#1466). */
     @Test
     fun noHueHasItsCuspNearBlack() {

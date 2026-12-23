@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.audioviz.viz
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.lerp
 import kotlin.math.floor
 
 /**
@@ -36,7 +37,18 @@ public class VizPalette internal constructor(
     private val groundStop: Oklch,
     public val baseHue: Float,
     public val hueSpan: Float,
+    /**
+     * How much of what a drawing shows is its own look, 1 for the palette of an [ArtistLook] and 0
+     * for any other. A fade mixes it, so a drawing with colours of its own fades into them (#1463).
+     */
+    internal val ownShare: Float = 0f,
+    /** The same for a palette that goes round the whole circle, which only [Prism] does. */
+    internal val circleShare: Float = if (hueSpan >= 360f) 1f else 0f,
 ) {
+    /** The degrees that the key of the music has turned this palette by (#1474). */
+    internal var keyTurn: Float = 0f
+        private set
+
     public val low: Color = lowStop.toColor()
     public val mid: Color = midStop.toColor()
     public val high: Color = highStop.toColor()
@@ -55,8 +67,9 @@ public class VizPalette internal constructor(
     }
 
     /**
-     * A colour from this palette's own span. [position] wraps, so feeding it a rising number
-     * cycles forever.
+     * A colour from this palette's own span. A rising [position] cycles forever: it crosses the
+     * span from 0 to 1 and comes back from 1 to 2, so there is no step where a turn ends. A palette
+     * that goes round the whole circle of hues goes on round it instead.
      *
      * [value] sets how light it is and [saturation] how colourful. Two colours asked for at the
      * same [value] look equally bright.
@@ -67,12 +80,28 @@ public class VizPalette internal constructor(
         value: Float = 1f,
         alpha: Float = 1f,
     ): Color {
-        val wrapped = position - floor(position)
-        return colourOf(
-            lightness = (0.24f + 0.64f * value).coerceIn(0f, 1f),
-            chroma = saturation.coerceIn(0f, 1f) * MOST_CHROMA,
-            hue = baseHue + wrapped * hueSpan,
-            alpha = alpha,
+        return cycling(position) { hue ->
+            colourOf(
+                lightness = (0.24f + 0.64f * value).coerceIn(0f, 1f),
+                chroma = saturation.coerceIn(0f, 1f) * MOST_CHROMA,
+                hue = hue,
+                alpha = alpha,
+            )
+        }
+    }
+
+    /**
+     * [read] at the hue of [position]: there and back over a span, or on round the whole circle. A
+     * fade between a palette of each kind mixes the two readings, because no walk of hues between
+     * them is free of a step (#1223).
+     */
+    internal inline fun cycling(position: Float, read: (Float) -> Color): Color = when {
+        circleShare <= 0f -> read(baseHue + thereAndBack(position) * hueSpan)
+        circleShare >= 1f -> read(baseHue + (position - floor(position)) * hueSpan)
+        else -> lerp(
+            read(baseHue + thereAndBack(position) * hueSpan),
+            read(baseHue + (position - floor(position)) * hueSpan),
+            circleShare,
         )
     }
 
@@ -87,14 +116,12 @@ public class VizPalette internal constructor(
      * must be dark or near white asks for its lightness with [vividAt] instead.
      */
     internal fun vivid(position: Float, lift: Float = 0f, alpha: Float = 1f, headroom: Float = 0.03f): Color {
-        val wrapped = position - floor(position)
-        return vividColour(baseHue + wrapped * hueSpan, lift, alpha, headroom)
+        return cycling(position) { hue -> vividColour(hue, lift, alpha, headroom) }
     }
 
     /** [vivid] at an explicit [lightness], for dark roots and near-white tips. */
     internal fun vividAt(position: Float, lightness: Float, alpha: Float = 1f, headroom: Float = 0.03f): Color {
-        val wrapped = position - floor(position)
-        return vividHue(baseHue + wrapped * hueSpan, lightness.coerceIn(0f, 1f), alpha, headroom)
+        return cycling(position) { hue -> vividHue(hue, lightness.coerceIn(0f, 1f), alpha, headroom) }
     }
 
     private fun vividHue(hue: Float, lightness: Float, alpha: Float, headroom: Float): Color =
@@ -135,6 +162,8 @@ public class VizPalette internal constructor(
             groundStop.blend(other.groundStop, mix),
             baseHue = baseHue + turn * mix,
             hueSpan = hueSpan + (other.hueSpan - hueSpan) * mix,
+            ownShare = ownShare + (other.ownShare - ownShare) * mix,
+            circleShare = circleShare + (other.circleShare - circleShare) * mix,
         )
     }
 
@@ -148,7 +177,10 @@ public class VizPalette internal constructor(
         groundStop.copy(hue = groundStop.hue + degrees),
         baseHue = baseHue + degrees,
         hueSpan = hueSpan,
-    )
+        ownShare = ownShare,
+        circleShare = circleShare,
+    ).also { it.keyTurn = keyTurn + degrees }
+
 
     override fun toString(): String = name
 
@@ -347,6 +379,29 @@ public class VizPalette internal constructor(
  * still being built.
  */
 private const val RAMP_STEPS = 256
+
+/**
+ * [own], a drawing's own colour, for [share] of it, and [other], what it reads from the palette, for
+ * the rest. The share comes from [VizPalette.ownShare], so a change of palette fades (#1463).
+ */
+internal inline fun ownOr(share: Float, own: () -> Color, other: () -> Color): Color = when {
+    share >= 1f -> own()
+    share <= 0f -> other()
+    else -> lerp(other(), own(), share)
+}
+
+/** [own] and [other] in the same order, mixed as [ownOr] mixes one colour. */
+internal fun ownOrStops(share: Float, own: Array<Color>, other: () -> Array<Color>): Array<Color> {
+    if (share >= 1f) return own
+    val read = other()
+    return if (share <= 0f) read else Array(own.size) { lerp(read[it], own[it], share) }
+}
+
+/** A walk from 0 to 1 and back as [position] rises by 2, which is [position] itself between 0 and 1. */
+internal fun thereAndBack(position: Float): Float {
+    val turn = position - 2f * floor(position / 2f)
+    return if (turn <= 1f) turn else 2f - turn
+}
 
 /** As colourful as anything here gets. Beyond this a screen starts clipping. */
 private const val MOST_CHROMA = 0.17f

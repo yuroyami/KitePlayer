@@ -20,7 +20,7 @@ import kotlin.time.Duration
  * it afterwards is invisible to that decision. It is not a bug here and it cannot be fixed here:
  * controls that must be clickable ON TOP of the video belong in a borderless window owned by this
  * window, and controls that do not overlap the video need nothing special. Measured across seven
- * arrangements on 2026-08-30, in `kiteplayer-sample-desktop/INTEROP-SPIKE.md`.
+ * arrangements, in `kiteplayer-sample-desktop/INTEROP-SPIKE.md`.
  *
  * The player is never owned here, exactly as on the other platforms: opening media, playing,
  * seeking and closing stay the caller's, and this composable leaving composition stops the

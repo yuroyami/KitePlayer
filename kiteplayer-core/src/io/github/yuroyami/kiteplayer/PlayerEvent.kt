@@ -22,7 +22,12 @@ import kotlin.time.Duration
  */
 public sealed interface PlayerEvent {
 
-    /** Loading finished and the first frame is ready. Carries the media that opened. */
+    /**
+     * Loading finished, and the player is paused at the start position. Carries the media that opened.
+     *
+     * The first frame is normally ready. On a slow source it may not be, and then
+     * [PlaybackWarning.StartupIncomplete] says that playback begins with a wait for data (#1290).
+     */
     public data class Opened(val media: MediaItem, val tracks: Tracks) : PlayerEvent
 
     /**

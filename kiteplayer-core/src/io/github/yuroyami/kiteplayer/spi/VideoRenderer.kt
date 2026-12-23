@@ -28,9 +28,20 @@ import kotlinx.coroutines.flow.Flow
  *    presented are counted as refused in `PlaybackStats.refusedFrames`, not as dropped, and audio
  *    keeps playing, because a minimised window should not stop the sound.
  * 6. A renderer may be attached and detached at any time, including while playing. Ordinary video
- *    decoding does not depend on one existing. A renderer-coupled decoder is considered only when
- *    its renderer is attached before the media session opens; attaching later does not replace the
- *    active decoder.
+ *    decoding does not depend on one existing. A renderer attached before the open offers its own
+ *    decoders ([videoDecoderFactories]) first. Attaching one later, or in place of another, keeps the
+ *    active decoder, except in four cases where the player builds the video path again at the same
+ *    position and keeps the play state (#1290):
+ *    - the active decoder belongs to the renderer that was replaced;
+ *    - the new renderer composes Dolby Vision and the one before does not, or the other way round,
+ *      for a stream that needs it (#459);
+ *    - one of the two draws an anaglyph and the other does not, for a stereo 3D video that this
+ *      changes (#697);
+ *    - the new renderer has a decoder of its own for the stream, which the open could not ask (#384).
+ *      This is the usual order on Android, where an app opens first and shows the view after that.
+ *
+ *    On a source that cannot seek the path stays as it is. In the first two cases
+ *    `PlaybackWarning.CommandRefused` says so.
  */
 public interface VideoRenderer : AutoCloseable {
 
@@ -38,9 +49,8 @@ public interface VideoRenderer : AutoCloseable {
      * Decoder factories that require this renderer's surface or graphics context.
      *
      * When this renderer is attached before open, these candidates are tried before the media
-     * backend's factories. Attaching a renderer after open keeps the active decoder, with one
-     * exception: replacing the renderer the active decoder is coupled to rebuilds the video path
-     * against the replacement (see KitePlayer.attachRenderer).
+     * backend's factories. A renderer attached after the open can still take the picture over. Rule 6
+     * of [VideoRenderer] lists when.
      */
     public fun videoDecoderFactories(): List<VideoDecoderFactory> = emptyList()
 

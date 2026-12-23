@@ -1847,10 +1847,11 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * and releases frames, counting them as `PlaybackStats.headlessFrames`, so detaching costs the picture
      * and nothing else.
      *
-     * Replacing a renderer the active video decoder is coupled to (its factory came from that
-     * renderer) rebuilds the video path against the new renderer at the current position, keeping
-     * the play state; on a source that cannot seek the rebuild is refused with a
-     * `PlaybackWarning.CommandRefused` and playback continues without a usable picture.
+     * A renderer attached while media is open keeps the active video decoder, except in the four cases
+     * that rule 6 of `VideoRenderer` lists, such as a renderer with a decoder of its own. The player
+     * then builds the video path again at the current position and keeps the play state. On a source
+     * that cannot seek it does not, and when the active decoder belonged to the renderer before,
+     * playback goes on with no picture and a `PlaybackWarning.CommandRefused`.
      * Re-attaching the same renderer object never rebuilds. A replacement while not playing
      * repaints one frame so the new renderer is not blank.
      *

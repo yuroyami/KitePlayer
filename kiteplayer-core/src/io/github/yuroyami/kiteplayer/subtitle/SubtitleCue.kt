@@ -150,15 +150,15 @@ public data class StyledSpan(
  *
  * ## What the built-in rasterizers actually apply
  *
- * A parser fills every field it can read. The three built-in rasterizers do NOT all use every one,
- * so this is what a consumer can rely on. Measured against the tree 2026-08-30.
+ * A parser fills every field it can read. The four built-in rasterizers do not all use every one
+ * in full, so this is what a consumer can rely on.
  *
- * | Field | Desktop | Apple | Android |
- * |---|---|---|---|
- * | [primaryColor], [bold], [italic], [underline], [strikeThrough] | per span | per span | per span |
- * | [fontSizePx], [relativeSize], [outlineColor], [outlineWidthPx] | per span | per span | per span |
- * | [fontFamily] | per span | per span | per span |
- * | [shadowColor], [shadowOffsetPx] | first span, whole cue | first span, whole cue | first span, whole cue |
+ * | Field | Desktop | Apple | Android | Web |
+ * |---|---|---|---|---|
+ * | [primaryColor], [bold], [italic], [underline], [strikeThrough] | per span | per span | per span | per span |
+ * | [fontSizePx], [relativeSize], [outlineColor], [outlineWidthPx] | per span | per span | per span | per span |
+ * | [fontFamily] | per span | per span | per span | per span |
+ * | [shadowColor], [shadowOffsetPx] | first span, whole cue | first span, whole cue | first span, whole cue | first span, whole cue |
  *
  * "First span, whole cue" means a cue whose spans disagree renders with the FIRST span's value
  * everywhere. Only the shadow works that way now: it changes the cue's bitmap SIZE, so two spans
@@ -307,7 +307,7 @@ public class CueLayout(
      */
     public val authoredHeight: Int? = null,
     /**
-     * How lines break. All three built-in rasterizers honour it.
+     * How lines break. All four built-in rasterizers honour it.
      *
      * Each of them still uses its own platform line breaker, so shaping and bidi stay the
      * platform's; this only decides the WIDTH that breaker is given. See [CueWrap].
@@ -709,12 +709,9 @@ public class BitmapRegion(
 /**
  * PREMULTIPLIED RGBA8888, row major, no padding.
  *
- * Premultiplied is what both platform rasterizers actually produce (Android's ARGB_8888 copy
- * and CoreGraphics' premultiplied context) and what the Compose and Metal consumers upload
- * without conversion. The 2026-08-17 audit found this doc claiming straight alpha while half
- * the consumers premultiplied AGAIN, turning white 50% text grey; one written contract with
- * raw-copy consumers is the fix. A producer that computes straight colour premultiplies once
- * at emit and documents it, as the libass renderer does.
+ * Premultiplied is what the platform rasterizers produce and what the renderers upload without a
+ * conversion, so do not multiply these pixels by their alpha again: white text at half opacity would
+ * turn grey. A producer that computes straight colour premultiplies once, when it makes the bitmap.
  */
 @OptIn(KitePlayerInternalApi::class)
 public class RgbaBitmap internal constructor(

@@ -74,7 +74,7 @@ public fun interface AwtCanvasDecoration {
  *
  * Compose draws the whole window as one scene on one clock, so heavy UI work delays the picture.
  * This renderer paints a heavyweight AWT canvas off that clock through a `BufferStrategy`, which
- * the window server presents independently. Measured 2026-08-30: with the Compose frame
+ * the window server presents independently. Measured: with the Compose frame
  * clock choked to 8 percent of its rate, a canvas painted this way kept 100 percent of its own.
  *
  * ### The ownership rule that matters most

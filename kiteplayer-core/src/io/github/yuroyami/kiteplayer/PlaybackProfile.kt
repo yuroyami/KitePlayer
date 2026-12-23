@@ -11,7 +11,7 @@ import kotlin.time.Duration.Companion.seconds
  * The engine stays backend-agnostic, so [decoderOptions] are plain `av_opt_set` strings here;
  * the FFmpeg backend accepts them at construction (`KiteFFmpegMediaBackend(decoderOptions)`) and
  * applies them through its typed layer. A profile is a VALUE: [toString] prints exactly what it
- * compiles to, which is what the diagnostics dump carries (law 4).
+ * compiles to, which is what the diagnostics dump carries.
  *
  * The decoder options and low-delay decoding reach only the backend's own decoders. A stream that
  * the backend tunes with them therefore skips a renderer's own decoder, such as the MediaCodec

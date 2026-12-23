@@ -247,14 +247,16 @@ public sealed class PlaybackWarning {
      * Frames are being dropped to keep up with the clock.
      *
      * Emitted from the stats tick when 5 or more frames were dropped since the previous one, so the
-     * rate limit is `PlayerConfig.statsInterval`, one second by default. The running total is also in
-     * `PlaybackStats.droppedFramesLate` for a caller who would rather diff two samples.
+     * rate limit is `PlayerConfig.statsInterval`. [droppedInLastSecond] counts the drops of that whole
+     * interval. It is one second by default, which gives the property its name, and two seconds with
+     * [PlaybackProfile.Battery] (#1290). The running total is also in `PlaybackStats.droppedFramesLate`
+     * for a caller who would rather diff two samples.
      */
     public data class FrameDropping(val droppedInLastSecond: Int) : PlaybackWarning() {
         override val fields: Map<String, String>
             get() = super.fields + mapOf("dropped" to droppedInLastSecond.toString())
 
-        override val message: String get() = "dropping frames: $droppedInLastSecond in the last second"
+        override val message: String get() = "dropping frames: $droppedInLastSecond since the last statistics"
     }
 
     /**
@@ -469,20 +471,9 @@ public sealed class PlaybackWarning {
     }
 
     /**
-     * DEPRECATED 2026-08-25 and NEVER EMITTED.
-     *
-     * It said two things at once and one of them was false. The engine has tone mapped HDR since
-     * 2026-08-16, `HdrToneMap` on both software conversion paths and `kp_tone_map` in the Metal
-     * shader, so "no tone mapping" was wrong for every built-in display path. It stayed true only
-     * for BT.2020 constant luminance, which now has its own type.
-     *
-     * Handle [HdrToneMapped] and [ColorApproximated] instead. The one case where "not tone mapped"
-     * is still true, a caller taking RAW frames and converting them itself, is documented on the
-     * frame-access surface where that caller will meet it, rather than as a warning every viewer
-     * sees.
-     *
-     * Kept rather than deleted because consumers pin 0.x source compatibility; removal is a
-     * version decision.
+     * The player never emits this warning, because every built-in display path tone maps HDR. Handle
+     * [HdrToneMapped] and [ColorApproximated] instead. A caller that takes raw frames and converts
+     * them itself gets them without tone mapping. The type stays so that code that names it compiles.
      */
     @Deprecated(
         "The engine tone maps HDR. Handle HdrToneMapped and ColorApproximated instead.",

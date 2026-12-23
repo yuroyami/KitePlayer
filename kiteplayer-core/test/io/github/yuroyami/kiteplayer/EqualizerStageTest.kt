@@ -215,4 +215,22 @@ class EqualizerStageTest {
         assertTrue(gain in 1.95..2.05, "+6 dB at 31.25 Hz measured a factor of $gain")
         assertEquals(1.0, gainDbAt(20.0, 352_800, bandGains(0 to 6f)) / gainDbAt(20.0, 48_000, bandGains(0 to 6f)), 0.02, "the gain at 20 Hz")
     }
+
+    /** The gain at each centre is the number on its slider, whatever its neighbours are at (#1239). */
+    @Test
+    fun theGainAtEachCentreIsItsSlider() {
+        val settings = listOf(
+            EqualizerSettings(List(10) { 6f }),
+            EqualizerSettings(List(10) { 12f }),
+            EqualizerSettings(listOf(6f, 3f, 0f, -3f, -6f, -6f, -3f, 0f, 3f, 6f)),
+            bandGains(5 to 6f),
+            EqualizerSettings(List(10) { if (it % 2 == 0) 12f else -12f }),
+        )
+        for (setting in settings) {
+            for (band in EqualizerSettings.Bands.indices) {
+                val measured = gainDbAt(EqualizerSettings.Bands[band].toDouble(), rate, setting)
+                assertEquals(setting.gainsDb[band].toDouble(), measured, 0.1, "band $band of ${setting.gainsDb}")
+            }
+        }
+    }
 }

@@ -432,6 +432,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   range when they are built, not only in the setter. An app that builds one from a settings file has
   to catch that (#1260).
 - `Thumbnails.at` takes all its pictures with one decoder (#1202).
+- Each equalizer band gives exactly the gain on its slider at its centre. Neighbouring bands used to
+  add up, so a preset with several raised bands now sounds softer than before (#1239).
 - The web artifacts end in `-wasm-js` again, for example `kiteplayer-wasm-js`. Kotlin Toolchain
   0.15.0 builds this release and uses the names that the Kotlin Gradle plugin uses. Releases
   0.3.0 and 0.4.0 published them with `-wasmjs`. A dependency on the module itself, such as

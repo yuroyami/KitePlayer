@@ -4,15 +4,19 @@ import io.github.yuroyami.kiteplayer.EqualizerSettings
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.tan
 
 /**
  * Ten peaking filters per channel, in series.
  *
  * Each band is one biquad from the standard cookbook: a peaking equaliser whose magnitude response
- * at its own centre frequency is exactly the gain asked for, and which tends to unity a couple of
- * octaves either side. Ten of them in series is what a graphic equaliser IS, and the reason to
+ * at its own centre frequency is exactly the gain it is given, and which tends to unity a couple of
+ * octaves either side. A filter still has a part of its gain at the centres of its neighbours, so
+ * the ten sliders are not the ten filter gains: [filterGains] works out the filters whose sum is the
+ * curve the sliders draw (#1239). Ten of them in series is what a graphic equaliser IS, and the reason to
  * write it here rather than reach for a filter chain is that this runs on every buffer of every
  * platform, wasm included, and must cost nothing when it is switched off.
  *
@@ -70,13 +74,71 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
             val centre = EqualizerSettings.Bands[band]
             val active = centre * 2f < sampleRate
             bandActive[band] = active
-            if (!active) continue
-            writeCoefficients(band, centre, settings.gainsDb[band])
+        }
+        val gains = filterGains(settings.gainsDb)
+        for (band in 0 until bandCount) {
+            if (bandActive[band]) writeCoefficients(band, EqualizerSettings.Bands[band], gains[band])
         }
     }
 
+    /** The share of each active band's gain, in decibels, that lands at each active centre, inverted. */
+    private var unmix: Array<DoubleArray>? = null
+
+    /**
+     * The filter gains, in decibels, whose sum at each active centre is the slider's own (#1239).
+     *
+     * In decibels the response of a filter grows almost in step with its gain, so ten equations
+     * solved once are nearly right, and each pass solves them again for what is left. Every curve of
+     * sliders within 12 dB either way is within [GAIN_TOLERANCE_DB] in five passes, and the steepest,
+     * sliders that alternate between the two ends, needs filters of 20 dB.
+     */
+    private fun filterGains(sliders: List<Float>): DoubleArray {
+        val active = (0 until bandCount).filter { bandActive[it] }
+        val inverse = unmix ?: invert(
+            Array(active.size) { at ->
+                DoubleArray(active.size) { responseDb(active[it], PROBE_DB, active[at]) / PROBE_DB }
+            },
+        ).also { unmix = it }
+        val gains = DoubleArray(bandCount)
+        for (pass in 0 until MAX_PASSES) {
+            val left = DoubleArray(active.size) { at ->
+                sliders[active[at]] - active.sumOf { responseDb(it, gains[it], active[at]) }
+            }
+            if (left.all { abs(it) < GAIN_TOLERANCE_DB }) break
+            for (row in active.indices) {
+                gains[active[row]] += active.indices.sumOf { inverse[row][it] * left[it] }
+            }
+        }
+        return gains
+    }
+
+    /** The gain in decibels that band [band], set to [gainDb], has at the centre of band [at]. */
+    private fun responseDb(band: Int, gainDb: Double, at: Int): Double {
+        val a = 10.0.pow(gainDb / 40.0)
+        // The frequency as the analogue filter behind the cookbook's sees it, in units of its centre.
+        val w = tan(PI * EqualizerSettings.Bands[at] / sampleRate) / tan(PI * EqualizerSettings.Bands[band] / sampleRate)
+        val off = (1.0 - w * w).pow(2)
+        return 10.0 * log10((off + (a * w / Q).pow(2)) / (off + (w / (a * Q)).pow(2)))
+    }
+
+    /** The inverse of [matrix], by elimination. The largest share of every band is at its own centre. */
+    private fun invert(matrix: Array<DoubleArray>): Array<DoubleArray> {
+        val size = matrix.size
+        val rows = Array(size) { row -> DoubleArray(2 * size) { if (it < size) matrix[row][it] else if (it - size == row) 1.0 else 0.0 } }
+        for (pivot in 0 until size) {
+            val scale = rows[pivot][pivot]
+            for (at in rows[pivot].indices) rows[pivot][at] /= scale
+            for (row in 0 until size) {
+                if (row == pivot) continue
+                val factor = rows[row][pivot]
+                for (at in rows[row].indices) rows[row][at] -= factor * rows[pivot][at]
+            }
+        }
+        return Array(size) { rows[it].copyOfRange(size, 2 * size) }
+    }
+
     /** The cookbook peaking filter. At [centre] its magnitude is exactly [gainDb]. */
-    private fun writeCoefficients(band: Int, centre: Float, gainDb: Float) {
+    private fun writeCoefficients(band: Int, centre: Float, gainDb: Double) {
         val a = 10.0.pow(gainDb / 40.0)
         val w0 = 2.0 * PI * centre / sampleRate
         val alpha = sin(w0) / (2.0 * Q)
@@ -149,5 +211,14 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
          * rather than as its neighbours.
          */
         const val Q = 1.41
+
+        /** The gain at which the overlap of the bands is measured, in decibels. */
+        const val PROBE_DB = 6.0
+
+        /** How close to its slider the gain at a centre has to come, in decibels. */
+        const val GAIN_TOLERANCE_DB = 0.01
+
+        /** More passes than any curve of sliders needs. */
+        const val MAX_PASSES = 8
     }
 }

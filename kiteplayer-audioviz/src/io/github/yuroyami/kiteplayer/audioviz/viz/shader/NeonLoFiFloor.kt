@@ -66,15 +66,19 @@ internal class NeonLoFiFloor {
             val light = a.strength * world.controls[10] * min(1f, a.age / RISE_SECONDS) *
                 (1f - NeonLoFiHistory.smooth(1.5f, 2.5f, a.age)) * (0.6f + 0.4f * a.wetness)
             if (light <= 0.005f) continue
-            val lit = paint.color(NeonLoFiPaint.WARM, STREAK_LIGHT * light).toArgb()
-            val dim = paint.color(NeonLoFiPaint.WARM, STREAK_LIGHT * light, EDGE_ALPHA).toArgb()
-            val clear = lit and 0x00FFFFFF
             for (piece in 0 until PIECES) {
                 val start = a.z - a.length * 0.5 + piece * a.length / PIECES
                 val d0 = max(NeonLoFiFlight.NEAR, (start - f.travel).toFloat())
                 val d1 = (start + a.length / PIECES * 0.8 - f.travel).toFloat()
                 if (d1 <= d0) continue
                 val dm = (d0 + d1) * 0.5f
+                // The pieces and their gaps pass under the car faster than three a second, and near it one
+                // piece covers a cell, so a streak fades out as the car reaches it (#1105).
+                val near = NeonLoFiHistory.smooth(FADE_NEAR, FADE_FAR, dm)
+                if (near <= 0.005f) continue
+                val lit = paint.color(NeonLoFiPaint.WARM, STREAK_LIGHT * light, near).toArgb()
+                val dim = paint.color(NeonLoFiPaint.WARM, STREAK_LIGHT * light, EDGE_ALPHA * near).toArgb()
+                val clear = lit and 0x00FFFFFF
                 val x = f.groundLocal(sunX, dm, width, height)
                 // Ends fade to a dim glow, the middle carries the full light.
                 strip(f, x - CORE_HALF, x + CORE_HALF, d0, dm, d1, width, height, dim, lit, dim)
@@ -133,5 +137,8 @@ internal class NeonLoFiFloor {
         /** The pieces a low-hit streak breaks into along the road. */
         const val PIECES = 4
         const val RISE_SECONDS = 0.2f
+        /** How far ahead a streak has faded out, and where it is still whole. */
+        const val FADE_NEAR = 2.5f
+        const val FADE_FAR = 8f
     }
 }

@@ -631,7 +631,7 @@ float4 ring(float cell, float index) {
 }
 
 // The wall's light for a cell whose nearest gap is edge pixels away.
-float3 wall(float edge, float beatDim, float gap, float tiny, float lit, float gateRim, float cell, float fromMouth) {
+float3 wall(float edge, float beatDim, float gap, float tiny, float lit, float gateRim, float cell, float away) {
     float fill = smoothstep(gap - 0.6, gap + 0.6, edge);
     float rim = fill * (1.0 - smoothstep(gap + 1.2, gap + 2.6, edge));
     fill = mix(0.55 * (1.0 - 0.7 * beatDim), fill, tiny);
@@ -647,7 +647,7 @@ float3 wall(float edge, float beatDim, float gap, float tiny, float lit, float g
     colour += base * EMBER * body;
     // New peaks burn white only past the nearest rings. The nearest rings cover much of the screen,
     // and a broadband hit turning them white on every beat would be a strobe.
-    colour = mix(colour, float3(1.0), smoothstep(1.0, 1.2, lit) * smoothstep(2.0, 4.5, fromMouth) * body);
+    colour = mix(colour, float3(1.0), smoothstep(1.0, 1.2, lit) * smoothstep(2.0, 4.5, away) * body);
     colour += palette(0.6) * rim * 0.3 * uFlow.w;
     // A gate ring: every edge of the ring lit pale, below the glow's threshold.
     colour = max(colour, mix(palette(0.9), float3(1.0), 0.35) * rim * gateRim);
@@ -661,7 +661,8 @@ float3 seamed(float3 open, float3 gapped) {
     float3 w = float3(0.2126, 0.7152, 0.0722);
     float3 openLinear = pow(clamp(open * uGlow, 0.0, 1.0), float3(2.2));
     float3 gappedLinear = pow(clamp(gapped * uGlow, 0.0, 1.0), float3(2.2));
-    float drop = dot(openLinear - gappedLinear, w);
+    // Measured as it is shown: the red rule at the end adds green, which makes a warm wall's gap deeper (#1105).
+    float drop = dot(holdRedLight(openLinear, 0.7, 0.75) - holdRedLight(gappedLinear, 0.7, 0.75), w);
     if (drop <= SEAM) return gapped;
     float3 mixed = mix(openLinear, gappedLinear, SEAM / drop);
     return pow(mixed, float3(1.0 / 2.2)) / max(uGlow, 1e-4);
@@ -695,6 +696,10 @@ float3 tube(float2 q, float2 bend, float farOnly) {
     float v = along - index;
     float fromMouth = RINGS - 1.0 - index;
 
+    // How many rings from the mouth this place is. It stands still while the rings pass, so a light that
+    // depends on it does not step with each ring, which at a fast beat flashed the floor (#1105).
+    float away = max((depth - MOUTH) / SPACING, 0.0);
+
     float4 texel = ring(cell, index);
     float lit = texel.r * LIGHT_MAX;
     // Light speed: each cell smears into a streak of its own colour, trailing toward the far point,
@@ -704,12 +709,12 @@ float3 tube(float2 q, float2 bend, float farOnly) {
     // A kick brightens the nearest rings in view and keeps their pattern. It stops short of white:
     // those rings are large, and a white flash over them on every kick would be a strobe. A snare's
     // ring rushes in from the far point.
-    float kick = uHits.x * clamp(1.0 - (fromMouth - 1.0) / 5.0, 0.0, 1.0);
+    float kick = uHits.x * clamp(1.0 - (away - 1.0) / 5.0, 0.0, 1.0);
     lit = min(lit * (1.0 + 2.0 * kick) + 0.4 * kick, max(lit, 0.85));
     // The nearest rings take the live spectrum, in full at the mouth and fading over four rings, so a
     // hit is felt at the camera and the live sound is never only a point far ahead.
     float live = ring(cell, 0.0).r * LIGHT_MAX;
-    lit = max(lit, live * clamp(1.0 - fromMouth / LIVE_RINGS, 0.0, 1.0));
+    lit = max(lit, live * clamp(1.0 - away / LIVE_RINGS, 0.0, 1.0));
     // The snare's ring lights whole cells: the ring it has reached, and the one behind at half. It
     // rushes in from the far point and shows only past the nearest rings: those rings are large, and
     // hats and chord stabs are heard as snares too, so lighting them would be a strobe.
@@ -730,10 +735,10 @@ float3 tube(float2 q, float2 bend, float farOnly) {
     // Far away the cells are smaller than their gaps; there they blend into an even glow, darker on
     // the rings that start a beat.
     float tiny = smoothstep(2.5, 6.0, min(across, lengthwise));
-    float3 colour = wall(min(aroundEdge, alongEdge), texel.b * (1.0 - uFlow.y), gap, tiny, lit, texel.g, cell, fromMouth);
+    float3 colour = wall(min(aroundEdge, alongEdge), texel.b * (1.0 - uFlow.y), gap, tiny, lit, texel.g, cell, away);
     // The same wall without the gaps between rings, which travel with the rings.
-    float3 open = wall(aroundEdge, 0.0, gap, tiny, lit, 0.0, cell, fromMouth);
-    float fade = exp(-max(fromMouth, 0.0) * 0.045);
+    float3 open = wall(aroundEdge, 0.0, gap, tiny, lit, 0.0, cell, away);
+    float fade = exp(-away * 0.045);
     colour = seamed(open * fade, colour * fade);
     // The live waveform as two rails along the floor, bright at the mouth and fading into the tube.
     // The second branch of a fork has none.

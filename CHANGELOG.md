@@ -1165,6 +1165,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A live DASH stream that numbers its segments by a length that is no whole number of microseconds,
   such as 94 AAC frames, no longer asks for segments that do not exist yet. The count was a hundred
   segments too high for a stream that counts from 1970, and the channel did not play (#1135).
+- Pipe, Thin Ice, Night Drive and Fracture stay within three flashes a second in every palette, on a
+  phone, and while the palette changes. Before, they reached four to seven (#1105).
 - A held chord, or notes that start and stop several times a second, no longer make a visualiser
   drawing flash more than three times a second. Ocean Mist, Pipe, Fracture, Alchemy 1, Lines and
   Night Drive limit their own fast changes, and the light that the flash guard takes away comes back

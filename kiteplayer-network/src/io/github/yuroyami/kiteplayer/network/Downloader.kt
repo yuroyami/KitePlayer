@@ -7,9 +7,7 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
-import io.github.yuroyami.kiteplayer.network.dash.DashAdaptationSet
-import io.github.yuroyami.kiteplayer.network.dash.DashManifestParser
-import io.github.yuroyami.kiteplayer.network.dash.DashRepresentation
+import io.github.yuroyami.kiteplayer.network.dash.DashDownloads
 import io.ktor.client.HttpClient
 
 /**
@@ -144,12 +142,17 @@ internal class Downloader(
                     expected = bandwidthOf(master)?.let { (it / 8.0 * seconds).toLong() }
                 }
             }
-            "<MPD" in text -> {
-                val (manifest, urls) = keepRepresentations(text, root.location)
-                bodies += Body(rootName, root.location, root.contentType, manifest.encodeToByteArray())
-                urls.forEach { resources[downloads.name(it)] = it }
+            else -> {
+                val dash = DashDownloads.plan(
+                    text.encodeToByteArray(), root.location,
+                    selection.maxVideoHeight, selection.maxBitrate, selection.audioLanguages, selection.subtitleLanguages,
+                ) ?: throw PlaybackException(
+                    PlaybackError.NotMedia(item.uri, "it is a page or a document, not media, an HLS playlist or a DASH manifest"),
+                )
+                bodies += Body(rootName, root.location, root.contentType, dash.manifest.encodeToByteArray())
+                dash.addresses.forEach { resources[downloads.name(it)] = it }
+                expected = dash.expectedBytes
             }
-            else -> throw PlaybackException(PlaybackError.NotMedia(item.uri, "it is a page or a document, not media, an HLS playlist or a DASH manifest"))
         }
         bodies.forEach { resources.remove(it.name) }
         return Plan(bodies, resources)
@@ -381,81 +384,6 @@ internal class Downloader(
     private fun resolve(base: String, reference: String): String =
         resolveReference(base, reference).firstOrNull() ?: base
 
-    // DASH
-
-    /** The manifest [text] with only the chosen representations, and every address they need. */
-    private fun keepRepresentations(text: String, location: String): Pair<String, List<String>> {
-        val manifest = DashManifestParser.parse(text, location)
-        if (manifest.isDynamic) live()
-        val urls = LinkedHashSet<String>()
-        val keptPerPeriod = manifest.periods.map { period ->
-            val chosen = ArrayList<DashRepresentation>()
-            val sets = period.adaptationSets.groupBy(::kindOf)
-            sets["video"]?.firstOrNull()?.let { chosen += pickVideo(it.representations) }
-            sets["audio"]?.let { audio ->
-                val wanted = audio.filter { languageMatches(it.lang, selection.audioLanguages) }
-                    .ifEmpty { audio.filter { "main" in it.roles } }
-                    .ifEmpty { listOf(audio.first()) }
-                    .let { if (selection.audioLanguages.isEmpty()) it.take(1) else it }
-                wanted.forEach { chosen += pickByBandwidth(it.representations) }
-            }
-            sets["text"]?.filter { languageMatches(it.lang, selection.subtitleLanguages) }?.forEach { chosen += pickByBandwidth(it.representations) }
-            for (representation in chosen) {
-                val plan = DashManifestParser.segmentPlan(manifest, period, representation)
-                plan.initializationUrl?.let { urls += it }
-                urls += plan.mediaUrls
-            }
-            chosen.mapNotNull { it.id }.toSet()
-        }
-        return keepOnly(text, keptPerPeriod) to urls.toList()
-    }
-
-    private fun kindOf(set: DashAdaptationSet): String {
-        val representation = set.representations.firstOrNull()
-        val type = set.contentType ?: set.mimeType?.substringBefore('/') ?: representation?.mimeType?.substringBefore('/')
-        val codecs = representation?.codecs.orEmpty()
-        return when {
-            type == "text" || set.mimeType == "application/ttml+xml" || codecs.startsWith("stpp") || codecs.startsWith("wvtt") -> "text"
-            else -> type ?: "other"
-        }
-    }
-
-    /** The video representation with the highest bandwidth within the limits, or the lowest when none is. */
-    private fun pickVideo(representations: List<DashRepresentation>): DashRepresentation {
-        val fitting = representations.filter { representation ->
-            (selection.maxVideoHeight == null || (representation.height ?: 0) <= selection.maxVideoHeight) &&
-                (selection.maxBitrate == null || representation.bandwidth <= selection.maxBitrate)
-        }
-        return fitting.maxByOrNull { it.bandwidth } ?: representations.minBy { it.bandwidth }
-    }
-
-    private fun pickByBandwidth(representations: List<DashRepresentation>): DashRepresentation {
-        val fitting = representations.filter { selection.maxBitrate == null || it.bandwidth <= selection.maxBitrate }
-        return fitting.maxByOrNull { it.bandwidth } ?: representations.minBy { it.bandwidth }
-    }
-
-    /**
-     * [text] with each Period's representations cut down to the ids in [kept], and every
-     * adaptation set left with none taken out, so the player can only choose what was downloaded.
-     */
-    private fun keepOnly(text: String, kept: List<Set<String>>): String {
-        val starts = PERIOD.findAll(text).map { it.range.first }.toList()
-        if (starts.size != kept.size) throw PlaybackException(PlaybackError.NotMedia(item.uri, "its Periods could not be matched to its text"))
-        val out = StringBuilder(text.length)
-        out.append(text, 0, starts.firstOrNull() ?: text.length)
-        starts.forEachIndexed { index, start ->
-            val end = starts.getOrNull(index + 1) ?: text.length
-            val ids = kept[index]
-            val trimmed = REPRESENTATION.replace(text.substring(start, end)) { match ->
-                val tag = match.value.substringBefore('>')
-                val id = ID.find(tag)?.groupValues?.get(1)
-                if (id != null && id in ids) match.value else ""
-            }
-            out.append(ADAPTATION_SET.replace(trimmed) { match -> if ("<Representation" in match.value) match.value else "" })
-        }
-        return out.toString()
-    }
-
     private companion object {
         const val MAX_PLAYLIST_BYTES = 16 * 1024 * 1024
 
@@ -467,10 +395,6 @@ internal class Downloader(
 
         /** How much of a file is stored at a time. A stopped download loses less than this. */
         const val PART_BYTES = 4L * 1024 * 1024
-        val PERIOD = Regex("""<Period[\s>]""")
-        val REPRESENTATION = Regex("""<Representation\b(?:[^>]*?/>|[^>]*>[\s\S]*?</Representation>)""")
-        val ADAPTATION_SET = Regex("""<AdaptationSet\b[^>]*>[\s\S]*?</AdaptationSet>""")
-        val ID = Regex("""\sid="([^"]*)"""")
     }
 }
 

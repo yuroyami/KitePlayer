@@ -106,9 +106,9 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   picture.
 - On the web, libass is a separate module (see the [web setup](../README.md#web-setup)). A browser
   has no system font, so supply fonts as attachments or through `SubtitleConfig.fonts`.
-- On the web, image subtitles (PGS, DVB, DVD and XSUB) and the CEA-608 captions inside the picture
-  (CC1 to CC4) do not decode, because the web's FFmpeg has none of their decoders. The CEA-708 services
-  are read in Kotlin, so they show there too.
+- The web decodes image subtitles (PGS, DVB, DVD and XSUB) and the CEA-608 captions (CC1 to CC4) too.
+  The browser tests decode a PGS track and a CEA-608 track. DVB, DVD and XSUB have a decoder in the web
+  module and no browser test.
 - On the web, the browser's own text engine and fonts draw SubRip, WebVTT, TTML and the built-in
   ASS styling, on the page and in the worker player. See
   [the web section of TTML regions](subtitle-regions.md#the-web).

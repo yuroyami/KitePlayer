@@ -52,3 +52,12 @@ no 3D anaglyph unless it says it does.
 | `AppKitVideoRenderer` | `kiteplayer-output` | `macosArm64` | yes | yes | no | no | no | no | no | no |
 | `UIKitVideoRenderer` | `kiteplayer-output` | `uikit` | yes | yes | no | no | no | no | no | no |
 | `WebCanvasVideoRenderer` | `kiteplayer-output` | `wasmJs` | no | no | no | no | no | no | no | no |
+
+## Formats on the web
+
+Which clips of the format tests play in headless Chrome, from the output of the web job of CI,
+which fails when a row changes (#1166). A clip that plays gives pictures or sound, seeks and
+goes on. Every other platform plays all of them.
+
+| Format | Clip | Plays on the web |
+| --- | --- | --- |

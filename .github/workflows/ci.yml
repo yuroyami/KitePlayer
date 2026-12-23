@@ -1465,6 +1465,11 @@ jobs:
             exit 1
           fi
 
+      # A new pin of KiteFFmpeg can change which formats play, so the table in the docs follows this run (#1166).
+      - name: docs/capabilities.md has the web formats of this run
+        if: ${{ !cancelled() }}
+        run: python3 scripts/capabilities.py --web-log build/web-tests/kiteplayer-ffmpeg-wasmJsBrowser.log
+
       - name: The web sample compiles
         if: ${{ !cancelled() }}
         run: ./kotlin build -m kiteplayer-sample-web

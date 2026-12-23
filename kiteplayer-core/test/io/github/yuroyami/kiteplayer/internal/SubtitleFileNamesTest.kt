@@ -106,4 +106,10 @@ class SubtitleFileNamesTest {
         assertFalse(LanguageTag.isKnownCode("web"))
         assertFalse(LanguageTag.isKnownCode("xx"))
     }
+
+    @Test
+    fun aHashInAFileNameIsPartOfTheName() {
+        assertEquals("en", subtitleNameHints("/films/Part #2.en.srt").language)
+        assertEquals("en", subtitleNameHints("https://host/Part.en.srt?token=a.fr.b#c").language)
+    }
 }

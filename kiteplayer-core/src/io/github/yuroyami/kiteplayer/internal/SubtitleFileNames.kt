@@ -19,7 +19,7 @@ internal class SubtitleNameHints(val language: String?, val forced: Boolean, val
  * no other part names a language, and a hearing-impaired flag when one does.
  */
 internal fun subtitleNameHints(uri: String): SubtitleNameHints {
-    val name = uri.substringBefore('#').substringBefore('?').substringAfterLast('/').substringAfterLast('\\')
+    val name = withoutQuery(uri).substringAfterLast('/').substringAfterLast('\\')
     val stem = name.substringBeforeLast('.', missingDelimiterValue = "")
     val parts = stem.split('.')
     if (parts.size < 2) return SubtitleNameHints.NONE
@@ -66,7 +66,7 @@ private const val MAX_HINT_PARTS = 4
  * (#492), or null when its name says nothing a reader would not have tried.
  */
 internal fun subtitleFormatNamed(uri: String): String? {
-    val name = uri.substringBefore('?').substringBefore('#').substringAfterLast('/')
+    val name = withoutQuery(uri).substringAfterLast('/')
     return NAMED_SUBTITLE_FORMATS[name.substringAfterLast('.', "").lowercase()]
 }
 

@@ -269,6 +269,22 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
             displayAwake.enabled = value
         }
 
+    /**
+     * On Apple TV, asks the television for the refresh rate of the video while it plays here, so a film
+     * of 24 pictures a second moves evenly. True by default. The system does it only for a viewer who
+     * turned "Match Frame Rate" on, and it needs tvOS 17. The screen is black for a few seconds while
+     * the television changes, and the player waits for it. The television gets its own rate back when
+     * the player stops, ends or fails, and when this view leaves its window. It does nothing on iOS.
+     */
+    public var matchesDisplayMode: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            watchPlayer()
+        }
+
+    private var displayMatching: DisplayMatching? = null
+
     private val displayAwake = DisplayAwakeHolder(hold = IdleTimerHolds::acquire, release = IdleTimerHolds::release)
 
     /**
@@ -280,16 +296,20 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
     private fun watchPlayer() {
         stateWatch?.cancel()
         stateWatch = null
+        displayMatching?.close()
+        displayMatching = null
         val watched = player
         if (watched == null || window == null) {
             displayAwake.playing = false
             return
         }
         displayAwake.playing = playsVideo(watched.state.value)
+        if (matchesDisplayMode) displayMatching = displayMatching(watched)
         stateWatch = CoroutineScope(Dispatchers.Main).launch {
             var announced: Pair<PlaybackStatus, Duration?>? = null
             watched.state.collect { snapshot ->
                 displayAwake.playing = playsVideo(snapshot)
+                window?.let { displayMatching?.follow(it, snapshot) }
                 // The status and the duration, never the position; see updateAccessibilityState.
                 val heard = snapshot.status to snapshot.duration
                 if (heard != announced) {

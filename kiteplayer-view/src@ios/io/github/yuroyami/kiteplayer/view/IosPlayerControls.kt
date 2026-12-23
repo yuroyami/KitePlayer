@@ -42,7 +42,6 @@ import platform.UIKit.UIImage
 import platform.UIKit.UIImageRenderingMode
 import platform.UIKit.UILabel
 import platform.UIKit.UIMenu
-import platform.UIKit.UIMenuElementState
 import platform.UIKit.UIPanGestureRecognizer
 import platform.UIKit.UISemanticContentAttributeForceLeftToRight
 import platform.UIKit.UIActivityIndicatorView
@@ -72,7 +71,6 @@ import platform.UIKit.UIKeyboardHIDUsageKeyboardUpArrow
 import platform.UIKit.UIPress
 import platform.UIKit.UIPressesEvent
 import platform.UIKit.UISlider
-import platform.UIKit.adjustsFontForContentSizeCategory
 import platform.UIKit.UITapGestureRecognizer
 import platform.UIKit.UIView
 import platform.UIKit.NSTextAlignmentCenter
@@ -184,13 +182,15 @@ internal class ControlsOverlayView(
         slider.maximumTrackTintColor = UIColor.clearColor
         // The bar stands for time, which runs left to right in every language.
         slider.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight
-        slider.addAction(UIAction.actionWithHandler { _ -> seekTouched(slider.value) }, forControlEvents = UIControlEventTouchDown)
-        slider.addAction(UIAction.actionWithHandler { _ -> seekMoved(slider.value, slider.tracking) }, forControlEvents = UIControlEventValueChanged)
-        slider.addAction(
-            UIAction.actionWithHandler { _ -> seekReleased() },
-            forControlEvents = UIControlEventTouchUpInside or UIControlEventTouchUpOutside,
+        // The blocks hold the model and find the slider in the action, as [controlsMenu] says (#1370).
+        val model = model
+        fun act(events: ULong, block: (UISlider) -> Unit) = slider.addAction(
+            UIAction.actionWithHandler { action -> (action?.sender as? UISlider)?.let(block) }, forControlEvents = events,
         )
-        slider.addAction(UIAction.actionWithHandler { _ -> model.cancelScrub() }, forControlEvents = UIControlEventTouchCancel)
+        act(UIControlEventTouchDown) { model.beginScrub(it.value) }
+        act(UIControlEventValueChanged) { model.sliderMoved(it.value, it.tracking) }
+        act(UIControlEventTouchUpInside or UIControlEventTouchUpOutside) { model.endScrub() }
+        act(UIControlEventTouchCancel) { model.cancelScrub() }
         bar.addSubview(slider)
         seekBar = slider
         render(shown)
@@ -216,10 +216,13 @@ internal class ControlsOverlayView(
     }
 
     /** A button that shows a menu, which keeps the controls up for as long as it is open. */
-    private fun menuButton(shape: List<IconLayer>): UIButton = MenuButton { open -> if (open) model.poke(); model.hold(open) }.apply {
-        setImage(iconImage(shape), forState = UIControlStateNormal)
-        tintColor = UIColor.whiteColor
-        showsMenuAsPrimaryAction = true
+    private fun menuButton(shape: List<IconLayer>): UIButton {
+        val model = model
+        return MenuButton { open -> if (open) model.poke(); model.hold(open) }.apply {
+            setImage(iconImage(shape), forState = UIControlStateNormal)
+            tintColor = UIColor.whiteColor
+            showsMenuAsPrimaryAction = true
+        }
     }
 
     private fun textButton(onPress: () -> Unit): UIButton {
@@ -245,14 +248,7 @@ internal class ControlsOverlayView(
     internal fun seekTouched(value: Float) = model.beginScrub(value)
 
     /** A slider value that changed under a finger moves the scrub; one VoiceOver changed is a whole seek. */
-    internal fun seekMoved(value: Float, tracking: Boolean) {
-        if (tracking) {
-            model.moveScrub(value)
-        } else {
-            model.beginScrub(value)
-            model.endScrub()
-        }
-    }
+    internal fun seekMoved(value: Float, tracking: Boolean) = model.sliderMoved(value, tracking)
 
     /** The finger left the slider. */
     internal fun seekReleased() = model.endScrub()
@@ -368,7 +364,7 @@ internal class ControlsOverlayView(
             val menu = side.menu ?: return@forEach
             // A menu is rebuilt only when its choices change, so an open one is not replaced on every tick.
             val options = now.options(menu)
-            if (menusShown[menu] != options) button.menu = menuOf(menu, title, options)
+            if (menusShown[menu] != options) button.menu = controlsMenu(model, menu, title, options)
         }
         menusShown = PlayerControlsMenu.entries.associateWith { now.options(it) }
         moreButton.setAccessibilityLabel(words.more)
@@ -399,16 +395,6 @@ internal class ControlsOverlayView(
         if (layoutChanged) setNeedsLayout()
     }
 
-    private fun menuOf(menu: PlayerControlsMenu, title: String, options: List<PlayerControlsOption>): UIMenu {
-        val actions = options.map { option ->
-            // The option itself, not its place: the list can change while the menu is open (#1374).
-            UIAction.actionWithTitle(option.label, image = null, identifier = null) { _ -> model.select(menu, option) }.apply {
-                state = if (option.selected) UIMenuElementState.UIMenuElementStateOn else UIMenuElementState.UIMenuElementStateOff
-            }
-        }
-        return UIMenu.menuWithTitle(title, children = actions)
-    }
-
     /** Shows the side buttons that have a place, and gives the others to the menu of [moreButton] (#1497). */
     private fun placeSideButtons() {
         val wanted = shown.sideButtons()
@@ -421,12 +407,13 @@ internal class ControlsOverlayView(
         val held = row.inMore.map { side -> side to side.menu?.let(shown::options).orEmpty() }
         if (held == moreShown) return
         moreShown = held
+        val model = model
         val words = model.strings
         moreButton.menu = UIMenu.menuWithTitle(
             words.more,
             children = held.map { (side, options) ->
                 val title = side.label(shown, words)
-                side.menu?.let { menuOf(it, title, options) }
+                side.menu?.let { controlsMenu(model, it, title, options) }
                     ?: UIAction.actionWithTitle(title, image = null, identifier = null) { _ -> side.act(model) }
             },
         )
@@ -529,6 +516,16 @@ internal class PictureView : UIView(frame = CGRectZero.readValue()) {
     override fun gestureRecognizerShouldBegin(gestureRecognizer: UIGestureRecognizer): Boolean {
         val pan = gestureRecognizer as? UIPanGestureRecognizer ?: return super.gestureRecognizerShouldBegin(gestureRecognizer)
         return pan.velocityInView(this).useContents { pictureDrag(x.toFloat(), y.toFloat(), slop = 0f) == PictureDrag.Scrubs }
+    }
+}
+
+/** A slider value that moved under a finger moves the scrub; one VoiceOver changed is a whole seek. */
+private fun PlayerControlsModel.sliderMoved(value: Float, tracking: Boolean) {
+    if (tracking) {
+        moveScrub(value)
+    } else {
+        beginScrub(value)
+        endScrub()
     }
 }
 

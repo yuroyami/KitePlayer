@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.compose
 
 import androidx.compose.runtime.Composable
+import io.github.yuroyami.kiteplayer.KitePlayer
 
 /**
  * The web has one real path, and every request resolves to it: [KiteRenderPath.ComposeCanvas],
@@ -15,3 +16,6 @@ internal actual fun rememberPlatformKiteVideoState(): KiteVideoState = rememberK
 
 /** Compose content over the native view takes clicks here. */
 internal actual val nativeViewTakesOverlayClicks: Boolean = true
+
+@Composable
+internal actual fun showsElsewhere(player: KitePlayer?): Boolean = false

@@ -7,9 +7,12 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.readValue
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGRectZero
+import platform.Foundation.NSSelectorFromString
 import platform.UIKit.NSTextAlignmentCenter
 import platform.UIKit.UIAction
 import platform.UIKit.UIActivityIndicatorView
@@ -21,6 +24,8 @@ import platform.UIKit.UIControlEventPrimaryActionTriggered
 import platform.UIKit.UIControlStateNormal
 import platform.UIKit.UIFont
 import platform.UIKit.UIFontMetrics
+import platform.UIKit.UIImage
+import platform.UIKit.UIImageSymbolConfiguration
 import platform.UIKit.UILabel
 import platform.UIKit.UIPress
 import platform.UIKit.UIPressTypeLeftArrow
@@ -31,14 +36,18 @@ import platform.UIKit.UIPressesEvent
 import platform.UIKit.UIProgressView
 import platform.UIKit.UIProgressViewStyle
 import platform.UIKit.UIView
-import platform.UIKit.adjustsFontForContentSizeCategory
 import platform.UIKit.setAccessibilityLabel
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The default controls of a [KitePlayerUIView] on tvOS. A bar at the bottom holds buttons that the
  * focus engine moves between, a progress bar and the times. The remote's Play/Pause button plays
  * or pauses, the select button shows the bar, and left and right seek by
- * [PlayerControlsModel.SeekStep] while the bar is hidden.
+ * [PlayerControlsModel.SeekStep] while the bar is hidden, with the new time shown for a moment.
+ *
+ * While the bar is hidden this view itself takes the focus, because the presses of the remote go to
+ * the view that has it. Once the bar shows, the focus goes to the play button.
  */
 internal class TvosControlsOverlayView(
     val model: PlayerControlsModel,
@@ -47,11 +56,11 @@ internal class TvosControlsOverlayView(
 
     val picture = UIView(frame = CGRectZero.readValue())
     internal val bar = UIView(frame = CGRectZero.readValue())
-    internal val previousButton = button(ControlIconShapes.Previous) { model.previous() }
-    internal val backButton = button(ControlIconShapes.Previous) { model.stepBy(-PlayerControlsModel.SeekStep) }
-    internal val playButton = button(ControlIconShapes.Play) { model.togglePlay() }
-    internal val forwardButton = button(ControlIconShapes.Next) { model.stepBy(PlayerControlsModel.SeekStep) }
-    internal val nextButton = button(ControlIconShapes.Next) { model.next() }
+    internal val previousButton = button(iconImage(ControlIconShapes.Previous, BUTTON_ICON)) { model.previous() }
+    internal val backButton = button(systemIcon("gobackward.10")) { model.stepBy(-PlayerControlsModel.SeekStep) }
+    internal val playButton = button(iconImage(ControlIconShapes.Play, BUTTON_ICON)) { model.togglePlay() }
+    internal val forwardButton = button(systemIcon("goforward.10")) { model.stepBy(PlayerControlsModel.SeekStep) }
+    internal val nextButton = button(iconImage(ControlIconShapes.Next, BUTTON_ICON)) { model.next() }
     internal val progress = UIProgressView(progressViewStyle = UIProgressViewStyle.UIProgressViewStyleDefault)
     internal val timeLabel = UILabel(frame = CGRectZero.readValue()).apply {
         textColor = UIColor.whiteColor
@@ -67,7 +76,29 @@ internal class TvosControlsOverlayView(
         numberOfLines = 3
     }
     internal val spinner = UIActivityIndicatorView(activityIndicatorStyle = UIActivityIndicatorViewStyleLarge)
+
+    /** The menus of the audio, the subtitles, the quality and the speed. A button shows one since tvOS 17. */
+    internal val menuButtons: Map<SideButton, UIButton> =
+        if (!playButton.respondsToSelector(NSSelectorFromString("setShowsMenuAsPrimaryAction:"))) {
+            emptyMap()
+        } else {
+            SideButton.entries.filter { it.menu != null }.associateWith { side ->
+                button(iconImage(side.icon(model.state.value), BUTTON_ICON)) {}.apply { showsMenuAsPrimaryAction = true }
+            }
+        }
+
+    /** The time that a step reached while the bar is hidden. */
+    internal val stepLabel = UILabel(frame = CGRectZero.readValue()).apply {
+        textColor = UIColor.whiteColor
+        font = scaledFont()
+        textAlignment = NSTextAlignmentCenter
+        backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.6)
+        hidden = true
+    }
+    private var stepShown: Job? = null
+    private var menusShown: Map<SideButton, List<PlayerControlsOption>> = emptyMap()
     private val buttons = listOf(previousButton, backButton, playButton, forwardButton, nextButton, liveButton)
+    private val overlayScope = scope
 
     private val watch = scope.launch { model.state.collect { render(it) } }
 
@@ -76,6 +107,7 @@ internal class TvosControlsOverlayView(
         bar.backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.6)
         addSubview(bar)
         buttons.forEach { bar.addSubview(it) }
+        menuButtons.values.forEach { bar.addSubview(it) }
         bar.addSubview(progress)
         bar.addSubview(timeLabel)
         spinner.color = UIColor.whiteColor
@@ -83,11 +115,13 @@ internal class TvosControlsOverlayView(
         addSubview(spinner)
         addSubview(errorLabel)
         addSubview(retryButton)
+        addSubview(stepLabel)
         render(model.state.value)
     }
 
     fun close() {
         watch.cancel()
+        stepShown?.cancel()
     }
 
     fun refresh() {
@@ -96,7 +130,10 @@ internal class TvosControlsOverlayView(
 
     private fun render(shown: PlayerControlsSnapshot) {
         val strings = model.strings
+        val moved = bar.hidden == shown.visible
         bar.hidden = !shown.visible
+        if (shown.visible) stepLabel.hidden = true
+        stepLabel.text = shown.positionText
         playButton.setImage(iconImage(if (shown.showsPlay) ControlIconShapes.Play else ControlIconShapes.Pause, BUTTON_ICON), forState = UIControlStateNormal)
         playButton.setAccessibilityLabel(if (shown.showsPlay) strings.play else strings.pause)
         previousButton.hidden = !shown.hasQueue
@@ -110,6 +147,18 @@ internal class TvosControlsOverlayView(
         timeLabel.text = shown.timesText
         previousButton.setAccessibilityLabel(strings.previous)
         nextButton.setAccessibilityLabel(strings.next)
+        backButton.setAccessibilityLabel(strings.stepBack)
+        forwardButton.setAccessibilityLabel(strings.stepForward)
+        val wanted = shown.sideButtons()
+        menuButtons.forEach { (side, button) ->
+            button.hidden = side !in wanted
+            button.setAccessibilityLabel(side.label(shown, strings))
+            val menu = side.menu ?: return@forEach
+            val options = shown.options(menu)
+            // An open menu is not replaced on every tick, only when its choices change.
+            if (menusShown[side] != options) button.menu = controlsMenu(model, menu, side.label(shown, strings), options)
+        }
+        menusShown = menuButtons.keys.associateWith { side -> side.menu?.let(shown::options).orEmpty() }
         liveButton.hidden = shown.behindLive == null
         liveButton.setTitle(strings.live, forState = UIControlStateNormal)
         spinner.setAccessibilityLabel(strings.loading)
@@ -119,6 +168,27 @@ internal class TvosControlsOverlayView(
         retryButton.hidden = shown.errorText == null
         retryButton.setTitle(strings.retry, forState = UIControlStateNormal)
         setNeedsLayout()
+        // The bar came or went, so the view that has the focus may be gone.
+        if (moved) setNeedsFocusUpdate()
+    }
+
+    override fun canBecomeFocused(): Boolean = bar.hidden && retryButton.hidden
+
+    override fun preferredFocusEnvironments(): List<*> = when {
+        !retryButton.hidden -> listOf(retryButton)
+        bar.hidden -> listOf(this)
+        else -> listOf(playButton)
+    }
+
+    /** One step of an arrow while the bar is hidden. It shows the new time and not the bar. */
+    internal fun stepHidden(delta: Duration) {
+        if (!model.stepBehindHiddenControls(delta)) return
+        stepLabel.hidden = false
+        stepShown?.cancel()
+        stepShown = overlayScope.launch {
+            delay(STEP_SHOWN)
+            stepLabel.hidden = true
+        }
     }
 
     override fun layoutSubviews() {
@@ -127,21 +197,27 @@ internal class TvosControlsOverlayView(
         bounds.useContents {
             val width = size.width
             val height = size.height
-            val barHeight = BUTTON + 2 * MARGIN
+            // A television can cut off the edges of its picture, which the safe area leaves out.
+            val left = safeAreaInsets.useContents { left } + MARGIN
+            val right = width - safeAreaInsets.useContents { right } - MARGIN
+            val barHeight = BUTTON + 2 * MARGIN + safeAreaInsets.useContents { bottom }
             bar.setFrame(CGRectMake(0.0, height - barHeight, width, barHeight))
-            var x = MARGIN
-            for (button in buttons) {
+            // Subtitles stand above the bar while it shows.
+            if (height > 0.0) model.barShare = (barHeight / height).toFloat().coerceIn(0f, 1f)
+            var x = left
+            for (button in buttons + menuButtons.values) {
                 if (button.hidden) continue
                 val buttonWidth = if (button === liveButton) LIVE_WIDTH else BUTTON
                 button.setFrame(CGRectMake(x, MARGIN, buttonWidth, BUTTON))
                 x += buttonWidth + MARGIN
             }
             val timeWidth = TIME_WIDTH
-            timeLabel.setFrame(CGRectMake(width - timeWidth - MARGIN, MARGIN, timeWidth, BUTTON))
-            val progressWidth = (width - timeWidth - 2 * MARGIN - x).coerceAtLeast(0.0)
+            timeLabel.setFrame(CGRectMake(right - timeWidth, MARGIN, timeWidth, BUTTON))
+            val progressWidth = (right - timeWidth - MARGIN - x).coerceAtLeast(0.0)
             progress.setFrame(CGRectMake(x, MARGIN + BUTTON / 2 - 2.0, progressWidth, 4.0))
             spinner.setFrame(CGRectMake(width / 2 - 40, height / 2 - 40, 80.0, 80.0))
             errorLabel.setFrame(CGRectMake(MARGIN, height / 2 - 130, width - 2 * MARGIN, 120.0))
+            stepLabel.setFrame(CGRectMake((width - TIME_WIDTH) / 2, height - barHeight - BUTTON, TIME_WIDTH, BUTTON))
             retryButton.setFrame(CGRectMake((width - RETRY_WIDTH) / 2, height / 2, RETRY_WIDTH, BUTTON))
         }
     }
@@ -153,8 +229,8 @@ internal class TvosControlsOverlayView(
             when (type) {
                 UIPressTypePlayPause -> { model.togglePlay(); model.poke(); handled = true }
                 UIPressTypeSelect -> if (bar.hidden) { model.poke(); handled = true }
-                UIPressTypeLeftArrow -> if (bar.hidden) { model.stepBy(-PlayerControlsModel.SeekStep); handled = true }
-                UIPressTypeRightArrow -> if (bar.hidden) { model.stepBy(PlayerControlsModel.SeekStep); handled = true }
+                UIPressTypeLeftArrow -> if (bar.hidden) { stepHidden(-PlayerControlsModel.SeekStep); handled = true }
+                UIPressTypeRightArrow -> if (bar.hidden) { stepHidden(PlayerControlsModel.SeekStep); handled = true }
             }
         }
         if (!handled) super.pressesEnded(presses, withEvent)
@@ -170,9 +246,15 @@ internal class TvosControlsOverlayView(
         return button
     }
 
-    private fun button(shape: List<IconLayer>, onPress: () -> Unit): UIButton {
+    /** An icon of the system, which has the number of the step in it. */
+    private fun systemIcon(name: String): UIImage? =
+        UIImage.systemImageNamed(name, withConfiguration = UIImageSymbolConfiguration.configurationWithPointSize(BUTTON_ICON))
+
+    private fun button(icon: UIImage?, onPress: () -> Unit): UIButton {
+        // The block holds the model and not this view, as [controlsMenu] says (#1370).
+        val model = model
         val button = UIButton(frame = CGRectZero.readValue())
-        button.setImage(iconImage(shape, BUTTON_ICON), forState = UIControlStateNormal)
+        button.setImage(icon, forState = UIControlStateNormal)
         button.tintColor = UIColor.whiteColor
         button.addAction(UIAction.actionWithHandler { _ -> onPress(); model.poke() }, forControlEvents = UIControlEventPrimaryActionTriggered)
         return button
@@ -201,3 +283,6 @@ private const val BUTTON_ICON = 40.0
 private const val TIME_WIDTH = 340.0
 private const val LIVE_WIDTH = 160.0
 private const val RETRY_WIDTH = 320.0
+
+/** How long the time of a step stays on the picture. */
+private val STEP_SHOWN: Duration = 1500.milliseconds

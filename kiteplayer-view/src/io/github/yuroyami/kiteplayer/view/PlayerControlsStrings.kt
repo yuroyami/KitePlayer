@@ -78,6 +78,9 @@ public class PlayerControlsStrings(
     public val retry: String = "Try again",
     /** The channels of an audio track, where two tracks are equal without them. `5.1` for six by default. */
     public val channelsName: (Int) -> String = ::channelsText,
+    /** The buttons of a television that go back and forward by [PlayerControlsModel.SeekStep]. */
+    public val stepBack: String = "Back 10 seconds",
+    public val stepForward: String = "Forward 10 seconds",
 ) {
     /** The constructor from before [exitFullScreen], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)

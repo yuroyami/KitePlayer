@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewParent
 import android.view.Window
 import androidx.compose.runtime.Composable
+import io.github.yuroyami.kiteplayer.KitePlayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import io.github.yuroyami.kiteplayer.KiteLog
@@ -55,3 +56,6 @@ private var foreignWindowSaid = false
 
 /** Compose content over the native view takes clicks here. */
 internal actual val nativeViewTakesOverlayClicks: Boolean = true
+
+@Composable
+internal actual fun showsElsewhere(player: KitePlayer?): Boolean = false

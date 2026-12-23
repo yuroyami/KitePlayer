@@ -60,12 +60,11 @@ class PictureInPictureControllerTest {
         playback.pictureInPictureController(controller, setPlaying = false)
         assertEquals(listOf("pause"), player.calls)
 
-        player.now = 20.seconds
         var completed = false
         playback.pictureInPictureController(controller, skipByInterval = CMTimeMakeWithSeconds(15.0, TIMESCALE)) {
             completed = true
         }
-        assertEquals(listOf(35.seconds), player.seeks)
+        assertEquals(listOf(15.seconds), player.seeks)
         assertTrue(completed)
     }
 
@@ -117,7 +116,7 @@ private class ScriptedPlayer : PictureInPicturePlayer {
         calls += "pause"
     }
 
-    override suspend fun seek(to: Duration) {
-        seeks += to
+    override fun seekBy(by: Duration) {
+        seeks += by
     }
 }

@@ -248,7 +248,7 @@ internal class PlaybackDelegate(
         val seconds = CMTimeGetSeconds(interval)
         // The system sends its own interval, but a zero or unreadable one still has to move.
         val by = if (seconds.isFinite() && seconds != 0.0) seconds.seconds else skipInterval
-        val _ = runCatching { player.requestSeekBy(by) }
+        val _ = runCatching { player.seekBy(by) }
         // The window waits for this before it draws again.
         done()
     }

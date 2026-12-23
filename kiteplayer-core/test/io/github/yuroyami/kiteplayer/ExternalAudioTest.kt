@@ -1,20 +1,21 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.CoreCommand
 import io.github.yuroyami.kiteplayer.internal.EXTERNAL_AUDIO_STREAM_BASE
 import io.github.yuroyami.kiteplayer.internal.EXTERNAL_AUDIO_STREAM_SPAN
 import io.github.yuroyami.kiteplayer.internal.inspectMedia
 import io.github.yuroyami.kiteplayer.internal.isCaptionTrack
 import io.github.yuroyami.kiteplayer.internal.openWithExternalAudio
-import kotlinx.coroutines.test.runTest
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.test.runTest
 
 /**
  * An item that plays audio files beside its media (#392). Each file is an input with a reader of
@@ -491,5 +492,73 @@ class ExternalAudioTest {
         assertEquals(emptyList(), back[1].externalAudio)
         assertEquals("x.flac", back[2].externalAudio.single().uri)
         assertNull(back[2].externalAudio.single().io, "a reader cannot be stored")
+    }
+
+    /** With the picture off only the input is read, and its failure is still not the item's (#1262). */
+    @Test
+    fun anInputThatFailsWithThePictureOffLeavesTheItemPlaying() = runTest {
+        for (bySeek in listOf(true, false)) {
+            // Longer than the read-ahead, so the input is still read when it fails.
+            val harness = harness(this, film(300_000_000), sound(0.5f, 300_000_000))
+            harness.openItem(item(AudioSource(dubUri)))
+            harness.core.play()
+            harness.run(1.seconds)
+            assertIs<TrackChange.Applied>(harness.core.selectTrack(TrackKind.Audio, dub))
+            harness.core.post(CoreCommand.SetVideoEnabled(false, kotlinx.coroutines.CompletableDeferred()))
+            harness.run(2.seconds)
+            val (_, input) = harness.sourcesOf(1)
+            if (bySeek) {
+                input.seekFailure = PlaybackException(PlaybackError.SourceUnavailable(dubUri, null, "HTTP 416"))
+                harness.core.seek(Pts(10_000_000), SeekMode.Precise)
+            } else {
+                input.readFailure = IllegalStateException("the server went away")
+                harness.run(40.seconds)
+            }
+            harness.sink.audibleValues.clear()
+            harness.run(3.seconds)
+            assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status, "by seek: $bySeek")
+            assertEquals(listOf(dubUri), harness.leftOut().map { it.uri }, "by seek: $bySeek")
+            assertEquals(TrackId(1), harness.core.snapshots.value.tracks.selectedAudio, "the film's own sound plays")
+            assertTrue(harness.sink.audibleValues.any { it != 0f }, "nothing was heard")
+            harness.close()
+            assertEquals(0, harness.ledger.liveCount)
+        }
+    }
+
+    @Test
+    fun aSeekOfAnInputAloneFollowsItsPlaceOnTheItem() = runTest {
+        val backend = ScriptedBackend(film(hasAudio = false))
+        backend.scriptFor = { opened -> if (opened.uri == dubUri) sound(0.5f, durationUs = 900_000_000) else null }
+        val session = openWithExternalAudio(backend, item(AudioSource(dubUri)))
+        val source = session.source as io.github.yuroyami.kiteplayer.internal.ExternalAudioSource
+        source.selectStreams(setOf(dub.value))
+        source.placeOnItem(-600_000_000, null)
+        source.seekToKeyframe(Pts(100_000_000))
+        assertEquals(listOf(700_000_000L), backend.sessions.last().scriptedSource.seekTargets)
+        session.close()
+    }
+
+    @Test
+    fun aLostInputIsReadAgainWhenItIsChosenAgain() = runTest {
+        val backend = ScriptedBackend(film(hasAudio = false))
+        backend.scriptFor = { opened -> if (opened.uri == dubUri) sound(0.5f) else null }
+        val session = openWithExternalAudio(backend, item(AudioSource(dubUri)))
+        val source = session.source
+        suspend fun heard(): Boolean = (1..40).any {
+            val packet = assertNotNull(source.readPacket())
+            packet.close()
+            packet.streamIndex == dub.value
+        }
+        source.selectStreams(setOf(0, dub.value))
+        assertTrue(heard())
+        val input = backend.sessions.last().scriptedSource
+        input.readFailure = IllegalStateException("the server went away")
+        repeat(60) { assertNotNull(source.readPacket()).close() }
+        input.readFailure = null
+        assertTrue(!heard(), "a lost input was read with nobody choosing it")
+        source.selectStreams(setOf(0))
+        source.selectStreams(setOf(0, dub.value))
+        assertTrue(heard(), "the input chosen again stays silent")
+        session.close()
     }
 }

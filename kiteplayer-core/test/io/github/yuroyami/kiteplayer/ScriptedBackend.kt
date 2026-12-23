@@ -1439,6 +1439,9 @@ internal class ScriptedSource(
     /** When set, every seek of this one source throws it, whatever the plan says of the others. */
     var seekFailure: Throwable? = null
 
+    /** What every read of this source throws, or null. [FaultPlan.readsFail] fails every source. */
+    var readFailure: Throwable? = null
+
     /** The keyframe choice each seek asked for, beside [seekTargets]. */
     val seekChoices: MutableList<KeyframeChoice> = mutableListOf()
     var selectCalls: Int = 0
@@ -1639,6 +1642,7 @@ internal class ScriptedSource(
         faults.readWedgesAfter?.let { limit ->
             if (reads > limit && !wedgeReleased.isCompleted) wedge("read")
         }
+        readFailure?.let { throw it }
         if (faults.failRead(reads)) throw faults.readFailure ?: IllegalStateException("the scripted source failed on read $reads")
         val readDelayUs = selectedVariant?.let { script.readDelayUsByVariant[it] } ?: script.readDelayUs
         if (readDelayUs > 0) delay(readDelayUs / 1_000)

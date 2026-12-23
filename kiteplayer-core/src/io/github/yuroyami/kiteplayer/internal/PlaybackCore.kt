@@ -6278,13 +6278,17 @@ internal class PlaybackCore(
      * caller who turned the sound or the picture off, or chose subtitles, keeps that. mpv chooses a
      * stream that surfaces after the open the same way, when nothing of its kind plays.
      *
-     * Only a source that announced a change gets here, so media whose streams never change plays
-     * exactly as before. A sound is chosen once its cache covers the position, because it starts
+     * Only a source that announced a change or lost a separate sound file (#1262) gets here, so media
+     * whose streams never change plays exactly as before. A sound is chosen once its cache covers the position, because it starts
      * where the position is, and the in-place change later in this pass makes the switch.
      */
     private suspend fun handleLateStreams() {
         val session = session ?: return
-        if (!session.layoutChanged || session.preloading.value) return
+        if (session.preloading.value) return
+        val soundLost = session.audioLane?.let { lane ->
+            (session.source as? ExternalAudioSource)?.isLost(lane.stream.index)
+        } == true
+        if (!session.layoutChanged && !soundLost) return
         if (seekPhase.isRunning || pendingSeek != null || pendingVideoRecovery != null || reopenPending) return
         if (session.subtitlesToChoose && TrackKind.Subtitle !in pendingSelections) {
             session.subtitlesToChoose = false
@@ -6293,6 +6297,10 @@ internal class PlaybackCore(
         val at = currentPosition().micros
         choosePicture(session, at)
         if (TrackKind.Audio in pendingSelections || soundOffByViewer) return
+        if (soundLost) {
+            playOwnSound(session)
+            return
+        }
         val lane = session.audioLane
         if (lane != null && !ranOut(session, lane.queue, at)) return
         val program = tracks.programs.firstOrNull { it.number == tracks.selectedProgram }
@@ -6312,6 +6320,21 @@ internal class PlaybackCore(
             },
         ) ?: return
         // Tried once: a sound no decoder takes must not be asked for again on every pass.
+        session.soundsTried += target.index
+        pendingSelections[TrackKind.Audio] =
+            SelectionRequest(TrackKind.Audio, TrackId(target.index), CompletableDeferred(), automatic = true)
+    }
+
+    /**
+     * Chooses the item's own sound in place of a separate file that could no longer be read (#1262).
+     * An item with no sound of its own plays on in silence.
+     */
+    private fun playOwnSound(session: OpenSession) {
+        val program = tracks.programs.firstOrNull { it.number == tracks.selectedProgram }
+        val own = programCandidates(session.streams, tracks.programs, program).filter {
+            it.kind == TrackKind.Audio && it.index < EXTERNAL_AUDIO_STREAM_BASE && it.index !in session.soundsTried
+        }
+        val target = pickAudioStream(own, config.audio.preferredLanguages) ?: return
         session.soundsTried += target.index
         pendingSelections[TrackKind.Audio] =
             SelectionRequest(TrackKind.Audio, TrackId(target.index), CompletableDeferred(), automatic = true)

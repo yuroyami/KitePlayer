@@ -323,8 +323,16 @@ internal class ExternalAudioSource(
         /** True when the reader is not where the other readers are, so it seeks before its next read. */
         var misplaced = false
 
-        /** True once an input's seek failed: it is read no more, and its sound ends (#803). */
-        var lost = false
+        /** True once an input's seek or read failed: it is read no more, and its sound ends (#803). */
+        val gone = atomic(false)
+        var lost: Boolean
+            get() = gone.value
+            set(value) {
+                gone.value = value
+            }
+
+        /** True while the last selection asked for one of its streams, read or lost. */
+        var asked = false
 
         fun dropAhead() {
             ahead?.close()
@@ -357,14 +365,42 @@ internal class ExternalAudioSource(
             reader.lost = true
             reader.reading = false
             reader.dropAhead()
+            readMediaAgain()
             warn(PlaybackWarning.AudioSourceUnreadable(input.uri, "$what failed: ${failure.message ?: failure::class.simpleName}"))
         }
     }
 
-    /** Seeks an input to [aim], a time of the media's open, which is the input's own time less its shift. */
-    private suspend fun seekInput(reader: Reader, aim: Pts) = tolerated(reader, "a seek") {
-        val shiftUs = reader.input?.shiftUs ?: 0L
-        reader.source.seekToKeyframe(Pts((aim.micros - shiftUs).coerceAtLeast(0L)))
+    /**
+     * Reads the media again when nothing else is read (#1262). With the picture off, the sound of an
+     * input is all that is read, and without it a read would find no reader, which is an end of the item.
+     */
+    private fun readMediaAgain() {
+        if (readers.any { it.reading }) return
+        val media = readers[0]
+        if (media.selected.isEmpty()) {
+            val all = main.streams.mapTo(HashSet()) { it.index }
+            main.selectStreams(all)
+            media.selected = all
+        }
+        media.reading = true
+        media.ended = false
+        media.misplaced = true
+    }
+
+    /** Whether the engine's stream [index] is of an input that failed. The engine asks from its own thread. */
+    fun isLost(index: Int): Boolean = readers.any { it.lost && it.input?.streams?.any { stream -> stream.index == index } == true }
+
+    /**
+     * Seeks an input to [aim], a time of the media's open, which is the input's own time less its
+     * shift. Answers where it landed, in the media's time, or null when it does not say.
+     */
+    private suspend fun seekInput(reader: Reader, aim: Pts): Pts? {
+        var landed: Pts? = null
+        tolerated(reader, "a seek") {
+            val shiftUs = reader.input?.shiftUs ?: 0L
+            landed = reader.source.seekToKeyframe(Pts((aim.micros - shiftUs).coerceAtLeast(0L)))?.let { Pts(it.micros + shiftUs) }
+        }
+        return landed
     }
 
     /** Where the inputs stop, in their own time, or null when they play to their end. */
@@ -421,6 +457,9 @@ internal class ExternalAudioSource(
         // The media first: its refusal of an index leaves every reader as it was.
         readers.forEachIndexed { at, reader ->
             val next = wanted[at]
+            // A lost input that is chosen again is tried again (#1262).
+            if (next.isNotEmpty() && !reader.asked) reader.lost = false
+            reader.asked = next.isNotEmpty()
             if (next.isEmpty() || reader.lost) {
                 reader.reading = false
                 reader.dropAhead()
@@ -436,6 +475,7 @@ internal class ExternalAudioSource(
                 reader.misplaced = true
             }
         }
+        readMediaAgain()
     }
 
     /** Asks every reader, since the lane may wait inside any one. False when one of them cannot. */
@@ -454,6 +494,7 @@ internal class ExternalAudioSource(
      */
     override suspend fun readPacket(): PlayerPacket? {
         var next: Reader? = null
+        val mediaRead = readers[0].reading
         for (reader in readers) {
             if (!reader.reading) continue
             if (reader.misplaced) align(reader)
@@ -466,6 +507,8 @@ internal class ExternalAudioSource(
             }
             if (next == null || reader.aheadAtUs < next.aheadAtUs) next = reader
         }
+        // The last input read was lost just now, and the media is read in its place (#1262).
+        if (next == null && !mediaRead && readers[0].reading) return readPacket()
         if (next == null) {
             // A later read asks each reader again, as it would ask one source at its end again.
             readers.forEach { it.ended = false }
@@ -540,6 +583,12 @@ internal class ExternalAudioSource(
             reader.misplaced = true
         }
         frontierUs = target.micros
+        if (first.input != null) {
+            // Only an input is read, so its failure is that input's and not the item's (#1262).
+            val landed = seekInput(first, target)
+            if (!first.lost) first.misplaced = false
+            return landed ?: target
+        }
         val landing = if (choice == null) first.source.seekToKeyframe(target) else first.source.seekToKeyframe(target, choice)
         first.misplaced = false
         if (read.size == 1) return landing

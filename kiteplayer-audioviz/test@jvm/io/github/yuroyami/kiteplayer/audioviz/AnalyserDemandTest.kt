@@ -90,7 +90,7 @@ class AnalyserDemandTest {
         state.framesPerSecond = 0
         state.drawing = Reading("bins", setOf(VizNeed.SpectrumBins))
         val scene = ImageComposeScene(160, 90, Density(1f), content = {
-            KiteAudioVizOf(state, Modifier.size(160.dp, 90.dp), post = false) { emptyList() }
+            KiteAudioViz(state, Modifier.size(160.dp, 90.dp), post = false)
         })
         try {
             scene.render(0L).close()

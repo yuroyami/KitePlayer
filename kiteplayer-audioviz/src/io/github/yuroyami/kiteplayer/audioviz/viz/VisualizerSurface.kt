@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -85,122 +87,119 @@ public fun VisualizerSurface(
      */
     visible: Boolean = true,
 ) {
+    VizSurface(
+        null, visualization, remember { SurfaceMemory() }, frame, palette, modifier, future, post, switches, stats,
+        quality, reducedMotion, visible, framesPerSecond,
+    )
+}
+
+/**
+ * What a surface keeps from one frame to the next, apart from its canvas (#1470).
+ *
+ * A canvas is replaced when the finishing pass goes on or off and when the picture is hidden, and a
+ * state's picture moves from one view to another. None of that is a new picture, so none of it may
+ * start a drawing over. An [io.github.yuroyami.kiteplayer.audioviz.AudioVizState] owns one, for
+ * whichever of its views leads.
+ */
+internal class SurfaceMemory {
+    val clock = VizClock()
+    val calmReading = CalmReading()
+    val blend = TransitionBlend()
+
+    /** Its own blend, so the share's uniforms never meet the ones the canvas sets for the drawings. */
+    val shares = TransitionBlend()
+
+    /** The flash guard's allowance of each drawn frame, for the finishing pass over it (#957). */
+    val allowance = FloatArray(1) { 1f }
+    var stage = Stage()
+        private set
+
+    /** The whole picture as the leading view drew it last, for the further views, or null while there are none. */
+    var picture: GraphicsLayer? by mutableStateOf(null)
+
+    /** True while the picture is hidden: the time that passes then is no reason to start over. */
+    var hidden = false
+
+    private var guard = FlashGuard(FLASHES_PER_SECOND)
+    private var guarded = FLASHES_PER_SECOND
+    private var directed: VizDirector? = null
+
+    fun guardOf(flashesPerSecond: Int): FlashGuard {
+        if (flashesPerSecond != guarded) {
+            guard = FlashGuard(flashesPerSecond)
+            guarded = flashesPerSecond
+        }
+        return guard
+    }
+
+    /**
+     * A replaced director starts afresh: its drawings restart, and none of the old one's echoes or
+     * palette fades carry over. The clock and the flash allowance carry on, as they belong to the screen.
+     */
+    fun follow(director: VizDirector) {
+        if (directed != null && directed !== director) startOver()
+        directed = director
+    }
+
+    /** Forgets what is on screen, so the next frame restarts its drawing. */
+    fun startOver() {
+        stage = Stage()
+    }
+}
+
+/** The one surface behind [VisualizerSurface] and [DirectedVisualizerSurface]: what [director] shows, or [drawing]. */
+@Composable
+internal fun VizSurface(
+    director: VizDirector?,
+    drawing: Visualization?,
+    memory: SurfaceMemory,
+    frame: () -> SpectrumFrame,
+    palette: VizPalette,
+    modifier: Modifier,
+    future: VizFuture?,
+    post: Boolean,
+    switches: PostSwitches,
+    stats: RenderStats?,
+    quality: RenderQuality?,
+    reducedMotion: Boolean,
+    visible: Boolean,
+    framesPerSecond: Int,
+) {
     requireFrameCap(framesPerSecond)
     val renderQuality = quality ?: remember { RenderQuality() }
-    val clock = remember { VizClock() }
+    val showing = { director?.current ?: checkNotNull(drawing) }
     if (!visible) {
-        Canvas(modifier.fillMaxSize()) { drawRect(paletteFor(palette, visualization).background) }
+        SideEffect { memory.hidden = true }
+        Canvas(modifier.fillMaxSize()) { drawRect(paletteFor(palette, showing()).background) }
         return
     }
     val motion = if (reducedMotion) REDUCED_MOTION else 1f
     val flashes = if (reducedMotion) 0 else FLASHES_PER_SECOND
     if (!post) {
-        VisualizerCanvas(visualization, frame, palette, clock, modifier.fillMaxSize(), future, stats, renderQuality, framesPerSecond, motion, flashes)
+        SurfaceCanvas(director, drawing, memory, frame, palette, framesPerSecond, modifier.fillMaxSize(), future, stats, renderQuality, motion, flashes)
         return
     }
-    val allowance = remember { FloatArray(1) { 1f } }
+    val clock = memory.clock
     PostProcessedBox(
-        spec = { if (post) visualization.post.masked(switches).calmed(reducedMotion) else PostSpec.Off },
+        spec = { showing().post.masked(switches).calmed(reducedMotion) },
         frame = { clock.tick?.frame ?: frame() },
         modifier = modifier,
         stats = stats,
         calm = reducedMotion,
-        lightScale = { allowance[0] },
+        lightScale = { memory.allowance[0] },
         quality = renderQuality,
         seconds = { clock.tick?.instant ?: 0.0 },
+        // Each drawing of a change keeps its own finishing pass, on its own share of the screen (#1048).
+        change = { size ->
+            director?.incoming?.let { next ->
+                PostChange(
+                    next.post.masked(switches).calmed(reducedMotion),
+                    memory.shares.share(transitionFor(director.transition, director.current, next), director.progress, size.width, size.height),
+                )
+            }
+        },
     ) {
-        VisualizerCanvas(visualization, frame, palette, clock, Modifier.fillMaxSize(), future, stats, renderQuality, framesPerSecond, motion, flashes, allowance)
-    }
-}
-
-/** The drawing itself, before the finishing pass. */
-@Composable
-private fun VisualizerCanvas(
-    visualization: Visualization,
-    frame: () -> SpectrumFrame,
-    palette: VizPalette,
-    clock: VizClock,
-    modifier: Modifier = Modifier,
-    future: VizFuture? = null,
-    stats: RenderStats? = null,
-    quality: RenderQuality? = null,
-    framesPerSecond: Int = 0,
-    motionScale: Float = 1f,
-    flashesPerSecond: Int = FLASHES_PER_SECOND,
-    /** Where the flash guard's allowance of each drawn frame goes, for the finishing pass over it (#957). */
-    allowance: FloatArray? = null,
-) {
-    val guard = remember(flashesPerSecond) { FlashGuard(flashesPerSecond) }
-    val calmReading = remember { CalmReading() }
-    // Buffers of its own for each drawing, so no redraw lays another drawing's echoes under it.
-    val buffers = remember(visualization) { FeedbackBuffers() }
-    val demand = rememberAnalyserDemand()
-    val look = remember { LookResolver() }
-    // Read at every step, so a replaced analysis source is followed without restarting the drawing.
-    val currentFrame by rememberUpdatedState(frame)
-
-    // A new drawing starts from nothing; a new frame cap only starts the clock again and keeps the
-    // picture, as on the directed surface. One effect for both restarted the drawing whenever the
-    // cap changed (#952). This one is first, so a new drawing restarts before its clock runs.
-    LaunchedEffect(visualization) {
-        visualization.restart()
-        buffers.discard()
-    }
-    LaunchedEffect(visualization, framesPerSecond) {
-        clock.run(framesPerSecond, { currentFrame() })
-    }
-
-    Canvas(modifier) {
-        // The step is all that moves here, so this canvas redraws at its own rate however often the
-        // shared analysis changes.
-        val tick = clock.tick
-        val fresh = clock.firstDraw(tick)
-        val started = quality?.now() ?: 0L
-        // The governor decides on the whole of the frame before, its finishing pass included (#682).
-        if (fresh) quality?.closeFrame(stats)
-        // A redraw of a step already drawn passes no time, so nothing below counts it twice.
-        val deltaSeconds = if (fresh) tick?.deltaSeconds ?: 0f else 0f
-        // The analyser fills only what the drawing on screen reads (#949).
-        demand?.outputs = analyserOutputsOf(visualization)
-        val heard = tick?.frame ?: Snapshot.withoutReadObservation { frame() }
-        val current = calmReading.of(heard, motionScale, deltaSeconds)
-        // The palette asked for, with Artist resolved for this drawing, faded in over eight usable
-        // pulses or three seconds, and leaning towards the key unless it is the drawing's own.
-        val shown = look.advance(palette, visualization, current, deltaSeconds)
-        val light = guard.allowance(lightFor(current.energy), deltaSeconds)
-        val state = renderStateOf(current, tick, deltaSeconds, shown, future, motionScale, light, quality)
-        allowance?.set(0, state.lightScale)
-        try {
-            val trail = visualization.trailAt(current.mood).coerceIn(0f, 0.995f)
-            if (trail <= 0f) {
-                composeFrame(visualization, state, null, stats)
-                return@Canvas
-            }
-            // A redraw of the same step shows the echo layer that step already rendered.
-            if (!fresh) {
-                buffers.previous()?.let {
-                    composeFrame(visualization, state, it, stats)
-                    return@Canvas
-                }
-            }
-
-            // A drawing that blooms is already soft, so its buffer runs at a fraction of the canvas.
-            val scale = (if (visualization.bloom > 0) SOFT_BUFFER_SCALE else 1f) * echoScaleOf(visualization, quality)
-            val target = buffers.next(size, scale)
-            val previous = buffers.previous()
-            if (target == null) {
-                composeFrame(visualization, state, null, stats)
-                return@Canvas
-            }
-            val bufferSize = Size(target.width.toFloat(), target.height.toFloat())
-            buffers.scope.draw(this, layoutDirection, buffers.canvas, bufferSize) {
-                drawEchoLayer(visualization, state, previous, stats)
-            }
-            composeFrame(visualization, state, target, stats)
-            buffers.swap()
-        } finally {
-            quality?.let { it.charge(it.now() - started, offersOf(visualization, current.mood), deltaSeconds) }
-        }
+        SurfaceCanvas(director, drawing, memory, frame, palette, framesPerSecond, Modifier.fillMaxSize(), future, stats, renderQuality, motion, flashes)
     }
 }
 
@@ -267,18 +266,27 @@ internal fun requireFrameCap(framesPerSecond: Int) {
 }
 
 /** The steps of one surface's clock, and which of them was drawn last. */
-private class VizClock {
+internal class VizClock {
     /** The newest step, or null before the first. Snapshot state, so a new step redraws the surface. */
     var tick: VizTick? by mutableStateOf(null)
         private set
     private var drawn = 0L
 
+    /** The last display frame this clock ran in, or 0 before any. */
+    private var lastNanos = 0L
+
     /**
      * Steps every display frame, or at [framesPerSecond] when that is above 0, until cancelled.
      * [frame] is read once a step, and [onStep] runs in the same frame callback, before the frame
-     * that shows the step is drawn.
+     * that shows the step is drawn. [onGap] runs first when the clock did not run for [GAP_NANOS]
+     * before this, so a new frame cap or a new canvas is no gap.
      */
-    suspend fun run(framesPerSecond: Int, frame: () -> SpectrumFrame, onStep: (VizTick) -> Unit = {}) {
+    suspend fun run(
+        framesPerSecond: Int,
+        frame: () -> SpectrumFrame,
+        onGap: () -> Unit = {},
+        onStep: (VizTick) -> Unit = {},
+    ) {
         val every = if (framesPerSecond > 0) 1f / framesPerSecond else 0f
         var started = false
         var previousNanos = 0L
@@ -300,7 +308,9 @@ private class VizClock {
                         due = (due - every).coerceIn(-every / 2f, every / 2f)
                     }
                 }
+                if (!started && lastNanos != 0L && nowNanos - lastNanos > GAP_NANOS) onGap()
                 previousNanos = nowNanos
+                lastNanos = nowNanos
                 started = true
             }
         }
@@ -313,6 +323,11 @@ private class VizClock {
         val next = before?.after(heard, delta) ?: VizTick.first(heard, delta)
         tick = next
         return next
+    }
+
+    private companion object {
+        /** A quarter of a second, far more than the frame or two that a change of canvas takes. */
+        const val GAP_NANOS = 250_000_000L
     }
 
     /** True the first time [tick] is drawn. False for a redraw of the same step, and before any step. */
@@ -702,85 +717,51 @@ public fun DirectedVisualizerSurface(
      */
     framesPerSecond: Int = 0,
 ) {
-    requireFrameCap(framesPerSecond)
-    val renderQuality = quality ?: remember { RenderQuality() }
-    val clock = remember { VizClock() }
-    if (!visible) {
-        Canvas(modifier.fillMaxSize()) { drawRect(paletteFor(palette, director.current).background) }
-        return
-    }
-    val motion = if (reducedMotion) REDUCED_MOTION else 1f
-    val flashes = if (reducedMotion) 0 else FLASHES_PER_SECOND
-    if (!post) {
-        DirectedCanvas(director, frame, palette, clock, framesPerSecond, modifier.fillMaxSize(), future, stats, renderQuality, motion, flashes)
-        return
-    }
-    val allowance = remember { FloatArray(1) { 1f } }
-    // Its own blend, so the share's uniforms never meet the ones the canvas sets for the drawings.
-    val shares = remember { TransitionBlend() }
-    PostProcessedBox(
-        spec = { if (post) director.current.post.masked(switches).calmed(reducedMotion) else PostSpec.Off },
-        frame = { clock.tick?.frame ?: frame() },
-        modifier = modifier,
-        stats = stats,
-        calm = reducedMotion,
-        lightScale = { allowance[0] },
-        quality = renderQuality,
-        seconds = { clock.tick?.instant ?: 0.0 },
-        // Each drawing of a change keeps its own finishing pass, on its own share of the screen (#1048).
-        change = { size ->
-            director.incoming?.let { next ->
-                PostChange(
-                    next.post.masked(switches).calmed(reducedMotion),
-                    shares.share(transitionFor(director.transition, director.current, next), director.progress, size.width, size.height),
-                )
-            }
-        },
-    ) {
-        DirectedCanvas(director, frame, palette, clock, framesPerSecond, Modifier.fillMaxSize(), future, stats, renderQuality, motion, flashes, allowance)
-    }
+    VizSurface(
+        director, null, remember { SurfaceMemory() }, frame, palette, modifier, future, post, switches, stats,
+        quality, reducedMotion, visible, framesPerSecond,
+    )
 }
 
-/** The directed drawing itself, before the finishing pass. */
+/** The drawing itself, or both of a change, before the finishing pass. */
 @Composable
-private fun DirectedCanvas(
-    director: VizDirector,
+private fun SurfaceCanvas(
+    director: VizDirector?,
+    drawing: Visualization?,
+    memory: SurfaceMemory,
     frame: () -> SpectrumFrame,
     palette: VizPalette,
-    clock: VizClock,
     framesPerSecond: Int,
-    modifier: Modifier = Modifier,
-    future: VizFuture? = null,
-    stats: RenderStats? = null,
-    quality: RenderQuality? = null,
-    motionScale: Float = 1f,
-    flashesPerSecond: Int = FLASHES_PER_SECOND,
-    /** Where the flash guard's allowance of each drawn frame goes, for the finishing pass over it (#957). */
-    allowance: FloatArray? = null,
+    modifier: Modifier,
+    future: VizFuture?,
+    stats: RenderStats?,
+    quality: RenderQuality?,
+    motionScale: Float,
+    flashesPerSecond: Int,
 ) {
-    val guard = remember(flashesPerSecond) { FlashGuard(flashesPerSecond) }
-    val calmReading = remember { CalmReading() }
-    // A replaced director starts afresh: its drawings restart, and none of the old one's echoes or
-    // palette fades carry over. The clock and the flash allowance carry on, as they belong to the screen.
-    val stage = remember(director) { Stage() }
-    val blend = remember { TransitionBlend() }
+    val clock = memory.clock
+    val blend = memory.blend
     val demand = rememberAnalyserDemand()
     // Read at every step, so a replaced analysis source is followed without restarting anything.
     val currentFrame by rememberUpdatedState(frame)
-
     val calm by rememberUpdatedState(motionScale < 1f)
 
     // Keyed on the director, so a replaced one is the one that moves on and the old one stops.
     LaunchedEffect(director, framesPerSecond) {
         // Moved on inside the step, from the step's own reading, before the frame that shows it.
-        clock.run(framesPerSecond, { currentFrame() }) {
-            director.surfaceCalm = calm
-            director.advance(it.frame, it.deltaSeconds)
+        clock.run(framesPerSecond, { currentFrame() }, onGap = {
+            // Nothing was on screen for a while, so the picture starts over rather than from old music.
+            if (!memory.hidden) memory.startOver()
+            memory.hidden = false
+        }) {
+            director?.surfaceCalm = calm
+            director?.advance(it.frame, it.deltaSeconds)
         }
     }
 
     Canvas(modifier) {
-        // The step is all that moves here, as on the plain canvas: the analysis is not observed.
+        // The step is all that moves here, so this canvas redraws at its own rate however often the
+        // shared analysis changes.
         val tick = clock.tick
         val fresh = clock.firstDraw(tick)
         val started = quality?.now() ?: 0L
@@ -789,12 +770,14 @@ private fun DirectedCanvas(
         // A redraw of a step already drawn passes no time, so nothing below counts it twice.
         val deltaSeconds = if (fresh) tick?.deltaSeconds ?: 0f else 0f
         val heard = tick?.frame ?: Snapshot.withoutReadObservation { frame() }
-        val current = calmReading.of(heard, motionScale, deltaSeconds)
-        val light = guard.allowance(lightFor(current.energy), deltaSeconds)
-        allowance?.set(0, light)
-        stage.follow(director)
-        val next = director.incoming
-        val showing = director.current
+        val current = memory.calmReading.of(heard, motionScale, deltaSeconds)
+        val light = memory.guardOf(flashesPerSecond).allowance(lightFor(current.energy), deltaSeconds)
+        memory.allowance[0] = light
+        director?.let(memory::follow)
+        val stage = memory.stage
+        val next = director?.incoming
+        val showing = director?.current ?: checkNotNull(drawing)
+        stage.follow(showing, next, handsOff = director?.transition == VizTransition.WarpHandoff)
         // One state for each side, built from the same reading, instant and allowances, each in the
         // palette of its own slot, so an arriving drawing never starts in the outgoing one's colours.
         val state = renderStateOf(current, tick, deltaSeconds,
@@ -803,12 +786,12 @@ private fun DirectedCanvas(
             renderStateOf(current, tick, deltaSeconds,
                 stage.looks.arriving.advance(palette, it, current, deltaSeconds), future, motionScale, light, quality)
         }
-        director.onSlotLooks?.invoke(showing, state.palette, next, incoming?.palette)
+        director?.onSlotLooks?.invoke(showing, state.palette, next, incoming?.palette)
         // Both drawings of a change read the analysis, so the analyser fills what either reads (#949).
         demand?.outputs = analyserOutputsOf(showing) or (next?.let(::analyserOutputsOf) ?: 0)
         var offers = offersOf(showing, current.mood) or (next?.let { offersOf(it, current.mood) } ?: 0)
         try {
-            if (next == null) {
+            if (next == null || director == null) {
                 val trailing = showing.trailAt(current.mood) > 0f
                 val echo = if (trailing) {
                     stage.steady.frameFor(fresh, this, showing, state, echoScaleOf(showing, quality), stats)
@@ -943,7 +926,7 @@ private fun DrawScope.drawTransitionEcho(
  * When a change finishes they swap, so the new drawing carries on with the echoes it already built.
  * A drawing is started afresh when it begins to arrive, not when it finishes arriving.
  */
-private class Stage {
+internal class Stage {
     var steady = VizRenderer()
     var arriving = VizRenderer()
     /** The palette of each slot, which moves with its renderer. */
@@ -981,19 +964,18 @@ private class Stage {
     }
     private var showingFor: Visualization? = null
 
-    fun follow(director: VizDirector) {
-        val next = director.incoming
+    fun follow(showing: Visualization, next: Visualization?, handsOff: Boolean) {
         if (next != null && next !== arrivingFor) {
             next.restart()
             arriving.discard()
             looks.arrive()
             arrivingFor = next
-            handingOff = director.transition == VizTransition.WarpHandoff
+            handingOff = handsOff
             outgoingSkipped = false
             outgoingOwed = 0f
         }
         if (next == null && arrivingFor != null) {
-            if (director.current === arrivingFor) {
+            if (showing === arrivingFor) {
                 val finished = steady
                 steady = arriving
                 arriving = finished
@@ -1001,16 +983,16 @@ private class Stage {
                 // before its first use, so its two echo bitmaps go now rather than then (#953).
                 finished.discard()
                 looks.promote()
-                showingFor = director.current
+                showingFor = showing
             }
             arrivingFor = null
             handingOff = false
         }
-        if (director.current !== showingFor) {
+        if (showing !== showingFor) {
             // Chosen by hand, or the very first frame: start it cleanly.
-            director.current.restart()
+            showing.restart()
             steady.discard()
-            showingFor = director.current
+            showingFor = showing
         }
     }
 }

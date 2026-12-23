@@ -1137,6 +1137,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A live DASH stream that numbers its segments by a length that is no whole number of microseconds,
   such as 94 AAC frames, no longer asks for segments that do not exist yet. The count was a hundred
   segments too high for a stream that counts from 1970, and the channel did not play (#1135).
+- A second view of one visualiser state shows the picture of the first, scaled to cover it. It drew
+  a picture of its own, with other colours and shapes (#1203).
+- The visualiser goes on with the same picture when its finishing pass is switched, when the picture
+  is hidden for a moment, and when another view takes over. It started the drawing again each time
+  (#1470).
 - The visualiser follows a song to its last sample before a gapless join, a repeat, an A-B loop or a
   crossfade, and through a small hole in the timestamps. It went blank for at least 200 milliseconds
   before each of them (#1113).

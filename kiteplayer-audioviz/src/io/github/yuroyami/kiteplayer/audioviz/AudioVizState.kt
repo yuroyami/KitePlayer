@@ -15,6 +15,7 @@ import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSwitches
 import io.github.yuroyami.kiteplayer.audioviz.viz.RenderQuality
 import io.github.yuroyami.kiteplayer.audioviz.viz.RenderStats
+import io.github.yuroyami.kiteplayer.audioviz.viz.SurfaceMemory
 import io.github.yuroyami.kiteplayer.audioviz.viz.requireFrameCap
 import io.github.yuroyami.kiteplayer.audioviz.viz.Visualization
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCatalog
@@ -29,8 +30,8 @@ import kotlin.time.Duration.Companion.nanoseconds
  * with the music, and the finishing pass. Make one with [rememberAudioVizState] and show it with
  * [KiteAudioViz].
  *
- * A state may be shown by several [KiteAudioViz] views at once (#674). The first draws the
- * drawings the state holds, and each further one draws copies of its own that follow it.
+ * A state may be shown by several [KiteAudioViz] views at once (#674). The largest draws the
+ * drawings the state holds, and each further one shows the same picture.
  */
 @Stable
 public class AudioVizState internal constructor(feed: AudioVizFeed? = null, private val clock: () -> VizClockReading) {
@@ -55,6 +56,12 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
 
     /** Live structural events the same cursor dropped because a complete song map covered their time. */
     public val duplicateEventDiscards: Long get() = eventCursor?.duplicateDiscards ?: 0L
+
+    /** The picture on screen, whichever view leads it, so it goes on when that view or its canvas changes (#1470). */
+    internal val surface = SurfaceMemory()
+
+    /** What the leading view reads its frames through. One for the state, so the next leader goes on from it. */
+    internal val surfaceSource: AudioVizFrameSource by lazy(LazyThreadSafetyMode.NONE) { frameSource() }
 
     /** The feed this view reads, or null while unbound. */
     internal val boundFeed: AudioVizFeed? get() = analysisFeed
@@ -93,7 +100,10 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
     public var directed: Boolean
         get() = directing
         set(value) {
-            if (directing && !value) chosen = director.current
+            if (directing && !value) {
+                director.endChange()
+                chosen = director.current
+            }
             directing = value
         }
 

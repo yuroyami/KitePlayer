@@ -203,7 +203,16 @@ public class VizDirector(
         heldSeconds = 0f
     }
 
-    private fun begin(next: Visualization, how: VizTransition, frame: SpectrumFrame, pulses: Int) {
+    /** Ends a running change at once, on the drawing that covers more of the screen (#1470). */
+    internal fun endChange() {
+        if (incoming == null) return
+        if (progress >= 0.5f) finish() else {
+            incoming = null
+            progress = 0f
+        }
+    }
+
+    internal fun begin(next: Visualization, how: VizTransition, frame: SpectrumFrame, pulses: Int) {
         if (next.name == current.name) return
         incoming = next
         transition = how

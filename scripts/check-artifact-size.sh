@@ -35,6 +35,10 @@
 #   ./scripts/check-artifact-size.sh            # build, measure, compare: must PASS
 #   ./scripts/check-artifact-size.sh --update   # build, measure, rewrite the baseline
 #   ./scripts/check-artifact-size.sh --falsify  # plant one baseline error at a time: each must FAIL
+#   ./scripts/check-artifact-size.sh --lines    # no build: every published target has a line (#1151)
+#
+# --lines compares the module.yaml files with the baseline, so a module or a target added without its
+# line fails before a push. It cannot see a cinterop klib, which only a build names.
 #
 # When GITHUB_STEP_SUMMARY is set, the table also goes into the summary of the CI run.
 #
@@ -46,7 +50,7 @@
 set -euo pipefail
 
 MODE="${1:-check}"
-case "$MODE" in check|--update|--falsify) ;; *) echo "usage: $0 [--update|--falsify]" >&2; exit 2 ;; esac
+case "$MODE" in check|--update|--falsify|--lines) ;; *) echo "usage: $0 [--update|--falsify|--lines]" >&2; exit 2 ;; esac
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -63,6 +67,52 @@ REPOSITORY="${KITEPLAYER_POM_REPOSITORY:-$HOME/.m2/repository}/io/github/yuroyam
 
 # The measured targets: the artifact folder suffix, then the table name.
 TARGETS="jvm:jvm android:android macosarm64:macosArm64 iosarm64:iosArm64"
+
+# Says which target of which published module has no line in the baseline, and which line names a
+# module or a target that is not published. Reads files only.
+check_lines() {
+    local modules
+    modules=$(scripts/published-modules.sh)
+    # shellcheck disable=SC2086 # one module name per word
+    python3 - "$BASELINE" $modules <<'EOF'
+import re, sys
+
+MEASURED = {"jvm", "android", "macosArm64", "iosArm64"}
+
+
+def platforms(module):
+    text = open(f"{module}/module.yaml").read()
+    inline = re.search(r"^[ \t]+platforms:[ \t]*\[([^\]]*)\]", text, re.M)
+    if inline:
+        return {p.strip() for p in inline.group(1).split(",") if p.strip()}
+    listed = re.search(r"^\s+platforms:\s*\n((?:\s+-\s+\w+\s*\n)+)", text, re.M)
+    # A module with no platform list ships one archive, which the table calls android.
+    return set(re.findall(r"-\s+(\w+)", listed.group(1))) if listed else {"android"}
+
+
+baseline, modules = sys.argv[1], sys.argv[2:]
+expected = {(m, p) for m in modules for p in platforms(m) & MEASURED}
+rows = [line.split() for line in open(baseline) if line.strip() and not line.startswith("#")]
+have = {(module, target) for module, target, _ in rows if "-cinterop-" not in target}
+for module, target in sorted(expected - have):
+    print(f"{baseline} has no line for {module} {target}")
+for module, target in sorted(have - expected):
+    print(f"{baseline} has a line for {module} {target}, which is not published")
+for row in rows:
+    if "-cinterop-" in row[1] and (row[0], row[1].split("-cinterop-")[0]) not in expected:
+        print(f"{baseline} has a line for {row[0]} {row[1]}, which is not published")
+        have.add((row[0], row[1]))
+if expected != have:
+    print("Take the size from the run's table, or run ./scripts/check-artifact-size.sh --update.")
+    sys.exit(1)
+print(f"{baseline} has a line for each of the {len(expected)} published targets it measures")
+EOF
+}
+
+if [ "$MODE" = --lines ]; then
+    check_lines
+    exit
+fi
 
 # Publishes every published module and writes "<module> <target> <bytes>" lines to $1.
 measure() {

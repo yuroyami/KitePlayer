@@ -143,4 +143,35 @@ class StepCaptureTest {
         assertFailsWith<IllegalStateException> { harness.core.captureFrame() }
         harness.close()
     }
+
+    /** The sound of a paused player stands between two pictures, and the capture is the one on screen (#1132). */
+    @Test
+    fun aPausedCaptureIsThePictureOnScreen() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1_015.milliseconds)
+        harness.core.pause()
+        harness.run(200.milliseconds)
+        val shown = harness.renderer!!.timestamps.last().micros
+        val position = harness.core.position()
+        assertEquals(shown, harness.core.captureFrame().pts.micros)
+        assertEquals(shown, harness.renderer!!.timestamps.last().micros, "the screen keeps its picture")
+        assertEquals(position, harness.core.position(), "a capture moves nothing")
+        harness.close()
+    }
+
+    @Test
+    fun aPausedCaptureLeavesARecordingAlone() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000, recordable = true))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1_015.milliseconds)
+        harness.core.startRecording("/scripted/recording.mkv")
+        harness.core.pause()
+        harness.run(200.milliseconds)
+        assertTrue(runCatching { harness.core.captureFrame() }.exceptionOrNull() is IllegalStateException)
+        assertEquals(listOf("start /scripted/recording.mkv"), harness.session.recordingSource!!.calls)
+        harness.close()
+    }
 }

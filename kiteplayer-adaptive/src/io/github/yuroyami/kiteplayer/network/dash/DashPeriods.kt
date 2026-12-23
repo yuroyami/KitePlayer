@@ -46,6 +46,34 @@ internal fun DashManifest.withoutEmptyPeriods(): DashManifest {
     return copy(periods = kept)
 }
 
+/**
+ * This manifest, whose picture or sound representation with nothing but a `BaseURL` is read as one
+ * with a `SegmentBase` that states no ranges (#1327): one file for its whole Period, which the
+ * reader plays by the index it finds in the file. [mpdUrl] is no media, so a representation that
+ * names no file of its own stays as it is, and so does all of a live manifest.
+ */
+internal fun DashManifest.withFilesIndexed(mpdUrl: String): DashManifest {
+    if (isDynamic) return this
+    fun DashRepresentation.isBareFile() =
+        segmentTemplate == null && segmentList == null && segmentBase == null && segmentUrls.isEmpty() && baseUrl != mpdUrl
+    fun DashAdaptationSet.isMedia() = DashHls.roleOf(this).let { it == DashHlsRole.Video || it == DashHlsRole.Audio }
+    if (periods.none { period -> period.adaptationSets.any { set -> set.isMedia() && set.representations.any { it.isBareFile() } } }) return this
+    return copy(
+        periods = periods.map { period ->
+            period.copy(
+                adaptationSets = period.adaptationSets.map { set ->
+                    if (!set.isMedia()) return@map set
+                    set.copy(
+                        representations = set.representations.map { file ->
+                            if (!file.isBareFile()) file else file.copy(segmentBase = DashSegmentBase(1L, null, file.baseUrl, null))
+                        },
+                    )
+                },
+            )
+        },
+    )
+}
+
 /** The presentation time offset of this [DashRepresentation], in microseconds: the media time its Period starts at. */
 internal fun DashRepresentation.offsetMicros(): Long {
     val (offset, timescale) = segmentTemplate?.let { it.presentationTimeOffset to it.timescale }

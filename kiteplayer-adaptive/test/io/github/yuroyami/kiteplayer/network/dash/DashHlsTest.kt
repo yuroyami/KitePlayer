@@ -196,6 +196,55 @@ class DashHlsTest {
         assertEquals(listOf(1_000, 3_000), ladder(pictureSet("1", listOf(3_000), role("main")), pictureSet("2", listOf(1_000), role("main"))))
     }
 
+    private val filesOnly = """<MPD type="static" mediaPresentationDuration="PT4S"><Period>
+        <AdaptationSet mimeType="video/mp4"><Representation id="v" bandwidth="1000" codecs="avc1.640028">
+          <BaseURL>video.mp4</BaseURL></Representation></AdaptationSet>
+        <AdaptationSet mimeType="audio/mp4"><Representation id="a" bandwidth="100" codecs="mp4a.40.2">
+          <AudioChannelConfiguration schemeIdUri="urn:example:channels" value="surround"/>
+          <AudioChannelConfiguration schemeIdUri="urn:mpeg:mpegB:cicp:ChannelConfiguration" value="6"/>
+          <BaseURL>audio.mp4</BaseURL></Representation></AdaptationSet>
+        </Period></MPD>"""
+
+    /** One file for each representation, with no SegmentBase, plays as one with a SegmentBase does (#1327). */
+    @Test
+    fun aRepresentationThatIsOnlyAFilePlaysByItsIndex() = runTest {
+        val url = "https://cdn.test/vod/movie.mpd"
+        val file = isoFile(listOf(100L to 2_000L, 100L to 2_000L)).bytes
+        val route = DashDoor.route(url, parse(filesOnly), DashUrlPolicy.Default, Long.MAX_VALUE)
+        val reader = route.reader(
+            DashTransport(open = { BytesIo(file) }, fetch = { _, _, _ -> error("not asked") }, refetch = { error("not asked") }, bitsPerSecond = { null }),
+        )
+        val master = reader.text()
+        assertTrue("TYPE=AUDIO" in master, master)
+        val video = assertNotNull(reader.openRelated(master.lines().first { it.startsWith("https://") })).text()
+        assertEquals(2, video.lines().count { it == "https://cdn.test/vod/video.mp4" }, video)
+    }
+
+    /** Files with picture and sound together change quality when they have an index, and else the best one plays (#1327). */
+    @Test
+    fun aLadderOfWholeFilesPlaysByTheirIndexesOrTheBestAlone() = runTest {
+        val manifest = parse(
+            """<MPD type="static" mediaPresentationDuration="PT4S"><Period><AdaptationSet mimeType="video/mp4">
+                <Representation id="low" bandwidth="1000"><BaseURL>low.mp4</BaseURL></Representation>
+                <Representation id="high" bandwidth="2000"><BaseURL>high.mp4</BaseURL></Representation>
+                </AdaptationSet></Period></MPD>""",
+        )
+        suspend fun first(file: ByteArray): MediaIo =
+            DashDoor.route("https://cdn.test/vod/movie.mpd", manifest, DashUrlPolicy.Default, Long.MAX_VALUE).reader(
+                DashTransport(open = { BytesIo(file, it) }, fetch = { _, _, _ -> error("not asked") }, refetch = { error("not asked") }, bitsPerSecond = { null }),
+            )
+        assertEquals(2, first(isoFile(listOf(100L to 4_000L)).bytes).text().lines().count { it.startsWith("#EXT-X-STREAM-INF") })
+        val plain = box("ftyp", ByteArray(8)) + box("mdat", ByteArray(10))
+        assertEquals("https://cdn.test/vod/high.mp4", first(plain).location)
+    }
+
+    /** The channels come from the first element that states a number (#1327). */
+    @Test
+    fun theChannelCountComesFromTheFirstElementThatStatesOne() {
+        val audio = parse(filesOnly).periods.single().adaptationSets[1]
+        assertEquals(6, audio.representations.single().audioChannels)
+    }
+
     /** A size the adaptation set states once holds for each of its representations, as Shaka Packager writes it (#623). */
     @Test
     fun aSizeOnTheAdaptationSetReachesItsRepresentations() {

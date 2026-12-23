@@ -80,6 +80,17 @@ final class io.github.yuroyami.kiteplayer.network.dash/DashBaseUrls { // io.gith
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.network.dash/DashBaseUrls.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.network.dash/DashDownload { // io.github.yuroyami.kiteplayer.network.dash/DashDownload|null[0]
+    constructor <init>(kotlin/String, kotlin.collections/List<kotlin/String>, kotlin/Long?) // io.github.yuroyami.kiteplayer.network.dash/DashDownload.<init>|<init>(kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.Long?){}[0]
+
+    final val addresses // io.github.yuroyami.kiteplayer.network.dash/DashDownload.addresses|{}addresses[0]
+        final fun <get-addresses>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.network.dash/DashDownload.addresses.<get-addresses>|<get-addresses>(){}[0]
+    final val expectedBytes // io.github.yuroyami.kiteplayer.network.dash/DashDownload.expectedBytes|{}expectedBytes[0]
+        final fun <get-expectedBytes>(): kotlin/Long? // io.github.yuroyami.kiteplayer.network.dash/DashDownload.expectedBytes.<get-expectedBytes>|<get-expectedBytes>(){}[0]
+    final val manifest // io.github.yuroyami.kiteplayer.network.dash/DashDownload.manifest|{}manifest[0]
+        final fun <get-manifest>(): kotlin/String // io.github.yuroyami.kiteplayer.network.dash/DashDownload.manifest.<get-manifest>|<get-manifest>(){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.network.dash/DashManifest { // io.github.yuroyami.kiteplayer.network.dash/DashManifest|null[0]
     constructor <init>(kotlin/Boolean, kotlin/Long?, kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashPeriod>, kotlin/String, kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/String? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashUtcTiming> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashBaseUrls> = ...) // io.github.yuroyami.kiteplayer.network.dash/DashManifest.<init>|<init>(kotlin.Boolean;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashPeriod>;kotlin.String;kotlin.Long?;kotlin.Long?;kotlin.Long?;kotlin.Long?;kotlin.String?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashUtcTiming>;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashBaseUrls>){}[0]
 
@@ -586,6 +597,10 @@ final object io.github.yuroyami.kiteplayer.network.dash/DashDoor { // io.github.
     }
 }
 
+final object io.github.yuroyami.kiteplayer.network.dash/DashDownloads { // io.github.yuroyami.kiteplayer.network.dash/DashDownloads|null[0]
+    final fun plan(kotlin/ByteArray, kotlin/String, kotlin/Int? = ..., kotlin/Long? = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Function1<kotlin/String, kotlin/Boolean>? = ...): io.github.yuroyami.kiteplayer.network.dash/DashDownload? // io.github.yuroyami.kiteplayer.network.dash/DashDownloads.plan|plan(kotlin.ByteArray;kotlin.String;kotlin.Int?;kotlin.Long?;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.Function1<kotlin.String,kotlin.Boolean>?){}[0]
+}
+
 final object io.github.yuroyami.kiteplayer.network.dash/DashManifestParser { // io.github.yuroyami.kiteplayer.network.dash/DashManifestParser|null[0]
     final fun parse(kotlin/String, kotlin/String, io.github.yuroyami.kiteplayer.network.dash/DashUrlPolicy = ...): io.github.yuroyami.kiteplayer.network.dash/DashManifest // io.github.yuroyami.kiteplayer.network.dash/DashManifestParser.parse|parse(kotlin.String;kotlin.String;io.github.yuroyami.kiteplayer.network.dash.DashUrlPolicy){}[0]
     final fun requireAllowedScheme(kotlin/String, io.github.yuroyami.kiteplayer.network.dash/DashUrlPolicy) // io.github.yuroyami.kiteplayer.network.dash/DashManifestParser.requireAllowedScheme|requireAllowedScheme(kotlin.String;io.github.yuroyami.kiteplayer.network.dash.DashUrlPolicy){}[0]
@@ -603,6 +618,7 @@ final const val io.github.yuroyami.kiteplayer.network.dash/MAX_SEGMENT_BYTES // 
     final fun <get-MAX_SEGMENT_BYTES>(): kotlin/Long // io.github.yuroyami.kiteplayer.network.dash/MAX_SEGMENT_BYTES.<get-MAX_SEGMENT_BYTES>|<get-MAX_SEGMENT_BYTES>(){}[0]
 
 final fun io.github.yuroyami.kiteplayer.network/chooseHlsVariant(kotlin.collections/List<io.github.yuroyami.kiteplayer.network/HlsVariant>, kotlin/Long?, kotlin/Int?, io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Function1<kotlin/String, kotlin/Boolean> = ...): io.github.yuroyami.kiteplayer.network/HlsVariant // io.github.yuroyami.kiteplayer.network/chooseHlsVariant|chooseHlsVariant(kotlin.collections.List<io.github.yuroyami.kiteplayer.network.HlsVariant>;kotlin.Long?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Function1<kotlin.String,kotlin.Boolean>){}[0]
+final fun io.github.yuroyami.kiteplayer.network/hlsDrmRefusal(kotlin/String, kotlin/String): io.github.yuroyami.kiteplayer/PlaybackException? // io.github.yuroyami.kiteplayer.network/hlsDrmRefusal|hlsDrmRefusal(kotlin.String;kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.network/hlsSuggestedStartUs(kotlin/String, kotlin/String? = ...): kotlin/Long? // io.github.yuroyami.kiteplayer.network/hlsSuggestedStartUs|hlsSuggestedStartUs(kotlin.String;kotlin.String?){}[0]
 final fun io.github.yuroyami.kiteplayer.network/keepOneHlsVariant(kotlin/String, kotlin/Long?, kotlin/Int?, kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Function1<kotlin/String, kotlin/Boolean> = ...): io.github.yuroyami.kiteplayer.network/HlsMaster? // io.github.yuroyami.kiteplayer.network/keepOneHlsVariant|keepOneHlsVariant(kotlin.String;kotlin.Long?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Function1<kotlin.String,kotlin.Boolean>){}[0]
 final fun io.github.yuroyami.kiteplayer.network/parseHlsAttributes(kotlin/String): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteplayer.network/parseHlsAttributes|parseHlsAttributes(kotlin.String){}[0]

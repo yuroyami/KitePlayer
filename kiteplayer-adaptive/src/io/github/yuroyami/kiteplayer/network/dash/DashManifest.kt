@@ -1074,10 +1074,7 @@ public object DashManifestParser {
                 // An element whose EssentialProperty this reader does not understand is left out,
                 // as ISO/IEC 23009-1 asks (5.8.4.8). A trick play set says so through one, and played
                 // as a quality it was the lowest variant that a step down could pick (#622).
-                adaptationSets = period.children("AdaptationSet").filter(::essentialUnderstood).mapNotNull { set ->
-                    val representations = set.children("Representation")
-                    val understood = representations.filter(::essentialUnderstood)
-                    if (understood.isEmpty() && representations.isNotEmpty()) return@mapNotNull null
+                adaptationSets = understoodSets(period).map { (set, understood) ->
                     // Each level's BaseURL resolves against the level above it: MPD, Period,
                     // AdaptationSet, Representation (ISO/IEC 23009-1, 5.6.4).
                     val setBase = resolveBaseUrl(periodBase, set, policy, budget, alternatives)
@@ -1285,6 +1282,17 @@ public object DashManifestParser {
 
     /** The most tiles one thumbnail image may hold; real grids are a few by a few (#745). */
     private const val MAX_TILES = 10_000L
+
+    /**
+     * The sets of [period] that the model has, each with its representations that the model has, in
+     * the order of the model. A download writes them again (#1130).
+     */
+    internal fun understoodSets(period: XmlElement): List<Pair<XmlElement, List<XmlElement>>> =
+        period.children("AdaptationSet").filter(::essentialUnderstood).mapNotNull { set ->
+            val representations = set.children("Representation")
+            val understood = representations.filter(::essentialUnderstood)
+            (set to understood).takeIf { understood.isNotEmpty() || representations.isEmpty() }
+        }
 
     /** Whether every `EssentialProperty` of [element] names a scheme this reader understands (#622). */
     private fun essentialUnderstood(element: XmlElement): Boolean =

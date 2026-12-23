@@ -1,9 +1,13 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.network.dash.DashDownloads
+import io.github.yuroyami.kiteplayer.network.dash.DashManifestParser
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
@@ -216,6 +220,83 @@ class KiteDownloadsTest {
         assertEquals((listOf("/film.m3u8", "/films/video.m3u8") + parts).toSet(), server.take().toSet())
         for (part in parts + "/films/video.m3u8?token=abc") offline(part, film)
         assertTrue("{\$folder}" in offline("/film.m3u8?token=abc", film).decodeToString(), "the stored playlist lost its variables")
+    }
+
+    /**
+     * Serves [mpd] and every file of [files], downloads it and returns what was asked for besides
+     * the manifest. The stored manifest then plans the same files again, as offline playback does.
+     */
+    private suspend fun downloadDash(mpd: String, files: List<String>, selection: DownloadSelection = DownloadSelection()): Set<String> {
+        server.put("/film.mpd", mpd)
+        for (file in files) server.put(file, ByteArray(100))
+        val film = item("/film.mpd")
+        assertTrue(download(film, selection).finished)
+        val asked = server.take().toSet() - "/film.mpd"
+        val stored = assertNotNull(DashDownloads.plan(offline("/film.mpd", film), film.uri, playsCodec = { true }))
+        assertEquals(asked, stored.addresses.map { it.removePrefix(server.root) }.toSet(), "the stored manifest names other files")
+        for (file in asked) offline(file, film)
+        return asked
+    }
+
+    private fun mpd(body: String, length: String = "PT8S") =
+        "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" mediaPresentationDuration=\"$length\">$body</MPD>"
+
+    private val template =
+        "<SegmentTemplate initialization=\"\$RepresentationID\$-init.mp4\" media=\"\$RepresentationID\$-\$Number\$.m4s\" duration=\"4\"/>"
+
+    private fun video(id: String, codecs: String = "avc1.64001f", bandwidth: Int = 1000, more: String = "") =
+        "<AdaptationSet mimeType=\"video/mp4\"$more>$template<Representation id=\"$id\" bandwidth=\"$bandwidth\" codecs=\"$codecs\"/></AdaptationSet>"
+
+    @Test
+    fun periodsThatStateOnlyTheirStartTakeTheirOwnSegments() = runBlocking {
+        val asked = downloadDash(
+            mpd("<Period start=\"PT0S\">${video("a")}</Period><Period start=\"PT4S\">${video("b")}</Period>"),
+            listOf("/a-init.mp4", "/a-1.m4s", "/b-init.mp4", "/b-1.m4s"),
+        )
+        assertEquals(setOf("/a-init.mp4", "/a-1.m4s", "/b-init.mp4", "/b-1.m4s"), asked)
+    }
+
+    @Test
+    fun anInitializationInAFileOfItsOwnIsStored() = runBlocking {
+        val asked = downloadDash(
+            mpd(
+                "<Period><AdaptationSet mimeType=\"video/mp4\"><Representation id=\"v\" bandwidth=\"1000\"><BaseURL>film.mp4</BaseURL>" +
+                    "<SegmentBase indexRange=\"0-99\"><Initialization sourceURL=\"init.mp4\"/></SegmentBase></Representation></AdaptationSet></Period>",
+            ),
+            listOf("/film.mp4", "/init.mp4"),
+        )
+        assertEquals(setOf("/film.mp4", "/init.mp4"), asked)
+    }
+
+    @Test
+    fun aManifestWithPrefixesAndSingleQuotesIsCutByItsElements() = runBlocking {
+        val body = "<mpd:MPD xmlns:mpd='urn:mpeg:dash:schema:mpd:2011' mediaPresentationDuration='PT4S'><mpd:Period>" +
+            "<mpd:AdaptationSet mimeType='video/mp4'><mpd:Representation id='low' bandwidth='10'><mpd:BaseURL>low.mp4?a=1&amp;b=2</mpd:BaseURL>" +
+            "</mpd:Representation><mpd:Representation id='a&amp;b' bandwidth='1000'><mpd:BaseURL>high.mp4?a=1&amp;b=2</mpd:BaseURL>" +
+            "</mpd:Representation></mpd:AdaptationSet></mpd:Period></mpd:MPD>"
+        server.put("/film.mpd", body)
+        server.put("/high.mp4", ByteArray(100))
+        val film = item("/film.mpd")
+        assertTrue(download(film).finished)
+        assertEquals(listOf("/film.mpd", "/high.mp4"), server.take())
+        val stored = DashManifestParser.parse(offline("/film.mpd", film).decodeToString(), film.uri)
+        val kept = stored.periods.single().adaptationSets.single().representations.single()
+        assertEquals("a&b" to "${server.root}/high.mp4?a=1&b=2", kept.id to kept.baseUrl)
+        assertEquals(100, offline("/high.mp4?a=1&b=2", film).size)
+    }
+
+    @Test
+    fun theMainSubtitlesComeWithADashDownload() = runBlocking {
+        fun text(name: String, role: String, set: String, representation: String) =
+            "<AdaptationSet lang=\"en\" $set><Role schemeIdUri=\"urn:mpeg:dash:role:2011\" value=\"$role\"/>" +
+                "<Representation id=\"$name\" bandwidth=\"1\" $representation><BaseURL>$name</BaseURL></Representation></AdaptationSet>"
+        val picture = listOf("/v-init.mp4", "/v-1.m4s", "/v-2.m4s")
+        for ((name, type) in listOf("sub.vtt" to "mimeType=\"text/vtt\"", "sub.ttml" to "mimeType=\"application/ttml+xml\"")) {
+            val sets = text("other", "alternate", type, "") + text(name, "main", "", type)
+            val asked = downloadDash(mpd("<Period>${video("v")}$sets</Period>"), picture + "/$name")
+            assertEquals((picture + "/$name").toSet(), asked)
+            KiteDownloads.remove(item("/film.mpd"), store)
+        }
     }
 
     /** A master playlist with one picture and the sound in English and in French. */

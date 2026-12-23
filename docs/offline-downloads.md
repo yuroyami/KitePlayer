@@ -22,6 +22,7 @@ player.open(lesson)
 
 - It reads the playlist or the manifest and keeps one video rendition: the highest bandwidth
   within `maxVideoHeight` and `maxBitrate`, or the lowest when none is within them.
+- It reads the manifest as playback does, so an offline player asks for no file that is missing.
 - It keeps the audio renditions in `audioLanguages`, or the default one when the list is empty
   or nothing matches, and the subtitle renditions in `subtitleLanguages`, or the default one if
   there is one.

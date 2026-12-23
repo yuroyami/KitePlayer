@@ -67,6 +67,7 @@ public final class io/github/yuroyami/kiteplayer/network/HlsMediaPlaylist {
 public final class io/github/yuroyami/kiteplayer/network/HlsPlaylistsKt {
 	public static final synthetic fun chooseHlsVariant (Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/network/HlsVariant;
 	public static synthetic fun chooseHlsVariant$default (Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HlsVariant;
+	public static final synthetic fun hlsDrmRefusal (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaybackException;
 	public static final synthetic fun hlsSuggestedStartUs (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Long;
 	public static synthetic fun hlsSuggestedStartUs$default (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/Long;
 	public static final synthetic fun keepOneHlsVariant (Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/network/HlsMaster;
@@ -193,6 +194,19 @@ public abstract interface class io/github/yuroyami/kiteplayer/network/dash/DashD
 
 public final class io/github/yuroyami/kiteplayer/network/dash/DashDoorKt {
 	public static final synthetic fun readAllBounded (Lio/github/yuroyami/kiteplayer/MediaIo;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/dash/DashDownload {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;)V
+	public final fun getAddresses ()Ljava/util/List;
+	public final fun getExpectedBytes ()Ljava/lang/Long;
+	public final fun getManifest ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/dash/DashDownloads {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/network/dash/DashDownloads;
+	public final fun plan ([BLjava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/network/dash/DashDownload;
+	public static synthetic fun plan$default (Lio/github/yuroyami/kiteplayer/network/dash/DashDownloads;[BLjava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/dash/DashDownload;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/dash/DashManifest {

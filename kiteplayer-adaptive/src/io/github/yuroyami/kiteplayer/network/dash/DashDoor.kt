@@ -285,20 +285,12 @@ public object DashDoor {
     }
 
     /**
-     * How [manifest] plays: through the HLS path when HLS can carry its Periods, otherwise as one
-     * stream. Every refusal happens here, before any reader exists.
+     * Digital rights management is out of scope by decision (#404). An encrypted set beside a
+     * clear one of its kind is left out; a Period with nothing clear to show is refused, not
+     * decoded to noise. A film whose every picture is encrypted is refused too: clear sound
+     * alone played over a black picture, and nothing told the viewer why (#1157).
      */
-    public fun route(mpdUrl: String, manifest: DashManifest, policy: DashUrlPolicy, maxSegmentBytes: Long): DashRoute {
-        // A Period with no picture and no sound, an xlink-only ad slot among them, is left out
-        // rather than refusing the whole presentation (#751).
-        @Suppress("NAME_SHADOWING")
-        val manifest = manifest.withoutEmptyPeriods()
-        val period = manifest.periods.firstOrNull()
-            ?: throw IllegalArgumentException("${shownUri(mpdUrl)} has no Period")
-        // Digital rights management is out of scope by decision (#404). An encrypted set beside a
-        // clear one of its kind is left out; a Period with nothing clear to show is refused, not
-        // decoded to noise. A film whose every picture is encrypted is refused too: clear sound
-        // alone played over a black picture, and nothing told the viewer why (#1157).
+    internal fun refuseProtected(mpdUrl: String, manifest: DashManifest) {
         for ((index, each) in manifest.periods.withIndex()) {
             val pictures = each.adaptationSets.filter { it.isVideo() }
             val media = pictures.ifEmpty { each.adaptationSets.filter { it.isAudio() } }
@@ -314,6 +306,20 @@ public object DashDoor {
                 )
             }
         }
+    }
+
+    /**
+     * How [manifest] plays: through the HLS path when HLS can carry its Periods, otherwise as one
+     * stream. Every refusal happens here, before any reader exists.
+     */
+    public fun route(mpdUrl: String, manifest: DashManifest, policy: DashUrlPolicy, maxSegmentBytes: Long): DashRoute {
+        // A Period with no picture and no sound, an xlink-only ad slot among them, is left out
+        // rather than refusing the whole presentation (#751).
+        @Suppress("NAME_SHADOWING")
+        val manifest = manifest.withoutEmptyPeriods()
+        val period = manifest.periods.firstOrNull()
+            ?: throw IllegalArgumentException("${shownUri(mpdUrl)} has no Period")
+        refuseProtected(mpdUrl, manifest)
         fun hls(of: DashManifest): HlsRoute {
             // Built here, so a manifest whose playlists cannot be written is refused before any open.
             // Every Period plays, joined onto the tracks of its stream run's widest Period (#403, #1018).

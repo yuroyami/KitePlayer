@@ -459,6 +459,7 @@ internal interface ControlsPlayer {
     suspend fun next()
     suspend fun previous()
     suspend fun selectTrack(kind: TrackKind, track: TrackId?)
+    suspend fun selectSecondarySubtitle(track: TrackId?)
     suspend fun selectVariant(index: Int?)
 }
 
@@ -480,6 +481,9 @@ private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override suspend fun previous() = player.previous()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
         player.selectTrack(kind, track)
+    }
+    override suspend fun selectSecondarySubtitle(track: TrackId?) {
+        player.selectSecondarySubtitle(track)
     }
     override suspend fun selectVariant(index: Int?) = player.selectVariant(index)
 }
@@ -759,7 +763,13 @@ public class PlayerControlsModel internal constructor(
 
     private fun choose(entry: MenuEntry) {
         when (val choice = entry.choice) {
-            is MenuChoice.Track -> launch("selectTrack") { selectTrack(choice.kind, choice.id) }
+            is MenuChoice.Track -> {
+                val endsSecond = choice.endsSecondSubtitle(target.state.value)
+                launch("selectTrack") {
+                    if (endsSecond) selectSecondarySubtitle(null)
+                    selectTrack(choice.kind, choice.id)
+                }
+            }
             is MenuChoice.Variant -> launch("selectVariant") { selectVariant(choice.index) }
             is MenuChoice.Speed -> send("setSpeed") { setSpeed(choice.speed) }
         }

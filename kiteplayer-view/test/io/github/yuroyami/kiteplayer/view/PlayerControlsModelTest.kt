@@ -89,6 +89,7 @@ internal class ScriptedControlsPlayer(snapshot: PlayerSnapshot = PlayerSnapshot(
     override suspend fun next() = record("next")
     override suspend fun previous() = record("previous")
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) = record("select $kind $track")
+    override suspend fun selectSecondarySubtitle(track: TrackId?) = record("second $track")
     override suspend fun selectVariant(index: Int?) = record("variant $index")
 }
 
@@ -519,5 +520,28 @@ class PlayerControlsModelTest {
         model.select(PlayerControlsMenu.Speed, 0)
         model.barShare = 0.25f
         assertEquals(emptyList(), player.calls)
+    }
+
+    /** The menu knows the second subtitle track: it marks it, makes it the main one, and ends it with Off (#1385). */
+    @Test
+    fun theSubtitleMenuKnowsTheSecondTrack() = runTest {
+        val two = Tracks(
+            all = listOf(
+                TrackInfo(TrackId(3), TrackKind.Subtitle, "subrip", language = "en"),
+                TrackInfo(TrackId(4), TrackKind.Subtitle, "subrip", language = "ja"),
+            ),
+            selectedSubtitle = TrackId(3),
+            selectedSecondarySubtitle = TrackId(4),
+        )
+        val player = ScriptedControlsPlayer(playingSnapshot().copy(tracks = two))
+        val model = controlsModel(player)
+        assertEquals(listOf(false, true, true), model.state.value.subtitleTracks.map { it.selected })
+        model.select(PlayerControlsMenu.Subtitles, 2)
+        model.select(PlayerControlsMenu.Subtitles, 0)
+        model.select(PlayerControlsMenu.Subtitles, 1)
+        assertEquals(
+            listOf("second null", "select Subtitle stream4", "second null", "select Subtitle null", "select Subtitle stream3"),
+            player.calls,
+        )
     }
 }

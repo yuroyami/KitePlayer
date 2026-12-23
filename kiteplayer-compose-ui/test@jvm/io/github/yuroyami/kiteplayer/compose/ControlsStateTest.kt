@@ -365,4 +365,30 @@ class ControlsStateTest {
         assertEquals("640 kbps", DefaultControlsLabels.variantName(StreamVariant(index = 0, bitrate = 640_000)))
         assertEquals("1080p", DefaultControlsLabels.variantName(StreamVariant(index = 0, bitrate = 640_000, height = 1080)))
     }
+
+    /** The menu knows the second subtitle track: it marks it, makes it the main one, and ends it with Off (#1385). */
+    @Test
+    fun theSubtitleMenuKnowsTheSecondTrack() {
+        val tracks = Tracks(
+            all = listOf(
+                TrackInfo(TrackId(3), TrackKind.Subtitle, "subrip", language = "en"),
+                TrackInfo(TrackId(4), TrackKind.Subtitle, "subrip", language = "ja"),
+            ),
+            selectedSubtitle = TrackId(3),
+            selectedSecondarySubtitle = TrackId(4),
+        )
+        val target = ScriptedTarget(playing().copy(tracks = tracks))
+        val source = target.source()
+        val menu = TrackMenuState(source) { trackOptions(it, TrackKind.Subtitle, DefaultControlsLabels) }
+        assertEquals(listOf(false, true, true), menu.options.map { it.selected })
+        menu.select(menu.options[2])
+        menu.select(menu.options[0])
+        menu.select(menu.options[1])
+        assertEquals(
+            listOf("second null", "select Subtitle stream4", "second null", "select Subtitle null", "select Subtitle stream3"),
+            target.callsSoFar(),
+        )
+        target.snapshot.value = playing().copy(tracks = tracks.copy(selectedSubtitle = null))
+        assertEquals(listOf(false, false, true), menu.options.map { it.selected }, "Off is not what shows")
+    }
 }

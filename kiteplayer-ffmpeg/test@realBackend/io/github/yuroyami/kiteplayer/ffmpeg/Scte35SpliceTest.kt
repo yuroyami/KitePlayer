@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.Scte35Splice
 import io.github.yuroyami.kiteplayer.TimedEvent
+import io.github.yuroyami.kiteplayer.TimedMetadata
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.from
 import io.github.yuroyami.kiteplayer.ofBytes
@@ -79,6 +80,35 @@ class Scte35SpliceTest {
         return events.map { it as Scte35Splice }
     }
 
+    /** The ID3 stream of a transport stream names the songs (#1416). */
+    @Test
+    fun theId3TagsOfATransportStreamComeAtTheirTimes() = runBlocking {
+        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
+        val file = checkNotNull(readTestFile("$mediaDir/tsoffset1400.ts")) { "testmedia is missing; run scripts/testmedia.sh" }
+        val injected = Scte35Injection(file, id3 = id3Tag("Song two"))
+        val source = openSource(MediaItem.from(MediaIo.ofBytes(injected.bytes), label = "id3.ts"))
+        val events = mutableListOf<TimedEvent>()
+        var firstVideo: Long? = null
+        try {
+            assertTrue(source.streams.none { it.kind != TrackKind.Video && it.kind != TrackKind.Audio }, "the ID3 stream is shown: ${source.streams}")
+            val video = source.streams.first { it.kind == TrackKind.Video }.index
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            while (true) {
+                val packet = source.readPacket() ?: break
+                packet.use {
+                    if (it.streamIndex == video && firstVideo == null) firstVideo = assertNotNull(it.pts).micros
+                    it.newTimedEvents?.let(events::addAll)
+                }
+            }
+        } finally {
+            source.close()
+        }
+        val tag = events.single() as TimedMetadata
+        assertEquals("Song two", tag.texts["TIT2"])
+        val expected = assertNotNull(firstVideo) + (injected.insertTicks - injected.firstVideoTicks) * 100 / 9
+        assertTrue(abs(tag.position.inWholeMicroseconds - expected) <= 1_000, "$tag instead of $expected us")
+    }
+
     /** The breaks of another channel of the same transport stream are not this one's (#1165). */
     @Test
     fun theSplicesOfAnotherProgrammeAreLeftOut() = runBlocking {
@@ -99,14 +129,22 @@ class Scte35SpliceTest {
     }
 }
 
+/** An ID3 tag of version 2.4 with [title] in a `TIT2` frame. */
+internal fun id3Tag(title: String): ByteArray {
+    val text = byteArrayOf(3) + title.encodeToByteArray()
+    fun size(value: Int) = byteArrayOf(0, 0, (value shr 7).toByte(), (value and 0x7F).toByte())
+    val frame = "TIT2".encodeToByteArray() + size(text.size) + byteArrayOf(0, 0) + text
+    return "ID3".encodeToByteArray() + byteArrayOf(4, 0, 0) + size(frame.size) + frame
+}
+
 /**
  * [file], an MPEG transport stream with one programme, with a SCTE-35 stream on PID 0x1F0 and four
  * sections in it: a `splice_null`, an immediate `splice_insert`, a `splice_insert` at 4 s from the
  * first picture with a break of 2 s, and a `time_signal` at 6 s, which states its time 10 s early
  * and adds the 10 s back in its `pts_adjustment`. With [late] the programme table names the stream
- * only from two seconds in. With [otherProgramme] the stream belongs to a second programme.
+ * only from two seconds in. With [id3] the stream carries that tag instead, at 4 s from the first picture. With [otherProgramme] the stream belongs to a second programme.
  */
-private class Scte35Injection(file: ByteArray, late: Boolean = false, otherProgramme: Boolean = false) {
+private class Scte35Injection(file: ByteArray, late: Boolean = false, otherProgramme: Boolean = false, id3: ByteArray? = null) {
     val firstVideoTicks: Long
     val arrivalTicks: Long
     val insertTicks: Long
@@ -136,7 +174,13 @@ private class Scte35Injection(file: ByteArray, late: Boolean = false, otherProgr
         val spliceStreamPid = 0x1F0
         val info = old.copyOfRange(12, 12 + infoLength) + byteArrayOf(0x05, 0x04) + "CUEI".encodeToByteArray()
         val streams = old.copyOfRange(12 + infoLength, old.size - 4) +
-            byteArrayOf(0x86.toByte(), (0xE0 or (spliceStreamPid shr 8)).toByte(), spliceStreamPid.toByte(), 0xF0.toByte(), 0)
+            if (id3 == null) {
+                byteArrayOf(0x86.toByte(), (0xE0 or (spliceStreamPid shr 8)).toByte(), spliceStreamPid.toByte(), 0xF0.toByte(), 0)
+            } else {
+                // A metadata descriptor that names the `ID3 ` format, as HLS asks for.
+                byteArrayOf(0x15, (0xE0 or (spliceStreamPid shr 8)).toByte(), spliceStreamPid.toByte(), 0xF0.toByte(), 15) +
+                    byteArrayOf(0x26, 13, -1, -1) + "ID3 ".encodeToByteArray() + byteArrayOf(-1) + "ID3 ".encodeToByteArray() + byteArrayOf(0, 0x0F)
+            }
         val head = old.copyOfRange(0, 10) + byteArrayOf((0xF0 or (info.size shr 8)).toByte(), info.size.toByte())
         val newPmt = withLength(head + info + streams)
 
@@ -197,6 +241,17 @@ private class Scte35Injection(file: ByteArray, late: Boolean = false, otherProgr
             from.copyInto(out, filled, start, end)
             filled += end - start
         }
+        /** One PES packet of [data] at [ticks], in one packet of the stream. */
+        fun pes(pid: Int, ticks: Long, data: ByteArray) {
+            val time = byteArrayOf(
+                (0x21 or ((ticks ushr 29).toInt() and 0x0E)).toByte(), (ticks ushr 22).toByte(), (1 or ((ticks ushr 14).toInt() and 0xFE)).toByte(),
+                (ticks ushr 7).toByte(), (1 or ((ticks shl 1).toInt() and 0xFE)).toByte(),
+            )
+            val whole = byteArrayOf(0, 0, 1, 0xBD.toByte(), 0, (8 + data.size).toByte(), 0x84.toByte(), 0x80.toByte(), 5) + time + data
+            write(byteArrayOf(0x47, (0x40 or (pid shr 8)).toByte(), pid.toByte(), 0x30, (183 - whole.size).toByte(), 0))
+            write(ByteArray(182 - whole.size) { -1 })
+            write(whole)
+        }
         fun packet(pid: Int, cc: Int, section: ByteArray) {
             write(byteArrayOf(0x47, (0x40 or (pid shr 8)).toByte(), pid.toByte(), (0x10 or cc).toByte(), 0))
             write(section)
@@ -214,7 +269,9 @@ private class Scte35Injection(file: ByteArray, late: Boolean = false, otherProgr
                 pid(at) == pmtPid && u8(at + 1) and 0x40 != 0 && (!late || index >= insertAfter) -> packet(pmtPid, u8(at + 3) and 15, newPmt)
                 else -> write(file, at, at + 188)
             }
-            if (index == sectionsAfter) {
+            if (index == sectionsAfter && id3 != null) {
+                pes(spliceStreamPid, insertTicks, id3)
+            } else if (index == sectionsAfter) {
                 for (one in listOf(heartbeat, now, insertSection, signal)) {
                     packet(spliceStreamPid, counter, one)
                     counter = (counter + 1) and 15

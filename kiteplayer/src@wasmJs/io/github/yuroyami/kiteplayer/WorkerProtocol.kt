@@ -958,6 +958,10 @@ private fun encodeTimedEvent(event: TimedEvent): JsAny = record {
             put("id", event.id)
             put("start", event.start)
         }
+        is TimedMetadata -> {
+            kind("TimedMetadata")
+            put("id3", latin1(event.id3))
+        }
     }
 }
 
@@ -2228,6 +2232,7 @@ private fun decodeTimedEvent(o: JsAny): TimedEvent? {
             section = bytesOf(o.str("section") ?: ""),
         )
         "PeriodStart" -> PeriodStart(position, o.str("id"), o.micros("start") ?: missing("start"), duration)
+        "TimedMetadata" -> TimedMetadata(position, duration, bytesOf(o.str("id3") ?: ""))
         else -> null
     }
 }

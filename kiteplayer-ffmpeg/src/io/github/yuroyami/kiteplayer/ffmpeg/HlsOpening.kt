@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.network.dash.readId3Boxes
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.StreamVariant
@@ -394,7 +395,9 @@ private suspend fun openRelatedIo(
     window.opened(address)
     // A playlist among the addresses, a variant's or a live reload, gives its dates (#444).
     val shown = named()
-    val dated = PlaylistDates(LedgeredMediaIo(related, shown, ledger), address, related.location ?: address, times) { text ->
+    // FFmpeg skips the `emsg` boxes that carry the ID3 tags of a fragmented MP4 segment (#1416).
+    val tagged = readId3Boxes(LedgeredMediaIo(related, shown, ledger), offset) { at, tag -> times.foundTag(address, offset, at, tag) }
+    val dated = PlaylistDates(tagged, address, related.location ?: address, times) { text ->
         // A media playlist whose keys are protected by digital rights management fails its
         // read, so FFmpeg decrypts nothing with the wrong key, and the open says why (#624).
         hlsDrmRefusal(text, shown)?.let { throw ledger.refuse(it) }

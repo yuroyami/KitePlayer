@@ -283,6 +283,7 @@ public class KiteFFmpegSource internal constructor(
                 is io.github.yuroyami.kiteplayer.HlsDateRange -> event.copy(position = event.position + shift)
                 is io.github.yuroyami.kiteplayer.DashEvent -> event.copy(position = event.position + shift)
                 is io.github.yuroyami.kiteplayer.PeriodStart -> event.copy(position = event.position + shift)
+                is io.github.yuroyami.kiteplayer.TimedMetadata -> event.copy(position = event.position + shift)
                 else -> event
             }
         }
@@ -530,8 +531,8 @@ public class KiteFFmpegSource internal constructor(
         require(selected.isNotEmpty()) { "selectStreams needs at least one stream" }
         val open = reader
         // A SCTE-35 stream is read too, never shown, for its splices (#702).
-        scte35Streams = spliceStreamsFor(selected, knownStreams, knownPrograms)
-        val reading = (selected + scte35Streams).distinctBy { it.index }
+        signalStreams = spliceStreamsFor(selected, knownStreams, knownPrograms)
+        val reading = (selected + signalStreams).distinctBy { it.index }
         if (open == null) reader = source.openReader(reading) else open.reselect(reading)
         readStreams = selected
         fanOut = indices.groupBy { byIndex.getValue(it).index }
@@ -641,8 +642,8 @@ public class KiteFFmpegSource internal constructor(
     private var knownStreams: List<StreamInfo> = source.streams
     private var knownPrograms: List<Program> = source.programs
 
-    /** The SCTE-35 streams of the programme that plays, read for their splices and never shown (#702). */
-    private var scte35Streams: List<StreamInfo> = emptyList()
+    /** The SCTE-35 and timed ID3 streams of the programme that plays, read for their events and never shown (#702). */
+    private var signalStreams: List<StreamInfo> = emptyList()
 
     /**
      * Reads the splices of the programme that plays after the container gained or lost a stream
@@ -653,28 +654,38 @@ public class KiteFFmpegSource internal constructor(
         packet.newStreams?.let { knownStreams = it }
         packet.newPrograms?.let { knownPrograms = it }
         val now = spliceStreamsFor(readStreams, knownStreams, knownPrograms)
-        if (now.map { it.index } == scte35Streams.map { it.index }) return
-        scte35Streams = now
+        if (now.map { it.index } == signalStreams.map { it.index }) return
+        signalStreams = now
         reader.reselect((readStreams + now).distinctBy { it.index })
     }
 
-    /** The splices read since the last packet the engine was handed. */
+    /** The splices and ID3 tags read since the last packet the engine was handed. */
     private val splices = ArrayList<io.github.yuroyami.kiteplayer.TimedEvent>()
 
     /**
-     * The splice of SCTE-35 section [packet] (#702), at its splice time, or where it arrived for one
+     * The ID3 tag of [packet] at its own time (#1416), or the splice of its SCTE-35 section (#702), at its splice time, or where it arrived for one
      * that is immediate or states none. A `splice_null`, the heartbeat an encoder sends between
      * splices, is no event.
      */
-    private suspend fun readSplice(packet: SourcePacket) {
+    private suspend fun readSignal(packet: SourcePacket) {
         val bytes = packet.payload()
+        if (knownStreams.firstOrNull { it.index == packet.streamIndex }?.codec?.name == TIMED_ID3) {
+            val at = packet.ptsMicros ?: packet.dtsMicros ?: return
+            val position = mapper.mapTimestamp(at, packet.streamIndex) ?: return
+            if (bytes.isNotEmpty()) signalled(io.github.yuroyami.kiteplayer.TimedMetadata(position.micros.microseconds, null, bytes))
+            return
+        }
         val section = Scte35Section.read(bytes) ?: return
         if (section.commandType == io.github.yuroyami.kiteplayer.Scte35Splice.SPLICE_NULL) return
         val arrival = packet.ptsMicros ?: packet.dtsMicros ?: return
         val at = section.spliceTicks?.let { Scte35Section.micros(it, arrival) } ?: arrival
         val position = mapper.mapTimestamp(at, packet.streamIndex) ?: return
         val duration = section.durationTicks?.let { (it * 100 / 9).microseconds }
-        splices += io.github.yuroyami.kiteplayer.Scte35Splice(position.micros.microseconds, duration, section.commandType, bytes)
+        signalled(io.github.yuroyami.kiteplayer.Scte35Splice(position.micros.microseconds, duration, section.commandType, bytes))
+    }
+
+    private fun signalled(event: io.github.yuroyami.kiteplayer.TimedEvent) {
+        splices += event
         if (splices.size > io.github.yuroyami.kiteplayer.KitePlayer.MAX_TIMED_EVENTS) splices.removeAt(0)
     }
 
@@ -710,11 +721,11 @@ public class KiteFFmpegSource internal constructor(
             return null
         }
         followSplices(reader, packet)
-        if (scte35Streams.any { it.index == packet.streamIndex }) {
+        if (signalStreams.any { it.index == packet.streamIndex }) {
             // Its news of the streams go with the next packet the engine gets.
             absorbLayout(packet)
             try {
-                readSplice(packet)
+                readSignal(packet)
             } finally {
                 packet.close()
             }

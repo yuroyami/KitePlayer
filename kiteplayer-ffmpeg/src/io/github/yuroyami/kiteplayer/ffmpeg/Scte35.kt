@@ -79,13 +79,16 @@ internal class Scte35Section(val commandType: Int, val spliceTicks: Long?, val d
     }
 }
 
+/** FFmpeg's name of a stream of timed ID3 tags (#1416). */
+internal const val TIMED_ID3: String = "timed_id3"
+
 /**
- * The SCTE-35 streams to read beside [selected] (#1165): those of the programmes that hold a
+ * The SCTE-35 and timed ID3 streams to read beside [selected] (#1165): those of the programmes that hold a
  * selected stream, because the other channels of the stream have breaks and a clock of their own,
  * or all of them where no programme does.
  */
 internal fun spliceStreamsFor(selected: List<StreamInfo>, streams: List<StreamInfo>, programs: List<Program>): List<StreamInfo> {
-    val splices = streams.filter { it.type == MediaType.Data && it.codec.name == "scte_35" }
+    val splices = streams.filter { it.type == MediaType.Data && (it.codec.name == "scte_35" || it.codec.name == TIMED_ID3) }
     val playing = programs.filter { program -> selected.any { it.index in program.streamIndexes } }
     return if (playing.isEmpty()) splices else splices.filter { one -> playing.any { one.index in it.streamIndexes } }
 }

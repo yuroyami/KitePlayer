@@ -682,6 +682,7 @@ class WorkerProtocolTest {
             PlayerEvent.TimedEventReached(
                 DashEvent(4.seconds, null, "urn:scte:scte35:2014:xml+bin", "1", "7", ByteArray(256) { it.toByte() }, inband = true),
             ),
+            PlayerEvent.TimedEventReached(TimedMetadata(9.seconds, 2.seconds, byteArrayOf(0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0))),
             PlayerEvent.TimedEventReached(Scte35Splice(9.seconds, 15.seconds, Scte35Splice.SPLICE_INSERT, byteArrayOf(0xFC.toByte(), 0x30, 0, 0x80.toByte()))),
             PlayerEvent.TimedEventReached(PeriodStart(20.seconds, "ad", 20.seconds, 10.seconds)),
             PlayerEvent.InterstitialStarted(interstitial),

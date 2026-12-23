@@ -86,4 +86,36 @@ class PipUpdatePumpTest {
             pump.next(1920f / 1080f, PlaybackStatus.Paused),
         )
     }
+
+    /** Home during a stall or right after a seek still opens the window (#1421). */
+    @Test
+    fun bufferingWithPlayAskedForKeepsAutoEnterArmed() {
+        val pump = PipUpdatePump(autoEnterWhilePlaying = true)
+        pump.next(1920f / 1080f, PlaybackStatus.Playing, playRequested = true)
+        assertNull(pump.next(1920f / 1080f, PlaybackStatus.Buffering, playRequested = true))
+        assertEquals(
+            PipUpdate(PipAspect(16, 9), autoEnter = false),
+            pump.next(1920f / 1080f, PlaybackStatus.Buffering, playRequested = false),
+        )
+    }
+
+    @Test
+    fun anEndedVideoOpensNoWindow() {
+        val pump = PipUpdatePump(autoEnterWhilePlaying = true)
+        assertEquals(false, pump.next(1920f / 1080f, PlaybackStatus.Ended, playRequested = true)?.autoEnter)
+    }
+
+    /** A turn to full screen moves the picture, and the transition starts where it was last told (#1421). */
+    @Test
+    fun aMovedPicturePushesItsNewPlace() {
+        val pump = PipUpdatePump(autoEnterWhilePlaying = true)
+        val portrait = PipRect(0, 200, 1080, 808)
+        val fullScreen = PipRect(0, 0, 2400, 1080)
+        pump.next(1920f / 1080f, PlaybackStatus.Playing, sourceRect = portrait)
+        assertNull(pump.next(1920f / 1080f, PlaybackStatus.Playing, sourceRect = portrait))
+        assertEquals(
+            PipUpdate(PipAspect(16, 9), autoEnter = true, sourceRect = fullScreen),
+            pump.next(1920f / 1080f, PlaybackStatus.Playing, sourceRect = fullScreen),
+        )
+    }
 }

@@ -195,7 +195,15 @@ public open class KitePlayerView @JvmOverloads constructor(
             updateAccessibilityState()
             watchPlayer()
             rebuildControls()
+            // A copy, because a watcher may leave from its own call.
+            playerWatchers.toList().forEach { it(value) }
         }
+
+    /** Hear each new [player], for what follows this view from outside (#1421). Main thread only. */
+    internal val playerWatchers: MutableList<(KitePlayer?) -> Unit> = mutableListOf()
+
+    /** The part of this view the picture is in, larger or smaller than it by the scale mode. */
+    internal val pictureView: View get() = surfaceView
 
     /**
      * Draws default controls over the picture: play and pause, previous and next for a queue, the
@@ -471,8 +479,8 @@ public open class KitePlayerView @JvmOverloads constructor(
      * Parameters for `Activity.enterPictureInPictureMode`: the picture's shape as it is shown, from
      * [io.github.yuroyami.kiteplayer.PlayerSnapshot.shownAspect], clamped to what the OS accepts,
      * this view's video area as the source rectangle so the transition starts from the picture, and
-     * on API 31 and later auto-enter armed while the player is playing when [autoEnterWhilePlaying]
-     * is set. The activity owns the transition and the manifest; rebuild these whenever the picture
+     * on API 31 and later auto-enter armed while play is asked for, a stall and a seek included,
+     * when [autoEnterWhilePlaying] is set. The activity owns the transition and the manifest; rebuild these whenever the picture
      * or the play state changes, because the OS reads auto-enter from the parameters once rather
      * than watching anything.
      */

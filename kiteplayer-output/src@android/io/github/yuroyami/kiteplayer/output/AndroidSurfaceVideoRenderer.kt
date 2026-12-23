@@ -132,6 +132,9 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      * [surface] is stored and never released here. Close this renderer before releasing or replacing
      * it.
      *
+     * Give the Surface a format of 8 bits for each channel, such as `PixelFormat.RGBX_8888`. A plain
+     * `SurfaceView` has RGB 565, which shows bands in skies and dark scenes (#1397).
+     *
      * @param convert converts a frame to tightly packed RGBA, one byte per component, no row padding.
      */
     public constructor(

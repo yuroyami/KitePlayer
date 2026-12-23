@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.output
 
 import android.app.Activity
+import android.graphics.PixelFormat
 import android.os.Bundle
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -22,6 +23,8 @@ internal class RendererTestActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         surfaceView = SurfaceView(this)
+        // What the renderer asks of its host: the default is RGB 565 (#1397).
+        surfaceView.holder.setFormat(PixelFormat.RGBX_8888)
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 surfaceCreated.countDown()

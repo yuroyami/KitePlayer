@@ -1,5 +1,6 @@
 public final class io/github/yuroyami/kiteplayer/output/AndroidGpuImageFrame : java/lang/AutoCloseable {
 	public fun close ()V
+	public final fun getAppliesAdjustments ()Z
 	public final fun getBitmap ()Landroid/graphics/Bitmap;
 	public final fun getMirrored ()Z
 	public final fun getRotationDegrees ()I
@@ -12,6 +13,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidGpuImageVideoRend
 	public fun clearPicture ()V
 	public fun close ()V
 	public fun getAppliesAdjustments ()Z
+	public fun getAppliesGamma ()Z
 	public fun getAppliesRenderQuality ()Z
 	public fun getBlendsFrames ()Z
 	public fun getComposesDolbyVision ()Z
@@ -56,6 +58,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidMonotonicClock : 
 
 public final class io/github/yuroyami/kiteplayer/output/AndroidOutputBackend : io/github/yuroyami/kiteplayer/spi/OutputBackend {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/output/AndroidOutputBackend;
+	public fun getAudioDevices ()Lio/github/yuroyami/kiteplayer/spi/AudioOutputDevices;
 	public fun getAudioSink ()Lio/github/yuroyami/kiteplayer/spi/AudioSinkFactory;
 	public fun getClock ()Lio/github/yuroyami/kiteplayer/MonotonicClock;
 	public fun getSubtitleRasterizer ()Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;
@@ -70,6 +73,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidSurfaceVideoRende
 	public fun clearPicture ()V
 	public fun close ()V
 	public fun getAppliesAdjustments ()Z
+	public fun getAppliesGamma ()Z
 	public fun getAppliesRenderQuality ()Z
 	public fun getBlendsFrames ()Z
 	public fun getComposesDolbyVision ()Z
@@ -148,6 +152,7 @@ public final class io/github/yuroyami/kiteplayer/output/AudioTrackSinkFactory : 
 	public fun <init> (Landroid/content/Context;)V
 	public fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getName ()Ljava/lang/String;
+	public fun holdOutput ()Ljava/lang/AutoCloseable;
 	public fun outputChannelCount ()Ljava/lang/Integer;
 }
 
@@ -156,5 +161,10 @@ public final class io/github/yuroyami/kiteplayer/output/CodecSpecificData {
 	public final fun getCsd0 ()[B
 	public final fun getCsd1 ()[B
 	public final fun getNalLengthSize ()I
+}
+
+public final class io/github/yuroyami/kiteplayer/output/PixelPictureControlsKt {
+	public static final fun adjustRgba ([BLio/github/yuroyami/kiteplayer/VideoAdjustments;F[B)[B
+	public static synthetic fun adjustRgba$default ([BLio/github/yuroyami/kiteplayer/VideoAdjustments;F[BILjava/lang/Object;)[B
 }
 

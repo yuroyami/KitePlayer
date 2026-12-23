@@ -14,6 +14,7 @@ public final class io/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer$
 	public static fun accepts (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/spi/FrameShape;)Z
 	public static fun clearPicture (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)V
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
+	public static fun getAppliesGamma (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
 	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
 	public static fun getComposesDolbyVision (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
@@ -52,6 +53,39 @@ public final class io/github/yuroyami/kiteplayer/view/AndroidPlayerViewRendererF
 	public static fun create (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRendererFactory;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;
 }
 
+public final class io/github/yuroyami/kiteplayer/view/ControlsCommand : java/lang/Enum {
+	public static final field Back Lio/github/yuroyami/kiteplayer/view/ControlsCommand;
+	public static final field Forward Lio/github/yuroyami/kiteplayer/view/ControlsCommand;
+	public static final field Next Lio/github/yuroyami/kiteplayer/view/ControlsCommand;
+	public static final field Pause Lio/github/yuroyami/kiteplayer/view/ControlsCommand;
+	public static final field Play Lio/github/yuroyami/kiteplayer/view/ControlsCommand;
+	public static final field Previous Lio/github/yuroyami/kiteplayer/view/ControlsCommand;
+	public static final field TogglePlay Lio/github/yuroyami/kiteplayer/view/ControlsCommand;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/view/ControlsCommand;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/view/ControlsCommand;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/ControlsRulesKt {
+	public static final fun behindLiveOf (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/Progress;)Lkotlin/time/Duration;
+	public static final fun bufferedFractions (Lio/github/yuroyami/kiteplayer/Progress;Lio/github/yuroyami/kiteplayer/view/SeekSpan;)Ljava/util/List;
+	public static final fun countsAsLive-LRDsOJo (J)Z
+	public static final fun getDefaultControlsSpeeds ()Ljava/util/List;
+	public static final fun getLoadingDelay ()J
+	public static final fun isWaiting (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;)Z
+	public static final fun pictureDrag (FFF)Lio/github/yuroyami/kiteplayer/view/PictureDrag;
+	public static final fun pictureScrubShare (Lio/github/yuroyami/kiteplayer/view/SeekSpan;)F
+	public static final fun placeSideButtons (Ljava/util/Collection;FF)Lio/github/yuroyami/kiteplayer/view/SideButtons;
+	public static final fun qualityEntries (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;)Ljava/util/List;
+	public static final fun queueStep (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;I)Z
+	public static final fun seekSpanOf (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/Progress;)Lio/github/yuroyami/kiteplayer/view/SeekSpan;
+	public static final fun showsPlay (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;)Z
+	public static final fun speedEntries (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Ljava/util/List;Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;)Ljava/util/List;
+	public static final fun trackEntries (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/TrackKind;Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;)Ljava/util/List;
+	public static final fun volumeLevelOf (F)F
+	public static final fun volumeOf (F)F
+}
+
 public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/FrameLayout {
 	public fun <init> (Landroid/content/Context;)V
 	public fun <init> (Landroid/content/Context;Landroid/util/AttributeSet;)V
@@ -75,6 +109,7 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/
 	public final fun getShowsControls ()Z
 	public final fun getSupersededFrames ()J
 	public final fun getSurfaceKind ()Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
+	public final fun isFullScreen ()Z
 	protected fun onAttachedToWindow ()V
 	protected fun onDetachedFromWindow ()V
 	protected fun onLayout (ZIIII)V
@@ -85,6 +120,7 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/
 	public final fun setAccessibilityVideoLabel (Ljava/lang/String;)V
 	public final fun setControlsStrings (Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;)V
 	public final fun setDisplayRateMatch (Lio/github/yuroyami/kiteplayer/DisplayRateMatch;)V
+	public final fun setFullScreen (Z)V
 	public final fun setKeepDisplayAwake (Z)V
 	public final fun setOnFullScreen (Lkotlin/jvm/functions/Function0;)V
 	public final fun setOnPictureInPicture (Lkotlin/jvm/functions/Function0;)V
@@ -93,6 +129,43 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/
 	public final fun setSecure (Z)V
 	public final fun setShowsControls (Z)V
 	public final fun updateAccessibilityState ()V
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/view/MenuChoice {
+}
+
+public final class io/github/yuroyami/kiteplayer/view/MenuChoice$Speed : io/github/yuroyami/kiteplayer/view/MenuChoice {
+	public fun <init> (D)V
+	public final fun getSpeed ()D
+}
+
+public final class io/github/yuroyami/kiteplayer/view/MenuChoice$Track : io/github/yuroyami/kiteplayer/view/MenuChoice {
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/TrackKind;Lio/github/yuroyami/kiteplayer/TrackId;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun endsSecondSubtitle (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;)Z
+	public final fun getId-Rudedvk ()Lio/github/yuroyami/kiteplayer/TrackId;
+	public final fun getKind ()Lio/github/yuroyami/kiteplayer/TrackKind;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/MenuChoice$Variant : io/github/yuroyami/kiteplayer/view/MenuChoice {
+	public fun <init> (Ljava/lang/Integer;)V
+	public final fun getIndex ()Ljava/lang/Integer;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/MenuEntry {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLio/github/yuroyami/kiteplayer/view/MenuChoice;)V
+	public final fun getChoice ()Lio/github/yuroyami/kiteplayer/view/MenuChoice;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getSelected ()Z
+}
+
+public final class io/github/yuroyami/kiteplayer/view/PictureDrag : java/lang/Enum {
+	public static final field NotOurs Lio/github/yuroyami/kiteplayer/view/PictureDrag;
+	public static final field Scrubs Lio/github/yuroyami/kiteplayer/view/PictureDrag;
+	public static final field Undecided Lio/github/yuroyami/kiteplayer/view/PictureDrag;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/view/PictureDrag;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/view/PictureDrag;
 }
 
 public final class io/github/yuroyami/kiteplayer/view/PictureInPictureEntryKt {
@@ -130,15 +203,22 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsModel {
 	public final fun getOnPictureInPicture ()Lkotlin/jvm/functions/Function0;
 	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getStrings ()Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;
+	public final fun goLive ()V
 	public final fun hide ()V
 	public final fun hold (Z)V
+	public final fun isFullScreen ()Z
 	public final fun moveScrub (F)V
 	public final fun next ()V
+	public final fun pause ()V
 	public final fun pictureScrubFraction (FF)F
+	public final fun play ()V
 	public final fun poke ()V
 	public final fun previous ()V
+	public final fun retry ()V
 	public final fun select (Lio/github/yuroyami/kiteplayer/view/PlayerControlsMenu;I)V
+	public final fun select (Lio/github/yuroyami/kiteplayer/view/PlayerControlsMenu;Lio/github/yuroyami/kiteplayer/view/PlayerControlsOption;)V
 	public final fun setBarShare (F)V
+	public final fun setFullScreen (Z)V
 	public final fun setOnFullScreen (Lkotlin/jvm/functions/Function0;)V
 	public final fun setOnPictureInPicture (Lkotlin/jvm/functions/Function0;)V
 	public final fun setStrings (Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;)V
@@ -156,10 +236,15 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsModel$Compan
 }
 
 public final class io/github/yuroyami/kiteplayer/view/PlayerControlsOption {
-	public fun <init> (Ljava/lang/String;Z)V
-	public final fun copy (Ljava/lang/String;Z)Lio/github/yuroyami/kiteplayer/view/PlayerControlsOption;
+	public synthetic fun <init> (Ljava/lang/String;Z)V
+	public fun <init> (Ljava/lang/String;ZLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final synthetic fun copy (Ljava/lang/String;Z)Lio/github/yuroyami/kiteplayer/view/PlayerControlsOption;
+	public final fun copy (Ljava/lang/String;ZLjava/lang/String;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsOption;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/view/PlayerControlsOption;Ljava/lang/String;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsOption;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/view/PlayerControlsOption;Ljava/lang/String;ZLjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsOption;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Ljava/lang/String;
 	public final fun getLabel ()Ljava/lang/String;
 	public final fun getSelected ()Z
 	public fun hashCode ()I
@@ -170,10 +255,15 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsSnapshot {
 	public fun <init> ()V
 	public synthetic fun <init> (ZZZZZJLkotlin/time/Duration;ZLkotlin/time/Duration;FLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;FZLjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ZZZZZJLkotlin/time/Duration;ZLkotlin/time/Duration;FLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;FZLjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-ugwHI5E (ZZZZZJLkotlin/time/Duration;ZLkotlin/time/Duration;FLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;FZLjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZ)Lio/github/yuroyami/kiteplayer/view/PlayerControlsSnapshot;
+	public synthetic fun <init> (ZZZZZJLkotlin/time/Duration;ZLkotlin/time/Duration;FLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;FZLjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;ZLjava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ZZZZZJLkotlin/time/Duration;ZLkotlin/time/Duration;FLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;FZLjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;ZLjava/lang/String;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-J8gVH6U (ZZZZZJLkotlin/time/Duration;ZLkotlin/time/Duration;FLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;FZLjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;ZLjava/lang/String;Z)Lio/github/yuroyami/kiteplayer/view/PlayerControlsSnapshot;
+	public static synthetic fun copy-J8gVH6U$default (Lio/github/yuroyami/kiteplayer/view/PlayerControlsSnapshot;ZZZZZJLkotlin/time/Duration;ZLkotlin/time/Duration;FLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;FZLjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;ZLjava/lang/String;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsSnapshot;
+	public final synthetic fun copy-ugwHI5E (ZZZZZJLkotlin/time/Duration;ZLkotlin/time/Duration;FLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;FZLjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZ)Lio/github/yuroyami/kiteplayer/view/PlayerControlsSnapshot;
 	public static synthetic fun copy-ugwHI5E$default (Lio/github/yuroyami/kiteplayer/view/PlayerControlsSnapshot;ZZZZZJLkotlin/time/Duration;ZLkotlin/time/Duration;FLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;FZLjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsSnapshot;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAudioTracks ()Ljava/util/List;
+	public final fun getBehindLive-FghU774 ()Lkotlin/time/Duration;
 	public final fun getBuffered ()Ljava/util/List;
 	public final fun getCanFullScreen ()Z
 	public final fun getCanGoNext ()Z
@@ -181,8 +271,11 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsSnapshot {
 	public final fun getCanPictureInPicture ()Z
 	public final fun getDuration-FghU774 ()Lkotlin/time/Duration;
 	public final fun getDurationText ()Ljava/lang/String;
+	public final fun getErrorText ()Ljava/lang/String;
 	public final fun getFraction ()F
+	public final fun getFullScreen ()Z
 	public final fun getHasQueue ()Z
+	public final fun getLoading ()Z
 	public final fun getMuted ()Z
 	public final fun getPosition-UwyO8pc ()J
 	public final fun getPositionText ()Ljava/lang/String;
@@ -190,6 +283,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsSnapshot {
 	public final fun getScrubTarget-FghU774 ()Lkotlin/time/Duration;
 	public final fun getScrubText ()Ljava/lang/String;
 	public final fun getSeekBarValueText ()Ljava/lang/String;
+	public final fun getSeekLength-FghU774 ()Lkotlin/time/Duration;
 	public final fun getSeekable ()Z
 	public final fun getShowsPlay ()Z
 	public final fun getSpeeds ()Ljava/util/List;
@@ -206,12 +300,21 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsSnapshot {
 public final class io/github/yuroyami/kiteplayer/view/PlayerControlsStrings {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings$Companion;
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAudio ()Ljava/lang/String;
 	public final fun getAutomaticQuality ()Ljava/lang/String;
+	public final fun getBehindLive ()Lkotlin/jvm/functions/Function1;
+	public final fun getChannelsName ()Lkotlin/jvm/functions/Function1;
+	public final fun getExitFullScreen ()Ljava/lang/String;
+	public final fun getFailed ()Lkotlin/jvm/functions/Function1;
 	public final fun getFullScreen ()Ljava/lang/String;
 	public final fun getHideControls ()Ljava/lang/String;
+	public final fun getLive ()Ljava/lang/String;
+	public final fun getLoading ()Ljava/lang/String;
+	public final fun getMore ()Ljava/lang/String;
 	public final fun getMute ()Ljava/lang/String;
 	public final fun getNext ()Ljava/lang/String;
 	public final fun getPause ()Ljava/lang/String;
@@ -220,10 +323,13 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsStrings {
 	public final fun getPositionOf ()Lkotlin/jvm/functions/Function2;
 	public final fun getPrevious ()Ljava/lang/String;
 	public final fun getQuality ()Ljava/lang/String;
+	public final fun getRetry ()Ljava/lang/String;
 	public final fun getSeekBar ()Ljava/lang/String;
 	public final fun getShowControls ()Ljava/lang/String;
 	public final fun getSpeed ()Ljava/lang/String;
 	public final fun getSpeedName ()Lkotlin/jvm/functions/Function1;
+	public final fun getStepBack ()Ljava/lang/String;
+	public final fun getStepForward ()Ljava/lang/String;
 	public final fun getSubtitles ()Ljava/lang/String;
 	public final fun getSubtitlesOff ()Ljava/lang/String;
 	public final fun getTime ()Lkotlin/jvm/functions/Function1;
@@ -254,6 +360,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun accepts (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/spi/FrameShape;)Z
 	public static fun clearPicture (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)V
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
+	public static fun getAppliesGamma (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun getComposesDolbyVision (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
@@ -278,6 +385,50 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun setTransform (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoTransform;)V
 	public static fun videoDecoderFactories (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Ljava/util/List;
 	public static fun vsyncAnchorNanos (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Ljava/lang/Long;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/SeekScrub {
+	public fun <init> (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun begin (F)V
+	public final fun cancel ()V
+	public final fun end ()V
+	public final fun endIfItemChanged ()Z
+	public final fun getRunning ()Z
+	public final fun getSeekable ()Z
+	public final fun getSpan ()Lio/github/yuroyami/kiteplayer/view/SeekSpan;
+	public final fun getTarget-FghU774 ()Lkotlin/time/Duration;
+	public final fun move (F)V
+	public final fun step-LRDsOJo (J)Z
+}
+
+public final class io/github/yuroyami/kiteplayer/view/SeekSpan {
+	public synthetic fun <init> (JJZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun at-5sfh64U (F)J
+	public final fun fractionOf-LRDsOJo (J)F
+	public final fun getEnd-UwyO8pc ()J
+	public final fun getLength-UwyO8pc ()J
+	public final fun getLive ()Z
+	public final fun getStart-UwyO8pc ()J
+}
+
+public final class io/github/yuroyami/kiteplayer/view/SideButton : java/lang/Enum {
+	public static final field Audio Lio/github/yuroyami/kiteplayer/view/SideButton;
+	public static final field FullScreen Lio/github/yuroyami/kiteplayer/view/SideButton;
+	public static final field Mute Lio/github/yuroyami/kiteplayer/view/SideButton;
+	public static final field PictureInPicture Lio/github/yuroyami/kiteplayer/view/SideButton;
+	public static final field Quality Lio/github/yuroyami/kiteplayer/view/SideButton;
+	public static final field Speed Lio/github/yuroyami/kiteplayer/view/SideButton;
+	public static final field Subtitles Lio/github/yuroyami/kiteplayer/view/SideButton;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/view/SideButton;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/view/SideButton;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/SideButtons {
+	public fun <init> (Ljava/util/List;Ljava/util/List;)V
+	public final fun getInMore ()Ljava/util/List;
+	public final fun getShown ()Ljava/util/List;
 }
 
 public final class io/github/yuroyami/kiteplayer/view/VideoSurfaceKind : java/lang/Enum {

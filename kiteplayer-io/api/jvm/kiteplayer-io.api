@@ -25,13 +25,64 @@ public final class io/github/yuroyami/kiteplayer/io/JarResourceMediaIoKt {
 }
 
 public final class io/github/yuroyami/kiteplayer/io/JvmConnectionKt {
+	public static final synthetic fun hostAddresses (Ljava/lang/String;)Ljava/util/List;
 	public static final synthetic fun listenUdp (IILjava/lang/String;)Lio/github/yuroyami/kiteplayer/io/Connection;
 	public static synthetic fun listenUdp$default (IILjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/io/Connection;
-	public static final synthetic fun openTcp-SxA4cEA (Ljava/lang/String;IJ)Lio/github/yuroyami/kiteplayer/io/Connection;
+	public static final synthetic fun openTcp-exY8QGI (Ljava/lang/String;IJLkotlin/jvm/functions/Function0;)Lio/github/yuroyami/kiteplayer/io/Connection;
+	public static synthetic fun openTcp-exY8QGI$default (Ljava/lang/String;IJLkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/io/Connection;
 	public static final synthetic fun openUdp (Ljava/lang/String;II)Lio/github/yuroyami/kiteplayer/io/Connection;
 }
 
 public final class io/github/yuroyami/kiteplayer/io/MediaIoException : java/lang/Exception {
 	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class io/github/yuroyami/kiteplayer/io/RemoteFailure : java/lang/Enum {
+	public static final field Final Lio/github/yuroyami/kiteplayer/io/RemoteFailure;
+	public static final field Lost Lio/github/yuroyami/kiteplayer/io/RemoteFailure;
+	public static final field Stale Lio/github/yuroyami/kiteplayer/io/RemoteFailure;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/io/RemoteFailure;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/io/RemoteFailure;
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/io/RemoteFile : java/lang/AutoCloseable {
+	public abstract fun getData ()[B
+	public abstract fun getDataStart ()I
+	public abstract fun getFileSize ()J
+	public abstract fun getReadChunk ()I
+	public abstract fun read (JILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/io/RemoteFileKt {
+	public static final fun connectTcp-exY8QGI (Ljava/lang/String;IJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun openOn (Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/io/RemoteFileMediaIo : io/github/yuroyami/kiteplayer/MediaIo {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/io/RemoteFileMediaIo$Companion;
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/io/RemoteFile;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close ()V
+	public fun followGrowth ()V
+	public fun getContentType ()Ljava/lang/String;
+	public final fun getCurrent ()Lio/github/yuroyami/kiteplayer/io/RemoteFile;
+	public fun getLocation ()Ljava/lang/String;
+	public fun getSeekable ()Z
+	public fun getSize ()Ljava/lang/Long;
+	public fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/MediaIoRuns;
+	public fun networkBitsPerSecond ()Ljava/lang/Long;
+	public fun openRelated (Ljava/lang/String;JLjava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun openRelated (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun read ([BIILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun seek (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun setWarningSink (Lkotlin/jvm/functions/Function1;)V
+	public fun takeRefusal ()Lio/github/yuroyami/kiteplayer/SourceRefusal;
+	public fun takeTags ()Ljava/util/Map;
+	public fun transportStats ()Lio/github/yuroyami/kiteplayer/TransportStats;
+}
+
+public final class io/github/yuroyami/kiteplayer/io/RemoteFileMediaIo$Companion {
+	public final fun reconnectLimit-wmV0flA (J)J
+	public final fun silenceLimit-wmV0flA (J)J
 }
 

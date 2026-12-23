@@ -20,19 +20,11 @@ public final class io/github/yuroyami/kiteplayer/AudioConfig {
 	public fun <init> ()V
 	public synthetic fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;Z)V
 	public synthetic fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;)V
-	public synthetic fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;Z)V
-	public synthetic fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZLio/github/yuroyami/kiteplayer/PassthroughConfig;)V
 	public synthetic fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZLio/github/yuroyami/kiteplayer/PassthroughConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final synthetic fun copy (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;Z)Lio/github/yuroyami/kiteplayer/AudioConfig;
-	public final synthetic fun copy (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;)Lio/github/yuroyami/kiteplayer/AudioConfig;
-	public final synthetic fun copy (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;Z)Lio/github/yuroyami/kiteplayer/AudioConfig;
 	public final fun copy (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZLio/github/yuroyami/kiteplayer/PassthroughConfig;)Lio/github/yuroyami/kiteplayer/AudioConfig;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/AudioConfig;Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/AudioConfig;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/AudioConfig;Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/AudioConfig;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/AudioConfig;Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/AudioConfig;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/AudioConfig;Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZLio/github/yuroyami/kiteplayer/PassthroughConfig;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/AudioConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBinauralDownmix ()Z
@@ -221,6 +213,24 @@ public abstract interface class io/github/yuroyami/kiteplayer/AudioScanSink {
 	public abstract fun onAudio-s-LLGq8 (J[FILio/github/yuroyami/kiteplayer/spi/AudioFormat;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class io/github/yuroyami/kiteplayer/AudioSettings {
+	public fun <init> ()V
+	public fun <init> (Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFZLio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;Ljava/lang/String;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFZLio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFZLio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/AudioSettings;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/AudioSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFZLio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/AudioSettings;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBinauralDownmix ()Z
+	public final fun getOutputDeviceId ()Ljava/lang/String;
+	public final fun getOutputMode ()Lio/github/yuroyami/kiteplayer/AudioOutputMode;
+	public final fun getPassthrough ()Lio/github/yuroyami/kiteplayer/PassthroughConfig;
+	public final fun getReplayGain ()Lio/github/yuroyami/kiteplayer/ReplayGainMode;
+	public final fun getReplayGainFallbackDb ()F
+	public final fun getReplayGainPreampDb ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/AudioSource {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/MediaIoFactory;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/MediaIoFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -238,14 +248,14 @@ public final class io/github/yuroyami/kiteplayer/AudioSource {
 public abstract interface class io/github/yuroyami/kiteplayer/AudioTap {
 	public abstract fun onAudio-9yvNpTU (J[FILio/github/yuroyami/kiteplayer/spi/AudioFormat;)V
 	public fun onAudio-eGsrvZU (JJ[FILio/github/yuroyami/kiteplayer/spi/AudioFormat;)V
-	public fun onContinuation-gp5MJe8 (J)V
+	public fun onContinuation-zBfWXis (JZ)V
 	public fun onDiscontinuity ()V
 	public fun onDiscontinuity-gp5MJe8 (J)V
 }
 
 public final class io/github/yuroyami/kiteplayer/AudioTap$DefaultImpls {
 	public static fun onAudio-eGsrvZU (Lio/github/yuroyami/kiteplayer/AudioTap;JJ[FILio/github/yuroyami/kiteplayer/spi/AudioFormat;)V
-	public static fun onContinuation-gp5MJe8 (Lio/github/yuroyami/kiteplayer/AudioTap;J)V
+	public static fun onContinuation-zBfWXis (Lio/github/yuroyami/kiteplayer/AudioTap;JZ)V
 	public static fun onDiscontinuity (Lio/github/yuroyami/kiteplayer/AudioTap;)V
 	public static fun onDiscontinuity-gp5MJe8 (Lio/github/yuroyami/kiteplayer/AudioTap;J)V
 }
@@ -267,13 +277,15 @@ public final class io/github/yuroyami/kiteplayer/BufferPolicy {
 	public fun <init> ()V
 	public synthetic fun <init> (JIJJJIJILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JIJJJIJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JIJJJIJLkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JIJJJIJLkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JIJJJIJLkotlin/time/Duration;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JIJJJIJLkotlin/time/Duration;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-GeVtyiM (JIJJJIJLkotlin/time/Duration;J)Lio/github/yuroyami/kiteplayer/BufferPolicy;
+	public static synthetic fun copy-GeVtyiM$default (Lio/github/yuroyami/kiteplayer/BufferPolicy;JIJJJIJLkotlin/time/Duration;JILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/BufferPolicy;
 	public final synthetic fun copy-YSJ8xa8 (JIJJJIJ)Lio/github/yuroyami/kiteplayer/BufferPolicy;
 	public static synthetic fun copy-YSJ8xa8$default (Lio/github/yuroyami/kiteplayer/BufferPolicy;JIJJJIJILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/BufferPolicy;
-	public final fun copy-hoJSySI (JIJJJIJLkotlin/time/Duration;)Lio/github/yuroyami/kiteplayer/BufferPolicy;
-	public static synthetic fun copy-hoJSySI$default (Lio/github/yuroyami/kiteplayer/BufferPolicy;JIJJJIJLkotlin/time/Duration;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/BufferPolicy;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDecoderTimeout-UwyO8pc ()J
+	public final fun getDecoderTimeoutMillis ()J
 	public final fun getLiveDelay-FghU774 ()Lkotlin/time/Duration;
 	public final fun getLiveDelayMillis ()Ljava/lang/Long;
 	public final fun getReadyDuration-UwyO8pc ()J
@@ -296,6 +308,8 @@ public final class io/github/yuroyami/kiteplayer/BufferPolicyBuilder {
 	public fun <init> (Lio/github/yuroyami/kiteplayer/BufferPolicy;)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/BufferPolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun build ()Lio/github/yuroyami/kiteplayer/BufferPolicy;
+	public final fun getDecoderTimeout-UwyO8pc ()J
+	public final fun getDecoderTimeoutMillis ()J
 	public final fun getLiveDelay-FghU774 ()Lkotlin/time/Duration;
 	public final fun getLiveDelayMillis ()Ljava/lang/Long;
 	public final fun getReadyDuration-UwyO8pc ()J
@@ -309,6 +323,8 @@ public final class io/github/yuroyami/kiteplayer/BufferPolicyBuilder {
 	public final fun getTotalDuration-UwyO8pc ()J
 	public final fun getTotalDurationMillis ()J
 	public final fun getVideoFrameQueue ()I
+	public final fun setDecoderTimeout-LRDsOJo (J)V
+	public final fun setDecoderTimeoutMillis (J)V
 	public final fun setLiveDelay-BwNAW2A (Lkotlin/time/Duration;)V
 	public final fun setLiveDelayMillis (Ljava/lang/Long;)V
 	public final fun setReadyDuration-LRDsOJo (J)V
@@ -322,6 +338,15 @@ public final class io/github/yuroyami/kiteplayer/BufferPolicyBuilder {
 	public final fun setTotalDuration-LRDsOJo (J)V
 	public final fun setTotalDurationMillis (J)V
 	public final fun setVideoFrameQueue (I)V
+}
+
+public final class io/github/yuroyami/kiteplayer/CaptionsWanted : java/lang/Enum {
+	public static final field Always Lio/github/yuroyami/kiteplayer/CaptionsWanted;
+	public static final field No Lio/github/yuroyami/kiteplayer/CaptionsWanted;
+	public static final field OtherLanguage Lio/github/yuroyami/kiteplayer/CaptionsWanted;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/CaptionsWanted;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/CaptionsWanted;
 }
 
 public final class io/github/yuroyami/kiteplayer/CapturedFrame : io/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame {
@@ -345,23 +370,42 @@ public final class io/github/yuroyami/kiteplayer/CapturedFrame : io/github/yuroy
 	public fun getRotationDegrees ()I
 	public fun getSceneMaxNits ()Ljava/lang/Float;
 	public fun getSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
+	public fun getSourceIsHdr ()Z
 	public fun planeHeight (I)I
 	public fun planeStride (I)I
 }
 
 public final class io/github/yuroyami/kiteplayer/Chapter {
+	public synthetic fun <init> (IJLkotlin/time/Duration;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/ChapterSkipType;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJLkotlin/time/Duration;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/ChapterSkipType;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (IJLkotlin/time/Duration;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-UREId80 (IJLkotlin/time/Duration;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/Chapter;
+	public final synthetic fun copy-UREId80 (IJLkotlin/time/Duration;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/Chapter;
 	public static synthetic fun copy-UREId80$default (Lio/github/yuroyami/kiteplayer/Chapter;IJLkotlin/time/Duration;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Chapter;
+	public final fun copy-ltSA1WY (IJLkotlin/time/Duration;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/ChapterSkipType;)Lio/github/yuroyami/kiteplayer/Chapter;
+	public static synthetic fun copy-ltSA1WY$default (Lio/github/yuroyami/kiteplayer/Chapter;IJLkotlin/time/Duration;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/ChapterSkipType;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Chapter;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd-FghU774 ()Lkotlin/time/Duration;
 	public final fun getEndMillis ()Ljava/lang/Long;
 	public final fun getIndex ()I
+	public final fun getSkipType ()Lio/github/yuroyami/kiteplayer/ChapterSkipType;
 	public final fun getStart-UwyO8pc ()J
 	public final fun getStartMillis ()J
 	public final fun getTitle ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/ChapterSkipType : java/lang/Enum {
+	public static final field Advertisement Lio/github/yuroyami/kiteplayer/ChapterSkipType;
+	public static final field EndCredits Lio/github/yuroyami/kiteplayer/ChapterSkipType;
+	public static final field Intermission Lio/github/yuroyami/kiteplayer/ChapterSkipType;
+	public static final field NextPreview Lio/github/yuroyami/kiteplayer/ChapterSkipType;
+	public static final field OpeningCredits Lio/github/yuroyami/kiteplayer/ChapterSkipType;
+	public static final field Preview Lio/github/yuroyami/kiteplayer/ChapterSkipType;
+	public static final field Recap Lio/github/yuroyami/kiteplayer/ChapterSkipType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/ChapterSkipType;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/ChapterSkipType;
 }
 
 public final class io/github/yuroyami/kiteplayer/ChromeTraceFormat {
@@ -404,6 +448,19 @@ public final class io/github/yuroyami/kiteplayer/DashEvent : io/github/yuroyami/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/DecoderTuning {
+	public fun <init> ()V
+	public fun <init> (ZLjava/util/Map;)V
+	public synthetic fun <init> (ZLjava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (ZLjava/util/Map;)Lio/github/yuroyami/kiteplayer/DecoderTuning;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/DecoderTuning;ZLjava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/DecoderTuning;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLowDelayDecode ()Z
+	public final fun getOptions ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/DeinterlacePolicy : java/lang/Enum {
 	public static final field Always Lio/github/yuroyami/kiteplayer/DeinterlacePolicy;
 	public static final field Auto Lio/github/yuroyami/kiteplayer/DeinterlacePolicy;
@@ -417,14 +474,10 @@ public final class io/github/yuroyami/kiteplayer/DemuxPolicy {
 	public fun <init> ()V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;Z)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;Lkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final synthetic fun copy (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;Z)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
-	public final synthetic fun copy (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/DemuxPolicy;Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/DemuxPolicy;Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
 	public final fun copy-umt5anU (Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;Lkotlin/time/Duration;)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
 	public static synthetic fun copy-umt5anU$default (Lio/github/yuroyami/kiteplayer/DemuxPolicy;Lio/github/yuroyami/kiteplayer/ProbeDepth;Lio/github/yuroyami/kiteplayer/CorruptPackets;ZZJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Ljava/lang/Integer;ZLjava/lang/String;Lkotlin/time/Duration;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/DemuxPolicy;
 	public fun equals (Ljava/lang/Object;)Z
@@ -712,6 +765,40 @@ public final class io/github/yuroyami/kiteplayer/InspectedRun {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/Interstitial {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/Interstitial$Companion;
+	public synthetic fun <init> (JLjava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLjava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-YYERXFs (JLjava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public static synthetic fun copy-YYERXFs$default (Lio/github/yuroyami/kiteplayer/Interstitial;JLjava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAssets ()Ljava/util/List;
+	public final fun getAt-UwyO8pc ()J
+	public final fun getAtMillis ()J
+	public final fun getOnce ()Z
+	public final fun getPlayoutLimit-FghU774 ()Lkotlin/time/Duration;
+	public final fun getPlayoutLimitMillis ()Ljava/lang/Long;
+	public final fun getResumeOffset-FghU774 ()Lkotlin/time/Duration;
+	public final fun getResumeOffsetMillis ()Ljava/lang/Long;
+	public final fun getSkippable ()Z
+	public fun hashCode ()I
+	public static final fun ofMillis (JLjava/util/List;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public static final fun ofMillis (JLjava/util/List;Z)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public static final fun ofMillis (JLjava/util/List;ZZ)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public static final fun ofMillis (JLjava/util/List;ZZLjava/lang/Long;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public static final fun ofMillis (JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/Interstitial$Companion {
+	public final fun ofMillis (JLjava/util/List;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public final fun ofMillis (JLjava/util/List;Z)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public final fun ofMillis (JLjava/util/List;ZZ)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public final fun ofMillis (JLjava/util/List;ZZLjava/lang/Long;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public final fun ofMillis (JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public static synthetic fun ofMillis$default (Lio/github/yuroyami/kiteplayer/Interstitial$Companion;JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Interstitial;
+}
+
 public final class io/github/yuroyami/kiteplayer/InterstitialEnd : java/lang/Enum {
 	public static final field Failed Lio/github/yuroyami/kiteplayer/InterstitialEnd;
 	public static final field Finished Lio/github/yuroyami/kiteplayer/InterstitialEnd;
@@ -726,9 +813,10 @@ public final class io/github/yuroyami/kiteplayer/InterstitialEnd : java/lang/Enu
 public final class io/github/yuroyami/kiteplayer/InterstitialPlayback {
 	public static final field CLASS Ljava/lang/String;
 	public static final field Companion Lio/github/yuroyami/kiteplayer/InterstitialPlayback$Companion;
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/HlsDateRange;Ljava/lang/String;IILkotlin/time/Duration;JZLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-y72bQ48 (Lio/github/yuroyami/kiteplayer/HlsDateRange;Ljava/lang/String;IILkotlin/time/Duration;JZ)Lio/github/yuroyami/kiteplayer/InterstitialPlayback;
-	public static synthetic fun copy-y72bQ48$default (Lio/github/yuroyami/kiteplayer/InterstitialPlayback;Lio/github/yuroyami/kiteplayer/HlsDateRange;Ljava/lang/String;IILkotlin/time/Duration;JZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/InterstitialPlayback;
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/HlsDateRange;Ljava/lang/String;IILkotlin/time/Duration;JZLio/github/yuroyami/kiteplayer/Interstitial;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/HlsDateRange;Ljava/lang/String;IILkotlin/time/Duration;JZLio/github/yuroyami/kiteplayer/Interstitial;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-BpFe6VQ (Lio/github/yuroyami/kiteplayer/HlsDateRange;Ljava/lang/String;IILkotlin/time/Duration;JZLio/github/yuroyami/kiteplayer/Interstitial;)Lio/github/yuroyami/kiteplayer/InterstitialPlayback;
+	public static synthetic fun copy-BpFe6VQ$default (Lio/github/yuroyami/kiteplayer/InterstitialPlayback;Lio/github/yuroyami/kiteplayer/HlsDateRange;Ljava/lang/String;IILkotlin/time/Duration;JZLio/github/yuroyami/kiteplayer/Interstitial;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/InterstitialPlayback;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAssetCount ()I
 	public final fun getAssetIndex ()I
@@ -736,6 +824,7 @@ public final class io/github/yuroyami/kiteplayer/InterstitialPlayback {
 	public final fun getDateRange ()Lio/github/yuroyami/kiteplayer/HlsDateRange;
 	public final fun getDuration-FghU774 ()Lkotlin/time/Duration;
 	public final fun getDurationMillis ()J
+	public final fun getInterstitial ()Lio/github/yuroyami/kiteplayer/Interstitial;
 	public final fun getPosition-UwyO8pc ()J
 	public final fun getPositionMillis ()J
 	public final fun getSkippable ()Z
@@ -811,6 +900,8 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public static final field PITCH_MAX_SEMITONES D
 	public static final field SPEED_MAX D
 	public static final field SPEED_MIN D
+	public static final field VERSION Ljava/lang/String;
+	public final fun addExternalAudio-HaszKYI (Lio/github/yuroyami/kiteplayer/AudioSource;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final synthetic fun addExternalSubtitle-HaszKYI (Lio/github/yuroyami/kiteplayer/SubtitleSource;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun addExternalSubtitle-UWmt-Lg (Lio/github/yuroyami/kiteplayer/SubtitleSource;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun addExternalSubtitle-UWmt-Lg$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/SubtitleSource;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -835,11 +926,14 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun detachRenderer ()V
 	public final fun detachRenderer (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)V
 	public final fun diagnosticsDump ()Ljava/lang/String;
+	public final fun getAudioOutputDevices ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getCoverArt ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
 	public final fun getInterstitial ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getKeyframeChoice ()Lio/github/yuroyami/kiteplayer/KeyframeChoice;
 	public final fun getLosslessEvents ()Lkotlinx/coroutines/flow/Flow;
+	public final fun getMaxBitrate ()Ljava/lang/Long;
+	public final fun getMaxVideoHeight ()Ljava/lang/Integer;
 	public final fun getProgress ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getStats ()Lkotlinx/coroutines/flow/StateFlow;
@@ -847,6 +941,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun getTimedEvents ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getTransportMark ()J
 	public final fun inspect (Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun inspect (Lio/github/yuroyami/kiteplayer/MediaItem;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun memento ()Lio/github/yuroyami/kiteplayer/PlayerMemento;
 	public final fun moveInQueue (IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun next (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -864,12 +959,17 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun previousChapter (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readPlaylist (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun readPlaylist$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun readPlaylistEntries (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun readPlaylistEntries$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun reconfigure (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun redrawPicture ()V
 	public final fun reloadExternalSubtitle-EKZIWLs (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun reloadExternalSubtitle-EKZIWLs$default (Lio/github/yuroyami/kiteplayer/KitePlayer;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun removeFromQueue (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun requestSeek-VtjQ1oo (JLio/github/yuroyami/kiteplayer/SeekMode;)V
 	public static synthetic fun requestSeek-VtjQ1oo$default (Lio/github/yuroyami/kiteplayer/KitePlayer;JLio/github/yuroyami/kiteplayer/SeekMode;ILjava/lang/Object;)V
+	public final fun requestSeekBy-VtjQ1oo (JLio/github/yuroyami/kiteplayer/SeekMode;)V
+	public static synthetic fun requestSeekBy-VtjQ1oo$default (Lio/github/yuroyami/kiteplayer/KitePlayer;JLio/github/yuroyami/kiteplayer/SeekMode;ILjava/lang/Object;)V
 	public final fun restore (Lio/github/yuroyami/kiteplayer/PlayerMemento;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun scanAudio-dXc-7Sg (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/AudioScanRange;Lio/github/yuroyami/kiteplayer/AudioScanSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun scanAudio-dXc-7Sg$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/AudioScanRange;Lio/github/yuroyami/kiteplayer/AudioScanSink;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -891,7 +991,9 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun setAbLoop-NKUU228 (Lkotlin/time/Duration;Lkotlin/time/Duration;)V
 	public static synthetic fun setAbLoop-NKUU228$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lkotlin/time/Duration;Lkotlin/time/Duration;ILjava/lang/Object;)V
 	public final fun setAudioDelay-LRDsOJo (J)V
+	public final fun setAudioOutputDevice (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun setBalance (F)V
+	public final fun setBinauralDownmix (Z)V
 	public final synthetic fun setControlsInset (F)V
 	public final fun setDialogueLevel (F)V
 	public final fun setDuckLevel (F)V
@@ -906,9 +1008,13 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun setMarkers (Ljava/util/List;)V
 	public final fun setMuted (Z)V
 	public final fun setNightMode (Z)V
+	public final fun setOutputMode (Lio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;)V
+	public static synthetic fun setOutputMode$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;ILjava/lang/Object;)V
 	public final fun setPitch (D)V
 	public final fun setPreservePitch (Z)V
 	public final fun setRenderQuality (Lio/github/yuroyami/kiteplayer/RenderQuality;)V
+	public final fun setReplayGain (Lio/github/yuroyami/kiteplayer/ReplayGainMode;FF)V
+	public static synthetic fun setReplayGain$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFILjava/lang/Object;)V
 	public final fun setShuffle (ZLjava/lang/Long;)V
 	public static synthetic fun setShuffle$default (Lio/github/yuroyami/kiteplayer/KitePlayer;ZLjava/lang/Long;ILjava/lang/Object;)V
 	public final fun setSkipSilence (Z)V
@@ -924,12 +1030,14 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun setSubtitleScale (F)V
 	public final fun setSubtitleStyle (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;)V
 	public final synthetic fun setSystemCaptionLook (Lio/github/yuroyami/kiteplayer/subtitle/SystemCaptionLook;)V
+	public final fun setVariantLimits (Ljava/lang/Long;Ljava/lang/Integer;)V
 	public final fun setVideoAdjustments (Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public final fun setVideoEnabled (Z)V
 	public final fun setVideoScale (Lio/github/yuroyami/kiteplayer/VideoScale;)V
 	public final fun setVideoTransform (Lio/github/yuroyami/kiteplayer/VideoTransform;)V
 	public final fun setVolume (F)V
 	public final fun skipInterstitial (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun startRecording (Lio/github/yuroyami/kiteplayer/RecordingSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun startRecording (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun stepFrame (Lio/github/yuroyami/kiteplayer/StepDirection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun stepFrame$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/StepDirection;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -1095,16 +1203,17 @@ public final class io/github/yuroyami/kiteplayer/MediaEdition {
 
 public final class io/github/yuroyami/kiteplayer/MediaInspection {
 	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lio/github/yuroyami/kiteplayer/CoverArt;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lio/github/yuroyami/kiteplayer/CoverArt;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-E4AKQSw (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lio/github/yuroyami/kiteplayer/CoverArt;)Lio/github/yuroyami/kiteplayer/MediaInspection;
+	public static synthetic fun copy-E4AKQSw$default (Lio/github/yuroyami/kiteplayer/MediaInspection;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lio/github/yuroyami/kiteplayer/CoverArt;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/MediaInspection;
 	public final synthetic fun copy-VXTRLKw (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;)Lio/github/yuroyami/kiteplayer/MediaInspection;
 	public static synthetic fun copy-VXTRLKw$default (Lio/github/yuroyami/kiteplayer/MediaInspection;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/MediaInspection;
-	public final fun copy-aIb_HTI (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/MediaInspection;
-	public static synthetic fun copy-aIb_HTI$default (Lio/github/yuroyami/kiteplayer/MediaInspection;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/MediaInspection;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChapters ()Ljava/util/List;
 	public final fun getContainerBitrateBps ()Ljava/lang/Long;
+	public final fun getCoverArt ()Lio/github/yuroyami/kiteplayer/CoverArt;
 	public final fun getDuration-FghU774 ()Lkotlin/time/Duration;
 	public final fun getMetadata ()Ljava/util/Map;
 	public final fun getRuns ()Ljava/util/List;
@@ -1116,11 +1225,13 @@ public final class io/github/yuroyami/kiteplayer/MediaInspection {
 
 public final class io/github/yuroyami/kiteplayer/MediaInspectionKt {
 	public static final fun inspect (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/spi/MediaBackend;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun inspect (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/spi/MediaBackend;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/MediaIo : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/MediaIo$Companion;
 	public abstract fun close ()V
+	public fun followGrowth ()V
 	public fun getContentType ()Ljava/lang/String;
 	public fun getLocation ()Ljava/lang/String;
 	public abstract fun getSeekable ()Z
@@ -1134,12 +1245,14 @@ public abstract interface class io/github/yuroyami/kiteplayer/MediaIo : java/lan
 	public fun setWarningSink (Lkotlin/jvm/functions/Function1;)V
 	public fun takeRefusal ()Lio/github/yuroyami/kiteplayer/SourceRefusal;
 	public fun takeTags ()Ljava/util/Map;
+	public fun transportStats ()Lio/github/yuroyami/kiteplayer/TransportStats;
 }
 
 public final class io/github/yuroyami/kiteplayer/MediaIo$Companion {
 }
 
 public final class io/github/yuroyami/kiteplayer/MediaIo$DefaultImpls {
+	public static fun followGrowth (Lio/github/yuroyami/kiteplayer/MediaIo;)V
 	public static fun getContentType (Lio/github/yuroyami/kiteplayer/MediaIo;)Ljava/lang/String;
 	public static fun getLocation (Lio/github/yuroyami/kiteplayer/MediaIo;)Ljava/lang/String;
 	public static synthetic fun getStreamRuns (Lio/github/yuroyami/kiteplayer/MediaIo;)Lio/github/yuroyami/kiteplayer/MediaIoRuns;
@@ -1149,6 +1262,7 @@ public final class io/github/yuroyami/kiteplayer/MediaIo$DefaultImpls {
 	public static fun setWarningSink (Lio/github/yuroyami/kiteplayer/MediaIo;Lkotlin/jvm/functions/Function1;)V
 	public static fun takeRefusal (Lio/github/yuroyami/kiteplayer/MediaIo;)Lio/github/yuroyami/kiteplayer/SourceRefusal;
 	public static fun takeTags (Lio/github/yuroyami/kiteplayer/MediaIo;)Ljava/util/Map;
+	public static fun transportStats (Lio/github/yuroyami/kiteplayer/MediaIo;)Lio/github/yuroyami/kiteplayer/TransportStats;
 }
 
 public final class io/github/yuroyami/kiteplayer/MediaIoDoorsKt {
@@ -1177,9 +1291,13 @@ public abstract interface class io/github/yuroyami/kiteplayer/MediaIoRuns {
 public final class io/github/yuroyami/kiteplayer/MediaItem {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/MediaItem$Companion;
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/MediaIoFactory;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/DemuxPolicy;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioContent;Lio/github/yuroyami/kiteplayer/MediaClip;Lio/github/yuroyami/kiteplayer/FileGrowth;Lio/github/yuroyami/kiteplayer/ThumbnailSource;ZLjava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/MediaIoFactory;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/DemuxPolicy;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioContent;Lio/github/yuroyami/kiteplayer/MediaClip;Lio/github/yuroyami/kiteplayer/FileGrowth;Lio/github/yuroyami/kiteplayer/ThumbnailSource;ZLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/Boolean;Ljava/lang/Float;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/MediaIoFactory;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/DemuxPolicy;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioContent;Lio/github/yuroyami/kiteplayer/MediaClip;Lio/github/yuroyami/kiteplayer/FileGrowth;Lio/github/yuroyami/kiteplayer/ThumbnailSource;ZLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/Boolean;Ljava/lang/Float;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/MediaIoFactory;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/DemuxPolicy;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioContent;Lio/github/yuroyami/kiteplayer/MediaClip;Lio/github/yuroyami/kiteplayer/FileGrowth;Lio/github/yuroyami/kiteplayer/ThumbnailSource;ZLjava/util/List;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-6b4YOzI (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/MediaIoFactory;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/DemuxPolicy;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioContent;Lio/github/yuroyami/kiteplayer/MediaClip;Lio/github/yuroyami/kiteplayer/FileGrowth;Lio/github/yuroyami/kiteplayer/ThumbnailSource;ZLjava/util/List;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/MediaItem;
+	public final synthetic fun copy-6b4YOzI (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/MediaIoFactory;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/DemuxPolicy;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioContent;Lio/github/yuroyami/kiteplayer/MediaClip;Lio/github/yuroyami/kiteplayer/FileGrowth;Lio/github/yuroyami/kiteplayer/ThumbnailSource;ZLjava/util/List;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/MediaItem;
 	public static synthetic fun copy-6b4YOzI$default (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/MediaIoFactory;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/DemuxPolicy;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioContent;Lio/github/yuroyami/kiteplayer/MediaClip;Lio/github/yuroyami/kiteplayer/FileGrowth;Lio/github/yuroyami/kiteplayer/ThumbnailSource;ZLjava/util/List;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/MediaItem;
+	public final fun copy-8-ZWUEU (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/MediaIoFactory;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/DemuxPolicy;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioContent;Lio/github/yuroyami/kiteplayer/MediaClip;Lio/github/yuroyami/kiteplayer/FileGrowth;Lio/github/yuroyami/kiteplayer/ThumbnailSource;ZLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/Boolean;Ljava/lang/Float;)Lio/github/yuroyami/kiteplayer/MediaItem;
+	public static synthetic fun copy-8-ZWUEU$default (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/MediaIoFactory;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/DemuxPolicy;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioContent;Lio/github/yuroyami/kiteplayer/MediaClip;Lio/github/yuroyami/kiteplayer/FileGrowth;Lio/github/yuroyami/kiteplayer/ThumbnailSource;ZLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/Boolean;Ljava/lang/Float;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/MediaItem;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAlbum ()Ljava/lang/String;
 	public final fun getArtist ()Ljava/lang/String;
@@ -1192,14 +1310,17 @@ public final class io/github/yuroyami/kiteplayer/MediaItem {
 	public final fun getFormatHint ()Ljava/lang/String;
 	public final fun getGrowth ()Lio/github/yuroyami/kiteplayer/FileGrowth;
 	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getInterstitials ()Ljava/util/List;
 	public final fun getIo ()Lio/github/yuroyami/kiteplayer/MediaIoFactory;
 	public final fun getLabel ()Ljava/lang/String;
 	public final fun getLinkedFiles ()Ljava/util/List;
 	public final fun getOpenOptions ()Ljava/util/Map;
+	public final fun getReplayGainDb ()Ljava/lang/Float;
 	public final fun getRunsIntoNext ()Z
 	public final fun getStartPosition-FghU774 ()Lkotlin/time/Duration;
 	public final fun getStartPositionMillis ()Ljava/lang/Long;
 	public final fun getThumbnails ()Lio/github/yuroyami/kiteplayer/ThumbnailSource;
+	public final fun getThumbnailsFromVideo ()Ljava/lang/Boolean;
 	public final fun getTitle ()Ljava/lang/String;
 	public final fun getUri ()Ljava/lang/String;
 	public final fun getVideoFilter ()Ljava/lang/String;
@@ -1236,6 +1357,7 @@ public final class io/github/yuroyami/kiteplayer/MediaItemBuilder {
 	public final fun header (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun headers (Ljava/util/Map;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun headers ([Lkotlin/Pair;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
+	public final fun interstitial (Lio/github/yuroyami/kiteplayer/Interstitial;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun io (Lio/github/yuroyami/kiteplayer/MediaIoFactory;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun linkedFile (Lio/github/yuroyami/kiteplayer/LinkedFile;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun linkedFiles (Ljava/util/List;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
@@ -1248,11 +1370,13 @@ public final class io/github/yuroyami/kiteplayer/MediaItemBuilder {
 	public final fun orderedEditions (Z)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun probe (Lio/github/yuroyami/kiteplayer/ProbeDepth;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun program (Ljava/lang/Integer;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
+	public final fun replayGainDb (Ljava/lang/Float;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun runsIntoNext (Z)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun skipInitialBytes (J)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun startPosition-LRDsOJo (J)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun startPositionMillis (J)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun thumbnails (Lio/github/yuroyami/kiteplayer/ThumbnailSource;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
+	public final fun thumbnailsFromVideo (Ljava/lang/Boolean;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun title (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun variant (Ljava/lang/Integer;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
 	public final fun videoFilter (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/MediaItemBuilder;
@@ -1291,15 +1415,11 @@ public final class io/github/yuroyami/kiteplayer/NetworkConfig {
 	public fun <init> ()V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Z)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final synthetic fun copy (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;)Lio/github/yuroyami/kiteplayer/NetworkConfig;
-	public final synthetic fun copy (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;)Lio/github/yuroyami/kiteplayer/NetworkConfig;
 	public final fun copy (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Z)Lio/github/yuroyami/kiteplayer/NetworkConfig;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/NetworkConfig;Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/NetworkConfig;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/NetworkConfig;Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/NetworkConfig;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/NetworkConfig;Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/NetworkConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAutoResolve ()Z
@@ -1453,6 +1573,7 @@ public final class io/github/yuroyami/kiteplayer/PipedMediaIo : io/github/yuroya
 	public fun close ()V
 	public final fun fail (Ljava/lang/Throwable;)V
 	public final fun finish ()V
+	public fun followGrowth ()V
 	public fun getContentType ()Ljava/lang/String;
 	public fun getLocation ()Ljava/lang/String;
 	public fun getSeekable ()Z
@@ -1466,6 +1587,7 @@ public final class io/github/yuroyami/kiteplayer/PipedMediaIo : io/github/yuroya
 	public fun setWarningSink (Lkotlin/jvm/functions/Function1;)V
 	public fun takeRefusal ()Lio/github/yuroyami/kiteplayer/SourceRefusal;
 	public fun takeTags ()Ljava/util/Map;
+	public fun transportStats ()Lio/github/yuroyami/kiteplayer/TransportStats;
 	public final fun write ([BIILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun write$default (Lio/github/yuroyami/kiteplayer/PipedMediaIo;[BIILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
@@ -1690,11 +1812,11 @@ public final class io/github/yuroyami/kiteplayer/PlaybackProfile$Companion {
 public final class io/github/yuroyami/kiteplayer/PlaybackStats {
 	public fun <init> ()V
 	public synthetic fun <init> (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLjava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLjava/lang/Long;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLjava/lang/Long;JJLio/github/yuroyami/kiteplayer/TransportStats;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLjava/lang/Long;JJLio/github/yuroyami/kiteplayer/TransportStats;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-FCmynso (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLjava/lang/Long;)Lio/github/yuroyami/kiteplayer/PlaybackStats;
-	public static synthetic fun copy-FCmynso$default (Lio/github/yuroyami/kiteplayer/PlaybackStats;JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLjava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackStats;
+	public final fun copy-4VmFAPs (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLjava/lang/Long;JJLio/github/yuroyami/kiteplayer/TransportStats;)Lio/github/yuroyami/kiteplayer/PlaybackStats;
+	public static synthetic fun copy-4VmFAPs$default (Lio/github/yuroyami/kiteplayer/PlaybackStats;JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JLjava/lang/Long;JJLio/github/yuroyami/kiteplayer/TransportStats;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackStats;
 	public final synthetic fun copy-P9NtZbE (JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;J)Lio/github/yuroyami/kiteplayer/PlaybackStats;
 	public static synthetic fun copy-P9NtZbE$default (Lio/github/yuroyami/kiteplayer/PlaybackStats;JJJJJJJJJJJDJJJLio/github/yuroyami/kiteplayer/LatencyQuality;Lio/github/yuroyami/kiteplayer/HwdecStatus;JJJJJLjava/lang/Long;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/MasterClock;JILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackStats;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1705,6 +1827,8 @@ public final class io/github/yuroyami/kiteplayer/PlaybackStats {
 	public final fun getAudioUnderruns ()J
 	public final fun getAvDrift-UwyO8pc ()J
 	public final fun getContainerBitrate ()Ljava/lang/Long;
+	public final fun getDamagedAudioInputs ()J
+	public final fun getDamagedVideoInputs ()J
 	public final fun getDecodeTimeP50-UwyO8pc ()J
 	public final fun getDecodeTimeP95-UwyO8pc ()J
 	public final fun getDecodedVideoFrames ()J
@@ -1723,6 +1847,7 @@ public final class io/github/yuroyami/kiteplayer/PlaybackStats {
 	public final fun getRepeatedFrames ()J
 	public final fun getSubmittedFrames ()J
 	public final fun getSyncMode ()Lio/github/yuroyami/kiteplayer/SyncMode;
+	public final fun getTransport ()Lio/github/yuroyami/kiteplayer/TransportStats;
 	public final fun getVideoDecodeFps ()D
 	public final fun getVideoQueueDepth-UwyO8pc ()J
 	public fun hashCode ()I
@@ -2015,6 +2140,17 @@ public final class io/github/yuroyami/kiteplayer/PlaybackWarning$FrameDropping :
 	public fun hashCode ()I
 }
 
+public final class io/github/yuroyami/kiteplayer/PlaybackWarning$FrameNotDrawn : io/github/yuroyami/kiteplayer/PlaybackWarning {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaybackWarning$FrameNotDrawn;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/PlaybackWarning$FrameNotDrawn;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackWarning$FrameNotDrawn;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+}
+
 public final class io/github/yuroyami/kiteplayer/PlaybackWarning$GaplessFallback : io/github/yuroyami/kiteplayer/PlaybackWarning {
 	public fun <init> (ILjava/lang/String;)V
 	public final fun component1 ()I
@@ -2249,6 +2385,17 @@ public final class io/github/yuroyami/kiteplayer/PlaybackWarning$SegmentStoreFai
 	public fun hashCode ()I
 }
 
+public final class io/github/yuroyami/kiteplayer/PlaybackWarning$SourceDamaged : io/github/yuroyami/kiteplayer/PlaybackWarning {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lio/github/yuroyami/kiteplayer/PlaybackWarning$SourceDamaged;
+	public static synthetic fun copy-LRDsOJo$default (Lio/github/yuroyami/kiteplayer/PlaybackWarning$SourceDamaged;JILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackWarning$SourceDamaged;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt-UwyO8pc ()J
+	public fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+}
+
 public final class io/github/yuroyami/kiteplayer/PlaybackWarning$SourceReconnecting : io/github/yuroyami/kiteplayer/PlaybackWarning {
 	public fun <init> (JILjava/lang/String;)V
 	public final fun component1 ()J
@@ -2426,20 +2573,34 @@ public final class io/github/yuroyami/kiteplayer/PlaybackWarning$VariantLowered 
 	public fun hashCode ()I
 }
 
+public final class io/github/yuroyami/kiteplayer/PlaybackWarning$VariantUnavailable : io/github/yuroyami/kiteplayer/PlaybackWarning {
+	public fun <init> (Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/PlaybackError;)V
+	public final fun component1 ()Ljava/lang/Integer;
+	public final fun component2 ()Lio/github/yuroyami/kiteplayer/PlaybackError;
+	public final fun copy (Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/PlaybackError;)Lio/github/yuroyami/kiteplayer/PlaybackWarning$VariantUnavailable;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/PlaybackWarning$VariantUnavailable;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/PlaybackError;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackWarning$VariantUnavailable;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getError ()Lio/github/yuroyami/kiteplayer/PlaybackError;
+	public final fun getIndex ()Ljava/lang/Integer;
+	public fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+}
+
 public final class io/github/yuroyami/kiteplayer/PlayerConfig {
 	public fun <init> ()V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/HwdecPolicy;Lio/github/yuroyami/kiteplayer/FrameDropPolicy;Lio/github/yuroyami/kiteplayer/BufferPolicy;Lio/github/yuroyami/kiteplayer/AudioConfig;Lio/github/yuroyami/kiteplayer/SubtitleConfig;JJZLio/github/yuroyami/kiteplayer/Backends;Lio/github/yuroyami/kiteplayer/NetworkConfig;ZLio/github/yuroyami/kiteplayer/DeinterlacePolicy;Lio/github/yuroyami/kiteplayer/QueueConfig;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;Lio/github/yuroyami/kiteplayer/KeyframeChoice;Lio/github/yuroyami/kiteplayer/FlashGuard;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/HwdecPolicy;Lio/github/yuroyami/kiteplayer/FrameDropPolicy;Lio/github/yuroyami/kiteplayer/BufferPolicy;Lio/github/yuroyami/kiteplayer/AudioConfig;Lio/github/yuroyami/kiteplayer/SubtitleConfig;JJZLio/github/yuroyami/kiteplayer/Backends;Lio/github/yuroyami/kiteplayer/NetworkConfig;ZLio/github/yuroyami/kiteplayer/DeinterlacePolicy;Lio/github/yuroyami/kiteplayer/QueueConfig;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;Lio/github/yuroyami/kiteplayer/KeyframeChoice;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/HwdecPolicy;Lio/github/yuroyami/kiteplayer/FrameDropPolicy;Lio/github/yuroyami/kiteplayer/BufferPolicy;Lio/github/yuroyami/kiteplayer/AudioConfig;Lio/github/yuroyami/kiteplayer/SubtitleConfig;JJZLio/github/yuroyami/kiteplayer/Backends;Lio/github/yuroyami/kiteplayer/NetworkConfig;ZLio/github/yuroyami/kiteplayer/DeinterlacePolicy;Lio/github/yuroyami/kiteplayer/QueueConfig;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;Lio/github/yuroyami/kiteplayer/KeyframeChoice;Lio/github/yuroyami/kiteplayer/FlashGuard;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/HwdecPolicy;Lio/github/yuroyami/kiteplayer/FrameDropPolicy;Lio/github/yuroyami/kiteplayer/BufferPolicy;Lio/github/yuroyami/kiteplayer/AudioConfig;Lio/github/yuroyami/kiteplayer/SubtitleConfig;JJZLio/github/yuroyami/kiteplayer/Backends;Lio/github/yuroyami/kiteplayer/NetworkConfig;ZLio/github/yuroyami/kiteplayer/DeinterlacePolicy;Lio/github/yuroyami/kiteplayer/QueueConfig;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;Lio/github/yuroyami/kiteplayer/KeyframeChoice;Lio/github/yuroyami/kiteplayer/FlashGuard;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-E32chGU (Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/HwdecPolicy;Lio/github/yuroyami/kiteplayer/FrameDropPolicy;Lio/github/yuroyami/kiteplayer/BufferPolicy;Lio/github/yuroyami/kiteplayer/AudioConfig;Lio/github/yuroyami/kiteplayer/SubtitleConfig;JJZLio/github/yuroyami/kiteplayer/Backends;Lio/github/yuroyami/kiteplayer/NetworkConfig;ZLio/github/yuroyami/kiteplayer/DeinterlacePolicy;Lio/github/yuroyami/kiteplayer/QueueConfig;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;Lio/github/yuroyami/kiteplayer/KeyframeChoice;Lio/github/yuroyami/kiteplayer/FlashGuard;Z)Lio/github/yuroyami/kiteplayer/PlayerConfig;
-	public static synthetic fun copy-E32chGU$default (Lio/github/yuroyami/kiteplayer/PlayerConfig;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/HwdecPolicy;Lio/github/yuroyami/kiteplayer/FrameDropPolicy;Lio/github/yuroyami/kiteplayer/BufferPolicy;Lio/github/yuroyami/kiteplayer/AudioConfig;Lio/github/yuroyami/kiteplayer/SubtitleConfig;JJZLio/github/yuroyami/kiteplayer/Backends;Lio/github/yuroyami/kiteplayer/NetworkConfig;ZLio/github/yuroyami/kiteplayer/DeinterlacePolicy;Lio/github/yuroyami/kiteplayer/QueueConfig;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;Lio/github/yuroyami/kiteplayer/KeyframeChoice;Lio/github/yuroyami/kiteplayer/FlashGuard;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlayerConfig;
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/HwdecPolicy;Lio/github/yuroyami/kiteplayer/FrameDropPolicy;Lio/github/yuroyami/kiteplayer/BufferPolicy;Lio/github/yuroyami/kiteplayer/AudioConfig;Lio/github/yuroyami/kiteplayer/SubtitleConfig;JJZLio/github/yuroyami/kiteplayer/Backends;Lio/github/yuroyami/kiteplayer/NetworkConfig;ZLio/github/yuroyami/kiteplayer/DeinterlacePolicy;Lio/github/yuroyami/kiteplayer/QueueConfig;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;Lio/github/yuroyami/kiteplayer/KeyframeChoice;Lio/github/yuroyami/kiteplayer/FlashGuard;ZLjava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/DecoderTuning;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/HwdecPolicy;Lio/github/yuroyami/kiteplayer/FrameDropPolicy;Lio/github/yuroyami/kiteplayer/BufferPolicy;Lio/github/yuroyami/kiteplayer/AudioConfig;Lio/github/yuroyami/kiteplayer/SubtitleConfig;JJZLio/github/yuroyami/kiteplayer/Backends;Lio/github/yuroyami/kiteplayer/NetworkConfig;ZLio/github/yuroyami/kiteplayer/DeinterlacePolicy;Lio/github/yuroyami/kiteplayer/QueueConfig;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;Lio/github/yuroyami/kiteplayer/KeyframeChoice;Lio/github/yuroyami/kiteplayer/FlashGuard;ZLjava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/DecoderTuning;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final synthetic fun copy-R4fKg00 (Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/HwdecPolicy;Lio/github/yuroyami/kiteplayer/FrameDropPolicy;Lio/github/yuroyami/kiteplayer/BufferPolicy;Lio/github/yuroyami/kiteplayer/AudioConfig;Lio/github/yuroyami/kiteplayer/SubtitleConfig;JJZLio/github/yuroyami/kiteplayer/Backends;Lio/github/yuroyami/kiteplayer/NetworkConfig;ZLio/github/yuroyami/kiteplayer/DeinterlacePolicy;Lio/github/yuroyami/kiteplayer/QueueConfig;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;Lio/github/yuroyami/kiteplayer/KeyframeChoice;Lio/github/yuroyami/kiteplayer/FlashGuard;)Lio/github/yuroyami/kiteplayer/PlayerConfig;
 	public static synthetic fun copy-R4fKg00$default (Lio/github/yuroyami/kiteplayer/PlayerConfig;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/HwdecPolicy;Lio/github/yuroyami/kiteplayer/FrameDropPolicy;Lio/github/yuroyami/kiteplayer/BufferPolicy;Lio/github/yuroyami/kiteplayer/AudioConfig;Lio/github/yuroyami/kiteplayer/SubtitleConfig;JJZLio/github/yuroyami/kiteplayer/Backends;Lio/github/yuroyami/kiteplayer/NetworkConfig;ZLio/github/yuroyami/kiteplayer/DeinterlacePolicy;Lio/github/yuroyami/kiteplayer/QueueConfig;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;Lio/github/yuroyami/kiteplayer/KeyframeChoice;Lio/github/yuroyami/kiteplayer/FlashGuard;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlayerConfig;
+	public final fun copy-xSyIo2k (Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/HwdecPolicy;Lio/github/yuroyami/kiteplayer/FrameDropPolicy;Lio/github/yuroyami/kiteplayer/BufferPolicy;Lio/github/yuroyami/kiteplayer/AudioConfig;Lio/github/yuroyami/kiteplayer/SubtitleConfig;JJZLio/github/yuroyami/kiteplayer/Backends;Lio/github/yuroyami/kiteplayer/NetworkConfig;ZLio/github/yuroyami/kiteplayer/DeinterlacePolicy;Lio/github/yuroyami/kiteplayer/QueueConfig;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;Lio/github/yuroyami/kiteplayer/KeyframeChoice;Lio/github/yuroyami/kiteplayer/FlashGuard;ZLjava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/DecoderTuning;)Lio/github/yuroyami/kiteplayer/PlayerConfig;
+	public static synthetic fun copy-xSyIo2k$default (Lio/github/yuroyami/kiteplayer/PlayerConfig;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/SyncMode;Lio/github/yuroyami/kiteplayer/HwdecPolicy;Lio/github/yuroyami/kiteplayer/FrameDropPolicy;Lio/github/yuroyami/kiteplayer/BufferPolicy;Lio/github/yuroyami/kiteplayer/AudioConfig;Lio/github/yuroyami/kiteplayer/SubtitleConfig;JJZLio/github/yuroyami/kiteplayer/Backends;Lio/github/yuroyami/kiteplayer/NetworkConfig;ZLio/github/yuroyami/kiteplayer/DeinterlacePolicy;Lio/github/yuroyami/kiteplayer/QueueConfig;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;Lio/github/yuroyami/kiteplayer/KeyframeChoice;Lio/github/yuroyami/kiteplayer/FlashGuard;ZLjava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/DecoderTuning;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlayerConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAudio ()Lio/github/yuroyami/kiteplayer/AudioConfig;
 	public final fun getBackends ()Lio/github/yuroyami/kiteplayer/Backends;
 	public final fun getBuffer ()Lio/github/yuroyami/kiteplayer/BufferPolicy;
+	public final fun getDecoderTuning ()Lio/github/yuroyami/kiteplayer/DecoderTuning;
 	public final fun getDeinterlace ()Lio/github/yuroyami/kiteplayer/DeinterlacePolicy;
 	public final fun getExternalClock ()Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;
 	public final fun getFlashGuard ()Lio/github/yuroyami/kiteplayer/FlashGuard;
@@ -2449,6 +2610,8 @@ public final class io/github/yuroyami/kiteplayer/PlayerConfig {
 	public final fun getHdrPolicy ()Lio/github/yuroyami/kiteplayer/HdrPolicy;
 	public final fun getInterstitials ()Z
 	public final fun getKeyframeChoice ()Lio/github/yuroyami/kiteplayer/KeyframeChoice;
+	public final fun getMaxBitrate ()Ljava/lang/Long;
+	public final fun getMaxVideoHeight ()Ljava/lang/Integer;
 	public final fun getNetwork ()Lio/github/yuroyami/kiteplayer/NetworkConfig;
 	public final fun getProgressInterval-UwyO8pc ()J
 	public final fun getQueue ()Lio/github/yuroyami/kiteplayer/QueueConfig;
@@ -2471,6 +2634,7 @@ public final class io/github/yuroyami/kiteplayer/PlayerConfigBuilder {
 	public final fun getAudio ()Lio/github/yuroyami/kiteplayer/AudioConfig;
 	public final fun getBackends ()Lio/github/yuroyami/kiteplayer/Backends;
 	public final fun getBuffer ()Lio/github/yuroyami/kiteplayer/BufferPolicy;
+	public final fun getDecoderTuning ()Lio/github/yuroyami/kiteplayer/DecoderTuning;
 	public final fun getDeinterlace ()Lio/github/yuroyami/kiteplayer/DeinterlacePolicy;
 	public final fun getExternalClock ()Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;
 	public final fun getFlashGuard ()Lio/github/yuroyami/kiteplayer/FlashGuard;
@@ -2480,6 +2644,8 @@ public final class io/github/yuroyami/kiteplayer/PlayerConfigBuilder {
 	public final fun getHdrPolicy ()Lio/github/yuroyami/kiteplayer/HdrPolicy;
 	public final fun getInterstitials ()Z
 	public final fun getKeyframeChoice ()Lio/github/yuroyami/kiteplayer/KeyframeChoice;
+	public final fun getMaxBitrate ()Ljava/lang/Long;
+	public final fun getMaxVideoHeight ()Ljava/lang/Integer;
 	public final fun getNetwork ()Lio/github/yuroyami/kiteplayer/NetworkConfig;
 	public final fun getProgressInterval-UwyO8pc ()J
 	public final fun getProgressIntervalMillis ()J
@@ -2495,6 +2661,7 @@ public final class io/github/yuroyami/kiteplayer/PlayerConfigBuilder {
 	public final fun setAudio (Lio/github/yuroyami/kiteplayer/AudioConfig;)V
 	public final fun setBackends (Lio/github/yuroyami/kiteplayer/Backends;)V
 	public final fun setBuffer (Lio/github/yuroyami/kiteplayer/BufferPolicy;)V
+	public final fun setDecoderTuning (Lio/github/yuroyami/kiteplayer/DecoderTuning;)V
 	public final fun setDeinterlace (Lio/github/yuroyami/kiteplayer/DeinterlacePolicy;)V
 	public final fun setExternalClock (Lio/github/yuroyami/kiteplayer/ExternalClockPolicy;)V
 	public final fun setFlashGuard (Lio/github/yuroyami/kiteplayer/FlashGuard;)V
@@ -2504,6 +2671,8 @@ public final class io/github/yuroyami/kiteplayer/PlayerConfigBuilder {
 	public final fun setHdrPolicy (Lio/github/yuroyami/kiteplayer/HdrPolicy;)V
 	public final fun setInterstitials (Z)V
 	public final fun setKeyframeChoice (Lio/github/yuroyami/kiteplayer/KeyframeChoice;)V
+	public final fun setMaxBitrate (Ljava/lang/Long;)V
+	public final fun setMaxVideoHeight (Ljava/lang/Integer;)V
 	public final fun setNetwork (Lio/github/yuroyami/kiteplayer/NetworkConfig;)V
 	public final fun setProgressInterval-LRDsOJo (J)V
 	public final fun setProgressIntervalMillis (J)V
@@ -2734,13 +2903,13 @@ public final class io/github/yuroyami/kiteplayer/PlayerMemento {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/PlayerMemento$Companion;
 	public static final field FORMAT_VERSION I
 	public synthetic fun <init> (Ljava/util/List;IJDZFZLio/github/yuroyami/kiteplayer/LoopMode;ZJJLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;FLio/github/yuroyami/kiteplayer/EqualizerSettings;FFZLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoTransform;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/StereoMode;ZFDZLio/github/yuroyami/kiteplayer/SphericalView;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/time/Duration;Lkotlin/time/Duration;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/util/List;IJDZFZLio/github/yuroyami/kiteplayer/LoopMode;ZJJLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;FLio/github/yuroyami/kiteplayer/EqualizerSettings;FFZLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoTransform;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/StereoMode;ZFDZLio/github/yuroyami/kiteplayer/SphericalView;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/time/Duration;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Stereo3dMode;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/util/List;IJDZFZLio/github/yuroyami/kiteplayer/LoopMode;ZJJLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;FLio/github/yuroyami/kiteplayer/EqualizerSettings;FFZLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoTransform;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/StereoMode;ZFDZLio/github/yuroyami/kiteplayer/SphericalView;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/time/Duration;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Stereo3dMode;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/List;IJDZFZLio/github/yuroyami/kiteplayer/LoopMode;ZJJLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;FLio/github/yuroyami/kiteplayer/EqualizerSettings;FFZLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoTransform;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/StereoMode;ZFDZLio/github/yuroyami/kiteplayer/SphericalView;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/time/Duration;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Stereo3dMode;Lio/github/yuroyami/kiteplayer/TrackMemento;Lio/github/yuroyami/kiteplayer/TrackMemento;Lio/github/yuroyami/kiteplayer/TrackMemento;Ljava/lang/Long;Ljava/lang/Integer;Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/List;IJDZFZLio/github/yuroyami/kiteplayer/LoopMode;ZJJLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;FLio/github/yuroyami/kiteplayer/EqualizerSettings;FFZLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoTransform;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/StereoMode;ZFDZLio/github/yuroyami/kiteplayer/SphericalView;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/time/Duration;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Stereo3dMode;Lio/github/yuroyami/kiteplayer/TrackMemento;Lio/github/yuroyami/kiteplayer/TrackMemento;Lio/github/yuroyami/kiteplayer/TrackMemento;Ljava/lang/Long;Ljava/lang/Integer;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/util/List;IJDZFZLio/github/yuroyami/kiteplayer/LoopMode;ZJJLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;FLio/github/yuroyami/kiteplayer/EqualizerSettings;FFZLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoTransform;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/StereoMode;ZFDZLio/github/yuroyami/kiteplayer/SphericalView;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun asProperties ()Ljava/util/Map;
 	public final fun asProperties (Z)Ljava/util/Map;
-	public final fun copy--xYHCv4 (Ljava/util/List;IJDZFZLio/github/yuroyami/kiteplayer/LoopMode;ZJJLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;FLio/github/yuroyami/kiteplayer/EqualizerSettings;FFZLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoTransform;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/StereoMode;ZFDZLio/github/yuroyami/kiteplayer/SphericalView;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/time/Duration;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Stereo3dMode;)Lio/github/yuroyami/kiteplayer/PlayerMemento;
-	public static synthetic fun copy--xYHCv4$default (Lio/github/yuroyami/kiteplayer/PlayerMemento;Ljava/util/List;IJDZFZLio/github/yuroyami/kiteplayer/LoopMode;ZJJLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;FLio/github/yuroyami/kiteplayer/EqualizerSettings;FFZLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoTransform;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/StereoMode;ZFDZLio/github/yuroyami/kiteplayer/SphericalView;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/time/Duration;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Stereo3dMode;IILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlayerMemento;
+	public final fun copy-8lD56Hg (Ljava/util/List;IJDZFZLio/github/yuroyami/kiteplayer/LoopMode;ZJJLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;FLio/github/yuroyami/kiteplayer/EqualizerSettings;FFZLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoTransform;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/StereoMode;ZFDZLio/github/yuroyami/kiteplayer/SphericalView;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/time/Duration;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Stereo3dMode;Lio/github/yuroyami/kiteplayer/TrackMemento;Lio/github/yuroyami/kiteplayer/TrackMemento;Lio/github/yuroyami/kiteplayer/TrackMemento;Ljava/lang/Long;Ljava/lang/Integer;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlayerMemento;
+	public static synthetic fun copy-8lD56Hg$default (Lio/github/yuroyami/kiteplayer/PlayerMemento;Ljava/util/List;IJDZFZLio/github/yuroyami/kiteplayer/LoopMode;ZJJLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;FLio/github/yuroyami/kiteplayer/EqualizerSettings;FFZLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoTransform;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/StereoMode;ZFDZLio/github/yuroyami/kiteplayer/SphericalView;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/time/Duration;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Stereo3dMode;Lio/github/yuroyami/kiteplayer/TrackMemento;Lio/github/yuroyami/kiteplayer/TrackMemento;Lio/github/yuroyami/kiteplayer/TrackMemento;Ljava/lang/Long;Ljava/lang/Integer;Ljava/lang/String;IILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlayerMemento;
 	public final synthetic fun copy-fZRrDl8 (Ljava/util/List;IJDZFZLio/github/yuroyami/kiteplayer/LoopMode;ZJJLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;FLio/github/yuroyami/kiteplayer/EqualizerSettings;FFZLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoTransform;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/StereoMode;ZFDZLio/github/yuroyami/kiteplayer/SphericalView;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/time/Duration;Lkotlin/time/Duration;)Lio/github/yuroyami/kiteplayer/PlayerMemento;
 	public static synthetic fun copy-fZRrDl8$default (Lio/github/yuroyami/kiteplayer/PlayerMemento;Ljava/util/List;IJDZFZLio/github/yuroyami/kiteplayer/LoopMode;ZJJLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;FLio/github/yuroyami/kiteplayer/EqualizerSettings;FFZLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoTransform;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/StereoMode;ZFDZLio/github/yuroyami/kiteplayer/SphericalView;Lio/github/yuroyami/kiteplayer/FlashGuard;Lkotlin/time/Duration;Lkotlin/time/Duration;IILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlayerMemento;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2748,6 +2917,8 @@ public final class io/github/yuroyami/kiteplayer/PlayerMemento {
 	public final fun getAbLoopB-FghU774 ()Lkotlin/time/Duration;
 	public final fun getAudioDelay-UwyO8pc ()J
 	public final fun getAudioLanguage ()Ljava/lang/String;
+	public final fun getAudioOutputDevice ()Ljava/lang/String;
+	public final fun getAudioTrack ()Lio/github/yuroyami/kiteplayer/TrackMemento;
 	public final fun getBalance ()F
 	public final fun getDialogueLevelDb ()F
 	public final fun getEqualizer ()Lio/github/yuroyami/kiteplayer/EqualizerSettings;
@@ -2755,6 +2926,8 @@ public final class io/github/yuroyami/kiteplayer/PlayerMemento {
 	public final fun getForcedPicturesOnly ()Z
 	public final fun getHdrPolicy ()Lio/github/yuroyami/kiteplayer/HdrPolicy;
 	public final fun getLoop ()Lio/github/yuroyami/kiteplayer/LoopMode;
+	public final fun getMaxBitrate ()Ljava/lang/Long;
+	public final fun getMaxVideoHeight ()Ljava/lang/Integer;
 	public final fun getMuted ()Z
 	public final fun getNightMode ()Z
 	public final fun getPitchSemitones ()D
@@ -2765,6 +2938,7 @@ public final class io/github/yuroyami/kiteplayer/PlayerMemento {
 	public final fun getQueueOrder ()Ljava/util/List;
 	public final fun getRenderQuality ()Lio/github/yuroyami/kiteplayer/RenderQuality;
 	public final fun getSecondarySubtitleLanguage ()Ljava/lang/String;
+	public final fun getSecondarySubtitleTrack ()Lio/github/yuroyami/kiteplayer/TrackMemento;
 	public final fun getShuffle ()Z
 	public final fun getSkipSilence ()Z
 	public final fun getSpeed ()D
@@ -2776,6 +2950,7 @@ public final class io/github/yuroyami/kiteplayer/PlayerMemento {
 	public final fun getSubtitlePosition ()F
 	public final fun getSubtitleScale ()F
 	public final fun getSubtitleStyle ()Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;
+	public final fun getSubtitleTrack ()Lio/github/yuroyami/kiteplayer/TrackMemento;
 	public final fun getSubtitlesOff ()Z
 	public final fun getVideoAdjustments ()Lio/github/yuroyami/kiteplayer/VideoAdjustments;
 	public final fun getVideoEnabled ()Z
@@ -2793,17 +2968,13 @@ public final class io/github/yuroyami/kiteplayer/PlayerMemento$Companion {
 public final class io/github/yuroyami/kiteplayer/PlayerSnapshot {
 	public fun <init> ()V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/AudioOutputState;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/AudioOutputState;Lio/github/yuroyami/kiteplayer/Stereo3dMode;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/AudioOutputState;Lio/github/yuroyami/kiteplayer/Stereo3dMode;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/AudioOutputState;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/AudioOutputState;Lio/github/yuroyami/kiteplayer/Stereo3dMode;Lio/github/yuroyami/kiteplayer/AudioSettings;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/AudioOutputState;Lio/github/yuroyami/kiteplayer/Stereo3dMode;Lio/github/yuroyami/kiteplayer/AudioSettings;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-lBntYAA (Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/AudioOutputState;Lio/github/yuroyami/kiteplayer/Stereo3dMode;)Lio/github/yuroyami/kiteplayer/PlayerSnapshot;
-	public static synthetic fun copy-lBntYAA$default (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/AudioOutputState;Lio/github/yuroyami/kiteplayer/Stereo3dMode;IILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlayerSnapshot;
+	public final fun copy-NZZV-LE (Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/AudioOutputState;Lio/github/yuroyami/kiteplayer/Stereo3dMode;Lio/github/yuroyami/kiteplayer/AudioSettings;)Lio/github/yuroyami/kiteplayer/PlayerSnapshot;
+	public static synthetic fun copy-NZZV-LE$default (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/AudioOutputState;Lio/github/yuroyami/kiteplayer/Stereo3dMode;Lio/github/yuroyami/kiteplayer/AudioSettings;IILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlayerSnapshot;
 	public final synthetic fun copy-oz-EAHY (Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;)Lio/github/yuroyami/kiteplayer/PlayerSnapshot;
 	public static synthetic fun copy-oz-EAHY$default (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;IILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlayerSnapshot;
-	public final synthetic fun copy-rHmB0cE (Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/AudioOutputState;)Lio/github/yuroyami/kiteplayer/PlayerSnapshot;
-	public static synthetic fun copy-rHmB0cE$default (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/PlaybackStatus;Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Ljava/util/List;Ljava/util/Map;DFZLio/github/yuroyami/kiteplayer/LoopMode;Lio/github/yuroyami/kiteplayer/VideoScale;Lio/github/yuroyami/kiteplayer/VideoAdjustments;Lio/github/yuroyami/kiteplayer/RenderQuality;Lio/github/yuroyami/kiteplayer/VideoTransform;JFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FZLjava/lang/String;JLkotlin/time/Duration;Lkotlin/time/Duration;ZLio/github/yuroyami/kiteplayer/PlaybackError;JLjava/util/List;ILjava/lang/Integer;Ljava/lang/Float;FZLio/github/yuroyami/kiteplayer/SleepTimer;Lio/github/yuroyami/kiteplayer/EqualizerSettings;ZLjava/util/List;Ljava/util/Set;ZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/HdrPolicy;Lio/github/yuroyami/kiteplayer/VideoDynamicRange;ZLio/github/yuroyami/kiteplayer/StereoMode;Ljava/lang/String;ZFDZZLio/github/yuroyami/kiteplayer/FlashGuard;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/SphericalView;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/AudioOutputState;IILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlayerSnapshot;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAbLoopA-FghU774 ()Lkotlin/time/Duration;
 	public final fun getAbLoopAMillis ()Ljava/lang/Long;
@@ -2815,6 +2986,7 @@ public final class io/github/yuroyami/kiteplayer/PlayerSnapshot {
 	public final fun getAudioDelayMillis ()J
 	public final fun getAudioOutput ()Lio/github/yuroyami/kiteplayer/AudioOutputState;
 	public final fun getAudioSessionId ()Ljava/lang/Integer;
+	public final fun getAudioSettings ()Lio/github/yuroyami/kiteplayer/AudioSettings;
 	public final fun getBalance ()F
 	public final fun getChapters ()Ljava/util/List;
 	public final fun getDialogueLevelDb ()F
@@ -2874,6 +3046,16 @@ public final class io/github/yuroyami/kiteplayer/PlayerSnapshot {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/PlaylistEntry {
+	public fun <init> (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/Map;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttributes ()Ljava/util/Map;
+	public final fun getItem ()Lio/github/yuroyami/kiteplayer/MediaItem;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/PlaylistException : java/lang/Exception {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getUri ()Ljava/lang/String;
@@ -2881,6 +3063,7 @@ public final class io/github/yuroyami/kiteplayer/PlaylistException : java/lang/E
 
 public final class io/github/yuroyami/kiteplayer/Playlists {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/Playlists;
+	public final fun entries (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
 	public final fun parse (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
 	public final fun resolve (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 }
@@ -2889,6 +3072,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/ProbeDepth {
 }
 
 public final class io/github/yuroyami/kiteplayer/ProbeDepth$Custom : io/github/yuroyami/kiteplayer/ProbeDepth {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/ProbeDepth$Custom$Companion;
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
 	public final fun component2-UwyO8pc ()J
@@ -2897,8 +3081,14 @@ public final class io/github/yuroyami/kiteplayer/ProbeDepth$Custom : io/github/y
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBytes ()J
 	public final fun getDuration-UwyO8pc ()J
+	public final fun getDurationMillis ()J
 	public fun hashCode ()I
+	public static final fun ofMillis (JJ)Lio/github/yuroyami/kiteplayer/ProbeDepth$Custom;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/ProbeDepth$Custom$Companion {
+	public final fun ofMillis (JJ)Lio/github/yuroyami/kiteplayer/ProbeDepth$Custom;
 }
 
 public final class io/github/yuroyami/kiteplayer/ProbeDepth$Default : io/github/yuroyami/kiteplayer/ProbeDepth {
@@ -3074,6 +3264,23 @@ public final class io/github/yuroyami/kiteplayer/QueueItemFailure : java/lang/En
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/QueueItemFailure;
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/QueueItemFailure;
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/RecordingSink : java/lang/AutoCloseable {
+	public abstract fun close ()V
+	public fun getName ()Ljava/lang/String;
+	public abstract fun getSeekable ()Z
+	public abstract fun seek (J)V
+	public abstract fun write ([BII)V
+}
+
+public final class io/github/yuroyami/kiteplayer/RecordingSink$DefaultImpls {
+	public static fun getName (Lio/github/yuroyami/kiteplayer/RecordingSink;)Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/RecordingSink_androidKt {
+	public static final fun recordingSink (Landroid/os/ParcelFileDescriptor;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/RecordingSink;
+	public static synthetic fun recordingSink$default (Landroid/os/ParcelFileDescriptor;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/RecordingSink;
 }
 
 public final class io/github/yuroyami/kiteplayer/RenderQuality {
@@ -3438,6 +3645,20 @@ public final class io/github/yuroyami/kiteplayer/SyncMode : java/lang/Enum {
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/SyncMode;
 }
 
+public final class io/github/yuroyami/kiteplayer/SystemCaptions {
+	public fun <init> (Lio/github/yuroyami/kiteplayer/CaptionsWanted;Ljava/util/List;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/CaptionsWanted;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLanguages ()Ljava/util/List;
+	public final fun getWanted ()Lio/github/yuroyami/kiteplayer/CaptionsWanted;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/SystemCaptionsKt {
+	public static final fun withSystemCaptions (Lio/github/yuroyami/kiteplayer/SubtitleConfig;Lio/github/yuroyami/kiteplayer/SystemCaptions;)Lio/github/yuroyami/kiteplayer/SubtitleConfig;
+}
+
 public final class io/github/yuroyami/kiteplayer/TextEncodings {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/TextEncodings;
 	public final fun decode ([BLjava/lang/String;)Ljava/lang/String;
@@ -3479,6 +3700,20 @@ public abstract interface class io/github/yuroyami/kiteplayer/TimedEvent {
 
 public final class io/github/yuroyami/kiteplayer/TimedEvent$DefaultImpls {
 	public static fun getPositionMillis (Lio/github/yuroyami/kiteplayer/TimedEvent;)J
+}
+
+public final class io/github/yuroyami/kiteplayer/TimedMetadata : io/github/yuroyami/kiteplayer/TimedEvent {
+	public synthetic fun <init> (JLkotlin/time/Duration;[BLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-9LpIZVw (JLkotlin/time/Duration;[B)Lio/github/yuroyami/kiteplayer/TimedMetadata;
+	public static synthetic fun copy-9LpIZVw$default (Lio/github/yuroyami/kiteplayer/TimedMetadata;JLkotlin/time/Duration;[BILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/TimedMetadata;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDuration-FghU774 ()Lkotlin/time/Duration;
+	public final fun getId3 ()[B
+	public fun getPosition-UwyO8pc ()J
+	public fun getPositionMillis ()J
+	public final fun getTexts ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/TimedWarning {
@@ -3551,15 +3786,11 @@ public final class io/github/yuroyami/kiteplayer/TrackId {
 
 public final class io/github/yuroyami/kiteplayer/TrackInfo {
 	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;IZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;IZLio/github/yuroyami/kiteplayer/Stereo3dLayout;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;IZLio/github/yuroyami/kiteplayer/Stereo3dLayout;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;IZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;IZLio/github/yuroyami/kiteplayer/Stereo3dLayout;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;IZLio/github/yuroyami/kiteplayer/Stereo3dLayout;ZZZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final synthetic fun copy-aXaxxDc (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;IZ)Lio/github/yuroyami/kiteplayer/TrackInfo;
-	public static synthetic fun copy-aXaxxDc$default (Lio/github/yuroyami/kiteplayer/TrackInfo;ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;IZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/TrackInfo;
-	public final fun copy-sGuVbbM (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;IZLio/github/yuroyami/kiteplayer/Stereo3dLayout;)Lio/github/yuroyami/kiteplayer/TrackInfo;
-	public static synthetic fun copy-sGuVbbM$default (Lio/github/yuroyami/kiteplayer/TrackInfo;ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;IZLio/github/yuroyami/kiteplayer/Stereo3dLayout;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/TrackInfo;
+	public final fun copy-_uIPYIo (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;IZLio/github/yuroyami/kiteplayer/Stereo3dLayout;ZZZ)Lio/github/yuroyami/kiteplayer/TrackInfo;
+	public static synthetic fun copy-_uIPYIo$default (Lio/github/yuroyami/kiteplayer/TrackInfo;ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;IZLio/github/yuroyami/kiteplayer/Stereo3dLayout;ZZZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/TrackInfo;
 	public final synthetic fun copy-soCxdPg (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;)Lio/github/yuroyami/kiteplayer/TrackInfo;
 	public static synthetic fun copy-soCxdPg$default (Lio/github/yuroyami/kiteplayer/TrackInfo;ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/VideoSize;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/util/Map;Lio/github/yuroyami/kiteplayer/DolbyVisionInfo;Lio/github/yuroyami/kiteplayer/VideoProjection;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/TrackInfo;
 	public fun equals (Ljava/lang/Object;)Z
@@ -3582,10 +3813,13 @@ public final class io/github/yuroyami/kiteplayer/TrackInfo {
 	public final fun getVideoSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
 	public fun hashCode ()I
 	public final fun isAccessibility ()Z
+	public final fun isCommentary ()Z
 	public final fun isCoverArt ()Z
 	public final fun isDefault ()Z
 	public final fun isForced ()Z
+	public final fun isHearingImpaired ()Z
 	public final fun isLanguage (Ljava/lang/String;)Z
+	public final fun isVisualImpaired ()Z
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -3596,6 +3830,17 @@ public final class io/github/yuroyami/kiteplayer/TrackKind : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/TrackKind;
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/TrackKind;
+}
+
+public final class io/github/yuroyami/kiteplayer/TrackMemento {
+	public fun <init> (ILjava/lang/String;Ljava/lang/Integer;)V
+	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChannels ()Ljava/lang/Integer;
+	public final fun getPlace ()I
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/Tracks {
@@ -3629,6 +3874,26 @@ public final class io/github/yuroyami/kiteplayer/Tracks {
 
 public final class io/github/yuroyami/kiteplayer/Tracks$Companion {
 	public final fun getEmpty ()Lio/github/yuroyami/kiteplayer/Tracks;
+}
+
+public final class io/github/yuroyami/kiteplayer/TransportStats {
+	public fun <init> ()V
+	public synthetic fun <init> (JJJJJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJJJJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-zxTFDJ0 (JJJJJJJ)Lio/github/yuroyami/kiteplayer/TransportStats;
+	public static synthetic fun copy-zxTFDJ0$default (Lio/github/yuroyami/kiteplayer/TransportStats;JJJJJJJILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/TransportStats;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLatency-UwyO8pc ()J
+	public final fun getLatencyMillis ()J
+	public final fun getLostPackets ()J
+	public final fun getReceivedPackets ()J
+	public final fun getRecoveredPackets ()J
+	public final fun getRetransmittedPackets ()J
+	public final fun getRoundTrip-UwyO8pc ()J
+	public final fun getRoundTripMillis ()J
+	public final fun getSkippedPackets ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/UpmixMode : java/lang/Enum {
@@ -3816,6 +4081,14 @@ public final class io/github/yuroyami/kiteplayer/internal/AndroidApplicationCont
 	public final fun keep (Landroid/content/Context;)V
 }
 
+public final class io/github/yuroyami/kiteplayer/internal/InterstitialAssetListKt {
+	public static final synthetic fun parseJsonText (Ljava/lang/String;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/internal/LanguageTagsKt {
+	public static final fun menuLanguageTag (Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/mp4/Fmp4 {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/mp4/Fmp4;
 	public static final field MAX_SAMPLES_PER_SEGMENT J
@@ -3922,10 +4195,15 @@ public final class io/github/yuroyami/kiteplayer/spi/AudioBuffer$DefaultImpls {
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/AudioDecoder : java/lang/AutoCloseable {
 	public abstract fun flush-zBfWXis (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getDamagedInputs ()J
 	public abstract fun getOutputFormat ()Lio/github/yuroyami/kiteplayer/spi/AudioFormat;
 	public abstract fun isDrained ()Z
 	public abstract fun receive (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun send (Lio/github/yuroyami/kiteplayer/spi/PlayerPacket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/AudioDecoder$DefaultImpls {
+	public static fun getDamagedInputs (Lio/github/yuroyami/kiteplayer/spi/AudioDecoder;)J
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/AudioDecoderFactory {
@@ -3949,6 +4227,12 @@ public final class io/github/yuroyami/kiteplayer/spi/AudioFormat {
 	public final fun getSampleRate ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/spi/AudioOutputDevices {
+	public abstract fun getChanges ()Lkotlinx/coroutines/flow/Flow;
+	public abstract fun list ()Ljava/util/List;
+	public abstract fun sinkFor (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/spi/AudioSinkFactory;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/AudioRenderCallback {
@@ -4080,10 +4364,12 @@ public final class io/github/yuroyami/kiteplayer/spi/AudioSinkEvent$Underrun : i
 public abstract interface class io/github/yuroyami/kiteplayer/spi/AudioSinkFactory {
 	public abstract fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getName ()Ljava/lang/String;
+	public fun holdOutput ()Ljava/lang/AutoCloseable;
 	public fun outputChannelCount ()Ljava/lang/Integer;
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/AudioSinkFactory$DefaultImpls {
+	public static fun holdOutput (Lio/github/yuroyami/kiteplayer/spi/AudioSinkFactory;)Ljava/lang/AutoCloseable;
 	public static fun outputChannelCount (Lio/github/yuroyami/kiteplayer/spi/AudioSinkFactory;)Ljava/lang/Integer;
 }
 
@@ -4413,6 +4699,7 @@ public final class io/github/yuroyami/kiteplayer/spi/MediaAttachment {
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/MediaBackend {
 	public fun describeForDiagnostics ()Ljava/lang/String;
+	public fun getVersion ()Ljava/lang/String;
 	public fun open (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/spi/OpenContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun open (Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun subtitleFileParser ()Lio/github/yuroyami/kiteplayer/spi/SubtitleFileParser;
@@ -4420,6 +4707,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/MediaBackend {
 
 public final class io/github/yuroyami/kiteplayer/spi/MediaBackend$DefaultImpls {
 	public static fun describeForDiagnostics (Lio/github/yuroyami/kiteplayer/spi/MediaBackend;)Ljava/lang/String;
+	public static fun getVersion (Lio/github/yuroyami/kiteplayer/spi/MediaBackend;)Ljava/lang/String;
 	public static fun open (Lio/github/yuroyami/kiteplayer/spi/MediaBackend;Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/spi/OpenContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun subtitleFileParser (Lio/github/yuroyami/kiteplayer/spi/MediaBackend;)Lio/github/yuroyami/kiteplayer/spi/SubtitleFileParser;
 }
@@ -4449,17 +4737,18 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/MediaSourceFac
 	public abstract fun open (Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class io/github/yuroyami/kiteplayer/spi/MediaSourceKt {
+	public static final fun thumbnailMimeType (Ljava/lang/String;[B)Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/spi/OpenContext {
 	public fun <init> ()V
-	public synthetic fun <init> (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final synthetic fun copy-KLykuaI (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;)Lio/github/yuroyami/kiteplayer/spi/OpenContext;
-	public static synthetic fun copy-KLykuaI$default (Lio/github/yuroyami/kiteplayer/spi/OpenContext;JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/OpenContext;
-	public final fun copy-gRj5Bb8 (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;Z)Lio/github/yuroyami/kiteplayer/spi/OpenContext;
-	public static synthetic fun copy-gRj5Bb8$default (Lio/github/yuroyami/kiteplayer/spi/OpenContext;JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/OpenContext;
+	public synthetic fun <init> (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLio/github/yuroyami/kiteplayer/DecoderTuning;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLio/github/yuroyami/kiteplayer/DecoderTuning;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-bz6L7rs (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLio/github/yuroyami/kiteplayer/DecoderTuning;)Lio/github/yuroyami/kiteplayer/spi/OpenContext;
+	public static synthetic fun copy-bz6L7rs$default (Lio/github/yuroyami/kiteplayer/spi/OpenContext;JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLio/github/yuroyami/kiteplayer/DecoderTuning;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/OpenContext;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDecoderTuning ()Lio/github/yuroyami/kiteplayer/DecoderTuning;
 	public final fun getDownloadStore ()Lio/github/yuroyami/kiteplayer/SegmentStore;
 	public final fun getOffline ()Z
 	public final fun getProxy ()Lio/github/yuroyami/kiteplayer/NetworkProxy;
@@ -4470,12 +4759,14 @@ public final class io/github/yuroyami/kiteplayer/spi/OpenContext {
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/OutputBackend {
+	public fun getAudioDevices ()Lio/github/yuroyami/kiteplayer/spi/AudioOutputDevices;
 	public abstract fun getAudioSink ()Lio/github/yuroyami/kiteplayer/spi/AudioSinkFactory;
 	public abstract fun getClock ()Lio/github/yuroyami/kiteplayer/MonotonicClock;
 	public fun getSubtitleRasterizer ()Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/OutputBackend$DefaultImpls {
+	public static fun getAudioDevices (Lio/github/yuroyami/kiteplayer/spi/OutputBackend;)Lio/github/yuroyami/kiteplayer/spi/AudioOutputDevices;
 	public static fun getSubtitleRasterizer (Lio/github/yuroyami/kiteplayer/spi/OutputBackend;)Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;
 }
 
@@ -4658,13 +4949,9 @@ public final class io/github/yuroyami/kiteplayer/spi/PlayerPixelFormat : java/la
 
 public final class io/github/yuroyami/kiteplayer/spi/PlayerStreamInfo {
 	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/Pts;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Double;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ZZLjava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/spi/Vp9CodecConfiguration;[BLjava/util/Map;Lio/github/yuroyami/kiteplayer/spi/FieldOrder;Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;ZLio/github/yuroyami/kiteplayer/DolbyVisionInfo;ZLio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoProjection;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/Pts;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Double;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ZZLjava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/spi/Vp9CodecConfiguration;[BLjava/util/Map;Lio/github/yuroyami/kiteplayer/spi/FieldOrder;Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;ZLio/github/yuroyami/kiteplayer/DolbyVisionInfo;ZLio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoProjection;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/Pts;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Double;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ZZLjava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/spi/Vp9CodecConfiguration;[BLjava/util/Map;Lio/github/yuroyami/kiteplayer/spi/FieldOrder;Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;ZLio/github/yuroyami/kiteplayer/DolbyVisionInfo;ZLio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoProjection;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;Ljava/lang/Integer;ZZLio/github/yuroyami/kiteplayer/VideoSize;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/Pts;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Double;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ZZLjava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/spi/Vp9CodecConfiguration;[BLjava/util/Map;Lio/github/yuroyami/kiteplayer/spi/FieldOrder;Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;ZLio/github/yuroyami/kiteplayer/DolbyVisionInfo;ZLio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoProjection;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;Ljava/lang/Integer;ZZLio/github/yuroyami/kiteplayer/VideoSize;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/Pts;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Double;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ZZLjava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/spi/Vp9CodecConfiguration;[BLjava/util/Map;Lio/github/yuroyami/kiteplayer/spi/FieldOrder;Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;ZLio/github/yuroyami/kiteplayer/DolbyVisionInfo;ZLio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoProjection;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/Pts;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Double;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ZZLjava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/spi/Vp9CodecConfiguration;[BLjava/util/Map;Lio/github/yuroyami/kiteplayer/spi/FieldOrder;Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;ZLio/github/yuroyami/kiteplayer/DolbyVisionInfo;ZLio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoProjection;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final synthetic fun copy-59CgX44 (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/Pts;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Double;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ZZLjava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/spi/Vp9CodecConfiguration;[BLjava/util/Map;Lio/github/yuroyami/kiteplayer/spi/FieldOrder;Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;ZLio/github/yuroyami/kiteplayer/DolbyVisionInfo;ZLio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoProjection;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;
-	public static synthetic fun copy-59CgX44$default (Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/Pts;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Double;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ZZLjava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/spi/Vp9CodecConfiguration;[BLjava/util/Map;Lio/github/yuroyami/kiteplayer/spi/FieldOrder;Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;ZLio/github/yuroyami/kiteplayer/DolbyVisionInfo;ZLio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoProjection;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;
 	public final fun copy-RjoER6Q (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/Pts;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Double;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ZZLjava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/spi/Vp9CodecConfiguration;[BLjava/util/Map;Lio/github/yuroyami/kiteplayer/spi/FieldOrder;Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;ZLio/github/yuroyami/kiteplayer/DolbyVisionInfo;ZLio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoProjection;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;Ljava/lang/Integer;ZZLio/github/yuroyami/kiteplayer/VideoSize;)Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;
 	public static synthetic fun copy-RjoER6Q$default (Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/Pts;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Double;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ZZLjava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/spi/Vp9CodecConfiguration;[BLjava/util/Map;Lio/github/yuroyami/kiteplayer/spi/FieldOrder;Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;ZLio/github/yuroyami/kiteplayer/DolbyVisionInfo;ZLio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoProjection;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;Ljava/lang/Integer;ZZLio/github/yuroyami/kiteplayer/VideoSize;IILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;
 	public final synthetic fun copy-T4e4jks (ILio/github/yuroyami/kiteplayer/TrackKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/Long;Lio/github/yuroyami/kiteplayer/Pts;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Double;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ZZLjava/lang/Integer;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/spi/Vp9CodecConfiguration;[BLjava/util/Map;Lio/github/yuroyami/kiteplayer/spi/FieldOrder;Lio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;ZLio/github/yuroyami/kiteplayer/DolbyVisionInfo;ZLio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoProjection;)Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;
@@ -4710,7 +4997,12 @@ public final class io/github/yuroyami/kiteplayer/spi/PlayerStreamInfo {
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerThumbnails {
 	public abstract fun at-2B_AeQs (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getNewestOnly ()Z
 	public abstract fun getSet ()Lio/github/yuroyami/kiteplayer/ThumbnailSet;
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/PlayerThumbnails$DefaultImpls {
+	public static fun getNewestOnly (Lio/github/yuroyami/kiteplayer/spi/PlayerThumbnails;)Z
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/ReadState : java/lang/Enum {
@@ -4724,8 +5016,13 @@ public final class io/github/yuroyami/kiteplayer/spi/ReadState : java/lang/Enum 
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/RecordingCapable {
 	public abstract fun getRecordingPath ()Ljava/lang/String;
+	public fun startRecording (Lio/github/yuroyami/kiteplayer/RecordingSink;)V
 	public abstract fun startRecording (Ljava/lang/String;)V
 	public abstract fun stopRecording ()V
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/RecordingCapable$DefaultImpls {
+	public static fun startRecording (Lio/github/yuroyami/kiteplayer/spi/RecordingCapable;Lio/github/yuroyami/kiteplayer/RecordingSink;)V
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/RendererEvent {
@@ -4758,6 +5055,17 @@ public final class io/github/yuroyami/kiteplayer/spi/RendererEvent$FlashGuardLos
 	public final fun component1 ()Ljava/lang/String;
 	public final fun copy (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/spi/RendererEvent$FlashGuardLost;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/spi/RendererEvent$FlashGuardLost;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/RendererEvent$FlashGuardLost;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/RendererEvent$FrameFailed : io/github/yuroyami/kiteplayer/spi/RendererEvent {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/spi/RendererEvent$FrameFailed;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/spi/RendererEvent$FrameFailed;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/RendererEvent$FrameFailed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDetail ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -4873,6 +5181,7 @@ public final class io/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame$Defau
 	public static fun getPlaneFormat (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)Lio/github/yuroyami/kiteplayer/spi/PlayerPixelFormat;
 	public static fun getRotationDegrees (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)I
 	public static fun getSceneMaxNits (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)Ljava/lang/Float;
+	public static fun getSourceIsHdr (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)Z
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/SourceEdition {
@@ -4892,13 +5201,18 @@ public final class io/github/yuroyami/kiteplayer/spi/SourceEdition {
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/SourceEditionPart {
+	public synthetic fun <init> (JJLjava/lang/String;ZLjava/lang/String;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/ChapterSkipType;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJLjava/lang/String;ZLjava/lang/String;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/ChapterSkipType;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JJLjava/lang/String;ZLjava/lang/String;Ljava/lang/Long;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-DyvGFQU (JJLjava/lang/String;ZLjava/lang/String;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/spi/SourceEditionPart;
+	public final synthetic fun copy-DyvGFQU (JJLjava/lang/String;ZLjava/lang/String;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/spi/SourceEditionPart;
 	public static synthetic fun copy-DyvGFQU$default (Lio/github/yuroyami/kiteplayer/spi/SourceEditionPart;JJLjava/lang/String;ZLjava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/SourceEditionPart;
+	public final fun copy-pi1oVOw (JJLjava/lang/String;ZLjava/lang/String;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/ChapterSkipType;)Lio/github/yuroyami/kiteplayer/spi/SourceEditionPart;
+	public static synthetic fun copy-pi1oVOw$default (Lio/github/yuroyami/kiteplayer/spi/SourceEditionPart;JJLjava/lang/String;ZLjava/lang/String;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/ChapterSkipType;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/SourceEditionPart;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd-BBkgT00 ()J
 	public final fun getSegmentEditionUid ()Ljava/lang/Long;
 	public final fun getSegmentUid ()Ljava/lang/String;
+	public final fun getSkipType ()Lio/github/yuroyami/kiteplayer/ChapterSkipType;
 	public final fun getStart-BBkgT00 ()J
 	public final fun getTitle ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -4966,6 +5280,12 @@ public final class io/github/yuroyami/kiteplayer/spi/StreamDivergence {
 	public final fun getStreamIndex ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/StreamListFound : java/lang/Exception {
+	public fun <init> ([BLjava/lang/String;)V
+	public final fun getAddress ()Ljava/lang/String;
+	public final fun getBytes ()[B
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/SubtitleDecoder : java/lang/AutoCloseable {
@@ -5108,6 +5428,7 @@ public final class io/github/yuroyami/kiteplayer/spi/TypesetTrackRefused : java/
 public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoDecoder : java/lang/AutoCloseable {
 	public fun composeDolbyVision (Z)V
 	public abstract fun flush-zBfWXis (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getDamagedInputs ()J
 	public abstract fun getHardware ()Lio/github/yuroyami/kiteplayer/HwdecStatus;
 	public fun getOutput ()Lio/github/yuroyami/kiteplayer/spi/FrameShape;
 	public abstract fun isDrained ()Z
@@ -5119,6 +5440,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoDecoder :
 
 public final class io/github/yuroyami/kiteplayer/spi/VideoDecoder$DefaultImpls {
 	public static fun composeDolbyVision (Lio/github/yuroyami/kiteplayer/spi/VideoDecoder;Z)V
+	public static fun getDamagedInputs (Lio/github/yuroyami/kiteplayer/spi/VideoDecoder;)J
 	public static fun getOutput (Lio/github/yuroyami/kiteplayer/spi/VideoDecoder;)Lio/github/yuroyami/kiteplayer/spi/FrameShape;
 	public static fun setSpeed (Lio/github/yuroyami/kiteplayer/spi/VideoDecoder;D)V
 	public static fun skipNonReferenceFrames (Lio/github/yuroyami/kiteplayer/spi/VideoDecoder;Z)V
@@ -5168,6 +5490,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoFrame : j
 	public fun getRotationDegrees ()I
 	public fun getSceneMaxNits ()Ljava/lang/Float;
 	public abstract fun getSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
+	public fun getSourceIsHdr ()Z
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/VideoFrame$DefaultImpls {
@@ -5178,6 +5501,7 @@ public final class io/github/yuroyami/kiteplayer/spi/VideoFrame$DefaultImpls {
 	public static fun getMirrored (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)Z
 	public static fun getRotationDegrees (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)I
 	public static fun getSceneMaxNits (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)Ljava/lang/Float;
+	public static fun getSourceIsHdr (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)Z
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/VideoFrameKt {
@@ -5191,6 +5515,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoRenderer 
 	public fun accepts (Lio/github/yuroyami/kiteplayer/spi/FrameShape;)Z
 	public fun clearPicture ()V
 	public fun getAppliesAdjustments ()Z
+	public fun getAppliesGamma ()Z
 	public fun getAppliesRenderQuality ()Z
 	public fun getBlendsFrames ()Z
 	public fun getComposesDolbyVision ()Z
@@ -5228,6 +5553,7 @@ public final class io/github/yuroyami/kiteplayer/spi/VideoRenderer$DefaultImpls 
 	public static fun accepts (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;Lio/github/yuroyami/kiteplayer/spi/FrameShape;)Z
 	public static fun clearPicture (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)V
 	public static fun getAppliesAdjustments (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
+	public static fun getAppliesGamma (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getAppliesRenderQuality (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getBlendsFrames (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun getComposesDolbyVision (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
@@ -5681,6 +6007,9 @@ public final class io/github/yuroyami/kiteplayer/subtitle/SystemCaptionLook {
 public final class io/github/yuroyami/kiteplayer/uri/FileUri {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/uri/FileUri;
 	public final fun localPath (Ljava/lang/String;)Ljava/lang/String;
+	public final fun percentDecoded (Ljava/lang/String;Z)Ljava/lang/String;
+	public static synthetic fun percentDecoded$default (Lio/github/yuroyami/kiteplayer/uri/FileUri;Ljava/lang/String;ZILjava/lang/Object;)Ljava/lang/String;
+	public final fun shareParts (Ljava/lang/String;)Ljava/util/List;
 }
 
 public final class io/github/yuroyami/kiteplayer/webm/Webm {

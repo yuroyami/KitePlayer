@@ -17,6 +17,7 @@ public final class io/github/yuroyami/kiteplayer/output/AwtCanvasVideoRenderer :
 	public fun clearPicture ()V
 	public fun close ()V
 	public fun getAppliesAdjustments ()Z
+	public fun getAppliesGamma ()Z
 	public fun getAppliesRenderQuality ()Z
 	public fun getBlendsFrames ()Z
 	public fun getComposesDolbyVision ()Z
@@ -97,6 +98,7 @@ public final class io/github/yuroyami/kiteplayer/output/DesktopAudioSinkFactory 
 	public fun <init> ()V
 	public fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getName ()Ljava/lang/String;
+	public fun holdOutput ()Ljava/lang/AutoCloseable;
 	public fun outputChannelCount ()Ljava/lang/Integer;
 }
 
@@ -113,5 +115,10 @@ public final class io/github/yuroyami/kiteplayer/output/DesktopOutputBackend : i
 	public fun getClock ()Lio/github/yuroyami/kiteplayer/MonotonicClock;
 	public fun getSubtitleRasterizer ()Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;
 	public final fun withAudioOutputDevice (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/spi/OutputBackend;
+}
+
+public final class io/github/yuroyami/kiteplayer/output/PixelPictureControlsKt {
+	public static final fun adjustRgba ([BLio/github/yuroyami/kiteplayer/VideoAdjustments;F[B)[B
+	public static synthetic fun adjustRgba$default ([BLio/github/yuroyami/kiteplayer/VideoAdjustments;F[BILjava/lang/Object;)[B
 }
 

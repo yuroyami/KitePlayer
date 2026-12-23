@@ -1871,7 +1871,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *         [TrackChange.Discarded] when a stop, a close or a new open ended it first.
      * @throws PlaybackException when the reopen itself failed: the media or the device broke.
      * @throws IllegalStateException when nothing is open.
-     * @throws IllegalArgumentException when [track] is not a track of [kind] in the current media.
+     * @throws IllegalArgumentException when [track] is not a track of [kind] in the current media, or is
+     *         the second subtitle track already; end that with [selectSecondarySubtitle] first.
      * @throws UnsupportedOperationException for a video track switch that reopens, on a source that
      *         cannot seek, for turning off the picture or the sound when it is the only one that
      *         plays, and for a container subtitle track when the backend decodes no subtitle format.

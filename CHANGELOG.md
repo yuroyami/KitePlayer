@@ -984,6 +984,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- The subtitle menus of the two built-in control sets know the second subtitle track. They mark it,
+  they switch it off when it is picked again, and Off ends both. A pick of that track did nothing
+  before (#1385).
 - The warning about a missing libass gives the real reason, such as the error of the operating
   system's loader or a system that this build has no library for, in place of one sentence that fits
   every case (#1186).

@@ -69,6 +69,7 @@ internal class ScriptedTarget(snapshot: PlayerSnapshot = PlayerSnapshot(), progr
     override suspend fun next() = record("next")
     override suspend fun previous() = record("previous")
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) = record("select $kind $track")
+    override suspend fun selectSecondarySubtitle(track: TrackId?) = record("second $track")
     override suspend fun selectVariant(index: Int?) = record("variant $index")
 
     override suspend fun thumbnailAt(position: Duration): StreamThumbnail? {

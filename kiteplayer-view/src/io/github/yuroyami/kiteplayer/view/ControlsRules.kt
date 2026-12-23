@@ -252,7 +252,13 @@ public fun volumeOf(level: Float): Float = level.coerceIn(0f, 1f).let { it * it 
 @KitePlayerInternalApi
 @HiddenFromObjC
 public sealed interface MenuChoice {
-    public class Track(public val kind: TrackKind, public val id: TrackId?) : MenuChoice
+    public class Track(public val kind: TrackKind, public val id: TrackId?) : MenuChoice {
+        /** Off ends the second subtitle track of [player] too, and the player refuses one track in both places (#1385). */
+        public fun endsSecondSubtitle(player: PlayerSnapshot): Boolean {
+            val second = player.tracks.selectedSecondarySubtitle
+            return kind == TrackKind.Subtitle && second != null && (id == null || id == second)
+        }
+    }
     public class Variant(public val index: Int?) : MenuChoice
     public class Speed(public val speed: Double) : MenuChoice
 }
@@ -266,14 +272,15 @@ public class MenuEntry(public val key: String, public val label: String, public 
 @KitePlayerInternalApi
 @HiddenFromObjC
 public fun trackEntries(player: PlayerSnapshot, kind: TrackKind, words: PlayerControlsStrings): List<MenuEntry> {
-    val selected = player.tracks.selected(kind)
+    // Two subtitle tracks can show at once, and the menu marks both (#1385).
+    val shown = listOfNotNull(player.tracks.selected(kind), player.tracks.selectedSecondarySubtitle.takeIf { kind == TrackKind.Subtitle })
     val tracks = player.tracks.all.filter { it.kind == kind }
     val names = distinctNames(tracks, words.trackName, trackDetails(words))
     val listed = tracks.mapIndexed { index, track ->
-        MenuEntry("track:${track.id}", names[index], track.id == selected, MenuChoice.Track(kind, track.id))
+        MenuEntry("track:${track.id}", names[index], track.id in shown, MenuChoice.Track(kind, track.id))
     }
     if (kind != TrackKind.Subtitle || listed.isEmpty()) return listed
-    return listOf(MenuEntry("off", words.subtitlesOff, selected == null, MenuChoice.Track(kind, null))) + listed
+    return listOf(MenuEntry("off", words.subtitlesOff, shown.isEmpty(), MenuChoice.Track(kind, null))) + listed
 }
 
 /** The qualities, the best first, after an automatic entry. */

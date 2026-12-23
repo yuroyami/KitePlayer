@@ -512,7 +512,13 @@ internal fun speedOptions(source: ControlsSource, speeds: List<Double>, labels: 
 
 private fun menuOption(entry: MenuEntry) = TrackMenuOption(entry.label, entry.selected, entry.key) { source ->
     when (val choice = entry.choice) {
-        is MenuChoice.Track -> source.launch("selectTrack") { selectTrack(choice.kind, choice.id) }
+        is MenuChoice.Track -> {
+            val endsSecond = choice.endsSecondSubtitle(source.snapshot)
+            source.launch("selectTrack") {
+                if (endsSecond) selectSecondarySubtitle(null)
+                selectTrack(choice.kind, choice.id)
+            }
+        }
         is MenuChoice.Variant -> source.launch("selectVariant") { selectVariant(choice.index) }
         is MenuChoice.Speed -> source.send("setSpeed") { setSpeed(choice.speed) }
     }

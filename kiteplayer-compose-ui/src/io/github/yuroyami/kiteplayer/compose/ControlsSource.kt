@@ -36,6 +36,7 @@ internal interface ControlsTarget {
     suspend fun next()
     suspend fun previous()
     suspend fun selectTrack(kind: TrackKind, track: TrackId?)
+    suspend fun selectSecondarySubtitle(track: TrackId?)
     suspend fun selectVariant(index: Int?)
     suspend fun thumbnailAt(position: Duration): StreamThumbnail?
 }
@@ -59,6 +60,9 @@ private class PlayerTarget(private val player: KitePlayer) : ControlsTarget {
     override suspend fun previous() = player.previous()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
         player.selectTrack(kind, track)
+    }
+    override suspend fun selectSecondarySubtitle(track: TrackId?) {
+        player.selectSecondarySubtitle(track)
     }
     override suspend fun selectVariant(index: Int?) = player.selectVariant(index)
     override suspend fun thumbnailAt(position: Duration): StreamThumbnail? = player.thumbnailAt(position)

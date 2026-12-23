@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -15,6 +16,16 @@ import kotlin.time.Duration.Companion.seconds
  * play intent and refuses typed at the ends, and a plain open replaces the queue.
  */
 class QueueTest {
+
+    private suspend fun CoreHarness.runUntil(limit: Duration, condition: () -> Boolean): Boolean {
+        var waited = Duration.ZERO
+        while (!condition()) {
+            if (waited >= limit) return false
+            run(10.milliseconds)
+            waited += 10.milliseconds
+        }
+        return true
+    }
 
     @Test
     fun `a queue of two plays through both and ends after the last`() = runTest {
@@ -64,7 +75,7 @@ class QueueTest {
         harness.run(100.milliseconds)
         assertEquals(listOf("held", "given back"), harness.output.holds)
 
-        harness.core.previous()
+        harness.core.queuePrevious()
         harness.core.play()
         harness.run(500.milliseconds)
         assertEquals("held", harness.output.holds.last(), "it plays again")

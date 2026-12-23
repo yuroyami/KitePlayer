@@ -34,6 +34,27 @@ while media plays. The
 | **Rendering** | `attachRenderer`, `detachRenderer`, swappable while media plays. `attachRendererAndAwait` refuses a renderer that cannot show the running decoder's frames, and keeps the renderer that was there before |
 | **Diagnosis** | `diagnosticsDump`, `warningHistory`, `supportBundle`, and `KiteLog` as the one logging seam, silent by default. `KiteTrace` records a timeline that Chrome's trace viewer and Perfetto open, also silent by default |
 
+## Changing the configuration
+
+`KitePlayer.reconfigure` changes the `PlayerConfig` of a player that exists, also while a film plays:
+
+```kotlin
+player.reconfigure { audio { upmix = UpmixMode.Surround } }
+```
+
+The position, the queue, the tracks, the markers and the volume stay. The block starts from the settings
+in force, so what a setter changed earlier is kept.
+
+| When it changes | Settings |
+|---|---|
+| **At once** | `renderQuality`, `hdrPolicy`, `flashGuard`, `keyframeChoice`, `videoEnabled`, `maxBitrate`, `maxVideoHeight`, `externalClock`, `interstitials`, `progressInterval`, `statsInterval`, `frameEvents`, everything in `queue`, `network.recovery`, `audio.equalizer`, `audio.preservePitch`, `audio.volumeCeiling`, `subtitles.delay`, `fontScale`, `style`, `forcedPicturesOnly`, `forcedPicturesWhenOff` and `secondaryPlacement`, and `buffer.readyDuration`, `readyPackets`, `totalBytes`, `totalDuration` and `liveDelay` |
+| **At once, by opening the item again at its position** | `hardwareDecode`, `deinterlace`, `decoderTuning`, `frameDrop`, `syncMode`, the rest of `audio`, `subtitles.typesetting`, `fonts`, `assColorMatching` and `hearingImpairedNotes`, and `buffer.softTarget`, `videoFrameQueue`, `stallTimeout` and `decoderTimeout`. A source that can neither seek nor be joined live refuses these |
+| **When the next item opens** | The rest of `network`, and what chooses tracks at an open: `audio.preferredLanguages`, `subtitles.preferredLanguages`, `secondaryLanguages`, `autoSelect`, `autoSelectForced`, `withMatchingAudio` and `fallbackEncoding` |
+| **Never** | `backends`. Build a new player, and carry the item over with `memento` and `restore` |
+
+A subtitle file added with `addExternalSubtitle` was read with the old `hearingImpairedNotes`, so add it
+again to change that.
+
 ## State and events
 
 Flows tell your UI what is happening: `state`, `progress`, `stats`, `events`, `subtitleCues`,

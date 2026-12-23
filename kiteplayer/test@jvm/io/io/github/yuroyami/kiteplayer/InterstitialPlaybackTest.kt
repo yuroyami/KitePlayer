@@ -92,7 +92,7 @@ class InterstitialPlaybackTest {
                 awaitOutput("into the advertisement", player, output) { player.interstitial.value != null }
                 val playing = assertNotNull(player.interstitial.value)
                 assertEquals("${server.root}/ad-0.m3u8", playing.assetUri)
-                assertEquals("ad-1", playing.dateRange.id)
+                assertEquals("ad-1", playing.dateRange?.id)
                 assertEquals(listOf(4.seconds), heldAt.toList(), "the main content held at the range's start")
                 assertEquals("${server.root}/interstitial.m3u8", player.state.value.media?.uri, "the item stays the main content")
 
@@ -279,7 +279,7 @@ class InterstitialPlaybackTest {
                 assertEquals(emptyList(), fellBack.take(3), "the position went back")
                 assertEquals(
                     listOf("ad-68", "ad-90"),
-                    events.filterIsInstance<PlayerEvent.InterstitialStarted>().map { it.playback.dateRange.id },
+                    events.filterIsInstance<PlayerEvent.InterstitialStarted>().map { it.playback.dateRange?.id },
                 )
                 assertEquals(emptyList(), player.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.StartPositionIgnored>())
             }

@@ -186,7 +186,7 @@ import kotlin.time.Duration.Companion.seconds
  * acknowledgements, and only then flushes decoders and clears buffers. See [runSeek].
  */
 internal class PlaybackCore(
-    private val config: PlayerConfig,
+    config: PlayerConfig,
     private val backend: MediaBackend,
     private val output: OutputBackend,
     private val dispatchers: PlaybackDispatchers,
@@ -225,6 +225,10 @@ internal class PlaybackCore(
 ) : AutoCloseable {
 
     private val clock = output.clock
+
+    /** The configuration in force. [CoreCommand.Reconfigure] replaces it, on the actor (#1246). */
+    private val configCell = atomic(config)
+    private val config: PlayerConfig get() = configCell.value
 
     private val scope = CoroutineScope(
         dispatchers.session + SupervisorJob(parent) + CoroutineName("kiteplayer-session"),
@@ -1770,6 +1774,9 @@ internal class PlaybackCore(
     /** An edition choice waiting for the open that plays it, or null (#501). */
     private var pendingEdition: EditionRequest? = null
 
+    /** The callers of a [CoreCommand.Reconfigure] whose settings wait for the rebuild that takes them (#1246). */
+    private val pendingReconfigures = mutableListOf<CompletableDeferred<Unit>>()
+
     private class EditionRequest(val index: Int, val reply: CompletableDeferred<Unit>)
 
     private class ProgramRequest(val number: Int?, val reply: CompletableDeferred<Unit>)
@@ -1780,8 +1787,8 @@ internal class PlaybackCore(
      */
     private var pendingRejoin = false
 
-    /** True while a variant or programme change, or a rejoin, waits for its rebuild. */
-    private val reopenPending: Boolean get() = pendingVariant != null || pendingProgram != null || pendingRejoin
+    /** True while a variant or programme change, a rejoin or changed settings wait for their rebuild. */
+    private val reopenPending: Boolean get() = pendingVariant != null || pendingProgram != null || pendingRejoin || pendingReconfigures.isNotEmpty()
 
     /** True when the item's variant is the player's own step down, which it may lower again. */
     private var variantChosenByPlayer = false
@@ -2658,6 +2665,12 @@ internal class PlaybackCore(
         awaitReply(reply)
     }
 
+    suspend fun reconfigure(change: io.github.yuroyami.kiteplayer.PlayerConfigBuilder.() -> Unit) {
+        val reply = CompletableDeferred<Unit>()
+        send(CoreCommand.Reconfigure(change, reply))
+        awaitReply(reply)
+    }
+
     suspend fun selectEdition(index: Int) {
         val reply = CompletableDeferred<Unit>()
         send(CoreCommand.SelectEdition(index, reply))
@@ -3441,6 +3454,91 @@ internal class PlaybackCore(
         }
     }
 
+    /** The configuration in force, with what the setters of the player have changed since it was given. */
+    private fun liveConfig(): PlayerConfig = config.let { given ->
+        given.copy(
+            renderQuality = renderQuality,
+            hdrPolicy = hdrPolicy,
+            flashGuard = flashGuard,
+            videoEnabled = videoEnabled,
+            keyframeChoice = keyframeChoice.value,
+            maxBitrate = limits.value.maxBitrate,
+            maxVideoHeight = limits.value.maxVideoHeight,
+            audio = given.audio.copy(preservePitch = preservePitch, equalizer = equalizer),
+            subtitles = given.subtitles.copy(
+                delay = subtitleDelay,
+                fontScale = subtitleScale,
+                style = subtitleStyle,
+                forcedPicturesOnly = forcedPicturesOnly,
+            ),
+        )
+    }
+
+    /**
+     * Takes a change of the configuration (#1246). What has a setter goes through it, what the engine
+     * reads as it works is in force with the new value, and what the open item was built with opens it
+     * again at its position, through the rebuild that a track change uses.
+     */
+    private suspend fun reconfigureNow(command: CoreCommand.Reconfigure) {
+        val before = liveConfig()
+        val wanted = try {
+            io.github.yuroyami.kiteplayer.PlayerConfigBuilder(before).apply(command.change).build()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (refused: Exception) {
+            command.reply.completeExceptionally(refused)
+            return
+        }
+        val fixed = before.fixedSettingsChangedBy(wanted)
+        if (fixed.isNotEmpty()) {
+            command.reply.completeExceptionally(
+                UnsupportedOperationException("${fixed.joinToString()} cannot change on a player that exists; build a new player"),
+            )
+            return
+        }
+        // An asset in place of the item ends on its own, and the item opens after it with the new settings.
+        val source = session?.takeIf { detour == null }?.source
+        val reopens = source != null && before.changeTo(wanted) == ConfigChange.Reopens
+        if (reopens && !source.seekable && !source.realTime) {
+            command.reply.completeExceptionally(
+                UnsupportedOperationException(
+                    "this source can neither seek nor be joined live, so it cannot open again with these settings; " +
+                        "change them before the next item opens",
+                ),
+            )
+            return
+        }
+        configCell.value = wanted
+        if (before.audio.resampler != wanted.audio.resampler) resamplerRefused.value = false
+        // A new decoder choice is tried afresh, also on an item whose hardware decoder failed before.
+        if (before.hardwareDecode != wanted.hardwareDecode) {
+            forceBackendSoftwareForMedia = false
+            videoRecoveryAttempted = false
+        }
+        suspend fun set(setting: (CompletableDeferred<Unit>) -> CoreCommand) = execute(setting(CompletableDeferred()))
+        if (before.renderQuality != wanted.renderQuality) set { CoreCommand.SetRenderQuality(wanted.renderQuality, it) }
+        if (before.hdrPolicy != wanted.hdrPolicy) set { CoreCommand.SetHdrPolicy(wanted.hdrPolicy, it) }
+        if (before.flashGuard != wanted.flashGuard) set { CoreCommand.SetFlashGuard(wanted.flashGuard, it) }
+        if (before.videoEnabled != wanted.videoEnabled) set { CoreCommand.SetVideoEnabled(wanted.videoEnabled, it) }
+        if (before.audio.preservePitch != wanted.audio.preservePitch) set { CoreCommand.SetPreservePitch(wanted.audio.preservePitch, it) }
+        if (before.audio.equalizer != wanted.audio.equalizer) set { CoreCommand.SetEqualizer(wanted.audio.equalizer, it) }
+        if (volume > wanted.audio.volumeCeiling) set { CoreCommand.SetVolume(wanted.audio.volumeCeiling, it) }
+        if (before.subtitles.delay != wanted.subtitles.delay) set { CoreCommand.SetSubtitleDelay(wanted.subtitles.delay, it) }
+        if (before.subtitles.fontScale != wanted.subtitles.fontScale) set { CoreCommand.SetSubtitleScale(wanted.subtitles.fontScale, it) }
+        if (before.subtitles.style != wanted.subtitles.style || before.subtitles.secondaryPlacement != wanted.subtitles.secondaryPlacement) {
+            set { CoreCommand.SetSubtitleStyle(wanted.subtitles.style, it) }
+        }
+        if (before.subtitles.forcedPicturesOnly != wanted.subtitles.forcedPicturesOnly) {
+            set { CoreCommand.SetForcedPicturesOnly(wanted.subtitles.forcedPicturesOnly, it) }
+        }
+        keyframeChoice.value = wanted.keyframeChoice
+        if (before.maxBitrate != wanted.maxBitrate || before.maxVideoHeight != wanted.maxVideoHeight) {
+            setVariantLimits(wanted.maxBitrate, wanted.maxVideoHeight)
+        }
+        publishSnapshot()
+        if (reopens) pendingReconfigures += command.reply else command.reply.complete(Unit)
+    }
+
     /** True when a subtitle change swaps cue tables in place, needing no container reopen. */
     private fun inPlaceExternalSubtitleChange(command: CoreCommand.SelectTrack): Boolean =
         command.kind == TrackKind.Subtitle &&
@@ -3645,6 +3743,7 @@ internal class PlaybackCore(
                     pendingVariant = VariantRequest(command.index, command.reply, chosenBefore = chosenBefore)
                 }
             }
+            is CoreCommand.Reconfigure -> reconfigureNow(command)
             is CoreCommand.SelectEdition -> {
                 if (command.index == session?.edition && pendingEdition == null) {
                     command.reply.complete(Unit)
@@ -7588,6 +7687,9 @@ internal class PlaybackCore(
         pendingProgram = null
         pendingEdition?.reply?.completeExceptionally(IllegalStateException("selectEdition did not apply: $reason"))
         pendingEdition = null
+        // The new settings are in force either way, so their callers have what they asked for.
+        pendingReconfigures.forEach { it.complete(Unit) }
+        pendingReconfigures.clear()
     }
 
     /**
@@ -8131,7 +8233,7 @@ internal class PlaybackCore(
         // between two segments, with no new open (#464).
         pendingVariant?.let { request ->
             val active = session
-            val alone = pendingSelections.isEmpty() && pendingProgram == null && !pendingRejoin
+            val alone = pendingSelections.isEmpty() && pendingProgram == null && !pendingRejoin && pendingReconfigures.isEmpty()
             if (active != null && alone && variantReopens !== request) {
                 if (variantInPlace !== request) startVariantInPlace(active, request)
                 return
@@ -8162,6 +8264,9 @@ internal class PlaybackCore(
         pendingProgram = null
         // A rejoin keeps every choice as it was: the stream is the same one, opened again.
         pendingRejoin = false
+        // Changed settings keep every choice too, and are answered with the programme's caller.
+        val others = pendingReconfigures + listOfNotNull(programRequest?.reply)
+        pendingReconfigures.clear()
         val reopening = variantRequest != null || programRequest != null
         val current = session
         val item = sessionItem()?.let { open ->
@@ -8177,7 +8282,7 @@ internal class PlaybackCore(
                 )
             }
             variantRequest?.reply?.completeExceptionally(IllegalStateException("no media is open"))
-            programRequest?.reply?.completeExceptionally(IllegalStateException("no media is open"))
+            others.forEach { it.completeExceptionally(IllegalStateException("no media is open")) }
             return
         }
         val opened = media
@@ -8263,7 +8368,7 @@ internal class PlaybackCore(
                         }
                         // Taken out of its slot above, so nothing later can answer it (#525).
                         variantRequest?.reply?.completeExceptionally(IllegalStateException(PREEMPTED_SELECTION))
-                        programRequest?.reply?.completeExceptionally(IllegalStateException(PREEMPTED_SELECTION))
+                        others.forEach { it.completeExceptionally(IllegalStateException(PREEMPTED_SELECTION)) }
                         return
                     }
                     rebuilt = recovered.session
@@ -8280,7 +8385,7 @@ internal class PlaybackCore(
                     teardownSession()
                     requested.forEach { it.reply.complete(TrackChange.Discarded(PREEMPTED_SELECTION)) }
                     variantRequest?.reply?.completeExceptionally(IllegalStateException(PREEMPTED_SELECTION))
-                    programRequest?.reply?.completeExceptionally(IllegalStateException(PREEMPTED_SELECTION))
+                    others.forEach { it.completeExceptionally(IllegalStateException(PREEMPTED_SELECTION)) }
                     return
                 }
             }
@@ -8314,14 +8419,16 @@ internal class PlaybackCore(
             requested.forEach { it.reply.complete(TrackChange.Applied(it.kind, it.track)) }
             variantRequest?.lowered?.let(::warn)
             variantRequest?.reply?.complete(Unit)
-            programRequest?.reply?.complete(Unit)
+            others.forEach { it.complete(Unit) }
         } catch (cancellation: CancellationException) {
             variantRequest?.reply?.completeExceptionally(
                 if (closedNow.value) IllegalStateException("the player was closed before selectVariant could finish") else cancellation,
             )
-            programRequest?.reply?.completeExceptionally(
-                if (closedNow.value) IllegalStateException("the player was closed before selectProgram could finish") else cancellation,
-            )
+            others.forEach {
+                it.completeExceptionally(
+                    if (closedNow.value) IllegalStateException("the player was closed before the item could open again") else cancellation,
+                )
+            }
             requested.forEach {
                 it.reply.completeExceptionally(
                     if (closedNow.value) {
@@ -8336,13 +8443,13 @@ internal class PlaybackCore(
             teardownSession()
             requested.forEach { it.reply.complete(TrackChange.Discarded(PREEMPTED_SELECTION)) }
             variantRequest?.reply?.completeExceptionally(IllegalStateException(PREEMPTED_SELECTION))
-            programRequest?.reply?.completeExceptionally(IllegalStateException(PREEMPTED_SELECTION))
+            others.forEach { it.completeExceptionally(IllegalStateException(PREEMPTED_SELECTION)) }
         } catch (failure: Throwable) {
             val error = classify(failure, item)
             if (before != null && variantRequest != null) {
                 teardownSession(rebuilds = true)
                 requested.forEach { it.reply.completeExceptionally(PlaybackException(error)) }
-                programRequest?.reply?.completeExceptionally(PlaybackException(error))
+                others.forEach { it.completeExceptionally(PlaybackException(error)) }
                 variantFailed(variantRequest, error)
                 openVariantBefore(before(error), opened)
                 return
@@ -8351,7 +8458,7 @@ internal class PlaybackCore(
             fail(error)
             requested.forEach { it.reply.completeExceptionally(PlaybackException(error)) }
             variantRequest?.reply?.completeExceptionally(PlaybackException(error))
-            programRequest?.reply?.completeExceptionally(PlaybackException(error))
+            others.forEach { it.completeExceptionally(PlaybackException(error)) }
         }
     }
 
@@ -14367,15 +14474,15 @@ internal class PlaybackCore(
             io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the next interstitial asset follows by a new open: $reason")
         } else if (reason != null && step is DetourStep.Into && broken) {
             // The main content's turn goes on past the range's start, with the sound it held.
-            interstitialFailed(step.range, reason)
+            interstitialFailed(step.planned, reason)
         } else if (reason != null && step is DetourStep.Into) {
             // The asset is fine and only the handoff cannot take it: it plays by a new open once
             // playback reaches its start, or at once when it already has.
-            coldInterstitials = coldInterstitials + step.range.id
-            io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the interstitial ${step.range.id} plays by a new open: $reason")
-            val atItemUs = step.range.position.inWholeMicroseconds
+            coldInterstitials = coldInterstitials + step.planned.id
+            io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the interstitial ${step.planned.id} plays by a new open: $reason")
+            val atItemUs = step.planned.position.inWholeMicroseconds
             if (timedCursorEpoch == requestedEpoch && timedCursorUs != NO_POSITION && timedCursorUs >= atItemUs) {
-                coldEntryDue = ColdEntry(step.range, atItemUs, null, post = false)
+                coldEntryDue = ColdEntry(step.planned, atItemUs, null, post = false)
             }
         } else if (reason != null && step is DetourStep.Out) {
             // The asset plays to its end, and the main content then opens afresh.
@@ -14452,7 +14559,7 @@ internal class PlaybackCore(
     /** The actions that change what follows the current item, or where it plays. See docs/gapless-queue.md. */
     private fun dropsPreload(command: CoreCommand): Boolean = when (command) {
         is CoreCommand.QueueNext -> primedFor(neighbourInOrder(1)) == null
-        is CoreCommand.Open, is CoreCommand.OpenQueue, is CoreCommand.QueuePrevious,
+        is CoreCommand.Open, is CoreCommand.OpenQueue, is CoreCommand.QueuePrevious, is CoreCommand.Reconfigure,
         is CoreCommand.EditQueue, is CoreCommand.SetShuffle, is CoreCommand.RestoreQueueOrder,
         // Not Close: it takes the preload itself, so that its release runs inside the close
         // deadline (#707).
@@ -21117,6 +21224,11 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         val number: Int?,
         val reply: CompletableDeferred<Unit>,
     ) : CoreCommand("selectProgram", reply)
+
+    class Reconfigure(
+        val change: io.github.yuroyami.kiteplayer.PlayerConfigBuilder.() -> Unit,
+        val reply: CompletableDeferred<Unit>,
+    ) : CoreCommand("reconfigure", reply)
 
     class SelectEdition(
         val index: Int,

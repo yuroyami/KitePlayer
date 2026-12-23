@@ -10,8 +10,9 @@ package io.github.yuroyami.kiteplayer.nfs
  * - The mount protocol, version 3 (RFC 1813, appendix I): `EXPORT` to find which part of the path
  *   is the export, and `MNT` for its root handle. The reader never sends `UMNT`; a server keeps
  *   that list only as advice.
- * - NFS version 3 (RFC 1813): `LOOKUP` one path part at a time, `GETATTR` for the size and the kind
- *   of file, `FSINFO` for the largest read, and `READ` at an offset.
+ * - NFS version 3 (RFC 1813): `LOOKUP` one path part at a time, `READLINK` for each symbolic link
+ *   on the way (#1263), `GETATTR` for the size and the kind of file, `FSINFO` for the largest read,
+ *   and `READ` at an offset.
  * - The requests come from an ordinary port, above 1023, because a phone app cannot bind a lower
  *   one. A Linux server refuses them unless the export has the `insecure` option, and the reader
  *   says so in its error.

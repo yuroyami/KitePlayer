@@ -1,138 +1,81 @@
 package io.github.yuroyami.kiteplayer.nfs
 
-import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.io.MediaIoException
+import io.github.yuroyami.kiteplayer.io.RemoteFailure
+import io.github.yuroyami.kiteplayer.io.RemoteFileMediaIo
+import io.github.yuroyami.kiteplayer.io.openOn
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
 import io.github.yuroyami.kiteplayer.spi.OpenContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
- * A file on an NFS export, read at any position (#1011). A seek only moves the position: the next
- * read asks the server for the bytes there, so seeking costs no more than reading. Reads go to the
- * server in blocks of up to 1 MiB, the largest the server takes, and a read inside the last block
- * is answered from it.
- *
- * A connection that fails during playback is opened again once, at the same position, before the
- * read fails.
+ * The reader of a file on an NFS export (#1011): [RemoteFileMediaIo] over an [NfsClient], which has the
+ * rules for its reads and for a connection that is lost.
  */
-internal class NfsMediaIo private constructor(
-    private val address: NfsAddress,
-    private var client: NfsClient?,
-) : MediaIo {
-    private var position = 0L
-    private var closed = false
-
-    private var block = ByteArray(0)
-    private var blockStart = 0L
-    private var blockLength = 0
-
-    /** The file's size when it was last opened. */
-    private var lastSize = client?.fileSize ?: 0L
-
-    override val size: Long get() = lastSize
-
-    override val seekable: Boolean get() = true
-
-    override val location: String? get() = null
-
-    override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
-        if (length == 0) return 0
-        check(!closed) { "the reader is closed" }
-        if (position >= lastSize) return -1
-        if (position < blockStart || position >= blockStart + blockLength) fill()
-        if (blockLength <= 0) return -1
-        val from = (position - blockStart).toInt()
-        val count = minOf(length, blockLength - from)
-        block.copyInto(into, offset, from, from + count)
-        position += count
-        return count
-    }
-
-    private suspend fun fill() = withContext(nfsDispatcher) {
-        var attempt = 0
-        while (true) {
-            try {
-                val active = client ?: reopen()
-                if (block.size < active.readChunk) block = ByteArray(active.readChunk)
-                val count = active.read(position, block, 0, active.readChunk)
-                blockStart = position
-                blockLength = maxOf(count, 0)
-                return@withContext
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                if (failure is NfsStatusException || failure is NfsRefusedException) {
-                    throw MediaIoException("${address.redacted}: ${reasonOf(failure)}")
-                }
-                client?.close()
-                client = null
-                if (attempt++ >= 1) throw MediaIoException("${address.redacted}: ${reasonOf(failure)}")
-            }
+internal object NfsMediaIo {
+    /**
+     * Mounts the export of [address] and opens its file, for a player whose stall limit is [stall].
+     * Fails with a [PlaybackException] whose error names the address by its host and file name, and
+     * says why in words.
+     */
+    suspend fun open(address: NfsAddress, stall: Duration = DEFAULT_STALL): RemoteFileMediaIo {
+        val silence = RemoteFileMediaIo.silenceLimit(stall)
+        suspend fun connect() = NfsClient.open(address, connectTimeout = silence, responseTimeout = silence, patience = stall)
+        // A server that starts again answers before its services are up, so a refusal is no last word then.
+        suspend fun reconnect() = try {
+            connect()
+        } catch (refused: NfsRefusedException) {
+            throw MediaIoException(refused.message.orEmpty())
         }
-    }
-
-    private suspend fun reopen(): NfsClient {
-        val opened = NfsClient.open(address)
-        client = opened
-        lastSize = opened.fileSize
-        return opened
-    }
-
-    override suspend fun seek(position: Long) {
-        require(position >= 0) { "cannot seek to $position" }
-        this.position = position
-    }
-
-    /** The largest read the server takes, for the tests. */
-    internal fun readChunk(): Int = client?.readChunk ?: 0
-
-    override fun close() {
-        if (closed) return
-        closed = true
-        client?.close()
-        client = null
-    }
-
-    companion object {
-        /**
-         * Mounts the export of [address] and opens its file. Fails with a [PlaybackException] whose
-         * error names the address by its host and file name, and says why in words.
-         */
-        suspend fun open(address: NfsAddress): NfsMediaIo = withContext(nfsDispatcher) {
+        return openOn(nfsDispatcher) {
             val client = try {
-                NfsClient.open(address)
+                connect()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 throw PlaybackException(PlaybackError.SourceUnavailable(address.redacted, null, reasonOf(failure)))
             }
-            NfsMediaIo(address, client)
-        }
-
-        /** Why an open or a read failed, in words. */
-        internal fun reasonOf(failure: Exception): String = when (failure) {
-            is NfsStatusException -> when (failure.status) {
-                NfsStatus.NOENT -> if (failure.step == "mount") "the server has no export that holds that path" else "the export has no file at that path"
-                NfsStatus.ISDIR -> "the path names a folder, not a file"
-                NfsStatus.NOTDIR -> "a part of the path is a file, not a folder"
-                NfsStatus.ACCES -> if (failure.step == "mount") {
-                    "the server refused to mount the export for this device; it may be open only to some hosts, or need the insecure option"
-                } else {
-                    "the server denied access to the file for the user and group numbers the address claims"
-                }
-                NfsStatus.PERM ->
-                    "the server refused the ${failure.step}; a Linux server refuses an app's requests unless the export has the insecure option"
-                else -> failure.message.orEmpty()
-            }
-            is NfsRefusedException, is NfsProtocolException, is NfsTimeoutException, is MediaIoException -> failure.message.orEmpty()
-            else -> failure::class.simpleName ?: "the connection failed"
+            RemoteFileMediaIo(client, address.redacted, nfsDispatcher, RemoteFileMediaIo.reconnectLimit(stall), ::reconnect, ::classify, ::reasonOf)
         }
     }
+
+    /** The stall limit of a caller that has no player. */
+    private val DEFAULT_STALL = 30.seconds
+
+    private fun classify(failure: Exception): RemoteFailure = when (failure) {
+        // A server that started again may not know the handle, and a new lookup finds the file (#1263).
+        is NfsStatusException -> if (failure.status == NfsStatus.STALE) RemoteFailure.Stale else RemoteFailure.Final
+        is NfsRefusedException -> RemoteFailure.Final
+        else -> RemoteFailure.Lost
+    }
+
+    /** Why an open or a read failed, in words, never with the name of a class (#1323). */
+    internal fun reasonOf(failure: Exception): String = when (failure) {
+        is NfsStatusException -> when (failure.status) {
+            NfsStatus.NOENT -> if (failure.step == "mount") "the server has no export that holds that path" else "the export has no file at that path"
+            NfsStatus.ISDIR -> "the path names a folder, not a file"
+            NfsStatus.NOTDIR -> "a part of the path is a file, not a folder"
+            NfsStatus.ACCES -> if (failure.step == "mount") {
+                "the server refused to mount the export for this device; it may be open only to some hosts, or need the insecure option"
+            } else {
+                "the server denied access to the file for the user and group numbers the address claims"
+            }
+            NfsStatus.PERM ->
+                "the server refused the ${failure.step}; a Linux server refuses an app's requests unless the export has the insecure option"
+            else -> failure.message.orEmpty()
+        }
+        is NfsRefusedException, is NfsProtocolException, is NfsTimeoutException, is MediaIoException -> failure.message.orEmpty()
+        else -> "the server's answer could not be read"
+    }
 }
+
+/** The connection under this reader, for the tests. */
+internal val RemoteFileMediaIo.nfs: NfsClient? get() = current as? NfsClient
 
 /** Finds the NFS reader through discovery, for `nfs://` addresses only. */
 internal class NfsMediaIoResolverProvider : MediaIoResolverProvider {
@@ -141,13 +84,19 @@ internal class NfsMediaIoResolverProvider : MediaIoResolverProvider {
     override fun create(): MediaIoResolver = MediaIoResolver { uri -> addressOf(uri)?.let { NfsMediaIo.open(it) } }
 
     /**
+     * A resolver whose readers wait for the server as long as the player waits for a source (#1244).
+     *
      * With a proxy set, an NFS connection would go past it, so an `nfs://` address fails with
      * [PlaybackError.ConfigurationInvalid] and every other address is left to other providers
      * (#1005). The player refuses such an item before it asks any provider, and this resolver
      * refuses it again for a caller that asks it directly.
      */
-    override fun createWith(context: OpenContext): MediaIoResolver? =
-        if (context.proxy == null) null else MediaIoResolver { uri -> if (addressOf(uri) != null) refuseBehindProxy() else null }
+    override fun createWith(context: OpenContext): MediaIoResolver =
+        if (context.proxy == null) {
+            MediaIoResolver { uri -> addressOf(uri)?.let { NfsMediaIo.open(it, context.stallTimeout) } }
+        } else {
+            MediaIoResolver { uri -> if (addressOf(uri) != null) refuseBehindProxy() else null }
+        }
 
     private fun addressOf(uri: String): NfsAddress? = try {
         NfsAddress.parse(uri)

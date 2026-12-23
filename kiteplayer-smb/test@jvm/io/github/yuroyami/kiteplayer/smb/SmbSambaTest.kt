@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.smb
 
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.io.RemoteFileMediaIo
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.random.Random
@@ -86,10 +87,10 @@ class SmbSambaTest {
 
     private suspend fun readAndCompare(uri: String, dialect: Int = SmbDialects.SMB_3_1_1, expectedCipher: Int? = null) {
         val expected = clip.readBytes()
-        val io = assertIs<SmbMediaIo>(SmbMediaIoResolverProvider().create().resolve(uri))
+        val io = assertIs<RemoteFileMediaIo>(SmbMediaIoResolverProvider().create().resolve(uri))
         io.use {
-            assertEquals(dialect, io.dialect(), "the wrong dialect")
-            if (expectedCipher != null) assertEquals(expectedCipher, io.encryptionCipher(), "the session did not encrypt as asked")
+            assertEquals(dialect, io.smb?.dialect, "the wrong dialect")
+            if (expectedCipher != null) assertEquals(expectedCipher, io.smb?.encryptionCipher, "the session did not encrypt as asked")
             assertEquals(expected.size.toLong(), io.size)
             // In order, in reads of the size FFmpeg asks for.
             val whole = ByteArray(expected.size)

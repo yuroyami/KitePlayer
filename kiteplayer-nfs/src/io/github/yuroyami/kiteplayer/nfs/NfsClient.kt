@@ -1,7 +1,10 @@
 package io.github.yuroyami.kiteplayer.nfs
 
+import io.github.yuroyami.kiteplayer.io.RemoteFile
+import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * One file on an NFS version 3 export, open for reading (#1011). [open] finds the ports, mounts the
@@ -11,39 +14,43 @@ import kotlin.time.Duration.Companion.seconds
 internal class NfsClient private constructor(
     private val nfs: RpcConnection,
     private val handle: ByteArray,
-    /** The file's size when it was opened. */
-    val fileSize: Long,
+    override val fileSize: Long,
     /** The largest read the server takes, at most 1 MiB. */
-    val readChunk: Int,
-) : AutoCloseable {
+    override val readChunk: Int,
+    private val patience: Duration,
+) : RemoteFile {
 
-    /**
-     * Reads up to [length] bytes at [offset] into [into] at [at]. Answers how many came, which is
-     * fewer only at the end of the file, and -1 past it.
-     */
-    suspend fun read(offset: Long, into: ByteArray, at: Int, length: Int): Int {
-        var filled = 0
-        while (filled < length) {
-            val asked = minOf(length - filled, readChunk)
-            val reader = nfs.call(NfsProtocol.NFS_PROGRAM, NfsProtocol.NFS_VERSION, PROC_READ,
-                XdrWriter().opaque(handle).u64(offset + filled).u32(asked).toByteArray())
-            val status = reader.u32()
-            skipPostOpAttributes(reader)
-            if (status != NfsStatus.OK) throw NfsStatusException(status, "read")
-            reader.u32() // count, which the data's own length repeats
-            val eof = reader.bool()
-            val count = reader.opaqueInto(into, at + filled, asked)
-            filled += count
-            if (eof || count == 0) break
-        }
-        return if (filled == 0 && length > 0) -1 else filled
+    override val data: ByteArray get() = nfs.record
+    override var dataStart: Int = 0
+        private set
+
+    /** The server decides where the file ends, so one that has grown since the open reads on (#1482). */
+    override suspend fun read(offset: Long, length: Int): Int = patiently(patience) {
+        val asked = minOf(length, readChunk)
+        val reader = nfs.call(NfsProtocol.NFS_PROGRAM, NfsProtocol.NFS_VERSION, PROC_READ,
+            XdrWriter().opaque(handle).u64(offset).u32(asked).toByteArray())
+        val status = reader.u32()
+        skipPostOpAttributes(reader)
+        if (status != NfsStatus.OK) throw NfsStatusException(status, "read")
+        reader.skip(8) // count, which the data's own length repeats, and whether the file ends there
+        dataStart = reader.position + 4
+        val count = reader.skipOpaque(asked)
+        if (count == 0) -1 else count
     }
 
     override fun close() = nfs.close()
 
     companion object {
-        /** Finds, mounts and opens the file of [address]. */
-        suspend fun open(address: NfsAddress, connectTimeout: Duration = 10.seconds, responseTimeout: Duration = 30.seconds): NfsClient {
+        /**
+         * Finds, mounts and opens the file of [address]. While the server answers that the file is not
+         * ready yet, it is asked again for [patience].
+         */
+        suspend fun open(
+            address: NfsAddress,
+            connectTimeout: Duration = 10.seconds,
+            responseTimeout: Duration = 10.seconds,
+            patience: Duration = 30.seconds,
+        ): NfsClient {
             suspend fun connect(port: Int) = RpcConnection.open(address.host, port, address.uid, address.gid, connectTimeout, responseTimeout)
 
             var mountPort = address.mountPort
@@ -55,24 +62,88 @@ internal class NfsClient private constructor(
                 }
             }
 
-            val (root, rest) = connect(mountPort).use { mount -> mountExport(mount, address.path) }
+            val mounted = connect(mountPort).use { mount -> mountExport(mount, address.path) }
 
             val nfs = connect(nfsPort)
             try {
-                var handle = root
-                for (part in rest) handle = lookup(nfs, handle, part)
-                val (type, size) = attributes(nfs, handle)
+                val handle = patiently(patience) { walk(nfs, mounted) }
+                val (type, size) = patiently(patience) { attributes(nfs, handle) }
                 when (type) {
                     TYPE_REGULAR -> Unit
                     TYPE_DIRECTORY -> throw NfsStatusException(NfsStatus.ISDIR, "open")
                     else -> throw NfsRefusedException("the path names something that is not a file")
                 }
-                return NfsClient(nfs, handle, size, largestRead(nfs, root))
+                return NfsClient(nfs, handle, size, largestRead(nfs, mounted.root), patience)
             } catch (failure: Throwable) {
                 nfs.close()
                 throw failure
             }
         }
+
+        /**
+         * Runs [request], and again each second while the server answers `NFS3ERR_JUKEBOX`, for at most
+         * [patience]. A server answers so while it brings a file back from slow storage (#1263).
+         */
+        private suspend fun <T> patiently(patience: Duration, request: suspend () -> T): T {
+            val started = TimeSource.Monotonic.markNow()
+            while (true) {
+                try {
+                    return request()
+                } catch (status: NfsStatusException) {
+                    if (status.status != NfsStatus.JUKEBOX || started.elapsedNow() + JUKEBOX_WAIT > patience) throw status
+                }
+                delay(JUKEBOX_WAIT)
+            }
+        }
+
+        /**
+         * The handle of the file below the export. NFS leaves symbolic links to the client: the parts
+         * of a link's target go in front of those that are left (#1263). An absolute target is a path
+         * of the server, so it is followed when it lies in the same export.
+         */
+        private suspend fun walk(nfs: RpcConnection, mounted: Mounted): ByteArray {
+            // The folders above the current place, for a `..` inside a link.
+            val folders = ArrayList<ByteArray>()
+            var place = mounted.root
+            val left = ArrayDeque(mounted.rest)
+            var links = 0
+            while (left.isNotEmpty()) {
+                val part = left.removeFirst()
+                if (part == ".") continue
+                if (part == "..") {
+                    place = folders.removeLastOrNull() ?: throw NfsRefusedException(LEAVES)
+                    continue
+                }
+                val found = lookup(nfs, place, part)
+                if (attributes(nfs, found).first != TYPE_LINK) {
+                    folders += place
+                    place = found
+                    continue
+                }
+                if (++links > MAX_LINKS) throw NfsRefusedException("the path goes through more than $MAX_LINKS symbolic links, so they may lead in a circle")
+                var target = readLink(nfs, found)
+                if (target.startsWith('/')) {
+                    val export = mounted.export.trimEnd('/')
+                    if (!target.startsWith("$export/")) throw NfsRefusedException(LEAVES)
+                    target = target.removePrefix(export)
+                    folders.clear()
+                    place = mounted.root
+                }
+                left.addAll(0, target.split('/').filter { it.isNotEmpty() })
+            }
+            return place
+        }
+
+        private suspend fun readLink(nfs: RpcConnection, link: ByteArray): String {
+            val reader = nfs.call(NfsProtocol.NFS_PROGRAM, NfsProtocol.NFS_VERSION, PROC_READLINK, XdrWriter().opaque(link).toByteArray())
+            val status = reader.u32()
+            skipPostOpAttributes(reader)
+            if (status != NfsStatus.OK) throw NfsStatusException(status, "symbolic link")
+            return reader.string()
+        }
+
+        /** An export's [root] handle and the parts of the path that lie below it. */
+        private class Mounted(val export: String, val root: ByteArray, val rest: List<String>)
 
         private suspend fun portOf(mapper: RpcConnection, program: Int, version: Int, name: String): Int {
             val reader = mapper.call(NfsProtocol.PORT_MAPPER_PROGRAM, NfsProtocol.PORT_MAPPER_VERSION, PMAP_GETPORT,
@@ -87,8 +158,17 @@ internal class NfsClient private constructor(
          * path that lie below it. The exports the server lists come first, longest first; a server
          * that lists none is asked for each folder of the path in turn, longest first.
          */
-        private suspend fun mountExport(mount: RpcConnection, path: String): Pair<ByteArray, List<String>> {
-            val listed = runCatching { exports(mount) }.getOrDefault(emptyList())
+        private suspend fun mountExport(mount: RpcConnection, path: String): Mounted {
+            // Only an answer that says there is no list is taken for one. A silence, a broken record or a
+            // stop ends the open with its own reason (#1323).
+            val offered = try {
+                exports(mount)
+            } catch (_: NfsStatusException) {
+                emptyList()
+            } catch (_: NfsRefusedException) {
+                emptyList()
+            }
+            val listed = offered
                 .filter { it == "/" || path == it.trimEnd('/') || path.startsWith(it.trimEnd('/') + "/") }
                 .sortedByDescending { it.length }
             val candidates = listed.ifEmpty {
@@ -104,7 +184,7 @@ internal class NfsClient private constructor(
                     val handle = reader.opaque(MAX_HANDLE)
                     val rest = path.removePrefix(export.trimEnd('/')).split('/').filter { it.isNotEmpty() }
                     if (rest.isEmpty()) throw NfsStatusException(NfsStatus.ISDIR, "open")
-                    return handle to rest
+                    return Mounted(export, handle, rest)
                 }
                 if (first == null) first = NfsStatusException(status, "mount")
             }
@@ -159,11 +239,18 @@ internal class NfsClient private constructor(
         private const val MOUNT_EXPORT = 5
         private const val PROC_GETATTR = 1
         private const val PROC_LOOKUP = 3
+        private const val PROC_READLINK = 5
         private const val PROC_READ = 6
         private const val PROC_FSINFO = 19
 
         private const val TYPE_REGULAR = 1
         private const val TYPE_DIRECTORY = 2
+        private const val TYPE_LINK = 5
+
+        /** As many as Linux follows in one path. */
+        private const val MAX_LINKS = 40
+        private const val LEAVES = "a symbolic link in the path leads out of the export, where this reader cannot follow it"
+        private val JUKEBOX_WAIT = 1.seconds
         private const val FATTR3_SIZE = 84
         private const val MAX_HANDLE = 64
         private const val MAX_READ = 1_048_576

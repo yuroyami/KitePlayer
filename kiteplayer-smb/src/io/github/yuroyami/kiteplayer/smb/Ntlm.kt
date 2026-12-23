@@ -110,9 +110,13 @@ internal class NtlmSignIn(
             NTLMSSP_NEGOTIATE_NTLM or NTLMSSP_NEGOTIATE_ALWAYS_SIGN or NTLMSSP_NEGOTIATE_EXTENDED_SESSIONSECURITY or
             NTLMSSP_NEGOTIATE_TARGET_INFO or NTLMSSP_NEGOTIATE_128 or NTLMSSP_NEGOTIATE_56
 
-        /** NTOWFv2: HMAC-MD5 keyed with the MD4 of the password, over the upper-case user and the domain. */
+        /**
+         * NTOWFv2: HMAC-MD5 keyed with the MD4 of the password, over the upper-case user and the domain.
+         * Each letter is raised on its own, as Windows and Samba do, so `ß` stays and does not become
+         * `SS` (#1483).
+         */
         fun ntowfV2(password: String, user: String, domain: String): ByteArray =
-            hmacMd5(md4(password.utf16le()), (user.uppercase() + domain).utf16le())
+            hmacMd5(md4(password.utf16le()), (user.map { it.uppercaseChar() }.joinToString("") + domain).utf16le())
 
         /** MsvAvTimestamp from the server's target information, which NTLMv2 must then use. */
         private fun timestampOf(info: ByteArray): Long? {

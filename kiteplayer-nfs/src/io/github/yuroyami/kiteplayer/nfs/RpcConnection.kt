@@ -1,7 +1,7 @@
 package io.github.yuroyami.kiteplayer.nfs
 
 import io.github.yuroyami.kiteplayer.io.Connection
-import io.github.yuroyami.kiteplayer.io.openTcp
+import io.github.yuroyami.kiteplayer.io.connectTcp
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlin.random.Random
@@ -22,9 +22,21 @@ internal class RpcConnection private constructor(
 ) : AutoCloseable {
     private var xid = Random.nextInt()
 
+    /** The record that arrives. The answer of a call stands in it until the next call (#1342). */
+    var record: ByteArray = ByteArray(0)
+        private set
+
+    // How much of the current record has arrived. A cancelled call leaves its reply half read here,
+    // and the next call takes the rest before its own reply (#1472).
+    private val mark = ByteArray(4)
+    private var markRead = 0
+    private var length = 0
+    private var fragmentLeft = 0
+    private var lastFragment = false
+
     /**
      * Calls [procedure] of [program] at [version] with the encoded [arguments], and answers a
-     * reader at the start of the results.
+     * reader at the start of the results, which stand in [record] until the next call.
      *
      * @throws NfsRefusedException when the server refuses the call before running it.
      */
@@ -49,17 +61,17 @@ internal class RpcConnection private constructor(
             .u32(AUTH_NONE).opaque(ByteArray(0))
             .toByteArray()
         val message = call + arguments
-        val length = message.size - 4
-        message[0] = ((length ushr 24) or 0x80).toByte()
-        message[1] = (length ushr 16).toByte()
-        message[2] = (length ushr 8).toByte()
-        message[3] = length.toByte()
+        val sent = message.size - 4
+        message[0] = ((sent ushr 24) or 0x80).toByte()
+        message[1] = (sent ushr 16).toByte()
+        message[2] = (sent ushr 8).toByte()
+        message[3] = sent.toByte()
         connection.write(message, 0, message.size)
 
-        val started = TimeSource.Monotonic.markNow()
         while (true) {
-            val reply = readRecord(started)
-            val reader = XdrReader(reply)
+            readRecord()
+            val reader = XdrReader(record, 0, length)
+            length = 0
             if (reader.u32() != id) continue
             if (reader.u32() != MESSAGE_REPLY) throw NfsProtocolException("the server sent a call where a reply was due")
             when (reader.u32()) {
@@ -87,35 +99,45 @@ internal class RpcConnection private constructor(
     }
 
     /**
-     * Reads one whole record, joining its fragments. The buffer doubles when it is full, so each
-     * byte is copied a bounded number of times however small the fragments are (#1041).
+     * Reads one whole record into [record], joining its fragments and going on where a cancelled call
+     * stopped. The buffer doubles when it is full, so each byte is copied a bounded number of times
+     * however small the fragments are (#1041).
      */
-    private suspend fun readRecord(started: TimeSource.Monotonic.ValueTimeMark): ByteArray {
-        var record = ByteArray(0)
-        var length = 0
-        val head = ByteArray(4)
+    private suspend fun readRecord() {
+        var lastByte = TimeSource.Monotonic.markNow()
+        suspend fun some(into: ByteArray, offset: Int, count: Int): Int {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val read = connection.read(into, offset, count, POLL)
+                if (read < 0) throw NfsProtocolException("the server closed the connection")
+                if (read > 0) {
+                    lastByte = TimeSource.Monotonic.markNow()
+                    return read
+                }
+                // Silence, not the time of the whole answer: a slow link still delivers (#1244).
+                if (lastByte.elapsedNow() > responseTimeout) throw NfsTimeoutException(responseTimeout)
+            }
+        }
         while (true) {
-            readFully(head, 0, 4, started)
-            val mark = XdrReader(head).u32()
-            val size = mark and 0x7FFFFFFF
+            while (fragmentLeft > 0) {
+                val read = some(record, length, fragmentLeft)
+                length += read
+                fragmentLeft -= read
+            }
+            if (lastFragment) {
+                lastFragment = false
+                return
+            }
+            while (markRead < 4) markRead += some(mark, markRead, 4 - markRead)
+            markRead = 0
+            val header = XdrReader(mark).u32()
+            val size = header and 0x7FFFFFFF
             if (size > MAX_RECORD - length) throw NfsProtocolException("the server sent a record of ${length.toLong() + size} bytes")
             if (length + size > record.size) {
                 record = record.copyOf(maxOf(length + size, minOf(MAX_RECORD, record.size * 2)))
             }
-            readFully(record, length, size, started)
-            length += size
-            if (mark and 0x80000000.toInt() != 0) return if (length == record.size) record else record.copyOf(length)
-        }
-    }
-
-    private suspend fun readFully(into: ByteArray, offset: Int, count: Int, started: TimeSource.Monotonic.ValueTimeMark) {
-        var filled = 0
-        while (filled < count) {
-            currentCoroutineContext().ensureActive()
-            if (started.elapsedNow() > responseTimeout) throw NfsTimeoutException(responseTimeout)
-            val read = connection.read(into, offset + filled, count - filled, POLL)
-            if (read < 0) throw NfsProtocolException("the server closed the connection")
-            filled += read
+            fragmentLeft = size
+            lastFragment = header < 0
         }
     }
 
@@ -123,7 +145,7 @@ internal class RpcConnection private constructor(
 
     companion object {
         suspend fun open(host: String, port: Int, uid: Int, gid: Int, connectTimeout: Duration, responseTimeout: Duration): RpcConnection =
-            RpcConnection(openTcp(host, port, connectTimeout), uid, gid, responseTimeout)
+            RpcConnection(connectTcp(host, port, connectTimeout), uid, gid, responseTimeout)
 
         private val POLL: Duration = 250.milliseconds
         private const val MAX_RECORD = 4 * 1024 * 1024

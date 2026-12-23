@@ -12,6 +12,10 @@ import kotlinx.cinterop.refTo
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import platform.CoreCrypto.CCCrypt
+import platform.CoreCrypto.CCCryptorCreate
+import platform.CoreCrypto.CCCryptorRefVar
+import platform.CoreCrypto.CCCryptorRelease
+import platform.CoreCrypto.CCCryptorUpdate
 import platform.CoreCrypto.CCHmacAlgorithm
 import platform.CoreCrypto.CCHmacContext
 import platform.CoreCrypto.CCHmacFinal
@@ -31,6 +35,16 @@ import platform.posix.arc4random_buf
 import platform.posix.size_tVar
 
 internal actual fun hmacSha256(key: ByteArray, vararg parts: ByteArray): ByteArray = hmac(kCCHmacAlgSHA256, 32, key, parts)
+
+internal actual fun hmacSha256(key: ByteArray, head: ByteArray, body: ByteArray, from: Int, to: Int): ByteArray = memScoped {
+    val context = alloc<CCHmacContext>()
+    CCHmacInit(context.ptr, kCCHmacAlgSHA256, key.refTo(0), key.size.convert())
+    if (head.isNotEmpty()) CCHmacUpdate(context.ptr, head.refTo(0), head.size.convert())
+    if (to > from) CCHmacUpdate(context.ptr, body.refTo(from), (to - from).convert())
+    val out = ByteArray(32)
+    CCHmacFinal(context.ptr, out.refTo(0))
+    out
+}
 
 internal actual fun hmacMd5(key: ByteArray, vararg parts: ByteArray): ByteArray = hmac(kCCHmacAlgMD5, 16, key, parts)
 
@@ -62,7 +76,25 @@ internal actual fun sha512(vararg parts: ByteArray): ByteArray = memScoped {
 
 internal actual fun aesEcbEncrypt(key: ByteArray, data: ByteArray): ByteArray = aes(key, null, data, ECB_MODE)
 
-internal actual fun aesCbcEncrypt(key: ByteArray, iv: ByteArray, data: ByteArray): ByteArray = aes(key, iv, data, 0u)
+internal actual fun aesStream(key: ByteArray, cbc: Boolean): AesStream = object : AesStream {
+    private val cryptor = memScoped {
+        val ref = alloc<CCCryptorRefVar>()
+        // With no vector given, CommonCrypto starts CBC from zeros.
+        val status = CCCryptorCreate(kCCEncrypt, kCCAlgorithmAES, if (cbc) 0u else ECB_MODE, key.refTo(0), key.size.convert(), null, ref.ptr)
+        check(status == kCCSuccess) { "AES setup failed with CommonCrypto status $status" }
+        ref.value
+    }
+
+    override fun update(data: ByteArray, from: Int, count: Int, into: ByteArray) = memScoped {
+        val moved = alloc<size_tVar>()
+        val status = CCCryptorUpdate(cryptor, data.refTo(from), count.convert(), into.refTo(0), into.size.convert(), moved.ptr)
+        check(status == kCCSuccess && moved.value.convert<Int>() == count) { "AES failed with CommonCrypto status $status" }
+    }
+
+    override fun close() {
+        CCCryptorRelease(cryptor)
+    }
+}
 
 // kCCOptionECBMode. Leaving kCCOptionPKCS7Padding out is what asks for no padding.
 private const val ECB_MODE: UInt = 2u

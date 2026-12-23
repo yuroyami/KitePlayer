@@ -64,16 +64,30 @@ public interface Connection : AutoCloseable {
 }
 
 /**
- * Opens a TCP connection to [host] at [port]. It tries each address of [host] in turn and gives up
- * after [timeout] in all.
+ * Opens a TCP connection to [host] at [port]. It starts with the first address of [host], and with
+ * the next one each time 250 ms pass without an answer, as RFC 8305 advises. The first that accepts
+ * is kept, and [timeout] limits the whole. Every 250 ms at most it asks [active], and a false ends
+ * the wait at once, so a caller that is no longer there does not hold its thread (#1475).
  *
- * @throws MediaIoException when no address accepts the connection in time.
+ * @throws MediaIoException when no address accepts the connection in time, or [active] answered false.
  * @throws UnsupportedOperationException on a platform with no sockets.
  */
 @HiddenFromObjC
 @JvmSynthetic
 @KitePlayerInternalApi
-public expect fun openTcp(host: String, port: Int, timeout: Duration): Connection
+public expect fun openTcp(host: String, port: Int, timeout: Duration, active: () -> Boolean = { true }): Connection
+
+/**
+ * The addresses of [host] as numbers, in the order the system prefers them. A numeric host answers
+ * itself. For a caller of [openUdp], which cannot see from the socket whether an address answers.
+ *
+ * @throws MediaIoException when [host] has no address.
+ * @throws UnsupportedOperationException on a platform with no sockets.
+ */
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public expect fun hostAddresses(host: String): List<String>
 
 /**
  * Opens a UDP socket that sends to [host] at [port], the peer, and reads only what the peer sends.

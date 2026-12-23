@@ -8,7 +8,10 @@ import kotlin.time.Duration
 // KitePlayer has no sockets on Android native. An Android app reads through the JVM ones.
 
 @KitePlayerInternalApi
-public actual fun openTcp(host: String, port: Int, timeout: Duration): Connection = noSockets()
+public actual fun openTcp(host: String, port: Int, timeout: Duration, active: () -> Boolean): Connection = noSockets()
+
+@KitePlayerInternalApi
+public actual fun hostAddresses(host: String): List<String> = noSockets()
 
 @KitePlayerInternalApi
 public actual fun openUdp(host: String, port: Int, receiveBufferBytes: Int): Connection = noSockets()

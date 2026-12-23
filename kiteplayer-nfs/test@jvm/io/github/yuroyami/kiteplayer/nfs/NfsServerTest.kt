@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.nfs
 
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.io.RemoteFileMediaIo
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File
@@ -65,10 +66,10 @@ class NfsServerTest {
 
     private suspend fun readAndCompare(uri: String) {
         val expected = clip.readBytes()
-        val io = assertIs<NfsMediaIo>(NfsMediaIoResolverProvider().create().resolve(uri))
+        val io = assertIs<RemoteFileMediaIo>(NfsMediaIoResolverProvider().create().resolve(uri))
         io.use {
             assertEquals(expected.size.toLong(), io.size)
-            assertTrue(io.readChunk() >= 32_768, "reads of ${io.readChunk()} bytes")
+            assertTrue(checkNotNull(io.nfs).readChunk >= 32_768, "reads of ${checkNotNull(io.nfs).readChunk} bytes")
             // In order, in reads of the size FFmpeg asks for.
             val whole = ByteArray(expected.size)
             var at = 0

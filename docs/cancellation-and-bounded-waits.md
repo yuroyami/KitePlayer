@@ -82,6 +82,25 @@ protocols, a reader, and a test's scripted source. And only the engine can end a
 - For media that the URL fallback reads, the engine sees progress for each packet, not for each
   byte.
 
+## Network shares
+
+The `smb` and `nfs` readers keep one connection for the whole file and share one set of rules
+(#1244, #1472):
+
+- A connect waits, and an answer may stay silent, for 10 seconds, or for `stallTimeout` when that is
+  shorter. Each byte that arrives starts the count again, so a slow link is never a failure.
+- A connection that is lost is opened again at the same position, first after half a second and
+  then with growing waits, up to 4 seconds. Each try is reported as `SourceReconnecting`.
+- The tries go on for `stallTimeout` and one silence limit after the last byte, so the engine's own
+  limit ends the item first, with `SourceStalled`.
+- A refusal of the server, such as a file that is gone, ends the read at once.
+- A cancelled read keeps the connection. The next read first takes the answer that the server still
+  sends to the cancelled one. The first read after a seek asks for 64 KiB only, so little is lost.
+
+A connect tries each address of the host in turn. While none answers, the next one starts after a
+quarter of a second, and the first that answers is used (#1475). A cancelled open returns at once,
+also while the system still looks up the name of the host.
+
 ## Network waits
 
 `kiteplayer-network` takes an `HttpReaderPolicy` in `KtorMediaIo.open` and in

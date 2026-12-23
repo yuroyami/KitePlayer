@@ -28,6 +28,7 @@ import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import platform.posix.socklen_tVar
 import platform.posix.AI_PASSIVE
+import platform.posix.NI_NUMERICHOST
 import platform.posix.F_GETFL
 import platform.posix.F_SETFL
 import platform.posix.POLLIN
@@ -40,6 +41,7 @@ import platform.posix.fcntl
 import platform.posix.freeaddrinfo
 import platform.posix.gai_strerror
 import platform.posix.getaddrinfo
+import platform.posix.getnameinfo
 import platform.posix.getsockopt
 import platform.posix.memset
 import platform.posix.pipe
@@ -61,34 +63,81 @@ import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 @HiddenFromObjC
 @JvmSynthetic
 @KitePlayerInternalApi
-public actual fun openTcp(host: String, port: Int, timeout: Duration): Connection {
+public actual fun openTcp(host: String, port: Int, timeout: Duration, active: () -> Boolean): Connection {
     requirePort(port)
-    val deadline = TimeSource.Monotonic.markNow() + timeout
+    val started = TimeSource.Monotonic.markNow()
     var lastFailure = "no address answered"
-    for (address in resolve(host, port, SOCK_STREAM, passive = false)) {
-        val left = -deadline.elapsedNow()
-        if (!left.isPositive()) break
-        val fd = socket(address.family, SOCK_STREAM, address.protocol)
-        if (fd < 0) {
-            lastFailure = lastError()
-            continue
+    val addresses = resolve(host, port, SOCK_STREAM, passive = false).iterator()
+    val connecting = ArrayList<Int>()
+    try {
+        while (addresses.hasNext() || connecting.isNotEmpty()) {
+            if (!active()) throw MediaIoException("The connect to $host port $port was given up")
+            if (started.elapsedNow() >= timeout) break
+            if (addresses.hasNext()) {
+                val address = addresses.next()
+                val fd = socket(address.family, SOCK_STREAM, address.protocol)
+                if (fd < 0) {
+                    lastFailure = lastError()
+                    continue
+                }
+                try {
+                    prepare(fd)
+                    if (startConnect(fd, address)) return PosixConnection(fd, stream = true, peer = null)
+                    connecting += fd
+                } catch (failure: MediaIoException) {
+                    val _ = platform.posix.close(fd)
+                    lastFailure = failure.message ?: lastFailure
+                    continue
+                }
+            }
+            // The next address starts, and [active] is asked again, after one silent slice.
+            val slice = TimeSource.Monotonic.markNow() + minOf(CONNECT_SLICE, timeout - started.elapsedNow())
+            val waiting = connecting.size
+            while (connecting.size == waiting) {
+                val left = -slice.elapsedNow()
+                if (!left.isPositive()) break
+                for (fd in waitForAny(connecting, left)) {
+                    connecting -= fd
+                    val failure = connectFailure(fd)
+                    if (failure == null) return PosixConnection(fd, stream = true, peer = null)
+                    val _ = platform.posix.close(fd)
+                    lastFailure = failure
+                }
+            }
         }
-        try {
-            prepare(fd)
-            connectWithin(fd, address, left)
-            return PosixConnection(fd, stream = true, peer = null)
-        } catch (failure: MediaIoException) {
-            platform.posix.close(fd)
-            lastFailure = failure.message ?: lastFailure
-        }
+    } finally {
+        for (fd in connecting) { val _ = platform.posix.close(fd) }
     }
     throw MediaIoException("Cannot connect to $host port $port within $timeout: $lastFailure")
 }
+
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public actual fun hostAddresses(host: String): List<String> =
+    resolve(host, 0, SOCK_DGRAM, passive = false).map { numericHost(it) }
+
+/** [address] written as numbers, with the scope of a link-local IPv6 address. */
+private fun numericHost(address: SocketAddress): String = memScoped {
+    val name = allocArray<ByteVar>(NAME_ROOM)
+    val status = address.bytes.usePinned {
+        getnameinfo(it.addressOf(0).reinterpret<sockaddr>(), address.bytes.size.convert(), name, NAME_ROOM.convert(), null, 0.convert(), NI_NUMERICHOST)
+    }
+    if (status != 0) throw MediaIoException("Cannot read an address: ${gai_strerror(status)?.toKString() ?: "error $status"}")
+    name.toKString()
+}
+
+/** Room for any numeric host, the value of `NI_MAXHOST`. */
+private const val NAME_ROOM = 1025
+
+/** How long one address may stay silent before the next one starts, from RFC 8305. */
+private val CONNECT_SLICE = 250.milliseconds
 
 @HiddenFromObjC
 @JvmSynthetic
@@ -219,19 +268,33 @@ private fun setReceiveBuffer(fd: Int, bytes: Int) = memScoped {
     setsockopt(fd, socketOptionLevel, socketReceiveBufferOption, value.ptr, sizeOf<IntVar>().convert())
 }
 
-private fun connectWithin(fd: Int, address: SocketAddress, timeout: Duration) {
+/** Starts to connect [fd]. True when it is connected already, false while the system still tries. */
+private fun startConnect(fd: Int, address: SocketAddress): Boolean {
     val started = address.bytes.usePinned { platform.posix.connect(fd, it.addressOf(0).reinterpret<sockaddr>(), address.bytes.size.convert()) }
-    if (started == 0) return
+    if (started == 0) return true
     if (errno != errorInProgress) throw MediaIoException(lastError())
-    if (waitFor(fd, POLLOUT, wakeFd = -1, timeout) == 0) throw MediaIoException("timed out")
-    val failure = memScoped {
-        val code = alloc<IntVar>()
-        val length = alloc<socklen_tVar>()
-        length.value = sizeOf<IntVar>().convert()
-        getsockopt(fd, socketOptionLevel, socketErrorOption, code.ptr, length.ptr)
-        code.value
+    return false
+}
+
+/** Why the connect that [fd] finished failed, or null when it is connected. */
+private fun connectFailure(fd: Int): String? = memScoped {
+    val code = alloc<IntVar>()
+    val length = alloc<socklen_tVar>()
+    length.value = sizeOf<IntVar>().convert()
+    getsockopt(fd, socketOptionLevel, socketErrorOption, code.ptr, length.ptr)
+    if (code.value == 0) null else strerror(code.value)?.toKString() ?: "error ${code.value}"
+}
+
+/** Those of [sockets] whose connect has ended, after a wait of at most [timeout]. */
+private fun waitForAny(sockets: List<Int>, timeout: Duration): List<Int> = memScoped {
+    val fds = allocArray<pollfd>(sockets.size)
+    for ((index, fd) in sockets.withIndex()) {
+        fds[index].fd = fd
+        fds[index].events = POLLOUT.toShort()
     }
-    if (failure != 0) throw MediaIoException(strerror(failure)?.toKString() ?: "error $failure")
+    val ready = poll(fds, sockets.size.convert(), timeout.inWholeMilliseconds.toInt().coerceAtLeast(1))
+    if (ready < 0 && errno != errorInterrupted) throw MediaIoException("Socket wait failed: ${lastError()}")
+    if (ready <= 0) emptyList() else sockets.filterIndexed { index, _ -> fds[index].revents.toInt() != 0 }
 }
 
 /**
@@ -317,7 +380,7 @@ internal class PosixConnection(
                 drainWake()
                 return 0
             }
-            val got = readNow(into, offset, length)
+            val got = readNow(into, offset, length, deadline)
             if (got != 0) return got
             val left = -deadline.elapsedNow()
             if (!left.isPositive()) return 0
@@ -326,7 +389,7 @@ internal class PosixConnection(
     }
 
     /** One read that does not wait: the byte count, 0 for nothing yet, or -1 at the end. */
-    private fun readNow(into: ByteArray, offset: Int, length: Int): Int {
+    private fun readNow(into: ByteArray, offset: Int, length: Int, deadline: TimeMark): Int {
         if (stream) {
             val got: Long = into.usePinned { recv(fd, it.addressOf(offset), length.convert(), 0).convert() }
             return when {
@@ -339,7 +402,10 @@ internal class PosixConnection(
         return memScoped {
             val from = allocArray<ByteVar>(ADDRESS_ROOM)
             val fromLength = alloc<socklen_tVar>()
+            var dropped = 0
             while (true) {
+                // A flood from other senders is dropped until the deadline and no longer (#1485).
+                if (dropped > 0 && deadline.hasPassedNow()) return@memScoped 0
                 fromLength.value = ADDRESS_ROOM.convert()
                 val got: Long = into.usePinned {
                     recvfrom(fd, it.addressOf(offset), length.convert(), 0, from.reinterpret<sockaddr>(), fromLength.ptr).convert()
@@ -352,12 +418,16 @@ internal class PosixConnection(
                 val sender = from.readBytes(size)
                 val key = endpointKey(sender, size)
                 if (confirmed) {
-                    if (peerKey?.contentEquals(key) != true) continue
+                    if (peerKey?.contentEquals(key) != true) {
+                        dropped++
+                        continue
+                    }
                 } else {
                     peerKey = key
                     peerBytes = sender
                 }
                 if (got > 0) return@memScoped got.toInt()
+                dropped++
             }
             @Suppress("UNREACHABLE_CODE")
             0
@@ -409,15 +479,21 @@ internal class PosixConnection(
     }
 
     override fun cancel() {
-        if (closed.load()) return
-        cancelled.store(true)
-        wake()
+        // The descriptors stay open until the byte is written, whoever closes meanwhile (#1320).
+        val _ = holding {
+            cancelled.store(true)
+            wake()
+        }
     }
 
     override fun close() {
-        if (!closed.compareAndSet(false, true)) return
-        wake()
-        if (users.load() == 0) release()
+        // The close is a user too, so no reader that leaves can release the pipe under its write.
+        val _ = users.incrementAndFetch()
+        try {
+            if (closed.compareAndSet(false, true)) wake()
+        } finally {
+            if (users.decrementAndFetch() == 0) release()
+        }
     }
 
     /** Runs [block] while this connection holds its descriptors, or answers null when it is closed. */
@@ -431,8 +507,8 @@ internal class PosixConnection(
         }
     }
 
+    /** Wakes the read in progress. Only for a caller that counts as a user, so the pipe is open. */
     private fun wake() {
-        if (released.load()) return
         val one = ByteArray(1)
         // A full pipe already holds a wake, so a failed write changes nothing.
         one.usePinned { platform.posix.write(wakeWrite, it.addressOf(0), 1.convert()) }

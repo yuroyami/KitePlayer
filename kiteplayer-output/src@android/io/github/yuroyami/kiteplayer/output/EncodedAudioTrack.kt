@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.MonotonicClock
 import io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat
 import io.github.yuroyami.kiteplayer.spi.EncodedRenderCallback
 import io.github.yuroyami.kiteplayer.spi.EncodedSinkBuffer
+import kotlinx.coroutines.delay
 import android.media.AudioFormat as PlatformAudioFormat
 
 /**
@@ -183,7 +184,10 @@ internal class EncodedTrackOutput(
     /** Told once, on the writer's thread, when the track takes no more: the receiver went away (#1148). */
     private val onFailed: (String) -> Unit = {},
 ) {
+    /* The writer never takes [lock], because a lifecycle call may hold it, so the play head has its own. */
     private val lock = Any()
+    private val headLock = Any()
+    private var released = false
     private var writer: Thread? = null
     @Volatile private var running = false
     @Volatile private var failed = false
@@ -254,23 +258,32 @@ internal class EncodedTrackOutput(
      * wait is as long as the sound that is queued and [DRAIN_SLACK_MILLIS] more, so a receiver that
      * stopped taking sound cannot hold it (#1156).
      */
-    fun drain() {
+    suspend fun drain() {
         draining = true
+        try {
+            finishAndWait()
+        } finally {
+            // A cancelled drain leaves the writer for the stop or the close that follows.
+            draining = false
+            running = false
+        }
+        synchronized(lock) {
+            driver.stop()
+            forgetWritten()
+        }
+    }
+
+    private suspend fun finishAndWait() {
         var polls = queuedMillis() / DRAIN_POLL_MILLIS
-        while (writerLives() && polls-- > 0) Thread.sleep(DRAIN_POLL_MILLIS)
+        while (writerLives() && polls-- > 0) delay(DRAIN_POLL_MILLIS)
         synchronized(lock) {
             running = false
             // A writer still inside a write of a full track that plays nothing.
             if (writerLives()) driver.pause()
         }
         join()
-        draining = false
         polls = queuedMillis() / DRAIN_POLL_MILLIS
-        while (playedFrames() < writtenFrames && polls-- > 0) Thread.sleep(DRAIN_POLL_MILLIS)
-        synchronized(lock) {
-            driver.stop()
-            forgetWritten()
-        }
+        while (playedFrames() < writtenFrames && polls-- > 0) delay(DRAIN_POLL_MILLIS)
     }
 
     fun setVolume(gain: Float) = driver.setVolume(gain)
@@ -284,14 +297,15 @@ internal class EncodedTrackOutput(
         join()
         synchronized(lock) {
             driver.flush()
+            released = true
             driver.release()
         }
     }
 
-    /** What is written and not yet played, in nanoseconds. */
-    fun latencyNanos(): Long {
-        val queued = writtenFrames - playedFrames()
-        return if (queued <= 0) 0 else AudioTrackSink.framesToNanos(queued, format.sampleRate)
+    /** What is written and not yet played, in nanoseconds. Any thread may ask, a close beside it included (#1195). */
+    fun latencyNanos(): Long = synchronized(lock) {
+        val queued = if (released) 0 else writtenFrames - playedFrames()
+        if (queued <= 0) 0 else AudioTrackSink.framesToNanos(queued, format.sampleRate)
     }
 
     private fun writerLives(): Boolean = synchronized(lock) { writer }?.isAlive == true
@@ -302,7 +316,7 @@ internal class EncodedTrackOutput(
     /** Nothing written stands any more, the part of a unit in hand included. Under [lock], with no writer. */
     private fun forgetWritten() {
         writtenFrames = 0L
-        headWrap = AudioTrackSink.WrapState()
+        synchronized(headLock) { headWrap = AudioTrackSink.WrapState() }
         unitAt = 0
         unitFrames = 0
         heard = false
@@ -315,10 +329,10 @@ internal class EncodedTrackOutput(
         synchronized(lock) { if (writer === t) writer = null }
     }
 
-    private fun playedFrames(): Long = AudioTrackSink.extendTimestampFrames(
-        driver.playbackHeadPosition().toLong() and 0xFFFF_FFFFL,
-        headWrap,
-    )
+    /** Read and extended under one lock, so two threads never count one wrap of the head twice (#816). */
+    private fun playedFrames(): Long = synchronized(headLock) {
+        AudioTrackSink.extendTimestampFrames(driver.playbackHeadPosition().toLong() and 0xFFFF_FFFFL, headWrap)
+    }
 
     /**
      * When the next frame written plays, on [clock], or [EncodedRenderCallback.NOT_STARTED] while the

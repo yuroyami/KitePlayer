@@ -309,6 +309,11 @@ public class AudioTrackSink internal constructor(
             encodedFactory.open(format, content)
         }
         synchronized(lifecycle) {
+            // A close between the two blocks found nothing to release (#1195).
+            if (closed) {
+                track.release()
+                throw IllegalStateException("AudioTrackSink is closed")
+            }
             try {
                 track.setVolume(deviceGain)
             } catch (failure: Throwable) {
@@ -574,7 +579,7 @@ public class AudioTrackSink internal constructor(
          * host suite hanging here, 2026-08-12). */
         var polls = (queuedLimitNanos / 10_000_000L).coerceAtLeast(1)
         while (extendedHead(d) < submittedFrames && polls-- > 0) {
-            Thread.sleep(10)
+            delay(10)
         }
         synchronized(lifecycle) {
             draining = false
@@ -614,11 +619,13 @@ public class AudioTrackSink internal constructor(
 
     override fun latencyNanos(): Long {
         encoded?.let { return it.latencyNanos() }
-        val d = driver ?: return 0
-        val format = accepted ?: return 0
-        val played = newestPlayedPosition(d)
-        val queued = submittedFrames - played
-        return if (queued <= 0) 0 else framesToNanos(queued, format.sampleRate)
+        // Under the lock that guards the release, because any thread may ask (#1195).
+        return synchronized(lifecycle) {
+            val d = driver ?: return 0
+            val format = accepted ?: return 0
+            val queued = submittedFrames - newestPlayedPosition(d)
+            if (queued <= 0) 0 else framesToNanos(queued, format.sampleRate)
+        }
     }
 
     override fun close() {

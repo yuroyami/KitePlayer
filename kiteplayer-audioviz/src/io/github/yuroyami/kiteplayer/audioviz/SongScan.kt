@@ -34,7 +34,8 @@ import kotlinx.coroutines.withContext
 /**
  * Which items a background song scan may read. Local files scan by default; a network URI and an
  * item with its own reader factory need the application's explicit consent, because a scan reads
- * the whole track a second time. Live and read-once items never scan.
+ * the whole track a second time. Live and read-once items never scan, and an item with a picture
+ * of its own scans only while a view draws its sound.
  */
 public class SongScanPolicy(
     /** Files on this device, named by a `file:` URI or a plain path. */
@@ -71,6 +72,8 @@ internal class ScanTarget(
     val stream: TrackInfo?,
     val durationMicros: Long?,
     val seekable: Boolean,
+    /** Whether the item has a picture that is not a cover. */
+    val pictured: Boolean = false,
 ) {
     /** A scan restarts only when the item, its track or its readiness changes. */
     val identity: Triple<MediaItem, TrackId?, Boolean> get() = Triple(media, track, durationMicros != null && seekable)
@@ -94,7 +97,8 @@ internal class PlayerScanSource(private val player: KitePlayer) : SongScanSource
     override val targets: Flow<ScanTarget?> = player.state.map { snapshot ->
         val media = snapshot.media ?: return@map null
         val track = snapshot.tracks.selectedAudio
-        ScanTarget(media, track, track?.let(snapshot.tracks::find), snapshot.duration?.inWholeMicroseconds, snapshot.seekable)
+        ScanTarget(media, track, track?.let(snapshot.tracks::find), snapshot.duration?.inWholeMicroseconds, snapshot.seekable,
+            pictured = snapshot.tracks.video.any { !it.isCoverArt })
     }
 
     override suspend fun scan(target: ScanTarget, range: AudioScanRange?, sink: AudioScanSink): ScanOutcome =

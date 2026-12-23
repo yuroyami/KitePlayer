@@ -156,6 +156,7 @@ private fun parseHevcConfiguration(record: ByteArray): ParsedMediaCodecConfigura
 }
 
 private fun androidHevcLevel(levelIdc: Int, highTier: Boolean): Int? {
+    // H.265 defines the high tier from level 4 up.
     if (highTier && levelIdc < 120) return null
     val main = when (levelIdc) {
         30 -> MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel1
@@ -175,11 +176,6 @@ private fun androidHevcLevel(levelIdc: Int, highTier: Boolean): Int? {
     }
     if (!highTier) return main
     return when (levelIdc) {
-        30 -> MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel1
-        60 -> MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel2
-        63 -> MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel21
-        90 -> MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel3
-        93 -> MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel31
         120 -> MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel4
         123 -> MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel41
         150 -> MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel5

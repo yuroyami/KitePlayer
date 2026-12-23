@@ -34,7 +34,7 @@ public class LibassTypesetter internal constructor(
 ) : SubtitleTypesetter {
 
     /** Opens the engine, or throws when this platform build cannot load libass. */
-    public constructor() : this(LibassEngine.open() ?: error("libass refused a library instance"))
+    public constructor() : this(LibassEngine.open() ?: throw noLibass())
 
     private var closed = false
     private var systemFontsLoaded = false
@@ -115,6 +115,12 @@ public class LibassTypesetter internal constructor(
     }
 }
 
+/** What says why there is no libass here, with the platform's own error as the cause (#1186). */
+internal fun noLibass(): IllegalStateException {
+    val reason = LibassEngine.loadFailure() ?: return IllegalStateException("libass refused a library instance")
+    return IllegalStateException(reason.message ?: reason.toString(), reason)
+}
+
 /**
  * The raw libass boundary of one platform. Every method mirrors one `kite_ass_*` function in
  * `native/src/kite_ass.h`, and that header owns the semantics; this is marshalling only.
@@ -138,6 +144,9 @@ internal expect class LibassEngine : AutoCloseable {
     companion object {
         /** A fresh engine, or null when libass is not loadable here. */
         fun open(): LibassEngine?
+
+        /** Why [open] answers null, when the library itself did not load (#1186). */
+        fun loadFailure(): Throwable?
 
         /** libass' own version word, `0x01705000` for 0.17.5, or 0 when nothing is loadable. */
         fun libraryVersion(): Int

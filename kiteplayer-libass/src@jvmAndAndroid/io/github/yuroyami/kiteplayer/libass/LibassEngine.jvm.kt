@@ -63,6 +63,8 @@ internal actual class LibassEngine private constructor(
             return if (handle == 0L) null else LibassEngine(handle)
         }
 
+        actual fun loadFailure(): Throwable? = LibassNative.loadFailure
+
         actual fun libraryVersion(): Int = if (LibassNative.isLoaded) LibassNative.libraryVersion() else 0
     }
 }

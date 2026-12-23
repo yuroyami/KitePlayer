@@ -22,6 +22,8 @@ internal actual class LibassEngine private constructor() : AutoCloseable {
 
     actual companion object {
         actual fun open(): LibassEngine? = null
+        actual fun loadFailure(): Throwable? = null
+
         actual fun libraryVersion(): Int = 0
     }
 }

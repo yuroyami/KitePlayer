@@ -106,6 +106,8 @@ internal actual class LibassEngine private constructor(
     actual companion object {
         actual fun open(): LibassEngine? = kite_ass_open()?.let(::LibassEngine)
 
+        actual fun loadFailure(): Throwable? = null
+
         actual fun libraryVersion(): Int = ass_library_version()
     }
 }

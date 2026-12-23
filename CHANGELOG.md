@@ -984,6 +984,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- The warning about a missing libass gives the real reason, such as the error of the operating
+  system's loader or a system that this build has no library for, in place of one sentence that fits
+  every case (#1186).
 - On the desktop, libass loads in a second class loader of the same process, as with two plugins of
   one host, and for a Windows user whose name has letters outside the system's code page. When the
   path of the temporary folder is what stops it, the error says so and names the two settings that

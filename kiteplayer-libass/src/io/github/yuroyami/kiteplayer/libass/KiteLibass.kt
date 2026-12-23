@@ -47,7 +47,12 @@ public object KiteLibass {
 public class LibassTypesetterProvider : SubtitleTypesetterProvider {
     override val id: String = KiteLibass.PROVIDER_ID
 
-    override fun create(): SubtitleTypesetter? = LibassTypesetter.createOrNull()
+    /** Throws with the reason when the library did not load, and answers null where this build has none. */
+    override fun create(): SubtitleTypesetter? {
+        LibassTypesetter.createOrNull()?.let { return it }
+        if (LibassEngine.loadFailure() != null) throw noLibass()
+        return null
+    }
 }
 
 /** The platform's font directories, empty where libass finds fonts itself. */

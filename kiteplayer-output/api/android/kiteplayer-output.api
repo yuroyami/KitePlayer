@@ -19,6 +19,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidGpuImageVideoRend
 	public fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getFailedFrames ()J
 	public fun getFlashGuardChoosesDecoder ()Z
+	public fun getFramesHeldPicture ()Z
 	public fun getLostFrames ()Ljava/lang/Long;
 	public fun getOutputSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
 	public fun getPresentLeadNanos ()J
@@ -75,7 +76,9 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidSurfaceVideoRende
 	public fun getEvents ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getFailedFrames ()J
 	public fun getFlashGuardChoosesDecoder ()Z
+	public fun getFramesHeldPicture ()Z
 	public fun getLostFrames ()Ljava/lang/Long;
+	public final fun getOnVideoTransform ()Lkotlin/jvm/functions/Function1;
 	public fun getOutputSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
 	public fun getPresentLeadNanos ()J
 	public final fun getPresentedFrames ()J
@@ -91,6 +94,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidSurfaceVideoRende
 	public final fun setDisplayRefreshRate (F)V
 	public fun setFlashGuard (Lio/github/yuroyami/kiteplayer/FlashGuard;)V
 	public fun setHdrPolicy (Lio/github/yuroyami/kiteplayer/HdrPolicy;)V
+	public final fun setOnVideoTransform (Lkotlin/jvm/functions/Function1;)V
 	public fun setOverlay (Lio/github/yuroyami/kiteplayer/spi/SubtitleOverlay;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setProjection (Lio/github/yuroyami/kiteplayer/VideoProjection;Lio/github/yuroyami/kiteplayer/SphericalView;)V
 	public fun setRenderQuality (Lio/github/yuroyami/kiteplayer/RenderQuality;)V

@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.VideoScale
+import io.github.yuroyami.kiteplayer.VideoTransform
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -73,6 +74,47 @@ class VideoBoundsTest {
             assertNull(videoBounds(0, 1000, wideVideo, mode), "no width, mode $mode")
             assertNull(videoBounds(3000, 0, wideVideo, mode), "no height, mode $mode")
             assertNull(videoBounds(3000, 1000, Float.NaN, mode), "nonsense aspect, mode $mode")
+        }
+    }
+
+    /** The zoomed picture grows over the bars, and the view clips what goes past its edges (#1398). */
+    @Test
+    fun aZoomGrowsTheFittedPictureAboutItsCentre() {
+        assertEquals(
+            VideoBounds(left = -500, top = 0, width = 2000, height = 1000),
+            videoBounds(1000, 1000, wideVideo, VideoScale.Fit, VideoTransform(zoom = 2f)),
+        )
+        assertEquals(
+            VideoBounds(left = 250, top = 375, width = 500, height = 250),
+            videoBounds(1000, 1000, wideVideo, VideoScale.Fit, VideoTransform(zoom = 0.5f)),
+        )
+    }
+
+    @Test
+    fun aPanMovesThePictureByAShareOfItsDrawnSize() {
+        assertEquals(
+            VideoBounds(left = 0, top = -250, width = 2000, height = 1000),
+            videoBounds(1000, 1000, wideVideo, VideoScale.Fit, VideoTransform(zoom = 2f, panX = 0.25f, panY = -0.25f)),
+        )
+    }
+
+    @Test
+    fun aForcedAspectDecidesTheRectangle() {
+        val rip = 4f / 3f
+        assertEquals(
+            videoBounds(1600, 1200, 16f / 9f, VideoScale.Fit),
+            videoBounds(1600, 1200, rip, VideoScale.Fit, VideoTransform(aspectOverride = 16f / 9f)),
+        )
+        assertEquals(
+            VideoBounds(left = 0, top = 150, width = 1600, height = 900),
+            videoBounds(1600, 1200, rip, VideoScale.Fit, VideoTransform(aspectOverride = 16f / 9f)),
+        )
+    }
+
+    @Test
+    fun noTransformChangesNothing() {
+        for (mode in VideoScale.entries) {
+            assertEquals(videoBounds(3000, 1000, wideVideo, mode), videoBounds(3000, 1000, wideVideo, mode, VideoTransform.Identity))
         }
     }
 }

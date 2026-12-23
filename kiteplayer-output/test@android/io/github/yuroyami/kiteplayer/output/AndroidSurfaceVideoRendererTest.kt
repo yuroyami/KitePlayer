@@ -388,6 +388,28 @@ class AndroidSurfaceVideoRendererTest {
         assertEquals(listOf(Triple(VideoSize(16, 9), 0, null)), synchronized(heard) { heard.toList() })
     }
 
+    /** The view zooms, pans and shapes the Surface, so the canvas is filled and not framed again (#1398). */
+    @Test
+    fun aSoftwarePictureFillsTheSurfaceThatItsHostFrames() = runBlocking {
+        val target = FakeTarget(canvasWidth = 16, canvasHeight = 9)
+        val heard = mutableListOf<io.github.yuroyami.kiteplayer.VideoTransform>()
+        val r = renderer(target)
+        r.onVideoTransform = { heard += it }
+        val asked = io.github.yuroyami.kiteplayer.VideoTransform(aspectOverride = 2f, zoom = 2f, panX = 0.5f, rotationDegrees = 180)
+        try {
+            r.setTransform(asked)
+            assertTrue(r.framesHeldPicture)
+            assertTrue(r.present(TestFrame(width = 16, height = 9), 0))
+            awaitPresented(r, 1)
+        } finally {
+            r.close()
+        }
+        assertEquals(listOf(asked), heard)
+        val layout = synchronized(target.canvases) { target.canvases.flatMap { it.drawnLayouts } }.first()
+        assertEquals(listOf(0, 0, 16, 9), listOf(layout.left, layout.top, layout.right, layout.bottom))
+        assertEquals(180, layout.rotationDegrees)
+    }
+
     /** Each word to the view starts a layout of the whole window (#1414). */
     @Test
     fun theViewHearsAShapeOnceAndAgainWhenItChanges() = runBlocking {

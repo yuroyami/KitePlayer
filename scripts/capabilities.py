@@ -58,6 +58,7 @@ FLAGS = [
 NOT_SHOWN = {
     "accepts",  # a question about one frame
     "flashGuardChoosesDecoder",  # whether a change of the flash guard builds the decoder again
+    "framesHeldPicture",  # whether a paused picture follows a zoom by itself
     "redrawsHeldPicture",  # whether a paused picture follows a change by itself
 }
 

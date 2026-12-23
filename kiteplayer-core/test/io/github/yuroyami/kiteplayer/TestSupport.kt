@@ -203,6 +203,12 @@ internal class RecordingRenderer(
     override val redrawsHeldPicture: Boolean
         get() = redrawsHeldPictureOverride
 
+    /** Null answers as [redrawsHeldPicture], the interface's own default (#1398). */
+    var framesHeldPictureOverride: Boolean? = null
+
+    override val framesHeldPicture: Boolean
+        get() = framesHeldPictureOverride ?: redrawsHeldPicture
+
     override fun setScaleMode(mode: VideoScale) {
         scaleMode = mode
     }

@@ -4066,8 +4066,10 @@ internal class PlaybackCore(
                     if (before.orient(0, false) != command.value.orient(0, false)) active.publishedCueKey = null
                     followTurnWithDecoder(active, before, command.value)
                 }
-                // A held picture shows the change now, not with a frame that is not coming (#463).
-                requestRedraw(forced = false)
+                // A held picture shows the change now, not with a frame that is not coming (#463). A host
+                // that moves the Surface itself needs none for the zoom, the pan and the aspect (#1398).
+                val sameTurn = before.orient(0, false) == command.value.orient(0, false)
+                if (!sameTurn || pendingRenderer?.framesHeldPicture != true) requestRedraw(forced = false)
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetSphericalView -> {

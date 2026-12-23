@@ -18,6 +18,7 @@ import io.github.yuroyami.kiteplayer.PictureCrop
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoSize
+import io.github.yuroyami.kiteplayer.VideoTransform
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kitecanvas.surface.KiteSurfaceView
 import io.github.yuroyami.kitecanvas.surface.SurfaceBinding
@@ -75,6 +76,7 @@ public open class KitePlayerView @JvmOverloads constructor(
     private var videoAspect: Float = 0f
     private var videoCrop: CropShare? = null
     private var videoScale: VideoScale = VideoScale.Fit
+    private var videoTransform: VideoTransform = VideoTransform.Identity
     private var rendererGeneration: Long = 0L
 
     /**
@@ -102,6 +104,9 @@ public open class KitePlayerView @JvmOverloads constructor(
                     },
                     onScaleMode = { mode ->
                         runForRenderer(generation) { setVideoScale(mode) }
+                    },
+                    onTransform = { transform ->
+                        runForRenderer(generation) { setVideoTransform(transform) }
                     },
                 )
                 try {
@@ -576,7 +581,7 @@ public open class KitePlayerView @JvmOverloads constructor(
         // them out for exactly this size: rules 1 and 2 of docs/subtitle-placement.md.
         layoutChild(subtitleView, paddingLeft, paddingTop, availableWidth, availableHeight)
         binding.activeSession?.let { renderer -> reportSubtitleArea(renderer) }
-        val picture = videoBounds(availableWidth, availableHeight, videoAspect, videoScale) ?: return
+        val picture = videoBounds(availableWidth, availableHeight, videoAspect, videoScale, videoTransform) ?: return
 
         val videoLeft = paddingLeft + picture.left
         val videoTop = paddingTop + picture.top
@@ -654,6 +659,16 @@ public open class KitePlayerView @JvmOverloads constructor(
         requestLayout()
     }
 
+    /**
+     * The viewer's zoom, pan and forced aspect, which only move and scale the Surface, so a pinch
+     * costs one layout for each step (#1398). The turn is in the geometry the renderer reports.
+     */
+    private fun setVideoTransform(transform: VideoTransform) {
+        if (videoTransform == transform) return
+        videoTransform = transform
+        requestLayout()
+    }
+
     private fun runForRenderer(generation: Long, block: () -> Unit) {
         val guarded = { if (generation == rendererGeneration) block() }
         if (Looper.myLooper() === Looper.getMainLooper()) guarded() else post(guarded)
@@ -709,6 +724,19 @@ public fun interface AndroidPlayerViewRendererFactory {
         onVideoGeometry: (VideoSize, rotationDegrees: Int, crop: PictureCrop?) -> Unit,
         onScaleMode: (VideoScale) -> Unit,
     ): AndroidPlayerViewRenderer
+
+    /**
+     * The same, for a renderer that can hand the viewer's zoom, pan and forced aspect to the view
+     * through [onTransform] (#1398). The view then places the Surface for them, whatever writes into
+     * it, and the renderer draws with no framing of its own. [KitePlayerView] calls this one. The
+     * default leaves [onTransform] out, and such a renderer frames what it draws itself.
+     */
+    public fun create(
+        onOverlay: (SubtitleOverlay?) -> Unit,
+        onVideoGeometry: (VideoSize, rotationDegrees: Int, crop: PictureCrop?) -> Unit,
+        onScaleMode: (VideoScale) -> Unit,
+        onTransform: ((VideoTransform) -> Unit)?,
+    ): AndroidPlayerViewRenderer = create(onOverlay, onVideoGeometry, onScaleMode)
 }
 
 /** The rectangle the picture occupies, relative to the padded content box. */
@@ -791,6 +819,28 @@ internal const val MAX_SURFACE_BUFFER_SIDE: Int = 4096
  * lets the view crop the overhang, Stretch takes the view as it is. Null means there is nothing
  * to lay out yet.
  */
+internal fun videoBounds(
+    availableWidth: Int,
+    availableHeight: Int,
+    aspect: Float,
+    mode: VideoScale,
+    transform: VideoTransform,
+): VideoBounds? {
+    if (!aspect.isFinite() || aspect <= 0f) return null
+    // The order of VideoTransform: the forced aspect, the mode, the zoom about the centre, the pan.
+    val fitted = videoBounds(availableWidth, availableHeight, transform.aspectOverride ?: aspect, mode) ?: return null
+    if (transform.zoom == 1f && transform.panX == 0f && transform.panY == 0f) return fitted
+    val width = (fitted.width * transform.zoom).roundToInt().coerceAtLeast(1)
+    val height = (fitted.height * transform.zoom).roundToInt().coerceAtLeast(1)
+    return VideoBounds(
+        left = fitted.left + (fitted.width - width) / 2 + (width * transform.panX).roundToInt(),
+        top = fitted.top + (fitted.height - height) / 2 + (height * transform.panY).roundToInt(),
+        width = width,
+        height = height,
+    )
+}
+
+/** [videoBounds] for a picture with no framing controls. */
 internal fun videoBounds(
     availableWidth: Int,
     availableHeight: Int,

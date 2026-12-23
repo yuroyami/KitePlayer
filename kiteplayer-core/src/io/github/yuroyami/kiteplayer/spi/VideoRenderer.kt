@@ -336,6 +336,14 @@ public interface VideoRenderer : AutoCloseable {
     public val redrawsHeldPicture: Boolean get() = true
 
     /**
+     * True when a new zoom, pan or forced aspect shows on the held picture with no new frame, so the
+     * engine decodes nothing for it (#1398). Android's view answers true where it moves and scales the
+     * Surface itself. Read at each change, as [redrawsHeldPicture], which is the default. A turn or a
+     * mirror still follows [redrawsHeldPicture].
+     */
+    public val framesHeldPicture: Boolean get() = redrawsHeldPicture
+
+    /**
      * Frames this renderer handed to the display that the display never showed, or null when it
      * cannot tell (#139). Zero means none was lost. Null means the platform gives no report for
      * each frame, so a loss would go unseen. The engine shows it as `PlaybackStats.lostFrames`.

@@ -18655,8 +18655,10 @@ internal class PlaybackCore(
         if (bytes.isEmpty()) return
         val video = session.videoStream ?: return
         // CC1 reads the whole of the bytes, as FFmpeg's caption decoder takes them, unless they hold
-        // CEA-708 alone, which would make it a track that never shows anything (#678).
-        if (!onlyCea708(bytes)) offerCaptions(session, captionStreamOf(video), bytes, pts, epoch)
+        // CEA-708 alone, which would make it a track that never shows anything (#678). The empty pairs
+        // of a program without captions make no track either (#1348).
+        if (carriesCea608(bytes)) session.captionChannels = session.captionChannels or (1 shl 1)
+        if (session.captionChannels and (1 shl 1) != 0 && !onlyCea708(bytes)) offerCaptions(session, captionStreamOf(video), bytes, pts, epoch)
         // CC2, CC3 and CC4 each read the whole of the bytes too, from the first code of their channel.
         session.captionChannels = session.captionChannels or cea608Channels(bytes)
         for (channel in 2..4) {

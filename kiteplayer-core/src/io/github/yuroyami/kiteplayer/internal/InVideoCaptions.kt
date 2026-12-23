@@ -79,6 +79,15 @@ internal fun onlyCea708(triplets: ByteArray): Boolean {
 }
 
 /**
+ * True when [triplets] hold a CEA-608 pair that says something. Encoders fill the space for captions
+ * with pairs of two zeros, `FC 80 80` with their parity, when a program has none (#1348). Bytes that
+ * are not whole triplets count, because this cannot read them.
+ */
+internal fun carriesCea608(triplets: ByteArray): Boolean = triplets.size % 3 != 0 || (triplets.indices step 3).any { at ->
+    triplets[at].toInt() and 0x06 == 0x04 && (triplets[at + 1].toInt() or triplets[at + 2].toInt()) and 0x7F != 0
+}
+
+/**
  * The track of CEA-608 [channel] 1 to 4 inside [video] (#892). Its title names the channel, which
  * the decoder reads. CC1 speaks the picture's language, and the others name none, because they
  * often carry a second language.

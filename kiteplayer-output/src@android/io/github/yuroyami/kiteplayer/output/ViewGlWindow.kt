@@ -260,11 +260,23 @@ internal class ViewGlWindow(
                 state.sphere.draw(state.texture, state.transform, look, configuration.size, pictureCrop, width[0], height[0], factor)
             } else {
                 val (turn, mirror) = orientation(configuration.rotationDegrees, configuration.mirrored)
-                state.blit.draw(
+                val adjust = dimGlAdjust(null, factor)
+                // The window has the picture's turn in it and the picture has not.
+                val (across, down) = if (turn % 180 == 0) width[0] to height[0] else height[0] to width[0]
+                val small = drawsSmall(configuration.size.width, configuration.size.height, across, down)
+                if (small) {
+                    state.halfSizes.draw(
+                        state.blit, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, state.texture, state.transform,
+                        configuration.size.width, configuration.size.height,
+                        state.plainBlit, state.texCoords(turn, mirror), 0, width[0], height[0], adjust,
+                        ditherStep = 0f, debandThreshold = 0f, debandRange = 0f, debandGrain = 0f, debandSeed = 0f,
+                        linearLight = false, inside = 0f,
+                    )
+                } else state.blit.draw(
                     GLES11Ext.GL_TEXTURE_EXTERNAL_OES, state.texture, state.transform,
                     state.texCoords(turn, mirror),
                     configuration.size.width, configuration.size.height,
-                    adjust = dimGlAdjust(null, factor),
+                    adjust = adjust,
                     ditherStep = 0f, debandThreshold = 0f, debandRange = 0f, debandGrain = 0f, debandSeed = 0f,
                     bicubic = false, linearLight = false,
                 )
@@ -372,6 +384,9 @@ internal class ViewGlWindow(
         private val sphereProgram = lazy { SphereViewProgram.create() }
         val sphere: SphereViewProgram by sphereProgram
         val sphereMade: Boolean get() = sphereProgram.isInitialized()
+        val halfSizes = HalfSizesGl()
+        private val plainProgram = lazy { BlitProgram(linkProgram(GlState.VERTEX_SHADER, GlState.PLAIN_FRAGMENT_SHADER)) }
+        val plainBlit: BlitProgram by plainProgram
         var guarding = false
         private val coords = HashMap<Int, ByteBuffer>()
 
@@ -382,6 +397,8 @@ internal class ViewGlWindow(
 
         fun release() {
             runCatching { meter.close() }
+            runCatching { halfSizes.close() }
+            runCatching { if (plainProgram.isInitialized()) GLES20.glDeleteProgram(plainBlit.program) }
             runCatching { GLES20.glDeleteProgram(blit.program) }
             runCatching { if (sphereMade) GLES20.glDeleteProgram(sphere.program) }
             runCatching { GLES20.glDeleteTextures(1, intArrayOf(texture), 0) }

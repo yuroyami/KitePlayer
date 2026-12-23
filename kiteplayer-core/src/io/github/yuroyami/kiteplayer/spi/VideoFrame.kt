@@ -38,6 +38,14 @@ public interface VideoFrame : AutoCloseable {
     public val colorSpace: ColorSpaceInfo
 
     /**
+     * True when the source picture is HDR, whatever this frame holds. A decoder that tone maps by
+     * itself hands over a standard picture and answers true here, and a renderer that tone maps
+     * reports [RendererEvent.ToneMapEngaged] for one. A frame that answers false ends the player's
+     * report of HDR.
+     */
+    public val sourceIsHdr: Boolean get() = colorSpace.isHdr
+
+    /**
      * The static HDR metadata of this frame, or of its stream when the frame carries none, or null.
      * A renderer that tone maps reads the content's peak from it.
      */

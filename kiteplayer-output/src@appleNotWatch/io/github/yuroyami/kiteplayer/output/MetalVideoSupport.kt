@@ -238,6 +238,21 @@ static inline float kp_hash(float2 p, float seed) {
     return fract(sin(dot(v, float3(12.9898, 78.233, 37.719))) * 43758.5453);
 }
 
+/* Where a plane may be read (#1440): the centres of the outermost texels that the picture's crop
+ * leaves, as left, top, right and bottom shares. A read between the last shown row and the first
+ * hidden one mixes both, which showed as a tinted line at the edge of an enlarged picture. visible is
+ * the crop's own edges, or all zero with no crop, and then nothing is bounded. */
+static inline float4 kp_inside(float4 visible, texture2d<float> plane) {
+    if (visible.z <= visible.x || visible.w <= visible.y) return float4(-8.0, -8.0, 8.0, 8.0);
+    float2 margin = 0.5 / float2(plane.get_width(), plane.get_height());
+    float2 middle = (visible.xy + visible.zw) * 0.5;
+    return float4(min(visible.xy + margin, middle), max(visible.zw - margin, middle));
+}
+
+static inline float2 kp_keep(float2 coord, float4 inside) {
+    return clamp(coord, inside.xy, inside.zw);
+}
+
 /* One debanding iteration on a single plane, mpv's shape.
  *
  * Four taps on a ring around the texel. If all four agree with the centre to within the threshold,
@@ -256,17 +271,18 @@ static inline float kp_deband_plane(
     float radius,
     float threshold,
     float2 position,
-    float seed
+    float seed,
+    float4 inside
 ) {
-    float centre = plane.sample(s, coord).r;
+    float centre = plane.sample(s, kp_keep(coord, inside)).r;
     float angle = kp_hash(position, seed) * 6.2831853;
     float2 dir = float2(cos(angle), sin(angle)) * texel * radius;
     float2 perp = float2(-dir.y, dir.x);
 
-    float a = plane.sample(s, coord + dir).r;
-    float b = plane.sample(s, coord - dir).r;
-    float c = plane.sample(s, coord + perp).r;
-    float d = plane.sample(s, coord - perp).r;
+    float a = plane.sample(s, kp_keep(coord + dir, inside)).r;
+    float b = plane.sample(s, kp_keep(coord - dir, inside)).r;
+    float c = plane.sample(s, kp_keep(coord + perp, inside)).r;
+    float d = plane.sample(s, kp_keep(coord - perp, inside)).r;
     float avg = (a + b + c + d) * 0.25;
 
     /* The test is the centre against the ring's AVERAGE, not against the worst single tap.
@@ -308,7 +324,7 @@ static inline float kp_cubic_weight(float x) {
     return 0.0;
 }
 
-static inline float4 kp_bicubic(texture2d<float> plane, sampler s, float2 coord, float2 size) {
+static inline float4 kp_bicubic(texture2d<float> plane, sampler s, float2 coord, float2 size, float4 inside) {
     float2 texel = 1.0 / size;
     float2 position = coord * size - 0.5;
     float2 base = floor(position);
@@ -327,7 +343,7 @@ static inline float4 kp_bicubic(texture2d<float> plane, sampler s, float2 coord,
         for (int i = 0; i < 4; ++i) {
             float w = wx[i] * wy[j];
             float2 at = (base + float2(float(i - 1), float(j - 1)) + 0.5) * texel;
-            total += plane.sample(s, at) * w;
+            total += plane.sample(s, kp_keep(at, inside)) * w;
             weightSum += w;
         }
     }
@@ -538,7 +554,8 @@ fragment float4 kp_picture(
     constant ToneUniforms &tone [[buffer(2)]],
     constant QualityUniforms &q [[buffer(3)]],
     constant SphereUniforms &sphere [[buffer(4)]],
-    constant float4 *dv [[buffer(5)]]
+    constant float4 *dv [[buffer(5)]],
+    constant float4 &visible [[buffer(6)]]
 ) {
     constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
     float2 texcoord = in.texcoord;
@@ -556,11 +573,12 @@ fragment float4 kp_picture(
         if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) return float4(0.0, 0.0, 0.0, 1.0);
         texcoord = sphere.source.xy + float2(u, v) * sphere.source.zw;
     }
+    float4 insideA = kp_inside(visible, planeA);
     float3 rgb;
     if (c.mode == 2) {
         rgb = ((q.flags & 4) != 0 && q.lumaTexelX > 0.0)
-            ? kp_bicubic(planeA, s, texcoord, float2(1.0 / q.lumaTexelX, 1.0 / q.lumaTexelY)).rgb
-            : planeA.sample(s, texcoord).rgb;
+            ? kp_bicubic(planeA, s, texcoord, float2(1.0 / q.lumaTexelX, 1.0 / q.lumaTexelY), insideA).rgb
+            : planeA.sample(s, kp_keep(texcoord, insideA)).rgb;
     } else {
         float rawY;
         float rawCb;
@@ -570,7 +588,7 @@ fragment float4 kp_picture(
          * offset comes from the declared siting and the format's own subsampling, so 4:4:4 moves
          * nothing and centre-sited content moves nothing horizontally. It is geometry, not an
          * image effect, so it is applied on every frame rather than riding the debanding flag. */
-        float2 chromaCoord = texcoord + float2(c.chromaOffsetX, c.chromaOffsetY);
+        float2 chromaCoord = kp_keep(texcoord + float2(c.chromaOffsetX, c.chromaOffsetY), kp_inside(visible, planeB));
         bool deband = (q.flags & 2) != 0;
         bool bicubic = (q.flags & 4) != 0 && q.lumaTexelX > 0.0;
         /* The luma sample, by whichever rule is in force. Debanding and the kernel both asked for
@@ -579,11 +597,11 @@ fragment float4 kp_picture(
          * either way, as mpv does: chroma is half resolution and a kernel on it buys little. */
         if (deband) {
             rawY = kp_deband_plane(planeA, s, texcoord, float2(q.lumaTexelX, q.lumaTexelY),
-                                   q.debandRange, q.debandThreshold, in.position.xy, q.frameSeed);
+                                   q.debandRange, q.debandThreshold, in.position.xy, q.frameSeed, insideA);
         } else if (bicubic) {
-            rawY = kp_bicubic(planeA, s, texcoord, float2(1.0 / q.lumaTexelX, 1.0 / q.lumaTexelY)).r;
+            rawY = kp_bicubic(planeA, s, texcoord, float2(1.0 / q.lumaTexelX, 1.0 / q.lumaTexelY), insideA).r;
         } else {
-            rawY = planeA.sample(s, texcoord).r;
+            rawY = planeA.sample(s, kp_keep(texcoord, insideA)).r;
         }
         if (c.mode == 1) {
             float2 uv = planeB.sample(s, chromaCoord).rg;
@@ -665,17 +683,21 @@ fragment float4 kp_picture(
 
 /* The second pass of linear-light scaling: the picture as light, at its own size, scaled onto the
  * target by the sampler's bilinear or by the Catmull-Rom kernel, then encoded and dithered. The
- * kernel's ringing can dip below black, which the encode floors at zero. Debanding ran in the
+ * kernel's ringing can dip below black, which the encode floors at zero. A picture drawn under half
+ * its size comes here at half of it with smaller levels, which the sampler reads instead (#1441). Debanding ran in the
  * first pass, so the kernel runs here whatever the deband bit, as the Android blit does (#845). */
 fragment float4 kp_light_scale(
     VertexOut in [[stage_in]],
     texture2d<float> light [[texture(0)]],
-    constant QualityUniforms &q [[buffer(3)]]
+    constant QualityUniforms &q [[buffer(3)]],
+    constant float4 &visible [[buffer(6)]]
 ) {
     constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
+    constexpr sampler levels(mag_filter::linear, min_filter::linear, mip_filter::linear, address::clamp_to_edge);
+    float4 inside = kp_inside(visible, light);
     float3 scaled = (q.flags & 4) != 0
-        ? kp_bicubic(light, s, in.texcoord, float2(light.get_width(), light.get_height())).rgb
-        : light.sample(s, in.texcoord).rgb;
+        ? kp_bicubic(light, s, in.texcoord, float2(light.get_width(), light.get_height()), inside).rgb
+        : light.sample(levels, kp_keep(in.texcoord, inside)).rgb;
     /* An extended-range target takes the light itself. */
     if ((q.flags & 16) != 0) {
         return float4(max(scaled, 0.0), 1.0);
@@ -1174,12 +1196,12 @@ internal fun MTLDeviceProtocol.makePlaneTexture(
 }
 
 /** The half-float texture that holds the picture as light between the two linear-light passes. */
-internal fun MTLDeviceProtocol.makeLightTexture(width: Int, height: Int): MTLTextureProtocol {
+internal fun MTLDeviceProtocol.makeLightTexture(width: Int, height: Int, levels: Boolean = false): MTLTextureProtocol {
     val descriptor = MTLTextureDescriptor.texture2DDescriptorWithPixelFormat(
         pixelFormat = MTLPixelFormatRGBA16Float,
         width = width.toULong(),
         height = height.toULong(),
-        mipmapped = false,
+        mipmapped = levels,
     )
     descriptor.usage = MTLTextureUsageRenderTarget or MTLTextureUsageShaderRead
     // Only the GPU reads and writes it.
@@ -1385,6 +1407,36 @@ internal fun quadUniformsFor(
         offsetX, offsetY,
         shiftX, shiftY,
     )
+}
+
+/** The shader's `visible` with no crop: every texel may be read. */
+internal val WHOLE_PICTURE_VISIBLE: FloatArray = FloatArray(4)
+
+/** The edges of what [frame]'s crop leaves, as left, top, right and bottom shares of the stored picture (#1440). */
+internal fun packVisible(frame: VideoFrame): FloatArray {
+    val width = frame.size.width
+    val height = frame.size.height
+    val crop = frame.crop?.takeIf { !it.isEmpty && it.fits(width, height) } ?: return WHOLE_PICTURE_VISIBLE
+    return floatArrayOf(
+        crop.left.toFloat() / width,
+        crop.top.toFloat() / height,
+        (width - crop.right).toFloat() / width,
+        (height - crop.bottom).toFloat() / height,
+    )
+}
+
+/**
+ * How many texels of a [width] by [height] picture the [quad] lays along one pixel of a
+ * [targetWidth] by [targetHeight] target, on the axis with the most. Above 2 the sampler's four
+ * texels leave some of the picture unread (#1441).
+ */
+internal fun texelsPerPixel(quad: FloatArray, width: Int, height: Int, targetWidth: Int, targetHeight: Int): Float {
+    val across = kotlin.math.abs(quad[2]) * width + kotlin.math.abs(quad[4]) * height
+    val down = kotlin.math.abs(quad[3]) * width + kotlin.math.abs(quad[5]) * height
+    val drawnAcross = kotlin.math.abs(quad[0]) * targetWidth
+    val drawnDown = kotlin.math.abs(quad[1]) * targetHeight
+    if (drawnAcross <= 0f || drawnDown <= 0f) return 1f
+    return maxOf(across / drawnAcross, down / drawnDown)
 }
 
 /**

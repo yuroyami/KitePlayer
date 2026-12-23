@@ -869,6 +869,7 @@ class AwtCanvasVideoRendererTest {
         s.renderer.setFlashGuard(io.github.yuroyami.kiteplayer.FlashGuard.On)
         val last = s.show(strobe(30)).last()
         assertTrue(last < 1f)
+        s.renderer.playingWindowNanos = 0L
         s.renderer.setOverlay(null)
         assertEquals(last, s.presenter.dims.last(), "a cue or a control changed under a pause")
         s.renderer.close()
@@ -884,6 +885,7 @@ class AwtCanvasVideoRendererTest {
         s.renderer.setFlashGuard(io.github.yuroyami.kiteplayer.FlashGuard.Off)
         assertTrue(s.presenter.dims.size > painted, "nothing was painted after the guard went off")
         assertEquals(1f, s.presenter.dims.last(), "the paused picture stayed dimmed")
+        s.renderer.playingWindowNanos = 0L
         s.renderer.setOverlay(null)
         assertEquals(1f, s.presenter.dims.last(), "a later repaint dimmed it again")
         s.renderer.close()
@@ -1073,6 +1075,32 @@ class AwtCanvasVideoRendererTest {
         assertEquals(BandPicture.GREEN, presenter.pictures.last().first.centre(), "the next frame drew the turn")
         Thread.sleep(1_300)
         assertEquals(before + 1, presenter.pictures.size, "and nothing drew it a second time")
+        r.close()
+    }
+
+    /** An animated subtitle changes with each picture, and drew every picture twice (#1508). */
+    @Test
+    fun aCueThatChangesWhileFramesArriveIsDrawnByTheNextFrameAlone() = runTest {
+        val r = renderer()
+        val presenter = CountingPresenter(holdMillis = 0)
+        r.presenter = presenter
+        r.setCanvas(DisplayableCanvas())
+        // Wide, so a busy machine cannot let the late paint come before the next frame.
+        r.playingWindowNanos = 1_000_000_000L
+        fun cue(hash: Long) = io.github.yuroyami.kiteplayer.spi.SubtitleOverlay(emptyList(), 160, 90, hash)
+        val cues = (1L..5L).map(::cue)
+        for (cue in cues) {
+            r.setOverlay(cue)
+            assertTrue(r.present(CountingFrame(), 0L))
+        }
+        // The first came before any picture, so it is drawn over the background at once.
+        assertEquals(listOf(false to cues[0]) + cues.map { true to it }, presenter.drawn.toList())
+        // The last one before a pause is still drawn, once.
+        val paused = cue(6L)
+        r.setOverlay(paused)
+        Thread.sleep(1_300)
+        assertEquals(true to paused, presenter.drawn.last())
+        assertEquals(7, presenter.drawn.size)
         r.close()
     }
 

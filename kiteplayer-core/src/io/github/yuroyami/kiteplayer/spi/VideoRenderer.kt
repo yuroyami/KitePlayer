@@ -272,8 +272,8 @@ public interface VideoRenderer : AutoCloseable {
      * `PlaybackWarning.HdrToneMapped` fire, since only the renderer knows whether it actually tone
      * mapped, and [RendererEvent.ColorApproximated] becomes `PlaybackWarning.ColorApproximated`.
      * [RendererEvent.VsyncChanged] reaches the running schedule, [RendererEvent.FramePresented]
-     * becomes a player event when frame events are on, and [RendererEvent.SurfaceAvailable] is
-     * ignored.
+     * becomes a player event when frame events are on, and [RendererEvent.SurfaceAvailable] brings
+     * the picture of a paused player again to a renderer whose [redrawsHeldPicture] is false.
      *
      * Emitting is optional. A renderer that cannot draw refuses the frame instead, which the
      * schedule counts as a drop and carries on from, so a silent feed costs only the chance to
@@ -340,7 +340,11 @@ public sealed interface RendererEvent {
     /** The surface went away. Playback continues without picture. */
     public data class SurfaceLost(val detail: String) : RendererEvent
 
-    /** A surface is available again. */
+    /**
+     * The renderer can draw now, and could not before: the surface is there, or the view got a size
+     * or grew larger than the picture it was given. A paused player hands its picture over again
+     * when the renderer does not keep it (#1501).
+     */
     public data object SurfaceAvailable : RendererEvent
 
     /** The display's refresh interval changed, for example the window moved to another monitor. */

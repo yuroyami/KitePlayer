@@ -57,6 +57,8 @@ internal class MediaCodecBufferFrame(
      */
     val toneMappedFrom: String? = null,
 ) : DirectSurfaceVideoFrame {
+    override val sourceIsHdr: Boolean get() = toneMappedFrom != null || super.sourceIsHdr
+
     private val released = AtomicBoolean(false)
 
     override val pixelFormat: PlayerPixelFormat get() = PlayerPixelFormat.Opaque

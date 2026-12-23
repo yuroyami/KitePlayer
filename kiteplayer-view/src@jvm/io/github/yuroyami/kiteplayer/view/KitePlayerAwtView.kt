@@ -134,6 +134,9 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
             // the state watch and told a screen reader the state again (#937).
             if (field === value) return
             field = value
+            // A view with no player shows its background, and not the last frame for as long as the
+            // page is open (#1500).
+            if (value == null) binding.activeSession?.clearPicture()
             binding.setOwner(value)
             updateAccessibilityState()
             watchPlayer()

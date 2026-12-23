@@ -1251,6 +1251,17 @@ class AndroidSurfacePlaybackEndedTest {
         }
     }
 
+    /** The Surface outlives the renderer, and held the phone at 24 Hz for the app's own page (#1500). */
+    @Test
+    fun aCloseWithdrawsTheRateOnce() {
+        val rig = Rig()
+        rig.renderer.setSurface(liveSurface())
+        assertTrue(runBlocking { rig.renderer.present(TestFrame(), 0) })
+        rig.renderer.close()
+        rig.renderer.close()
+        assertEquals(listOf(0f), rig.writes.filter { it == 0f })
+    }
+
     @Test
     fun `a closed renderer writes nothing at the end`() {
         val rig = Rig()

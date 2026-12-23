@@ -246,10 +246,6 @@ public class WebCanvasVideoRenderer(
                 mirrored = frame.mirrored,
                 crop = frame.crop,
             )
-            if (layout == null) {
-                failedFrames++
-                return false
-            }
             val flashFactor = flashFactorFor(s, size, staged = browserFrame != null)
             if (browserFrame == null) webCommitStage(s)
             retainedSize = size
@@ -257,9 +253,15 @@ public class WebCanvasVideoRenderer(
             retainedRotation = frame.rotationDegrees
             retainedMirrored = frame.mirrored
             retainedCrop = frame.crop
+            pictureCleared = false
+            if (layout == null) {
+                // A canvas of no size. The picture is kept, and drawn once the canvas gets one: it may
+                // be the only one of a player opened paused (#1501).
+                failedFrames++
+                return false
+            }
             drawStage(s, layout, flashFactor)
             drawOverlay(s)
-            pictureCleared = false
             lastPresent = timeSource.markNow()
             presentedFrames++
             // The page's compositor takes the canvas from here, and tells nobody when it shows it.
@@ -613,6 +615,9 @@ private external fun webCommitStage(state: JsAny)
  *
  * A `dim` below 1 is the flash guard's factor: black over the picture at `1 - dim` leaves `dim` of
  * each encoded value under it, and the bars stay as they were.
+ *
+ * The high smoothing makes the browser average every pixel of a picture drawn small, where the default
+ * reads four and skips the rest (#1441). A resized canvas forgets it, so each draw asks.
  */
 @JsFun(
     """(s, sl, st, sw, sh, dl, dt, dw, dh, cx, cy, rot, mirror, dim) => {
@@ -621,6 +626,7 @@ private external fun webCommitStage(state: JsAny)
       g.clearRect(0, 0, c.width, c.height);
       if (rot !== 0) { g.translate(cx, cy); g.rotate(rot * Math.PI / 180); g.translate(-cx, -cy); }
       if (mirror) { g.translate(cx, cy); g.scale(-1, 1); g.translate(-cx, -cy); }
+      g.imageSmoothingQuality = 'high';
       g.drawImage(s.stage, sl, st, sw, sh, dl, dt, dw, dh);
       if (dim < 1) { g.globalAlpha = 1 - dim; g.fillStyle = '#000'; g.fillRect(dl, dt, dw, dh); g.globalAlpha = 1; }
       g.setTransform(1, 0, 0, 1, 0, 0);

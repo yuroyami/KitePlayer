@@ -226,6 +226,8 @@ internal class MetalFrameComposer(
             is MetalPicture.CorePixelBuffer -> hardwareInputs(picture, frame)
         }
         inputs.dolbyVision = dolbyVisionUniforms(frame, picture)
+        // The reader takes the stored picture as it is, hidden rows and all.
+        if (quadOverride == null) inputs.visible = packVisible(frame)
 
         // Until the completed handler owns it, this function owns the wrapped textures' release:
         // a throw anywhere between wrapping and commit (an encoder refusal, a bad overlay bitmap)
@@ -252,8 +254,15 @@ internal class MetalFrameComposer(
             val flags = drawnQuality[0].toRawBits()
             // Linear light: first the picture as light, at its own size, into a half-float
             // texture, and then that texture scaled onto the target by the second pass.
-            val light = if ((flags and LINEAR_LIGHT_FLAG) != 0) {
-                encodeLightPass(commands, drawn, drawnTone, adjustUniforms, drawnQuality, flags)
+            // Under half the picture's size the sampler would skip texels, and fine lines would come
+            // and go in a pan. The light then goes in at half size, which averages each four texels
+            // exactly, and the second pass reads from its smaller levels (#1441).
+            val plane = drawn.textures.first()
+            val small = quadOverride == null && sphere == null && texelsPerPixel(
+                quad, plane.width.toInt(), plane.height.toInt(), target.width.toInt(), target.height.toInt(),
+            ) > 2f
+            val light = if (small || (flags and LINEAR_LIGHT_FLAG) != 0) {
+                encodeLightPass(commands, drawn, drawnTone, adjustUniforms, drawnQuality, flags or LINEAR_LIGHT_FLAG, small)
             } else {
                 null
             }
@@ -272,9 +281,12 @@ internal class MetalFrameComposer(
                 }
                 if (light != null) {
                     encoder.setRenderPipelineState(pipelines.lightScale)
-                    drawnQuality.usePinned { pinned ->
-                        encoder.setFragmentBytes(pinned.addressOf(0), (drawnQuality.size * 4).toULong(), atIndex = 3u)
+                    // The kernel enlarges, and at a small size it would skip texels as well.
+                    val scaling = if (small) drawnQuality.copyOf().also { it[0] = Float.fromBits(flags and KERNEL_FLAG.inv()) } else drawnQuality
+                    scaling.usePinned { pinned ->
+                        encoder.setFragmentBytes(pinned.addressOf(0), (scaling.size * 4).toULong(), atIndex = 3u)
                     }
+                    bindVisible(encoder, drawn.visible)
                     encoder.setFragmentTexture(light, atIndex = 0u)
                 } else {
                     encoder.setRenderPipelineState(picturePipeline)
@@ -460,7 +472,13 @@ internal class MetalFrameComposer(
         }
     }
 
-    /** Binds the picture's planes and the five uniform blocks that [picturePipeline] reads. */
+    private fun bindVisible(encoder: platform.Metal.MTLRenderCommandEncoderProtocol, visible: FloatArray) {
+        visible.usePinned { pinned ->
+            encoder.setFragmentBytes(pinned.addressOf(0), (visible.size * 4).toULong(), atIndex = 6u)
+        }
+    }
+
+    /** Binds the picture's planes and the six uniform blocks that [picturePipeline] reads. */
     private fun bindPicture(
         encoder: platform.Metal.MTLRenderCommandEncoderProtocol,
         inputs: PictureInputs,
@@ -472,6 +490,7 @@ internal class MetalFrameComposer(
         sphereUniforms.usePinned { pinned ->
             encoder.setFragmentBytes(pinned.addressOf(0), (sphereUniforms.size * 4).toULong(), atIndex = 4u)
         }
+        bindVisible(encoder, inputs.visible)
         val colors = inputs.uniforms
         colors.usePinned { pinned ->
             encoder.setFragmentBytes(pinned.addressOf(0), (colors.size * 4).toULong(), atIndex = 0u)
@@ -503,7 +522,8 @@ internal class MetalFrameComposer(
     /**
      * The first linear-light pass: the whole picture, upright as stored, at the size of its first
      * plane, converted as usual and written as light into [lightTexture]. The dither and the kernel
-     * wait for the second pass, so their bits are cleared here. Returns the texture.
+     * wait for the second pass, so their bits are cleared here. With [halved] it is half that size,
+     * with every smaller level under it. Returns the texture.
      */
     private fun encodeLightPass(
         commands: MTLCommandBufferProtocol,
@@ -512,12 +532,14 @@ internal class MetalFrameComposer(
         adjustUniforms: FloatArray,
         qualityUniforms: FloatArray,
         flags: Int,
+        halved: Boolean,
     ): MTLTextureProtocol {
         val plane = inputs.textures.first()
-        val width = plane.width.toInt()
-        val height = plane.height.toInt()
-        val texture = lightTexture?.takeIf { it.width.toInt() == width && it.height.toInt() == height }
-            ?: device.makeLightTexture(width, height).also { lightTexture = it }
+        val width = if (halved) (plane.width.toInt() + 1) / 2 else plane.width.toInt()
+        val height = if (halved) (plane.height.toInt() + 1) / 2 else plane.height.toInt()
+        val texture = lightTexture?.takeIf {
+            it.width.toInt() == width && it.height.toInt() == height && (it.mipmapLevelCount > 1uL) == (halved && maxOf(width, height) > 1)
+        } ?: device.makeLightTexture(width, height, levels = halved).also { lightTexture = it }
         val pass = MTLRenderPassDescriptor()
         val attachment = pass.colorAttachments.objectAtIndexedSubscript(0u)
         attachment.texture = texture
@@ -538,6 +560,11 @@ internal class MetalFrameComposer(
             encoder.drawPrimitives(MTLPrimitiveTypeTriangleStrip, vertexStart = 0u, vertexCount = 4u)
         } finally {
             encoder.endEncoding()
+        }
+        if (texture.mipmapLevelCount > 1uL) {
+            val levels = checkNotNull(commands.blitCommandEncoder()) { "Metal refused a blit encoder for the smaller levels" }
+            levels.generateMipmapsForTexture(texture)
+            levels.endEncoding()
         }
         return texture
     }
@@ -609,7 +636,7 @@ internal class MetalFrameComposer(
         doubledPass[0] = Float.fromBits(flags and DEBAND_FLAG.inv())
         doubledPass[6] = 1f / (width * 2)
         doubledPass[7] = 1f / (height * 2)
-        return PictureInputs(listOf(passes.output), DOUBLED_PICTURE_UNIFORMS) to doubledPass
+        return PictureInputs(listOf(passes.output), DOUBLED_PICTURE_UNIFORMS).also { it.visible = inputs.visible } to doubledPass
     }
 
     /** Draws the whole stored picture, upright as stored and unadjusted, over all of [target]. */
@@ -695,6 +722,9 @@ internal class MetalFrameComposer(
     ) {
         /** The shader's buffer 5: an uncomposed Dolby Vision frame's reshaping, or the disabled block (#459). */
         var dolbyVision: FloatArray = DISABLED_DOLBY_VISION
+
+        /** The shader's buffer 6: the part of the picture that its crop leaves (#1440). */
+        var visible: FloatArray = WHOLE_PICTURE_VISIBLE
     }
 
     /** The last reshaping packed, so a run of frames under one RPU packs it once (#459). */

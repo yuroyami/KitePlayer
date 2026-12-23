@@ -1361,15 +1361,20 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      */
     override fun close() {
         if (!closed.compareAndSet(expect = false, update = true)) return
-        val _ = codecTarget?.let { directTarget ->
-            directTarget.clearGeometryConsumer()
-            runCatching { directTarget.update(null) }
-        }
+        // The Surface outlives this renderer, and would hold the display at the film's rate (#1500).
+        clearFrameRate()
         overlayConsumer?.invoke(null)
         signal.close()
         worker.cancel()
         runBlocking { workerJob.join() }
         drainPending()
+        // A clear right before the close finds its worker gone, so the background is drawn here,
+        // while the Surface is still this renderer's (#1500).
+        blankIfCleared()
+        val _ = codecTarget?.let { directTarget ->
+            directTarget.clearGeometryConsumer()
+            runCatching { directTarget.update(null) }
+        }
         held = null
         argb = EMPTY_ARGB
         target.release()

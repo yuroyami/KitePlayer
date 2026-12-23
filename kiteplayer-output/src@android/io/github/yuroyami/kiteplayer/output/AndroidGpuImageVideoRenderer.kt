@@ -160,7 +160,9 @@ public class AndroidGpuImageVideoRenderer(
     private val closed = atomic(false)
     private val bridgeFailure = atomic<Throwable?>(null)
     private val eventFlow = MutableSharedFlow<RendererEvent>(replay = 4, extraBufferCapacity = 4)
-    private val bridge = OesRgbaBridge(::publishImage, ::recordSuperseded, ::bridgeFailed)
+    private val bridge = OesRgbaBridge(::publishImage, ::recordSuperseded, ::bridgeFailed) {
+        eventFlow.tryEmit(RendererEvent.SurfaceAvailable)
+    }
 
     /**
      * The render-quality passes. This tier blits OES to an RGBA8 image, so eight bits is
@@ -584,6 +586,8 @@ private class OesRgbaBridge(
     private val publish: (AndroidGpuImageFrame) -> Unit,
     private val recordSuperseded: (Long) -> Unit,
     private val reportFailure: (Throwable) -> Unit,
+    /** Asks for the picture again, now that the view can show it, or more of it (#1501). */
+    private val wantPicture: () -> Unit,
 ) : AutoCloseable {
     private val thread = HandlerThread("kiteplayer-compose-gpu").apply { start() }
     private val handler = Handler(thread.looper)
@@ -665,6 +669,7 @@ private class OesRgbaBridge(
                         publish,
                         recordSuperseded,
                         reportFailure,
+                        wantPicture,
                     )
                 },
             )
@@ -861,6 +866,8 @@ internal class GlState private constructor(
     private val publish: (AndroidGpuImageFrame) -> Unit,
     private val recordSuperseded: (Long) -> Unit,
     private val reportFailure: (Throwable) -> Unit,
+    /** Asks for the picture again, now that the view can show it, or more of it (#1501). */
+    private val wantPicture: () -> Unit,
     private val display: EGLDisplay,
     private val config: EGLConfig,
     private val context: EGLContext,
@@ -976,6 +983,8 @@ internal class GlState private constructor(
     private var plainBlit: BlitProgram? = null
     private var debandFirst: DebandFirstGl? = null
     private var debandFirstRefused = false
+    private var halfSizes: HalfSizesGl? = null
+    private var halfSizesRefused = false
 
     /** Tiers this context could not run, each logged once and never tried again. */
     private val refusedUpscalers = mutableSetOf<io.github.yuroyami.kiteplayer.AnimationUpscaler>()
@@ -1038,6 +1047,8 @@ internal class GlState private constructor(
         if (closed) return
         // Taking the picture off starts the flash guard's history afresh.
         flashGuardForgets.set(true)
+        lostPicture = false
+        shownOutputSize = null
         frameConfigurations.discardPending()
         dropHeld()
         releaseSmooth()
@@ -1048,7 +1059,22 @@ internal class GlState private constructor(
         if (closed) return
         val bufferSize = configuredBufferSize ?: return
         configure(bufferSize, configuredRotation, configuredColorSpace, configuredMirrored, configuredCrop)
+        val output = configuredOutputSize ?: return
+        val shown = shownOutputSize
+        // A playing film brings its next frame at the new size by itself. A paused one keeps the last
+        // picture, or none, so the engine is told and decodes it once more.
+        if (if (shown == null) lostPicture else output.width > shown.width || output.height > shown.height) {
+            lostPicture = false
+            shownOutputSize = output
+            wantPicture()
+        }
     }
+
+    /** The size of the last picture drawn, or null with none. */
+    private var shownOutputSize: VideoSize? = null
+
+    /** True when a picture came while the view had no size, so nobody saw it. */
+    private var lostPicture = false
 
     private fun drawNewestFrame() {
         if (closed) return
@@ -1089,10 +1115,14 @@ internal class GlState private constructor(
         val sourceSize = configuredSourceSize ?: frameConfiguration.size
         if (outputSize == null) {
             // The frame reached the bridge, but there is deliberately no Compose node to receive it.
+            lostPicture = true
+            shownOutputSize = null
             recordSuperseded(1L)
             return
         }
         val queue = checkNotNull(outputQueue) { "an active GPU viewport has no RGBA output queue" }
+        lostPicture = false
+        shownOutputSize = outputSize
         if (!queue.beginOutput()) {
             // ImageReader would be allowed to block the GL producer while all immutable buffers are
             // still leased by Compose. Dropping this newest latch keeps render and close bounded.
@@ -1120,10 +1150,17 @@ internal class GlState private constructor(
                 -1
             }
             val framebuffer = if (smooth) smoothFramebuffers[nextIndex] else 0
+            // The external texture's chroma has half the rows and columns, so its outermost centre
+            // is a whole source texel in.
+            val inside = if (crop != null) CROPPED_READ_MARGIN else 0f
+            val small = drawsSmall(sourceSize.width, sourceSize.height, outputSize.width, outputSize.height)
+            if (!small) halfSizes?.releaseTextures()
             val drawnAhead = if (upscaler != null) {
-                drawUpscaledOrRefuse(upscaler, outputSize, seed, adjusted, framebuffer)
+                drawUpscaledOrRefuse(upscaler, outputSize, seed, adjusted, framebuffer, inside)
+            } else if (small) {
+                drawSmallOrNot(sourceSize, outputSize, seed, adjusted, framebuffer, inside)
             } else {
-                drawDebandedThenScaledOrNot(sourceSize, outputSize, seed, adjusted, framebuffer)
+                drawDebandedThenScaledOrNot(sourceSize, outputSize, seed, adjusted, framebuffer, inside)
             }
             if (!drawnAhead) {
                 if (smooth) GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer)
@@ -1143,6 +1180,7 @@ internal class GlState private constructor(
                     seed,
                     bicubic.get(),
                     linearLight.get(),
+                    inside,
                 )
             }
             glCheck("draw external texture")
@@ -1252,6 +1290,7 @@ internal class GlState private constructor(
         seed: Float,
         adjusted: FloatArray?,
         outputFramebuffer: Int,
+        inside: Float,
     ): Boolean =
         try {
             drawUpscaled(
@@ -1272,6 +1311,7 @@ internal class GlState private constructor(
                 seed,
                 bicubic.get(),
                 linearLight.get(),
+                inside,
             )
             glCheck("draw the upscaled picture")
             true
@@ -1291,6 +1331,7 @@ internal class GlState private constructor(
         seed: Float,
         adjusted: FloatArray?,
         outputFramebuffer: Int,
+        inside: Float,
     ): Boolean {
         if (debandThreshold.get() <= 0f || !bicubic.get() || debandFirstRefused) {
             debandFirst?.releaseTextures()
@@ -1317,6 +1358,7 @@ internal class GlState private constructor(
                 debandGrain.get(),
                 seed,
                 linearLight.get(),
+                inside,
             )
             glCheck("draw the debanded picture with the kernel")
             true
@@ -1327,6 +1369,40 @@ internal class GlState private constructor(
             debandFirst = null
             for (attempt in 0 until 16) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break
             KiteLog.log(UPSCALE_LOG_TAG, "debanding with the kernel is one pass on this GPU: ${failure.message}")
+            false
+        }
+    }
+
+    /**
+     * Draws a picture shown under half its size through half sizes of it (#1441). Returns false when
+     * this context cannot hold one, and the blit then draws alone.
+     */
+    private fun drawSmallOrNot(
+        sourceSize: VideoSize,
+        outputSize: VideoSize,
+        seed: Float,
+        adjusted: FloatArray?,
+        outputFramebuffer: Int,
+        inside: Float,
+    ): Boolean {
+        if (halfSizesRefused) return false
+        return try {
+            val halves = halfSizes ?: HalfSizesGl().also { halfSizes = it }
+            if (plainBlit == null) plainBlit = BlitProgram(linkProgram(VERTEX_SHADER, PLAIN_FRAGMENT_SHADER))
+            halves.draw(
+                blit, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture, transform, sourceSize.width, sourceSize.height,
+                checkNotNull(plainBlit), TEX_COORDS, outputFramebuffer, outputSize.width, outputSize.height,
+                adjusted, ditherStep.get(), debandThreshold.get(), debandRange.get(), debandGrain.get(), seed,
+                linearLight.get(), inside,
+            )
+            glCheck("draw the picture through its half sizes")
+            true
+        } catch (failure: Exception) {
+            halfSizesRefused = true
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            halfSizes?.releaseTextures()
+            for (attempt in 0 until 16) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break
+            KiteLog.log(UPSCALE_LOG_TAG, "a small picture is one pass on this GPU: ${failure.message}")
             false
         }
     }
@@ -1615,6 +1691,10 @@ internal class GlState private constructor(
             debandFirst?.close()
             debandFirst = null
         }
+        failure = cleanupFailure(failure) {
+            halfSizes?.close()
+            halfSizes = null
+        }
         failure = cleanupFailure(failure) { flashMeter.close() }
         failure = cleanupFailure(failure) {
             GLES20.glDeleteProgram(blit.program)
@@ -1680,7 +1760,7 @@ internal class GlState private constructor(
             attribute vec2 aPosition;
             attribute vec2 aTexCoord;
             uniform mat4 uTexMatrix;
-            uniform vec2 uSourceSize;
+            uniform highp vec2 uSourceSize;
             varying vec2 vTexCoord;
             varying vec2 vSourceCoord;
             varying vec2 vStepX;
@@ -1747,10 +1827,24 @@ internal class GlState private constructor(
             uniform float uDebandSeed;
             uniform float uBicubic;
             uniform float uLinearLight;
+            uniform float uInside;
+            uniform vec2 uSourceSize;
             varying vec2 vTexCoord;
             varying vec2 vSourceCoord;
             varying vec2 vStepX;
             varying vec2 vStepY;
+
+            /* Where to read the texel that lies off source texels away. uInside keeps the read that
+             * many texels inside the picture that the crop leaves (#1440): the sampler stops at the
+             * edge of the buffer, and mixed the first hidden row into the last shown one. Zero
+             * reads as before, bit for bit. */
+            vec2 kpAt(vec2 off) {
+                if (uInside > 0.0) {
+                    vec2 margin = min(vec2(uInside), uSourceSize * 0.5);
+                    off = clamp(vSourceCoord + off, margin, uSourceSize - margin) - vSourceCoord;
+                }
+                return vTexCoord + off.x * vStepX + off.y * vStepY;
+            }
 
             float kpHash(vec2 p, float seed) {
                 return fract(sin(dot(vec3(p, seed), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
@@ -1809,7 +1903,7 @@ internal class GlState private constructor(
                     for (int i = 0; i < 4; i++) {
                         float dx = first.x + float(i);
                         float w = kpCubicWeight(dx) * wy;
-                        vec4 tap = texture2D(uTexture, vTexCoord + dx * vStepX + dy * vStepY);
+                        vec4 tap = texture2D(uTexture, kpAt(vec2(dx, dy)));
                         if (inLight > 0.5) tap.rgb = kpToLight(tap.rgb);
                         sum += w * tap;
                         weight += w;
@@ -1826,10 +1920,10 @@ internal class GlState private constructor(
                 vec2 f = fract(vSourceCoord - 0.5);
                 vec2 near = -f;
                 vec2 far = 1.0 - f;
-                vec3 a = kpToLight(texture2D(uTexture, vTexCoord + near.x * vStepX + near.y * vStepY).rgb);
-                vec3 b = kpToLight(texture2D(uTexture, vTexCoord + far.x * vStepX + near.y * vStepY).rgb);
-                vec3 c = kpToLight(texture2D(uTexture, vTexCoord + near.x * vStepX + far.y * vStepY).rgb);
-                vec3 d = kpToLight(texture2D(uTexture, vTexCoord + far.x * vStepX + far.y * vStepY).rgb);
+                vec3 a = kpToLight(texture2D(uTexture, kpAt(near)).rgb);
+                vec3 b = kpToLight(texture2D(uTexture, kpAt(vec2(far.x, near.y))).rgb);
+                vec3 c = kpToLight(texture2D(uTexture, kpAt(vec2(near.x, far.y))).rgb);
+                vec3 d = kpToLight(texture2D(uTexture, kpAt(far)).rgb);
                 return vec4(mix(mix(a, b, f.x), mix(c, d, f.x), f.y), 1.0);
             }
 
@@ -1851,7 +1945,7 @@ internal class GlState private constructor(
                         c = kpBilinearLight();
                         c.rgb = kpFromLight(c.rgb);
                     } else {
-                        c = texture2D(uTexture, vTexCoord);
+                        c = texture2D(uTexture, kpAt(vec2(0.0)));
                     }
                     float angle = kpHash(gl_FragCoord.xy, uDebandSeed) * 6.2831853;
                     float ca = cos(angle);
@@ -1859,12 +1953,12 @@ internal class GlState private constructor(
                     /* The ring is walked in SOURCE texels, which is what the radius means and what
                      * the Metal body already did. Rotating the source basis rather than the raw
                      * coordinate also keeps the ring round when the two axes scale differently. */
-                    vec2 dir = (ca * vStepX + sa * vStepY) * uDebandRange;
-                    vec2 perp = (-sa * vStepX + ca * vStepY) * uDebandRange;
-                    vec3 a = texture2D(uTexture, vTexCoord + dir).rgb;
-                    vec3 b = texture2D(uTexture, vTexCoord - dir).rgb;
-                    vec3 d = texture2D(uTexture, vTexCoord + perp).rgb;
-                    vec3 e = texture2D(uTexture, vTexCoord - perp).rgb;
+                    vec2 dir = vec2(ca, sa) * uDebandRange;
+                    vec2 perp = vec2(-sa, ca) * uDebandRange;
+                    vec3 a = texture2D(uTexture, kpAt(dir)).rgb;
+                    vec3 b = texture2D(uTexture, kpAt(-dir)).rgb;
+                    vec3 d = texture2D(uTexture, kpAt(perp)).rgb;
+                    vec3 e = texture2D(uTexture, kpAt(-perp)).rgb;
                     vec3 avg = (a + b + d + e) * 0.25;
                     /* Per channel, and against the AVERAGE rather than the worst tap: a one step
                      * band is smaller than any usable worst-tap threshold, so that test would
@@ -1885,7 +1979,7 @@ internal class GlState private constructor(
                     c = kpBilinearLight();
                     c.rgb = kpFromLight(c.rgb);
                 } else {
-                    c = texture2D(uTexture, vTexCoord);
+                    c = texture2D(uTexture, kpAt(vec2(0.0)));
                 }
                 if (uColorEnabled > 0.5) {
                     c.rgb = clamp(uColorMatrix * c.rgb + uColorOffset, 0.0, 1.0);
@@ -1963,6 +2057,9 @@ internal class GlState private constructor(
             0f, 1f, 0f, 1f,
         )
 
+        /** How far inside a cropped picture the reads of MediaCodec's texture stay, in source texels. */
+        const val CROPPED_READ_MARGIN = 1f
+
         const val UPSCALE_LOG_TAG = "KiteGpuBridge"
 
         const val MAX_OUTPUT_FACTS = 32
@@ -2008,6 +2105,7 @@ internal class GlState private constructor(
             publish: (AndroidGpuImageFrame) -> Unit,
             recordSuperseded: (Long) -> Unit,
             reportFailure: (Throwable) -> Unit,
+            wantPicture: () -> Unit,
         ): GlState {
             val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
             check(display !== EGL14.EGL_NO_DISPLAY) { "EGL has no display" }
@@ -2093,6 +2191,7 @@ internal class GlState private constructor(
                     publish = publish,
                     recordSuperseded = recordSuperseded,
                     reportFailure = reportFailure,
+                    wantPicture = wantPicture,
                     display = display,
                     config = config,
                     context = context,
@@ -2216,6 +2315,7 @@ internal class BlitProgram(val program: Int) {
     private val sourceSizeUniform = GLES20.glGetUniformLocation(program, "uSourceSize")
     private val bicubicUniform = GLES20.glGetUniformLocation(program, "uBicubic")
     private val linearLightUniform = GLES20.glGetUniformLocation(program, "uLinearLight")
+    private val insideUniform = GLES20.glGetUniformLocation(program, "uInside")
 
     init {
         check(
@@ -2245,6 +2345,8 @@ internal class BlitProgram(val program: Int) {
         debandSeed: Float,
         bicubic: Boolean,
         linearLight: Boolean,
+        /** How far inside the picture every read stays, in source texels, or 0 for no bound (#1440). */
+        inside: Float = 0f,
     ) {
         GLES20.glUseProgram(program)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -2276,6 +2378,7 @@ internal class BlitProgram(val program: Int) {
         GLES20.glUniform1f(debandSeedUniform, debandSeed)
         GLES20.glUniform1f(bicubicUniform, if (bicubic) 1f else 0f)
         GLES20.glUniform1f(linearLightUniform, if (linearLight) 1f else 0f)
+        GLES20.glUniform1f(insideUniform, inside)
         GLES20.glEnableVertexAttribArray(position)
         GLES20.glEnableVertexAttribArray(texCoord)
         GlState.VERTICES.position(0)

@@ -50,6 +50,8 @@ import platform.CoreGraphics.CGSizeMake
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 import kotlin.math.PI
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * Draws frames into an [AppKitWindow].
@@ -224,16 +226,20 @@ public class AppKitVideoRenderer internal constructor(
     private val workerJob: Job = worker.launch {
         try {
             while (!closed.value) {
-                signal.receive()
+                // A changed cue that no frame came to carry wakes the worker too.
+                val wait = redraws.nanosUntilDue()
+                if (wait == null) {
+                    signal.receive()
+                } else if (wait > 0) {
+                    withTimeoutOrNull(wait.nanoseconds) { signal.receive() }
+                }
                 // The clear comes first, so a frame presented after it is drawn over the
                 // background rather than under it.
                 if (clearWanted.getAndSet(false)) takeOffPicture()
                 convertPending()
                 // An overlay change during a pause re-composites the retained pixels;
                 // a converted frame above already baked the new overlay in.
-                if (redrawWanted.getAndSet(false) && pending.value == null) redrawRetained()
-                // getAndSet(false) is the whole consumption: the old else-arm
-                // blindly wrote false over a request that raced in after the read.
+                if (pending.value == null && redraws.due()) redrawRetained()
             }
         } catch (_: ClosedReceiveChannelException) {
             // close() closed the signal channel. That is the ordinary way out of this loop, not a fault:
@@ -302,6 +308,8 @@ public class AppKitVideoRenderer internal constructor(
         // conversion this worker had not started yet; close() drains the slot after the join.
         if (closed.value) return
         val frame = pending.getAndSet(null) ?: return
+        // Taken before the draw reads any of them, so a change that comes later asks for its own.
+        val owed = redraws.take()
         val ptsUs = frame.pts.micros
         val width = frame.size.width
         val height = frame.size.height
@@ -339,9 +347,11 @@ public class AppKitVideoRenderer internal constructor(
         }
 
         if (image == null) {
+            redraws.putBack(owed)
             failed.incrementAndGet()
             return
         }
+        redraws.frameDrawn()
         deliver(image, ptsUs)
     }
 
@@ -645,7 +655,7 @@ public class AppKitVideoRenderer internal constructor(
 
     private fun requestRedraw() {
         if (closed.value) return
-        redrawWanted.value = true
+        redraws.ask()
         signal.trySend(Unit)
     }
 
@@ -663,7 +673,7 @@ public class AppKitVideoRenderer internal constructor(
     private var retainedRotation: Int = 0
     private var retainedMirrored: Boolean = false
     private var retainedCrop: PictureCrop? = null
-    private val redrawWanted = kotlinx.atomicfu.atomic(false)
+    private val redraws = RedrawRequests(AppleHostClock::nanos)
 
     /** True from a clear until the next frame converts, so a redraw shows the background. */
     private var pictureCleared: Boolean = false
@@ -697,6 +707,7 @@ public class AppKitVideoRenderer internal constructor(
         retainedRgba = null
         retainedCrop = null
         pictureCleared = true
+        redraws.pictureGone()
         flashGuard.forget()
         flashFactor = 1f
         deliverBackground()
@@ -771,7 +782,7 @@ public class AppKitVideoRenderer internal constructor(
     override suspend fun setOverlay(overlay: SubtitleOverlay?) {
         overlaySlot.value = overlay
         // A paused picture shows the change too.
-        redrawWanted.value = true
+        redraws.askWithPicture()
         signal.trySend(Unit)
     }
 

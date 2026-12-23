@@ -11,7 +11,6 @@ import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -327,7 +326,12 @@ internal class RecordingRenderer(
     /** True while the last thing this renderer was told is a picture, not that none plays (#530). */
     val showsPicture: Boolean get() = received.size > (clearedAt.lastOrNull() ?: 0)
 
-    override val events: Flow<RendererEvent> = emptyFlow()
+    override val events: kotlinx.coroutines.flow.MutableSharedFlow<RendererEvent> =
+        kotlinx.coroutines.flow.MutableSharedFlow(extraBufferCapacity = 16)
+
+    fun emit(event: RendererEvent) {
+        check(events.tryEmit(event))
+    }
 
     override fun close() = Unit
 }

@@ -15761,6 +15761,7 @@ internal class PlaybackCore(
     private val droppedEvents = atomic(0L)
 
     private fun warn(warning: PlaybackWarning) {
+        if (warning is PlaybackWarning.SourceDamaged && !damageTold.compareAndSet(expect = false, update = true)) return
         // The bounded history first: the event feed replays nothing to a late collector,
         // and a bug report is exactly a late collector, so the record cannot live only there.
         kotlinx.atomicfu.locks.synchronized(warningFence) {

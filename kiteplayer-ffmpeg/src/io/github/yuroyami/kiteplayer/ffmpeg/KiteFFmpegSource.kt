@@ -84,6 +84,7 @@ import io.github.yuroyami.kiteffmpeg.ptsMicros
 import io.github.yuroyami.kiteffmpeg.Frame as KiteFrame
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.ComparableTimeMark
@@ -647,7 +648,7 @@ public class KiteFFmpegSource internal constructor(
         // Only a packet read waits at the end of a file still being written (#430).
         growing?.waitAtEnd = true
         val read = try {
-            reader.read()
+            readPastDamage(reader)
         } catch (failure: FFmpegException) {
             // A protocol's own read timeout fired, so the sender went quiet. That is a stall, the
             // same error a MediaIo reader's stall timeout gives, not a generic demuxer failure (#863).
@@ -663,7 +664,10 @@ public class KiteFFmpegSource internal constructor(
         } finally {
             growing?.waitAtEnd = false
         }
-        if (read != null) lastPacketAt = TimeSource.Monotonic.markNow()
+        if (read != null) {
+            lastPacketAt = TimeSource.Monotonic.markNow()
+            (read.dtsMicros ?: read.ptsMicros)?.let { lastReadUs = it }
+        }
         val packet = read ?: run {
             // FFmpeg skips what it cannot read, so a stream whose server stopped answering ends here too.
             hls?.failureAtEnd()?.let { throw it }
@@ -707,6 +711,30 @@ public class KiteFFmpegSource internal constructor(
             newContainerTags = newTags,
             newTimedEvents = events,
         )
+    }
+
+    /** Where the reads are, in microseconds of the source's timeline. */
+    private var lastReadUs = 0L
+    private var damageTold = false
+
+    /**
+     * The next packet, past any damage (#1137). FFmpeg answers a hole in a file with invalid data and
+     * reads on at the next call, so one such answer is no reason to stop. As many in a row as mpv
+     * takes, with no packet between them, are.
+     */
+    private suspend fun readPastDamage(reader: SourceReader): SourcePacket? {
+        var refusals = 0
+        while (true) {
+            try {
+                return reader.read()
+            } catch (failure: FFmpegException) {
+                if (failure.error !is FFmpegError.InvalidData || ++refusals == MAX_DAMAGED_READS) throw failure
+                if (!damageTold) {
+                    damageTold = true
+                    onWarning(PlaybackWarning.SourceDamaged(lastReadUs.microseconds))
+                }
+            }
+        }
     }
 
     /** The table the engine last saw, which a keyframe search can leave behind [layout]. */
@@ -1056,6 +1084,9 @@ internal class ResumeShift(
  * the one before: the same 32 MB KiteFFmpeg's backward seek reads to check its own landing.
  */
 private const val KEYFRAME_SEARCH_BYTES: Long = 32L * 1024 * 1024
+
+/** How many reads in a row may answer invalid data before the file counts as broken, as in mpv. */
+private const val MAX_DAMAGED_READS: Int = 10
 
 /**
  * The last resort step between two synthesised video timestamps: 40 milliseconds, or 25 frames a

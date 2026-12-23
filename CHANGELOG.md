@@ -502,6 +502,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A file with a missing piece plays up to it and goes on after it, with the warning `SourceDamaged`,
+  where playback ended up to 30 seconds before it (#1137).
 - An item with a `startPosition` shows that place first, not a picture from up to ten seconds before
   it (#1133).
 - `captureFrame` on a paused player returns the picture on screen and leaves it there, where it

@@ -23,23 +23,24 @@ import platform.CoreGraphics.CGImageRelease
  */
 internal class OverlayImageCache(
     /** Turns one bitmap into a CGImage the cache then owns. Null means the bitmap was refused. */
-    private val build: (RgbaBitmap) -> CGImageRef?,
+    build: (RgbaBitmap) -> CGImageRef?,
 ) {
+    /** One image for each bitmap, kept while the overlay shows the same bitmap (#1378). */
+    private val parts = OverlayParts<CGImageRef>(release = { CGImageRelease(it) }, build = build)
     private var key: Long = Long.MIN_VALUE
     private var images: List<CGImageRef?> = emptyList()
 
     /** The CGImages for [overlay], in its own image order. Every reference stays cache-owned. */
     fun imagesFor(overlay: SubtitleOverlay): List<CGImageRef?> {
         if (key == overlay.contentHash && images.size == overlay.images.size) return images
-        release()
-        images = overlay.images.map { build(it.bitmap) }
+        images = parts.update(overlay.images)
         key = overlay.contentHash
         return images
     }
 
     /** Gives every held reference back. The renderer's close calls this once the worker is out. */
     fun release() {
-        images.forEach { it?.let(::CGImageRelease) }
+        parts.clear()
         images = emptyList()
         key = Long.MIN_VALUE
     }

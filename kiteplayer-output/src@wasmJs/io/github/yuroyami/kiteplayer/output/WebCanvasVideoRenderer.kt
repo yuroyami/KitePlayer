@@ -380,23 +380,28 @@ public class WebCanvasVideoRenderer(
         if (current == null) {
             if (overlayHash != null) {
                 overlayHash = null
+                overlayParts.clear()
                 webClearOverlay(s)
             }
             return
         }
         if (overlayHash != current.contentHash) {
             webBeginOverlay(s, current.images.size)
-            current.images.forEach { image ->
-                val bitmap = image.bitmap
-                val handle = webOverlayImage(s, bitmap.width, bitmap.height, image.x, image.y)
-                if (handle != null) webStraightAlphaInto(overlayPixels(bitmap), webImageData(handle))
-                webOverlayCommit(s, handle)
-            }
+            val canvases = overlayParts.update(current.images)
+            current.images.forEachIndexed { index, image -> webOverlayCommit(s, canvases[index], image.x, image.y) }
             overlayHash = current.contentHash
         }
         val scaleX = if (current.viewportWidth > 0) viewportWidth.toFloat() / current.viewportWidth else 1f
         val scaleY = if (current.viewportHeight > 0) viewportHeight.toFloat() / current.viewportHeight else 1f
         webPaintOverlay(s, scaleX, scaleY)
+    }
+
+    /** One canvas for each overlay bitmap, kept while the overlay shows the same bitmap (#1378). */
+    private val overlayParts = OverlayParts<JsAny> { bitmap ->
+        webOverlayImage(bitmap.width, bitmap.height)?.also { handle ->
+            webStraightAlphaInto(overlayPixels(bitmap), webImageData(handle))
+            webPutImage(handle)
+        }
     }
 
     /**
@@ -680,17 +685,17 @@ private external fun webResizeCanvas(state: JsAny, width: Int, height: Int)
 private external fun webBeginOverlay(state: JsAny, count: Int)
 
 @JsFun(
-    """(s, w, h, x, y) => {
+    """(w, h) => {
       const c = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(w, h)
               : (typeof document !== 'undefined') ? Object.assign(document.createElement('canvas'), { width: w, height: h })
               : null;
       if (!c) return null;
       const g = c.getContext('2d');
       if (!g) return null;
-      return { canvas: c, ctx: g, image: g.createImageData(w, h), x: x, y: y };
+      return { canvas: c, ctx: g, image: g.createImageData(w, h) };
     }""",
 )
-private external fun webOverlayImage(state: JsAny, width: Int, height: Int, x: Int, y: Int): JsAny?
+private external fun webOverlayImage(width: Int, height: Int): JsAny?
 
 /**
  * The premultiplied RGBA of [bitmap] as a JavaScript `Uint8Array`: the typesetter's own array when
@@ -733,8 +738,12 @@ private external fun webImageData(handle: JsAny): JsAny
 )
 internal external fun webStraightAlphaInto(source: JsAny, destination: JsAny)
 
-@JsFun("(s, h) => { if (h) { h.ctx.putImageData(h.image, 0, 0); s.overlay.push(h); } }")
-private external fun webOverlayCommit(state: JsAny, handle: JsAny?)
+// The canvas keeps the pixels, so the copy they came in goes.
+@JsFun("(h) => { h.ctx.putImageData(h.image, 0, 0); h.image = null; }")
+private external fun webPutImage(handle: JsAny)
+
+@JsFun("(s, h, x, y) => { if (h) s.overlay.push({ canvas: h.canvas, x: x, y: y }); }")
+private external fun webOverlayCommit(state: JsAny, handle: JsAny?, x: Int, y: Int)
 
 /** Over the picture, untransformed, with the overlay's viewport scaled onto the whole canvas. */
 @JsFun(

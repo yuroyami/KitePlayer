@@ -360,6 +360,9 @@ internal class KiteVideoRenderer(
         hardwareRenderer?.setRenderQuality(quality)
     }
 
+    /** The images of the published overlay, by the bitmap each was made of. */
+    private var overlayImages: Map<io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap, ImageBitmap> = emptyMap()
+
     /** The contentHash the published overlay was built from, so an unchanged one is not rebuilt. */
     private var overlayHash: Long = Long.MIN_VALUE
 
@@ -737,12 +740,14 @@ internal class KiteVideoRenderer(
         if (overlay == null || overlay.images.isEmpty()) {
             if (overlayHash != Long.MIN_VALUE) {
                 overlayHash = Long.MIN_VALUE
+                overlayImages = emptyMap()
                 publishOverlay(null)
             }
             return
         }
         if (overlay.contentHash == overlayHash) return
         var anyFailed = false
+        val made = HashMap<io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap, ImageBitmap>()
         val items = overlay.images.mapNotNull { image ->
             val bitmap = image.bitmap
             if (bitmap.width <= 0 || bitmap.height <= 0) return@mapNotNull null
@@ -752,7 +757,8 @@ internal class KiteVideoRenderer(
                 width = bitmap.width,
                 height = bitmap.height,
                 image = try {
-                    makeOverlayImage(bitmap.pixels, bitmap.width, bitmap.height)
+                    // RgbaBitmap compares by identity: a sign that stands still keeps its image (#1378).
+                    (overlayImages[bitmap] ?: makeOverlayImage(bitmap.pixels, bitmap.width, bitmap.height)).also { made[bitmap] = it }
                 } catch (failure: Throwable) {
                     anyFailed = true
                     eventFlow.tryEmit(RendererEvent.FrameFailed(failure.message ?: "building an overlay image failed"))
@@ -769,6 +775,7 @@ internal class KiteVideoRenderer(
             // land between it and the publish, pinning a dead renderer's cues on screen for ever.
             if (closed.value) return
             if (!anyFailed) overlayHash = overlay.contentHash
+            overlayImages = made
             publishOverlay(
                 KiteVideoOverlay(
                     items = items,

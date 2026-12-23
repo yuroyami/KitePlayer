@@ -453,6 +453,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   brought down to that rate first (#1257).
 - Each equalizer band gives exactly the gain on its slider at its centre. Neighbouring bands used to
   add up, so a preset with several raised bands now sounds softer than before (#1239).
+- Typeset subtitles use less time and memory while a line moves beside signs that stand still: only
+  what changed is converted and uploaded (#1378).
 - The web artifacts end in `-wasm-js` again, for example `kiteplayer-wasm-js`. Kotlin Toolchain
   0.15.0 builds this release and uses the names that the Kotlin Gradle plugin uses. Releases
   0.3.0 and 0.4.0 published them with `-wasmjs`. A dependency on the module itself, such as

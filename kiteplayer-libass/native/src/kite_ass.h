@@ -44,6 +44,13 @@ _Static_assert(YCBCR_DEFAULT == KITE_HEADER_DEFAULT && YCBCR_UNKNOWN == KITE_HEA
                YCBCR_FCC_PC == KITE_HEADER_FCC_PC,
                "libass's ASS_YCbCrMatrix values moved");
 
+/* One image of a packed picture: the bitmap of libass and the colour it was drawn in. */
+typedef struct {
+    const unsigned char *bitmap;
+    int width, height, stride;
+    uint32_t color;
+} kite_part;
+
 typedef struct kite_ass {
     ASS_Library *library;
     ASS_Renderer *renderer;
@@ -84,6 +91,12 @@ typedef struct kite_ass {
      * frames on a track with no events and compares the next real frame against the last real one,
      * so "went empty" and "came back" are decided here, not there. */
     int last_regions;
+
+    /* What the last packed picture was made of, so a part that did not change is not packed again
+     * (#1378). libass keeps the bitmaps of a picture until the next one is drawn, so an address here
+     * is never one that it used again. Emptied for a picture that force_next asks for. */
+    kite_part *parts, *next_parts;
+    int part_count, part_capacity;
 } kite_ass;
 
 /* libass prints every message below level 5 to stderr unless told otherwise. A player's stderr is
@@ -128,6 +141,8 @@ static inline void kite_ass_close(kite_ass *self) {
     free(self->fallback_family);
     free(self->style_font);
     free(self->packed);
+    free(self->parts);
+    free(self->next_parts);
     free(self);
 }
 
@@ -379,22 +394,63 @@ static inline void kite_ass_put_int(unsigned char *at, int32_t value) {
     memcpy(at, &value, sizeof(int32_t));
 }
 
-/* Packs the image list into self->packed. Returns 0 when the total would pass the ceiling. */
+/* The place of a part in the last packed picture, or -1. The parts keep their order from one frame
+ * to the next, so the search starts behind the last hit and looks at no more than a few. */
+#define KITE_PART_SEARCH 64
+static inline int kite_ass_find_part(const kite_ass *self, const kite_part *part, int from) {
+    int tries = self->part_count < KITE_PART_SEARCH ? self->part_count : KITE_PART_SEARCH;
+    for (int step = 0; step < tries; step++) {
+        int at = (from + step) % self->part_count;
+        const kite_part *old = &self->parts[at];
+        if (old->bitmap == part->bitmap && old->width == part->width && old->height == part->height &&
+            old->stride == part->stride && old->color == part->color) return at;
+    }
+    return -1;
+}
+
+/*
+ * Packs the image list into self->packed. A region whose pixels are those of a region of the last
+ * packed picture carries no pixels: its byte count is -(index of that region + 1) (#1378). Returns 0
+ * when the total would pass the ceiling, or when memory ran out.
+ */
 static inline int kite_ass_pack(kite_ass *self, ASS_Image *image) {
     int count = 0;
+    if (self->force_next) self->part_count = 0;
+    for (ASS_Image *at = image; at; at = at->next) {
+        if (at->w > 0 && at->h > 0 && at->bitmap) count++;
+    }
+    if (count > self->part_capacity) {
+        kite_part *next = (kite_part *) realloc(self->next_parts, (size_t) count * sizeof(kite_part));
+        if (next) self->next_parts = next;
+        kite_part *old = next ? (kite_part *) realloc(self->parts, (size_t) count * sizeof(kite_part)) : NULL;
+        if (!old) return 0;
+        self->parts = old;
+        self->part_capacity = count;
+    }
+
+    int header = self->track ? (int) self->track->YCbCrMatrix : KITE_HEADER_DEFAULT;
     size_t pixel_bytes = 0;
     size_t header_bytes = sizeof(int32_t);
+    int index = 0, from = 0;
     for (ASS_Image *at = image; at; at = at->next) {
         if (at->w <= 0 || at->h <= 0 || !at->bitmap) continue;
+        kite_part *part = &self->next_parts[index++];
+        part->bitmap = at->bitmap;
+        part->width = at->w;
+        part->height = at->h;
+        part->stride = at->stride;
+        part->color = kite_ass_match_color(at->color, header, self->video_matrix, self->video_full);
+        int same = kite_ass_find_part(self, part, from);
+        if (same >= 0) from = same + 1;
         size_t bytes = kite_region_bytes(at->w, at->h);
-        if (bytes == 0 ||
-            kite_add_passes_ceiling(pixel_bytes, bytes) ||
+        if (bytes == 0) return 0;
+        if (same >= 0) bytes = 0;
+        if (kite_add_passes_ceiling(pixel_bytes, bytes) ||
             kite_add_passes_ceiling(header_bytes + pixel_bytes, 5u * sizeof(int32_t))) {
             return 0;
         }
         pixel_bytes += bytes;
         header_bytes += 5u * sizeof(int32_t);
-        count++;
     }
     size_t total = header_bytes + pixel_bytes;
     if (total > self->packed_capacity) {
@@ -404,40 +460,55 @@ static inline int kite_ass_pack(kite_ass *self, ASS_Image *image) {
         self->packed_capacity = total;
     }
     unsigned char *packed = self->packed;
-    int header = self->track ? (int) self->track->YCbCrMatrix : KITE_HEADER_DEFAULT;
     kite_ass_put_int(packed, count);
     size_t header_at = sizeof(int32_t);
     size_t pixel_at = header_bytes;
+    index = 0;
+    from = 0;
     for (ASS_Image *at = image; at; at = at->next) {
         if (at->w <= 0 || at->h <= 0 || !at->bitmap) continue;
-        int width = at->w, height = at->h, stride = at->stride;
-        uint32_t color = kite_ass_match_color(at->color, header, self->video_matrix, self->video_full);
-        int red = (int) ((color >> 24) & 0xFF);
-        int green = (int) ((color >> 16) & 0xFF);
-        int blue = (int) ((color >> 8) & 0xFF);
-        int opacity = 255 - (int) (color & 0xFF);
+        const kite_part *part = &self->next_parts[index++];
+        int same = kite_ass_find_part(self, part, from);
+        if (same >= 0) from = same + 1;
 
-        kite_ass_put_int(packed + header_at, at->dst_x);  header_at += sizeof(int32_t);
-        kite_ass_put_int(packed + header_at, at->dst_y);  header_at += sizeof(int32_t);
-        kite_ass_put_int(packed + header_at, width);      header_at += sizeof(int32_t);
-        kite_ass_put_int(packed + header_at, height);     header_at += sizeof(int32_t);
+        kite_ass_put_int(packed + header_at, at->dst_x);    header_at += sizeof(int32_t);
+        kite_ass_put_int(packed + header_at, at->dst_y);    header_at += sizeof(int32_t);
+        kite_ass_put_int(packed + header_at, part->width);  header_at += sizeof(int32_t);
+        kite_ass_put_int(packed + header_at, part->height); header_at += sizeof(int32_t);
         /* In size_t: the counting pass proved this fits an int32, and int arithmetic on the way
          * there would be signed overflow. */
-        kite_ass_put_int(packed + header_at, (int32_t) ((size_t) width * (size_t) height * 4u));
+        kite_ass_put_int(packed + header_at, same >= 0
+                         ? -(int32_t) same - 1
+                         : (int32_t) ((size_t) part->width * (size_t) part->height * 4u));
         header_at += sizeof(int32_t);
+        if (same >= 0) continue;
 
-        for (int row = 0; row < height; row++) {
-            const unsigned char *source = at->bitmap + (size_t) row * (size_t) stride;
-            for (int column = 0; column < width; column++) {
-                int coverage = source[column];
-                int alpha = (coverage * opacity) / 255;
-                packed[pixel_at++] = (unsigned char) ((red * alpha) / 255);
-                packed[pixel_at++] = (unsigned char) ((green * alpha) / 255);
-                packed[pixel_at++] = (unsigned char) ((blue * alpha) / 255);
-                packed[pixel_at++] = (unsigned char) alpha;
+        /* An image has one colour, so its 256 coverages have 256 pixels. Dividing for each pixel
+         * took five times as long (#1378). */
+        unsigned char table[256][4];
+        int red = (int) ((part->color >> 24) & 0xFF);
+        int green = (int) ((part->color >> 16) & 0xFF);
+        int blue = (int) ((part->color >> 8) & 0xFF);
+        int opacity = 255 - (int) (part->color & 0xFF);
+        for (int coverage = 0; coverage < 256; coverage++) {
+            int alpha = (coverage * opacity) / 255;
+            table[coverage][0] = (unsigned char) ((red * alpha) / 255);
+            table[coverage][1] = (unsigned char) ((green * alpha) / 255);
+            table[coverage][2] = (unsigned char) ((blue * alpha) / 255);
+            table[coverage][3] = (unsigned char) alpha;
+        }
+        for (int row = 0; row < part->height; row++) {
+            const unsigned char *source = part->bitmap + (size_t) row * (size_t) part->stride;
+            for (int column = 0; column < part->width; column++) {
+                memcpy(packed + pixel_at, table[source[column]], 4);
+                pixel_at += 4;
             }
         }
     }
+    kite_part *old = self->parts;
+    self->parts = self->next_parts;
+    self->next_parts = old;
+    self->part_count = count;
     self->packed_size = total;
     return 1;
 }

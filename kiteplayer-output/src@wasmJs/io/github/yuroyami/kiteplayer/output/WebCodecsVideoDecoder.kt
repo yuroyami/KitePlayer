@@ -62,14 +62,19 @@ internal class WebCodecsVideoDecoderFactory(
         val description = config.description?.let(::jsBytes)
         val width = size?.width ?: 0
         val height = size?.height ?: 0
-        val hardware = webCodecsDecoderConfig(config.codec, description, width, height, HARDWARE)
+        val color = webColorOf(stream)
+        val (primaries, transfer, matrix) = webColorNames(color)
+        fun configured(acceleration: String) = webCodecsDecoderConfig(
+            config.codec, description, width, height, acceleration, primaries, transfer, matrix, color.fullRange,
+        )
+        val hardware = configured(HARDWARE)
         val route = when {
             supported(hardware) -> HARDWARE
             anyRoute && config.family == WebCodecsFamily.Av1 &&
-                supported(webCodecsDecoderConfig(config.codec, description, width, height, NO_PREFERENCE)) -> NO_PREFERENCE
+                supported(configured(NO_PREFERENCE)) -> NO_PREFERENCE
             else -> return null
         }
-        val state = webCodecsOpen(webCodecsDecoderConfig(config.codec, description, width, height, route)) ?: return null
+        val state = webCodecsOpen(configured(route)) ?: return null
         return WebCodecsVideoDecoder(
             state = state,
             codec = config.codec,
@@ -194,7 +199,20 @@ internal class WebCodecsVideoFrame(
 
     override val pts: Pts = Pts(webFrameTimestamp(handle).toLong())
     override val duration: Pts? = webFrameDuration(handle).takeIf { it >= 0.0 }?.let { Pts(it.toLong()) }
-    override val size: VideoSize = VideoSize(webFrameWidth(handle), webFrameHeight(handle))
+    /**
+     * The browser's own two numbers, which are the size WebGL and the canvas read it at, with the
+     * pixel shape the file states (#1503). A browser that applied a shape already has a display size
+     * of another aspect than its visible rectangle, and then the pixels are square.
+     */
+    override val size: VideoSize = run {
+        val shape = stream.videoSize?.takeIf { it.pixelAspectNumerator > 0 && it.pixelAspectDenominator > 0 && !webFrameIsStretched(handle) }
+        VideoSize(
+            width = webFrameWidth(handle),
+            height = webFrameHeight(handle),
+            pixelAspectNumerator = shape?.pixelAspectNumerator ?: 1,
+            pixelAspectDenominator = shape?.pixelAspectDenominator ?: 1,
+        )
+    }
     override val pixelFormat: PlayerPixelFormat get() = PlayerPixelFormat.Opaque
     override val colorSpace: ColorSpaceInfo = stream.colorSpace ?: ColorSpaceInfo()
     override val rotationDegrees: Int = stream.rotationDegrees
@@ -230,15 +248,38 @@ private fun jsBytes(bytes: ByteArray): JsAny = latin1Of(bytes, bytes.size)
 @JsFun("() => typeof VideoDecoder !== 'undefined' && typeof EncodedVideoChunk !== 'undefined'")
 private external fun webHasVideoDecoder(): Boolean
 
+/**
+ * The decoder's configuration. The colour is the file's own: a string of VP9 means BT.709 without it,
+ * and H.264 and AV1 do not know a colour that only the container states (#1405). A name this browser
+ * does not know would refuse the whole configuration, so the colour is then left out.
+ *
+ * `optimizeForLatency` stays unset. It is for calls: it makes dav1d decode one frame at a time, and
+ * this player reads ahead and shows each picture at its own time (#1447).
+ */
 @JsFun(
-    """(codec, description, width, height, acceleration) => {
-      const config = { codec: codec, hardwareAcceleration: acceleration, optimizeForLatency: true };
+    """(codec, description, width, height, acceleration, primaries, transfer, matrix, fullRange) => {
+      const config = { codec: codec, hardwareAcceleration: acceleration };
+      const color = { fullRange: fullRange };
+      if (primaries) color.primaries = primaries;
+      if (transfer) color.transfer = transfer;
+      if (matrix) color.matrix = matrix;
+      try { new VideoColorSpace(color); config.colorSpace = color; } catch (e) {}
       if (description) config.description = description;
       if (width > 0 && height > 0) { config.codedWidth = width; config.codedHeight = height; }
       return config;
     }""",
 )
-private external fun webCodecsDecoderConfig(codec: String, description: JsAny?, width: Int, height: Int, acceleration: String): JsAny
+private external fun webCodecsDecoderConfig(
+    codec: String,
+    description: JsAny?,
+    width: Int,
+    height: Int,
+    acceleration: String,
+    primaries: String,
+    transfer: String,
+    matrix: String,
+    fullRange: Boolean,
+): JsAny
 
 @JsFun("(config) => VideoDecoder.isConfigSupported(config).then(r => !!(r && r.supported), () => false)")
 private external fun webIsConfigSupported(config: JsAny): Promise<JsAny?>
@@ -340,6 +381,16 @@ private external fun webFrameWidth(frame: JsAny): Int
 
 @JsFun("(f) => f.displayHeight")
 private external fun webFrameHeight(frame: JsAny): Int
+
+/** Whether the browser gave the frame another shape than its stored pixels have, past a rounding. */
+@JsFun(
+    """(f) => {
+      const v = f.visibleRect;
+      if (!v || !(v.width > 0) || !(v.height > 0)) return false;
+      return Math.abs(f.displayWidth * v.height - f.displayHeight * v.width) > Math.max(v.width, v.height);
+    }""",
+)
+private external fun webFrameIsStretched(frame: JsAny): Boolean
 
 @JsFun("(f) => f.close()")
 private external fun webFrameClose(frame: JsAny)

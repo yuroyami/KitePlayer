@@ -42,11 +42,18 @@ internal class WebGlVideoPass(context: JsAny) {
 
     /** The generation of the picture the texture holds, so an unchanged picture is not uploaded again. */
     private var uploadedPicture = -1L
+
+    /** The last picture the browser refused to take, which is not tried again. */
+    private var refusedPicture = -1L
+
+    /** Why the browser refused the picture of the last [draw], or null when it did not (#1444). */
+    var uploadFailure: String? = null
+        private set
     private var uploadedOverlay = -1L
     private var released = false
 
     /**
-     * Draws [picture] and [overlay] into the render target, bound by the caller, of [width] by
+     * Draws [staged] and [overlay] into the render target, bound by the caller, of [width] by
      * [height] device pixels. Must run inside `WebGLRenderTarget.render`.
      *
      * @return the milliseconds the picture's upload took, NaN when nothing was uploaded.
@@ -54,17 +61,30 @@ internal class WebGlVideoPass(context: JsAny) {
     fun draw(
         width: Int,
         height: Int,
-        picture: WebStagedPicture?,
+        staged: WebStagedPicture?,
         overlay: WebOverlay?,
         look: WebLook,
     ): Double {
         val s = state ?: return Double.NaN
+        var picture = staged
         if (released || failure != null || width <= 0 || height <= 0) return Double.NaN
         var uploadMillis = Double.NaN
         if (picture != null && picture.generation != uploadedPicture) {
-            uploadMillis = glvUploadPicture(s, picture.pixels, picture.size.width, picture.size.height)
-            if (uploadMillis < 0) return Double.NaN
-            uploadedPicture = picture.generation
+            if (picture.generation != refusedPicture) {
+                uploadFailure = null
+                uploadMillis = glvUploadPicture(s, picture.pixels, picture.size.width, picture.size.height)
+            }
+            if (uploadMillis >= 0) {
+                uploadedPicture = picture.generation
+            } else {
+                // The texture holds no picture of this item now, so none is drawn.
+                refusedPicture = picture.generation
+                uploadedPicture = -1L
+                uploadFailure = "this browser's GPU takes no ${picture.size.width}x${picture.size.height} picture; " +
+                    "its limit is ${glvMaxTexture(s)} pixels a side"
+                uploadMillis = Double.NaN
+                picture = null
+            }
         }
         val overlayGeneration = overlay?.generation ?: 0L
         if (overlayGeneration != uploadedOverlay) {
@@ -309,7 +329,7 @@ internal fun glColorMatrix(adjustments: VideoAdjustments, dim: Float): FloatArra
         '  outColor = vec4(o.rgb * o.a, o.a);\n' +
         '}\n';
       const overlay = '#version 300 es\n' +
-        'precision mediump float;\n' +
+        'precision highp float;\n' +
         'uniform sampler2D uImage;\n' +
         'in vec2 vUv;\n' +
         'out vec4 outColor;\n' +
@@ -390,10 +410,31 @@ private external fun glvPut4(state: JsAny, at: Int, a: Float, b: Float, c: Float
  * Uploads the staged picture. The texture is reallocated only when the picture's size changes;
  * every other frame is one `texSubImage2D` over it. Answers the call's milliseconds on the page's
  * clock, or -1 when the browser refused the size, which only an allocation can do.
+ *
+ * A picture above the GPU's largest texture is shrunk to fit it by the browser first (#1444). The
+ * places in a texture are shares of its sides, so nothing after this knows.
  */
 @JsFun(
     """(s, pixels, w, h) => {
       const gl = s.gl;
+      if (!s.max) s.max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      if (w > s.max || h > s.max) {
+        try {
+          const canvas = (cw, ch) => (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(cw, ch)
+              : Object.assign(document.createElement('canvas'), { width: cw, height: ch });
+          let source = pixels;
+          if (ArrayBuffer.isView(pixels)) {
+            source = canvas(w, h);
+            source.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, w * h * 4), w, h), 0, 0);
+          }
+          const share = Math.min(s.max / w, s.max / h);
+          const tw = Math.max(1, Math.floor(w * share)), th = Math.max(1, Math.floor(h * share));
+          if (!s.shrunk || s.shrunk.canvas.width !== tw || s.shrunk.canvas.height !== th) s.shrunk = canvas(tw, th).getContext('2d');
+          s.shrunk.imageSmoothingQuality = 'high';
+          s.shrunk.drawImage(source, 0, 0, tw, th);
+          pixels = s.shrunk.canvas; w = tw; h = th;
+        } catch (e) { return -1; }
+      }
       s.unpack();
       gl.bindTexture(gl.TEXTURE_2D, s.picture);
       const started = performance.now();
@@ -409,6 +450,9 @@ private external fun glvPut4(state: JsAny, at: Int, a: Float, b: Float, c: Float
     }""",
 )
 private external fun glvUploadPicture(state: JsAny, pixels: JsAny, width: Int, height: Int): Double
+
+@JsFun("(s) => s.max")
+private external fun glvMaxTexture(state: JsAny): Int
 
 /** Keeps the first [count] overlay textures for reuse and deletes the rest. */
 @JsFun(

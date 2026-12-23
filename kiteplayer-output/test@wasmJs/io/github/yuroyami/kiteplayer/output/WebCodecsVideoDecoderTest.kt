@@ -1,21 +1,31 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class, io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
 
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.FlashGuard
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.HwdecKind
 import io.github.yuroyami.kiteplayer.HwdecPolicy
 import io.github.yuroyami.kiteplayer.HwdecStatus
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoSize
+import io.github.yuroyami.kiteplayer.spi.VideoFlashGuard
+import io.github.yuroyami.kiteplayer.spi.ColorMatrix
+import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
+import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
+import io.github.yuroyami.kiteplayer.spi.ColorTransfer
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
+import io.github.yuroyami.kiteplayer.spi.RendererEvent
 import io.github.yuroyami.kiteplayer.spi.Vp9BitDepth
 import io.github.yuroyami.kiteplayer.spi.Vp9CodecConfiguration
 import io.github.yuroyami.kiteplayer.spi.Vp9Level
 import io.github.yuroyami.kiteplayer.spi.Vp9Profile
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.js.JsAny
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -68,8 +78,73 @@ class WebCodecsVideoDecoderTest {
     @Test
     fun vp9NamesWhatTheContainerDeclares() {
         val declared = Vp9CodecConfiguration(Vp9Profile.Profile2, Vp9Level.Level5_1, Vp9BitDepth.Ten, null)
-        assertEquals("vp09.02.51.10", webCodecsConfigOf(video("vp9", null).copy(vp9 = declared))?.codec)
-        assertEquals("vp09.00.41.08", webCodecsConfigOf(video("vp9", null))?.codec)
+        val hdr = ColorSpaceInfo(ColorMatrix.Bt2020Ncl, ColorPrimaries.Bt2020, ColorTransfer.Pq)
+        assertEquals("vp09.02.51.10.01.09.16.09.00", webCodecsConfigOf(video("vp9", null).copy(vp9 = declared, colorSpace = hdr))?.codec)
+        // A string with no colour means BT.709, so the file's own is always there (#1405).
+        assertEquals("vp09.00.41.08.01.06.06.06.00", webCodecsConfigOf(video("vp9", null))?.codec)
+    }
+
+    /** The browser is told the file's colour for every codec, and nothing about calls (#1405, #1447). */
+    @Test
+    fun theConfigurationHasTheColourOfTheFile() = runTest {
+        if (!webCodecsPresent()) return@runTest println("skipped: no WebCodecs here")
+        val seen = mutableListOf<JsAny>()
+        val factory = WebCodecsVideoDecoderFactory(supported = { seen += it; false })
+        factory.create(video("av1", AV1_RECORD), HwdecPolicy.Auto)
+        factory.create(
+            video("h264", AVC_RECORD).copy(colorSpace = ColorSpaceInfo(ColorMatrix.Bt2020Ncl, ColorPrimaries.Bt2020, ColorTransfer.Pq)),
+            HwdecPolicy.Auto,
+        )
+        assertEquals("smpte170m smpte170m smpte170m false", colourOf(seen.first()), "standard definition with nothing stated")
+        assertEquals("bt2020 pq bt2020-ncl false", colourOf(seen.last()))
+        assertTrue(seen.none(::asksForLowLatency), "a film does not need the setting for calls")
+    }
+
+    @Test
+    fun aFrameKeepsThePixelShapeOfTheFile() = runTest {
+        if (!webCodecsPresent()) return@runTest println("skipped: no WebCodecs here")
+        val stream = video("h264", AVC_RECORD).copy(videoSize = VideoSize(1440, 1080, 4, 3))
+        WebCodecsVideoFrame(newBrowserFrame(1440, 1080, 0.0), Generation(1), stream).use {
+            assertEquals(VideoSize(1440, 1080, 4, 3), it.size)
+            assertEquals(1920, it.size.displayWidth)
+        }
+    }
+
+    @Test
+    fun anAspectTheBrowserAppliedIsNotAppliedAgain() = runTest {
+        if (!webCodecsPresent()) return@runTest println("skipped: no WebCodecs here")
+        val stream = video("h264", AVC_RECORD).copy(videoSize = VideoSize(1440, 1080, 4, 3))
+        WebCodecsVideoFrame(newStretchedFrame(1440, 1080, 1920, 1080), Generation(1), stream).use {
+            assertEquals(VideoSize(1920, 1080), it.size)
+        }
+    }
+
+    /** The browser maps an HDR frame it draws, and the player says so once (#1443). */
+    @Test
+    fun anHdrFrameOfTheBrowserIsReportedAsToneMapped() = runTest {
+        if (!webCodecsPresent() || !hasCanvas()) return@runTest println("skipped: no WebCodecs or canvas here")
+        val renderer = WebCanvasVideoRenderer(newCanvas(64, 36)) { _, _ -> false }
+        val events = mutableListOf<RendererEvent>()
+        val watching = launch(start = CoroutineStart.UNDISPATCHED) { renderer.events.collect { events += it } }
+        val hdr = video("av1", AV1_RECORD).copy(colorSpace = ColorSpaceInfo(ColorMatrix.Bt2020Ncl, ColorPrimaries.Bt2020, ColorTransfer.Pq))
+        repeat(3) { assertTrue(renderer.present(WebCodecsVideoFrame(newBrowserFrame(32, 18, it * 40_000.0), Generation(1), hdr), 0)) }
+        testScheduler.runCurrent()
+        assertEquals(1, events.count { it is RendererEvent.ToneMapEngaged }, "$events")
+        watching.cancel()
+        renderer.close()
+    }
+
+    /** The guard reads a small copy of a browser frame, with the same answer as the whole picture (#1449). */
+    @Test
+    fun theFlashGuardMeasuresABrowserFrame() = runTest {
+        if (!webCodecsPresent() || !hasCanvas()) return@runTest println("skipped: no WebCodecs or canvas here")
+        val renderer = WebCanvasVideoRenderer(newCanvas(64, 36)) { _, _ -> false }
+        renderer.setFlashGuard(FlashGuard.On)
+        assertTrue(renderer.present(WebCodecsVideoFrame(newBrowserFrame(640, 360, 0.0), Generation(1), video("av1", AV1_RECORD)), 0))
+        // #c04020: 0.2126 of 0.527, 0.7152 of 0.051 and 0.0722 of 0.014.
+        val cells = VideoFlashGuard.COLUMNS * VideoFlashGuard.ROWS
+        for (cell in 0 until cells) assertTrue(abs(renderer.flashCells[cell] - 0.1497f) < 0.01f, "cell $cell: ${renderer.flashCells[cell]}")
+        renderer.close()
     }
 
     @Test
@@ -194,6 +269,19 @@ private external fun newCanvas(width: Int, height: Int): JsAny
     }""",
 )
 private external fun newBrowserFrame(width: Int, height: Int, timestamp: Double): JsAny
+
+/** A frame whose stored pixels are [width] by [height] and whose shape the browser applied already. */
+@JsFun(
+    """(w, h, dw, dh) => new VideoFrame(new Uint8Array(w * h * 4),
+      { format: 'RGBA', codedWidth: w, codedHeight: h, displayWidth: dw, displayHeight: dh, timestamp: 0 })""",
+)
+private external fun newStretchedFrame(width: Int, height: Int, displayWidth: Int, displayHeight: Int): JsAny
+
+@JsFun("(c) => c.colorSpace ? [c.colorSpace.primaries, c.colorSpace.transfer, c.colorSpace.matrix, c.colorSpace.fullRange].join(' ') : 'none'")
+private external fun colourOf(config: JsAny): String
+
+@JsFun("(c) => c.optimizeForLatency === true")
+private external fun asksForLowLatency(config: JsAny): Boolean
 
 /** A closed `VideoFrame` reports no format. */
 @JsFun("(f) => f.format === null")

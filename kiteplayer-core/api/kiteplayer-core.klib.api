@@ -2678,6 +2678,10 @@ final class io.github.yuroyami.kiteplayer.spi/TypesetFrame { // io.github.yuroya
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/TypesetFrame.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.spi/TypesetTrackRefused : kotlin/Exception { // io.github.yuroyami.kiteplayer.spi/TypesetTrackRefused|null[0]
+    constructor <init>(kotlin/String) // io.github.yuroyami.kiteplayer.spi/TypesetTrackRefused.<init>|<init>(kotlin.String){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.spi/VideoFlashGuard { // io.github.yuroyami.kiteplayer.spi/VideoFlashGuard|null[0]
     constructor <init>() // io.github.yuroyami.kiteplayer.spi/VideoFlashGuard.<init>|<init>(){}[0]
 

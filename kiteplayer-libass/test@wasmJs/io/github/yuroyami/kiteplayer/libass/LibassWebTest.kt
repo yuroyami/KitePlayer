@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.SubtitleTypesetters
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
+import io.github.yuroyami.kiteplayer.spi.TypesetTrackRefused
 import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
 import kotlinx.coroutines.await
 import kotlinx.coroutines.test.runTest
@@ -18,6 +19,7 @@ import kotlin.js.JsAny
 import kotlin.js.Promise
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -195,6 +197,22 @@ class LibassWebTest {
         }
     }
 
+    /**
+     * A browser gives libass no font, so a track without one drew an empty picture and nobody said
+     * so (#1363). The typesetter now gives such a track back, and takes the next one with a font.
+     */
+    @Test
+    fun aTrackWithNoFontAnywhereIsGivenBack() = runTest {
+        loadModule()
+        LibassTypesetter().use { typesetter ->
+            val header = TypesetCorpus.header.encodeToByteArray()
+            assertFailsWith<TypesetTrackRefused> { typesetter.openTrack(header) }
+            assertFailsWith<TypesetTrackRefused> { typesetter.openDocument(header) }
+            typesetter.addFont("HostSans.ttf", hostFont() ?: libassColorTestFont())
+            typesetter.openTrack(header)
+        }
+    }
+
     @Test
     fun anEnginePendingTheModuleReplaysWhatItWasToldOnceTheModuleLands() = runTest {
         // Whatever the order of the tests, the module is loaded by now; a fresh engine is not
@@ -202,31 +220,18 @@ class LibassWebTest {
         // this test class runs first, and by the browser page every time. Here the contract that
         // matters after loading is checked: clear empties, re-feed restores, unchanged is null.
         loadModule()
-        val font = hostFont()
         LibassTypesetter().use { typesetter ->
-            font?.let { typesetter.addFont("HostSans.ttf", it) }
+            typesetter.addFont("HostSans.ttf", hostFont() ?: libassColorTestFont())
             typesetter.openTrack(TypesetCorpus.header.encodeToByteArray())
             val chunks = TypesetCorpus.chunks(TypesetCorpus.scripts.getValue("moving-sign"))
             chunks.forEach { typesetter.addEvent(it.payload.encodeToByteArray(), it.startMillis, it.durationMillis) }
             val first = assertNotNull(typesetter.render(2_000, frame), "the first render must answer")
-            if (font != null) assertTrue(first.isNotEmpty(), "a font was loaded and the sign drew nothing")
-            if (first.isNotEmpty()) {
-                typesetter.clearEvents()
-                assertEquals(emptyList(), typesetter.render(2_000, frame), "a clear must empty the picture")
-                chunks.forEach { typesetter.addEvent(it.payload.encodeToByteArray(), it.startMillis, it.durationMillis) }
-                val again = assertNotNull(typesetter.render(2_000, frame), "re-fed events must redraw")
-                assertSameImages("moving-sign after clear", 2_000, first, again)
-            } else {
-                // No font anywhere (a browser): the picture is empty before and after a clear. A clear
-                // forces one redraw by design, so the answer is an empty picture or "unchanged", never
-                // a region; re-fed events with no font draw nothing new either.
-                typesetter.clearEvents()
-                val cleared = typesetter.render(2_000, frame)
-                assertTrue(cleared == null || cleared.isEmpty(), "a clear with no font drew $cleared")
-                chunks.forEach { typesetter.addEvent(it.payload.encodeToByteArray(), it.startMillis, it.durationMillis) }
-                val refed = typesetter.render(2_000, frame)
-                assertTrue(refed == null || refed.isEmpty(), "re-fed events with no font drew $refed")
-            }
+            assertTrue(first.isNotEmpty(), "a font was loaded and the sign drew nothing")
+            typesetter.clearEvents()
+            assertEquals(emptyList(), typesetter.render(2_000, frame), "a clear must empty the picture")
+            chunks.forEach { typesetter.addEvent(it.payload.encodeToByteArray(), it.startMillis, it.durationMillis) }
+            val again = assertNotNull(typesetter.render(2_000, frame), "re-fed events must redraw")
+            assertSameImages("moving-sign after clear", 2_000, first, again)
             assertNull(typesetter.render(2_000, frame), "the same instant again is not a change")
         }
     }

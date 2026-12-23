@@ -211,7 +211,8 @@ Central. KitePlayer's web zips are assets of the KitePlayer release on GitHub:
    same version and unpack `kite-jspi.*` and `kite-asyncify.*` next to it. These two async codec
    modules let a player read network media without blocking. KitePlayer 0.4.0 does not use them.
 3. Unpack `kiteplayer-libass-wasm-js-<version>-web.zip` next to it. Without this module, KitePlayer
-   draws ASS subtitles with its built-in styling.
+   draws ASS subtitles with its built-in styling. A browser gives the module no system fonts, so add
+   a font through `SubtitleConfig.fonts` for files that attach none.
 4. Call `KiteFFmpegWeb.load()` before you create a player. Under a bundler, instantiate the module
    from a plain `<script type="module">` and pass it to `KiteFFmpegWeb.attach()` instead.
 5. Call `KiteWebModules.loadAsyncCodec()` after it, so that a player on the page can play network

@@ -667,4 +667,39 @@ class SubtitleTypesettingTest {
         assertEquals(listOf(white, null), fake.styles)
         harness.close()
     }
+
+    /** A track the typesetter gives back goes to the Kotlin tier alone, and the next one is asked for (#1363). */
+    @Test
+    fun aTrackTheTypesetterGivesBackIsDrawnByTheKotlinTierWithOneWarning() = runTest {
+        val fake = FakeTypesetter()
+        val provider = FakeProvider {
+            object : SubtitleTypesetter by fake {
+                override fun openTrack(header: ByteArray): Unit =
+                    throw io.github.yuroyami.kiteplayer.spi.TypesetTrackRefused("no font")
+            }
+        }
+        SubtitleTypesetters.register(provider)
+        val harness = CoreHarness(this, script = assScript(), config = config())
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1500.milliseconds)
+        assertTrue(harness.output.rasterizedCueTexts.any { it.contains("typeset me") }, "the fallback did not draw")
+        assertNull(harness.core.snapshots.value.subtitleTypesetter)
+        val id = assertNotNull(harness.core.snapshots.value.tracks.selectedSubtitle)
+        harness.core.selectTrack(TrackKind.Subtitle, null)
+        harness.run(100.milliseconds)
+        harness.core.selectTrack(TrackKind.Subtitle, id)
+        harness.run(300.milliseconds)
+        assertEquals(1, provider.created, "the same track was offered twice")
+        val warnings = harness.events.filterIsInstance<PlayerEvent.Warning>().map { it.warning }
+            .filterIsInstance<PlaybackWarning.TypesetterUnavailable>()
+        assertEquals(listOf("no font"), warnings.map { it.detail })
+
+        val script = "[Script Info]\n[Events]\nFormat: Start, End, Text\nDialogue: 0:00:01.00,0:00:03.00,own\n"
+        harness.core.addExternalSubtitle(io.github.yuroyami.kiteplayer.SubtitleSource("test://b.ass", io = MediaIo.ofBytes(script.encodeToByteArray())))
+        harness.run(300.milliseconds)
+        assertEquals(2, provider.created, "a second track was not offered to the typesetter")
+        assertEquals("test.typesetter", harness.core.snapshots.value.subtitleTypesetter)
+        harness.close()
+    }
 }

@@ -5058,6 +5058,10 @@ public final class io/github/yuroyami/kiteplayer/spi/TypesetFrame {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/spi/TypesetTrackRefused : java/lang/Exception {
+	public fun <init> (Ljava/lang/String;)V
+}
+
 public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoDecoder : java/lang/AutoCloseable {
 	public fun composeDolbyVision (Z)V
 	public abstract fun flush-zBfWXis (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;

@@ -984,6 +984,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- On a web page, an ASS track with no font anywhere is drawn by the built-in styling, with a warning
+  that says why. A browser gives libass no font, so such a track showed no subtitles at all, and
+  nothing said so (#1363).
 - On Apple platforms every caption style of the accessibility settings shows. The box of "Classic",
   the outline and the size of "Outline Text" and the window of "Transparent Background" were
   dropped, because the system says that they give way to the author. They now show wherever the

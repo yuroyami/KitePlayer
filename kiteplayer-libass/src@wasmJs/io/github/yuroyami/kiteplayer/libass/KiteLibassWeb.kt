@@ -29,8 +29,8 @@ import kotlinx.coroutines.await
  * itself) before it creates a player; a page that keeps the files elsewhere must.
  *
  * There is no system font on the web. Fonts reach libass as container attachments, through
- * `SubtitleConfig.fonts`, or from the script's own `[Fonts]` section; a track that names a font
- * nobody supplied draws nothing, honestly, rather than guessing.
+ * `SubtitleConfig.fonts`, or from the script's own `[Fonts]` section. The built-in styling draws a
+ * track that comes with none of these, with a warning (#1363).
  */
 public object KiteLibassWeb {
 

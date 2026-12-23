@@ -103,6 +103,7 @@ class LibassWebPendingTest {
         val loading = async(start = CoroutineStart.UNDISPATCHED) { KiteLibassWeb.load("https://example.com/kiteass.mjs") }
         val typesetter = LibassTypesetter(assertNotNull(LibassEngine.open()))
         assertTrue(loads.isEmpty(), "the track must have started a load of its own beside the explicit one")
+        typesetter.addFont("Sans.ttf", ByteArray(4))
         typesetter.openTrack(ByteArray(10))
 
         val first = fakeLibassModule()
@@ -126,6 +127,7 @@ class LibassWebPendingTest {
         KiteLibassWeb.importModule = { promiseOf(loads.removeFirst()) }
         val loading = async(start = CoroutineStart.UNDISPATCHED) { KiteLibassWeb.load("https://example.com/kiteass.mjs") }
         val typesetter = LibassTypesetter(assertNotNull(LibassEngine.open()))
+        typesetter.addFont("Sans.ttf", ByteArray(4))
         typesetter.openTrack(ByteArray(10))
 
         resolvePromise(explicit, fakeLibassModule())
@@ -150,6 +152,7 @@ class LibassWebPendingTest {
         KiteLibassWeb.importModule = { promiseOf(loads.removeFirst()) }
         val loading = async(start = CoroutineStart.UNDISPATCHED) { KiteLibassWeb.load("https://cdn.example.com/kiteass.mjs") }
         val typesetter = LibassTypesetter(assertNotNull(LibassEngine.open()))
+        typesetter.addFont("Sans.ttf", ByteArray(4))
         typesetter.openTrack(ByteArray(10))
 
         rejectPromise(background, "404")
@@ -173,6 +176,7 @@ class LibassWebPendingTest {
         KiteLibassWeb.importModule = { promiseOf(loads.removeFirst()) }
         val loading = async(start = CoroutineStart.UNDISPATCHED) { runCatching { KiteLibassWeb.load("https://cdn.example.com/kiteass.mjs") } }
         val typesetter = LibassTypesetter(assertNotNull(LibassEngine.open()))
+        typesetter.addFont("Sans.ttf", ByteArray(4))
         typesetter.openTrack(ByteArray(10))
 
         rejectPromise(background, "404")

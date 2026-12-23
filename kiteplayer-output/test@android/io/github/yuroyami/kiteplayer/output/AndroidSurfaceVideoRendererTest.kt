@@ -388,6 +388,29 @@ class AndroidSurfaceVideoRendererTest {
         assertEquals(listOf(Triple(VideoSize(16, 9), 0, null)), synchronized(heard) { heard.toList() })
     }
 
+    /** Each word to the view starts a layout of the whole window (#1414). */
+    @Test
+    fun theViewHearsAShapeOnceAndAgainWhenItChanges() = runBlocking {
+        val heard = mutableListOf<VideoSize>()
+        val r = AndroidSurfaceVideoRenderer(
+            convert = exactConverter(),
+            target = FakeTarget(),
+            geometryConsumer = { size, _, _ -> synchronized(heard) { heard += size } },
+        )
+        try {
+            repeat(10) { index ->
+                assertTrue(r.present(TestFrame(width = 16, height = 9), 0))
+                awaitPresented(r, index + 1L)
+            }
+            assertEquals(listOf(VideoSize(16, 9)), synchronized(heard) { heard.toList() })
+            assertTrue(r.present(TestFrame(width = 8, height = 6), 0))
+            awaitPresented(r, 11)
+        } finally {
+            r.close()
+        }
+        assertEquals(listOf(VideoSize(16, 9), VideoSize(8, 6)), synchronized(heard) { heard.toList() })
+    }
+
     @Test
     fun `a throwing converter counts the frame failed and does not kill the worker`() = runBlocking {
         val target = FakeTarget()

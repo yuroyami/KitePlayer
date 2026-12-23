@@ -617,7 +617,13 @@ public open class KitePlayerView @JvmOverloads constructor(
         child.layout(x, y, x + childWidth, y + childHeight)
     }
 
+    /** What the layout was last asked for, so a picture of the same shape asks for none (#1414). */
+    private var laidOutFor: Triple<VideoSize?, Int, PictureCrop?>? = null
+
     private fun setVideoGeometry(size: VideoSize?, rotationDegrees: Int, crop: PictureCrop?) {
+        val shape = Triple(size, rotationDegrees, crop)
+        if (laidOutFor == shape) return
+        laidOutFor = shape
         val turn = ((rotationDegrees % 360) + 360) % 360
         val applied = crop?.takeIf { size != null && !it.isEmpty && it.fits(size.width, size.height) }
         val displayAspect = size?.cropped(applied)?.displayAspect ?: 0f

@@ -73,6 +73,11 @@ internal class MediaCodecSurfaceTarget(
         consumer?.invoke(size, rotationDegrees, crop)
     }
 
+    /** Sends each later geometry to [consumer]. */
+    internal fun reportGeometryTo(consumer: (VideoSize, Int, PictureCrop?) -> Unit) {
+        synchronized(this) { geometryConsumer = consumer }
+    }
+
     internal fun clearGeometryConsumer() {
         synchronized(this) { geometryConsumer = null }
     }

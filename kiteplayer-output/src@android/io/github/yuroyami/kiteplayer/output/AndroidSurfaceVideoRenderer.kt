@@ -116,7 +116,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     /** A separate UI layer used when MediaCodec owns the video Surface. */
     private val overlayConsumer: ((SubtitleOverlay?) -> Unit)? = null,
     /** Keeps the view geometry in step with both direct and software decoder output. */
-    private val geometryConsumer: ((VideoSize, Int, PictureCrop?) -> Unit)? = null,
+    geometryConsumer: ((VideoSize, Int, PictureCrop?) -> Unit)? = null,
     /** Whether [convert] rolls this frame's HDR off to SDR. See the public constructors. */
     private val toneMapped: (VideoFrame) -> Boolean = { false },
     /** The flash guard's clock, in nanoseconds: when each picture is drawn. A host test passes its own. */
@@ -183,6 +183,13 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         geometryConsumer = targets.geometryConsumer,
         toneMapped = toneMapped,
     )
+
+    /** The one door to the view's layout, for the direct and the software picture (#1414). */
+    private val geometry: ViewGeometryReporter? = geometryConsumer?.let(::ViewGeometryReporter)
+
+    init {
+        geometry?.let { codecTarget?.reportGeometryTo(it::picture) }
+    }
 
     private val presented = atomic(0L)
     private val superseded = atomic(0L)
@@ -763,7 +770,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         val crop = frame.crop
         // This renderer cuts the crop itself, so the view hears the shape of what is left and no
         // crop of its own to apply, turned as the viewer turned it (#428).
-        geometryConsumer?.invoke(size.cropped(crop), videoTransform.value.orient(rotation, mirrored).rotationDegrees, null)
+        geometry?.picture(size.cropped(crop), videoTransform.value.orient(rotation, mirrored).rotationDegrees, null)
         if (toneMapped(frame)) hdrAnnouncer.announce(frame.colorSpace.transfer.name)
         val converted = try {
             convert(frame)
@@ -808,7 +815,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         val current = synchronized(pictureLock) { pictureEpoch == picture.epoch && !pictureCleared }
         if (!current) return
         // A turn the viewer changed while the picture is held reshapes the Surface too (#428).
-        geometryConsumer?.invoke(
+        geometry?.picture(
             picture.size.cropped(picture.crop),
             videoTransform.value.orient(picture.rotationDegrees, picture.mirrored).rotationDegrees,
             null,
@@ -1369,6 +1376,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         if (!closed.compareAndSet(expect = false, update = true)) return
         // The Surface outlives this renderer, and would hold the display at the film's rate (#1500).
         clearFrameRate()
+        geometry?.close()
         overlayConsumer?.invoke(null)
         signal.close()
         worker.cancel()
@@ -1418,7 +1426,7 @@ private class AndroidSurfaceTargets(
     initialSurface: Surface?,
     val geometryConsumer: ((VideoSize, Int, PictureCrop?) -> Unit)? = null,
 ) {
-    val codec = MediaCodecSurfaceTarget(initialSurface, geometryConsumer)
+    val codec = MediaCodecSurfaceTarget(initialSurface)
     val canvas: CanvasTarget = SwitchingSurfaceCanvasTarget(codec)
 }
 

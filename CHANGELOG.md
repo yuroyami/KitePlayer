@@ -581,6 +581,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- A software-decoded picture in `KitePlayerView` no longer starts a layout of the whole window with
+  every frame, only when its shape changes (#1414).
 - On Android 14 and later the reports of shown frames no longer pass through the app's main thread,
   so the frame counts and `FramePresented` keep up while that thread is busy (#1419).
 - An HLS stream that climbs to a much larger variant stays on the hardware decoder on Android. The

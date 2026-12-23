@@ -1,11 +1,13 @@
 package io.github.yuroyami.kiteplayer.compose
 
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * One measured run of the desktop upload path. The two halves are paired by index, so frame `i`
  * cost `convertNanos[i] + imageNanos[i]`.
  */
+@KitePlayerInternalApi
 public class KiteVideoUploadSamples internal constructor(
     /** CPU time turning the decoded frame into tightly packed RGBA. */
     public val convertNanos: LongArray,
@@ -31,6 +33,7 @@ public class KiteVideoUploadSamples internal constructor(
  * Desktop only, and deliberately global: the converter and the image pool are built inside
  * [KiteVideoState], so a measurement has no other seam to reach them through.
  */
+@KitePlayerInternalApi
 public object KiteVideoUploadProfiler {
 
     /** Non-null only while recording. The one field every hot-path check reads. */

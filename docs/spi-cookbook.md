@@ -180,11 +180,24 @@ re-encode.
 `SubtitleTypesetter` is another optional seam, and `kiteplayer-libass` is its one implementation.
 Implement the interface, wrap it in a `SubtitleTypesetterProvider` with a stable id, and install
 the provider the way the transport providers install: a `META-INF/services` entry on the JVM and
-Android, an eagerly initialised `SubtitleTypesetters.register(...)` on native and the web.
+Android, an eagerly initialised `SubtitleTypesetters.register(...)` on native and the web. The
+provider and the registry need an opt-in, because these types can change between minor versions, and
+so do their counterparts for network readers:
+
+```kotlin
+@OptIn(KitePlayerLowLevelApi::class)
+class MyTypesetterProvider : SubtitleTypesetterProvider {
+    override val id: String = "com.example.typesetter"
+
+    // Throw when the engine should be here and did not start. The warning carries the message.
+    override fun create(): SubtitleTypesetter? = MyTypesetter()
+}
+```
 
 The engine calls every member from one lane and never concurrently, so hold no lock. It opens a
 track from the container header or a whole script, adds one event per packet in the Matroska
-form, clears events on a seek, and renders once per video frame while playing. Answer `null` from
+form, some of them again after a seek, and renders once per video frame while playing. Throw
+`TypesetTrackRefused` for a track you cannot draw, and the built-in styling draws that one. Answer `null` from
 `render` when the picture is what it was; the engine republishes nothing for that answer, which is
 what keeps the cadence cheap. Answer an empty list when the picture became nothing. The images you
 return are positioned in the output surface's pixels and are owned by the engine from then on, so

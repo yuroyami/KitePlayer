@@ -52,8 +52,10 @@ public class WebWorkletAudio private constructor(private val state: JsAny) {
          * `nodejs`. [channels] is what is asked of the destination; [WebWorkletAudio.channels] says
          * what it gives.
          */
-        public suspend fun createOrNull(channels: Int = 2): WebWorkletAudio? =
-            awaitJs(webWorkletSetup(PROCESSOR_SOURCE, channels), discardLate = ::webWorkletClose)?.let(::WebWorkletAudio)
+        public suspend fun createOrNull(channels: Int = 2): WebWorkletAudio? {
+            installWebAudioUnlock()
+            return awaitJs(webWorkletSetup(PROCESSOR_SOURCE, channels), discardLate = ::webWorkletClose)?.let(::WebWorkletAudio)
+        }
     }
 }
 
@@ -192,7 +194,11 @@ internal class WorkletPortDevice(
         node.connect(ctx.destination);
         const channel = new MessageChannel();
         node.port.postMessage({ cmd: 'port', port: channel.port1 }, [channel.port1]);
-        return { ctx: ctx, node: node, channels: channels, workerPort: channel.port2 };
+        // The page's own gestures and an interruption that ends resume it, as they do for a player
+        // on the page itself (#1214).
+        const s = { ctx: ctx, node: node, channels: channels, workerPort: channel.port2, paused: false, closed: false };
+        globalThis.__kiteAudioWatch(s);
+        return s;
       }).catch(() => { try { URL.revokeObjectURL(url); ctx.close(); } catch (e) {} return null; });
     }""",
 )
@@ -213,13 +219,20 @@ private external fun webWorkletChannels(state: JsAny): Int
 )
 private external fun webWorkletLatency(state: JsAny): Double
 
-@JsFun("(s) => { s.ctx.resume().catch(() => {}); }")
+@JsFun("(s) => { s.paused = false; s.ctx.resume().catch(() => {}); }")
 private external fun webWorkletResume(state: JsAny)
 
-@JsFun("(s) => { s.ctx.suspend().catch(() => {}); }")
+@JsFun("(s) => { s.paused = true; s.ctx.suspend().catch(() => {}); }")
 private external fun webWorkletSuspend(state: JsAny)
 
-@JsFun("(s) => { try { s.node.disconnect(); } catch (e) {} try { s.ctx.close(); } catch (e) {} }")
+@JsFun(
+    """(s) => {
+      s.closed = true;
+      globalThis.__kiteAudioUnwatch(s);
+      try { s.node.disconnect(); } catch (e) {}
+      try { s.ctx.close(); } catch (e) {}
+    }""",
+)
 private external fun webWorkletClose(state: JsAny)
 
 /**

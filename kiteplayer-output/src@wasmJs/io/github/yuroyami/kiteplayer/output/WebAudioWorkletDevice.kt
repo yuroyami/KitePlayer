@@ -242,12 +242,7 @@ registerProcessor('kite-sink', KiteSinkProcessor);
         // after an await, outside the click that asked for play (#910). So the context is resumed
         // from the page's own gestures too, the first stage of the same click included. Capture
         // phase, so a handler that stops the event still lets it through.
-        const doc = globalThis.document;
-        if (doc && doc.addEventListener) {
-          s.unlock = () => globalThis.__kiteAudioUnlock(s);
-          s.gestures = ['pointerdown', 'keydown', 'touchend', 'mousedown'];
-          for (const type of s.gestures) doc.addEventListener(type, s.unlock, { capture: true, passive: true });
-        }
+        globalThis.__kiteAudioWatch(s);
         try { ctx.destination.channelCount = channels; } catch (e) {}
         node.connect(ctx.destination);
         return s;
@@ -300,8 +295,7 @@ private external fun webAudioSuspend(state: JsAny): Promise<JsAny?>
 @JsFun(
     """(s) => {
       s.closed = true;
-      const doc = globalThis.document;
-      if (doc && s.unlock) for (const type of s.gestures) doc.removeEventListener(type, s.unlock, { capture: true });
+      globalThis.__kiteAudioUnwatch(s);
       try { s.node.disconnect(); } catch (e) {}
       try { s.ctx.close(); } catch (e) {}
     }""",
@@ -309,8 +303,9 @@ private external fun webAudioSuspend(state: JsAny): Promise<JsAny?>
 private external fun webAudioClose(state: JsAny)
 
 /**
- * What a gesture on the page does to the device's context [state] (#910): resumes a context the
- * browser holds suspended, inside the gesture, unless the player paused it or the device closed.
+ * What a gesture on the page does to the device's context [state] (#910): resumes a context that does
+ * not run, inside the gesture. That is one the browser holds suspended, or one that Safari on iOS
+ * `interrupted` for a call or another app (#1214). Not when the player paused it or the device closed.
  * A resume before play plays only silence, because the feeder fills the queue after its own
  * resume; a resume while paused would play what was left queued, so a paused device is left alone.
  * Installed as a page global, so the gesture listeners and the tests call the same code.
@@ -324,8 +319,27 @@ internal fun webAudioUnlock(state: JsAny) {
     """() => {
       if (globalThis.__kiteAudioUnlock) return;
       globalThis.__kiteAudioUnlock = (s) => {
-        if (s.closed || s.paused || !s.ctx || s.ctx.state !== 'suspended') return;
+        if (s.closed || s.paused || !s.ctx || s.ctx.state === 'running' || s.ctx.state === 'closed') return;
         try { const p = s.ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+      };
+      // The page's gestures, and what tells that an interruption is over: the page is visible again,
+      // or the context changed its state while the page is (#1214).
+      globalThis.__kiteAudioWatch = (s) => {
+        const doc = globalThis.document;
+        if (!doc || !doc.addEventListener) return;
+        s.unlock = () => globalThis.__kiteAudioUnlock(s);
+        s.gestures = ['pointerdown', 'keydown', 'touchend', 'mousedown'];
+        for (const type of s.gestures) doc.addEventListener(type, s.unlock, { capture: true, passive: true });
+        s.shown = () => { if (doc.visibilityState !== 'hidden') s.unlock(); };
+        doc.addEventListener('visibilitychange', s.shown);
+        if (s.ctx.addEventListener) s.ctx.addEventListener('statechange', s.shown);
+      };
+      globalThis.__kiteAudioUnwatch = (s) => {
+        const doc = globalThis.document;
+        if (!doc || !s.unlock) return;
+        for (const type of s.gestures) doc.removeEventListener(type, s.unlock, { capture: true });
+        doc.removeEventListener('visibilitychange', s.shown);
+        if (s.ctx.removeEventListener) s.ctx.removeEventListener('statechange', s.shown);
       };
     }""",
 )

@@ -8,8 +8,10 @@ import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
  * Removes the notes that subtitles for deaf and hard-of-hearing viewers carry (#493), as
  * [HearingImpairedNotes] asks: sound descriptions in square brackets, a parenthesis that opens a
  * line or fills it, and every parenthesis with [HearingImpairedNotes.HideStrict], a speaker's name
- * in capitals before a colon at the start of a line, and a line of music marked with `♪`. Full-width
- * brackets and parentheses count too. A line left empty, or holding only a dash, goes, and a cue left
+ * in capitals before a colon at the start of a line, also after the `>>` that marks a new speaker in a
+ * broadcast, and a line of music marked with `♪`. Full-width
+ * brackets and parentheses count too, and a note may cover more than one line (#1379). A line left
+ * empty, or holding only a dash, goes, and a cue left
  * with no line is dropped, unless it has no end of its own, when it stays to clear the screen. The
  * spans keep their styles; only the removed characters leave them.
  *
@@ -62,9 +64,20 @@ private fun filterSpans(spans: List<StyledSpan>, mode: HearingImpairedNotes): Li
     lines += current
     var changed = false
     val kept = ArrayList<List<StyledSpan>>()
-    for (line in lines) {
-        val text = line.joinToString("") { it.text }
-        val removed = removals(text, mode)
+    val texts = lines.map { line -> line.joinToString("") { it.text } }
+    val notes = noteRanges(texts.joinToString("\n"), mode)
+    var lineStart = 0
+    for ((index, line) in lines.withIndex()) {
+        val text = texts[index]
+        val lineEnd = lineStart + text.length
+        // The part of each note that stands on this line, as offsets into the line.
+        val here = notes.mapNotNull { note ->
+            val from = maxOf(note.first, lineStart)
+            val to = minOf(note.last, lineEnd - 1)
+            if (from <= to) from - lineStart..to - lineStart else null
+        }
+        lineStart = lineEnd + 1
+        val removed = removals(text, here)
         if (removed.isEmpty()) {
             if (text.isNotBlank()) kept += line
             continue
@@ -72,7 +85,7 @@ private fun filterSpans(spans: List<StyledSpan>, mode: HearingImpairedNotes): Li
         changed = true
         val filtered = cut(line, removed)
         val rest = filtered.joinToString("") { it.text }
-        if (rest.isBlank() || rest.trim().all { it in DASHES || it.isWhitespace() }) continue
+        if (rest.isBlank() || rest.trim().all { it in OPENERS || it.isWhitespace() }) continue
         kept += tidy(filtered)
     }
     if (!changed) return spans
@@ -87,19 +100,26 @@ private fun filterSpans(spans: List<StyledSpan>, mode: HearingImpairedNotes): Li
     return out
 }
 
-/** The ranges of [line] to remove, in order and not overlapping, or empty when the whole line stays. */
-private fun removals(line: String, mode: HearingImpairedNotes): List<IntRange> {
+/**
+ * The notes in brackets and parentheses in [text], a whole cue, because a long one is broken over two
+ * lines (#1379). A parenthesis counts where it opens a line, or anywhere in the strict mode.
+ */
+private fun noteRanges(text: String, mode: HearingImpairedNotes): List<IntRange> {
+    val ranges = ArrayList<IntRange>()
+    for (match in SQUARE.findAll(text)) ranges += match.range
+    for (match in PARENTHESES.findAll(text)) {
+        val before = text.substring(text.lastIndexOf('\n', match.range.first) + 1, match.range.first)
+        if (mode == HearingImpairedNotes.HideStrict || before.all { it in OPENERS || it.isWhitespace() }) ranges += match.range
+    }
+    return ranges
+}
+
+/** The ranges of [line] to remove, [notes] among them, in order and not overlapping, or empty when the whole line stays. */
+private fun removals(line: String, notes: List<IntRange>): List<IntRange> {
     val trimmed = line.trim()
     // A line of music goes whole.
     if (trimmed.isNotEmpty() && (trimmed.first() in MUSIC || trimmed.last() in MUSIC)) return listOf(line.indices)
-    val ranges = ArrayList<IntRange>()
-    for (match in SQUARE.findAll(line)) ranges += match.range
-    val parentheses = PARENTHESES.findAll(line).toList()
-    for (match in parentheses) {
-        val before = line.substring(0, match.range.first)
-        val opensLine = before.isBlank() || before.trim().all { it in DASHES }
-        if (mode == HearingImpairedNotes.HideStrict || opensLine) ranges += match.range
-    }
+    val ranges = ArrayList(notes)
     speakerName(line)?.let { ranges += it }
     if (ranges.isEmpty()) return emptyList()
     ranges.sortBy { it.first }
@@ -113,18 +133,20 @@ private fun removals(line: String, mode: HearingImpairedNotes): List<IntRange> {
 
 /**
  * The range of a speaker's name at the start of [line], with its colon and the space after it: a
- * dash or not, then letters in capitals, digits, spaces and a few marks, then a colon. Null when the
- * line starts otherwise, or when the name has no capital letter with a lower case.
+ * dash, the `>>` of a broadcast or neither, then letters in capitals, digits, spaces and a few marks,
+ * then a colon with a space or the end of the line after it, because `7:30` is a time (#1379). Null
+ * when the line starts otherwise, or when the name has no capital letter with a lower case.
  */
 private fun speakerName(line: String): IntRange? {
     var at = 0
     while (at < line.length && line[at] == ' ') at++
-    if (at < line.length && line[at] in DASHES) at++
+    if (at < line.length && line[at] in DASHES) at++ else while (at < line.length && line[at] == '>') at++
     while (at < line.length && line[at] == ' ') at++
-    // Keep a dash that opens a line of dialogue: only the name and its colon go.
+    // Keep a dash or a mark that opens a line of dialogue: only the name and its colon go.
     val start = at
     while (at < line.length && at - start <= MAX_SPEAKER_CHARS && (line[at].isLetterOrDigit() || line[at] in SPEAKER_MARKS)) at++
     if (at >= line.length || line[at] != ':' || at == start) return null
+    if (at + 1 < line.length && !line[at + 1].isWhitespace()) return null
     val letters = line.substring(start, at).filter { it.isLetter() }
     if (letters.length < 2) return null
     if (!letters.all { it.isUpperCase() && it.lowercaseChar() != it }) return null
@@ -177,9 +199,11 @@ private fun tidy(line: List<StyledSpan>): List<StyledSpan> {
 private const val MUSIC = "♪♫♬"
 // A closing bracket outside a class is escaped: Kotlin/JS compiles every pattern in JavaScript's
 // unicode mode, which refuses a bare one, and this object failed to load there (#537).
-private val SQUARE = Regex("""\[[^\[\]\n]*\]|［[^［］\n]*］|【[^【】\n]*】""")
-private val PARENTHESES = Regex("""\([^()\n]*\)|（[^（）\n]*）""")
+private val SQUARE = Regex("""\[[^\[\]]*\]|［[^［］]*］|【[^【】]*】""")
+private val PARENTHESES = Regex("""\([^()]*\)|（[^（）]*）""")
 private const val DASHES = "-–\u2014"
+/** What may stand before a note or a name at the start of a line: a dash, or a broadcast's `>>`. */
+private const val OPENERS = "$DASHES>"
 private const val SPEAKER_MARKS = " .'#&-"
 private const val MAX_SPEAKER_CHARS = 40
 

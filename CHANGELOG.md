@@ -974,6 +974,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- Hiding the notes of hearing-impaired subtitles also hides a note over two lines and a name after
+  `>>`, and no longer cuts the hour from a time such as `7:30` in a line of capitals (#1379).
 - A SubViewer 1 file shows its subtitles, which the player took for lyrics with no words, and a
   lyrics line keeps its translation below it and not above (#1360).
 - A WebVTT cue whose first line is a space shows its text, a `STYLE` block goes on past such a line,

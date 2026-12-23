@@ -214,8 +214,9 @@ class DirectorTest {
         calm: Boolean,
         preferred: VizTransition?,
         kind: AudioEventKind = AudioEventKind.SectionBoundary,
+        shelves: List<Visualization> = catalogue,
     ): Set<VizTransition> {
-        val director = VizDirector(catalogue, seed = 5L)
+        val director = VizDirector(shelves, seed = 5L)
         director.calmChanges = calm
         director.preferred = preferred
         val used = HashSet<VizTransition>()
@@ -267,5 +268,17 @@ class DirectorTest {
                 "${drawing.name} offers the hand-off wrongly",
             )
         }
+    }
+
+    /** A drawing that lists the plain fade alone gets it on a drop too (#1478). */
+    @Test
+    fun aDropKeepsToTheWaysADrawingOffers() {
+        fun plain(name: String) = object : Visualization {
+            override val name: String = name
+            override val transitions: List<VizTransition> = listOf(VizTransition.Crossfade)
+            override fun DrawScope.draw(state: VizRenderState) = Unit
+        }
+        assertEquals(setOf(VizTransition.Crossfade),
+            transitionsUsed(calm = false, preferred = null, kind = AudioEventKind.Drop, shelves = listOf(plain("one"), plain("two"))))
     }
 }

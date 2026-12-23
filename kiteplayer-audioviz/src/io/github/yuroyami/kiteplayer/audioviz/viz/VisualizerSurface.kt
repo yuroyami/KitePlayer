@@ -711,7 +711,6 @@ public fun DirectedVisualizerSurface(
     }
     val motion = if (reducedMotion) REDUCED_MOTION else 1f
     val flashes = if (reducedMotion) 0 else FLASHES_PER_SECOND
-    director.calmChanges = reducedMotion
     if (!post) {
         DirectedCanvas(director, frame, palette, clock, framesPerSecond, modifier.fillMaxSize(), future, stats, renderQuality, motion, flashes)
         return
@@ -769,10 +768,15 @@ private fun DirectedCanvas(
     // Read at every step, so a replaced analysis source is followed without restarting anything.
     val currentFrame by rememberUpdatedState(frame)
 
+    val calm by rememberUpdatedState(motionScale < 1f)
+
     // Keyed on the director, so a replaced one is the one that moves on and the old one stops.
     LaunchedEffect(director, framesPerSecond) {
         // Moved on inside the step, from the step's own reading, before the frame that shows it.
-        clock.run(framesPerSecond, { currentFrame() }) { director.advance(it.frame, it.deltaSeconds) }
+        clock.run(framesPerSecond, { currentFrame() }) {
+            director.surfaceCalm = calm
+            director.advance(it.frame, it.deltaSeconds)
+        }
     }
 
     Canvas(modifier) {

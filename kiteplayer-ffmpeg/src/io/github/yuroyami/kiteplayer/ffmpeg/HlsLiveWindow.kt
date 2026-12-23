@@ -11,7 +11,8 @@ import kotlinx.atomicfu.locks.synchronized
  * first segment FFmpeg opened. The HLS path hands this every media playlist its reader serves, with
  * [read], and every address FFmpeg opens, with [opened], as it does [HlsTimeOfDay].
  *
- * Only a playlist that slides counts: one with no `EXT-X-PLAYLIST-TYPE` and no `EXT-X-ENDLIST`.
+ * Only a playlist that slides has a window: one with no `EXT-X-PLAYLIST-TYPE` and no `EXT-X-ENDLIST`.
+ * An `EVENT` playlist keeps every segment, so it has a length that grows, [eventLength] (#1453).
  * The first segment FFmpeg opens anchors the timeline at zero, and each segment after it starts
  * where the one before it ends, by its sequence number. The window keeps the length it had at the
  * first reading, because the DASH stand-in lists a reload from the segment FFmpeg reads (#969),
@@ -22,8 +23,11 @@ import kotlinx.atomicfu.locks.synchronized
 internal class HlsLiveWindow {
     private val lock = SynchronizedObject()
 
-    /** Each sliding media playlist read before the anchor was found, by its address, oldest first. */
+    /** Each live media playlist read before the anchor was found, by its address, oldest first. */
     private val unanchored = LinkedHashMap<String, DatedPlaylist>()
+
+    /** The addresses in [unanchored] of a playlist of the type `EVENT`. */
+    private val events = HashSet<String>()
 
     /** The playlist the first opened segment came from, once one has opened. */
     private var anchorPlaylist: String? = null
@@ -39,25 +43,40 @@ internal class HlsLiveWindow {
     /** False once the anchored playlist ended or stopped sliding. */
     private var sliding = false
 
+    /** True for an anchored playlist that lists the whole stream from its start. */
+    private var event = false
+
+    /** True once the anchored playlist ended. */
+    private var ended = false
+
+    /** The length of the segments listed before the first one FFmpeg opened. */
+    private var joinMicros = 0L
+
     /** Takes the media playlist at [address], whose segments resolve against [base]. */
     fun read(address: String, text: String, base: String = address) {
         val playlist = readDatedPlaylist(text, base) ?: return
         val slides = !playlist.ended && !text.contains("#EXT-X-PLAYLIST-TYPE:")
+        val grows = !playlist.ended && text.contains("#EXT-X-PLAYLIST-TYPE:EVENT")
         synchronized(lock) {
             val anchored = anchorPlaylist
             when {
                 anchored == null -> {
-                    if (!slides || playlist.segments.isEmpty()) return
+                    // An event that ended before FFmpeg opened a segment of it is a whole film.
                     unanchored.remove(address)
+                    if (!slides && !grows || playlist.segments.isEmpty()) return
                     unanchored[address] = playlist
+                    if (grows) events += address else events -= address
                     while (unanchored.size > MAX_PLAYLISTS) unanchored.remove(unanchored.keys.first())
                 }
-                anchored == address -> extend(playlist, slides)
+                anchored == address -> {
+                    if (event && playlist.ended) ended = true
+                    if (event) extend(playlist) else if (slides) extend(playlist) else sliding = false
+                }
             }
         }
     }
 
-    /** FFmpeg opened [address]. The first segment of a sliding playlist anchors the timeline at zero. */
+    /** FFmpeg opened [address]. The first segment of a live playlist anchors the timeline at zero. */
     fun opened(address: String) {
         synchronized(lock) {
             if (anchorPlaylist != null) return
@@ -75,7 +94,10 @@ internal class HlsLiveWindow {
                 lastEndMicros = after
                 firstStartMicros = -before
                 lengthMicros = before + after
-                sliding = true
+                joinMicros = before
+                event = key in events
+                sliding = !event
+                events.clear()
                 return
             }
         }
@@ -96,11 +118,19 @@ internal class HlsLiveWindow {
         minOf(firstStartMicros, lastEndMicros - lengthMicros)..lastEndMicros
     }
 
-    private fun extend(playlist: DatedPlaylist, slides: Boolean) {
-        if (!slides) {
-            sliding = false
-            return
-        }
+    /**
+     * How much of a live stream its playlist listed before the first segment FFmpeg opened, or zero.
+     * FFmpeg dates the start of the stream that much earlier.
+     */
+    fun joined(): Long = synchronized(lock) { joinMicros }
+
+    /** The length of an event as its newest playlist lists it, or null for any other stream (#1453). */
+    fun eventLength(): Long? = synchronized(lock) { if (event) lastEndMicros + joinMicros else null }
+
+    /** True while the event that plays goes on, so its length still grows (#1453). */
+    fun eventGrows(): Boolean = synchronized(lock) { event && !ended }
+
+    private fun extend(playlist: DatedPlaylist) {
         val segments = playlist.segments
         if (segments.isEmpty()) return
         var end = lastEndMicros

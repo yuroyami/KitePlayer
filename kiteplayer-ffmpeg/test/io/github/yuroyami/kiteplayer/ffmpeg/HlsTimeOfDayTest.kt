@@ -26,17 +26,19 @@ class HlsTimeOfDayTest {
     private fun address(sequence: Long) = "https://cdn.test/live/segment-$sequence.ts"
 
     @Test
-    fun theFirstSegmentFFmpegOpensStartsThePositions() {
+    fun aLiveJoinCountsFromTheFirstListedSegment() {
         val times = HlsTimeOfDay()
         // A live join: FFmpeg starts three segments from the end, at 12.
         times.read(base, playlist(10, 5, mapOf(10L to "2026-10-07T21:34:00Z")))
         assertNull(times.timeOfDayAt(0), "nothing is known before a segment opens")
         times.opened(base)
         times.opened(address(12))
-        assertEquals(origin + 4_000_000, times.timeOfDayAt(0))
-        assertEquals(origin + 7_500_000, times.timeOfDayAt(3_500_000))
-        assertEquals(3_500_000L, times.positionAt(origin + 7_500_000))
-        assertNull(times.positionAt(origin + 1_000_000), "a moment before the first segment that opened has no position")
+        // FFmpeg dates the start of the stream at the first listed segment, so it joins at 4 s (#1454).
+        assertEquals(origin, times.timeOfDayAt(0))
+        assertEquals(origin + 7_500_000, times.timeOfDayAt(7_500_000))
+        assertEquals(7_500_000L, times.positionAt(origin + 7_500_000))
+        assertEquals(1_000_000L, times.positionAt(origin + 1_000_000), "a moment before the join has a position too")
+        assertNull(times.positionAt(origin - 1_000_000), "a moment before the playlist has none")
         assertEquals(origin..origin + 10_000_000, times.span())
     }
 

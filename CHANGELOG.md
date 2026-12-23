@@ -552,6 +552,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- In a live HLS event that already runs, a seek back lands where it was asked for (#1453), and the
+  time of day is right after joining (#1454).
 - A VP9 variant with a short codec name counts as video (#1331).
 - A quality step to a variant that does not open leaves the film playing. The player warns
   `VariantUnavailable` and leaves that variant out for a minute (#1459).

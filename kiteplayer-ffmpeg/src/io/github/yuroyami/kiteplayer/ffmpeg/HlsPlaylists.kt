@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteplayer.network.hlsVideoCodecFamily
+
 /*
  * Recognising an HLS playlist, and naming the FFmpeg decoder of a codec a variant lists. RFC 8216
  * is the HLS specification. The playlists themselves are read in kiteplayer-adaptive (#1006).
@@ -61,14 +63,16 @@ internal fun mayBeAPlaylist(contentType: String?): Boolean {
  */
 internal fun ffmpegDecoderForCodec(name: String): String? {
     val codec = name.trim().lowercase()
-    val family = codec.substringBefore('.')
-    return when (family) {
-        "avc1", "avc3", "dva1", "dvav" -> "h264"
-        "hvc1", "hev1", "dvh1", "dvhe" -> "hevc"
-        "av01", "dav1" -> "av1"
-        "vp09", "vp9" -> "vp9"
-        "vp08", "vp8" -> "vp8"
-        "mp4v" -> "mpeg4"
+    when (hlsVideoCodecFamily(codec)) {
+        "avc" -> return "h264"
+        "hevc" -> return "hevc"
+        "vvc1" -> return "vvc"
+        "av01" -> return "av1"
+        "vp09" -> return "vp9"
+        "vp08" -> return "vp8"
+        "mp4v" -> return "mpeg4"
+    }
+    return when (codec.substringBefore('.')) {
         "mp4a" -> when (codec.substringAfter('.', "")) {
             "40.34", "69", "6b" -> "mp3"
             "a5" -> "ac3"

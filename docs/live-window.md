@@ -72,5 +72,8 @@ own times rather than counting from the first one.
 ## Not covered
 
 - A seek that stays inside one open of the stream. Every seek in the window opens the stream again.
-- An `EVENT` playlist, which FFmpeg can already seek from its first segment, reports no window.
+- An `EVENT` playlist reports no window. It lists the show from its first segment, so it has a
+  `duration`, which grows with the playlist and is an estimate until `EXT-X-ENDLIST`, and `seek`
+  reaches every moment of it. The live edge is its end, `duration`, and playback starts three
+  segments before it.
 - A live stream whose codec changes along it, which plays in stream runs, reports no window.

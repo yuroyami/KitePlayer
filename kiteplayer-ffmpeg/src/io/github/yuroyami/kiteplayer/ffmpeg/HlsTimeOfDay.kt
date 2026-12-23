@@ -16,8 +16,9 @@ import kotlin.time.Duration.Companion.microseconds
  * its media playlists. FFmpeg's HLS reader ignores the tag, so the HLS path hands this every media
  * playlist its reader serves, with [read], and every address FFmpeg opens, with [opened].
  *
- * The first segment FFmpeg opens starts the position timeline, because FFmpeg's start time is the
- * first timestamp it reads. Each later segment of that playlist starts where the one before it
+ * The first segment that the playlist lists starts the timeline, also when FFmpeg joins a live
+ * stream at a later one, because FFmpeg dates the start of the stream there (#1454). The first
+ * segment it opens only says which playlist plays. Each later segment of that playlist starts where the one before it
  * ends; across a gap in the sequence numbers, which a late reload of a live playlist leaves, it
  * starts as far after the last known one as their dates say. A position's time of day is its
  * segment's date plus the offset into the segment.
@@ -44,7 +45,7 @@ internal class HlsTimeOfDay {
     /** The playlist the first opened segment came from, once one has opened. */
     private var anchorPlaylist: String? = null
 
-    /** The anchored playlist's segments from the anchor on, in order, with their starts. */
+    /** The anchored playlist's segments, in order, with their starts. The first it listed is at zero. */
     private val placed = ArrayList<PlacedSegment>()
 
     /** The anchored playlist as it was last read, for the span it lists. */
@@ -93,13 +94,13 @@ internal class HlsTimeOfDay {
         }
     }
 
-    /** FFmpeg opened [address]. The first segment of a dated playlist anchors the timeline at zero. */
+    /** FFmpeg opened [address]. The dated playlist that lists it is the one the timeline follows. */
     fun opened(address: String) {
         synchronized(lock) {
             if (anchorPlaylist != null) return
             for ((key, playlist) in unanchored) {
-                val first = playlist.segments.firstOrNull { it.address == address } ?: continue
-                anchorAt(key, playlist, first.sequence)
+                if (playlist.segments.none { it.address == address }) continue
+                anchorAt(key, playlist)
                 changed = true
                 return
             }
@@ -115,8 +116,8 @@ internal class HlsTimeOfDay {
         synchronized(lock) {
             if (anchorPlaylist != null) return
             val playlist = unanchored[address]?.takeIf { it.ended } ?: return
-            val first = playlist.segments.firstOrNull() ?: return
-            anchorAt(address, playlist, first.sequence)
+            if (playlist.segments.isEmpty()) return
+            anchorAt(address, playlist)
             changed = true
         }
     }
@@ -227,12 +228,11 @@ internal class HlsTimeOfDay {
         first..(lastDate + last.durationMicros)
     }
 
-    private fun anchorAt(address: String, playlist: DatedPlaylist, sequence: Long) {
+    private fun anchorAt(address: String, playlist: DatedPlaylist) {
         anchorPlaylist = address
         unanchored.clear()
         var start = 0L
         for (segment in playlist.segments) {
-            if (segment.sequence < sequence) continue
             placed += PlacedSegment(segment.sequence, start, segment.durationMicros, segment.dateMicros, segment.events, segment.planMicros)
             start += segment.durationMicros
         }

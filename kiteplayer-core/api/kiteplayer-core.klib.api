@@ -6837,6 +6837,12 @@ final object io.github.yuroyami.kiteplayer.mp4/Fmp4Rewrite { // io.github.yuroya
     final fun sameLayout(io.github.yuroyami.kiteplayer.mp4/Fmp4.Track, io.github.yuroyami.kiteplayer.mp4/Fmp4.Track): kotlin/Boolean // io.github.yuroyami.kiteplayer.mp4/Fmp4Rewrite.sameLayout|sameLayout(io.github.yuroyami.kiteplayer.mp4.Fmp4.Track;io.github.yuroyami.kiteplayer.mp4.Fmp4.Track){}[0]
     final fun ticks(kotlin/Long, kotlin/Long): kotlin/Long // io.github.yuroyami.kiteplayer.mp4/Fmp4Rewrite.ticks|ticks(kotlin.Long;kotlin.Long){}[0]
 
+    final class Arriving { // io.github.yuroyami.kiteplayer.mp4/Fmp4Rewrite.Arriving|null[0]
+        constructor <init>(kotlin.collections/List<io.github.yuroyami.kiteplayer.mp4/Fmp4Rewrite.Plan>) // io.github.yuroyami.kiteplayer.mp4/Fmp4Rewrite.Arriving.<init>|<init>(kotlin.collections.List<io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite.Plan>){}[0]
+
+        final fun rewrite(kotlin/ByteArray): kotlin/ByteArray // io.github.yuroyami.kiteplayer.mp4/Fmp4Rewrite.Arriving.rewrite|rewrite(kotlin.ByteArray){}[0]
+    }
+
     final class Plan { // io.github.yuroyami.kiteplayer.mp4/Fmp4Rewrite.Plan|null[0]
         constructor <init>(io.github.yuroyami.kiteplayer.mp4/Fmp4.Track, io.github.yuroyami.kiteplayer.mp4/Fmp4.Track, kotlin/Long, kotlin/Long?, kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer.mp4/Fmp4Rewrite.Plan.<init>|<init>(io.github.yuroyami.kiteplayer.mp4.Fmp4.Track;io.github.yuroyami.kiteplayer.mp4.Fmp4.Track;kotlin.Long;kotlin.Long?;kotlin.Boolean){}[0]
 

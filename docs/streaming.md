@@ -163,8 +163,31 @@ stream when its media playlist has both `EXT-X-PART-INF` and `EXT-X-SERVER-CONTR
   tenth of a second, as it does behind a real-time sender. A backend asks for this through
   `PlayerMediaSource.liveHoldBack`.
 
-A low-latency DASH stream plays as an ordinary live stream, with the ordinary delay. The player
-does not read `availabilityTimeOffset`, `availabilityTimeComplete` or `Latency@target` (#1406).
+### Low-latency DASH
+
+A low-latency DASH stream offers each segment while it is still being written, and its manifest
+states the delay that the service wants (#1406). The player reads `availabilityTimeOffset`,
+`availabilityTimeComplete` and the `Latency@target` of `ServiceDescription`. A manifest with none
+of the three plays exactly as before.
+
+- A segment is asked for as early as its `availabilityTimeOffset` says, and its pictures and sound
+  play as the bytes arrive. The offsets of the `BaseURL` levels and of the segment template add up.
+- `Latency@target` is the distance behind the time of day that the player holds, as it holds the
+  one of low-latency HLS: more than half a second further behind, it plays 1.1 times faster,
+  keeping the pitch, until it is back within a tenth of a second. It never slows down to get
+  further behind. The open starts at the head of a segment, so a start can be up to a segment
+  further behind, and each second of that takes ten seconds to win back.
+- The time it takes to make a segment is not taken for a slow network when the player picks a
+  variant, and a change of variant keeps the delay.
+- The target holds as it is for a stream of one `Period` in fragmented MP4, whose template gives a
+  `duration` or a `SegmentTimeline` whose last `S` repeats with `r="-1"`. In any other stream the
+  delay is the target or two segments, whichever is longer.
+- A segment that is still being written is listed only once it is complete in WebM, in MPEG-TS, in
+  a stream of several `Period`s, for subtitles that the player converts, and in a player in a Web
+  Worker that has no async codec module, whose requests give nothing before a response is whole. A
+  segment that is complete early (`availabilityTimeComplete` is not `false`) is listed early in all
+  of them.
+- `Latency@min`, `Latency@max` and `PlaybackRate` are not read.
 
 ### Content steering
 

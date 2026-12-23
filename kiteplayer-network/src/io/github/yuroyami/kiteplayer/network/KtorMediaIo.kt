@@ -322,6 +322,8 @@ public class KtorMediaIo private constructor(
         from: Long = 0L,
         /** The last byte to ask for, inclusive, or null for the end. */
         until: Long? = null,
+        /** Whether the server may still be writing the resource (#1406). */
+        arriving: Boolean = false,
     ): KtorMediaIo? {
         if (closed) throw KtorMediaIoException("openRelated after close on $shown")
         if (!uri.isHttpUri()) return null
@@ -334,7 +336,7 @@ public class KtorMediaIo private constructor(
                 val opened = if (keeps != null) {
                     openStored(uri, rule, keeps)
                 } else {
-                    open(uri, client, ownsClient = false, related.headersFor(uri), related, policy, rule, meter, reuse, from = from, until = until)
+                    open(uri, client, ownsClient = false, related.headersFor(uri), related, policy, rule, meter, reuse, from = from, until = until, arriving = arriving)
                 }
                 return opened.also { it.setWarningSink(warningSink) }
             } catch (failure: Throwable) {
@@ -874,6 +876,8 @@ public class KtorMediaIo private constructor(
             proxy: NetworkProxy? = null,
             /** What was downloaded for offline playback, which answers before the network (#680), or null. */
             downloads: Downloads? = null,
+            /** Whether the server may still be writing the resource, see [copyMeasured] (#1406). */
+            arriving: Boolean = false,
         ): KtorMediaIo {
             // A user name and password in the address become its login, sent to the item's own
             // origin as the item's headers are, and the address is requested without them (#448).
@@ -883,7 +887,7 @@ public class KtorMediaIo private constructor(
             val related = RelatedRequests(requested, defaultHeaders, itemHeaders, downloads)
             val http = client ?: itemClient(proxy)
             keepHeadersOnServer(http)
-            return open(requested, http, ownsClient = client == null, itemHeaders, related, policy, redirects, meter, reuse)
+            return open(requested, http, ownsClient = client == null, itemHeaders, related, policy, redirects, meter, reuse, arriving = arriving)
         }
 
         /**
@@ -926,10 +930,12 @@ public class KtorMediaIo private constructor(
             from: Long = 0L,
             /** The last byte the probe asks for, inclusive, or null for the end. */
             until: Long? = null,
+            /** Whether the server may still be writing the resource (#1406). */
+            arriving: Boolean = false,
         ): KtorMediaIo {
             // An address that the media names can carry a login of its own, as the item's can.
             basicLogin(uri)?.let { login ->
-                return open(login.uri, http, ownsClient, withLogin(headers, login), related, policy, redirects, meter, reuse, plan, from, until)
+                return open(login.uri, http, ownsClient, withLogin(headers, login), related, policy, redirects, meter, reuse, plan, from, until, arriving)
             }
             // A downloaded resource answers with no request, and an offline player asks nothing (#680).
             related.downloads?.let { downloads ->
@@ -1100,7 +1106,7 @@ public class KtorMediaIo private constructor(
                                     throw KtorMediaIoException("cannot open $shown: ${response.status}", retryable, retryAfter = retryAfter(response))
                                 }
                             }
-                            copyMeasured(response.bodyAsChannel(), pipe, meter, sent)
+                            copyMeasured(response.bodyAsChannel(), pipe, meter, sent, arriving = arriving)
                             pipe.close()
                         }
                     }

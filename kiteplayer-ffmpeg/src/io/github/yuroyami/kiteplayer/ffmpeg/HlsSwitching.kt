@@ -10,6 +10,7 @@ import io.github.yuroyami.kiteplayer.network.HlsInit
 import io.github.yuroyami.kiteplayer.network.HlsMediaPlaylist
 import io.github.yuroyami.kiteplayer.network.HlsSegment
 import io.github.yuroyami.kiteplayer.network.HlsVariant
+import io.github.yuroyami.kiteplayer.network.StandInLatency
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import io.github.yuroyami.kiteplayer.network.readSwitchablePlaylist
 import io.github.yuroyami.kiteplayer.spi.SourceRun
@@ -1068,6 +1069,21 @@ internal class HlsVariantSwitch(
         // Clusters whose track numbers are the first header's own are served as they are.
         val renumbered = (fit as? Fit.Numbers)?.numbers?.takeIf { map -> map.any { it.key != it.value } }
         val reader = sliceOf(segment.address, segment.offset, segment.length) ?: return null
+        // A segment that is still being written is written again fragment by fragment, or the stream
+        // would wait for its end and lose the delay it holds (#1406). Where it ends is then not known
+        // here, and a later part that moves its times reads it for that.
+        if (fit is Fit.Plans && !asked.moves && asked.source == null && asked.target == null &&
+            StandInLatency.of(asked.owner.playlist.served)?.arriving == true
+        ) {
+            val joined = lock.withLock {
+                val map = asked.map
+                for ((key, held) in read) if (key !in helds) helds[key] = held
+                if (map != null && FitKey(variant, keyOf(map)) !in fits) fits[FitKey(variant, keyOf(map))] = fit
+                (written != (sequence - 1 to addresses[variant]) || segment.discontinuity).also { written = sequence to addresses[variant] }
+            }
+            val arriving = Fmp4Rewrite.Arriving(fit.plans.map { Fmp4Rewrite.Plan(it.source, it.target, 0L, it.endMicros, joined) })
+            return ArrivingFragments(reader, arriving::rewrite)
+        }
         // Bytes FFmpeg can decrypt as they are pass through untouched, unless they are written again (#866).
         val asTheyCame = fit !is Fit.Plans && renumbered == null && sameCipher(asked.source, asked.target)
         if (asTheyCame && !asked.whole) return reader

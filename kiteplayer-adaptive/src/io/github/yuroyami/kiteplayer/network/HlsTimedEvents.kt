@@ -29,6 +29,38 @@ internal const val STAND_IN_EVENT_TAG: String = "#EXT-X-KITEPLAYER-EVENT:"
  */
 internal const val STAND_IN_PLAN_TIME_TAG: String = "#EXT-X-KITEPLAYER-PLAN-TIME:"
 
+/** The tag the DASH stand-in writes what a low-latency manifest asks for in, before the first segment (#1406). */
+internal const val STAND_IN_LATENCY_TAG: String = "#EXT-X-KITEPLAYER-LATENCY:"
+
+/**
+ * What the DASH stand-in says of a live stream whose manifest states a delay, or lists its segments
+ * before they are complete (#1406). [holdMicros] is the delay behind the time of day to hold, or
+ * null when the manifest states none. [aheadMicros] is how far the end of the last listed segment
+ * lies past the time of day the playlist was written at, below zero when it lies before it.
+ * [arriving] says that a listed segment may still be written, so its bytes come as they are made.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
+@KitePlayerInternalApi
+public class StandInLatency(public val holdMicros: Long?, public val aheadMicros: Long, public val arriving: Boolean) {
+    internal fun tag(): String =
+        STAND_IN_LATENCY_TAG + (holdMicros?.let { "HOLD=$it," } ?: "") + "AHEAD=$aheadMicros,ARRIVING=${if (arriving) "YES" else "NO"}"
+
+    public companion object {
+        /** What the media playlist [text] says, or null when the stand-in did not write it or had nothing to say. */
+        public fun of(text: String): StandInLatency? {
+            val at = text.indexOf(STAND_IN_LATENCY_TAG).takeIf { it >= 0 } ?: return null
+            val attributes = parseHlsAttributes(text.substring(at + STAND_IN_LATENCY_TAG.length).substringBefore('\n').trim())
+            return StandInLatency(
+                attributes["HOLD"]?.toLongOrNull(),
+                attributes["AHEAD"]?.toLongOrNull() ?: return null,
+                attributes["ARRIVING"] == "YES",
+            )
+        }
+    }
+}
+
 /**
  * A reader that finds timed events in the segments it serves (#702), as the DASH stand-in finds
  * the `emsg` boxes of the schemes a manifest declares. Each event comes with its time on the plan's

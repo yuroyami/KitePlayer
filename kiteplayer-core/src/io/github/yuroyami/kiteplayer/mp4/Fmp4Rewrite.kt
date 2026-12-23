@@ -111,8 +111,31 @@ public object Fmp4Rewrite {
         return write(segment, listOf(Plan(source, target, shift, null)), always = true, read = listOf(fragments))
     }
 
-    /** [read] is the fragments of each plan's source when the caller has them already. */
-    private fun write(segment: ByteArray, plans: List<Plan>, always: Boolean, read: List<List<Fmp4.Fragment>>? = null): ByteArray {
+    /**
+     * A segment written as [plans] say while it still arrives (#1406): [rewrite] takes one or more
+     * whole fragments at a time, in order, each a `moof` with its `mdat` and what stands before it,
+     * and answers them as [Fmp4Rewrite.rewrite] would write them in the whole segment.
+     */
+    public class Arriving(private val plans: List<Plan>) {
+        private var decoded: LongArray? = null
+
+        public fun rewrite(fragments: ByteArray): ByteArray =
+            write(fragments, plans, always = false, carried = decoded, reached = { decoded = it })
+    }
+
+    /**
+     * [read] is the fragments of each plan's source when the caller has them already. [carried] is
+     * the decode time of the last sample written of each track, when [segment] goes on a segment
+     * whose start was written before, and [reached] is told those times at the end.
+     */
+    private fun write(
+        segment: ByteArray,
+        plans: List<Plan>,
+        always: Boolean,
+        read: List<List<Fmp4.Fragment>>? = null,
+        carried: LongArray? = null,
+        reached: (LongArray) -> Unit = {},
+    ): ByteArray {
         val injects = plans.map { plan ->
             val sourceCodec = codecOf(plan.source)
             val targetCodec = codecOf(plan.target)
@@ -140,7 +163,7 @@ public object Fmp4Rewrite {
         }
         // The decode time each track's next sample must pass: for a joined plan, the time just
         // before the segment's first picture shows.
-        val decoded = LongArray(plans.size) { track ->
+        val decoded = carried ?: LongArray(plans.size) { track ->
             if (!plans[track].joined) return@LongArray -1L
             val placing = Placing(plans[track])
             val first = fragments[track].minOfOrNull { fragment ->
@@ -154,6 +177,7 @@ public object Fmp4Rewrite {
                 decoded[track] = writeFragment(out, fragment, plans[track], injects[track], decoded[track])
             }
         }
+        reached(decoded)
         return out.toByteArray()
     }
 

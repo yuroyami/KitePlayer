@@ -306,6 +306,10 @@ internal class MediaScript(
      * so the same link is fast for a low variant and slow for a high one. Null is no link.
      */
     val linkBitsPerSecond: ((clockUs: Long) -> Long)? = null,
+    /** What the reader measures the link at, when that is not the rate the media comes at, as with a segment still being written (#1406). */
+    val measuredBitsPerSecond: Long? = null,
+    /** The delay behind the live edge that the source asks for, as a low-latency stream does. */
+    val liveHoldBack: Duration? = null,
     /**
      * True makes the source a sender that pushes in real time, as a camera does (#395): a packet
      * arrives when the test's clock reaches its time, counted from the source's creation, and the
@@ -1417,6 +1421,7 @@ internal class ScriptedSource(
     override val seekable: Boolean = script.seekable
 
     override val liveWindow: LiveWindow? get() = script.liveWindow
+    override val liveHoldBack: Duration? get() = script.liveHoldBack
 
     override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns? get() = script.streamRuns?.invoke()
     override val realTime: Boolean = script.live
@@ -2611,7 +2616,7 @@ internal class LinkIo(private val script: MediaScript, private val clock: Monoto
 
     override fun close() {}
 
-    override fun networkBitsPerSecond(): Long? = script.linkBitsPerSecond?.invoke(clock.nanos() / 1_000)
+    override fun networkBitsPerSecond(): Long? = script.measuredBitsPerSecond ?: script.linkBitsPerSecond?.invoke(clock.nanos() / 1_000)
 }
 
 /** A growing run of samples, kept as floats without boxing, for a test that reads what was heard. */

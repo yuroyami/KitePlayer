@@ -71,6 +71,10 @@ internal class DownloadMeter {
  * the real one. The measure starts again after [RESUME_AFTER] of copying with no such wait, when the
  * backlog has gone through. A network-paced read returns in under a millisecond, so only time can
  * say that, not how slow one chunk was (#861).
+ *
+ * The bytes of a resource that is [arriving], such as a low-latency segment, come as fast as the
+ * server makes them. A chunk that came after a wait of more than [MADE_AFTER] says how long the
+ * making took and nothing of the network, so only the chunks that follow it at once count (#1406).
  */
 internal suspend fun copyMeasured(
     body: ByteReadChannel,
@@ -78,6 +82,7 @@ internal suspend fun copyMeasured(
     meter: DownloadMeter,
     since: TimeMark,
     clock: TimeSource = TimeSource.Monotonic,
+    arriving: Boolean = false,
 ) {
     val chunk = ByteArray(COPY_CHUNK_BYTES)
     var waitStarted = since
@@ -88,7 +93,8 @@ internal suspend fun copyMeasured(
         val count = body.readAvailable(chunk, 0, chunk.size)
         if (count < 0) return
         if (count == 0) continue
-        if (measuring && !first) meter.add(count, waitStarted.elapsedNow())
+        val waited = waitStarted.elapsedNow()
+        if (measuring && !first && !(arriving && waited > MADE_AFTER)) meter.add(count, waited)
         first = false
         val writeStarted = clock.markNow()
         pipe.writeFully(chunk, 0, count)
@@ -109,3 +115,6 @@ private val PIPE_WAIT: Duration = 10.milliseconds
 
 /** Copying this long with no write that waited for the reader ends a stop of the measure (#861). */
 private val RESUME_AFTER: Duration = 1.seconds
+
+/** A wait longer than this for the next bytes of a resource still being written was for the bytes to exist (#1406). */
+private val MADE_AFTER: Duration = 50.milliseconds

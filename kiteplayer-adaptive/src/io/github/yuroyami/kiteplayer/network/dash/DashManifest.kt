@@ -74,6 +74,12 @@ public class DashManifest(
         alternativeBaseUrls: List<DashBaseUrls> = emptyList(),
     ) : this(isDynamic, durationMicros, periods, baseUrl, availabilityStartTimeMicros, minimumUpdatePeriodMicros, timeShiftBufferDepthMicros, suggestedPresentationDelayMicros, location, utcTimings, alternativeBaseUrls, null)
 
+    /**
+     * `Latency@target` of the `ServiceDescription`, in microseconds: how far behind the time of day
+     * a low-latency service asks to be played (#1406), or null. It takes no part in [equals].
+     */
+    internal var latencyTargetMicros: Long? = null
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is DashManifest) return false
@@ -143,7 +149,7 @@ public class DashManifest(
         utcTimings = utcTimings,
         alternativeBaseUrls = alternativeBaseUrls,
         contentSteering = contentSteering,
-    )
+    ).also { it.latencyTargetMicros = latencyTargetMicros }
 
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -572,6 +578,17 @@ public class DashRepresentation(
         frameRate, segmentList, segmentBase, audioChannels, videoRange, tiles, null,
     )
 
+    /**
+     * How long before it is complete a segment may be asked for, in microseconds (#1406): the sum of
+     * the `availabilityTimeOffset` of its `BaseURL` and of its segment element.
+     * [DashManifestParser.WHOLE_AHEAD_MICROS]
+     * stands for `INF`. It takes no part in [equals], and neither does [arrivesWhileWritten].
+     */
+    internal var availableEarlyMicros: Long = 0L
+
+    /** Whether `availabilityTimeComplete` is false: the server sends such a segment as it is written (#1406). */
+    internal var arrivesWhileWritten: Boolean = false
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is DashRepresentation) return false
@@ -659,7 +676,10 @@ public class DashRepresentation(
         videoRange = videoRange,
         tiles = tiles,
         audioSamplingRate = audioSamplingRate,
-    )
+    ).also {
+        it.availableEarlyMicros = availableEarlyMicros
+        it.arrivesWhileWritten = arrivesWhileWritten
+    }
 
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -1184,7 +1204,27 @@ public object DashManifestParser {
                 val url = runCatching { resolveUrl(UrlBase(manifestUrl), reference, policy) }.getOrNull() ?: return@let null
                 DashContentSteering(url, steering.attr("defaultServiceLocation").orEmpty().split(' ').filter { it.isNotEmpty() })
             },
-        )
+        ).also { it.latencyTargetMicros = latencyTarget(root) ?: root.children("Period").firstNotNullOfOrNull(::latencyTarget) }
+    }
+
+    /** The first `Latency@target` of [element]'s `ServiceDescription`s, milliseconds in the manifest, in microseconds (#1406). */
+    private fun latencyTarget(element: XmlElement): Long? =
+        element.children("ServiceDescription").flatMap { it.children("Latency") }
+            .firstNotNullOfOrNull { it.attr("target")?.trim()?.toLongOrNull()?.takeIf { millis -> millis in 1..MAX_LATENCY_MILLIS } }
+            ?.let { it * 1_000L }
+
+    /** The longest `Latency@target` that is taken for one: an hour. */
+    private const val MAX_LATENCY_MILLIS: Long = 3_600_000L
+
+    /** What `availabilityTimeOffset="INF"` reads as: far more than any segment lasts, and safe to add to a time of day. */
+    internal const val WHOLE_AHEAD_MICROS: Long = Long.MAX_VALUE / 8
+
+    /** An `availabilityTimeOffset`, seconds or `INF`, in microseconds; zero for none and for one that would make a segment late (#1406). */
+    private fun earlyMicros(raw: String?): Long {
+        val value = raw?.trim() ?: return 0L
+        if (value == "INF") return WHOLE_AHEAD_MICROS
+        val seconds = value.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: return 0L
+        return minOf(seconds * 1_000_000, WHOLE_AHEAD_MICROS.toDouble()).toLong()
     }
 
     /**
@@ -1235,6 +1275,10 @@ public object DashManifestParser {
         }
         val initialization = segmentList?.child("Initialization")
         val initializationUrl = initialization?.attr("sourceURL")?.let(::take)
+        val template = TemplateLevel.under(setTemplate, rep)
+        // The list wins over a template in the plan, so its attributes count first here too.
+        val early = if (entries.isNotEmpty()) segmentList?.attr(TIME_OFFSET) else template?.availabilityTimeOffset
+        val complete = if (entries.isNotEmpty()) segmentList?.attr(TIME_COMPLETE) else template?.availabilityTimeComplete
         return DashRepresentation(
             id = rep.attr("id"),
             bandwidth = rep.attr("bandwidth")?.toLongOrNull() ?: 0L,
@@ -1245,7 +1289,7 @@ public object DashManifestParser {
             width = (rep.attr("width") ?: set.attr("width"))?.toIntOrNull(),
             height = (rep.attr("height") ?: set.attr("height"))?.toIntOrNull(),
             baseUrl = repBase.url,
-            segmentTemplate = TemplateLevel.under(setTemplate, rep)?.template,
+            segmentTemplate = template?.template,
             segmentUrls = listed.mapNotNull { it.first },
             initializationUrl = initializationUrl,
             frameRate = (rep.attr("frameRate") ?: set.attr("frameRate"))?.let(::parseFrameRate),
@@ -1279,8 +1323,17 @@ public object DashManifestParser {
                     presentationTimeOffset = base.attr("presentationTimeOffset")?.toLongOrNull() ?: 0L,
                 )
             },
-        )
+        ).also {
+            it.availableEarlyMicros = minOf(repBase.earlyMicros + earlyMicros(early), WHOLE_AHEAD_MICROS)
+            it.arrivesWhileWritten = (complete ?: repBase.complete)?.trim() in INCOMPLETE
+        }
     }
+
+    private const val TIME_OFFSET: String = "availabilityTimeOffset"
+    private const val TIME_COMPLETE: String = "availabilityTimeComplete"
+
+    /** How XML writes false. */
+    private val INCOMPLETE = setOf("false", "0")
 
     /**
      * The channels an `AudioChannelConfiguration` states, in the schemes that state a count: a
@@ -1432,6 +1485,8 @@ public object DashManifestParser {
         private val presentationTimeOffset: String?,
         private val timeline: List<DashTimelineEntry>?,
         private val endNumber: String?,
+        val availabilityTimeOffset: String?,
+        val availabilityTimeComplete: String?,
     ) {
         /** Built on first use, so a level that only passes attributes down is never checked alone. */
         val template: DashSegmentTemplate by lazy {
@@ -1464,6 +1519,8 @@ public object DashManifestParser {
                     presentationTimeOffset = own.attr("presentationTimeOffset") ?: parent?.presentationTimeOffset,
                     timeline = own.child("SegmentTimeline")?.let(::parseTimeline) ?: parent?.timeline,
                     endNumber = own.attr("endNumber") ?: parent?.endNumber,
+                    availabilityTimeOffset = own.attr(TIME_OFFSET) ?: parent?.availabilityTimeOffset,
+                    availabilityTimeComplete = own.attr(TIME_COMPLETE) ?: parent?.availabilityTimeComplete,
                 )
             }
         }
@@ -1612,12 +1669,17 @@ public object DashManifestParser {
          * playlist, so a reload builds only the segments it may still read (#969).
          */
         notBeforeMicros: Long? = null,
+        /** For a live presentation, how long before its end a segment is listed, at most from its start (#1406). */
+        earlyMicros: Long = 0L,
+        /** How many segments past those are listed too, where the manifest says when each one begins (#1406). */
+        ahead: Int = 0,
     ): DashTimedPlan? {
         val totalMicros = periodDurationMicros?.also {
             require(it >= 0) { "a duration of $it microseconds is negative" }
         }
         val window = liveWindow(manifest, periodStartMicros, nowMicros)?.let { whole ->
-            if (notBeforeMicros != null && notBeforeMicros > whole.fromMicros) LiveWindow(minOf(notBeforeMicros, whole.edgeMicros), whole.edgeMicros) else whole
+            val from = if (notBeforeMicros != null && notBeforeMicros > whole.fromMicros) minOf(notBeforeMicros, whole.edgeMicros) else whole.fromMicros
+            LiveWindow(from, whole.edgeMicros, earlyMicros, ahead)
         }
         val list = representation.segmentList
         val template = representation.segmentTemplate
@@ -1641,7 +1703,16 @@ public object DashManifestParser {
     internal const val MAX_LIVE_WINDOW_MICROS: Long = 86_400_000_000L
 
     /** The span of Period time, in microseconds, whose segments a live presentation has available. */
-    private class LiveWindow(val fromMicros: Long, val edgeMicros: Long)
+    private class LiveWindow(
+        val fromMicros: Long,
+        val edgeMicros: Long,
+        /** How long before its end a segment is listed, at most from its start, and how many more after those (#1406). */
+        val earlyMicros: Long = 0L,
+        val ahead: Int = 0,
+    ) {
+        /** Where the last segment listed may end, for segments of [durationMicros]. */
+        fun reach(durationMicros: Long): Long = edgeMicros + minOf(earlyMicros, durationMicros) + ahead * durationMicros
+    }
 
     /**
      * How many segments of [duration] ticks [totalMicros] holds, the last one whole or not. Counted
@@ -1676,8 +1747,8 @@ public object DashManifestParser {
     }
 
     /** Whether a segment that ends at [endMicros] of Period time is in this window, or anywhere when there is none. */
-    private fun LiveWindow?.holds(endMicros: Long): Boolean =
-        this == null || (endMicros <= edgeMicros && endMicros > fromMicros)
+    private fun LiveWindow?.holds(endMicros: Long, durationMicros: Long): Boolean =
+        this == null || (endMicros <= reach(durationMicros) && endMicros > fromMicros)
 
     private fun listPlan(list: DashSegmentList, totalMicros: Long?, window: LiveWindow?): DashTimedPlan {
         val count = list.segments.size
@@ -1708,7 +1779,7 @@ public object DashManifestParser {
                     index * each to each
                 }
             }
-            if (window.holds(startMicros + durationMicros)) {
+            if (window.holds(startMicros + durationMicros, durationMicros)) {
                 segments += DashTimedSegment(entry.url, entry.range, list.startNumber + index, startMicros, durationMicros)
             }
         }
@@ -1780,7 +1851,8 @@ public object DashManifestParser {
                 // that counts from 1970 a hundred segments that do not exist yet (#1135).
                 fun passed(micros: Long): Long =
                     if (micros < 0) 0 else rescale(micros, template.timescale, 1_000_000L, "the live edge") / segmentDuration
-                end = passed(window.edgeMicros)
+                end = passed(window.edgeMicros + minOf(window.earlyMicros, segmentMicros))
+                if (end > 0) end += window.ahead
                 first = passed(window.fromMicros)
                 // A live presentation that states its length has no segment past it, so the clock
                 // alone listed segments that do not exist after the event ended (#616).
@@ -1833,7 +1905,7 @@ public object DashManifestParser {
             val repeats: Long = if (entry.r >= 0) entry.r else {
                 val untilTime = timeline.getOrNull(at + 1)?.t
                     ?: totalMicros?.let { plus(timescaleUnits(it), presentationTimeOffset, "the period end") }
-                    ?: window?.let { plus(timescaleUnits(it.edgeMicros.coerceAtLeast(0)), presentationTimeOffset, "the live edge") }
+                    ?: window?.let { plus(timescaleUnits(it.reach(micros(entry.d)).coerceAtLeast(0)), presentationTimeOffset, "the live edge") }
                     ?: throw IllegalArgumentException("SegmentTimeline r=-1 needs the next entry's t or a duration to stop at")
                 val span = minus(untilTime, time, "the time until the next entry")
                 if (span <= 0) 0 else (span - 1) / entry.d
@@ -1847,8 +1919,8 @@ public object DashManifestParser {
             while (repeat <= repeats) {
                 if (limit != null && index >= limit) return out
                 val startMicros = micros(minus(time, presentationTimeOffset, "a segment start"))
-                // Nothing that starts at the live edge has ended, and the timeline is in order.
-                if (window != null && startMicros >= window.edgeMicros) return out
+                // Nothing that starts where the list ends is in it, and the timeline is in order.
+                if (window != null && startMicros >= window.reach(durationMicros)) return out
                 if (totalMicros != null && totalMicros > 0 && startMicros >= totalMicros) return out
                 // A timeline can repeat one entry for days: step over what left the live window, and
                 // over what a media file holds before the Period starts in it (#1084).
@@ -1860,7 +1932,7 @@ public object DashManifestParser {
                     repeat += skip
                     continue
                 }
-                if (startMicros + durationMicros > 0 && window.holds(startMicros + durationMicros)) {
+                if (startMicros + durationMicros > 0 && window.holds(startMicros + durationMicros, durationMicros)) {
                     // A live window past the limit keeps the segments nearest its edge (#1189).
                     if (window != null && out.size >= MAX_PLAN_URLS) out.removeFirst()
                     require(out.size < MAX_PLAN_URLS) { "the segment plan needs more than $MAX_PLAN_URLS URLs" }
@@ -2107,7 +2179,14 @@ public object DashManifestParser {
         val list = locations.values.toList()
         if (list.isEmpty()) throw refusal ?: DashUrlRefusedException("no BaseURL of <${element.name}> resolves")
         if (list.size > 1) { val _ = alternatives.getOrPut(list.first().url) { DashBaseUrls(list.first().url, list) } }
-        return UrlBase(list.first().url, if (list.size > 1) list else emptyList())
+        // The location that is read first says how early its segments come. Each level adds its own (#1406).
+        val first = ordered.first().first
+        return UrlBase(
+            list.first().url,
+            if (list.size > 1) list else emptyList(),
+            earlyMicros = minOf(parent.earlyMicros + earlyMicros(first.attr(TIME_OFFSET)), WHOLE_AHEAD_MICROS),
+            complete = first.attr(TIME_COMPLETE) ?: parent.complete,
+        )
     }
 
     /** The DVB attribute [name] of a BaseURL, under whatever prefix its namespace was given, or null. */
@@ -2133,7 +2212,13 @@ public object DashManifestParser {
      * A base URL, split on first use and then kept, for every reference resolved against it. A
      * reference with a scheme of its own never needs the split.
      */
-    private class UrlBase(val url: String, val locations: List<DashBaseUrl> = emptyList()) {
+    private class UrlBase(
+        val url: String,
+        val locations: List<DashBaseUrl> = emptyList(),
+        /** How early its segments may be asked for, from the `BaseURL`s down to this one, and what the nearest says of [TIME_COMPLETE] (#1406). */
+        val earlyMicros: Long = 0L,
+        val complete: String? = null,
+    ) {
         val parts: UriParts by lazy { split(url) }
         val scheme: String? by lazy { schemeOf(url) }
         val origin: String by lazy { originOf(url) }

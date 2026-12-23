@@ -316,6 +316,9 @@ public object Dash {
                         openRange = { url, offset, length ->
                             KtorMediaIo.openAt(url, client, readerPolicy, redirects, meter, offset, length)
                         },
+                        openArriving = { url ->
+                            KtorMediaIo.open(url, client, emptyMap(), readerPolicy, redirects, meter = meter, arriving = true)
+                        },
                     ),
                 )
             },
@@ -352,6 +355,7 @@ public object Dash {
             // The manifest names its segments itself, so the reader need not find them in a playlist (#547).
             openSegment = if (io.keepsSegments) ({ url -> io.openRelated(url, redirects, segment = true) }) else null,
             openRange = { url, offset, length -> io.openRelatedAt(url, redirects, offset, length) },
+            openArriving = { url -> io.openRelated(url, redirects, arriving = true) },
         )
     }
 }

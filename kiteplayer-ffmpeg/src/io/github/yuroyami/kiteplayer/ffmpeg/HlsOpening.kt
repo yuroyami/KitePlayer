@@ -396,7 +396,10 @@ private suspend fun openRelatedIo(
     // A playlist among the addresses, a variant's or a live reload, gives its dates (#444).
     val shown = named()
     // FFmpeg skips the `emsg` boxes that carry the ID3 tags of a fragmented MP4 segment (#1416).
-    val tagged = readId3Boxes(LedgeredMediaIo(related, shown, ledger), offset) { at, tag -> times.foundTag(address, offset, at, tag) }
+    val ledgered = LedgeredMediaIo(related, shown, ledger)
+    // The segments of a low-latency DASH stream are read while they are written (#1406).
+    val whole = if (!ranged && related !is ArrivingFragments && window.arriving && !address.endsWith(".m3u8")) ArrivingFragments(ledgered) else ledgered
+    val tagged = readId3Boxes(whole, offset) { at, tag -> times.foundTag(address, offset, at, tag) }
     val dated = PlaylistDates(tagged, address, related.location ?: address, times) { text ->
         // A media playlist whose keys are protected by digital rights management fails its
         // read, so FFmpeg decrypts nothing with the wrong key, and the open says why (#624).

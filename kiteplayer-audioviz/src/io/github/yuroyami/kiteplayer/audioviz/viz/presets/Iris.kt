@@ -362,7 +362,7 @@ internal class Iris : Layered(
         }
         if (reads > 0) {
             if (frame.power != null) {
-                analyser.update(frame)
+                analyser.update(frame, reads)
                 val bytes = analyser.frequencyBytes
                 loudness = VissonanceBins.loudness(bytes)
                 bins.visualBins(bytes, visual)

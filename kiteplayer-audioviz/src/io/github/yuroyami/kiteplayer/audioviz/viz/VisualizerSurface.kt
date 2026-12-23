@@ -69,7 +69,10 @@ public fun VisualizerSurface(
     stats: RenderStats? = null,
     /** How much of the canvas trailing drawings render at, and whether that may drop when slow. */
     quality: RenderQuality? = null,
-    /** Frames a second to redraw at, or 0 for every display frame. For thumbnails and previews. */
+    /**
+     * Frames a second to redraw at, or 0 for every display frame. For thumbnails and previews. A cap
+     * from 1 to 9 is refused, because a drawing would fall behind the music.
+     */
     framesPerSecond: Int = 0,
     /**
      * Keeps the spectrum, the colours and the shapes, and damps what throws the picture about:
@@ -82,6 +85,7 @@ public fun VisualizerSurface(
      */
     visible: Boolean = true,
 ) {
+    requireFrameCap(framesPerSecond)
     val renderQuality = quality ?: remember { RenderQuality() }
     val clock = remember { VizClock() }
     if (!visible) {
@@ -103,6 +107,7 @@ public fun VisualizerSurface(
         calm = reducedMotion,
         lightScale = { allowance[0] },
         quality = renderQuality,
+        seconds = { clock.tick?.instant ?: 0.0 },
     ) {
         VisualizerCanvas(visualization, frame, palette, clock, Modifier.fillMaxSize(), future, stats, renderQuality, framesPerSecond, motion, flashes, allowance)
     }
@@ -251,6 +256,16 @@ internal class VizTick(
     }
 }
 
+/** The most one step moves a drawing, in seconds. */
+private const val LONGEST_STEP = 0.1f
+
+/** Refuses a cap whose steps are longer than [LONGEST_STEP], which every drawing would run slow under (#1230). */
+internal fun requireFrameCap(framesPerSecond: Int) {
+    require(framesPerSecond <= 0 || framesPerSecond >= 1f / LONGEST_STEP) {
+        "framesPerSecond has to be 0 or at least 10, was $framesPerSecond"
+    }
+}
+
 /** The steps of one surface's clock, and which of them was drawn last. */
 private class VizClock {
     /** The newest step, or null before the first. Snapshot state, so a new step redraws the surface. */
@@ -294,7 +309,7 @@ private class VizClock {
     private fun step(heard: SpectrumFrame, waited: Float): VizTick {
         val before = tick
         // Clamped, so a stalled window does not teleport every particle off screen.
-        val delta = waited.coerceIn(0f, 0.1f)
+        val delta = waited.coerceIn(0f, LONGEST_STEP)
         val next = before?.after(heard, delta) ?: VizTick.first(heard, delta)
         tick = next
         return next
@@ -681,9 +696,13 @@ public fun DirectedVisualizerSurface(
      * the player keeps playing, so turning the picture off costs nothing but the picture.
      */
     visible: Boolean = true,
-    /** Frames a second to redraw at, or 0 for every display frame. A cap under the display's rate skips frames. */
+    /**
+     * Frames a second to redraw at, or 0 for every display frame. A cap under the display's rate skips
+     * frames. A cap from 1 to 9 is refused, because a drawing would fall behind the music.
+     */
     framesPerSecond: Int = 0,
 ) {
+    requireFrameCap(framesPerSecond)
     val renderQuality = quality ?: remember { RenderQuality() }
     val clock = remember { VizClock() }
     if (!visible) {
@@ -708,6 +727,7 @@ public fun DirectedVisualizerSurface(
         calm = reducedMotion,
         lightScale = { allowance[0] },
         quality = renderQuality,
+        seconds = { clock.tick?.instant ?: 0.0 },
         // Each drawing of a change keeps its own finishing pass, on its own share of the screen (#1048).
         change = { size ->
             director.incoming?.let { next ->

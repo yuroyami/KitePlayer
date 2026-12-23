@@ -135,7 +135,7 @@ internal class Alchemy1 : ShaderPreset(
     // The discharge: a jagged arc from the ring into the core, in centred units.
     private val arcX = FloatArray(ARC_POINTS)
     private val arcY = FloatArray(ARC_POINTS)
-    internal var arcFrames = 0
+    internal var arcSeconds = 0f
         private set
     internal var arcsStruck = 0
         private set
@@ -202,10 +202,11 @@ internal class Alchemy1 : ShaderPreset(
 
         advanceGold(state)
         sinceArc += heard
-        if (arcFrames > 0) arcFrames--
+        // Not heard time, or a silence would hold the bolt; a pause holds it.
+        if (!frame.held) arcSeconds = max(0f, arcSeconds - dt)
         if (gestures.snare > 0f && sinceArc >= ARC_GAP && frame.audible > 0f) {
             buildArc()
-            arcFrames = ARC_FRAMES
+            arcSeconds = ARC_SECONDS
             arcsStruck++
             sinceArc = 0f
         }
@@ -406,7 +407,7 @@ internal class Alchemy1 : ShaderPreset(
         // The live drawer, crisp, over the field: the same points the field was just written with.
         if (state.frame.audible > 0f) drawDrawer(state, light)
         with(sparks) { drawSprites(state.palette, genes.walk, alpha = light) }
-        if (arcFrames > 0) drawArc(light)
+        if (arcSeconds > 0f) drawArc(light)
     }
 
     /** Strokes the lines of this frame at native resolution. Dots and Edge are drawn by the field alone. */
@@ -497,7 +498,7 @@ internal class Alchemy1 : ShaderPreset(
         goldSpread = 0f
         goldCool = GOLD_REACH
         rayGold = 0f
-        arcFrames = 0
+        arcSeconds = 0f
         lines = 0
         arcsStruck = 0
         sinceArc = 99f
@@ -523,7 +524,7 @@ internal class Alchemy1 : ShaderPreset(
         const val GOLD_COOL_CYCLES = 2f
 
         const val ARC_POINTS = 33
-        const val ARC_FRAMES = 3
+        const val ARC_SECONDS = 0.045f
         const val ARC_GAP = 0.5f
         val ARC_COLOUR = Color(0.72f, 0.94f, 1f)
 

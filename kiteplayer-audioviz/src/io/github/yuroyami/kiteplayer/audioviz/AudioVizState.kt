@@ -15,6 +15,7 @@ import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSwitches
 import io.github.yuroyami.kiteplayer.audioviz.viz.RenderQuality
 import io.github.yuroyami.kiteplayer.audioviz.viz.RenderStats
+import io.github.yuroyami.kiteplayer.audioviz.viz.requireFrameCap
 import io.github.yuroyami.kiteplayer.audioviz.viz.Visualization
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCatalog
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDirector
@@ -144,8 +145,18 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
      * A cap under the display's rate skips display frames: 60 on a 120 Hz phone draws every second
      * frame and halves the work, and 60 on a 60 Hz display changes nothing. The analysis and the
      * player are untouched; only the drawing and the director run at this rate.
+     *
+     * A cap from 1 to 9 is refused with an [IllegalArgumentException]: one step of a drawing moves it
+     * by 0.1 seconds at most, so under 10 frames a second it would fall behind the music.
      */
-    public var framesPerSecond: Int by mutableStateOf(0)
+    public var framesPerSecond: Int
+        get() = frameCap
+        set(value) {
+            requireFrameCap(value)
+            frameCap = value
+        }
+
+    private var frameCap by mutableStateOf(0)
 
     /** How long each part of the last frame took. */
     public val stats: RenderStats = RenderStats()

@@ -230,4 +230,27 @@ class WebAudioAnalyserTest {
         /** Chrome's reading of a full-scale sine at a bin's centre: 20 log10(0.42), the Blackman window's mean. */
         const val CHROME_SINE_DB = -7.54
     }
+
+    /** A display at 30 frames a second owes the page two reads a frame, and settles as fast as one at 60 (#1230). */
+    @Test
+    fun twoReadsInOneFrameSmoothAsTwoFramesDo() {
+        val quiet = SongPlayer(SyntheticSong.silence(1f), bandCount = 48).next(0.5f)
+        val loud = SongPlayer(SyntheticSong.drumLoop(4f), bandCount = 48).let { player -> repeat(60) { player.next(1f / 60f) }; player.latest }
+        fun at(step: Int) = loud.copyFor(step * 1_000_000L / 60)
+        val single = WebAudioAnalyser()
+        val double = WebAudioAnalyser()
+        single.update(quiet)
+        double.update(quiet)
+        for (step in 1..6) {
+            single.update(at(1_000 + step))
+            if (step % 2 == 0) double.update(at(1_000 + step), reads = 2)
+        }
+        for (bin in 0 until single.binCount) {
+            assertTrue(abs(single.frequencyBytes[bin] - double.frequencyBytes[bin]) <= 1,
+                "bin $bin after six reads: ${single.frequencyBytes[bin]} and ${double.frequencyBytes[bin]}")
+        }
+    }
+
+    private fun SpectrumFrame.copyFor(pts: Long) =
+        SpectrumFrame(pts, bands, peaks, scope, level, bass, mid, treble, beat, pulse, power = power, analysisRevision = analysisRevision)
 }

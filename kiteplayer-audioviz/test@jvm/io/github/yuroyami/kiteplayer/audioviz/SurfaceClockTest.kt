@@ -1,5 +1,8 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
+import kotlin.test.assertFailsWith
+import io.github.yuroyami.kiteplayer.audioviz.viz.requireFrameCap
+import io.github.yuroyami.kiteplayer.audioviz.viz.Hold
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -234,5 +237,22 @@ class SurfaceClockTest {
         val late = drawnAt.count { it > 60 * 1_000_000L / DISPLAY_RATE }
         assertTrue(late > 50, "of the last sixty frames the drawing got $late")
         assertEquals(1, drops, "the drop itself")
+    }
+
+    /** Under ten frames a second a step would be longer than a drawing can take, so such a cap is refused (#1230). */
+    @Test
+    fun aFrameCapUnderTenIsRefused() {
+        for (cap in listOf(-1, 0, 10, 60)) requireFrameCap(cap)
+        for (cap in listOf(1, 5, 9)) assertFailsWith<IllegalArgumentException> { requireFrameCap(cap) }
+    }
+
+    /** The picture sticks on a drop for the same time at every frame rate (#1230). */
+    @Test
+    fun aDropHoldsThePictureForTheSameTimeAtEveryRate() {
+        for (rate in listOf(30, 60, 120)) {
+            val hold = Hold().also { it.recorded = true }
+            val held = (0 until rate).count { hold.holding(1f, 5.0 + it / rate.toDouble()) } / rate.toFloat()
+            assertTrue(held in 0.03f..0.04f, "at $rate frames a second the picture sticks for $held seconds")
+        }
     }
 }

@@ -562,7 +562,7 @@ internal class Fracture : Visualization, HasArtistLook {
 
     /** `render()` up to the motion: the analyser, the bars, the loudness, the squeeze and the colour. */
     private fun read(frame: SpectrumFrame, reads: Int) {
-        analyser.update(frame)
+        analyser.update(frame, reads)
         dust.listen(fed ?: analyser.frequencyBytes, reads)
         // The strips hear the engine's bands on the page's byte scale, so the page's laws keep their units.
         val bands = frame.bands

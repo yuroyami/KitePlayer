@@ -31,7 +31,11 @@ public class Ground(
     public var kind: GroundKind = kind
         set(value) {
             if (value == field) return
-            leaving = field
+            // What the picture shows now, each ground at its share, is what fades out, so a change
+            // inside a running one goes on from there (#1251).
+            val shares = GroundKind.entries.associateWith { shareOf(it) }.filterValues { it > 0.001f }
+            leaving.clear()
+            leaving.putAll(shares)
             fade = 0f
             field = value
         }
@@ -43,7 +47,9 @@ public class Ground(
     public var walk: Float = 0f
 
     private val startKind = kind
-    private var leaving: GroundKind? = null
+
+    /** The grounds of the running change and the share each one started it with. */
+    private val leaving = LinkedHashMap<GroundKind, Float>()
     private var fade = 1f
     private val programs = HashMap<GroundKind, ShaderProgram>()
     private val inputs = ShaderInputs(seed)
@@ -63,8 +69,12 @@ public class Ground(
         val locked = frame.rhythm?.usable == true
         travel += state.stepSeconds * if (locked) frame.bpm / 60f else state.paced(2f)
         if (fade < 1f) fade = (fade + dt / fadeSeconds.coerceAtLeast(0.05f)).coerceAtMost(1f)
-        if (fade >= 1f) leaving = null
+        if (fade >= 1f) leaving.clear()
     }
+
+    /** How much of the picture is [kind]'s now, 0 to 1. */
+    internal fun shareOf(kind: GroundKind): Float =
+        (if (kind == this.kind) fade else 0f) + (1f - fade) * (leaving[kind] ?: 0f)
 
     internal fun DrawScope.draw(state: VizRenderState, alpha: Float = 1f) {
         advance(state)
@@ -74,13 +84,13 @@ public class Ground(
             return
         }
         inputs.update(state)
-        val gone = leaving
-        if (gone != null && fade < 1f) {
-            paint(program(gone), state, alpha)
-            paint(arriving, state, fade * alpha)
-        } else {
-            paint(arriving, state, alpha)
+        // One over the other, each as strong as its share of what is under it and itself.
+        var sum = 0f
+        for ((gone, share) in leaving) {
+            sum += share
+            paint(program(gone), state, alpha * share / sum)
         }
+        paint(arriving, state, if (leaving.isEmpty()) alpha else fade * alpha)
     }
 
     private fun DrawScope.paint(program: ShaderProgram, state: VizRenderState, alpha: Float) {
@@ -136,7 +146,7 @@ public class Ground(
         travel = 0f
         walk = 0f
         kind = startKind
-        leaving = null
+        leaving.clear()
         fade = 1f
         inputs.reset()
         advancedAt = Double.NaN

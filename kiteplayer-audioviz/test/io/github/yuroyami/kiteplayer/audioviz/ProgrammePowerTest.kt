@@ -53,6 +53,17 @@ class ProgrammePowerTest {
         assertEquals(mono * 1.41, measured(seven, FloatArray(8) { if (it == 6) 1f else 0f }), 1e-9)
     }
 
+    /** The same speakers without the LFE are weighed the same (#1251). */
+    @Test
+    fun fiveChannelsWeighTheSurroundPairAsSixDo() {
+        val mono = measured(format(48_000, 1), floatArrayOf(1f))
+        for ((mask, first) in listOf(0x3fL to 4, 0x37L to 3, 0x33L to 2)) {
+            val channels = first + 2
+            val gain = FloatArray(channels) { if (it == first) 1f else 0f }
+            assertEquals(mono * 1.41, measured(format(48_000, channels).copy(channelLayoutMask = mask), gain), 1e-9, "mask $mask")
+        }
+    }
+
     @Test
     fun completeWindowAndDigitalSilenceAreDistinctFromMissingLayout() {
         val meter = ProgrammePower(format(8_000, 1))

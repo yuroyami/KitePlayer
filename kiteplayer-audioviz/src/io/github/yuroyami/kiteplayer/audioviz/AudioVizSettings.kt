@@ -192,7 +192,7 @@ private fun Detail(state: AudioVizState, tick: Int) {
         state.quality.dynamic = it
     }
     // A new bar each tick: the stats change without telling Compose, so nothing else would redraw it.
-    key(tick) { FrameBar(state.stats) }
+    key(tick) { FrameBar(state.stats, state.refreshMillis) }
     Note(timing(state.stats))
 }
 
@@ -217,14 +217,15 @@ private fun Transition(state: AudioVizState) {
 }
 
 /**
- * One frame at sixty a second as a bar, with the time spent on the ground, the drawing, the front,
- * the echo and the finishing pass laid along it. Anything past the end is a dropped frame.
+ * One frame of a display that refreshes every [refreshMillis] as a bar, with the time spent on the
+ * ground, the drawing, the front, the echo and the finishing pass laid along it. Anything past the
+ * end is a dropped frame.
  */
 @Composable
-private fun FrameBar(stats: RenderStats) {
+private fun FrameBar(stats: RenderStats, refreshMillis: Float) {
     Canvas(Modifier.size(260.dp, 10.dp).clip(RoundedCornerShape(5.dp))) {
         drawRect(Color(0xFF1B2029))
-        val perMilli = size.width / FRAME_MILLIS
+        val perMilli = size.width / refreshMillis
         var from = 0f
         val parts = listOf(
             stats.ground to GROUND,
@@ -284,8 +285,6 @@ private fun Swatch(palette: VizPalette, shows: VizPalette, chosen: Boolean, onPi
 }
 
 private fun Float.hundredths(): String = ((this * 100).roundToInt() / 100.0).toString()
-
-private const val FRAME_MILLIS = 16.7f
 private val GROUND = Color(0xFF4CD28A)
 private val SCENE = Color(0xFF4C9AFF)
 private val FRONT = Color(0xFF4DD8E8)

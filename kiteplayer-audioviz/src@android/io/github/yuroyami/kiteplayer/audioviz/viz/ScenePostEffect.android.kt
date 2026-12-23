@@ -21,7 +21,7 @@ internal actual class ScenePostEffect actual constructor() {
      */
     private data class Key(
         val bloom: Boolean, val threshold: Float, val bloomRadius: Float,
-        val width: Float, val height: Float, val strength: Int, val split: Int,
+        val width: Float, val height: Float, val strength: Int, val aberration: Float, val split: Int,
     )
 
     private val kept = object : LinkedHashMap<Key, RenderEffect>(16, 0.75f, true) {
@@ -32,16 +32,17 @@ internal actual class ScenePostEffect actual constructor() {
         val shader = shader ?: return null
         val bloom = spec.bloom > 0f && strength > 0f
         val strengthStep = (strength.coerceIn(0f, 1f) * STRENGTH_STEPS).roundToInt()
-        val splitStep = (split * SPLIT_STEPS).roundToInt()
-        val key = Key(bloom, spec.threshold, spec.bloomRadius, width, height, if (bloom) strengthStep else 0, splitStep)
+        val splitStep = splitStep(split, spec.aberration)
+        val rounded = splitOf(splitStep, spec.aberration)
+        val key = Key(bloom, spec.threshold, spec.bloomRadius, width, height, if (bloom) strengthStep else 0, spec.aberration, splitStep)
         kept[key]?.let { chain ->
             // Set again in case an effect reads its shader's uniforms when drawn rather than when
             // made; either way the kept chain then shows this frame's values.
             shader.setFloatUniform("resolution", width, height)
-            shader.setFloatUniform("split", splitStep.toFloat() / SPLIT_STEPS)
+            shader.setFloatUniform("split", rounded)
             return chain
         }
-        return build(spec, width, height, strengthStep.toFloat() / STRENGTH_STEPS, splitStep.toFloat() / SPLIT_STEPS, bloom)
+        return build(spec, width, height, strengthStep.toFloat() / STRENGTH_STEPS, rounded, bloom)
             .also { kept[key] = it }
     }
 
@@ -88,7 +89,5 @@ internal actual class ScenePostEffect actual constructor() {
         const val KEPT = 96
         /** Steps of the bloom strength: 1/64 moves the glow's alpha by under 1.3 percent. */
         const val STRENGTH_STEPS = 64
-        /** Steps of the colour split, in the shader's own units. */
-        const val SPLIT_STEPS = 256
     }
 }

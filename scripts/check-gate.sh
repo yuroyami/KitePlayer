@@ -93,6 +93,7 @@ base() {
     run python3 scripts/check-doc-types.py
     run python3 scripts/check-version.py
     run ./scripts/check-artifact-size.sh --lines
+    run python3 scripts/audioviz-docs.py
     run python3 scripts/check-internal-api.py
 }
 build_logic() { kotlin test -m build-support; }

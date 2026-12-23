@@ -142,8 +142,9 @@ public class Gestures {
     private val step = DisplayStep()
 
     /**
-     * Reads one frame. Repeating the same state does not repeat an edge. A new frame at an instant
-     * already read delivers its edges without advancing the cycles again.
+     * Reads one frame. Call it once for each state. A second call with the same state changes
+     * nothing, so the hits of that state are still there to read. A new frame at an instant already
+     * read delivers its edges without advancing the cycles again.
      */
     public fun update(state: VizRenderState) {
         val dt = (step.of(state) ?: return).coerceAtMost(0.1f)

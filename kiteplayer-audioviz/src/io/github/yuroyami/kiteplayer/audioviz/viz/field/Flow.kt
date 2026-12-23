@@ -23,7 +23,7 @@ internal fun interface Flow {
 
 internal object Flows {
 
-    /** Turns about the middle, faster further out, so straight marks become spirals. */
+    /** Turns about the middle, every point at the same rate, so a mark keeps its shape and goes round. */
     fun Swirl(turnPerSecond: Float): Flow = Flow { x, y, _, out ->
         out[0] = -y * turnPerSecond
         out[1] = x * turnPerSecond

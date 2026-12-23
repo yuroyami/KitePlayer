@@ -47,7 +47,7 @@ import kotlin.math.sqrt
  * full height a second, never below the column. There is no perspective, trail, glow or camera
  * move: the composition stays fixed and the music moves only the ink.
  *
- * The two forms are Tight and Open. A morph moves the gutter between 0.30 and 0.39 of the column
+ * The two forms are Tight and Open. A morph moves the gutter between 0.28 and 0.39 of the column
  * pitch over several cycles, and a birth brings a group of marks into focus.
  *
  * Under the Artist palette each section of a song is printed as its own plate: a paper tint, three

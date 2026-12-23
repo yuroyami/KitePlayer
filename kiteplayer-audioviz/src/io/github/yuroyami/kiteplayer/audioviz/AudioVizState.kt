@@ -149,9 +149,10 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
      * of changing that the director's `preferred` names still wins, except the strobe, which is
      * never used.
      *
-     * [rememberAudioVizState] starts it from the system's own setting: Reduce Motion on iOS, and
-     * Remove animations on Android. The desktop has no setting that can be read for every system,
-     * so there it starts false. It stays writable, so an app with its own setting can set it.
+     * [rememberAudioVizState] starts it from the system's own setting: Reduce Motion on iOS and
+     * macOS, the reduced-motion preference of the browser, and Remove animations on Android. The
+     * desktop JVM has no setting that can be read for every system, so there it starts false. It
+     * stays writable, so an app with its own setting can set it.
      *
      * This is not a promise of no flashing at all. The guard scales only the shared light: a
      * drawing's own bright marks and the finishing pass are outside it. What is measured is that the

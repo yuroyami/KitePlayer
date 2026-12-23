@@ -216,6 +216,13 @@ wait, for example a response held for the next visual cycle.
 - `MemoryField`: the drawing keeps a memory field on the processor and uploads it every frame. A
   memory field is a small grid of ink that a flow carries across the screen and that the drawing
   writes the signal into.
+- `SpectrumBins`: the drawing reads the power of each FFT bin from `SpectrumFrame.power`.
+- `StereoTraces`: the drawing reads `SpectrumFrame.scopeLeft` and `SpectrumFrame.scopeRight`.
+- `MonoScope`: the drawing reads the mono waveform in `SpectrumFrame.scope`. A shader that takes the
+  waveform as an input reads it too.
+
+The analyser fills the last three only when a drawing on screen declares them, and they read zero
+otherwise (#949). A drawing that declares no mapping at all pays for all three.
 
 `VizSilence` is what the drawing does when there is nothing to hear: `Idle` keeps a restrained
 motion, `Still` settles and holds, and `Fade` fades to the background.

@@ -17,8 +17,8 @@ public enum class GroundKind { Plasma, Cloud, Stars, Grid, Rings, Spectrogram, W
 /**
  * A live field that fills the canvas under a drawing.
  *
- * One shader drawn straight on the canvas, so in a window it runs on the graphics card. It keeps
- * moving in silence, follows [camera] at [parallax], and fades over [fadeSeconds] when [kind] changes.
+ * One shader drawn straight on the canvas, so in a window it runs on the graphics card. It
+ * stands still in a pause or a silence, follows [camera] at [parallax], and fades over [fadeSeconds] when [kind] changes.
  */
 @AudioVizAuthoringApi
 public class Ground(

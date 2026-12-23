@@ -134,8 +134,8 @@ that meet therefore cover every sample between them.
 ## Cache
 
 A bounded session cache holds the 16 newest maps. The key is a hash of the item's URI, the audio
-stream index, the stream's declared duration, sample rate and channel count, and the analysis
-version. The URI is hashed and never stored, and headers never enter the key, so authentication
+stream index, the stream's declared duration, sample rate and channel count, the item's clip, and
+the analysis version. The URI is hashed and never stored, and headers never enter the key, so authentication
 material does not reach the cache. A URI alone does not prove identical content, so a cached map
 is also verified against live audio before it is used.
 
@@ -212,6 +212,6 @@ arrives on time with the live duplicate counted.
 
 ## Qualification boundary
 
-Scan cost is measured on the host only; the standard's four-minute target of five core-seconds on
-a phone remains a device measurement, and so does any effect of a scan on playback there. Network
+On a phone the scan of a song of 4:02 took 10.4 seconds of processor time (#140). The standard's
+target is less than five, so it is missed. The effect of a scan on playback there is not measured. Network
 scans are covered by the policy and the core resolver test, not by a slow-network measurement.

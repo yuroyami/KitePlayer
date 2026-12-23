@@ -79,14 +79,20 @@ public class LoudnessResult(
  * survived the first gate. What is left is the loudness of the parts anyone was listening to.
  *
  * Feed interleaved float samples with [feed] and read [result] once at the end. The meter holds one
- * block of history and nothing else, so a long file costs no more memory than a short one.
+ * block of sound, and the gates need one number for each 100 ms of the programme, so an hour of
+ * sound takes 36,000 numbers.
  *
- * Channel weighting follows the standard, ITU-R BS.1770-4 Annex 1: the front channels count once,
- * every back and side channel counts 1.41 times because sound arriving from behind is heard as
- * louder than the same sound in front, and the LFE is not counted at all. FFmpeg's `ebur128` filter
- * weights the same speakers the same way. Each channel's speaker comes from the layout mask when
- * the source declares one, and from the conventional layout for the channel count otherwise: 3 is
- * 2.1, 4 is quad, 5 is 5.0, 6 is 5.1 with side surrounds, 7 is 6.1 and 8 is 7.1.
+ * Channel weighting follows FFmpeg's `ebur128` filter: every back and side channel counts 1.41 times,
+ * because sound arriving from the side is heard as louder than the same sound in front, the LFE is
+ * not counted at all, and every other channel counts once. ITU-R BS.1770-4 gives
+ * 1.41 only to a speaker 60 to 120 degrees from the front, so for the back pair of 7.1 and a back
+ * centre, which it counts once, this reads higher than the standard. Each channel's speaker comes
+ * from the layout mask when the source declares one, and from the conventional layout for the
+ * channel count otherwise: 3 is 2.1, 4 is 4.0 with a front and a back centre, 5 is 5.0, 6 is 5.1
+ * with side surrounds, 7 is 6.1 and 8 is 7.1. With more channels and no mask, every channel counts
+ * once.
+ *
+ * @param channels how many channels the source has, from 1 to 64.
  *
  * @param channelLayoutMask the native-order layout mask of the source, or null when it declared
  *        none. A mask whose speaker count differs from [channels] is ignored.
@@ -101,7 +107,7 @@ public class LoudnessMeter(
 
     init {
         require(sampleRate > 0) { "a loudness meter needs a real sample rate, was $sampleRate" }
-        require(channels in 1..8) { "a loudness meter handles 1 to 8 channels, got $channels" }
+        require(channels in 1..MAX_CHANNELS) { "a loudness meter handles 1 to $MAX_CHANNELS channels, got $channels" }
     }
 
     private val weights: FloatArray = run {
@@ -131,10 +137,18 @@ public class LoudnessMeter(
     private val blockLoudness = ArrayList<Double>()
     private var peak = 0f
 
-    /** The last [TRUE_PEAK_TAPS] raw samples of each channel, newest at [truePeakAt], for the true peak. */
-    private val truePeakHistory = DoubleArray(channels * TRUE_PEAK_TAPS)
-    private var truePeakAt = 0
+    /** The samples of each channel that the next sample's filter still reads, oldest first. */
+    private val truePeakHistory = DoubleArray(channels * (TRUE_PEAK_TAPS - 1))
+    private val truePeakLine = DoubleArray(TRUE_PEAK_TAPS - 1 + TRUE_PEAK_BLOCK)
     private var truePeak = 0.0
+
+    /** False filters every block, which a test compares with. */
+    internal var skipsQuietBlocks: Boolean = true
+
+    /** Samples the true peak's filter ran over, for tests. */
+    internal var oversampledFrames: Long = 0
+        private set
+
     private var read = false
 
     /** Feeds [frames] sample frames of interleaved [samples]. */
@@ -144,16 +158,15 @@ public class LoudnessMeter(
         require(frames * channels <= samples.size) {
             "$frames frames of $channels channels need ${frames * channels} samples, got ${samples.size}"
         }
+        measureTruePeak(samples, frames)
         var base = 0
         for (frame in 0 until frames) {
-            truePeakAt = (truePeakAt + 1) % TRUE_PEAK_TAPS
             for (channel in 0 until channels) {
                 // A sample that is not a number counts as silence: the filters would keep it (#1243).
                 val given = samples[base + channel]
                 val raw = if (given.isFinite()) given else 0f
                 val magnitude = if (raw < 0f) -raw else raw
                 if (magnitude > peak) peak = magnitude
-                oversample(channel, raw.toDouble())
                 val filtered = rlbFilter.step(preFilter.step(raw.toDouble(), preState, channel), rlbState, channel)
                 blockSums[channel] += filtered * filtered
             }
@@ -164,22 +177,49 @@ public class LoudnessMeter(
     }
 
     /**
-     * Runs [raw], the newest sample of [channel], through the four phases of the Annex 2
-     * interpolation filter and keeps the largest magnitude they give.
+     * Runs [samples] through the four phases of the Annex 2 interpolation filter and keeps the
+     * largest magnitude they give, in blocks of [TRUE_PEAK_BLOCK] frames of one channel.
+     *
+     * The filter answers at most [TRUE_PEAK_GAIN] times its largest input, so a block whose largest
+     * sample cannot reach the peak found so far is skipped, which is most of them (#1270).
      */
-    private fun oversample(channel: Int, raw: Double) {
-        val row = channel * TRUE_PEAK_TAPS
-        truePeakHistory[row + truePeakAt] = raw
-        for (phase in 0 until TRUE_PEAK_PHASES) {
-            val taps = TRUE_PEAK_FILTER[phase]
-            var sum = 0.0
-            var at = truePeakAt
-            for (k in 0 until TRUE_PEAK_TAPS) {
-                sum += taps[k] * truePeakHistory[row + at]
-                at = if (at == 0) TRUE_PEAK_TAPS - 1 else at - 1
+    private fun measureTruePeak(samples: FloatArray, frames: Int) {
+        val held = TRUE_PEAK_TAPS - 1
+        val line = truePeakLine
+        for (channel in 0 until channels) {
+            val row = channel * held
+            truePeakHistory.copyInto(line, 0, row, row + held)
+            var from = 0
+            while (from < frames) {
+                val count = minOf(TRUE_PEAK_BLOCK, frames - from)
+                for (at in 0 until count) {
+                    val sample = samples[(from + at) * channels + channel]
+                    line[held + at] = if (sample.isFinite()) sample.toDouble() else 0.0
+                }
+                var largest = 0.0
+                for (at in 0 until held + count) {
+                    val magnitude = if (line[at] < 0) -line[at] else line[at]
+                    if (magnitude > largest) largest = magnitude
+                }
+                if (largest * TRUE_PEAK_GAIN > truePeak || !skipsQuietBlocks) oversample(line, count)
+                line.copyInto(line, 0, count, count + held)
+                from += count
             }
-            val magnitude = if (sum < 0) -sum else sum
-            if (magnitude > truePeak) truePeak = magnitude
+            line.copyInto(truePeakHistory, row, 0, held)
+        }
+    }
+
+    /** Filters the [count] newest samples of [line], each after the samples before it. */
+    private fun oversample(line: DoubleArray, count: Int) {
+        oversampledFrames += count
+        for (newest in TRUE_PEAK_TAPS - 1 until TRUE_PEAK_TAPS - 1 + count) {
+            for (phase in 0 until TRUE_PEAK_PHASES) {
+                val taps = TRUE_PEAK_FILTER[phase]
+                var sum = 0.0
+                for (k in 0 until TRUE_PEAK_TAPS) sum += taps[k] * line[newest - k]
+                val magnitude = if (sum < 0) -sum else sum
+                if (magnitude > truePeak) truePeak = magnitude
+            }
         }
     }
 
@@ -260,6 +300,9 @@ public class LoudnessMeter(
             else -> 1.0f
         }
 
+        /** The speakers a layout mask can name. */
+        const val MAX_CHANNELS = 64
+
         const val BLOCK_MILLIS = 400
         const val STEP_MILLIS = 100
 
@@ -275,6 +318,9 @@ public class LoudnessMeter(
         /** The true peak's oversampling, and the taps of each of its phases: BS.1770-4 Annex 2. */
         const val TRUE_PEAK_PHASES = 4
         const val TRUE_PEAK_TAPS = 12
+
+        /** Frames of one channel whose largest sample decides whether they are filtered. */
+        const val TRUE_PEAK_BLOCK = 64
 
         /**
          * The 48 taps of the Annex 2 interpolation filter, one row of 12 for each phase, applied to
@@ -298,6 +344,9 @@ public class LoudnessMeter(
                 0.1373291015625, -0.0594482421875, 0.0332031250000, -0.0196533203125, 0.0109863281250, 0.0017089843750,
             ),
         )
+
+        /** The most the filter raises its largest input: the largest sum of one phase's taps without their signs. */
+        val TRUE_PEAK_GAIN: Double = TRUE_PEAK_FILTER.maxOf { taps -> taps.sumOf { if (it < 0) -it else it } }
     }
 }
 

@@ -896,6 +896,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- The loudness measurement takes sound with more than eight channels, such as 7.1.4, and finds the
+  true peak with less work (#1270).
 - `AudioConfig.binauralDownmix` now works for every layout of three channels or more, among them
   5.0, 3.0, 7.1.4 and what AC-3 calls quad. They got the plain downmix before (#1253).
 - High-rate files, such as 352.8 kHz from a DSD file, no longer get false tones when they are

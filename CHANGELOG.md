@@ -502,6 +502,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A radio stream with several bit rates adapts to a slow link, which only streams with a picture did
+  (#1173).
 - One ad break is one event however often its SCTE-35 section is repeated (#1171).
 - An automatic quality step down stops at the variant the link carries, where it went on to the
   lowest (#1168).

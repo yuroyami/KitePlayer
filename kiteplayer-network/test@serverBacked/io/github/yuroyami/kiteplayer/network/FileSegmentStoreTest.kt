@@ -154,9 +154,12 @@ class FileSegmentStoreTest {
     }
 
     @Test
-    fun oneDirectoryHasOneStoreAtATime() {
+    fun twoStoresOfOneProcessShareOneDirectory() {
         val first = store()
-        assertNull(fileSegmentStore(directory, 1_000), "two stores own one directory")
+        val second = store()
+        second.put("a", 0, bytes(100))
+        second.close()
+        assertContentEquals(bytes(100), first.get("a", 0, 100))
         first.close()
         store().close()
     }

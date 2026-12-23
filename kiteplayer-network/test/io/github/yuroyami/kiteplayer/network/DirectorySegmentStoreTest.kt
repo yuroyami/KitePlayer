@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -214,12 +215,45 @@ class DirectorySegmentStoreTest {
         reader.close()
     }
 
+    /** A player and a worker of one app use one directory at the same time (#1271). */
     @Test
-    fun aSecondStoreOverTheSameDirectoryGetsNoStore() {
-        val first = store()
-        assertNull(directorySegmentStore(files, "/cache", 1_000), "two stores own one directory")
+    fun twoStoresOfOneProcessShareTheDirectory() {
+        val player = store()
+        val worker = assertNotNull(directorySegmentStore(files, "/cache", 1_000), "the second store of one directory in one process")
+        worker.put("a", 0, bytes(10))
+        assertContentEquals(bytes(10), player.get("a", 0, 10), "the player does not see what the worker stored")
+        val held = worker.open("a")
+        worker.close()
+        assertFailsWith<IllegalStateException> { worker.open("a") }
+        assertFailsWith<IllegalStateException> { held.read(0, ByteArray(10), 0, 10) }
+        held.close()
+        assertContentEquals(bytes(10), player.get("a", 0, 10), "closing the worker's store closed the player's")
+        assertNull(files.lock("/cache/lock"), "the directory was free with a store open")
+        player.close()
+        assertNotNull(files.lock("/cache/lock"), "the last close left the directory locked").close()
+    }
+
+    @Test
+    fun anOpenSaysWhyThereIsNoStore() {
+        fun open(maxBytes: Long = 1_000) = OpenStores.open(files, "/cache", maxBytes, "", false)
+        val other = assertNotNull(files.lock("/cache/lock"))
+        assertIs<FileStoreOpening.InUse>(open(), "another process has the directory")
+        other.close()
+        val first = assertIs<FileStoreOpening.Opened>(open()).store
+        assertIs<FileStoreOpening.InUse>(open(maxBytes = 2_000), "two limits for one directory")
         first.close()
-        assertNotNull(directorySegmentStore(files, "/cache", 1_000)).close()
+        files.failing = true
+        assertEquals("the disk is gone", assertIs<FileStoreOpening.Failed>(open()).cause.message)
+    }
+
+    @Test
+    fun eachStoreOfADirectoryKeepsItsOwnNamespace() {
+        val one = assertNotNull(directorySegmentStore(files, "/cache", 1_000, namespace = "one", privateToOneAccount = true))
+        val two = assertNotNull(directorySegmentStore(files, "/cache", 1_000, namespace = "two"))
+        assertEquals(listOf("one", "two"), listOf(one.namespace, two.namespace))
+        assertEquals(listOf(true, false), listOf(one.privateToOneAccount, two.privateToOneAccount))
+        one.close()
+        two.close()
     }
 
     @Test

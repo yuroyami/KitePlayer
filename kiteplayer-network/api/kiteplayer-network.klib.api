@@ -6,6 +6,26 @@
 // - Show declarations: true
 
 // Library unique name: <io.github.yuroyami:kiteplayer-network>
+sealed interface io.github.yuroyami.kiteplayer.network/FileStoreOpening { // io.github.yuroyami.kiteplayer.network/FileStoreOpening|null[0]
+    final class Failed : io.github.yuroyami.kiteplayer.network/FileStoreOpening { // io.github.yuroyami.kiteplayer.network/FileStoreOpening.Failed|null[0]
+        constructor <init>(kotlin/Throwable) // io.github.yuroyami.kiteplayer.network/FileStoreOpening.Failed.<init>|<init>(kotlin.Throwable){}[0]
+
+        final val cause // io.github.yuroyami.kiteplayer.network/FileStoreOpening.Failed.cause|{}cause[0]
+            final fun <get-cause>(): kotlin/Throwable // io.github.yuroyami.kiteplayer.network/FileStoreOpening.Failed.cause.<get-cause>|<get-cause>(){}[0]
+    }
+
+    final class Opened : io.github.yuroyami.kiteplayer.network/FileStoreOpening { // io.github.yuroyami.kiteplayer.network/FileStoreOpening.Opened|null[0]
+        constructor <init>(io.github.yuroyami.kiteplayer/SegmentStore) // io.github.yuroyami.kiteplayer.network/FileStoreOpening.Opened.<init>|<init>(io.github.yuroyami.kiteplayer.SegmentStore){}[0]
+
+        final val store // io.github.yuroyami.kiteplayer.network/FileStoreOpening.Opened.store|{}store[0]
+            final fun <get-store>(): io.github.yuroyami.kiteplayer/SegmentStore // io.github.yuroyami.kiteplayer.network/FileStoreOpening.Opened.store.<get-store>|<get-store>(){}[0]
+    }
+
+    final object InUse : io.github.yuroyami.kiteplayer.network/FileStoreOpening // io.github.yuroyami.kiteplayer.network/FileStoreOpening.InUse|null[0]
+
+    final object NoFiles : io.github.yuroyami.kiteplayer.network/FileStoreOpening // io.github.yuroyami.kiteplayer.network/FileStoreOpening.NoFiles|null[0]
+}
+
 final class io.github.yuroyami.kiteplayer.network/DownloadProgress { // io.github.yuroyami.kiteplayer.network/DownloadProgress|null[0]
     constructor <init>(kotlin/Int, kotlin/Int, kotlin/Long) // io.github.yuroyami.kiteplayer.network/DownloadProgress.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Long){}[0]
 
@@ -116,3 +136,4 @@ final object io.github.yuroyami.kiteplayer.network/KiteDownloads { // io.github.
 
 final fun io.github.yuroyami.kiteplayer.network/fileDownloadStore(kotlin/String, kotlin/String = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/SegmentStore? // io.github.yuroyami.kiteplayer.network/fileDownloadStore|fileDownloadStore(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
 final fun io.github.yuroyami.kiteplayer.network/fileSegmentStore(kotlin/String, kotlin/Long, kotlin/String = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/SegmentStore? // io.github.yuroyami.kiteplayer.network/fileSegmentStore|fileSegmentStore(kotlin.String;kotlin.Long;kotlin.String;kotlin.Boolean){}[0]
+final fun io.github.yuroyami.kiteplayer.network/openFileStore(kotlin/String, kotlin/Long = ..., kotlin/String = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.network/FileStoreOpening // io.github.yuroyami.kiteplayer.network/openFileStore|openFileStore(kotlin.String;kotlin.Long;kotlin.String;kotlin.Boolean){}[0]

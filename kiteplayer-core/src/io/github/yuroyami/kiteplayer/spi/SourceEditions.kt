@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.spi
 
 import io.github.yuroyami.kiteplayer.Chapter
+import io.github.yuroyami.kiteplayer.ChapterSkipType
 import io.github.yuroyami.kiteplayer.Pts
 
 /**
@@ -107,7 +108,22 @@ public class SourceEditionPart(
      * the range from [start] to [end].
      */
     public val segmentEditionUid: Long?,
+    /** What the file says the chapter is, or null when it says nothing (#1294). */
+    public val skipType: ChapterSkipType? = null,
 ) {
+    /** The constructor from before [skipType], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        start: Pts,
+        end: Pts,
+        title: String?,
+        isHidden: Boolean,
+        segmentUid: String?,
+        segmentEditionUid: Long?,
+    ) : this(
+        start, end, title, isHidden, segmentUid, segmentEditionUid, skipType = null,
+    )
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is SourceEditionPart) return false
@@ -116,7 +132,8 @@ public class SourceEditionPart(
             title == other.title &&
             isHidden == other.isHidden &&
             segmentUid == other.segmentUid &&
-            segmentEditionUid == other.segmentEditionUid
+            segmentEditionUid == other.segmentEditionUid &&
+            skipType == other.skipType
     }
 
     override fun hashCode(): Int {
@@ -126,12 +143,13 @@ public class SourceEditionPart(
         result = 31 * result + isHidden.hashCode()
         result = 31 * result + segmentUid.hashCode()
         result = 31 * result + segmentEditionUid.hashCode()
+        result = 31 * result + skipType.hashCode()
         return result
     }
 
     override fun toString(): String =
         "SourceEditionPart(start=$start, end=$end, title=$title, isHidden=$isHidden, " +
-            "segmentUid=$segmentUid, segmentEditionUid=$segmentEditionUid)"
+            "segmentUid=$segmentUid, segmentEditionUid=$segmentEditionUid, skipType=$skipType)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -141,6 +159,7 @@ public class SourceEditionPart(
         isHidden: Boolean = this.isHidden,
         segmentUid: String? = this.segmentUid,
         segmentEditionUid: Long? = this.segmentEditionUid,
+        skipType: ChapterSkipType? = this.skipType,
     ): SourceEditionPart = SourceEditionPart(
         start = start,
         end = end,
@@ -148,5 +167,19 @@ public class SourceEditionPart(
         isHidden = isHidden,
         segmentUid = segmentUid,
         segmentEditionUid = segmentEditionUid,
+        skipType = skipType,
+    )
+
+    /** The copy from before [skipType], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        start: Pts = this.start,
+        end: Pts = this.end,
+        title: String? = this.title,
+        isHidden: Boolean = this.isHidden,
+        segmentUid: String? = this.segmentUid,
+        segmentEditionUid: Long? = this.segmentEditionUid,
+    ): SourceEditionPart = SourceEditionPart(
+        start, end, title, isHidden, segmentUid, segmentEditionUid, skipType = this.skipType,
     )
 }

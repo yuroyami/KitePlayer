@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.Chapter
+import io.github.yuroyami.kiteplayer.ChapterSkipType
 import io.github.yuroyami.kiteplayer.MediaEdition
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackWarning
@@ -71,6 +72,8 @@ internal class TimelinePart(
     val key: String? = null,
     /** True for a range of a stream run that a clip ends before the run's open does (#1019). */
     val cut: Boolean = false,
+    /** What the file says the chapter is (#1294). */
+    val skipType: ChapterSkipType? = null,
 ) {
     val lengthUs: Long get() = endUs - startUs
 }
@@ -222,6 +225,7 @@ internal class EditionTimeline(
                         start = first.atUs.microseconds,
                         end = (parts[last].atUs + parts[last].lengthUs).microseconds,
                         title = first.title,
+                        skipType = first.skipType,
                     ),
                 )
             }
@@ -339,7 +343,7 @@ private class TimelineBuilder(
     private var chapters = 0
 
     /** The chapter a linked edition's ranges are all listed in, named by the chapter that links it. */
-    class Group(val chapter: Int, val title: String?, val isHidden: Boolean)
+    class Group(val chapter: Int, val title: String?, val isHidden: Boolean, val skipType: ChapterSkipType?)
 
     /**
      * Lays out [playlist], an edition of [file], whose segment UID is [fileUid], or null for the
@@ -378,7 +382,7 @@ private class TimelineBuilder(
                     tell(targetUid ?: main.segmentUid ?: "", part, "its links nest deeper than $LINKED_DEPTH_LIMIT")
                     continue
                 }
-                val outer = group ?: Group(chapters++, part.title, part.isHidden)
+                val outer = group ?: Group(chapters++, part.title, part.isHidden, part.skipType)
                 val inner = nested.parts
                 if (nested.isOrdered && inner != null) {
                     expand(target, targetUid, inner, chain + setOfNotNull(target.segmentUid), depth + 1, outer)
@@ -386,20 +390,20 @@ private class TimelineBuilder(
                     // An edition that is no timeline plays the whole file.
                     val length = target.duration?.micros ?: continue
                     val start = target.fromSegmentTime(Pts.Zero).micros
-                    add(targetUid, start, start + length, outer.title, outer.isHidden, outer.chapter)
+                    add(targetUid, start, start + length, outer.title, outer.isHidden, outer.chapter, outer.skipType)
                 }
                 continue
             }
             val startUs = target.fromSegmentTime(part.start).micros
             val endUs = target.fromSegmentTime(part.end).micros
             val chapter = group?.chapter ?: chapters++
-            add(targetUid, startUs, endUs, group?.title ?: part.title, group?.isHidden ?: part.isHidden, chapter)
+            add(targetUid, startUs, endUs, group?.title ?: part.title, group?.isHidden ?: part.isHidden, chapter, if (group != null) group.skipType else part.skipType)
         }
     }
 
-    private fun add(segmentUid: String?, startUs: Long, endUs: Long, title: String?, isHidden: Boolean, chapter: Int) {
+    private fun add(segmentUid: String?, startUs: Long, endUs: Long, title: String?, isHidden: Boolean, chapter: Int, skipType: ChapterSkipType?) {
         if (endUs <= startUs) return
-        parts += TimelinePart(title, isHidden, segmentUid, startUs, endUs, atUs, chapter)
+        parts += TimelinePart(title, isHidden, segmentUid, startUs, endUs, atUs, chapter, skipType = skipType)
         atUs += endUs - startUs
     }
 

@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `Chapter.skipType` says whether a chapter is the opening, the end credits or a recap, for a "Skip
+  intro" button (#1294).
 - `KitePlayer.requestSeekBy` moves by an offset, and quick presses add up, for skip buttons and
   media keys (#1279).
 - `KitePlayer.readPlaylistEntries` gives the logo, the group and the attributes of each channel of

@@ -6,6 +6,7 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.Chapter
+import io.github.yuroyami.kiteplayer.ChapterSkipType
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.DeinterlacePolicy
 import io.github.yuroyami.kiteplayer.DolbyVisionInfo
@@ -65,6 +66,7 @@ import io.github.yuroyami.kiteffmpeg.HardwareAccel
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderOptions
 import io.github.yuroyami.kiteffmpeg.dsl.DecoderSkip
 import io.github.yuroyami.kiteffmpeg.MatroskaSegment
+import io.github.yuroyami.kiteffmpeg.MatroskaSkipType
 import io.github.yuroyami.kiteffmpeg.MediaSource
 import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
@@ -420,6 +422,7 @@ public class KiteFFmpegSource internal constructor(
             start = (mapper.mapTimestamp(chapter.startMicros) ?: Pts(0)).coerceAtLeast(Pts(0)).asDuration,
             end = mapper.mapTimestamp(chapter.endMicros)?.coerceAtLeast(Pts(0))?.asDuration,
             title = chapter.title,
+            skipType = skipTypeAt(chapter.startMicros),
         )
     }
 
@@ -448,6 +451,7 @@ public class KiteFFmpegSource internal constructor(
                         start = (mapper.mapTimestamp(chapter.startNanos / 1_000L) ?: Pts(0)).coerceAtLeast(Pts(0)).asDuration,
                         end = chapter.endNanos?.let { mapper.mapTimestamp(it / 1_000L) }?.coerceAtLeast(Pts(0))?.asDuration,
                         title = chapter.names.firstOrNull()?.text,
+                        skipType = chapter.skipType?.toCore(),
                     )
                 },
             parts = edition.playlist?.map { chapter ->
@@ -459,10 +463,21 @@ public class KiteFFmpegSource internal constructor(
                     isHidden = chapter.isHidden,
                     segmentUid = chapter.segmentUid,
                     segmentEditionUid = chapter.segmentEditionUid,
+                    skipType = chapter.skipType?.toCore(),
                 )
             },
         )
     }
+
+    /**
+     * What the file says the chapter that starts at [micros] is (#1294). FFmpeg's own table of
+     * chapters has no such field, and it lists the chapters of every edition, each at its start.
+     */
+    private fun skipTypeAt(micros: Long): ChapterSkipType? = source.matroska?.editions.orEmpty()
+        .sortedByDescending { it.isDefault }
+        .flatMap { it.chapters }
+        .firstOrNull { it.skipType != null && abs(it.startNanos / 1_000L - micros) <= 1_000L }
+        ?.skipType?.toCore()
 
     override fun fromSegmentTime(time: Pts): Pts = mapper.mapTimestamp(time.micros) ?: time
 
@@ -2516,4 +2531,16 @@ internal fun reshapingOf(rpu: io.github.yuroyami.kiteffmpeg.DolbyVisionRpu): io.
             (0 until 3).sumOf { k -> hpe[r * 3 + k] * color.rgbToLmsMatrix[k * 3 + c].value() }.toFloat()
         },
     )
+}
+
+/** The core's name for a Matroska skip type, or null for the one that says to skip nothing (#1294). */
+private fun MatroskaSkipType.toCore(): ChapterSkipType? = when (this) {
+    MatroskaSkipType.NoSkipping -> null
+    MatroskaSkipType.OpeningCredits -> ChapterSkipType.OpeningCredits
+    MatroskaSkipType.EndCredits -> ChapterSkipType.EndCredits
+    MatroskaSkipType.Recap -> ChapterSkipType.Recap
+    MatroskaSkipType.NextPreview -> ChapterSkipType.NextPreview
+    MatroskaSkipType.Preview -> ChapterSkipType.Preview
+    MatroskaSkipType.Advertisement -> ChapterSkipType.Advertisement
+    MatroskaSkipType.Intermission -> ChapterSkipType.Intermission
 }

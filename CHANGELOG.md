@@ -500,6 +500,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An exact seek that decodes for longer than half a second no longer shows a picture from before its
+  target (#1101).
 - A seek in a song with a cover picture lands at once. The player waited ten seconds for a picture
   that comes only at the start of the file (#1091).
 - A recording of an item with a data stream, such as a camera's timecode, keeps the picture and the

@@ -272,9 +272,56 @@ class WebSubtitleRasterizerTest {
         assertEquals("\"a\\\"b\\\\c\\u000a\\ud83d\"", StringBuilder().appendJson("a\"b\\c\n\uD83D").toString())
     }
 
+    /** The middle column of the solid ink that [pick] accepts, in the rows [rows]. */
+    private fun OverlayImage.centreOf(rows: IntRange = 0 until bitmap.height, pick: (r: Int, b: Int) -> Boolean): Int {
+        var sum = 0L
+        var count = 0
+        for (y in rows) for (x in 0 until bitmap.width) {
+            if (alpha(x, y) < 250 || !pick(channel(x, y, 0), channel(x, y, 2))) continue
+            sum += x
+            count++
+        }
+        assertTrue(count > 0, "a span drew nothing: this browser may have no Arabic font")
+        return (sum / count).toInt()
+    }
 
     private val isRed = { r: Int, b: Int -> r > 200 && b < 50 }
     private val isBlue = { r: Int, b: Int -> b > 200 && r < 50 }
+
+    /** A Latin title in two styles inside an Arabic line keeps its own order (#1381). */
+    @Test
+    fun aLatinTitleInAnArabicLineReadsForward() {
+        val red = plain.copy(primaryColor = 0xFFFF0000.toInt(), bold = true)
+        val blue = plain.copy(primaryColor = 0xFF0000FF.toInt(), bold = true)
+        val spans = listOf(StyledSpan("\u0634\u0627\u0647\u062F\u062A ", plain), StyledSpan("Star", red), StyledSpan(" Wars", blue))
+        val image = (rasterize(SubtitleCue.Text(0, 1_000_000, spans, CueLayout())) ?: return).single()
+        assertTrue(image.centreOf(pick = isRed) < image.centreOf(pick = isBlue), "the title reads backwards")
+    }
+
+    /** A line of an Arabic paragraph that starts with a Latin title still runs from right to left (#1381). */
+    @Test
+    fun aLineThatStartsWithLatinKeepsTheDirectionOfItsParagraph() {
+        // A size of its own, which a narrow output does not change.
+        val sized = plain.copy(fontSizePx = 40f)
+        val red = sized.copy(primaryColor = 0xFFFF0000.toInt(), bold = true)
+        val blue = sized.copy(primaryColor = 0xFF0000FF.toInt(), bold = true)
+        // Wide words on the first line, so that the break falls before the title.
+        val first = "\u0634\u0627\u0647\u062F\u062A \u0623\u0645\u0633 \u0641\u064A\u0644\u0645 ".repeat(3)
+        val spans = listOf(StyledSpan(first, sized), StyledSpan("Star Wars", red), StyledSpan(" \u0645\u0639 \u0623\u062E\u064A", blue))
+        fun drawn(width: Int) = rasterize(SubtitleCue.Text(0, 1_000_000, spans, CueLayout(wrap = CueWrap.None)), width = width)
+        val oneLine = (drawn(4000) ?: return).single().bitmap.height
+        val broken = (200..1600 step 10).map { drawn(it)!!.single() }.first { image ->
+            // The title is whole on the last of two lines, with the blue words after it.
+            val second = image.bitmap.height / 2 until image.bitmap.height
+            image.bitmap.height in oneLine * 3 / 2..oneLine * 5 / 2 &&
+                second.any { y -> (0 until image.bitmap.width).any { x -> image.alpha(x, y) > 249 && isRed(image.channel(x, y, 0), image.channel(x, y, 2)) } } &&
+                (0 until image.bitmap.height / 2).none { y ->
+                    (0 until image.bitmap.width).any { x -> image.alpha(x, y) > 249 && isRed(image.channel(x, y, 0), image.channel(x, y, 2)) }
+                }
+        }
+        val second = broken.bitmap.height / 2 until broken.bitmap.height
+        assertTrue(broken.centreOf(second, isRed) > broken.centreOf(second, isBlue), "the title is not at the right of its line")
+    }
 
     // One cue looks the same on every platform (#1354).
 

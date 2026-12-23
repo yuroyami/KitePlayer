@@ -239,6 +239,58 @@ internal fun StringBuilder.appendJson(text: String): StringBuilder {
         }
         return m;
       };
+      // The direction of one character: 'R', 'L', 'D' for a digit, 'M' for a mark on the letter before
+      // it, and 'N' for what takes the direction of its neighbours.
+      const rtlScript = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
+      engine.strong = (ch) => {
+        if (/\p{Nd}/u.test(ch)) return 'D';
+        if (/\p{M}/u.test(ch)) return 'M';
+        if (ch === '\u200f') return 'R';
+        if (ch === '\u200e') return 'L';
+        if (!/\p{L}/u.test(ch)) return 'N';
+        return rtlScript.test(ch) ? 'R' : 'L';
+      };
+      // The level of each code unit of a line, as Unicode Standard Annex 9 counts them without its
+      // embeddings: odd levels run from right to left.
+      engine.levels = (text, rightToLeft) => {
+        const base = rightToLeft ? 1 : 0;
+        const kinds = [];
+        let last = rightToLeft ? 'R' : 'L', previous = 'N';
+        for (const ch of text) {
+          let c = engine.strong(ch);
+          if (c === 'M') c = previous;
+          if (c === 'R' || c === 'L') last = c;
+          // A number after Latin text is a part of it. After Arabic or Hebrew it reads left to right.
+          if (c === 'D' && last === 'L') c = 'L';
+          previous = c;
+          for (let i = 0; i < ch.length; i++) kinds.push(c);
+        }
+        const side = (c) => c === undefined ? (rightToLeft ? 'R' : 'L') : c === 'L' ? 'L' : 'R';
+        for (let i = 0; i < kinds.length;) {
+          if (kinds[i] !== 'N') { i++; continue; }
+          let end = i;
+          while (end < kinds.length && kinds[end] === 'N') end++;
+          const before = side(kinds[i - 1]), after = side(kinds[end]);
+          const fill = before === after ? before : (rightToLeft ? 'R' : 'L');
+          for (; i < end; i++) kinds[i] = fill;
+        }
+        return kinds.map((c) => c === 'R' ? 1 : c === 'D' ? 2 : base === 1 ? 2 : 0);
+      };
+      // Puts the pieces of a line in the order they stand on screen, rule L2 of the same annex.
+      engine.reorder = (pieces) => {
+        let highest = 0;
+        for (const piece of pieces) highest = Math.max(highest, piece.level);
+        for (let level = highest; level > 0; level--) {
+          for (let i = 0; i < pieces.length;) {
+            if (pieces[i].level < level) { i++; continue; }
+            let end = i;
+            while (end < pieces.length && pieces[end].level >= level) end++;
+            pieces.splice(i, end - i, ...pieces.slice(i, end).reverse());
+            i = end;
+          }
+        }
+        return pieces;
+      };
       // Breaks a cue at a width. The lines are kept on the cue, so the same width breaks nothing again.
       engine.breakLines = (cue, width) => {
         if (cue.linesWidth === width && cue.lines) return cue.lines.length;
@@ -352,6 +404,9 @@ private external fun webCueEngine(): JsAny?
         }
         if (token) tokens.push(token);
         p.tokens = tokens;
+        // The first strong character of the whole paragraph says which way each of its lines runs (#1381).
+        p.rightToLeft = false;
+        for (const ch of text) { const c = engine.strong(ch); if (c === 'R' || c === 'L') { p.rightToLeft = c === 'R'; break; } }
       }
       return { runs, paragraphs, lines: null, linesWidth: -1, shown: [], width: 0, height: 0, cropWidth: 0 };
     }""",
@@ -376,14 +431,15 @@ private external fun webCueLineCount(engine: JsAny, cue: JsAny, width: Int): Int
     """(engine, cue, width, viewportHeight) => {
       engine.breakLines(cue, width);
       const runs = cue.runs;
-      const rtl = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
-      const ltr = /[A-Za-z\u00c0-\u024f\u0370-\u052f\u0e00-\u0e7f\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/;
       const shown = [];
       let height = 0, widest = 0;
       for (const line of cue.lines) {
         const p = line.p;
         const pieces = [];
         let w = 0, ascent = 0, descent = 0;
+        // One piece is one text for the browser, which orders it by itself. Several are ordered here.
+        const several = p.pieces.filter((piece) => Math.min(line.end, piece.end) > Math.max(line.start, piece.start)).length > 1;
+        const levels = several ? engine.levels(p.text.slice(line.start, line.end), p.rightToLeft) : null;
         for (const piece of p.pieces) {
           const a = Math.max(line.start, piece.start), b = Math.min(line.end, piece.end);
           const empty = line.end === line.start && piece.start <= line.start && piece.end >= line.start;
@@ -392,11 +448,15 @@ private external fun webCueLineCount(engine: JsAny, cue: JsAny, width: Int): Int
           const m = engine.metrics(run.f, run.s);
           ascent = Math.max(ascent, m.ascent);
           descent = Math.max(descent, m.descent);
-          if (b > a) {
-            const text = p.text.slice(a, b);
+          for (let from = a; from < b;) {
+            const level = levels ? levels[from - line.start] : (p.rightToLeft ? 1 : 0);
+            let to = from + 1;
+            while (to < b && (!levels || levels[to - line.start] === level)) to++;
+            const text = p.text.slice(from, to);
             const pw = engine.measure(run.f, text);
-            pieces.push({ run, text, width: pw });
+            pieces.push({ run, text, width: pw, level });
             w += pw;
+            from = to;
           }
         }
         if (ascent === 0 && descent === 0) {
@@ -405,11 +465,7 @@ private external fun webCueLineCount(engine: JsAny, cue: JsAny, width: Int): Int
         }
         const lineHeight = Math.ceil(ascent + descent);
         if (shown.length > 0 && height + lineHeight > viewportHeight) break;
-        // The first strong character says which way the line runs.
-        const text = p.text.slice(line.start, line.end);
-        let rightToLeft = false;
-        for (const ch of text) { if (rtl.test(ch)) { rightToLeft = true; break; } if (ltr.test(ch)) break; }
-        shown.push({ pieces, width: w, ascent, descent, rightToLeft });
+        shown.push({ pieces: engine.reorder(pieces), width: w, ascent, descent });
         height += lineHeight;
         if (w > widest) widest = w;
       }
@@ -487,23 +543,23 @@ private external fun webCueCropWidth(cue: JsAny): Int
           let top = dy;
           for (const line of cue.shown) {
             const baseline = top + line.ascent;
-            ctx.direction = line.rightToLeft ? 'rtl' : 'ltr';
-            // Pieces are in reading order, so a right-to-left line is filled from its right end.
+            // The pieces are in the order they stand in, from the left.
             const placed = [];
-            let x = line.rightToLeft ? lineX(line) + dx + line.width : lineX(line) + dx;
+            let x = lineX(line) + dx;
             for (const piece of line.pieces) {
-              if (line.rightToLeft) x -= piece.width;
               placed.push({ piece, x });
-              if (!line.rightToLeft) x += piece.width;
+              x += piece.width;
             }
             for (const { piece, x } of placed) {
               if (!(piece.run.w > 0)) continue;
+              ctx.direction = piece.level % 2 === 1 ? 'rtl' : 'ltr';
               ctx.font = piece.run.f;
               ctx.lineWidth = piece.run.w;
               ctx.strokeStyle = silhouette || piece.run.o;
               ctx.strokeText(piece.text, x, baseline);
             }
             for (const { piece, x } of placed) {
+              ctx.direction = piece.level % 2 === 1 ? 'rtl' : 'ltr';
               ctx.font = piece.run.f;
               ctx.fillStyle = silhouette || piece.run.c;
               ctx.fillText(piece.text, x, baseline);

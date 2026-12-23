@@ -980,6 +980,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- On a web page, a wrapped Arabic or Hebrew subtitle with styled or Latin words in it shows its
+  words in the right order. A Latin title, a number or an italic word stood in the wrong place, and
+  a second line that starts with a Latin word ran the wrong way (#1381).
 - A subtitle looks the same on Android, Apple, the desktop and the web. Apple draws struck text with
   a line through it, a translucent box has one shade behind two lines, a placed line that must not
   wrap can reach the edges of the output, and the outline of a placed letter is no longer cut at the

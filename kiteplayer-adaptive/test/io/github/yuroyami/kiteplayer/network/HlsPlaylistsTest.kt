@@ -299,7 +299,7 @@ class HlsPlaylistsTest {
             "ID=\"ad\",START-DATE=\"2026-10-07T21:34:01Z\",DURATION=30",
         )
         assertEquals("com.apple.hls.interstitial", advert.className)
-        assertEquals("ad.m3u8", advert.attributes["X-ASSET-URI"])
+        assertEquals("https://cdn.test/live/ad.m3u8", advert.attributes["X-ASSET-URI"])
         assertEquals(30L, advert.duration?.inWholeSeconds)
     }
 

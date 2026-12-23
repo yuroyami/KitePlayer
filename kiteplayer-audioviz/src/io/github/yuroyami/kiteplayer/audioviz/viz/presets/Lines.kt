@@ -5,13 +5,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.BandProjector
 import io.github.yuroyami.kiteplayer.audioviz.viz.DisplayStep
 import io.github.yuroyami.kiteplayer.audioviz.viz.FormReadout
 import io.github.yuroyami.kiteplayer.audioviz.viz.HasArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
+import io.github.yuroyami.kiteplayer.audioviz.viz.SongJump
 import io.github.yuroyami.kiteplayer.audioviz.viz.Visualization
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCurve
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDrive
@@ -116,9 +116,7 @@ internal class Lines : Visualization, HasArtistLook {
     private var harmonicsTarget = 0f
 
     // What the last frame was, to see a seek.
-    private var lastGeneration: Generation? = null
-    private var lastRevision = 0L
-    private var lastPts = Long.MIN_VALUE
+    private val jump = SongJump()
 
     // The bumps of the last hits, falling over HIT_FALL.
     private var kick = 0f
@@ -196,21 +194,13 @@ internal class Lines : Visualization, HasArtistLook {
     }
 
     private fun advance(state: VizRenderState) {
+        jump.follow(state.frame) { reset() }
         val dt = step.of(state) ?: return
         gestures.update(state)
         evolution.update(state, gestures)
         val frame = state.frame
         val heard = dt * frame.audible
         motion = state.motionScale.coerceIn(0f, 1f)
-
-        // A seek, a new analysis or a jump back clears the past before the new audio lands.
-        val jumped = lastPts != Long.MIN_VALUE && frame.ptsMicros < lastPts - SEEK_MICROS
-        if ((lastGeneration != null && frame.generation != lastGeneration) || frame.analysisRevision != lastRevision || jumped) {
-            history.clear()
-        }
-        lastGeneration = frame.generation
-        lastRevision = frame.analysisRevision
-        lastPts = frame.ptsMicros
 
         // A morph moves the shoulder to the other width; a birth adds more of the octave below.
         val cycle = gestures.cycleSeconds.coerceAtLeast(0.5f)
@@ -259,9 +249,7 @@ internal class Lines : Visualization, HasArtistLook {
         glow = GLOW_REST
         kick = 0f
         snare = 0f
-        lastGeneration = null
-        lastRevision = 0L
-        lastPts = Long.MIN_VALUE
+        jump.reset()
         motion = 1f
         rowsDrawn = 0
         piecesDrawn = 0
@@ -323,7 +311,6 @@ internal class Lines : Visualization, HasArtistLook {
         const val BIRTH_CYCLES = 4f
 
         /** A jump back of more than this is a seek. */
-        const val SEEK_MICROS = 250_000L
 
         /** The reference stack, and the most rows a phone draws. */
         const val REFERENCE_ROWS = 24

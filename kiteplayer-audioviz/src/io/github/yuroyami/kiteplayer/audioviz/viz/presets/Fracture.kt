@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.FormReadout
 import io.github.yuroyami.kiteplayer.audioviz.viz.HasArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
 import io.github.yuroyami.kiteplayer.audioviz.viz.Rng
+import io.github.yuroyami.kiteplayer.audioviz.viz.SongJump
 import io.github.yuroyami.kiteplayer.audioviz.viz.TAU
 import io.github.yuroyami.kiteplayer.audioviz.viz.Visualization
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCurve
@@ -136,6 +137,8 @@ internal class Fracture : Visualization, HasArtistLook {
         needs = setOf(VizNeed.SpectrumBins, VizNeed.MonoScope),
         silence = VizSilence.Still,
     )
+
+    private val jump = SongJump()
 
     /** The page's analyser: `fftSize = 4096`, the Web Audio defaults for the rest, bins laid out for 44.1 kHz. */
     internal val analyser = WebAudioAnalyser(
@@ -476,6 +479,7 @@ internal class Fracture : Visualization, HasArtistLook {
 
     /** Runs the page's frames that this display frame owes, then moves the corridor on by heard time. */
     private fun advance(state: VizRenderState) {
+        jump.follow(state.frame) { reset() }
         val dt = step.of(state) ?: return
         val heard = dt * state.frame.audible
         gestures.update(state)
@@ -799,6 +803,7 @@ internal class Fracture : Visualization, HasArtistLook {
     private fun projectY(x: Float, y: Float, depth: Float): Float = middleY - focal * (cosRoll * y - sinRoll * x) / depth
 
     override fun reset() {
+        jump.reset()
         step.reset()
         analyser.reset()
         visual.fill(0f)

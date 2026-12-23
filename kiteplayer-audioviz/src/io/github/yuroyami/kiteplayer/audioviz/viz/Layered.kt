@@ -173,13 +173,21 @@ internal abstract class Layered(
     /** False for full-screen shaders, which apply the camera themselves. */
     protected open val cameraOnEcho: Boolean get() = true
 
-    final override fun DrawScope.draw(state: VizRenderState) {
+    private val jump = SongJump()
+
+    /** Moves everything on once a frame. A jump of the sound starts the drawing over first (#1119). */
+    private fun step(state: VizRenderState, size: Size) {
+        jump.follow(state.frame) { reset() }
         kit.advance(state, size)?.let { advance(it) }
+    }
+
+    final override fun DrawScope.draw(state: VizRenderState) {
+        step(state, size)
         if (cameraOnEcho) withCamera(camera, 1f) { drawEcho(state) } else drawEcho(state)
     }
 
     final override fun DrawScope.drawFront(state: VizRenderState) {
-        kit.advance(state, size)?.let { advance(it) }
+        step(state, size)
         withCamera(camera, frontParallax) { drawTop(state) }
     }
 
@@ -193,6 +201,7 @@ internal abstract class Layered(
     protected open fun DrawScope.drawTop(state: VizRenderState) {}
 
     final override fun reset() {
+        jump.reset()
         kit.reset()
         resetLayers()
         onReset()

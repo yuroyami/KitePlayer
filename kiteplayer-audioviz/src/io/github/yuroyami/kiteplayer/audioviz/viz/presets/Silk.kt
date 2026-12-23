@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.BandProjector
 import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
@@ -128,9 +127,6 @@ internal class Silk : Layered(
     private var morphSeconds = 1f
 
     // What the last frame was, to see a seek.
-    private var lastGeneration: Generation? = null
-    private var lastRevision = 0L
-    private var lastPts = Long.MIN_VALUE
 
     override val forms: FormReadout
         get() = FormReadout(FORMS[if (morph < 0.5f) formFrom else formTo], evolution.morphs, evolution.births)
@@ -161,17 +157,6 @@ internal class Silk : Layered(
         val step = state.stepSeconds
         val motion = state.motionScale.coerceIn(0f, 1f)
         val cycle = gestures.cycleSeconds.coerceAtLeast(0.5f)
-
-        // A seek, a new analysis or a jump back clears the past before the new audio lands.
-        val jumped = lastPts != Long.MIN_VALUE && frame.ptsMicros < lastPts - SEEK_MICROS
-        if ((lastGeneration != null && frame.generation != lastGeneration) || frame.analysisRevision != lastRevision || jumped) {
-            rows.clear()
-            crests.clear()
-            pleatHit = 0f
-        }
-        lastGeneration = frame.generation
-        lastRevision = frame.analysisRevision
-        lastPts = frame.ptsMicros
 
         // The bands onto the cloth's places along its length, smoothed with their neighbours.
         projector.project(frame.bands, columns)
@@ -333,9 +318,6 @@ internal class Silk : Layered(
         formTo = DRIFT
         morph = 1f
         morphSeconds = 1f
-        lastGeneration = null
-        lastRevision = 0L
-        lastPts = Long.MIN_VALUE
         pose.twistPhase = 0f
         pose.pleatPhase = 0f
         pose.drift = 0f
@@ -396,7 +378,6 @@ internal class Silk : Layered(
         const val GLINT_TREBLE = 0.5f
 
         private const val NOISE_SEED = 21.5f
-        private const val SEEK_MICROS = 250_000L
 
         /** Threads for a view whose short side is [shortest] pixels: one per three pixels, 40 to 140. */
         fun threadCount(shortest: Float): Int = (shortest / 3f).toInt().coerceIn(FEW_THREADS, MOST_THREADS)

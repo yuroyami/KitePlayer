@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.BandProjector
 import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
@@ -119,11 +118,6 @@ internal class Contour : ShaderPreset(
     private val foldGoal = FloatArray(PaperRelief.FOLDS)
     private var nextFold = 0
 
-    // What the last frame was, to see a seek.
-    private var lastGeneration: Generation? = null
-    private var lastRevision = 0L
-    private var lastPts = Long.MIN_VALUE
-
     private val landscape by lazy { PixelImage(PaperRelief.LONG, PaperRelief.SHORT) }
     private val portrait by lazy { PixelImage(PaperRelief.SHORT, PaperRelief.LONG) }
     private var built = 0L
@@ -176,18 +170,6 @@ internal class Contour : ShaderPreset(
         val motion = state.motionScale.coerceIn(0f, 1f)
         val cycle = gestures.cycleSeconds.coerceAtLeast(0.5f)
         relief.layout(kit.aspect)
-
-        // A seek, a new analysis or a jump back clears the music's shape before the new audio lands.
-        val jumped = lastPts != Long.MIN_VALUE && frame.ptsMicros < lastPts - SEEK_MICROS
-        if ((lastGeneration != null && frame.generation != lastGeneration) || frame.analysisRevision != lastRevision || jumped) {
-            strength.fill(0f)
-            joined.fill(0f)
-            push = 0f
-            beat = 0f
-        }
-        lastGeneration = frame.generation
-        lastRevision = frame.analysisRevision
-        lastPts = frame.ptsMicros
 
         projector.project(frame.bands, groups)
         val rise = ease(step, ATTACK_SECONDS)
@@ -367,9 +349,6 @@ internal class Contour : ShaderPreset(
         foldGoal.fill(0f)
         nextFold = 0
         relief.clearMusic()
-        lastGeneration = null
-        lastRevision = 0L
-        lastPts = Long.MIN_VALUE
         built = 0L
         uploaded = -1L
         uploadedTo = null
@@ -443,7 +422,6 @@ internal class Contour : ShaderPreset(
         const val CODE_FROM = -3f
         const val CODE_SPAN = 20f
 
-        private const val SEEK_MICROS = 250_000L
         private const val OPAQUE = -0x1000000
 
         /** F(x, k) = sat(x / k)^0.8. */

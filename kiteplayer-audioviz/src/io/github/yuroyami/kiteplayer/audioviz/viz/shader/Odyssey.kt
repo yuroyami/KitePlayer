@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
 import io.github.yuroyami.kiteplayer.audioviz.viz.FormReadout
@@ -137,9 +136,6 @@ internal class Odyssey : ShaderPreset(
     private val face = FloatArray(3)
     private val anchorScreen = FloatArray(4)
 
-    private var lastGeneration: Generation? = null
-    private var lastRevision = 0L
-    private var lastPts = Long.MIN_VALUE
 
     private val colours = Array(5) { FloatArray(3) }
     private var colourFor: VizPalette? = null
@@ -271,20 +267,6 @@ internal class Odyssey : ShaderPreset(
         val frame = state.frame
         val step = state.stepSeconds
         val motion = state.motionScale.coerceIn(0f, 1f)
-
-        // A seek, a new analysis or a jump back clears the past before the new audio lands.
-        val jumped = lastPts != Long.MIN_VALUE && frame.ptsMicros < lastPts - SEEK_MICROS
-        if ((lastGeneration != null && frame.generation != lastGeneration) || frame.analysisRevision != lastRevision || jumped) {
-            history.fill(0f)
-            beltLevels.fill(0f)
-            historyDirty = true
-            waveAge.fill(LONG_AGO)
-            waveStrength.fill(0f)
-            treble = 0f
-        }
-        lastGeneration = frame.generation
-        lastRevision = frame.analysisRevision
-        lastPts = frame.ptsMicros
 
         // The light follows the long loudness; the idle share stands only while nothing is heard.
         val wanted = max(IDLE_LIGHT * (1f - frame.audible), lightFor(frame.loudLong).pow(LIGHT_POWER))
@@ -684,7 +666,6 @@ internal class Odyssey : ShaderPreset(
         dropSeconds = LONG_AGO
         leanIndex = 0; lean = 0f
         lift = IDLE_LIGHT; treble = 0f; stir = 0.3f; drift = 0f; swirl = 0f
-        lastGeneration = null; lastRevision = 0L; lastPts = Long.MIN_VALUE
         colourFor = null
         columns = 0L
         clouds.clear()
@@ -762,7 +743,6 @@ internal class Odyssey : ShaderPreset(
         const val STORM_SPIN = 0.6f
         const val STORM_SLOWING = 4f
         const val LONG_AGO = 99f
-        private const val SEEK_MICROS = 250_000L
 
         private val ICE = Color(0xFFCFCDD3)
 

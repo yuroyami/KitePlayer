@@ -1,11 +1,10 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
-import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.audioviz.viz.Rng
+import io.github.yuroyami.kiteplayer.audioviz.viz.SongJump
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Evolution
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gestures
-import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -90,9 +89,7 @@ internal class GlitchScene {
     /** The live groups at the moment of the newest birth, both histories. */
     val family = FloatArray(GlitchFields.CHANNELS)
 
-    private var lastGeneration: Generation? = null
-    private var lastRevision = 0L
-    private var lastPts = Long.MIN_VALUE
+    private val jump = SongJump()
 
     /** The form a viewer sees now. */
     val form: Int get() = if (morph < 0.5f) formFrom else formTo
@@ -229,8 +226,7 @@ internal class GlitchScene {
         formTo = BROADCAST
         morph = 1f
         familyHeard = Double.NaN
-        lastGeneration = null
-        lastPts = Long.MIN_VALUE
+        jump.reset()
     }
 
     /**
@@ -280,10 +276,7 @@ internal class GlitchScene {
 
     /** Clears past rows, the tear and the roll on a new song, a new analysis or a jump back in time. */
     private fun followDiscontinuity(state: VizRenderState) {
-        val frame = state.frame
-        val jumpedBack = lastPts != Long.MIN_VALUE && frame.ptsMicros < lastPts - BACKWARD_MICROS
-        val changed = lastGeneration != null && (frame.generation != lastGeneration || frame.analysisRevision != lastRevision)
-        if (jumpedBack || changed) {
+        jump.follow(state.frame) {
             fields.clear()
             trace.fill(0f)
             lowHit = 0f
@@ -292,9 +285,6 @@ internal class GlitchScene {
             rollAge = -1f
             familyHeard = Double.NaN
         }
-        lastGeneration = frame.generation
-        lastRevision = frame.analysisRevision
-        lastPts = frame.ptsMicros
     }
 
     internal companion object {
@@ -378,7 +368,6 @@ internal class GlitchScene {
         /** The slow part of the trace is the mean over this fraction of the points, either side. */
         const val SLOW_SHARE = 3
         const val MOST_STEP = 0.25f
-        const val BACKWARD_MICROS = 250_000L
 
         fun smooth(from: Float, to: Float, x: Float): Float {
             val t = ((x - from) / (to - from)).coerceIn(0f, 1f)

@@ -21,7 +21,7 @@ class HlsProgramsTest {
     }
 
     /** A section of [table] whose body after the length is [body], with four bytes standing for its CRC. */
-    private fun section(table: Int, body: List<Int>): ByteArray {
+    fun section(table: Int, body: List<Int>): ByteArray {
         val length = body.size + 4
         return (listOf(table, 0xB0 or (length ushr 8), length and 0xFF) + body + listOf(0, 0, 0, 0)).map { it.toByte() }.toByteArray()
     }
@@ -31,7 +31,10 @@ class HlsProgramsTest {
     /** A program map with a picture of stream [type] on PID 0x100 and AAC on 0x101. */
     private fun pmt(type: Int) = section(0x02, listOf(0, 1, 0xC1, 0, 0, 0xE1, 0x00, 0xF0, 0, type, 0xE1, 0x00, 0xF0, 0, 0x0F, 0xE1, 0x01, 0xF0, 0))
 
-    private fun segment(type: Int) = packet(0, pat) + packet(0x1000, pmt(type)) + packet(0x100, ByteArray(0))
+    private val pat = TsBytes.pat
+    private fun packet(pid: Int, section: ByteArray) = TsBytes.packet(pid, section)
+    private fun section(table: Int, body: List<Int>) = TsBytes.section(table, body)
+    private fun segment(type: Int) = TsBytes.segment(type)
 
     @Test
     fun theProgramMapListsEachPidWithItsStreamType() {

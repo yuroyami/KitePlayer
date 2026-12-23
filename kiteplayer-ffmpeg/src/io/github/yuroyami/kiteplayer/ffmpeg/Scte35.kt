@@ -1,5 +1,8 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteffmpeg.MediaType
+import io.github.yuroyami.kiteffmpeg.Program
+import io.github.yuroyami.kiteffmpeg.StreamInfo
 import io.github.yuroyami.kiteplayer.Scte35Splice
 
 /**
@@ -69,7 +72,18 @@ internal class Scte35Section(val commandType: Int, val spliceTicks: Long?, val d
             val arrival = (arrivalMicros * 9 / 100).mod(WRAP)
             var delta = (spliceTicks - arrival).mod(WRAP)
             if (delta >= WRAP / 2) delta -= WRAP
-            return arrivalMicros + delta * 100 / 9
+            return ((arrival + delta) * 100 + 4).floorDiv(9L)
         }
     }
+}
+
+/**
+ * The SCTE-35 streams to read beside [selected] (#1165): those of the programmes that hold a
+ * selected stream, because the other channels of the stream have breaks and a clock of their own,
+ * or all of them where no programme does.
+ */
+internal fun spliceStreamsFor(selected: List<StreamInfo>, streams: List<StreamInfo>, programs: List<Program>): List<StreamInfo> {
+    val splices = streams.filter { it.type == MediaType.Data && it.codec.name == "scte_35" }
+    val playing = programs.filter { program -> selected.any { it.index in program.streamIndexes } }
+    return if (playing.isEmpty()) splices else splices.filter { one -> playing.any { one.index in it.streamIndexes } }
 }

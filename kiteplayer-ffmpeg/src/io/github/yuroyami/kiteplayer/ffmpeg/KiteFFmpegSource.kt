@@ -519,6 +519,7 @@ public class KiteFFmpegSource internal constructor(
         require(selected.isNotEmpty()) { "selectStreams needs at least one stream" }
         val open = reader
         // A SCTE-35 stream is read too, never shown, for its splices (#702).
+        scte35Streams = spliceStreamsFor(selected, knownStreams, knownPrograms)
         val reading = (selected + scte35Streams).distinctBy { it.index }
         if (open == null) reader = source.openReader(reading) else open.reselect(reading)
         readStreams = selected
@@ -619,9 +620,26 @@ public class KiteFFmpegSource internal constructor(
     /** KiteFFmpeg's resume, which asks the sender to play on only while a pause is in effect. */
     override fun resumeReading(): Boolean = source.resume().also { lifted -> if (lifted) resumeShift.resumed() }
 
-    /** The SCTE-35 streams of an MPEG transport stream, read for their splices and never shown (#702). */
-    private val scte35Streams = source.streams.filter { it.type == MediaType.Data && it.codec.name == "scte_35" }
-    private val scte35Indices = scte35Streams.mapTo(HashSet()) { it.index }
+    /** Every stream and programme of the container, as the last packet that changed them said. */
+    private var knownStreams: List<StreamInfo> = source.streams
+    private var knownPrograms: List<Program> = source.programs
+
+    /** The SCTE-35 streams of the programme that plays, read for their splices and never shown (#702). */
+    private var scte35Streams: List<StreamInfo> = emptyList()
+
+    /**
+     * Reads the splices of the programme that plays after the container gained or lost a stream
+     * (#1165), as a live channel's programme table does when its splice stream starts.
+     */
+    private suspend fun followSplices(reader: SourceReader, packet: SourcePacket) {
+        if (packet.newStreams == null && packet.newPrograms == null) return
+        packet.newStreams?.let { knownStreams = it }
+        packet.newPrograms?.let { knownPrograms = it }
+        val now = spliceStreamsFor(readStreams, knownStreams, knownPrograms)
+        if (now.map { it.index } == scte35Streams.map { it.index }) return
+        scte35Streams = now
+        reader.reselect((readStreams + now).distinctBy { it.index })
+    }
 
     /** The splices read since the last packet the engine was handed. */
     private val splices = ArrayList<io.github.yuroyami.kiteplayer.TimedEvent>()
@@ -674,7 +692,10 @@ public class KiteFFmpegSource internal constructor(
             hls?.failureAtEnd()?.let { throw it }
             return null
         }
-        if (packet.streamIndex in scte35Indices) {
+        followSplices(reader, packet)
+        if (scte35Streams.any { it.index == packet.streamIndex }) {
+            // Its news of the streams go with the next packet the engine gets.
+            absorbLayout(packet)
             try {
                 readSplice(packet)
             } finally {

@@ -974,6 +974,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- SubRip files show as they do in FFmpeg where their markup or their shape is unusual: `<br>` breaks
+  the line, MicroDVD tags such as `{Y:i}` are dropped, a closing tag closes its own tag, `<font>`
+  takes a size, a face and every HTML colour name, a line of digits after an empty line stays, and
+  line ends of `\r\r\n` count once (#1362).
 - TTML text that its author hides with `visibility` or `display` is not shown, a region whose
   lengths start with a full stop such as `.5c` is placed, and an ideographic space (U+3000) or a
   no-break space at the ends of a TTML, WebVTT or SubRip line is kept (#1359).

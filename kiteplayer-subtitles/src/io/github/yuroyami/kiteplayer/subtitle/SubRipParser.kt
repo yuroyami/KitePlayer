@@ -19,15 +19,15 @@ package io.github.yuroyami.kiteplayer.subtitle
  * - Cues out of chronological order. The result is sorted by start time.
  * - A final cue with no trailing blank line.
  *
- * The inline markup SubRip files carry in practice is HTML-like: bold, italic, underline, strike
- * and a font colour. Those are parsed into [StyledSpan]s. An unknown HTML-like tag is passed
- * through as literal text rather than dropped, because dropping text loses meaning and showing a
- * stray tag only looks untidy.
+ * The inline markup SubRip files carry in practice is HTML-like: bold, italic, underline, strike,
+ * a line break and a font's colour, size and face. Those are parsed into [StyledSpan]s. An unknown
+ * HTML-like tag is passed through as literal text rather than dropped, because dropping text loses
+ * meaning and showing a stray tag only looks untidy.
  *
  * Many files also carry ASS override tags in braces, above all `{\an8}` to lift a line to the top
  * when burned-in text covers the bottom. Those are tags, as FFmpeg reads them: the first `\an1` to
  * `\an9` places the cue, `\b`, `\i`, `\u` and `\s` set the style, and every other `{\...}` run
- * is dropped.
+ * is dropped. So are the tags that converters leave behind from MicroDVD, such as `{Y:i}`.
  */
 public object SubRipParser {
 
@@ -66,7 +66,7 @@ public object SubRipParser {
                 // belongs to it. Looking ahead for a timing line is what distinguishes the two.
                 if (isXmlBlank(line)) {
                     val next = lines.getOrNull(i + 1)
-                    if (next == null || next.isBlank() || parseTiming(next) != null || looksLikeIndex(next)) {
+                    if (next == null || next.isBlank() || parseTiming(next) != null || numbersACue(lines, i + 1, body.isNotEmpty())) {
                         i++
                         break
                     }
@@ -184,6 +184,18 @@ private fun codePointText(code: Int?): String? {
 /** Longer than any reference a subtitle uses: `#x10FFFF` is 8. */
 private const val MAX_REFERENCE_LENGTH = 16
 
+/**
+ * Whether the digits at [at] are the number of the cue that follows them, and no text such as a
+ * year (#1362): a timing line comes next, also a broken one. Digits that end the file number a cue that was cut off,
+ * unless the cue they stand in has no other text.
+ */
+private fun numbersACue(lines: List<String>, at: Int, hasText: Boolean): Boolean {
+    if (!looksLikeIndex(lines[at])) return false
+    var next = at + 1
+    while (next < lines.size && lines[next].isBlank()) next++
+    return if (next < lines.size) "->" in lines[next] else hasText
+}
+
 private fun looksLikeIndex(line: String): Boolean =
         line.trim().let { it.isNotEmpty() && it.all { c -> c.isDigit() } }
 
@@ -208,7 +220,8 @@ private fun looksLikeIndex(line: String): Boolean =
         return ((hours * 3600 + minutes * 60 + seconds) * 1000 + fraction) * 1000
     }
 
-    private val LINE_BREAK = Regex("\r\n|\n|\r")
+    // A program that writes Windows line ends twice makes `\r\r\n`, which is one line end (#1362).
+    private val LINE_BREAK = Regex("\r{1,2}\n|\n|\r")
     private val TIMESTAMP = Regex("""(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})[.,](\d{1,3})""")
 
 /**
@@ -257,7 +270,8 @@ internal object InlineMarkup {
     /**
      * [braceTags] also reads `{\...}` runs as ASS override tags, the way SubRip files carry them.
      * The first `\an1` to `\an9` places the cue, `\b`, `\i`, `\u` and `\s` set the style, and
-     * every other tag is dropped. An unterminated run stays text, as it does in FFmpeg.
+     * every other tag is dropped. A MicroDVD tag such as `{Y:i}` or `{C:$0000FF}` is dropped too,
+     * for the letters that FFmpeg drops (#1362). An unterminated run stays text, as it does in FFmpeg.
      */
     fun parse(text: CharSequence, braceTags: Boolean): Parsed {
         if (text.isEmpty()) return Parsed(emptyList(), null)
@@ -267,7 +281,7 @@ internal object InlineMarkup {
         val buffer = StringBuilder()
         var style = CueStyle()
         var alignment: CueAlignment? = null
-        val stack = ArrayDeque<CueStyle>()
+        val open = OpenTags()
         // Cleared once a search finds no `}` after some point: no later run can close then either.
         var braceRunsClose = braceTags
         var i = 0
@@ -281,9 +295,14 @@ internal object InlineMarkup {
 
         while (i < text.length) {
             val c = text[i]
-            if (braceRunsClose && c == '{' && text.getOrNull(i + 1) == '\\') {
+            val microDvd = c == '{' && text.getOrNull(i + 2) == ':' && text[i + 1] in MICRODVD_TAGS
+            if (braceRunsClose && c == '{' && (microDvd || text.getOrNull(i + 1) == '\\')) {
                 val close = text.indexOf('}', i + 2)
                 if (close < 0) braceRunsClose = false
+                if (close > 0 && microDvd) {
+                    i = close + 1
+                    continue
+                }
                 if (close > 0) {
                     var next = style
                     for (tag in text.substring(i + 2, close).split('\\')) {
@@ -314,8 +333,10 @@ internal object InlineMarkup {
                 break
             }
             val tag = text.substring(i + 1, close).trim()
-            val applied = applyTag(tag, style, stack)
-            if (applied == null) {
+            val applied = applyTag(tag, style, open)
+            if (isBreak(tag)) {
+                buffer.append('\n')
+            } else if (applied == null) {
                 // Not a tag we understand. Keep it visible.
                 buffer.append(text, i, close + 1)
             } else {
@@ -341,30 +362,61 @@ internal object InlineMarkup {
         }
     }
 
+    /**
+     * What each open tag found when it opened, one stack for each tag's name. A closing tag gives back
+     * what its own tag set and leaves the others open, so in `<b>one<i>two</b>three</i>` the last word
+     * is italic (#1362). One stack for each name finds the match without a search.
+     */
+    private class OpenTags {
+        val outer = HashMap<String, ArrayDeque<CueStyle>>()
+    }
+
+    private fun isBreak(tag: String): Boolean = tag.substringBefore(' ').trimEnd('/').lowercase() == "br"
+
     /** Returns the new style, or null when [tag] is not recognised. */
-    private fun applyTag(tag: String, current: CueStyle, stack: ArrayDeque<CueStyle>): CueStyle? {
+    private fun applyTag(tag: String, current: CueStyle, open: OpenTags): CueStyle? {
         if (tag.startsWith("/")) {
             val name = tag.drop(1).trim().lowercase()
             if (name !in KNOWN) return null
-            return stack.removeLastOrNull() ?: CueStyle()
+            val outer = open.outer[name]?.removeLastOrNull() ?: CueStyle()
+            return when (name) {
+                "b" -> current.copy(bold = outer.bold)
+                "i" -> current.copy(italic = outer.italic)
+                "u" -> current.copy(underline = outer.underline)
+                "s" -> current.copy(strikeThrough = outer.strikeThrough)
+                else -> current.copy(primaryColor = outer.primaryColor, relativeSize = outer.relativeSize, fontFamily = outer.fontFamily)
+            }
         }
         val name = tag.substringBefore(' ').lowercase()
         if (name !in KNOWN) return null
-        stack.addLast(current)
+        open.outer.getOrPut(name) { ArrayDeque() }.addLast(current)
         return when (name) {
             "b" -> current.copy(bold = true)
             "i" -> current.copy(italic = true)
             "u" -> current.copy(underline = true)
             "s" -> current.copy(strikeThrough = true)
-            "font" -> parseColor(tag)?.let { current.copy(primaryColor = it) } ?: current
-            else -> current
+            else -> current.copy(
+                primaryColor = attribute(COLOR, tag)?.let(::parseColor) ?: current.primaryColor,
+                relativeSize = attribute(SIZE, tag)?.toIntOrNull()?.takeIf { it > 0 }?.let { it / FFMPEG_TEXT_HEIGHT } ?: current.relativeSize,
+                fontFamily = attribute(FACE, tag) ?: current.fontFamily,
+            )
         }
     }
 
-    private fun parseColor(tag: String): Int? {
-        val value = COLOR.find(tag)?.groupValues?.get(1)?.trim() ?: return null
+    /** The value that [pattern] finds in [tag], quoted or not, or null when it finds none. */
+    private fun attribute(pattern: Regex, tag: String): String? =
+        pattern.find(tag)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.trim()?.ifEmpty { null }
+
+    /** `#RRGGBB`, the same without its `#`, `&HBBGGRR&` as ASS writes it, or a colour name of HTML. */
+    private fun parseColor(value: String): Int? {
+        if (value.startsWith("&H", ignoreCase = true)) {
+            val bgr = value.drop(2).trimEnd('&').toLongOrNull(16) ?: return null
+            val rgb = ((bgr and 0xFF) shl 16) or (bgr and 0xFF00) or ((bgr shr 16) and 0xFF)
+            return (0xFF000000L or rgb).toInt()
+        }
+        htmlColor(value)?.let { return it }
         val hex = value.removePrefix("#")
-        if (hex.length != 6) return NAMED[value.lowercase()]
+        if (hex.length != 6) return null
         val rgb = hex.toLongOrNull(16) ?: return null
         return (0xFF000000L or rgb).toInt()
     }
@@ -379,15 +431,19 @@ internal object InlineMarkup {
         CueAlignment.MiddleLeft, CueAlignment.MiddleCenter, CueAlignment.MiddleRight,
         CueAlignment.TopLeft, CueAlignment.TopCenter, CueAlignment.TopRight,
     )
-    private val COLOR = Regex("""color\s*=\s*["']?([^"'>\s]+)""", RegexOption.IGNORE_CASE)
-    private val NAMED = mapOf(
-        "white" to 0xFFFFFFFF.toInt(),
-        "black" to 0xFF000000.toInt(),
-        "red" to 0xFFFF0000.toInt(),
-        "green" to 0xFF008000.toInt(),
-        "blue" to 0xFF0000FF.toInt(),
-        "yellow" to 0xFFFFFF00.toInt(),
-        "cyan" to 0xFF00FFFF.toInt(),
-        "magenta" to 0xFFFF00FF.toInt(),
-    )
+    private val COLOR = attributePattern("color")
+    private val SIZE = Regex("""\bsize\s*=\s*["']?(\d{1,4})""", RegexOption.IGNORE_CASE)
+    private val FACE = attributePattern("face")
+
+    private fun attributePattern(name: String) =
+        Regex("""\b$name\s*=\s*(?:"([^"]*)"|'([^']*)'|["']?([^"'>\s]+))""", RegexOption.IGNORE_CASE)
+
+    /** The letters of the MicroDVD tags that FFmpeg drops from a SubRip line. */
+    private const val MICRODVD_TAGS = "CcFfoPSsYy"
+
+    /**
+     * How high FFmpeg draws plain text, in the units its reader gives `<font size>` in. A size is
+     * therefore a factor on the player's own size, and the viewer's choice of size still counts.
+     */
+    private const val FFMPEG_TEXT_HEIGHT = 16f
 }

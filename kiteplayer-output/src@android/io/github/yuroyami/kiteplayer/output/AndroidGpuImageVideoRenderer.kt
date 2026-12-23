@@ -231,21 +231,13 @@ public class AndroidGpuImageVideoRenderer(
         override val name: String = "Android MediaCodec Compose GPU"
 
         override suspend fun create(stream: PlayerStreamInfo, hwdec: io.github.yuroyami.kiteplayer.HwdecPolicy): VideoDecoder? {
-            if (closed.value) return null
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+            if (closed.value || !hwdec.allowsMediaCodec()) return null
             bridgeFailure.value?.let { throw IllegalStateException("the Android GPU bridge failed", it) }
-            val size = stream.videoSize ?: return null
-            if (!bridge.supports(size)) return null
-            return try {
-                if (closed.value) return null
-                directFactory.create(stream, hwdec)?.let { decoder ->
-                    BridgeGuardedVideoDecoder(decoder) { bridgeFailure.value }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                if (hwdec == io.github.yuroyami.kiteplayer.HwdecPolicy.Require) throw failure
-                null
+            val size = stream.videoSize ?: refuseMediaCodec("the stream has no coded video size")
+            if (!bridge.supports(size)) refuseMediaCodec("the GPU cannot hold a picture of ${size.width}x${size.height}")
+            // A refusal reaches the engine with its reason, under every policy (#1409).
+            return directFactory.create(stream, hwdec)?.let { decoder ->
+                BridgeGuardedVideoDecoder(decoder) { bridgeFailure.value }
             }
         }
     }

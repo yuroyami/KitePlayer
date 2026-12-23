@@ -59,6 +59,31 @@ class RendererDecoderChoiceTest {
     fun aPreferredKindReachesTheRenderersDecoder() =
         preferring(HwdecPolicy.Prefer(listOf(HwdecKind.MediaCodec)), dumpNames = "the view's own (the renderer's")
 
+    /** The next decoder plays the item, so nothing warns, and the dump says why the first did not (#1409). */
+    @Test
+    fun theDumpSaysWhyTheRenderersDecoderWasPassedOver() = runTest {
+        val script = MediaScript(durationUs = 5_000_000)
+        val ledger = LeakLedger()
+        val reason = "the vp9 configuration is missing"
+        val harness = CoreHarness(
+            this,
+            script = script,
+            ledger = ledger,
+            renderer = RecordingRenderer(decoderFactories = listOf(RendererFactory(script, ledger, reason))),
+        )
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1.seconds)
+        assertTrue(harness.renderer!!.count > 0, "the backend's decoder plays the item")
+        val lines = harness.core.diagnosticsDump().lines()
+        assertTrue("the backend's" in lines.single { it.startsWith("videoDecoder") })
+        assertEquals("  passed over: the view's own: $reason", lines.single { "passed over" in it })
+        // The script's sound names no channel layout, which has nothing to do with the picture.
+        val warnings = harness.core.warningHistory().map { it.warning }.filterNot { it is PlaybackWarning.ChannelLayoutUnknown }
+        assertEquals(emptyList(), warnings)
+        harness.close()
+    }
+
     @Test
     fun aListWithoutTheRenderersKindGoesToTheBackendWithNoWarning() =
         preferring(HwdecPolicy.Prefer(listOf(HwdecKind.VideoToolbox)), dumpNames = "the backend's")

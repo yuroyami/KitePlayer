@@ -499,7 +499,6 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             val decoder = factory.create(stream, hwdec)
             if (decoder == null) {
                 window.close()
-                refusal?.let { throw IllegalStateException(it) }
                 return null
             }
             val shown = videoTransform.value.orient(stream.rotationDegrees, stream.mirrored)
@@ -508,6 +507,10 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             return GlRouteDecoder(decoder, window) { activeWindow.compareAndSet(window, null) }
         } catch (failure: Throwable) {
             window.close()
+            // The route knows what the viewer loses, and the decoder only that it has no output.
+            if (failure is Exception && failure !is kotlinx.coroutines.CancellationException) {
+                refusal?.let { throw IllegalStateException(it, failure) }
+            }
             throw failure
         }
     }

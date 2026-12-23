@@ -162,12 +162,12 @@ internal class MediaCodecVideoDecoderFactory(
     override val name: String = "Android MediaCodec direct Surface"
 
     override suspend fun create(stream: PlayerStreamInfo, hwdec: HwdecPolicy): VideoDecoder? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return refuseMediaCodec(hwdec, "direct MediaCodec output requires Android 10 or newer")
-        }
         if (stream.kind != TrackKind.Video || !hwdec.allowsMediaCodec()) return null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            refuseMediaCodec("direct MediaCodec output requires Android 10 or newer")
+        }
         val viewer = viewerTransform()
-        directSurfaceGeometryRefusal(stream, applyCodecRotation, viewer)?.let { return refuseMediaCodec(hwdec, it) }
+        directSurfaceGeometryRefusal(stream, applyCodecRotation, viewer)?.let { refuseMediaCodec(it) }
         // What the Surface shows: the turn MediaCodec applies, or the file's own where the target turns.
         val shownRotation = if (applyCodecRotation) {
             viewer.orient(stream.rotationDegrees, stream.mirrored).rotationDegrees
@@ -178,16 +178,15 @@ internal class MediaCodecVideoDecoderFactory(
         val dolbyVisionDecoder = directSurfaceDolbyVisionRefusal(stream)?.let { refusal ->
             val listed = dolbyVisionDecoders?.invoke().orEmpty()
             stream.dolbyVision?.let { chooseDolbyVisionDecoder(it, listed) }
-                ?: return refuseMediaCodec(hwdec, refusal)
+                ?: refuseMediaCodec(refusal)
         }
         val size = stream.videoSize
-            ?: return refuseMediaCodec(hwdec, "the stream has no coded video size")
+            ?: refuseMediaCodec("the stream has no coded video size")
         if (size.width <= 0 || size.height <= 0) {
-            return refuseMediaCodec(hwdec, "the stream has invalid coded size ${size.width}x${size.height}")
+            refuseMediaCodec("the stream has invalid coded size ${size.width}x${size.height}")
         }
 
-        val baseCodec = codecInput(stream, size) ?: return refuseMediaCodec(
-            hwdec,
+        val baseCodec = codecInput(stream, size) ?: refuseMediaCodec(
             "the ${stream.codec} configuration is missing, malformed, ambiguous, or outside Android's proved profiles",
         )
         // The Dolby Vision decoder takes the base layer's parameter sets as its codec-specific
@@ -196,14 +195,12 @@ internal class MediaCodecVideoDecoderFactory(
             baseCodec.copy(mime = MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION, androidProfile = it.profile, androidLevel = it.level)
         } ?: baseCodec
         if (!hasMediaCodecTierCapabilityProof(codec.highTier)) {
-            return refuseMediaCodec(
-                hwdec,
+            refuseMediaCodec(
                 "AV1 high-tier hardware admission requires peak bitrate metadata, " +
                     "which PlayerStreamInfo does not expose",
             )
         }
-        val outputContract = outputAdmission.admit(codec.requirement) ?: return refuseMediaCodec(
-            hwdec,
+        val outputContract = outputAdmission.admit(codec.requirement) ?: refuseMediaCodec(
             "the output target cannot safely represent ${codec.colorSpace ?: "unspecified color"}",
         )
         val effectiveStream = if (codec.colorSpace == stream.colorSpace) {
@@ -215,12 +212,12 @@ internal class MediaCodecVideoDecoderFactory(
             outputContract.requestedColorTransfer != null &&
             Build.VERSION.SDK_INT < Build.VERSION_CODES.S
         ) {
-            return refuseMediaCodec(hwdec, "decoder-side color conversion requires Android 12 or newer")
+            refuseMediaCodec("decoder-side color conversion requires Android 12 or newer")
         }
         val decoderProbe = dolbyVisionDecoder?.let {
             MediaCodecDecoderProbe(listOf(MediaCodecDecoderCandidate(it.name, it.profile)), "")
         } ?: findHardwareDecoders(codec, stream, size)
-        if (decoderProbe.decoders.isEmpty()) return refuseMediaCodec(hwdec, decoderProbe.reason)
+        if (decoderProbe.decoders.isEmpty()) refuseMediaCodec(decoderProbe.reason)
 
         val configurationFailures = mutableListOf<String>()
         for (candidate in decoderProbe.decoders) {
@@ -263,8 +260,7 @@ internal class MediaCodecVideoDecoderFactory(
                     (failure.message ?: failure::class.simpleName.orEmpty())
             }
         }
-        return refuseMediaCodec(
-            hwdec,
+        refuseMediaCodec(
             "accelerated decoders matched ${codec.mime} profile=${codec.androidProfile} " +
                 "level=${codec.androidLevel}, but configuration failed: " +
                 configurationFailures.joinToString(),
@@ -311,12 +307,14 @@ private fun mediaCodecFormat(
     }
 }
 
-private fun refuseMediaCodec(policy: HwdecPolicy, reason: String): VideoDecoder? {
-    if (policy == HwdecPolicy.Require) {
-        KiteLog.log(MEDIA_CODEC_LOG_TAG, reason)
-        throw IllegalArgumentException(reason)
-    }
-    return null
+/**
+ * Says why MediaCodec does not take a stream, in the log and to the engine, which goes on to the next
+ * decoder and gives the reason in `diagnosticsDump()` (#1409). Under `HwdecPolicy.Require` the open
+ * fails with it.
+ */
+internal fun refuseMediaCodec(reason: String): Nothing {
+    KiteLog.log(MEDIA_CODEC_LOG_TAG, reason)
+    throw IllegalArgumentException(reason)
 }
 
 private const val MEDIA_CODEC_LOG_TAG: String = "KiteMediaCodec"

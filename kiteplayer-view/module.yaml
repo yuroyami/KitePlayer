@@ -74,6 +74,14 @@ plugins:
   dokka:
     enabled: true
     moduleName: kiteplayer-view
+    # The platform folders with public classes. docs.yml compares the pages with the API dumps (#1115).
+    platformSourceDirs:
+      - src@android
+      - src@jvm
+      - src@uikit
+      - src@macosAndIos
+      - src@ios
+      - src@wasmJs
 
 # Gradle named the klib "io.github.yuroyami:kiteplayer-view". Keep that name, or libraries built against earlier
 # releases fail to link on Kotlin/Native. Set it per platform: on @native, it also renames the

@@ -78,6 +78,16 @@ plugins:
   dokka:
     enabled: true
     moduleName: kiteplayer
+    # The platform folders with public classes. docs.yml compares the pages with the API dumps (#1115).
+    platformSourceDirs:
+      - src@jvmAndAndroid
+      - src@android
+      - src@jvm
+      - src@apple
+      - src@macosAndIos
+      - src@ios
+      - src@macos
+      - src@wasmJs
     # `./kotlin do dokkaSite` merges the pages of these modules into build/dokka/html, the site
     # that docs.yml publishes. Only one module may set siteName.
     siteName: KitePlayer
@@ -98,6 +108,9 @@ plugins:
       - kiteplayer-adaptive
       - kiteplayer-libass
       - kiteplayer-audioviz
+      - kiteplayer-srt
+      - kiteplayer-smb
+      - kiteplayer-nfs
 
 
 # The JVM tests run in the module folder. They read the clips of scripts/testmedia.sh from here.

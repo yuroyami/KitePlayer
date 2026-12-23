@@ -67,6 +67,9 @@ plugins:
   dokka:
     enabled: true
     moduleName: kiteplayer-compose-video
+    # The platform folders with public classes. docs.yml compares the pages with the API dumps (#1115).
+    platformSourceDirs:
+      - src@jvm
 
 
 # The JVM tests run in the module folder. They read the clips of scripts/testmedia.sh from here.

@@ -99,6 +99,12 @@ jobs:
           # shellcheck disable=SC1010
           ./kotlin do dokkaSite
 
+      # The site once had no page for KitePlayerView or KitePlayerJava, and nothing said so (#1115).
+      # An older tag, deployed by hand, has no such script.
+      - name: Every public class has a page
+        run: |
+          if [ -f scripts/check-api-pages.py ]; then python3 scripts/check-api-pages.py; fi
+
       - name: Disable Jekyll processing
         run: touch build/dokka/html/.nojekyll
 

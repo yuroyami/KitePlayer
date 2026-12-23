@@ -61,6 +61,11 @@ plugins:
   dokka:
     enabled: true
     moduleName: kiteplayer-io
+    # The platform folders with public classes. docs.yml compares the pages with the API dumps (#1115).
+    platformSourceDirs:
+      - src@jvmAndAndroid
+      - src@android
+      - src@jvm
 
 # Gradle named the klib "io.github.yuroyami:kiteplayer-io". Keep that name, or libraries built against earlier
 # releases fail to link on Kotlin/Native. Set it per platform: on @native, it also renames the

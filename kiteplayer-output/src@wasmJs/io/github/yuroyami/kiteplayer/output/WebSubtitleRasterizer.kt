@@ -63,7 +63,7 @@ internal class WebSubtitleRasterizer private constructor(private val engine: JsA
         if (cue.spans.all { it.text.isEmpty() }) return null
         val layoutSpec = cue.layout
         val firstStyle = cue.spans.first().style
-        fun sizeOf(style: CueStyle) = cueFontSizePx(style, layoutSpec, viewportHeight, fontScale)
+        val metrics = CueMetrics(layoutSpec, viewportWidth, viewportHeight, fontScale)
         val safeWidth = cueSafeWidth(layoutSpec, viewportWidth)
         if (safeWidth <= 0) return null
 
@@ -71,14 +71,14 @@ internal class WebSubtitleRasterizer private constructor(private val engine: JsA
         for (span in cue.spans) {
             if (span.text.isEmpty()) continue
             val style = span.style
-            val size = sizeOf(style)
+            val size = metrics.fontSize(style)
             if (runs.length > 1) runs.append(',')
             runs.append("{\"t\":").appendJson(span.text)
                 .append(",\"f\":").appendJson(canvasFont(style, size))
                 .append(",\"s\":").append(size)
                 .append(",\"c\":").appendJson(canvasColor(style.primaryColor))
                 .append(",\"o\":").appendJson(canvasColor(style.outlineColor))
-                .append(",\"w\":").append(cueOutlinePx(style, fontScale, size))
+                .append(",\"w\":").append(metrics.outline(style))
                 .append(",\"u\":").append(style.underline)
                 .append(",\"k\":").append(style.strikeThrough)
                 .append('}')
@@ -105,8 +105,8 @@ internal class WebSubtitleRasterizer private constructor(private val engine: JsA
 
         // The shadow and the viewer's box land outside the text box, so the image grows for them
         // and the placement below subtracts that back off. See CueShadow.
-        val shadow = cueShadow(firstStyle, fontScale)
-        val boxPad = cueBoxPadPx(firstStyle, fontScale)
+        val shadow = metrics.shadow(firstStyle)
+        val boxPad = metrics.boxPad(firstStyle)
         val imageWidth = width + shadow.pad + 2 * boxPad
         val imageHeight = height + shadow.pad + 2 * boxPad
         val inset = shadow.origin + boxPad

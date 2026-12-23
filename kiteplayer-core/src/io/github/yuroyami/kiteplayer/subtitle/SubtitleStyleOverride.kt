@@ -8,6 +8,9 @@ package io.github.yuroyami.kiteplayer.subtitle
  * ASS scripts keep their authored look unless a field is named. That is by design: the person
  * who cannot read yellow-on-white outranks the person who typeset it.
  *
+ * The outline, the shadow and the box padding are pixels of the size the cue was made for, or of a
+ * 1080 line picture when it names none, and they grow with the text (#1492).
+ *
  * libass draws an ASS track when `kiteplayer-libass` is present, and there the override reaches the
  * dialogue and leaves the signs that the script places itself (#1350). libass replaces a whole group
  * at once: with one of the colours set, the other colours come from the script's default style, and

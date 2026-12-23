@@ -429,8 +429,8 @@ class DesktopSubtitleRasterizerTest {
 
     @Test
     fun `a shadow grows the bitmap and leaves the text where it was`() {
-        val none = rasterize(cue("shadowed", style = CueStyle(shadowOffsetPx = 0f))).single()
-        val shadowed = rasterize(cue("shadowed", style = CueStyle(shadowOffsetPx = 8f))).single()
+        val none = rasterize(cue("shadowed", style = CueStyle(fontSizePx = 20f, shadowOffsetPx = 0f))).single()
+        val shadowed = rasterize(cue("shadowed", style = CueStyle(fontSizePx = 20f, shadowOffsetPx = 8f))).single()
         assertEquals(none.bitmap.width + 8, shadowed.bitmap.width, "the bitmap must grow by the offset")
         assertEquals(none.bitmap.height + 8, shadowed.bitmap.height, "on both axes")
         // The shadow falls down and right, so the text box does not move at all: the extra pixels
@@ -441,8 +441,8 @@ class DesktopSubtitleRasterizerTest {
 
     @Test
     fun `a shadow that reaches up and left moves the bitmap instead of the text`() {
-        val none = rasterize(cue("shadowed", style = CueStyle(shadowOffsetPx = 0f))).single()
-        val behind = rasterize(cue("shadowed", style = CueStyle(shadowOffsetPx = -8f))).single()
+        val none = rasterize(cue("shadowed", style = CueStyle(fontSizePx = 20f, shadowOffsetPx = 0f))).single()
+        val behind = rasterize(cue("shadowed", style = CueStyle(fontSizePx = 20f, shadowOffsetPx = -8f))).single()
         assertEquals(none.bitmap.width + 8, behind.bitmap.width)
         // Now the extra pixels are on the top-left, so the bitmap starts 8 earlier and the text
         // inside it still lands on the same spot.
@@ -452,9 +452,9 @@ class DesktopSubtitleRasterizerTest {
 
     @Test
     fun `a transparent shadow costs nothing`() {
-        val off = rasterize(cue("shadowed", style = CueStyle(shadowOffsetPx = 0f))).single()
+        val off = rasterize(cue("shadowed", style = CueStyle(fontSizePx = 20f, shadowOffsetPx = 0f))).single()
         val invisible = rasterize(
-            cue("shadowed", style = CueStyle(shadowColor = 0x00FF0000, shadowOffsetPx = 8f)),
+            cue("shadowed", style = CueStyle(fontSizePx = 20f, shadowColor = 0x00FF0000, shadowOffsetPx = 8f)),
         ).single()
         assertEquals(off.bitmap.width, invisible.bitmap.width, "a shadow nobody can see must not grow the bitmap")
         assertTrue(

@@ -161,8 +161,12 @@ public data class StyledSpan(
  * | [shadowColor], [shadowOffsetPx] | first span, whole cue | first span, whole cue | first span, whole cue | first span, whole cue |
  *
  * "First span, whole cue" means a cue whose spans disagree renders with the FIRST span's value
- * everywhere. Only the shadow works that way now: it changes the cue's bitmap SIZE, so two spans
- * asking for different shadows would be asking for two different layouts of one cue.
+ * everywhere. The shadow and the box change the cue's bitmap SIZE, so two spans asking for
+ * different ones would be asking for two different layouts of one cue.
+ *
+ * The outline, the shadow and the box grow with the text (#1492): their widths are pixels of the
+ * authoring resolution, times the viewer's subtitle scale. In a cue with no authoring resolution and
+ * no [fontSizePx] they are pixels of a 1080 line picture, where such text is 54 pixels tall.
  *
  * The optional libass renderer is not covered by this table: it does its own ASS styling and reads
  * the original script rather than this type.

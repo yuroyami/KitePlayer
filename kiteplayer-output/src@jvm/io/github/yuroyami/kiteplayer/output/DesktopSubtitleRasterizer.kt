@@ -77,9 +77,7 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
         if (whole.isEmpty()) return null
         val layoutSpec = cue.layout
         val firstStyle = cue.spans.first().style
-        // The classic subtitle size rule; see cueFontSizePx.
-        fun sizeOf(style: CueStyle) = cueFontSizePx(style, layoutSpec, viewportHeight, fontScale)
-        fun strokeOf(style: CueStyle) = cueOutlinePx(style, fontScale, sizeOf(style))
+        val metrics = CueMetrics(layoutSpec, viewportWidth, viewportHeight, fontScale)
         val safeWidth = cueSafeWidth(layoutSpec, viewportWidth)
         if (safeWidth <= 0) return null
 
@@ -93,7 +91,7 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
             val style = span.style
             runs += StyleRun(start, cursor, style)
             styled.addAttribute(TextAttribute.FAMILY, style.fontFamily ?: Font.SANS_SERIF, start, cursor)
-            styled.addAttribute(TextAttribute.SIZE, sizeOf(style), start, cursor)
+            styled.addAttribute(TextAttribute.SIZE, metrics.fontSize(style), start, cursor)
             styled.addAttribute(TextAttribute.FOREGROUND, Color(style.primaryColor, true), start, cursor)
             if (style.bold) styled.addAttribute(TextAttribute.WEIGHT, TextAttribute.WEIGHT_BOLD, start, cursor)
             if (style.italic) styled.addAttribute(TextAttribute.POSTURE, TextAttribute.POSTURE_OBLIQUE, start, cursor)
@@ -138,12 +136,12 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
 
         // The shadow lands outside the text box, so the bitmap grows for it and the placement
         // below subtracts the origin back off. See CueShadow.
-        val shadow = cueShadow(firstStyle, fontScale)
+        val shadow = metrics.shadow(firstStyle)
 
         // The viewer's box: drawn under everything, padded past the glyphs, and the bitmap
         // grows by the padding on every side so the box is never clipped. Transparent draws
         // nothing and costs nothing, which is every cue no override touched.
-        val boxPad = cueBoxPadPx(firstStyle, fontScale)
+        val boxPad = metrics.boxPad(firstStyle)
         val imageWidth = width + shadow.pad + 2 * boxPad
         val imageHeight = height + shadow.pad + 2 * boxPad
         if (!budget.take(imageWidth, imageHeight)) return null
@@ -163,10 +161,10 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
             }
             if (shadow.draws) {
                 val at = inset + shadow.offset
-                drawLines(g, lines, runs, width, layoutSpec.alignment, at, at, ::strokeOf, Color(firstStyle.shadowColor, true))
+                drawLines(g, lines, runs, width, layoutSpec.alignment, at, at, metrics::outline, Color(firstStyle.shadowColor, true))
             }
             val at = inset.toFloat()
-            drawLines(g, lines, runs, width, layoutSpec.alignment, at, at, ::strokeOf, silhouette = null)
+            drawLines(g, lines, runs, width, layoutSpec.alignment, at, at, metrics::outline, silhouette = null)
         } finally {
             g.dispose()
         }

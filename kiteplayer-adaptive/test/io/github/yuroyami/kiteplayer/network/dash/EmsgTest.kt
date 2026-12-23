@@ -49,6 +49,19 @@ class EmsgTest {
         }
     }
 
+    /** A box may count in a timescale of its own, beside a track that counts in another (#1302). */
+    @Test
+    fun aBoxWithItsOwnTimescaleIsPlacedByTheTracks() {
+        val event = box("emsg", u32(1L shl 24) + u32(1000) + u64(10_250) + u32(500) + u32(9) + text("urn:a") + text("x"))
+        val fragment = box("moof", box("traf", box("tfdt", u32(1L shl 24) + u64(900_000))))
+        for (segment in listOf(event + fragment, fragment + event)) {
+            val found = mutableListOf<Long>()
+            val scanner = EmsgScanner(setOf("urn:a"), startMicros = 20_000_000, trackTimescale = 90_000) { at, _ -> found += at }
+            scanner.feed(segment, 0, segment.size)
+            assertEquals(listOf(20_250_000L), found)
+        }
+    }
+
     @Test
     fun bytesThatAreNoBoxesGiveNothing() {
         val found = mutableListOf<Pair<Long, DashEvent>>()

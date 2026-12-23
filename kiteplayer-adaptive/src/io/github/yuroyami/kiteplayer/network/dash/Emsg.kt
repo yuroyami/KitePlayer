@@ -27,13 +27,15 @@ private const val UNKNOWN_DURATION = 0xFFFF_FFFFL
  * Reads the top-level boxes of one media segment as its bytes pass, and hands [found] each
  * `emsg` event of a scheme in [schemes] with its time on the plan's timeline. [startMicros] is
  * where the segment starts there. A version 0 box states its time from the segment's start; a
- * version 1 box states it on the track's media timeline, which the segment's first `tfdt` places,
- * in the box's own timescale, as CMAF requires of a track's `emsg` (ISO/IEC 23000-19, 7.4.5).
+ * version 1 box states it on the track's media timeline, in the box's own timescale, and the
+ * segment's first `tfdt` says where the segment starts there, in [trackTimescale] (#1302). CMAF
+ * requires both to be the same (ISO/IEC 23000-19, 7.4.5), so without one the box's own counts.
  * Bytes that are not MP4 boxes stop the reading, and nothing is handed out for them.
  */
 internal class EmsgScanner(
     private val schemes: Set<String>,
     private val startMicros: Long,
+    private val trackTimescale: Long? = null,
     private val found: (Long, DashEvent) -> Unit,
 ) {
     private val header = ByteArray(16)
@@ -118,18 +120,24 @@ internal class EmsgScanner(
             "emsg" -> {
                 val box = EmsgBox.read(body) ?: return
                 if (box.scheme !in schemes) return
-                if (box.version == 0) hand(box, box.time) else if (decodeTime != null) hand(box, box.time - decodeTime!!) else waiting += box
+                if (box.version == 0) hand(box, startMicros) else decodeTime?.let { handPlaced(box, it) } ?: waiting.add(box)
             }
             "moof" -> {
-                decodeTime = firstDecodeTime(body) ?: return
-                for (box in waiting) hand(box, box.time - decodeTime!!)
+                val decoded = firstDecodeTime(body) ?: return
+                decodeTime = decoded
+                for (box in waiting) handPlaced(box, decoded)
                 waiting.clear()
             }
         }
     }
 
-    private fun hand(box: EmsgBox, ticksIn: Long) {
-        val micros = startMicros + micros(ticksIn, box.timescale)
+    /** Hands out a version 1 box of a segment whose first sample decodes at [decoded]. */
+    private fun handPlaced(box: EmsgBox, decoded: Long) =
+        hand(box, startMicros - micros(decoded, trackTimescale ?: box.timescale))
+
+    /** Hands out [box], whose time counts from [zeroMicros] on the plan's timeline. */
+    private fun hand(box: EmsgBox, zeroMicros: Long) {
+        val micros = zeroMicros + micros(box.time, box.timescale)
         val duration = box.duration.takeIf { it != UNKNOWN_DURATION }?.let { micros(it, box.timescale).microseconds }
         found(micros, DashEvent(Duration.ZERO, duration, box.scheme, box.value, box.id.toString(), box.data, inband = true))
     }

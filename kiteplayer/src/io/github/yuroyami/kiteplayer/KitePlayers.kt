@@ -10,8 +10,12 @@ import kotlin.jvm.JvmName
  *
  * ```kotlin
  * val player = KitePlayer()
- * player.open(MediaItem("https://example.com/movie.mkv"))
- * player.play()
+ * try {
+ *     player.open(MediaItem("https://example.com/movie.mkv"))
+ *     player.play()
+ * } catch (failure: PlaybackException) {
+ *     showProblem(failure.message) // failure.error says what failed, as a type
+ * }
  * ```
  *
  * A backend that [PlayerConfig.backends] names is used as given, and only a missing one comes from

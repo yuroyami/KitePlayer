@@ -9,6 +9,7 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
 
 - [Controlling the player](player-api.md): every call by area, the flows, seeking, audio devices
   and screen readers.
+- [Errors](errors.md): what each error means, what to show for it, and whether a new try can help.
 - [Opening media](media-sources.md): local files, bytes, picked files, files that are still
   growing, item settings, and a separate audio file that plays with the video.
 - [Subtitles](subtitles.md): the formats, how the player chooses a track, and how it styles the

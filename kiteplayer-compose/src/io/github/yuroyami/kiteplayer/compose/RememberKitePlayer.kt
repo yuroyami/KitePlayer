@@ -13,14 +13,24 @@ import io.github.yuroyami.kiteplayer.PlayerConfig
  *
  * ```kotlin
  * val player = rememberKitePlayer()
+ * var problem by remember { mutableStateOf<String?>(null) }
  * KitePlayerVideo(player, Modifier.fillMaxSize())
+ * problem?.let { BasicText(it) }
  * LaunchedEffect(url) {
- *     // open is legal only from Idle, Ended and Failed, so a new url stops the item playing first.
- *     player.stop()
- *     player.open(MediaItem(url))
- *     player.play()
+ *     problem = null
+ *     try {
+ *         // open is legal only from Idle, Ended and Failed, so a new url stops the item playing first.
+ *         player.stop()
+ *         player.open(MediaItem(url))
+ *         player.play()
+ *     } catch (failure: PlaybackException) {
+ *         problem = failure.message
+ *     }
  * }
  * ```
+ *
+ * Catch the [PlaybackException] of a failed open as above. An exception that leaves a
+ * `LaunchedEffect` ends the whole composition, and with it most apps (#1097).
  *
  * [config] is read once. A later, different config does not rebuild the player, because a rebuild
  * would stop what is playing. On Android, a configuration change such as a rotation recreates the

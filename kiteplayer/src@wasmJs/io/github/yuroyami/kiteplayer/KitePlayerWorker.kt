@@ -26,8 +26,12 @@ import kotlin.time.TimeSource
  *
  * ```kotlin
  * val player = KitePlayerWorker.start(canvas)
- * player.open(MediaItem("https://example.com/movie.mp4"))
- * button.onclick = { player.play() }
+ * try {
+ *     player.open(MediaItem("https://example.com/movie.mp4"))
+ *     button.onclick = { player.play() }
+ * } catch (failure: PlaybackException) {
+ *     showProblem(failure.message)
+ * }
  * ```
  *
  * The worker holds the engine, the codec module, the libass module and the readers. The page keeps

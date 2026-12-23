@@ -36,10 +36,20 @@ import kotlin.time.Duration.Companion.milliseconds
  * [TrackInfo] here, because Java cannot read or make a [TrackId].
  *
  * ```java
- * KitePlayerJava player = KitePlayerJava.create();
+ * KitePlayerJava player;
+ * try {
+ *     player = KitePlayerJava.create();
+ * } catch (PlaybackException noPlayerHere) {
+ *     showProblem(noPlayerHere.getMessage());
+ *     return;
+ * }
  * player.addListener(listener, ContextCompat.getMainExecutor(context));
  * player.openAsync(new MediaItemBuilder("https://example.com/movie.mp4").build())
- *       .thenRun(() -> player.getPlayer().play());
+ *       .thenRun(() -> player.getPlayer().play())
+ *       .exceptionally(failure -> {
+ *           showProblem(failure.getCause().getMessage()); // the cause is the PlaybackException
+ *           return null;
+ *       });
  * ```
  *
  * This holds no state of the player's own. Every listener call comes from collecting the player's

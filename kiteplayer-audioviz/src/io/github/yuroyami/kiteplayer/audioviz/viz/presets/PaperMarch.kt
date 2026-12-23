@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.yuroyami.kiteplayer.audioviz.viz.Oklch
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
+import io.github.yuroyami.kiteplayer.audioviz.viz.lit
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
@@ -439,7 +440,7 @@ internal class PaperInk {
     }
 
     private fun put(into: FloatArray, colour: Color, light: Float) {
-        val lit = Bars.lit(colour, light)
+        val lit = lit(colour, light)
         into[0] = lit.red
         into[1] = lit.green
         into[2] = lit.blue
@@ -472,8 +473,14 @@ internal class PaperInk {
         val LO_HIGH = Color(0xFF1E4A70)
         val CREAM = Color(0xFFEFDFC0)
 
+        /**
+         * The most red a paper holds. Lower than the shared limit, because a shadow darkens the encoded
+         * colour, and a dark red keeps a larger share of red than the paper it falls on (#1314).
+         */
+        const val PAPER_RED_SHARE = 0.72f
+
         /** The reference vermilion #F45131, with its chroma lowered until it passes the red rule. */
-        val VERMILION: Color = Bars.printSafe(Color(0xFFF45131))
+        val VERMILION: Color = Bars.printSafe(Color(0xFFF45131), PAPER_RED_SHARE)
 
         private val ARTIST_STOPS = arrayOf(DEEP, NAVY, UP_LOW, MARINE, UP_HIGH, LO_LOW, LO_HIGH, CREAM, VERMILION)
 
@@ -509,14 +516,14 @@ internal class PaperInk {
                 at(5, low, 0.08f),
                 at(6, mid, 0.10f),
                 at(7, cap, 0.035f),
-                Bars.printSafe(colourOf(0.66f, min(0.17f, mostChroma(0.66f, accentHue) - 0.01f), accentHue)),
+                Bars.printSafe(colourOf(0.66f, min(0.17f, mostChroma(0.66f, accentHue) - 0.01f), accentHue), PAPER_RED_SHARE),
             )
         }
 
         private fun at(stop: Int, from: Oklch, most: Float): Color {
             val lightness = LIGHTNESS[stop]
             val chroma = min(min(from.chroma, most), max(0f, mostChroma(lightness, from.hue) - 0.005f))
-            return Bars.printSafe(colourOf(lightness, chroma, from.hue))
+            return Bars.printSafe(colourOf(lightness, chroma, from.hue), PAPER_RED_SHARE)
         }
 
         private fun hueGap(a: Float, b: Float): Float {

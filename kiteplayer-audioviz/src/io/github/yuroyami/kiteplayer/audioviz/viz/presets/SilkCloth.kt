@@ -1,11 +1,11 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
+import io.github.yuroyami.kiteplayer.audioviz.viz.HeardRows
+import io.github.yuroyami.kiteplayer.audioviz.viz.responseOf
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.floor
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -58,56 +58,22 @@ internal class SilkPose {
  * Rows are written at exact heard-time steps, each mixed from the previous input and the new one, so
  * a fast or slow screen keeps the same history. Age 0 is the live input. A pause writes nothing.
  */
-internal class SilkRows(val columns: Int = COLUMNS, private val capacity: Int = CAPACITY, private val rate: Float = RATE) {
-    private val data = FloatArray(columns * capacity)
-    private val previous = FloatArray(columns)
+internal class SilkRows(val columns: Int = COLUMNS, capacity: Int = CAPACITY, rate: Float = RATE) {
+    private val rows = HeardRows(columns, rate, capacity)
     private val live = FloatArray(columns)
-    private var head = -1
-    private var count = 0
-    private var started = false
 
     /** Seconds since the newest stored row, 0 to one row period. */
-    var carry = 0.0
-        private set
+    val carry: Double get() = rows.carry
 
     /** How many rows are stored. */
-    val stored: Int get() = count
+    val stored: Int get() = rows.count
 
     /** Takes [values] as the input after [seconds] of heard time. */
     fun push(values: FloatArray, seconds: Float) {
+        // A long gap is a discontinuity: the past starts again from this input.
+        if (seconds > LONG_GAP) rows.clear()
         values.copyInto(live, 0, 0, columns)
-        if (!started) {
-            write(values, values, 1f)
-            started = true
-            carry = 0.0
-            values.copyInto(previous, 0, 0, columns)
-            return
-        }
-        if (seconds > LONG_GAP) {
-            // A long gap is a discontinuity: the past starts again from this input.
-            clear()
-            push(values, 0f)
-            return
-        }
-        if (seconds > 0f) {
-            val period = 1.0 / rate
-            var at = period - carry
-            var written = 0
-            while (at <= seconds + 1e-6) {
-                write(previous, values, (at / seconds).toFloat())
-                written++
-                at += period
-            }
-            carry = (carry + seconds - written * period).coerceIn(0.0, period - 1e-9)
-        }
-        values.copyInto(previous, 0, 0, columns)
-    }
-
-    private fun write(from: FloatArray, to: FloatArray, share: Float) {
-        head = (head + 1) % capacity
-        val base = head * columns
-        for (c in 0 until columns) data[base + c] = from[c] + (to[c] - from[c]) * share
-        if (count < capacity) count++
+        rows.push(live, seconds.toDouble())
     }
 
     /** The value [age] heard seconds ago at [position], 0 to 1 along the cloth. */
@@ -115,34 +81,15 @@ internal class SilkRows(val columns: Int = COLUMNS, private val capacity: Int = 
         val at = position.coerceIn(0f, 1f) * (columns - 1)
         val c0 = at.toInt().coerceAtMost(columns - 1)
         val c1 = (c0 + 1).coerceAtMost(columns - 1)
-        val cf = at - c0
-        val nowValue = live[c0] + (live[c1] - live[c0]) * cf
-        if (count == 0 || age <= 0f) return nowValue
-        if (age < carry) {
-            val newest = rowValue(0, c0, c1, cf)
-            return nowValue + (newest - nowValue) * (age / carry).toFloat()
-        }
-        val q = ((age - carry) * rate).toFloat()
-        val r0 = floor(q).toInt()
-        val share = q - r0
-        if (r0 >= count - 1) return rowValue(count - 1, c0, c1, cf)
-        val a = rowValue(r0, c0, c1, cf)
-        val b = rowValue(r0 + 1, c0, c1, cf)
-        return a + (b - a) * share
-    }
-
-    private fun rowValue(ago: Int, c0: Int, c1: Int, cf: Float): Float {
-        val base = ((head - ago + capacity) % capacity) * columns
-        return data[base + c0] + (data[base + c1] - data[base + c0]) * cf
+        // Past the stored rows the cloth keeps the oldest one, so a fresh start has no step in it.
+        val ago = if (rows.count == 0) 0.0 else min(age.toDouble(), rows.carry + (rows.count - 1) * rows.period)
+        val a = rows.read(ago, c0, live)
+        return a + (rows.read(ago, c1, live) - a) * (at - c0)
     }
 
     fun clear() {
-        head = -1
-        count = 0
-        carry = 0.0
-        started = false
+        rows.clear()
         live.fill(0f)
-        previous.fill(0f)
     }
 
     companion object {
@@ -329,7 +276,7 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
                 val n0z = cosT
                 val age = (t + 1f) * 0.5f * SilkRows.SPAN
                 val band = rows.sample(s, age)
-                var push = BAND * d * (2f * f(band, 0.45f) - 1f)
+                var push = BAND * d * (2f * responseOf(band, 0.45f) - 1f)
                 push += CREST * d * pose.crestScale * crestLift[j]
                 push += PLEAT * d * pose.pleatDepth * sin(TWO_PI * (7f * t + 1.4f * s) + pose.pleatPhase)
                 val bend = fold * (1f - 0.35f * t * t) +
@@ -440,9 +387,6 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
 
         private const val PI_F = PI.toFloat()
         private const val TWO_PI = 2f * PI_F
-
-        /** The plan's F: a fixed gain curve, never normalised by the song. */
-        fun f(x: Float, k: Float): Float = (x / k).coerceIn(0f, 1f).pow(0.8f)
 
         /** The plan's G. */
         fun gauss(d: Float, s: Float): Float = exp(-0.5f * (d / s) * (d / s))

@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.audioviz
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
+import io.github.yuroyami.kiteplayer.audioviz.viz.RED_SHARE_LIMIT
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.paletteFor
@@ -12,6 +13,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkCloth
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkCrests
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkRows
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkWeave
+import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
@@ -130,8 +132,8 @@ class SilkTest {
     fun theDyeStaysClearOfSaturatedRedInEveryPalette() {
         for (palette in VizPalette.entries + SilkWeave.LOOK.palette) {
             val stops = SilkWeave.stopsOf(palette)
-            for (stop in stops) assertTrue(SilkWeave.redShare(stop) <= SilkWeave.RED_SHARE_LIMIT + 1e-3f,
-                "${palette.name}: ${hex(stop.toArgb())} holds ${SilkWeave.redShare(stop)} red")
+            for (stop in stops) assertTrue(redShare(stop) <= RED_SHARE_LIMIT + 1e-3f,
+                "${palette.name}: ${hex(stop.toArgb())} holds ${redShare(stop)} red")
             // Plain alpha mixes in encoded values, so every mix of two colours the cloth lays down is read too.
             val all = stops.map { it.toArgb() } + SilkWeave.PAPER.toArgb()
             for (a in all) for (b in all) for (k in 1..9) {

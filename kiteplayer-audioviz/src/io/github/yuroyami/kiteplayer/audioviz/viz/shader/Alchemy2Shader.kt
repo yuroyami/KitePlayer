@@ -21,19 +21,6 @@ uniform float4 uLight;
 uniform float4 uGround;
 uniform float4 uSkirt;
 
-// No pixel may hold saturated red: red stays under 0.65 of R + G + B in linear light.
-float3 alchemyRedSafe(float3 c) {
-    float3 l = c * c;
-    float need = l.r * 0.5385;
-    float gb = l.g + l.b;
-    if (gb < need) {
-        float add = (need - gb) * 0.5;
-        l.g += add;
-        l.b += add;
-    }
-    return sqrt(l);
-}
-
 // How much of a pixel [px] wide a line [lw] either side of x = 0 covers, box filtered.
 float alchemyLine(float x, float lw, float px) {
     float lo = max(x - lw, -0.5 * px);
@@ -201,7 +188,7 @@ half4 main(float2 position) {
     // Ambient times the light scale, plus the lit part times the lift.
     // A steep lift, so a calm pad reads clearly dimmer than a drum loop.
     colour *= 1.4 * (0.04 + 0.96 * pow(uLight.x, 1.25)) * uLight.y;
-    return half4(alchemyRedSafe(clamp(colour, 0.0, 1.0)), 1.0);
+    return half4(holdRed(clamp(colour, 0.0, 1.0), ${Alchemy1Shader.RED_SHARE}, 0.5), 1.0);
 }
 """
 }

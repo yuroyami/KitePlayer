@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
-import io.github.yuroyami.kiteplayer.audioviz.viz.shader.NeonLoFi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +34,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.SurfaceMemory
 import io.github.yuroyami.kiteplayer.audioviz.viz.Visualization
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSurface
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCatalog
+import io.github.yuroyami.kiteplayer.audioviz.viz.copySettingsFrom
 import kotlinx.coroutines.delay
 
 /**
@@ -68,19 +68,8 @@ internal fun AudioVizBrowserOf(
     labels: AudioVizPanelLabels = DefaultPanelLabels,
 ) {
     val tiles = remember { makeTiles() }
-    val previewParams = remember(state, tiles) {
-        tiles.flatMap { tile ->
-            val configured = state.catalogue.firstOrNull { it.name == tile.name }
-            tile.params.mapNotNull { preview ->
-                configured?.params?.firstOrNull { it.name == preview.name }?.let { it to preview }
-            }
-        }
-    }
-    val neonPreviews = remember(state, tiles) {
-        tiles.filterIsInstance<NeonLoFi>().mapNotNull { tile ->
-            state.catalogue.filterIsInstance<NeonLoFi>()
-                .firstOrNull()?.let { it to tile }
-        }
+    val previews = remember(state, tiles) {
+        tiles.mapNotNull { tile -> state.catalogue.firstOrNull { it.name == tile.name }?.let { it to tile } }
     }
     DisposableEffect(state) {
         state.browsers++
@@ -88,11 +77,10 @@ internal fun AudioVizBrowserOf(
     }
     val query = rememberTextFieldState()
     val tileRate = if (state.framesPerSecond > 0) minOf(TILE_RATE, state.framesPerSecond) else TILE_RATE
-    LaunchedEffect(state, tileRate, previewParams) {
+    LaunchedEffect(state, tileRate, previews) {
         while (true) {
             // Separate animation state, but the same settings as the drawing being previewed.
-            for ((configured, preview) in previewParams) preview.value = configured.value
-            for ((configured, preview) in neonPreviews) preview.copyRecipeFrom(configured)
+            for ((configured, preview) in previews) preview.copySettingsFrom(configured)
             delay(1_000L / tileRate)
         }
     }

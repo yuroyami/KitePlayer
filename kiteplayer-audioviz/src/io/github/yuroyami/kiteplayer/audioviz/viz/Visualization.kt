@@ -446,3 +446,18 @@ internal val Visualization.hasTrail: Boolean get() = trailAt(0f) > 0f || trailAt
 /** Whether the governor can make a frame of it cheaper: see [VizQualityStep]. */
 internal val Visualization.simplifies: Boolean
     get() = post.bloom > 0f || hasTrail || mapping?.quality?.contains(VizQualityControl.BoundedPool) == true
+
+/** A drawing with a setting that is not one of its [Visualization.params]. */
+internal interface HasOwnSettings {
+    /** Takes those settings from [source], which is the same drawing. */
+    fun copyOwnSettingsFrom(source: Visualization)
+}
+
+/**
+ * Gives this drawing the settings of [source], another copy of the same one. A preview shows what the
+ * large picture is set to and keeps a movement of its own (#1314).
+ */
+internal fun Visualization.copySettingsFrom(source: Visualization) {
+    for (param in params) source.params.firstOrNull { it.name == param.name }?.let { param.value = it.value }
+    (this as? HasOwnSettings)?.copyOwnSettingsFrom(source)
+}

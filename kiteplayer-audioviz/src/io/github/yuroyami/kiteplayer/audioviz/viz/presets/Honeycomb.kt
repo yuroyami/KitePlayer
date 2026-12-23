@@ -23,6 +23,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.WebAudioAnalyser
+import io.github.yuroyami.kiteplayer.audioviz.viz.hashBits
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
 import kotlin.math.cos
 import kotlin.math.exp
@@ -651,11 +652,6 @@ internal class Honeycomb : Layered(
         }
 
         /** A stable value from 0 to 1 for a cell, the same at every size. */
-        fun hash(q: Int, s: Int, salt: Int): Float {
-            var h = q * 374_761_393 + s * 668_265_263 + salt * 2_147_483_647
-            h = (h xor (h ushr 13)) * 1_274_126_177
-            h = h xor (h ushr 16)
-            return (h and 0xFFFF) / 65_535f
-        }
+        fun hash(q: Int, s: Int, salt: Int): Float = (hashBits(q, s, salt * 2_147_483_647) and 0xFFFF) / 65_535f
     }
 }

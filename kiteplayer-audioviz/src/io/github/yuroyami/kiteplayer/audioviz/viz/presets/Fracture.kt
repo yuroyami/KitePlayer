@@ -32,6 +32,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Evolution
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Genes
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gestures
 import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
+import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 import io.github.yuroyami.kiteplayer.audioviz.viz.sampleAt
 import kotlin.math.PI
 import kotlin.math.abs
@@ -151,6 +152,8 @@ internal class Fracture : Visualization, HasArtistLook {
      * are flat.
      */
     internal val visual = FloatArray(NUM_BARS)
+
+    /** Keeps a column from falling more than three times a second, which the strips would show as flashes (#1456). */
 
     // The pacer, and the strips' past: four heard seconds of reads, one row for each strip's age.
     private val gestures = Gestures()
@@ -447,7 +450,7 @@ internal class Fracture : Visualization, HasArtistLook {
             return
         }
         for (column in 0..NUM_BARS) {
-            val colour = SilkWeave.redSafe(palette.cycled(position = column / (NUM_BARS - 1f) * SHARD_SPAN + recipe.walk))
+            val colour = redSafe(palette.cycled(position = column / (NUM_BARS - 1f) * SHARD_SPAN + recipe.walk))
             // A change of palette mixes the two (#1463).
             columnRed[column] = colour.red + (red - colour.red) * own
             columnGreen[column] = colour.green + (green - colour.green) * own
@@ -675,7 +678,7 @@ internal class Fracture : Visualization, HasArtistLook {
             hueToRgb(q, p, h - 1.0 / 3.0).toFloat().coerceIn(0f, 1f),
         )
         // A loud hit after a quiet part brings the whole corridor to red, which must never flash (#1457).
-        val safe = SilkWeave.redSafe(pure)
+        val safe = redSafe(pure)
         red = safe.red
         green = safe.green
         blue = safe.blue
@@ -850,6 +853,8 @@ internal class Fracture : Visualization, HasArtistLook {
         const val SPIRAL_FORM = 1
         const val SHATTER_FORM = 2
         const val FUSE_FORM = 3
+
+        /** The fall of a column that shows as a change of the picture, as a share of a full band. */
 
         /** The light kept in a silence, and how far the clear lifts toward the palette's low colour at full light. */
         const val IDLE_LIGHT = 0.25f

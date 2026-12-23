@@ -192,7 +192,6 @@ public class VizPalette internal constructor(
         circleShare = circleShare,
     ).also { it.keyTurn = keyTurn + degrees }
 
-
     override fun toString(): String = name
 
     public companion object {

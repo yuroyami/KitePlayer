@@ -2,9 +2,9 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
 import io.github.yuroyami.kiteplayer.audioviz.viz.BandProjector
 import io.github.yuroyami.kiteplayer.audioviz.viz.HeardRows
+import io.github.yuroyami.kiteplayer.audioviz.viz.responseOf
 import kotlin.math.exp
 import kotlin.math.floor
-import kotlin.math.pow
 
 /**
  * The two scan field histories of [Glitch]: the spectrum grouped onto [GROUPS] columns, written at
@@ -92,7 +92,7 @@ internal class GlitchFields {
          * 0.6 of that at the high end, because the highs of most music sit lower in the display heights.
          */
         fun response(value: Float, share: Float = 0f): Float =
-            (value / (SCALE * (1f - TILT * share.coerceIn(0f, 1f)))).coerceIn(0f, 1f).pow(0.8f)
+            responseOf(value, SCALE * (1f - TILT * share.coerceIn(0f, 1f)))
 
         /** A smooth seeded value in [-1, 1] along [at], with a lattice point at every whole number. */
         fun smoothNoise(at: Double, seed: Int): Float {

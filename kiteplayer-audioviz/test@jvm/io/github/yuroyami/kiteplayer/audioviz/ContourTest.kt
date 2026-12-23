@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
 import io.github.yuroyami.kiteplayer.audioviz.RenderHarness.toBufferedImage
+import io.github.yuroyami.kiteplayer.audioviz.viz.RED_SHARE_LIMIT
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.PaperMarch
@@ -10,6 +11,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Contour
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.PaperInk
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.PaperRelief
 import androidx.compose.ui.graphics.Color
+import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import java.awt.image.BufferedImage
 import java.io.File
 import java.util.ArrayDeque
@@ -319,8 +321,8 @@ class ContourTest {
             val stops = if (palette === contour.artistLook.palette) null else PaperInk.stopsOf(palette)
             val colours = stops ?: arrayOf(PaperInk.DEEP, PaperInk.NAVY, PaperInk.UP_LOW, PaperInk.MARINE, PaperInk.UP_HIGH,
                 PaperInk.LO_LOW, PaperInk.LO_HIGH, PaperInk.CREAM, PaperInk.VERMILION)
-            for (colour in colours) assertTrue(Bars.redShare(colour) <= Bars.RED_SHARE_LIMIT + 1e-3f,
-                "${palette.name}: ${hex(colour)} holds a red share of ${Bars.redShare(colour)}")
+            for (colour in colours) assertTrue(redShare(colour) <= RED_SHARE_LIMIT + 1e-3f,
+                "${palette.name}: ${hex(colour)} holds a red share of ${redShare(colour)}")
             // Deep, water, the upper ramp, and cream lighter than all of them.
             val l = colours.map { luma(it) }
             assertTrue(l[0] <= l[1] + 0.01f && l[1] < l[2] && l[2] < l[3] && l[3] < l[4] && l[4] < l[7],

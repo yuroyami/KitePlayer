@@ -25,7 +25,10 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.Flow
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.Flows
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.MemoryField
+import io.github.yuroyami.kiteplayer.audioviz.viz.hashBits
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
+import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
+import io.github.yuroyami.kiteplayer.audioviz.viz.responseOf
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -135,7 +138,6 @@ internal class Odyssey : ShaderPreset(
     private val north = FloatArray(3)
     private val face = FloatArray(3)
     private val anchorScreen = FloatArray(4)
-
 
     private val colours = Array(5) { FloatArray(3) }
     private var colourFor: VizPalette? = null
@@ -412,7 +414,7 @@ internal class Odyssey : ShaderPreset(
         val ease = 1f - exp(-step / RINGLET_SECONDS)
         for (ringlet in 0 until RINGLETS) {
             val level = bandMean(bands, ringlet, RINGLETS)
-            val t = ((level - 0.03f) / 0.45f).coerceIn(0f, 1f).pow(0.8f)
+            val t = responseOf(level - 0.03f, 0.45f)
             ringlets[ringlet] += (t - ringlets[ringlet]) * ease
         }
     }
@@ -533,10 +535,10 @@ internal class Odyssey : ShaderPreset(
         val own = palette.ownShare
         if (own < 1f) {
             linear(palette.background, colours[0])
-            linear(palette.vividRamp(0.15f), colours[1])
-            linear(palette.vividRamp(0.55f), colours[2])
-            linear(palette.vividRamp(0.95f), colours[3])
-            linear(palette.vividRamp(0.9f), colours[4])
+            linear(redSafe(palette.vividRamp(0.15f)), colours[1])
+            linear(redSafe(palette.vividRamp(0.55f)), colours[2])
+            linear(redSafe(palette.vividRamp(0.95f)), colours[3])
+            linear(redSafe(palette.vividRamp(0.9f)), colours[4])
             val grey = 0.2126f * colours[4][0] + 0.7152f * colours[4][1] + 0.0722f * colours[4][2]
             val ice = FloatArray(3)
             linear(ICE, ice)
@@ -789,10 +791,7 @@ internal class Odyssey : ShaderPreset(
         }
 
         private fun hash(i: Int, salt: Int): Float {
-            var x = i * 374_761_393 + salt * 668_265_263
-            x = (x xor (x ushr 13)) * 1_274_126_177
-            x = x xor (x ushr 16)
-            return (x and 0xFFFF) / 65_535f
+            return (hashBits(i, salt) and 0xFFFF) / 65_535f
         }
 
         private fun boxed(source: FloatArray, half: Int): FloatArray = FloatArray(source.size) { i ->

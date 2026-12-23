@@ -16,6 +16,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.presets.HiveLayout
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.HiveMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.HivePaint
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Honeycomb
+import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -571,7 +572,7 @@ class HoneycombTest {
                 ink.phase[0] = p / 96f
                 ink.turn[0] = m / 10f
                 ink.read(0, 0f)
-                val share = HiveInk.redShare(ink.r, ink.g, ink.b)
+                val share = redShare(ink.r, ink.g, ink.b)
                 if (share > worst) {
                     worst = share
                     where = "${palette.name} ${HiveInk.NAMES[from]} to ${HiveInk.NAMES[to]} at ${p / 96f}, turn ${m / 10f}"

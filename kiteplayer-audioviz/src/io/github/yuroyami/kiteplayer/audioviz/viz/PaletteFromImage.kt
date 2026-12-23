@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlin.math.atan2
 import kotlin.math.cbrt
-import kotlin.math.pow
 import kotlin.math.sqrt
 
 /** A colour as the eye reads it, in the rectangular form: lightness, and two colour axes. */
@@ -25,11 +24,9 @@ internal data class Oklab(val lightness: Float, val a: Float, val b: Float) {
 
 /** The colour a screen shows, turned into how it looks. The reverse of [colourOf]. */
 internal fun Color.toOklab(): Oklab {
-    fun linear(channel: Float): Float =
-        if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).pow(2.4f)
-    val r = linear(red)
-    val g = linear(green)
-    val b = linear(blue)
+    val r = linearLight(red)
+    val g = linearLight(green)
+    val b = linearLight(blue)
     val long = cbrt((0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b).toDouble()).toFloat()
     val medium = cbrt((0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b).toDouble()).toFloat()
     val short = cbrt((0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b).toDouble()).toFloat()

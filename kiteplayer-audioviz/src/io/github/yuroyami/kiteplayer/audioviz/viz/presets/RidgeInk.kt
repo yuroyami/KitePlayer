@@ -5,11 +5,11 @@ import androidx.compose.ui.graphics.Path
 import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
+import io.github.yuroyami.kiteplayer.audioviz.viz.lit
 import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
+import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
-import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -179,7 +179,7 @@ internal class RidgeOcclusion(private val most: Int = MOST_VERTICES) {
  * The colours of the ridges: ivory lines on black under the Artist look.
  *
  * Another palette tints the lines with its high colour and the ground with its background, kept dark
- * so the lines always read. No line colour holds more red than [RED_SHARE_LIMIT] in linear light,
+ * so the lines always read. No line colour holds more red than [LINE_RED_SHARE] in linear light,
  * so a ridge that moves cannot flash saturated red. Older rows are a little dimmer. The light the
  * flash guard allows scales the lines and the ground in linear light.
  */
@@ -249,13 +249,13 @@ internal class RidgeInk {
 
         private const val GLOW_STEPS = 128f
 
-        /** The most red a line may hold: red over R + G + B in linear light, under the rule's 0.8. */
-        const val RED_SHARE_LIMIT = 0.7f
+        /** The most red a line may hold. The pale lines were tuned under the shared limit, and keep their look. */
+        const val LINE_RED_SHARE = 0.7f
 
         /** A light line in the hue of [palette]'s high colour, held under the red rule. */
         fun lineFor(palette: VizPalette): Color {
             val high = palette.high.toOklab().toOklch()
-            return redSafe(colourOf(0.92f, min(high.chroma, 0.09f), high.hue))
+            return redSafe(0.92f, min(high.chroma, 0.09f), high.hue, LINE_RED_SHARE)
         }
 
         /** A dark ground in the hue of [palette]'s background. */
@@ -263,38 +263,5 @@ internal class RidgeInk {
             val back = palette.background.toOklab().toOklch()
             return colourOf(min(back.lightness, 0.16f), min(back.chroma, 0.035f), back.hue)
         }
-
-        /** Red over R + G + B in linear light, 0 for black. */
-        fun redShare(colour: Color): Float {
-            val r = linear(colour.red)
-            val sum = r + linear(colour.green) + linear(colour.blue)
-            return if (sum > 0f) r / sum else 0f
-        }
-
-        /** [colour] with its chroma lowered until it holds no more red than [RED_SHARE_LIMIT]. */
-        fun redSafe(colour: Color): Color {
-            if (redShare(colour) <= RED_SHARE_LIMIT) return colour
-            val lch = colour.toOklab().toOklch()
-            var chroma = lch.chroma
-            while (chroma > 0f) {
-                chroma = max(0f, chroma - 0.004f)
-                val tried = colourOf(lch.lightness, chroma, lch.hue)
-                if (redShare(tried) <= RED_SHARE_LIMIT) return tried
-            }
-            return colourOf(lch.lightness, 0f, lch.hue)
-        }
-
-        /** [colour] at [amount] of its light, scaled in linear light. */
-        fun lit(colour: Color, amount: Float): Color {
-            if (amount >= 0.999f) return colour
-            val k = amount.coerceIn(0f, 1f)
-            return Color(encode(linear(colour.red) * k), encode(linear(colour.green) * k), encode(linear(colour.blue) * k), colour.alpha)
-        }
-
-        private fun linear(channel: Float): Float =
-            if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).pow(2.4f)
-
-        private fun encode(value: Float): Float =
-            if (value <= 0.0031308f) value * 12.92f else 1.055f * value.pow(1f / 2.4f) - 0.055f
     }
 }

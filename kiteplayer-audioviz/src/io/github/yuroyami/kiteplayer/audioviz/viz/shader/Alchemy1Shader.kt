@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.shader
 
-
 /**
  * Alchemy 1's picture: the memory field as banded, lit ink with iso-lines, the core, the kick push
  * ring from the impulse list, and the Gas form's filaments. No pixel holds saturated red, in any
@@ -8,6 +7,8 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.shader
  * [io.github.yuroyami.kiteplayer.audioviz.viz.field.FieldShader], prepended by [ShaderPreset].
  */
 internal object Alchemy1Shader {
+    /** The most red a pixel of either Alchemy holds. Their inks were tuned under the shared limit, and keep their look. */
+    const val RED_SHARE = 0.65f
 
     const val SOURCE: String = """
 uniform float uInkSteps;
@@ -15,19 +16,6 @@ uniform float4 uGold;
 uniform float uPush;
 uniform float uGas;
 uniform float uFold;
-
-// No pixel may hold saturated red: red stays under 0.65 of R + G + B in linear light.
-float3 alchemy1RedSafe(float3 c) {
-    float3 l = c * c;
-    float need = l.r * 0.5385;
-    float gb = l.g + l.b;
-    if (gb < need) {
-        float add = (need - gb) * 0.5;
-        l.g += add;
-        l.b += add;
-    }
-    return sqrt(l);
-}
 
 half4 main(float2 position) {
     float2 p = centred(camPoint(position));
@@ -95,7 +83,7 @@ half4 main(float2 position) {
     // Faint stars and haze keep the negative space alive, and the whole follows the shared light.
     float star = pow(hash21(floor(position * 0.5) + uSeed), 80.0) * 0.3;
     colour += float3(star) + paletteCycled(0.15 + hue) * 0.03;
-    return half4(alchemy1RedSafe(clamp(toneMap(colour), 0.0, 1.0)), 1.0);
+    return half4(holdRed(clamp(toneMap(colour), 0.0, 1.0), $RED_SHARE, 0.5), 1.0);
 }
 """
 }

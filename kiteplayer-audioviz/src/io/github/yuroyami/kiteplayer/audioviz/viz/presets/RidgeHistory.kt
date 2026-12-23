@@ -1,8 +1,8 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
+import io.github.yuroyami.kiteplayer.audioviz.viz.HeardRows
+import io.github.yuroyami.kiteplayer.audioviz.viz.responseOf
 import kotlin.math.exp
-import kotlin.math.floor
-import kotlin.math.pow
 
 /**
  * Turns the analyser bands into one ridge profile across the view, sampled at [SITES] fixed sites.
@@ -41,7 +41,7 @@ internal class RidgeShaper {
         if (n != bands) plan(n)
         for (i in 0 until n) {
             val below = if (i >= OCTAVE) from[i - OCTAVE] else 0f
-            heights[i] = f(from[i] + harmonics * HARMONIC_SHARE * below - FLOOR, K - FLOOR) * relief
+            heights[i] = responseOf(from[i] + harmonics * HARMONIC_SHARE * below - FLOOR, K - FLOOR) * relief
         }
         val b = broadShare.coerceIn(0f, 1f)
         for (s in 0 until SITES) {
@@ -133,9 +133,6 @@ internal class RidgeShaper {
             else -> MID_TO + (HIGH_TO - MID_TO) * ((u - HIGH_KNOT) / (1f - HIGH_KNOT))
         }
 
-        /** sat(x / k)^0.8, the plan's fixed height map. */
-        fun f(x: Float, k: Float): Float = (x / k).coerceIn(0f, 1f).pow(0.8f)
-
         /** G(d, s) = exp(-0.5 (d / s)^2). */
         fun g(d: Float, s: Float): Float {
             val t = d / s
@@ -169,20 +166,15 @@ internal class RidgeHistory(
     private val capacity: Int = CAPACITY,
     private val rate: Float = RATE,
 ) {
-    private val data = FloatArray(sites * capacity)
-    private val previous = FloatArray(sites)
+    private val rows = HeardRows(sites, rate, capacity)
     private val smooth = FloatArray(sites)
     private val live = FloatArray(sites)
-    private var head = -1
-    private var count = 0
-    private var started = false
 
     /** Seconds since the newest stored row, 0 to one row period. */
-    var carry: Double = 0.0
-        private set
+    val carry: Double get() = rows.carry
 
     /** How many rows are stored. */
-    val stored: Int get() = count
+    val stored: Int get() = rows.count
 
     /** The oldest age, in seconds, that rows can answer. */
     val span: Float get() = (capacity - 1) / rate
@@ -192,21 +184,9 @@ internal class RidgeHistory(
      * adds [accent], the bumps of the hits, as they are.
      */
     fun push(input: FloatArray, seconds: Float, accent: FloatArray? = null) {
-        if (!started) {
-            input.copyInto(smooth, 0, 0, sites)
-            for (s in 0 until sites) live[s] = smooth[s] + (accent?.get(s) ?: 0f)
-            live.copyInto(previous, 0, 0, sites)
-            write(live, live, 1f)
-            started = true
-            carry = 0.0
-            return
-        }
-        if (seconds > LONG_GAP) {
-            // A long gap is a discontinuity: the past starts again from this input.
-            clear()
-            push(input, 0f, accent)
-            return
-        }
+        // A long gap is a discontinuity: the past starts again from this input.
+        if (seconds > LONG_GAP) clear()
+        if (!rows.started) input.copyInto(smooth, 0, 0, sites)
         val up = if (seconds > 0f) 1f - exp(-seconds / ATTACK) else 0f
         val down = if (seconds > 0f) 1f - exp(-seconds / RELEASE) else 0f
         for (s in 0 until sites) {
@@ -214,68 +194,20 @@ internal class RidgeHistory(
             smooth[s] += d * (if (d > 0f) up else down)
             live[s] = smooth[s] + (accent?.get(s) ?: 0f)
         }
-        if (seconds > 0f) {
-            val period = 1.0 / rate
-            var at = period - carry
-            var written = 0
-            while (at <= seconds + 1e-6) {
-                write(previous, live, (at / seconds).toFloat())
-                written++
-                at += period
-            }
-            carry = (carry + seconds - written * period).coerceIn(0.0, period - 1e-9)
-        }
-        live.copyInto(previous)
+        rows.push(live, seconds.toDouble())
     }
 
-    private fun write(from: FloatArray, to: FloatArray, share: Float) {
-        head = (head + 1) % capacity
-        val base = head * sites
-        for (s in 0 until sites) data[base + s] = from[s] + (to[s] - from[s]) * share
-        if (count < capacity) count++
-    }
-
-    /** Writes the profile [age] heard seconds ago into [out], interpolated between the nearest rows. */
-    fun profileAt(age: Float, out: FloatArray) {
-        if (count == 0 || age <= 0f) {
-            live.copyInto(out, 0, 0, sites)
-            return
-        }
-        if (age < carry) {
-            val share = (age / carry).toFloat()
-            val base = head * sites
-            for (s in 0 until sites) out[s] = live[s] + (data[base + s] - live[s]) * share
-            return
-        }
-        val q = ((age - carry) * rate).toFloat()
-        val r0 = floor(q).toInt()
-        val share = q - r0
-        // Past the stored rows the stack reads silence, so a fresh start rises from the front.
-        if (r0 >= capacity - 1) {
-            out.fill(0f, 0, sites)
-            return
-        }
-        val a = rowBase(r0)
-        if (r0 + 1 >= count) {
-            for (s in 0 until sites) out[s] = if (r0 < count) data[a + s] * (1f - share) else 0f
-            return
-        }
-        val b = rowBase(r0 + 1)
-        for (s in 0 until sites) out[s] = data[a + s] + (data[b + s] - data[a + s]) * share
-    }
-
-    private fun rowBase(ago: Int): Int = ((head - ago + capacity) % capacity) * sites
+    /**
+     * Writes the profile [age] heard seconds ago into [out], interpolated between the nearest rows. Past
+     * the stored rows the stack reads silence, so a fresh start rises from the front.
+     */
+    fun profileAt(age: Float, out: FloatArray) = rows.readRow(if (rows.count == 0) 0.0 else age.toDouble(), live, out)
 
     /** Forgets every row and the live profile, as a seek does. */
     fun clear() {
-        head = -1
-        count = 0
-        carry = 0.0
-        started = false
-        data.fill(0f)
+        rows.clear()
         smooth.fill(0f)
         live.fill(0f)
-        previous.fill(0f)
     }
 
     internal companion object {

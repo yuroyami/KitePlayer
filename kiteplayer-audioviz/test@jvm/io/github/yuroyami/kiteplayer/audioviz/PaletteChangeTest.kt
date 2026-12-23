@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.artistLookOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Fracture
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkWeave
+import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -49,7 +50,7 @@ class PaletteChangeTest {
                 RenderHarness.forEachFrameOf(Fracture(), 64, 36, 30, palette, source = { frame.copyAt(it) }) { bitmap, step ->
                     if (step == 29) for (pixel in pixels(bitmap)) {
                         val colour = Color(pixel)
-                        if (colour.red > 0.25f) most = maxOf(most, SilkWeave.redShare(colour))
+                        if (colour.red > 0.25f) most = maxOf(most, redShare(colour))
                     }
                 }
                 if (most >= 0.8f) wrong += "${palette.name} at $level percent holds $most red"

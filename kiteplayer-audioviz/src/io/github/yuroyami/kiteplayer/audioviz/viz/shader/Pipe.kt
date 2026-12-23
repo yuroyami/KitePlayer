@@ -742,15 +742,6 @@ float3 tube(float2 q, float2 bend, float farOnly) {
     return colour;
 }
 
-// Keeps red under 0.7 of a colour's linear light by adding green and blue, so a red palette shows
-// orange and pink rather than a saturated red that could flash (#1070).
-float3 noSaturatedRed(float3 c) {
-    float3 l = pow(max(c, float3(0.0)), float3(2.2));
-    float need = l.r * (0.3 / 0.7) - (l.g + l.b);
-    if (need > 0.0) l += float3(0.0, 0.75 * need, 0.25 * need);
-    return pow(min(l, float3(1.0)), float3(1.0 / 2.2));
-}
-
 half4 main(float2 position) {
     float2 p = centred(position);
     float pixel = 2.0 / uResolution.y;
@@ -770,7 +761,8 @@ half4 main(float2 position) {
     colour += uFork.w * float3(1.0) * (1.0 - smoothstep(size - 1.0, size + 1.0, forkStar));
     colour += uFork.w * float3(1.0, 0.95, 0.85) * 0.35 * exp(-forkStar / (size * 4.0));
 
-    return half4(noSaturatedRed(clamp(colour * uGlow, 0.0, 1.0)), 1.0);
+    // Mostly to green, so a red palette shows orange and pink rather than a red that could flash (#1070).
+    return half4(holdRed(clamp(colour * uGlow, 0.0, 1.0), 0.7, 0.75), 1.0);
 }
 """
     }

@@ -15,6 +15,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.HasArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.Kit
 import io.github.yuroyami.kiteplayer.audioviz.viz.Layered
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
+import io.github.yuroyami.kiteplayer.audioviz.viz.RED_SHARE_LIMIT
 import io.github.yuroyami.kiteplayer.audioviz.viz.TAU
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCurve
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDrive
@@ -26,7 +27,9 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
+import io.github.yuroyami.kiteplayer.audioviz.viz.chromaThatFits
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
+import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import io.github.yuroyami.kiteplayer.audioviz.viz.sampleAt
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.FieldShader
@@ -557,7 +560,6 @@ internal class TwinBloom : Layered(
         return ((raw - BAND_FLOOR) / (top - BAND_FLOOR)).coerceIn(0f, 1f)
     }
 
-
     /** How loud the music is on the shared light curve, 0 in silence and 1 when loud. */
     private fun loudOf(state: VizRenderState): Float {
         val scale = state.lightScale
@@ -713,15 +715,12 @@ internal class TwinBloom : Layered(
      * [chroma] lowered until the colour holds no more red than [RED_SHARE_LIMIT], at full light and
      * at the dimmed lights [shade] gives it, so a moving petal never flashes saturated red.
      */
-    private fun redSafeChroma(lightness: Float, chroma: Float, hue: Float): Float {
-        var c = chroma
-        while (c > 0f && !redSafe(lightness, c, hue)) c = (c - RED_CHROMA_STEP).coerceAtLeast(0f)
-        return c
-    }
+    private fun redSafeChroma(lightness: Float, chroma: Float, hue: Float): Float =
+        chromaThatFits(chroma) { redSafe(lightness, it, hue) }
 
     private fun redSafe(lightness: Float, chroma: Float, hue: Float): Boolean {
         for (k in RED_CHECK_LIGHTS) {
-            if (RidgeInk.redShare(colourOf(lightness * k, chroma * k, hue)) > RED_SHARE_LIMIT) return false
+            if (redShare(colourOf(lightness * k, chroma * k, hue)) > RED_SHARE_LIMIT) return false
         }
         return true
     }
@@ -1446,9 +1445,6 @@ half4 main(float2 position) {
         const val ROOT_RIM_LIFT = 0.12f
         const val HEADROOM = 0.03f
 
-        /** The most red a petal may hold: red over R + G + B in linear light, under the red rule's 0.8. */
-        const val RED_SHARE_LIMIT = 0.76f
-        const val RED_CHROMA_STEP = 0.004f
         /** The shares of its light a petal is checked at, from full light down to a dim one. */
         val RED_CHECK_LIGHTS = floatArrayOf(1f, 0.6f, 0.3f)
     }

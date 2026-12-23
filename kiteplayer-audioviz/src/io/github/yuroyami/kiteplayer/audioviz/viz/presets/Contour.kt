@@ -20,6 +20,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
+import io.github.yuroyami.kiteplayer.audioviz.viz.responseOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderPreset
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderProgram
 import kotlin.math.exp
@@ -175,10 +176,10 @@ internal class Contour : ShaderPreset(
         val rise = ease(step, ATTACK_SECONDS)
         val fall = ease(step, RELEASE_SECONDS)
         for (group in 0 until PaperRelief.GROUPS) {
-            val wanted = f(groups[group], BAND_FULL)
+            val wanted = responseOf(groups[group], BAND_FULL)
             strength[group] += (wanted - strength[group]) * if (wanted > strength[group]) rise else fall
         }
-        slowLevel += (f(frame.loudLong, LEVEL_FULL) - slowLevel) * ease(step, LEVEL_SECONDS)
+        slowLevel += (responseOf(frame.loudLong, LEVEL_FULL) - slowLevel) * ease(step, LEVEL_SECONDS)
 
         // A breakdown separates the terraces until the music lifts again.
         if (gestures.breakdown) apartSeconds = 2f * cycle
@@ -423,9 +424,6 @@ internal class Contour : ShaderPreset(
         const val CODE_SPAN = 20f
 
         private const val OPAQUE = -0x1000000
-
-        /** F(x, k) = sat(x / k)^0.8. */
-        fun f(x: Float, k: Float): Float = (x / k).coerceIn(0f, 1f).pow(0.8f)
 
         private fun ease(seconds: Float, tau: Float): Float = 1f - exp(-seconds / tau)
 

@@ -8,6 +8,8 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.paletteFor
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Iris
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
+import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import java.awt.image.BufferedImage
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -218,13 +220,13 @@ class IrisTest {
     fun noColourHoldsSaturatedRed() {
         for (hue in 0 until 360) {
             for (lightness in listOf(Iris.FIBRE_LIGHTNESS, Iris.PETAL_LIGHTNESS, 0.55f, 0.8f, Iris.LASH_LIGHTNESS)) {
-                val colour = Iris.redSafe(lightness, 0.3f, hue.toFloat())
+                val colour = redSafe(lightness, 0.3f, hue.toFloat())
                 // Saturated red starts at 0.8 of the light; the limit keeps a margin under it.
-                assertTrue(Iris.redShare(colour) <= 0.77f, "hue $hue at $lightness holds ${Iris.redShare(colour)} red")
+                assertTrue(redShare(colour) <= 0.77f, "hue $hue at $lightness holds ${redShare(colour)} red")
             }
         }
         // A colour that is not red comes back as asked.
-        assertEquals(colourOf(0.62f, 0.12f, 250f), Iris.redSafe(0.62f, 0.12f, 250f))
+        assertEquals(colourOf(0.62f, 0.12f, 250f), redSafe(0.62f, 0.12f, 250f))
     }
 
     @Test

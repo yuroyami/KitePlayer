@@ -360,6 +360,9 @@ public sealed class HwdecPolicy {
      *
      * A backend tries only kinds it supports and preserves this order. Kinds belonging to another
      * platform are skipped rather than treated as permission to call that platform's APIs.
+     *
+     * As with [Require], a decoder that fails during playback is not replaced by a software one: the
+     * item fails with [PlaybackError.DecoderFailed]. Only [Auto] goes on in software.
      */
     public data class Prefer(val order: List<HwdecKind>) : HwdecPolicy()
 }

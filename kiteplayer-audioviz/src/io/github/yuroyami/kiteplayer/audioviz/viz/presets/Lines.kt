@@ -23,6 +23,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
+import io.github.yuroyami.kiteplayer.audioviz.viz.linearScale
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Evolution
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gestures
 import kotlin.math.ceil
@@ -97,6 +98,7 @@ internal class Lines : Visualization, HasArtistLook {
     private val ink = RidgeInk()
 
     private val bands = FloatArray(BANDS)
+    private val standing = FloatArray(BANDS)
     private val input = FloatArray(RidgeShaper.SITES)
     private val accent = FloatArray(RidgeShaper.SITES)
     private val profile = FloatArray(RidgeShaper.SITES)
@@ -149,7 +151,7 @@ internal class Lines : Visualization, HasArtistLook {
 
     override fun DrawScope.draw(state: VizRenderState) {
         advance(state)
-        ink.prepare(state.palette, state.lightScale, glow, rowsFor(size.width, size.height))
+        ink.prepare(state.palette, state.linearScale, glow, rowsFor(size.width, size.height))
         drawRect(ink.ground)
     }
 
@@ -159,7 +161,7 @@ internal class Lines : Visualization, HasArtistLook {
         val tall = size.height
         if (wide <= 1f || tall <= 1f) return
         val rows = rowsFor(wide, tall)
-        ink.prepare(state.palette, state.lightScale, glow, rows)
+        ink.prepare(state.palette, state.linearScale, glow, rows)
         val width = strokeFor(wide, tall)
         if (stroke.width != width) stroke = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val vertices = verticesFor(wide, state.poolShare < 1f)
@@ -216,7 +218,13 @@ internal class Lines : Visualization, HasArtistLook {
         harmonics += (harmonicsTarget - harmonics).coerceIn(-grow, grow)
 
         projector.project(frame.bands, bands)
-        shaper.shape(bands, input, shoulderParam.value, broad, harmonics, reliefParam.value)
+        // A row keeps its shape as it travels back, so notes cut short would send rows of peaks and rows
+        // of flat water through each place in turn. The peaks come down slowly instead (#1456).
+        val keep = exp(-heard / STAND_SECONDS)
+        for (b in 0 until BANDS) {
+            standing[b] = maxOf(bands[b], standing[b] * keep)
+        }
+        shaper.shape(standing, input, shoulderParam.value, broad, harmonics, reliefParam.value)
         // The level sets the line light, slowly so that a hit never flashes it.
         val loud = GLOW_REST + (1f - GLOW_REST) * ((frame.level - LEVEL_QUIET) / (LEVEL_FULL - LEVEL_QUIET)).coerceIn(0f, 1f)
         glow += (loud - glow) * (1f - exp(-heard / GLOW_SECONDS))
@@ -240,6 +248,7 @@ internal class Lines : Visualization, HasArtistLook {
         gestures.reset()
         evolution.reset()
         history.clear()
+        standing.fill(0f)
         ink.reset()
         formTo = NARROW
         broad = 0f
@@ -292,6 +301,9 @@ internal class Lines : Visualization, HasArtistLook {
         const val LEVEL_QUIET = 0.45f
         const val LEVEL_FULL = 0.95f
         const val GLOW_SECONDS = 0.6f
+
+        /** How slowly a peak comes down once its band has gone, in heard seconds. */
+        const val STAND_SECONDS = 0.3f
 
         /** How quickly a hit's bump rises and how slowly it falls, in seconds. */
         const val HIT_RISE = 0.05f

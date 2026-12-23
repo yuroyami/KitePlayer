@@ -27,10 +27,12 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.WebAudioAnalyser
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
+import io.github.yuroyami.kiteplayer.audioviz.viz.motion.CalmLight
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Envelope
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Evolution
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Genes
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gestures
+import io.github.yuroyami.kiteplayer.audioviz.viz.motion.SwingHold
 import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
 import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 import io.github.yuroyami.kiteplayer.audioviz.viz.sampleAt
@@ -154,6 +156,7 @@ internal class Fracture : Visualization, HasArtistLook {
     internal val visual = FloatArray(NUM_BARS)
 
     /** Keeps a column from falling more than three times a second, which the strips would show as flashes (#1456). */
+    private val swings = SwingHold(SWING * 255f)
 
     // The pacer, and the strips' past: four heard seconds of reads, one row for each strip's age.
     private val gestures = Gestures()
@@ -356,6 +359,7 @@ internal class Fracture : Visualization, HasArtistLook {
     private var cosRoll = 1f
     private var sinRoll = 0f
     private var light = 1f
+    private val calmLight = CalmLight()
     private var floorY = 0f
     private var ceilingY = 0f
 
@@ -497,7 +501,7 @@ internal class Fracture : Visualization, HasArtistLook {
             inCollapse && (gestures.turn || gestures.surge) -> inCollapse = false
             evolution.morph -> morph()
         }
-        light = state.lightScale.coerceIn(0f, 1f) * max(IDLE_LIGHT * (1f - state.frame.audible), lightFor(state.energy))
+        light = state.lightScale.coerceIn(0f, 1f) * calmLight.next(max(IDLE_LIGHT * (1f - state.frame.audible), lightFor(state.energy)), dt)
         val reads = if (!started) {
             // The page renders once as soon as the visualiser is made, whatever is playing.
             started = true
@@ -571,8 +575,9 @@ internal class Fracture : Visualization, HasArtistLook {
         // The strips hear the engine's bands on the page's byte scale, so the page's laws keep their units.
         val bands = frame.bands
         var sum = 0f
+        swings.begin(NUM_BARS, reads * READ_PERIOD)
         for (column in 0 until NUM_BARS) {
-            visual[column] = bands.sampleAt(column / (NUM_BARS - 1f)) * 255f
+            visual[column] = swings.of(column, bands.sampleAt(column / (NUM_BARS - 1f)) * 255f)
             sum += visual[column]
         }
         val mean = sum / NUM_BARS
@@ -810,6 +815,7 @@ internal class Fracture : Visualization, HasArtistLook {
         step.reset()
         analyser.reset()
         visual.fill(0f)
+        swings.reset()
         loudness = 0f
         lastLoudness = 0f
         squeeze = 0f
@@ -830,6 +836,7 @@ internal class Fracture : Visualization, HasArtistLook {
         rollRate = 0f
         formName = FORMS[CORRIDOR_FORM]
         light = 1f
+        calmLight.reset()
         dust.reset()
         fed = null
         random.reset()
@@ -855,6 +862,7 @@ internal class Fracture : Visualization, HasArtistLook {
         const val FUSE_FORM = 3
 
         /** The fall of a column that shows as a change of the picture, as a share of a full band. */
+        const val SWING = 0.12f
 
         /** The light kept in a silence, and how far the clear lifts toward the palette's low colour at full light. */
         const val IDLE_LIGHT = 0.25f

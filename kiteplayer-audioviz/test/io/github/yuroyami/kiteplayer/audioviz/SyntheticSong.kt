@@ -90,6 +90,40 @@ internal object SyntheticSong {
     }
 
     /**
+     * A plain chord of three notes, held, or opened by a gate [gates] times a second for the share
+     * [open] of each time. It has no drums and no bass, so nothing but the level changes (#1456).
+     */
+    fun chord(seconds: Float, gates: Float = 0f, open: Float = 0.5f, sampleRate: Int = 48_000): FloatArray {
+        var level = 0f
+        return FloatArray((seconds * sampleRate).toInt()) { index ->
+            val time = index.toFloat() / sampleRate
+            val on = gates <= 0f || time * gates % 1f < open
+            // Three milliseconds of ramp, so the gate itself is no click.
+            level += ((if (on) 1f else 0f) - level) * (1f - exp(-1f / (0.003f * sampleRate)))
+            var sum = 0f
+            for (note in floatArrayOf(220f, 277f, 330f)) sum += sin(2f * PI.toFloat() * note * time)
+            sum / 3f * 0.6f * level
+        }
+    }
+
+    /**
+     * The drum loop for four seconds, a quiet chord for three, and the loop again, louder than
+     * before (#1105). It starts over every ten seconds.
+     */
+    fun breakdownAndDrop(seconds: Float, sampleRate: Int = 48_000): FloatArray {
+        val loop = drumLoop(seconds, sampleRate = sampleRate)
+        val pad = calmPad(seconds, sampleRate)
+        return FloatArray(loop.size) { index ->
+            val within = index.toFloat() / sampleRate % 10f
+            when {
+                within < 4f -> loop[index] * 0.7f
+                within < 7f -> pad[index]
+                else -> loop[index]
+            }
+        }
+    }
+
+    /**
      * What the two channels of the pad disagree on: its upper notes slightly detuned, so left and
      * right drift in and out of phase the way a chorus or a wide reverb makes them.
      *

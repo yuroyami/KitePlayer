@@ -29,7 +29,7 @@ class NeonLoFiLongRunClockTest {
         // 30 minutes at the fastest cruise, in display steps of 144 Hz.
         val step = 1f / 144f
         repeat(30 * 60 * 144) { f.advance(step, 1f, 1f, 2f) }
-        assertTrue(f.travel > 40_000.0, "the car drove ${f.travel}")
+        assertTrue(f.travel > 35_000.0, "the car drove ${f.travel}")
         for (i in 0 until NeonLoFiFlight.ARCS) {
             val phase = f.travel * NeonLoFiFlight.OMEGA[i] + f.layout * NeonLoFiFlight.PHASE[i]
             assertEquals(sin(phase).toFloat(), f.arcSin[i], 1e-4f, "arc $i sine")

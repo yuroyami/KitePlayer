@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.encodedLight
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
 import io.github.yuroyami.kiteplayer.audioviz.viz.linearLight
+import io.github.yuroyami.kiteplayer.audioviz.viz.linearScale
 import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
 import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
@@ -49,8 +50,8 @@ internal class NeonLoFiPaint {
         light = if (light.isNaN()) wanted else light + (wanted - light) * (1f - exp(-step / LIGHT_EASE_SECONDS))
         val relative = light / LIGHT_REFERENCE
         // The guard's allowance applies once, here, to every light of every path.
-        exposure = world.controls[3] * relative.pow(GROUND_GAMMA).coerceAtMost(1.6f) * state.lightScale
-        skyExposure = world.controls[3] * relative.pow(SKY_GAMMA).coerceAtMost(1.3f) * state.lightScale
+        exposure = world.controls[3] * relative.pow(GROUND_GAMMA).coerceAtMost(1.6f) * state.linearScale
+        skyExposure = world.controls[3] * relative.pow(SKY_GAMMA).coerceAtMost(1.3f) * state.linearScale
         val vivid = world.controls[12]
         val palette = state.palette
         if (palette === paletteFor && vivid == vividFor) return

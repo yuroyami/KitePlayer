@@ -20,6 +20,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
+import io.github.yuroyami.kiteplayer.audioviz.viz.linearScale
 import io.github.yuroyami.kiteplayer.audioviz.viz.responseOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderPreset
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderProgram
@@ -231,9 +232,8 @@ internal class Contour : ShaderPreset(
         relief.build()
         built++
 
-        // The light eases toward what the guard allows, and the slow level lights the paper.
-        val allowed = state.lightScale.coerceIn(0f, 1f)
-        light = if (light.isNaN()) allowed else light + (allowed - light) * ease(state.deltaSeconds, LIGHT_SECONDS)
+        // The slow level lights the paper, inside what the guard allows.
+        light = state.linearScale
         val lift = lightFor(frame.loudLong).pow(GLOW_POWER)
         glow = if (glow.isNaN()) lift else glow + (lift - glow) * ease(step, LIGHT_SECONDS)
 

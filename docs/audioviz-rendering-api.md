@@ -675,6 +675,11 @@ The guard scales the light every drawing is told to give, through `VizRenderStat
 held frame is dimmer, not dropped, so the picture keeps moving, and because every drawing's
 brightness follows that one value the guard acts on what the drawings draw.
 
+The factor falls at once and comes back slowly, by at most 0.09 of the light in 0.3 seconds. A
+drawing whose light does not follow the level multiplies a steady light by it, so a factor that
+jumped back would be a flash of its own (#1456). The guard counts in linear light, and
+`lightScale` is the same decision as a factor on an encoded colour or on an alpha.
+
 It does not dim the finished frame. That was tried and it made matters worse: dimming a composed
 picture by how far a guess at its brightness overshot adds a swing of its own, and the captured
 output showed more flashes with that in place than without it.

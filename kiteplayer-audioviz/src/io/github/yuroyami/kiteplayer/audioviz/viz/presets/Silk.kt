@@ -19,6 +19,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
+import io.github.yuroyami.kiteplayer.audioviz.viz.linearScale
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.responseOf
@@ -119,7 +120,6 @@ internal class Silk : Layered(
     private var unfurlHold = 0f
     private var gathered = false
     private var birthFromLow = false
-    private var light = Float.NaN
 
     // The forms: the one shown before the morph, the one it moves to, and how far it has gone.
     private var formFrom = DRIFT
@@ -212,14 +212,10 @@ internal class Silk : Layered(
         pose.tension = mix(TENSION[formFrom], TENSION[formTo], eased)
         pose.foldAt = mix(FOLD_AT[formFrom], FOLD_AT[formTo], eased)
         pose.broadside = mix(BROADSIDE[formFrom], BROADSIDE[formTo], eased)
-
-        // The light eases toward what the guard allows, so the paper never flickers with it.
-        val allowed = state.lightScale.coerceIn(0f, 1f)
-        light = if (light.isNaN()) allowed else light + (allowed - light) * (1f - exp(-state.deltaSeconds / LIGHT_SECONDS))
     }
 
     override fun DrawScope.drawEcho(state: VizRenderState) {
-        weave.prepare(state.palette, if (light.isNaN()) state.lightScale else light)
+        weave.prepare(state.palette, state.linearScale)
         drawRect(weave.paperColour)
         val wide = size.width
         val tall = size.height
@@ -314,7 +310,6 @@ internal class Silk : Layered(
         unfurlHold = 0f
         gathered = false
         birthFromLow = false
-        light = Float.NaN
         formFrom = DRIFT
         formTo = DRIFT
         morph = 1f
@@ -354,7 +349,6 @@ internal class Silk : Layered(
         const val LEVEL_SECONDS = 0.3f
         const val TREBLE_SECONDS = 0.2f
         const val WIDTH_SECONDS = 0.5f
-        const val LIGHT_SECONDS = 0.4f
 
         /** A body hit's pleat settles in about 0.45 s. */
         const val PLEAT_SECONDS = 0.15f

@@ -136,6 +136,7 @@ internal class OceanMist : Layered(
     private var slowEnergy = 0f
 
     /** The level the sound has kept without a dip, up slowly and down at once. */
+    private var sustained = 0f
     private var width = 0f
     private var treble = 0f
 
@@ -252,6 +253,7 @@ internal class OceanMist : Layered(
         mood += (frame.mood - mood) * settle(own, MOOD_SECONDS)
         bass += (frame.bass - bass) * settle(own, if (frame.bass > bass) BASS_RISE else BASS_FALL)
         energy += (frame.level - energy) * settle(own, if (frame.level > energy) LIGHT_RISE else LIGHT_FALL)
+        sustained = if (frame.level < sustained) frame.level else sustained + (frame.level - sustained) * settle(own, SUSTAINED_SECONDS)
         slowEnergy += (frame.level - slowEnergy) * settle(own, SLOW_LIGHT_SECONDS)
         width += (frame.width - width) * settle(own, WIDTH_SECONDS)
         treble += (frame.treble - treble) * settle(own, TREBLE_SECONDS)
@@ -632,6 +634,7 @@ internal class OceanMist : Layered(
         val scale = max(unit / REFERENCE_SIZE, MIN_SCALE)
         val land = landscapeShare(w / h)
         val moonX = moonShareX(land)
+        val most = 1f - (1f - SUSTAINED_LIGHT) * ((sustained - SUSTAINED_FROM) / (SUSTAINED_TO - SUSTAINED_FROM)).coerceIn(0f, 1f)
         var light = 0f
         var possible = 0f
         var weightedX = 0f
@@ -640,7 +643,7 @@ internal class OceanMist : Layered(
             val row = line * MAX_POINTS
             val n = (1f - (lineAge[line] / AGE_SPAN).toFloat()).coerceIn(0f, 1f)
             val alpha = lineAlpha[line]
-            val lit = (AMBIENT + (1f - AMBIENT) * nightLight(lineEnergy[line])) * ls
+            val lit = (AMBIENT + (1f - AMBIENT) * nightLight(lineEnergy[line])).coerceAtMost(most) * ls
             val fog = (1f - n) * (1f - n) * (FOG + HAZE_FOG * haze)
             val thinnest = (THIN_PIXELS * scale).coerceAtLeast(MIN_HALF * 2f)
             val thickest = (THICK_PIXELS * scale).coerceAtLeast(thinnest)
@@ -660,7 +663,7 @@ internal class OceanMist : Layered(
             val sigma = min(strip, STRIP_MOST) * 0.4f
             val mask = dropMask(n)
             val keep = KEEP_CALM - KEEP_TREBLE * lineTreble[line].coerceIn(0f, 1f)
-            val sliverLight = (SLIVER_FLOOR + (1f - SLIVER_FLOOR) * nightLight(lineEnergy[line])) * ls
+            val sliverLight = (SLIVER_FLOOR + (1f - SLIVER_FLOOR) * nightLight(lineEnergy[line])).coerceAtMost(most) * ls
             val thick = (SLIVER_PIXELS * (0.6f + 0.8f * n)) * scale
             for (index in 0 until points - 1) {
                 val x0 = xs[index]
@@ -915,6 +918,7 @@ internal class OceanMist : Layered(
         bass = 0f
         energy = 0f
         slowEnergy = 0f
+        sustained = 0f
         width = 0f
         treble = 0f
         lift = 0f
@@ -1064,8 +1068,13 @@ internal class OceanMist : Layered(
         const val SWELL_BASS = 1.2f
         /**
          * A loud sound that never dips lights every line of the sea alike, and the lines that roll past a
-         * (#1456). Music with a beat dips between its hits, and keeps all of it.
+         * place then flash there. So the lines of such a sea give at most [SUSTAINED_LIGHT] of their light
+         * (#1456). Music with a beat dips between its hits, and keeps most of it.
          */
+        const val SUSTAINED_LIGHT = 0.5f
+        const val SUSTAINED_FROM = 0.7f
+        const val SUSTAINED_TO = 0.9f
+        const val SUSTAINED_SECONDS = 0.7f
         const val LIVE_SECONDS = 0.07f
 
         // The light.

@@ -335,8 +335,11 @@ internal class PlaybackCore(
             // time starts, which is the session's to say (#1102).
             val same = value != null && value.uri == field?.uri && value.clip == field?.clip
             field = value
-            itemOriginMicros.value = value?.clip?.start?.inWholeMicroseconds ?: 0L
+            if (!same) itemOriginMicros.value = value.clipOriginUs()
         }
+
+    /** Where the time of this item starts in its file before a session says better: its clip's start. */
+    private fun MediaItem?.clipOriginUs(): Long = this?.clip?.start?.inWholeMicroseconds ?: 0L
 
     /**
      * Where the open item's time starts on its stream's own clock, for a live stream with a window
@@ -4328,10 +4331,7 @@ internal class PlaybackCore(
      * Opening. [epoch] is the epoch the new session's queues and decoders carry: the first one for
      * a fresh open, and the player's own for a preload that was aligned to it (#306).
      */
-    private fun resetForOpen(item: MediaItem, epoch: Generation) {
-        // An open ends a wait for the network, as it ends any item (#461).
-        endReconnect()
-        media = item
+    private fun forgetItemChoices() {
         variantChosenByPlayer = false
         wantedStreams.clear()
         runVariantCap = null
@@ -4343,6 +4343,71 @@ internal class PlaybackCore(
         stepUpWait = VARIANT_STEP_UP_WAIT
         lastStepWasUp = false
         variantBeforePark = null
+        outputSeen = false
+        liveDistance = null
+    }
+
+    /**
+     * What was chosen for one item beside the streams it plays, kept while an interstitial's asset
+     * is open in its place, because an open forgets it (#1194).
+     */
+    private class ItemChoices(
+        val variantChosenByPlayer: Boolean,
+        val wantedStreams: Map<TrackKind, StreamChoice>,
+        val runVariantCap: Long?,
+        val soundOffByViewer: Boolean,
+        val pictureOffByViewer: Boolean,
+        val subtitleChosenByPlayer: Boolean,
+        val stepUpNotBeforeNanos: Long,
+        val stepUpWait: Duration,
+        val lastStepWasUp: Boolean,
+        val variantBeforePark: Int?,
+        val outputSeen: Boolean,
+        val externals: List<ExternalSubtitleTrack>,
+        val externalsMinted: Int,
+        val external: TrackId?,
+        val secondary: TrackId?,
+        val lyrics: String?,
+    )
+
+    private fun itemChoices() = ItemChoices(
+        variantChosenByPlayer, wantedStreams.toMap(), runVariantCap, soundOffByViewer, pictureOffByViewer,
+        subtitleChosenByPlayer, stepUpNotBeforeNanos, stepUpWait, lastStepWasUp, variantBeforePark, outputSeen,
+        externalSubtitleTracks, externalSubtitleIdsMinted, selectedExternalSubtitle, tracks.selectedSecondarySubtitle, tagLyricsText,
+    )
+
+    /** Puts [kept] back, once the item it was chosen for is the open one again (#1194). */
+    private fun restoreItemChoices(kept: ItemChoices) {
+        variantChosenByPlayer = kept.variantChosenByPlayer
+        wantedStreams.clear()
+        wantedStreams.putAll(kept.wantedStreams)
+        runVariantCap = kept.runVariantCap
+        soundOffByViewer = kept.soundOffByViewer
+        pictureOffByViewer = kept.pictureOffByViewer
+        subtitleChosenByPlayer = kept.subtitleChosenByPlayer
+        stepUpNotBeforeNanos = kept.stepUpNotBeforeNanos
+        stepUpWait = kept.stepUpWait
+        lastStepWasUp = kept.lastStepWasUp
+        variantBeforePark = kept.variantBeforePark
+        outputSeen = kept.outputSeen
+        externalSubtitleTracks = kept.externals
+        externalSubtitleIdsMinted = kept.externalsMinted
+        selectedExternalSubtitle = kept.external
+        tagLyricsText = kept.lyrics
+    }
+
+    /**
+     * What every open resets for a new item, in the order [runOpen] has always reset it, ending in
+     * Opening. [epoch] is the epoch the new session's queues and decoders carry: the first one for
+     * a fresh open, and the player's own for a preload that was aligned to it (#306).
+     */
+    private fun resetForOpen(item: MediaItem, epoch: Generation) {
+        // An open ends a wait for the network, as it ends any item (#461).
+        endReconnect()
+        media = item
+        itemOriginMicros.value = item.clipOriginUs()
+        forgetItemChoices()
+        subtitleChosenByPlayer = false
         lastChapterIndex = Int.MIN_VALUE
         markerCursorUs = NO_POSITION
         markerCursorEpoch = null
@@ -4402,7 +4467,12 @@ internal class PlaybackCore(
      * [absorb] is asked about a failure before the player fails on it. True means its caller moves
      * on: the session is torn down and nothing is published, and the reply is left for the caller.
      */
-    private suspend fun runOpen(command: CoreCommand.Open, absorb: ((PlaybackError) -> Boolean)? = null) {
+    private suspend fun runOpen(
+        command: CoreCommand.Open,
+        /** Set when the main content comes back after an interstitial, with the tracks it played (#1194). */
+        returning: Detour? = null,
+        absorb: ((PlaybackError) -> Boolean)? = null,
+    ) {
         interstitialStopped()
         traceUntilReplied(command.reply, "session", "open") { mapOf("uri" to redactUri(command.media.uri)) }
         sessionOwner = command.reply
@@ -4419,14 +4489,14 @@ internal class PlaybackCore(
             // only when no container subtitle happened to be active, which made an unconditional
             // promise conditional on the file. Choosing here rather than
             // afterwards means no rebuild and no moment where both selections exist.
-            val parsedExternals = readOpenSubtitles(command.media)
+            val parsedExternals = if (returning == null) readOpenSubtitles(command.media) else emptyList()
             val immediateExternal = parsedExternals.firstOrNull { track ->
                 command.media.externalSubtitles
                     .getOrNull(-track.id.value - 1)?.selectImmediately == true
             }
             val subtitleChoice = if (immediateExternal != null) StreamChoice.None else StreamChoice.Auto
             var built = buildSession(
-                command.media, StreamChoice.Auto, StreamChoice.Auto, subtitleChoice,
+                command.media, returning?.video ?: StreamChoice.Auto, returning?.audio ?: StreamChoice.Auto, returning?.subtitle ?: subtitleChoice,
                 externalSubtitles = parsedExternals.map { it.info },
             )
             // An external file in a preferred language, picked over the container's own (#514).
@@ -4526,13 +4596,18 @@ internal class PlaybackCore(
             }
             // External subtitle files: read before the session was built, merged into the
             // container's table now that one exists, so a flagged one starts timing at once.
-            adoptExternalSubtitles(command.media, parsedExternals)
-            // Unconditional: when this is non-null the container's subtitle stream was left
-            // unselected above, so there is never a competing selection to defer to.
-            (immediateExternal ?: preferredExternal)?.let { applyExternalSubtitle(it.id) }
-            subtitleChosenByPlayer = immediateExternal == null
-            selectTagLyricsIfNoneShows()
-            selectPreferredSecondarySubtitle()
+            if (returning != null) {
+                restoreItemChoices(returning.choices)
+                restoreSubtitleState(returning.choices.secondary)
+            } else {
+                adoptExternalSubtitles(command.media, parsedExternals)
+                // Unconditional: when this is non-null the container's subtitle stream was left
+                // unselected above, so there is never a competing selection to defer to.
+                (immediateExternal ?: preferredExternal)?.let { applyExternalSubtitle(it.id) }
+                subtitleChosenByPlayer = immediateExternal == null
+                selectTagLyricsIfNoneShows()
+                selectPreferredSecondarySubtitle()
+            }
             refreshTypesetting()
             // Some containers, MPEG-TS among them, land after the target they were asked for, and only
             // the seek machine backs off and tries again, so such an open ends with a seek (#1133).
@@ -5421,6 +5496,26 @@ internal class PlaybackCore(
         }
         sourceCalls.removeAll { !it.isActive }
     }
+
+    /** The seek a source needs after a cut (#1152): to where, and whether it is the way back. */
+    private class OwedSeek(val at: SeekTarget, val returning: Boolean)
+
+    /** Why [boundedSourceCall] came back. */
+    private enum class SourceCallEnd {
+        /** The call returned by itself, well or not. */
+        Returned,
+
+        /** A stop or a close came first, and the source was interrupted for good. */
+        Stopped,
+
+        /** A newer seek came first, or the limit passed, and the source reads again after a seek. */
+        Cut,
+
+        /** The limit passed, and the source was interrupted for good. */
+        Interrupted,
+    }
+
+    private class SourceCall(val end: SourceCallEnd, val outcome: Result<*>)
 
     /**
      * Runs one long native [call] of [source], a seek or a resume, on the demux lane, while the
@@ -6684,11 +6779,11 @@ internal class PlaybackCore(
         val wait = Reconnect(
             error = error,
             startedNanos = clock.nanos(),
-            atUs = if (session.source.seekable) currentPosition().micros else null,
-            duration = publishedDuration(session),
-            video = choice(session.videoStream?.index),
-            audio = choice(session.audioStream?.index),
-            subtitle = choice(session.selectedSubtitleStream?.index),
+            atUs = if (asset != null) resumeUs else if (session.source.seekable) currentPosition().micros else null,
+            duration = if (asset != null) asset.mainDuration else publishedDuration(session),
+            video = asset?.video ?: choice(session.videoStream?.index),
+            audio = asset?.audio ?: choice(session.audioStream?.index),
+            subtitle = asset?.subtitle ?: choice(session.selectedSubtitleStream?.index),
             secondary = tracks.selectedSecondarySubtitle,
             // A live stream in runs opens again at its live edge, with no run asked for (#706).
             timeline = session.timeline?.takeUnless { it.growing },
@@ -12691,6 +12786,7 @@ internal class PlaybackCore(
     private class Detour(
         val range: io.github.yuroyami.kiteplayer.HlsDateRange,
         val mainItem: MediaItem,
+        val choices: ItemChoices,
         /** Where the main content stopped, in its item's time, which [position] answers meanwhile. */
         val heldItemUs: Long,
         /** The same place in the main content's file. */
@@ -13041,6 +13137,7 @@ internal class PlaybackCore(
         return Detour(
             range = range,
             mainItem = mainItem,
+            choices = itemChoices(),
             heldItemUs = heldItemUs,
             heldFileUs = main.originUs + heldItemUs,
             mainDuration = publishedDuration(main),
@@ -13142,6 +13239,9 @@ internal class PlaybackCore(
         timedCursorEpoch = requestedEpoch
         progressState.value = Progress(position = itemTime(publishedPositionMicros.value).microseconds, bufferedAhead = Duration.ZERO)
         next.build.warnings.release()
+        // An asset that opened on its own made the player forget them (#1194).
+        restoreItemChoices(playing.choices)
+        restoreSubtitleState(playing.choices.secondary)
         refreshTypesetting()
         startAudioEventCollector(incoming)
         if (incoming.videoDecoderDeferred) startDeferredVideo(incoming)
@@ -13273,7 +13373,9 @@ internal class PlaybackCore(
         keepingInterstitialRecord {
             openCarriesPlay = wasPlaying
             try {
-                runOpen(CoreCommand.Open(playing.mainItem.copy(startPosition = targetUs.microseconds), CompletableDeferred()))
+                // A live stream that cannot seek comes back at its live edge, with no start to refuse (#1111).
+                val item = if (playing.mainSeekable) playing.mainItem.copy(startPosition = targetUs.microseconds) else playing.mainItem
+                runOpen(CoreCommand.Open(item, CompletableDeferred()), returning = playing)
             } finally {
                 openCarriesPlay = false
             }
@@ -14229,6 +14331,43 @@ internal class PlaybackCore(
         return if (targetUs > (if (follows) lastSeekTargetUs else originUs)) KeyframeChoice.After else KeyframeChoice.Before
     }
 
+    /**
+     * What a seek that was cut short leaves behind, or false for one that has to fail (#1152). The
+     * lanes stay parked and the queues empty, and the source answers no read until its next seek, so
+     * that seek is owed: the newer one that waits, or, at the limit, the way [back] to where playback
+     * was, which then goes on. A way back that is too slow as well, [returning], fails the item.
+     */
+    private fun seekGaveWay(
+        session: OpenSession,
+        end: SourceCallEnd,
+        target: SeekTarget,
+        back: SeekTarget,
+        epoch: Generation,
+        returning: Boolean,
+    ): Boolean {
+        val newer = end == SourceCallEnd.Cut && seekSuperseded()
+        if (end == SourceCallEnd.Cut && !newer && returning) return false
+        seekPhase = SeekPhase.Idle
+        session.discardBeforeUs.value = Long.MIN_VALUE
+        session.landsBeforeTarget.value = false
+        when {
+            end == SourceCallEnd.Stopped ->
+                resolveSeekReplies(SeekResult.Rejected("stop() or close() arrived before the seek landed"))
+            newer -> {
+                session.owedSeek = OwedSeek(target, returning = false)
+                resolveSeekReplies(SeekResult.Superseded(epoch))
+            }
+            else -> {
+                val reason = "the container did not find the seek target within $SEEK_NATIVE_DEADLINE"
+                warn(PlaybackWarning.CommandRefused("seek", reason))
+                session.owedSeek = OwedSeek(back, returning = true)
+                resolveSeekReplies(SeekResult.Rejected(reason))
+                wakeIn(Duration.ZERO)
+            }
+        }
+        return true
+    }
+
     private fun shouldHold(request: SeekRequest, nowNanos: Long): Boolean {
         val session = session ?: return false
         // Nothing plays until the source has its seek, so there is nothing to wait for (#1152).
@@ -14315,6 +14454,8 @@ internal class PlaybackCore(
         val tracing = KiteTrace.enabled
         var phaseBegin = if (tracing) clock.nanos() else 0L
         val origin = currentPosition()
+        val returning = session.owedSeek?.returning == true
+        val back = SeekTarget.Absolute(origin, itemUs = session.timeline?.let { origin.micros - session.originUs })
         val (target, targetRun) = seekTargetOf(session, request, origin)
         // A live stream reaches a moment of its window by opening again there (#677).
         if (session.timeline == null && liveWindowOf(session.source) != null) {
@@ -14422,24 +14563,18 @@ internal class PlaybackCore(
             flushDecoders(session, epoch)
             // 5
             clearBuffers(session, epoch)
-            // The container seek is a blocking native call, and a
-            // wedged one used to hold the actor for ever. It runs as a child on the demux lane;
-            // when the deadline passes and the source can interrupt, the call is aborted and the
-            // seek fails typed. A source that cannot interrupt keeps the old unbounded wait,
-            // which is no worse than every engine before this one.
-            val seekCall = scope.async(dispatchers.demux) {
-                runCatching { session.source.seekToKeyframe(aim, keyframe) }
+            // A blocking native call, so it is bounded, and it gives way to a stop, a close and a
+            // newer seek. A source that was cut is not a broken one: it reads again after its next
+            // seek (#1152).
+            val seek = boundedSourceCall(session.source, preemptible = true, supersedable = true) {
+                session.source.seekToKeyframe(aim, keyframe)
             }
-            val prompt = withTimeoutOrNull(SEEK_NATIVE_DEADLINE) { seekCall.await() }
-            val seekOutcome = when {
-                prompt != null -> prompt
-                !session.source.interrupt() -> seekCall.await()
-                else -> withTimeoutOrNull(SEEK_INTERRUPT_GRACE) { seekCall.await() }
-                    ?: Result.failure(
-                        IllegalStateException(
-                            "the interrupted container seek did not return within $SEEK_INTERRUPT_GRACE",
-                        ),
-                    )
+            if (seek.end == SourceCallEnd.Stopped || seek.end == SourceCallEnd.Cut) {
+                val ahead = SeekTarget.Absolute(
+                    target,
+                    itemUs = session.timeline?.runs?.get(session.run)?.let { it.atUs + target.micros - it.startUs },
+                )
+                if (seekGaveWay(session, seek.end, ahead, back, epoch, returning)) return
             }
             val seekOutcome = seek.outcome
             seekOutcome.exceptionOrNull()?.let { failure ->

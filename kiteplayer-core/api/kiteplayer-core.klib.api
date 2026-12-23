@@ -1102,6 +1102,7 @@ abstract interface io.github.yuroyami.kiteplayer.spi/SubtitleDecoderFactory { //
 
 abstract interface io.github.yuroyami.kiteplayer.spi/SubtitleRasterizer { // io.github.yuroyami.kiteplayer.spi/SubtitleRasterizer|null[0]
     abstract fun rasterize(kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/SubtitleCue>, kotlin/Int, kotlin/Int, kotlin/Float, kotlin/Float = ...): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/OverlayImage> // io.github.yuroyami.kiteplayer.spi/SubtitleRasterizer.rasterize|rasterize(kotlin.collections.List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>;kotlin.Int;kotlin.Int;kotlin.Float;kotlin.Float){}[0]
+    open fun rasterize(kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/SubtitleCue>, kotlin/Int, kotlin/Int, kotlin/Float, kotlin/Float, io.github.yuroyami.kiteplayer.spi/PictureArea?): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/OverlayImage> // io.github.yuroyami.kiteplayer.spi/SubtitleRasterizer.rasterize|rasterize(kotlin.collections.List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>;kotlin.Int;kotlin.Int;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.PictureArea?){}[0]
 
     final object Companion { // io.github.yuroyami.kiteplayer.spi/SubtitleRasterizer.Companion|null[0]
         final const val MAX_CUES // io.github.yuroyami.kiteplayer.spi/SubtitleRasterizer.Companion.MAX_CUES|{}MAX_CUES[0]
@@ -2363,6 +2364,23 @@ final class io.github.yuroyami.kiteplayer.spi/OverlayImage { // io.github.yuroya
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/OverlayImage.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/OverlayImage.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/OverlayImage.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.spi/PictureArea { // io.github.yuroyami.kiteplayer.spi/PictureArea|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteplayer.spi/PictureArea.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+
+    final val height // io.github.yuroyami.kiteplayer.spi/PictureArea.height|{}height[0]
+        final fun <get-height>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/PictureArea.height.<get-height>|<get-height>(){}[0]
+    final val left // io.github.yuroyami.kiteplayer.spi/PictureArea.left|{}left[0]
+        final fun <get-left>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/PictureArea.left.<get-left>|<get-left>(){}[0]
+    final val top // io.github.yuroyami.kiteplayer.spi/PictureArea.top|{}top[0]
+        final fun <get-top>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/PictureArea.top.<get-top>|<get-top>(){}[0]
+    final val width // io.github.yuroyami.kiteplayer.spi/PictureArea.width|{}width[0]
+        final fun <get-width>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/PictureArea.width.<get-width>|<get-width>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PictureArea.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/PictureArea.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/PictureArea.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.spi/PicturePoint { // io.github.yuroyami.kiteplayer.spi/PicturePoint|null[0]

@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
+import io.github.yuroyami.kiteplayer.spi.PictureArea
 import io.github.yuroyami.kiteplayer.subtitle.BitmapRegion
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import kotlin.math.abs
@@ -12,7 +13,8 @@ import kotlin.math.roundToInt
  * A pre-rendered subtitle region placed on the viewport, or null when it covers no viewport pixel
  * or does not fit [budget].
  *
- * The region's origin and extent both scale from its authored canvas. An [OverlayImage] is drawn at
+ * The region's origin and extent both scale from its authored canvas, which lies on [picture], the
+ * video as shown, or in the middle of the viewport without one (#1491). An [OverlayImage] is drawn at
  * its bitmap's own size, so a bitmap that lands on a different extent is resampled here. Only the
  * part inside the viewport is kept, which bounds the work by the viewport's size. At the authored
  * size the pixels pass through untouched when the region is wholly inside the viewport, and the
@@ -26,15 +28,31 @@ internal fun regionImage(
     viewportWidth: Int,
     viewportHeight: Int,
     budget: OverlayPixels = OverlayPixels(viewportWidth, viewportHeight),
+    picture: PictureArea? = null,
 ): OverlayImage? {
-    val scaleX = viewportWidth.toDouble() / region.canvasWidth.coerceAtLeast(1)
-    val scaleY = viewportHeight.toDouble() / region.canvasHeight.coerceAtLeast(1)
+    val canvasWidth = region.canvasWidth.coerceAtLeast(1)
+    val canvasHeight = region.canvasHeight.coerceAtLeast(1)
+    val area = picture ?: PictureArea(0, 0, viewportWidth, viewportHeight)
+    var scaleX = area.width.toDouble() / canvasWidth
+    var scaleY = area.height.toDouble() / canvasHeight
+    // A disc or broadcast canvas of standard definition is squeezed as its video is, and the shape of
+    // the shown picture undoes that. Any other canvas has square pixels, so both axes scale alike.
+    if (picture == null || canvasWidth > SD_WIDTH || canvasHeight > SD_HEIGHT) {
+        val fit = minOf(scaleX, scaleY)
+        // The size of a picture is rounded, and a canvas of its shape fills it all the same.
+        if (abs(area.width - canvasWidth * fit) > 1 || abs(area.height - canvasHeight * fit) > 1) {
+            scaleX = fit
+            scaleY = fit
+        }
+    }
+    val offsetX = area.left + (area.width - canvasWidth * scaleX) / 2
+    val offsetY = area.top + (area.height - canvasHeight * scaleY) / 2
     // Both edges scale rather than the size, so regions that meet on the canvas still meet. In
     // Double, because the far edge of a region placed near the end of Int overflows an Int sum.
-    val left = floor(region.x * scaleX)
-    val top = floor(region.y * scaleY)
-    val right = floor((region.x.toDouble() + region.width) * scaleX)
-    val bottom = floor((region.y.toDouble() + region.height) * scaleY)
+    val left = edge(offsetX + region.x * scaleX)
+    val top = edge(offsetY + region.y * scaleY)
+    val right = edge(offsetX + (region.x.toDouble() + region.width) * scaleX)
+    val bottom = edge(offsetY + (region.y.toDouble() + region.height) * scaleY)
     if (right <= left || bottom <= top) return null
     val source = region.bitmap
     val keptLeft = maxOf(left, 0.0).toInt()
@@ -62,6 +80,13 @@ internal fun regionImage(
     )
     return OverlayImage(keptLeft, keptTop, RgbaBitmap(keptWidth, keptHeight, resampled))
 }
+
+/** The pixel edge at [at]. The sums before it can miss a whole number by a rounding, and would then lose a pixel. */
+private fun edge(at: Double): Double = floor(at + 1e-6)
+
+/** The largest canvas of a standard definition picture, whose pixels are not square. */
+private const val SD_WIDTH: Int = 720
+private const val SD_HEIGHT: Int = 576
 
 /** The [width] by [height] block of [source] whose top left pixel is at [fromX], [fromY]. */
 internal fun crop(source: RgbaBitmap, fromX: Int, fromY: Int, width: Int, height: Int): ByteArray {

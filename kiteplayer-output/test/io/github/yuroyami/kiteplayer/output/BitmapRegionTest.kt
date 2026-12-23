@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
+import io.github.yuroyami.kiteplayer.spi.PictureArea
 import io.github.yuroyami.kiteplayer.subtitle.BitmapRegion
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import kotlin.test.Test
@@ -73,9 +74,8 @@ class BitmapRegionTest {
 
     @Test
     fun aRegionWhoseResamplingCostsMoreThanTheBudgetIsRefusedBeforeAnyWork() {
-        // A strip one pixel wide on a canvas one pixel wide spreads across the whole width, and all
-        // 8192 of its rows are read to make 360: far more than four viewports of work.
-        val strip = BitmapRegion(0, 0, 1, 8192, 1, 8192, solid(1, 8192))
+        // All 8192 rows of the strip are read to make 360: far more than four viewports of work.
+        val strip = BitmapRegion(0, 0, 200, 8192, 8192, 8192, solid(200, 8192))
         val budget = OverlayPixels(640, 360)
         assertNull(regionImage(strip, 640, 360, budget))
         assertTrue(budget.exhausted)
@@ -85,9 +85,9 @@ class BitmapRegionTest {
     fun aSteepReductionKeepsASolidValue() {
         // 200 source rows for each output row is past the rows the resampler keeps at once. The
         // region is small on a large viewport, so its work fits the budget.
-        val tall = BitmapRegion(0, 0, 4, 4000, 120, 216_000, solid(4, 4000))
+        val tall = BitmapRegion(0, 0, 800, 4000, 384_000, 216_000, solid(800, 4000))
         val image = assertNotNull(regionImage(tall, 1920, 1080))
-        assertEquals(listOf(0, 0, 64, 20), image.box())
+        assertEquals(listOf(0, 0, 4, 20), image.box())
         assertTrue(image.bitmap.pixels.all { it == 0x7F.toByte() }, "a steep reduction changed a solid value")
     }
 
@@ -95,8 +95,43 @@ class BitmapRegionTest {
     fun upscalingBlendsNeighbouringRowsByTheirDistance() {
         // Two rows, transparent over opaque white, grown to four: 0, a quarter, three quarters, all.
         val pixels = ByteArray(2 * 4) { if (it < 4) 0 else 0xFF.toByte() }
-        val grown = assertNotNull(regionImage(BitmapRegion(0, 0, 1, 2, 1, 2, RgbaBitmap(1, 2, pixels)), 1, 4))
-        val alpha = (0 until 4).map { grown.bitmap.pixels[it * 4 + 3].toInt() and 0xFF }
+        val grown = assertNotNull(regionImage(BitmapRegion(0, 0, 1, 2, 1, 2, RgbaBitmap(1, 2, pixels)), 2, 4))
+        val alpha = (0 until 4).map { grown.bitmap.pixels[it * 8 + 3].toInt() and 0xFF }
         assertEquals(listOf(0, 64, 191, 255), alpha)
+    }
+
+    /** The letters keep their shape whatever the shape of the output (#1491). */
+    @Test
+    fun aSquareStaysASquareInEveryOutput() {
+        for ((width, height) in listOf(1080 to 2400, 2400 to 1080, 1440 to 1080)) {
+            val image = assertNotNull(regionImage(region(900, 900, 90, 90, 1920, 1080), width, height))
+            assertTrue(kotlin.math.abs(image.bitmap.width - image.bitmap.height) <= 1, "$width x $height: ${image.box()}")
+        }
+    }
+
+    /** A Blu-ray canvas lies on the shown picture, and the bars around the picture stay empty. */
+    @Test
+    fun theCanvasLiesOnThePicture() {
+        val whole = region(0, 0, 1920, 1080, 1920, 1080)
+        fun on(picture: PictureArea, width: Int, height: Int) =
+            assertNotNull(regionImage(whole, width, height, picture = picture)).box()
+        assertEquals(listOf(0, 896, 1080, 607), on(PictureArea(0, 896, 1080, 607), 1080, 2400))
+        assertEquals(listOf(240, 0, 1920, 1080), on(PictureArea(240, 0, 1920, 1080), 2400, 1080))
+        // A film cropped to 1920 by 800 keeps the shape of the letters, in the middle of the picture.
+        val cropped = on(PictureArea(0, 140, 1920, 800), 1920, 1080)
+        assertEquals(1423, cropped[2])
+        assertEquals(800, cropped[3])
+        // A picture that fills the output passes its edges, and so does the canvas.
+        assertEquals(listOf(0, 0, 1080, 1080), on(PictureArea(-420, 0, 1920, 1080), 1080, 1080))
+    }
+
+    /** A DVD's canvas has the pixels of its video, which are not square: the shown picture gives the shape. */
+    @Test
+    fun aStandardDefinitionCanvasTakesTheShapeOfThePicture() {
+        val whole = region(0, 0, 720, 576, 720, 576)
+        val fourByThree = PictureArea(240, 0, 1440, 1080)
+        assertEquals(listOf(240, 0, 1440, 1080), assertNotNull(regionImage(whole, 1920, 1080, picture = fourByThree)).box())
+        val wide = PictureArea(0, 0, 1920, 1080)
+        assertEquals(listOf(0, 0, 1920, 1080), assertNotNull(regionImage(whole, 1920, 1080, picture = wide)).box())
     }
 }

@@ -46,7 +46,7 @@ class RasterizeWithinLimitsTest {
         width: Int = 640,
         height: Int = 360,
         safeArea: SubtitleSafeArea = SubtitleSafeArea.None,
-    ): List<OverlayImage>? = rasterizeWithinLimits(safeArea, cues, width, height, 1f, 1f) { cause, detail ->
+    ): List<OverlayImage>? = rasterizeWithinLimits(safeArea, cues, width, height, 1f, 1f, picture = null) { cause, detail ->
         warnings += cause to detail
     }
 

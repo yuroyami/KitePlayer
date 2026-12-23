@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
+import io.github.yuroyami.kiteplayer.spi.PictureArea
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlayLimitException
 import io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
@@ -26,7 +27,7 @@ internal enum class UndrawnSubtitles { Limited, Failed }
 /**
  * Lays [cues] out inside the safe area of a [width] by [height] output, as if the safe area were
  * the whole output, then moves the images by its left and top insets into output pixels. Rule 3 of
- * docs/subtitle-placement.md.
+ * docs/subtitle-placement.md. [picture] is where the video lies in the output, or null with none.
  *
  * The limits of [SubtitleRasterizer.Companion] hold for any rasterizer here. Only what
  * [SubtitleRasterizer.limitCues] keeps is passed on, a safe area larger than
@@ -42,6 +43,7 @@ internal fun SubtitleRasterizer.rasterizeWithinLimits(
     height: Int,
     fontScale: Float,
     position: Float,
+    picture: PictureArea?,
     notDrawn: (UndrawnSubtitles, String) -> Unit,
 ): List<OverlayImage>? {
     val area = safeAreaRect(width, height, safeArea)
@@ -64,7 +66,10 @@ internal fun SubtitleRasterizer.rasterizeWithinLimits(
         )
     }
     val images = try {
-        rasterize(admitted, area.width, area.height, fontScale, position)
+        rasterize(
+            admitted, area.width, area.height, fontScale, position,
+            picture?.let { PictureArea(it.left - area.left, it.top - area.top, it.width, it.height) },
+        )
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (limit: SubtitleOverlayLimitException) {

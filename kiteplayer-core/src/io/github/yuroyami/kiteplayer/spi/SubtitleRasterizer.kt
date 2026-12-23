@@ -3,6 +3,21 @@ package io.github.yuroyami.kiteplayer.spi
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 
+/** Where the video lies in the area that subtitles are laid out in, in pixels. An edge can lie outside it. */
+public class PictureArea(
+    public val left: Int,
+    public val top: Int,
+    public val width: Int,
+    public val height: Int,
+) {
+    override fun equals(other: Any?): Boolean = this === other || other is PictureArea &&
+        left == other.left && top == other.top && width == other.width && height == other.height
+
+    override fun hashCode(): Int = 31 * (31 * (31 * left + top) + width) + height
+
+    override fun toString(): String = "PictureArea(left=$left, top=$top, width=$width, height=$height)"
+}
+
 /**
  * Turns active text cues into the positioned images a renderer composites.
  *
@@ -18,8 +33,8 @@ import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
  * picture alone. docs/subtitle-placement.md has the whole rule.
  *
  * Bitmap cues arrive pre-rendered for an authored canvas. A region's origin and its extent scale
- * together from that canvas onto the viewport, so a bitmap that lands on a different extent is
- * resampled, a bitmap at its authored size passes through untouched, and only the part inside the
+ * together from that canvas onto the picture the engine passes as a [PictureArea], so a bitmap
+ * that lands on a different extent is resampled, a bitmap at its authored size passes through untouched, and only the part inside the
  * viewport is kept. Every built-in rasterizer places its regions that way.
  *
  * Every implementation keeps to the limits in the companion object. The built-in ones draw nothing
@@ -41,6 +56,23 @@ public interface SubtitleRasterizer {
         fontScale: Float,
         position: Float = 1f,
     ): List<OverlayImage>
+
+    /**
+     * [rasterize] with the place of the video. The engine calls this one. Picture subtitles were
+     * drawn on the video, so a rasterizer lays their canvas on [picture]. Text does not read it. The
+     * default leaves [picture] out, for a rasterizer that draws no picture subtitles.
+     *
+     * @param picture where the whole video lies, in the pixels of the viewport, or null when nothing
+     *        shows one. It passes the viewport when the video is cropped to fill the output.
+     */
+    public fun rasterize(
+        cues: List<SubtitleCue>,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        fontScale: Float,
+        position: Float,
+        picture: PictureArea?,
+    ): List<OverlayImage> = rasterize(cues, viewportWidth, viewportHeight, fontScale, position)
 
     /**
      * The limits of one overlay. Cues past them are not drawn, and the engine warns once with

@@ -447,4 +447,19 @@ class StreamRunsTest {
         assertEquals(0L, harness.core.stats.value.audioUnderruns, "the device never ran dry across the join")
         harness.close()
     }
+
+    /** A new title changes no time, so the position stays where the runs of the item put it (#1102). */
+    @Test
+    fun aNewTitleInALaterRunLeavesThePositionAlone() = runTest {
+        val harness = harness(Stream(listOf(twentySeconds, twentySeconds)))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.core.seek(Pts(25_000_000), SeekMode.Precise)
+        harness.run(500.milliseconds)
+        val before = harness.core.position()
+        harness.core.setItemDetails("a new title", null, null)
+        val after = harness.core.position()
+        assertTrue((after - before).absoluteValue < 1.seconds, "the position moved from $before to $after")
+        harness.close()
+    }
 }

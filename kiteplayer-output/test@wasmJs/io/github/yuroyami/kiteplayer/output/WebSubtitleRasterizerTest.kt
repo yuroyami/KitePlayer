@@ -272,6 +272,48 @@ class WebSubtitleRasterizerTest {
         assertEquals("\"a\\\"b\\\\c\\u000a\\ud83d\"", StringBuilder().appendJson("a\"b\\c\n\uD83D").toString())
     }
 
+
+    private val isRed = { r: Int, b: Int -> r > 200 && b < 50 }
+    private val isBlue = { r: Int, b: Int -> b > 200 && r < 50 }
+
+    // One cue looks the same on every platform (#1354).
+
+    private val flat = plain.copy(fontSizePx = 40f)
+
+    @Test
+    fun aStruckLineHasABarThroughIt() {
+        fun widest(style: CueStyle): Int? = rasterize(cue("l l l l", style))?.single()?.let { image ->
+            (0 until image.bitmap.height).maxOf { y -> (0 until image.bitmap.width).count { image.alpha(it, y) > 128 } }
+        }
+        val bare = widest(flat) ?: return
+        assertTrue(widest(flat.copy(strikeThrough = true))!! > 2 * bare)
+    }
+
+    @Test
+    fun aTranslucentBoxOfTwoLinesHasOneShade() {
+        val style = flat.copy(primaryColor = 0, backgroundColor = 0x80000000.toInt(), backgroundPaddingPx = 8f)
+        val image = (rasterize(cue("one\ntwo", style)) ?: return).single()
+        val shades = (0 until image.bitmap.height).map { image.alpha(image.bitmap.width / 2, it) }.filter { it > 100 }.toSet()
+        assertTrue(shades.all { it in 126..130 }, "$shades")
+    }
+
+    @Test
+    fun aLongPlacedLineThatNeverWrapsReachesTheEdgesOfTheOutput() {
+        val layout = CueLayout(alignment = CueAlignment.TopCenter, positionX = 0.5f, positionY = 0.5f, wrap = CueWrap.Never)
+        val ink = (rasterize(cue("w".repeat(200), flat, layout)) ?: return).single().inkColumns()
+        assertTrue(ink.first <= 2 && ink.last >= 637, "$ink")
+    }
+
+    @Test
+    fun theOutlineOfAPlacedLetterIsNotCut() {
+        val layout = CueLayout(alignment = CueAlignment.TopCenter, positionX = 0.5f, positionY = 0.5f)
+        val style = flat.copy(fontSizePx = 96f, outlineWidthPx = 8f)
+        val image = (rasterize(cue("W", style, layout)) ?: return).single()
+        for (x in listOf(0, image.bitmap.width - 1)) {
+            assertEquals(0, (0 until image.bitmap.height).count { image.alpha(x, it) > 200 }, "solid ink in column $x")
+        }
+    }
+
     /** The canvas renderer shows what the rasterizer made: the cue's pixels land on the visible canvas. */
     @Test
     fun theCanvasRendererShowsARasterizedCueOverThePicture() = kotlinx.coroutines.test.runTest {

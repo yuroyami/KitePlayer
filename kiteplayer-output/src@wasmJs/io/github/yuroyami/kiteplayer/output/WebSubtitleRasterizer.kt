@@ -98,7 +98,7 @@ internal class WebSubtitleRasterizer private constructor(private val engine: JsA
         val positioned = layoutSpec.positionX != null || layoutSpec.positionY != null
         val textWidth = webCueWidth(cueState)
         val width = if (positioned) {
-            textWidth.coerceIn(1, safeWidth)
+            textWidth.coerceIn(1, metrics.widthLimit(safeWidth))
         } else {
             textWidth.coerceIn(safeWidth, maxOf(safeWidth, viewportWidth))
         }
@@ -107,9 +107,12 @@ internal class WebSubtitleRasterizer private constructor(private val engine: JsA
         // and the placement below subtracts that back off. See CueShadow.
         val shadow = metrics.shadow(firstStyle)
         val boxPad = metrics.boxPad(firstStyle)
-        val imageWidth = width + shadow.pad + 2 * boxPad
+        // The outline reaches past the text at both ends, inside the padding when there is a box.
+        val side = maxOf(boxPad, metrics.sideRoom(cue.spans))
+        val imageWidth = width + shadow.pad + 2 * side
         val imageHeight = height + shadow.pad + 2 * boxPad
-        val inset = shadow.origin + boxPad
+        val left = shadow.origin + side
+        val top = shadow.origin + boxPad
         val align = when (layoutSpec.alignment) {
             CueAlignment.BottomLeft, CueAlignment.MiddleLeft, CueAlignment.TopLeft -> ALIGN_LEFT
             CueAlignment.BottomRight, CueAlignment.MiddleRight, CueAlignment.TopRight -> ALIGN_RIGHT
@@ -117,13 +120,13 @@ internal class WebSubtitleRasterizer private constructor(private val engine: JsA
         }
 
         // The columns of the image that hold ink. Nothing else is allocated or copied.
-        val cropLeft = webCueCropLeft(cueState, width, align, inset, boxPad, shadow.pad, imageWidth)
+        val cropLeft = webCueCropLeft(cueState, width, align, left, boxPad, shadow.pad, imageWidth)
         val cropWidth = webCueCropWidth(cueState)
         if (cropWidth <= 0) return null
         if (!budget.take(cropWidth, imageHeight)) return null
 
         val packed = webCueDraw(
-            engine, cueState, width, align, inset, cropLeft, cropWidth, imageHeight,
+            engine, cueState, width, align, left, top, cropLeft, cropWidth, imageHeight,
             boxPad, if (boxPad > 0) canvasColor(firstStyle.backgroundColor) else "",
             shadow.draws, shadow.offset, canvasColor(firstStyle.shadowColor),
         )
@@ -134,7 +137,7 @@ internal class WebSubtitleRasterizer private constructor(private val engine: JsA
         // Shared by every rasterizer, so a cue lands in the same place on every platform.
         val origin = cueOrigin(layoutSpec, viewportWidth, viewportHeight, width, height, position, stackedBottom, metrics.rowHeight(firstStyle))
         return OverlayImage(
-            x = origin.x - shadow.origin - boxPad + cropLeft,
+            x = origin.x - shadow.origin - side + cropLeft,
             y = origin.y - shadow.origin - boxPad,
             bitmap = RgbaBitmap(cropWidth, imageHeight, pixels),
         )
@@ -459,7 +462,7 @@ private external fun webCueCropWidth(cue: JsAny): Int
  * the shadow colour; then each line's outlines, and its fills over them.
  */
 @JsFun(
-    """(engine, cue, boxWidth, align, inset, cropLeft, cropWidth, imageHeight, boxPad, boxColor, shadowDraws, shadowOffset, shadowColor) => {
+    """(engine, cue, boxWidth, align, inset, topInset, cropLeft, cropWidth, imageHeight, boxPad, boxColor, shadowDraws, shadowOffset, shadowColor) => {
       const canvas = engine.canvas, ctx = engine.ctx;
       try {
         canvas.width = cropWidth;
@@ -472,7 +475,7 @@ private external fun webCueCropWidth(cue: JsAny): Int
         const lineX = (line) => (align === 0 ? 0 : align === 2 ? boxWidth - line.width : (boxWidth - line.width) / 2);
         if (boxPad > 0) {
           ctx.beginPath();
-          let top = inset;
+          let top = topInset;
           for (const line of cue.shown) {
             ctx.rect(lineX(line) + inset - boxPad, top - boxPad, line.width + 2 * boxPad, line.ascent + line.descent + 2 * boxPad);
             top += Math.ceil(line.ascent + line.descent);
@@ -511,8 +514,8 @@ private external fun webCueCropWidth(cue: JsAny): Int
             top += Math.ceil(line.ascent + line.descent);
           }
         };
-        if (shadowDraws) pass(inset + shadowOffset, inset + shadowOffset, shadowColor);
-        pass(inset, inset, null);
+        if (shadowDraws) pass(inset + shadowOffset, topInset + shadowOffset, shadowColor);
+        pass(inset, topInset, null);
         const data = ctx.getImageData(0, 0, cropWidth, imageHeight).data;
         // The canvas answers straight alpha, and every consumer reads premultiplied.
         for (let i = 0; i < data.length; i += 4) {
@@ -539,6 +542,7 @@ private external fun webCueDraw(
     boxWidth: Int,
     align: Int,
     inset: Int,
+    topInset: Int,
     cropLeft: Int,
     cropWidth: Int,
     imageHeight: Int,

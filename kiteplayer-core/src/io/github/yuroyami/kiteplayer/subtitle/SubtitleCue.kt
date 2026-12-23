@@ -150,15 +150,15 @@ public data class StyledSpan(
  *
  * ## What the built-in rasterizers actually apply
  *
- * A parser fills every field it can read. The four built-in rasterizers do not all use every one
- * in full, so this is what a consumer can rely on.
+ * A parser fills every field it can read. The built-in rasterizers of the desktop, Apple, Android
+ * and the web all apply them the same way, so this is what a consumer can rely on.
  *
- * | Field | Desktop | Apple | Android | Web |
- * |---|---|---|---|---|
- * | [primaryColor], [bold], [italic], [underline], [strikeThrough] | per span | per span | per span | per span |
- * | [fontSizePx], [relativeSize], [outlineColor], [outlineWidthPx] | per span | per span | per span | per span |
- * | [fontFamily] | per span | per span | per span | per span |
- * | [shadowColor], [shadowOffsetPx] | first span, whole cue | first span, whole cue | first span, whole cue | first span, whole cue |
+ * | Field | Applied |
+ * |---|---|
+ * | [primaryColor], [bold], [italic], [underline], [strikeThrough] | per span |
+ * | [fontFamily], [fontSizePx], [relativeSize], [outlineColor], [outlineWidthPx] | per span |
+ * | [shadowColor], [shadowOffsetPx] | first span, whole cue |
+ * | [backgroundColor], [backgroundPaddingPx] | first span, whole cue |
  *
  * "First span, whole cue" means a cue whose spans disagree renders with the FIRST span's value
  * everywhere. The shadow and the box change the cue's bitmap SIZE, so two spans asking for
@@ -311,7 +311,7 @@ public class CueLayout(
      */
     public val authoredHeight: Int? = null,
     /**
-     * How lines break. All four built-in rasterizers honour it.
+     * How lines break. Every built-in rasterizer honours it.
      *
      * Each of them still uses its own platform line breaker, so shaping and bidi stay the
      * platform's; this only decides the WIDTH that breaker is given. See [CueWrap].

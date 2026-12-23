@@ -20,8 +20,13 @@ import kotlinx.cinterop.ptr
 import platform.CoreFoundation.CFArrayGetCount
 import platform.CoreFoundation.CFArrayGetValueAtIndex
 import platform.CoreGraphics.CGContextFillRect
+import platform.CoreGraphics.CGContextAddRect
 import platform.CoreGraphics.CGContextBeginTransparencyLayer
 import platform.CoreGraphics.CGContextEndTransparencyLayer
+import platform.CoreGraphics.CGContextFillPath
+import platform.CoreText.CTLineGetOffsetForStringIndex
+import platform.CoreText.CTLineGetStringRange
+import platform.CoreText.CTLineRef
 import platform.CoreText.CTParagraphStyleCreate
 import platform.CoreText.CTParagraphStyleSetting
 import platform.CoreText.kCTParagraphStyleAttributeName
@@ -94,7 +99,8 @@ import kotlin.math.roundToInt
  *
  * The outline is drawn first and the text over it, as two frames with the same line breaks.
  * CoreText's own fill-and-stroke mode strokes last, and half of that stroke covers the letter, which
- * left a small white subtitle black (#1352). The bitmap comes out premultiplied, as
+ * left a small white subtitle black (#1352). CoreText draws no line-through, so it is a bar here,
+ * measured as the web rasterizer measures its own. The bitmap comes out premultiplied, as
  * [RgbaBitmap] says.
  */
 internal class AppleSubtitleRasterizer : SubtitleRasterizer {
@@ -163,7 +169,9 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
             // The viewer's box: the bitmap grows by the padding on every side so the box is
             // never clipped, and the placement subtracts it back off. Transparent draws nothing.
             val boxPad = metrics.boxPad(firstStyle)
-            val bitmapWidth = width + shadow.pad + 2 * boxPad
+            // The outline reaches past the text at both ends, inside the padding when there is a box.
+            val side = maxOf(boxPad, metrics.sideRoom(cue.spans))
+            val bitmapWidth = width + shadow.pad + 2 * side
             val bitmapHeight = height + shadow.pad + 2 * boxPad
             if (!budget.take(bitmapWidth, bitmapHeight)) return null
 
@@ -185,7 +193,7 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
                 try {
                     // The text box inside the grown bitmap, shifted in by the box padding too.
                     val textRect = CGRectMake(
-                        (shadow.origin + boxPad).toDouble(),
+                        (shadow.origin + side).toDouble(),
                         (shadow.pad - shadow.origin + boxPad).toDouble(),
                         width.toDouble(),
                         height.toDouble(),
@@ -218,7 +226,9 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
                             CFRelease(outlineSetter)
                         }
                     }
-                    drawFrame(context, framesetter, textRect)
+                    drawFrame(context, framesetter, textRect) { frame ->
+                        if (cue.spans.any { it.style.strikeThrough }) drawStrikes(context, frame, textRect, cue.spans, metrics)
+                    }
                     if (shadow.draws) CGContextEndTransparencyLayer(context)
                 } finally {
                     CGContextRelease(context)
@@ -227,10 +237,10 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
 
             // Shared by every rasterizer, so a cue lands in the same place on every platform.
             val origin = cueOrigin(layoutSpec, viewportWidth, viewportHeight, width, height, position, stackedBottom, metrics.rowHeight(firstStyle))
-            // Placement above measured the TEXT box; the shadow's and the box's extra pixels
-            // hang off it, so the words do not move when either is switched on.
+            // Placement above measured the TEXT box; the extra pixels of the shadow, box and
+            // outline hang off it, so the words do not move when either is switched on.
             return OverlayImage(
-                x = origin.x - shadow.origin - boxPad,
+                x = origin.x - shadow.origin - side,
                 y = origin.y - shadow.origin - boxPad,
                 bitmap = RgbaBitmap(bitmapWidth, bitmapHeight, pixels),
             )
@@ -276,7 +286,7 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
                         // Line origins are relative to the PATH's own origin, at the baseline.
                         val x = origin.x + origins[index].x
                         val y = origin.y + origins[index].y
-                        CGContextFillRect(
+                        CGContextAddRect(
                             context,
                             CGRectMake(
                                 x - pad,
@@ -287,6 +297,9 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
                         )
                     }
                 }
+                // One path for all lines, so a translucent box has one shade where two paddings
+                // overlap (#1354).
+                CGContextFillPath(context)
                 CFRelease(fill)
             }
         } finally {
@@ -378,21 +391,71 @@ internal class AppleSubtitleRasterizer : SubtitleRasterizer {
     }
 
     /**
-     * Lays [framesetter] out in [textRect] and draws it. CoreText
+     * Lays [framesetter] out in [textRect] and draws it, then hands the frame to [after]. CoreText
      * fills a frame from the top of its rectangle downward, and CG measures y from the bottom.
      */
     private fun drawFrame(
         context: CGContextRef?,
         framesetter: platform.CoreText.CTFramesetterRef?,
         textRect: CValue<CGRect>,
+        after: (platform.CoreText.CTFrameRef?) -> Unit = {},
     ) {
         val path = CGPathCreateWithRect(textRect, null)
         val frame = CTFramesetterCreateFrame(framesetter, CFRangeMake(0, 0), path, null)
         CFRelease(path)
         try {
             CTFrameDraw(frame!!, context)
+            after(frame)
         } finally {
             CFRelease(frame)
+        }
+    }
+
+    /** The bar through each struck span of [spans], line by line, in the colour of its text (#1354). */
+    private fun drawStrikes(
+        context: CGContextRef?,
+        frame: platform.CoreText.CTFrameRef?,
+        textRect: CValue<CGRect>,
+        spans: List<StyledSpan>,
+        metrics: CueMetrics,
+    ) {
+        val lines = CTFrameGetLines(frame!!)
+        val count = CFArrayGetCount(lines).toInt()
+        if (count == 0) return
+        memScoped {
+            val origins = allocArray<CGPoint>(count)
+            CTFrameGetLineOrigins(frame, CFRangeMake(0, count.convert()), origins)
+            textRect.useContents {
+                for (index in 0 until count) {
+                    val line: CTLineRef = interpretCPointer(CFArrayGetValueAtIndex(lines, index.convert())!!.rawValue)!!
+                    val (lineStart, lineEnd) = CTLineGetStringRange(line).useContents {
+                        location.convert<Int>() to (location + length).convert<Int>()
+                    }
+                    var cursor = 0
+                    for (span in spans) {
+                        val from = maxOf(cursor, lineStart)
+                        val to = minOf(cursor + span.text.length, lineEnd)
+                        cursor += span.text.length
+                        if (!span.style.strikeThrough || to <= from) continue
+                        val one = CTLineGetOffsetForStringIndex(line, from.convert(), null)
+                        val other = CTLineGetOffsetForStringIndex(line, to.convert(), null)
+                        val size = metrics.fontSize(span.style).toDouble()
+                        val thick = maxOf(1.0, size / 14)
+                        val color = span.style.primaryColor.toCgColor()!!
+                        CGContextSetFillColorWithColor(context, interpretCPointer(color.rawValue))
+                        CGContextFillRect(
+                            context,
+                            CGRectMake(
+                                origin.x + origins[index].x + minOf(one, other),
+                                origin.y + origins[index].y + size * 0.3 - thick,
+                                maxOf(one, other) - minOf(one, other),
+                                thick,
+                            ),
+                        )
+                        CFRelease(color)
+                    }
+                }
+            }
         }
     }
 

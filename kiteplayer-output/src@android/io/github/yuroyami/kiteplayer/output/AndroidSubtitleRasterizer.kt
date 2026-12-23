@@ -184,28 +184,32 @@ internal class AndroidSubtitleRasterizer : SubtitleRasterizer {
         // never clipped, and the placement subtracts it back off. Transparent draws nothing.
         val boxColor = firstStyle?.backgroundColor ?: 0
         val boxPad = firstStyle?.let { metrics.boxPad(it) } ?: 0
-        val bitmapWidth = width + shadow.pad + 2 * boxPad
+        // The outline reaches past the text at both ends, inside the padding when there is a box.
+        val sideRoom = maxOf(boxPad, metrics.sideRoom(cue.spans))
+        val bitmapWidth = width + shadow.pad + 2 * sideRoom
         val bitmapHeight = height + shadow.pad + 2 * boxPad
         if (!budget.take(bitmapWidth, bitmapHeight)) return null
 
         val bitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.translate(shadow.origin - glyphShift + boxPad, (shadow.origin + boxPad).toFloat())
+        canvas.translate(shadow.origin - glyphShift + sideRoom, (shadow.origin + boxPad).toFloat())
         if (boxPad > 0) {
-            // One padded rectangle per laid-out line, drawn under the shadow and the text. The
+            // One padded rectangle per laid-out line, drawn under the shadow and the text, all in one
+            // path so that a translucent box has one shade where two paddings overlap (#1354). The
             // canvas is already translated to the text origin, so the layout's own line
             // coordinates are the right frame.
-            val boxPaint = android.graphics.Paint().apply { color = boxColor }
+            val boxes = android.graphics.Path()
             val pad = boxPad.toFloat()
             for (line in 0 until layout.lineCount) {
-                canvas.drawRect(
+                boxes.addRect(
                     layout.getLineLeft(line) - pad,
                     layout.getLineTop(line) - pad,
                     layout.getLineRight(line) + pad,
                     layout.getLineBottom(line) + pad,
-                    boxPaint,
+                    android.graphics.Path.Direction.CW,
                 )
             }
+            canvas.drawPath(boxes, Paint().apply { color = boxColor })
         }
         if (shadow.draws && firstStyle != null) {
             canvas.save()
@@ -226,10 +230,10 @@ internal class AndroidSubtitleRasterizer : SubtitleRasterizer {
 
         // Shared by every rasterizer, so a cue lands in the same place on every platform.
         val origin = cueOrigin(layoutSpec, viewportWidth, viewportHeight, width, height, position, stackedBottom, metrics.rowHeight(firstStyle ?: CueStyle()))
-        // Placement above measured the TEXT box; the shadow's and the box's extra pixels hang
+        // Placement above measured the TEXT box; the extra pixels of the shadow, box and outline hang
         // off it, so the words do not move when either is switched on.
         return OverlayImage(
-            x = origin.x - shadow.origin - boxPad,
+            x = origin.x - shadow.origin - sideRoom,
             y = origin.y - shadow.origin - boxPad,
             bitmap = RgbaBitmap(bitmap.width, bitmap.height, pixels),
         )

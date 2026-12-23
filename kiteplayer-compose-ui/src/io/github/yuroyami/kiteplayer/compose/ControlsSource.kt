@@ -32,6 +32,7 @@ internal interface ControlsTarget {
 
     /** Keeps subtitles above the controls, which cover [bottom] of the output, or none for 0 (#648). */
     fun setControlsInset(bottom: Float)
+    suspend fun seekToLiveEdge()
     suspend fun next()
     suspend fun previous()
     suspend fun selectTrack(kind: TrackKind, track: TrackId?)
@@ -51,6 +52,9 @@ private class PlayerTarget(private val player: KitePlayer) : ControlsTarget {
 
     @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
     override fun setControlsInset(bottom: Float) = player.setControlsInset(bottom)
+    override suspend fun seekToLiveEdge() {
+        player.seekToLiveEdge()
+    }
     override suspend fun next() = player.next()
     override suspend fun previous() = player.previous()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {

@@ -379,7 +379,9 @@ class KitePlayerAwtViewTest {
             parts.map { it.accessibleRole },
         )
         assertEquals("100 percent", parts[2].accessibleDescription)
-        assertEquals(100, parts[2].accessibleValue.currentAccessibleValue)
+        // One unit is one step, so a screen reader moves the volume by a tenth.
+        assertEquals(10, parts[2].accessibleValue.currentAccessibleValue)
+        assertEquals(10, parts[2].accessibleValue.maximumAccessibleValue)
         assertSame(context.getAccessibleChild(0), context.getAccessibleChild(0))
 
         view.showsControls = false

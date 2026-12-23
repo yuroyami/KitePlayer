@@ -20,6 +20,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   already tone mapped it (#1507).
 - HLS interstitials: requests for an ad carry `_HLS_primary_id` and `_HLS_start_offset`, so a server
   can decide for each session (#1481).
+- The default controls show a wait, an error with a button to try again, and for a live stream with
+  a window a seek bar over that window and a "Live" button (#1371, #1375).
 - `PlaybackStats` counts the damaged packets each decoder skipped, so holes in a file look different
   from a slow device (#1335).
 - `KitePlayerListener` has `onSubtitleCues`, `onCoverArt` and `onStats` for Java apps (#1334).
@@ -366,6 +368,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On the web, AV1 without hardware decodes faster, as the browser may work on several pictures at once
   (#1447).
+- The native controls and the Compose controls share their rules and their words, so an app
+  translates each word once (#1272).
+- In a narrow player the default controls move the buttons that have no room into a "More" menu
+  instead of squeezing them (#1497).
+- The quality menu starts with the best quality, and two tracks or qualities with one name get a
+  detail that tells them apart (#1376).
 - `RenderQuality`, `VideoTransform`, `SphericalView` and `VideoAdjustments` throw for a value out of
   range when they are built, not only in the setter. An app that builds one from a settings file has
   to catch that (#1260).
@@ -572,6 +580,17 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   plays at normal speed at most (#1481).
 - A slow ad server no longer blocks pause, stop and seek. The list of an ad break is read ahead of
   the break, and a list that takes more than 5 seconds ends the break as failed (#1471).
+- The default controls stay while a screen reader reads them, and one step of a screen reader on a
+  slider is a small one everywhere (#1367, #1499).
+- A finger that goes up or down over the picture scrolls the page instead of seeking, and Back on
+  Android closes an open menu before the player (#1373, #1374).
+- A drag of the seek bar to its end stays in the item, and the thumb waits where it was let go until
+  the seek lands (#1494, #1498).
+- The controls of a small player keep the play button clear of the seek bar, a mouse that moves
+  brings them back, and media keys and shortcuts do what they say (#1377, #1493, #1496).
+- The controls leave room only for the system bars the player really reaches into, also when they
+  are built after the view is attached on Android (#1366, #1495).
+- A list of videos on Android and iOS reuses the player views of its rows (#1390).
 - A gapless move no longer gives the next item the quality state of the one before it, such as a
   change of a variant the caller pinned (#1467).
 - `thumbnailAt` answers null for an HLS image playlist whose tile values are out of range, where it

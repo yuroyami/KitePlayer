@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.view
 
 import android.view.KeyEvent
@@ -13,10 +15,21 @@ import kotlin.time.Duration.Companion.seconds
 class ControlsKeysTest {
 
     @Test
-    fun spaceAndTheMediaKeyPlayOrPauseWhetherTheControlsShowOrNot() {
+    fun everyMediaKeyDoesWhatItSaysWhetherTheControlsShowOrNot() {
         for (hidden in listOf(true, false)) {
-            assertEquals(ControlsKeyAction.TogglePlay, controlsKeyAction(KeyEvent.KEYCODE_SPACE, hidden))
-            assertEquals(ControlsKeyAction.TogglePlay, controlsKeyAction(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, hidden))
+            val rows = mapOf(
+                KeyEvent.KEYCODE_SPACE to ControlsCommand.TogglePlay,
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE to ControlsCommand.TogglePlay,
+                KeyEvent.KEYCODE_HEADSETHOOK to ControlsCommand.TogglePlay,
+                KeyEvent.KEYCODE_MEDIA_PLAY to ControlsCommand.Play,
+                KeyEvent.KEYCODE_MEDIA_PAUSE to ControlsCommand.Pause,
+                KeyEvent.KEYCODE_MEDIA_STOP to ControlsCommand.Pause,
+                KeyEvent.KEYCODE_MEDIA_NEXT to ControlsCommand.Next,
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS to ControlsCommand.Previous,
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD to ControlsCommand.Forward,
+                KeyEvent.KEYCODE_MEDIA_REWIND to ControlsCommand.Back,
+            )
+            for ((key, command) in rows) assertEquals(ControlsKeyAction.Run(command), controlsKeyAction(key, hidden), "key $key")
         }
     }
 
@@ -29,11 +42,13 @@ class ControlsKeysTest {
         wakeKeys.forEach { key ->
             assertEquals(ControlsKeyAction.Wake, controlsKeyAction(key, hidden = true), "key $key")
             // With the controls up the key goes on to the button that has the focus.
-            assertEquals(ControlsKeyAction.Pass, controlsKeyAction(key, hidden = false), "key $key")
+            assertEquals(ControlsKeyAction.Use, controlsKeyAction(key, hidden = false), "key $key")
         }
         // Back and a letter are never taken, so the application keeps them.
         assertEquals(ControlsKeyAction.Pass, controlsKeyAction(KeyEvent.KEYCODE_BACK, hidden = true))
         assertEquals(ControlsKeyAction.Pass, controlsKeyAction(KeyEvent.KEYCODE_A, hidden = true))
+        // A volume key shows nothing either.
+        assertEquals(ControlsKeyAction.Pass, controlsKeyAction(KeyEvent.KEYCODE_VOLUME_UP, hidden = true))
     }
 
     @Test
@@ -43,6 +58,15 @@ class ControlsKeysTest {
         // Up and down leave the bar, so focus can move to the buttons.
         assertNull(seekBarKeyStep(KeyEvent.KEYCODE_DPAD_UP))
         assertNull(seekBarKeyStep(KeyEvent.KEYCODE_DPAD_CENTER))
+    }
+
+    @Test
+    fun anInsetCountsOnlyAsFarAsTheViewReachesIntoIt() {
+        assertEquals(48, insetInside(48, distance = 0))
+        assertEquals(18, insetInside(48, distance = 30))
+        assertEquals(0, insetInside(48, distance = 400))
+        // A view that hangs over the edge of its window still has the whole inset.
+        assertEquals(48, insetInside(48, distance = -20))
     }
 
     @Test

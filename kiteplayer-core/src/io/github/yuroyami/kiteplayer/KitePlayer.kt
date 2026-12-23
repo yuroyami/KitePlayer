@@ -208,6 +208,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * Idempotent, and remembered rather than refused while an open or a seek is still running: playback
      * starts as soon as every selected stream can supply it. A caller that wants to know when that
      * happened watches [state].
+     *
+     * An item that ended starts again from its beginning. An item that failed is opened again at the
+     * position it reached, so this is what a button "Try again" calls (#1375).
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun play() {

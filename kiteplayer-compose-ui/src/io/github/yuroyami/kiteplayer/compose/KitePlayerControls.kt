@@ -1,5 +1,12 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.compose
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
@@ -9,7 +16,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -17,18 +23,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.recalculateWindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +50,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -66,76 +76,106 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackKind
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import io.github.yuroyami.kiteplayer.view.ControlsCommand
+import io.github.yuroyami.kiteplayer.view.PictureDrag
+import io.github.yuroyami.kiteplayer.view.SideButton
+import io.github.yuroyami.kiteplayer.view.countsAsLive
+import io.github.yuroyami.kiteplayer.view.pictureDrag
+import io.github.yuroyami.kiteplayer.view.pictureScrubShare
+import io.github.yuroyami.kiteplayer.view.placeSideButtons
 import kotlin.math.roundToInt
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Default controls for [player], drawn over its video: play and pause, previous and next for a
  * queue, the seek bar with its buffered ranges and the times, the volume, menus for the audio and
- * subtitle tracks, the quality and the speed, and full screen and picture-in-picture buttons when
+ * subtitle tracks, the quality and the speed, a button to the live edge of a live stream, a mark
+ * while the player opens or waits for data, what went wrong with an item that cannot play and a
+ * button to try it again, and full screen and picture-in-picture buttons when
  * [onFullScreen] and [onPictureInPicture] are given. Pass it as the controls of [KitePlayerVideo],
  * `KitePlayerVideo(player) { KitePlayerControls(player) }`, or place it over a video yourself; it
  * fills what it is given.
  *
  * [windowInsets] keeps the controls clear of the system bars, a display cutout and the home
  * indicator, by default the safe drawing insets, which are zero on the desktop, as Material's own
- * bars take them: insets an ancestor already consumed are left out, so a player inside a padded
- * screen gets no extra room. The scrim still covers the whole area. Pass `WindowInsets(0, 0, 0, 0)`
+ * bars take them. An inset counts only where the player meets that edge of the window, so a player
+ * inside a padded screen gets no extra room, whether the page consumes its insets or not. The scrim still covers the whole area. Pass `WindowInsets(0, 0, 0, 0)`
  * to turn it off.
  *
  * It is made only from the state holders, [rememberTransportState], [rememberSeekBarState],
  * [rememberVolumeState], [rememberTrackMenuState], [rememberQualityMenuState],
- * [rememberSpeedMenuState] and [rememberControlsVisibility], so an application that wants its own
+ * [rememberSpeedMenuState], [rememberPlaybackStatusState] and [rememberControlsVisibility], so an application that wants its own
  * look builds it from the same parts.
  *
- * - [visibility] decides when the controls show. A tap on the picture shows or hides them, and they
- *   hide by themselves while the player plays. Pass your own to show them from elsewhere.
+ * - [visibility] decides when the controls show. A tap on the picture shows or hides them, a
+ *   mouse that moves shows them, and they hide by themselves while the player plays. Pass your own to show them from elsewhere.
  * - [style] is how they look, and [labels] every word they show or a screen reader says.
  * - The play, previous and next buttons and the seek bar lay out left to right in a right-to-left
  *   layout too, because they stand for time, which does not turn round. Text and the other buttons
  *   follow the layout direction.
- * - Every control is reached by Tab, the arrow keys and a D-pad. Space and the media play-pause key
- *   play or pause from anywhere inside, the left and right arrows move the focused seek bar by ten
+ * - Every button keeps its size in a narrow player. The ones with no place, picture in picture and
+ *   the speed first, stand in one more menu, and full screen keeps its place longest.
+ * - Every control is reached by Tab, the arrow keys and a D-pad. Space plays or pauses from anywhere
+ *   inside, and each media key does what it says there. A key held down does that once. The left and right arrows move the focused seek bar by ten
  *   seconds, and Escape closes a menu. The first key while the controls are hidden only shows them.
  * - While the controls show, subtitles move up above them, and settle back when they hide, unless
  *   the application set the subtitle position itself in between.
  * - On a touch screen, a sideways drag over the picture scrubs, as the seek bar does. The width of
  *   the picture stands for the whole item, or for ten minutes of a longer one.
+ *
+ * Set [isFullScreen] while your application shows the player full screen, so the button of
+ * [onFullScreen] offers the way back.
  *
  * Nothing is drawn while [player] is null.
  */
@@ -149,12 +189,32 @@ public fun KitePlayerControls(
     onFullScreen: (() -> Unit)? = null,
     onPictureInPicture: (() -> Unit)? = null,
     windowInsets: WindowInsets = WindowInsets.safeDrawing,
+    isFullScreen: Boolean = false,
 ) {
     if (player == null) return
-    Controls(rememberControlsSource(player), modifier, visibility, style, labels, onFullScreen, onPictureInPicture, windowInsets)
+    Controls(rememberControlsSource(player), modifier, visibility, style, labels, onFullScreen, onPictureInPicture, windowInsets, isFullScreen)
 }
 
-internal enum class ControlsMenu { Audio, Subtitles, Quality, Speed }
+/** The controls from before their full screen state, kept for compiled callers. */
+@Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun KitePlayerControls(
+    player: KitePlayer?,
+    modifier: Modifier = Modifier,
+    visibility: ControlsVisibility = rememberControlsVisibility(player),
+    style: KitePlayerControlsStyle = DefaultControlsStyle,
+    labels: KitePlayerControlsLabels = DefaultControlsLabels,
+    onFullScreen: (() -> Unit)? = null,
+    onPictureInPicture: (() -> Unit)? = null,
+    windowInsets: WindowInsets = WindowInsets.safeDrawing,
+) {
+    KitePlayerControls(player, modifier, visibility, style, labels, onFullScreen, onPictureInPicture, windowInsets, isFullScreen = false)
+}
+
+/** The menus of the controls. [More] holds the buttons that have no place in the row. */
+internal enum class ControlsMenu(val button: SideButton?) {
+    Audio(SideButton.Audio), Subtitles(SideButton.Subtitles), Quality(SideButton.Quality), Speed(SideButton.Speed), More(null),
+}
 
 /** How far the arrow keys move the seek bar. */
 internal val SeekStep: Duration = 10.seconds
@@ -162,13 +222,12 @@ internal val SeekStep: Duration = 10.seconds
 /** How far the arrow keys move the volume. */
 private const val VolumeStep = 0.1f
 
-/** The most of an item a drag across the whole picture stands for. */
-private val PictureScrubSpan: Duration = 10.minutes
-
 /** Below this width the volume shows as its button alone, as a phone has volume keys. */
 private val WideControls: Dp = 480.dp
 
-private val SeekBarHeight: Dp = 32.dp
+/** As high as a button, so a finger finds it (#1377). */
+private val SeekBarHeight: Dp = 48.dp
+private val VolumeWidth: Dp = 96.dp
 private val ThumbRadius: Dp = 7.dp
 private val PreviewWidth: Dp = 160.dp
 private val MenuShape = RoundedCornerShape(8.dp)
@@ -183,6 +242,7 @@ internal fun Controls(
     onFullScreen: (() -> Unit)?,
     onPictureInPicture: (() -> Unit)?,
     windowInsets: WindowInsets = WindowInsets(0, 0, 0, 0),
+    isFullScreen: Boolean = false,
 ) {
     val transport = rememberTransportState(source)
     val seekBar = rememberSeekBarState(source)
@@ -191,6 +251,7 @@ internal fun Controls(
     val subtitles = rememberTrackMenuState(source, TrackKind.Subtitle, labels)
     val quality = rememberQualityMenuState(source, labels)
     val speed = rememberSpeedMenuState(source, DefaultSpeeds, labels)
+    val status = rememberPlaybackStatusState(source)
 
     var openMenu by remember { mutableStateOf<ControlsMenu?>(null) }
     var menuByKey by remember { mutableStateOf(false) }
@@ -200,8 +261,13 @@ internal fun Controls(
     val playFocus = remember { FocusRequester() }
     var focusPlay by remember { mutableStateOf(false) }
     var focusInside by remember { mutableStateOf(false) }
+    var inMore by remember { mutableStateOf(emptyList<SideButton>()) }
+    // Where the bar stands, in the coordinates of the controls.
+    var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var height by remember { mutableIntStateOf(0) }
+    var barTop by remember { mutableIntStateOf(0) }
     var barHeight by remember { mutableIntStateOf(0) }
+    val keys = remember { ControlsKeys() }
     val focusManager = LocalFocusManager.current
 
     // Whether each menu's button is shown. A menu's focus requester is attached only while its
@@ -212,12 +278,45 @@ internal fun Controls(
         ControlsMenu.Subtitles -> subtitles.options.isNotEmpty()
         ControlsMenu.Quality -> quality.options.size > 2
         ControlsMenu.Speed -> speed.options.isNotEmpty()
+        ControlsMenu.More -> inMore.isNotEmpty()
+    }
+
+    fun shows(button: SideButton): Boolean = when (button) {
+        SideButton.Mute -> true
+        SideButton.PictureInPicture -> onPictureInPicture != null
+        SideButton.FullScreen -> onFullScreen != null
+        else -> buttonShown(ControlsMenu.entries.first { it.button == button })
+    }
+
+    fun label(button: SideButton): String = when (button) {
+        SideButton.Mute -> if (volume.muted) labels.unmute else labels.mute
+        SideButton.Audio -> labels.audio
+        SideButton.Subtitles -> labels.subtitles
+        SideButton.Quality -> labels.quality
+        SideButton.Speed -> labels.speed
+        SideButton.PictureInPicture -> labels.pictureInPicture
+        SideButton.FullScreen -> if (isFullScreen) labels.exitFullScreen else labels.fullScreen
+    }
+
+    // What a press on a button does, in the row or in the menu of the others.
+    fun press(button: SideButton, byKey: Boolean) {
+        when (button) {
+            SideButton.Mute -> volume.toggleMute()
+            SideButton.PictureInPicture -> onPictureInPicture?.invoke()
+            SideButton.FullScreen -> onFullScreen?.invoke()
+            else -> {
+                val menu = ControlsMenu.entries.first { it.button == button }
+                menuByKey = byKey
+                openMenu = if (openMenu == menu) null else menu
+            }
+        }
     }
 
     fun closeMenu() {
         val closing = openMenu ?: return
         openMenu = null
-        if (menuByKey && buttonShown(closing)) returnFocusTo = closing
+        val from = if (closing.button in inMore) ControlsMenu.More else closing
+        if (menuByKey && buttonShown(from)) returnFocusTo = from
     }
 
     // A menu whose button went away closes with it.
@@ -227,7 +326,9 @@ internal fun Controls(
     }
 
     // A scrub or an open menu holds the controls up; the timeout starts again when it lets go.
-    val held = seekBar.scrubbing || openMenu != null
+    // A failed item keeps them up too, with the button that tries it again.
+    val held = seekBar.scrubbing || openMenu != null || status.error != null
+    LaunchedEffect(status.error) { if (status.error != null) visibility.show() }
     SideEffect { visibility.held = held }
     LaunchedEffect(visibility.visible) {
         if (visibility.visible) return@LaunchedEffect
@@ -246,10 +347,9 @@ internal fun Controls(
 
     val lift = remember(source) { SubtitleLift() }
     // How much of the output the bar covers, which the engine keeps subtitles above (#648).
-    // The padding under the bar is covered too, so subtitles stay above the whole of it (#935).
-    val bottomPadding = windowInsets.getBottom(LocalDensity.current)
+    // It covers everything from its top edge down, wherever the insets put that (#935, #1495).
     val wantedLift = if (visibility.visible && height > 0 && barHeight > 0) {
-        ((barHeight + bottomPadding).toFloat() / height).coerceIn(0f, 1f)
+        ((height - barTop).toFloat() / height).coerceIn(0f, 1f)
     } else {
         null
     }
@@ -258,18 +358,39 @@ internal fun Controls(
     }
     DisposableEffect(lift) { onDispose { lift.settle(source) } }
 
-    BoxWithConstraints(
+    fun run(command: ControlsCommand) {
+        when (command) {
+            ControlsCommand.TogglePlay -> transport.togglePlay()
+            ControlsCommand.Play -> transport.play()
+            ControlsCommand.Pause -> transport.pause()
+            ControlsCommand.Next -> transport.next()
+            ControlsCommand.Previous -> transport.previous()
+            ControlsCommand.Forward -> seekBar.stepBy(SeekStep)
+            ControlsCommand.Back -> seekBar.stepBy(-SeekStep)
+        }
+    }
+
+    Box(
         modifier
+            .onGloballyPositioned { area = it }
             .onSizeChanged { height = it.height }
+            .pointerInput(visibility) { showOnMouseMove(visibility) }
+            .onFocusChanged { if (!it.hasFocus) keys.forget() }
             .onPreviewKeyEvent { event ->
-                if (event.key == Key.Spacebar || event.key == Key.MediaPlayPause) {
-                    if (event.type == KeyEventType.KeyDown) {
+                val repeated = keys.isRepeat(event)
+                // A key with Ctrl, Alt or Cmd is a shortcut of the application (#1377).
+                if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return@onPreviewKeyEvent false
+                val command = CommandKeys[event.key]
+                if (command != null) {
+                    // A held key runs on through the film, and does nothing else twice.
+                    val steps = command == ControlsCommand.Forward || command == ControlsCommand.Back
+                    if (event.type == KeyEventType.KeyDown && (!repeated || steps)) {
                         visibility.show()
-                        transport.togglePlay()
+                        run(command)
                     }
                     return@onPreviewKeyEvent true
                 }
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (event.type != KeyEventType.KeyDown || (event.key !in WakeKeys && event.key != Key.Tab)) return@onPreviewKeyEvent false
                 val wasHidden = !visibility.visible
                 visibility.show()
                 // The first press only brings the controls up, as on a television, and focuses play.
@@ -279,10 +400,16 @@ internal fun Controls(
                 }
                 false
             }
-            .onKeyEvent { event -> event.type == KeyEventType.KeyDown && moveFocus(event, focusManager::moveFocus) },
+            .onKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                // A menu that a finger opened has no focus of its own to hear them.
+                if (openMenu != null && (event.key == Key.Escape || event.key == Key.Back)) {
+                    closeMenu()
+                    return@onKeyEvent true
+                }
+                moveFocus(event, focusManager::moveFocus)
+            },
     ) {
-        val wide = maxWidth >= WideControls
-        val tallest = maxHeight
         Box(
             Modifier
                 .matchParentSize()
@@ -294,68 +421,99 @@ internal fun Controls(
                 }
                 .semantics { contentDescription = if (visibility.visible) labels.hideControls else labels.showControls },
         )
+        // The mark of a wait shows without the controls too, in the middle of the picture (#1375).
+        if (status.loading && !visibility.visible) LoadingMark(style, labels, Modifier.align(Alignment.Center))
         if (visibility.visible) {
-            Box(
+            BoxWithConstraints(
                 Modifier
                     .matchParentSize()
                     .background(style.scrimColor)
                     // The scrim covers everything; the controls keep clear of the system bars,
-                    // cutouts and the home indicator of an edge-to-edge screen (#935).
+                    // cutouts and the home indicator of an edge-to-edge screen (#935), as far as the
+                    // player reaches into them (#1495).
+                    .recalculateWindowInsets()
                     .windowInsetsPadding(windowInsets)
                     .onFocusChanged { if (visibility.visible) focusInside = it.hasFocus },
             ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    TransportRow(source, transport, visibility, style, labels, playFocus, Modifier.align(Alignment.Center))
-                }
-                Column(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp)
-                        .padding(bottom = 4.dp)
-                        .onSizeChanged { barHeight = it.height },
-                ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        if (seekBar.seekable) SeekBar(seekBar, visibility, style, labels)
-                        TimeRow(seekBar, style, labels)
+                val wide = maxWidth >= WideControls
+                val tallest = maxHeight
+                val textHeight = with(LocalDensity.current) { (style.textSize * 1.4f).toDp() }
+                // Too low for a play button above the bar, so it goes into the row of buttons (#1493).
+                val joined = tallest < SeekBarHeight + textHeight + style.buttonSize + style.playButtonSize + 4.dp
+                val transportCount = if (!joined) 0 else if (source.snapshot.queue.size > 1) 3 else 1
+                val room = maxWidth - 16.dp - style.buttonSize * transportCount - if (wide) VolumeWidth else 0.dp
+                val row = placeSideButtons(SideButton.entries.filter(::shows), room.value, style.buttonSize.value)
+                SideEffect { inMore = row.inMore }
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        // In the middle of the picture while that is clear of the bar, else in the middle above it.
+                        val place = Alignment { size, space, _ ->
+                            val free = (space.height - size.height).coerceAtLeast(0)
+                            IntOffset((space.width - size.width) / 2, ((space.height + barHeight - size.height) / 2).coerceIn(0, free))
+                        }
+                        val error = status.error
+                        when {
+                            error != null -> FailedItem(source, transport, status, error, visibility, style, labels, Modifier.align(Alignment.Center))
+                            joined -> if (status.loading) LoadingMark(style, labels, Modifier.align(Alignment.Center))
+                            else -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                TransportRow(source, transport, status.loading, visibility, style, labels, playFocus, Modifier.align(place))
+                            }
+                        }
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        ControlButton(
-                            icon = if (volume.muted) ControlIcons.Muted else ControlIcons.Volume,
-                            label = if (volume.muted) labels.unmute else labels.mute,
-                            style = style,
-                            visibility = visibility,
-                            onClick = volume::toggleMute,
-                        )
-                        if (wide) VolumeSlider(volume, visibility, style, labels)
-                        Spacer(Modifier.weight(1f))
-                        MenuButton(ControlsMenu.Audio, buttonShown(ControlsMenu.Audio), ControlIcons.Audio, labels.audio, menuButtons, style, visibility) {
-                            menuByKey = it
-                            openMenu = if (openMenu == ControlsMenu.Audio) null else ControlsMenu.Audio
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp)
+                            .padding(bottom = 4.dp)
+                            .onGloballyPositioned { bar ->
+                                barHeight = bar.size.height
+                                area?.takeIf { it.isAttached }?.let { barTop = it.localPositionOf(bar, Offset.Zero).y.roundToInt() }
+                            },
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (seekBar.seekable) SeekBar(seekBar, visibility, style, labels, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                                LiveButton(seekBar, visibility, style, labels)
+                            }
+                            if (seekBar.behindLive == null) TimeRow(seekBar, style, labels)
                         }
-                        MenuButton(ControlsMenu.Subtitles, buttonShown(ControlsMenu.Subtitles), ControlIcons.Subtitles, labels.subtitles, menuButtons, style, visibility) {
-                            menuByKey = it
-                            openMenu = if (openMenu == ControlsMenu.Subtitles) null else ControlsMenu.Subtitles
-                        }
-                        // The automatic option and one variant leave nothing to choose.
-                        MenuButton(ControlsMenu.Quality, buttonShown(ControlsMenu.Quality), ControlIcons.Quality, labels.quality, menuButtons, style, visibility) {
-                            menuByKey = it
-                            openMenu = if (openMenu == ControlsMenu.Quality) null else ControlsMenu.Quality
-                        }
-                        MenuButton(ControlsMenu.Speed, buttonShown(ControlsMenu.Speed), ControlIcons.Speed, labels.speed, menuButtons, style, visibility) {
-                            menuByKey = it
-                            openMenu = if (openMenu == ControlsMenu.Speed) null else ControlsMenu.Speed
-                        }
-                        onPictureInPicture?.let {
-                            ControlButton(ControlIcons.PictureInPicture, labels.pictureInPicture, style, visibility, it)
-                        }
-                        onFullScreen?.let {
-                            ControlButton(ControlIcons.FullScreen, labels.fullScreen, style, visibility, it)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            if (joined) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Row { TransportButtons(source, transport, visibility, style, labels, playFocus, style.buttonSize, style.iconSize) }
+                                }
+                            }
+                            var spaced = false
+                            for (button in row.shown) {
+                                // The mute button and the volume stand on the left, and the others on the right.
+                                if (button != SideButton.Mute && !spaced) {
+                                    Spacer(Modifier.weight(1f))
+                                    spaced = true
+                                }
+                                val icon = when (button) {
+                                    SideButton.Mute -> if (volume.muted) ControlIcons.Muted else ControlIcons.Volume
+                                    SideButton.Audio -> ControlIcons.Audio
+                                    SideButton.Subtitles -> ControlIcons.Subtitles
+                                    SideButton.Quality -> ControlIcons.Quality
+                                    SideButton.Speed -> ControlIcons.Speed
+                                    SideButton.PictureInPicture -> ControlIcons.PictureInPicture
+                                    SideButton.FullScreen -> if (isFullScreen) ControlIcons.ExitFullScreen else ControlIcons.FullScreen
+                                }
+                                val menu = ControlsMenu.entries.firstOrNull { it.button == button }
+                                SideControl(icon, label(button), menu?.let(menuButtons::getValue), style, visibility) { press(button, it) }
+                                if (button == SideButton.Mute && wide) VolumeSlider(volume, visibility, style, labels)
+                            }
+                            if (row.inMore.isNotEmpty()) {
+                                if (!spaced) Spacer(Modifier.weight(1f))
+                                SideControl(ControlIcons.More, labels.more, menuButtons.getValue(ControlsMenu.More), style, visibility) {
+                                    menuByKey = it
+                                    openMenu = if (openMenu == null) ControlsMenu.More else null
+                                }
+                            }
                         }
                     }
                 }
                 val barDp = with(LocalDensity.current) { barHeight.toDp() }
-                val insetsHeight = with(LocalDensity.current) { (windowInsets.getTop(this) + windowInsets.getBottom(this)).toDp() }
                 if (seekBar.scrubbing) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         ScrubPreview(
@@ -367,23 +525,37 @@ internal fun Controls(
                     }
                 }
                 openMenu?.let { menu ->
-                    val (title, state) = when (menu) {
-                        ControlsMenu.Audio -> labels.audio to audio
-                        ControlsMenu.Subtitles -> labels.subtitles to subtitles
-                        ControlsMenu.Quality -> labels.quality to quality
-                        ControlsMenu.Speed -> labels.speed to speed
+                    val entries = when (menu) {
+                        ControlsMenu.Audio -> audio
+                        ControlsMenu.Subtitles -> subtitles
+                        ControlsMenu.Quality -> quality
+                        ControlsMenu.Speed -> speed
+                        ControlsMenu.More -> null
                     }
+                    val lines = entries?.options?.map { option -> MenuLine(option.key, option.label, option.selected) { entries.select(option); closeMenu() } }
+                        ?: row.inMore.map { button ->
+                            MenuLine(button.name, label(button), selected = null) {
+                                // A menu opens in place of this one, and the others act and close it.
+                                val byKey = menuByKey
+                                if (ControlsMenu.entries.none { it.button == button }) closeMenu()
+                                press(button, byKey)
+                            }
+                        }
+                    // Over a low bar a menu covers it, as there is no room for one above it.
+                    val above = tallest - barDp - 16.dp
+                    val overBar = above < MenuRoom
                     MenuPanel(
-                        title,
-                        state,
+                        menu.button?.let(::label) ?: labels.more,
+                        lines,
                         style,
                         focusFirst = menuByKey,
                         onClose = ::closeMenu,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = 8.dp, bottom = barDp + 4.dp)
-                            .heightIn(max = (tallest - barDp - 16.dp - insetsHeight).coerceAtLeast(96.dp)),
+                            .padding(end = 8.dp, bottom = if (overBar) 4.dp else barDp + 4.dp)
+                            .heightIn(max = if (overBar) tallest - 8.dp else above),
                     )
+                    BackCloses(::closeMenu)
                 }
                 LaunchedEffect(focusPlay) {
                     if (!focusPlay) return@LaunchedEffect
@@ -395,6 +567,9 @@ internal fun Controls(
     }
 }
 
+/** The least height a menu above the bar is worth having. */
+private val MenuRoom: Dp = 144.dp
+
 /** The keys whose first press, while the controls are hidden, only shows them. */
 private val WakeKeys = setOf(
     Key.DirectionLeft,
@@ -403,7 +578,38 @@ private val WakeKeys = setOf(
     Key.DirectionDown,
     Key.DirectionCenter,
     Key.Enter,
+    Key.NumPadEnter,
 )
+
+/** The keys that do what they say wherever the focus is. */
+private val CommandKeys: Map<Key, ControlsCommand> = mapOf(
+    Key.Spacebar to ControlsCommand.TogglePlay,
+    Key.MediaPlayPause to ControlsCommand.TogglePlay,
+    Key.HeadsetHook to ControlsCommand.TogglePlay,
+    Key.MediaPlay to ControlsCommand.Play,
+    Key.MediaPause to ControlsCommand.Pause,
+    Key.MediaStop to ControlsCommand.Pause,
+    Key.MediaNext to ControlsCommand.Next,
+    Key.MediaPrevious to ControlsCommand.Previous,
+    Key.MediaFastForward to ControlsCommand.Forward,
+    Key.MediaSkipForward to ControlsCommand.Forward,
+    Key.MediaRewind to ControlsCommand.Back,
+    Key.MediaSkipBackward to ControlsCommand.Back,
+)
+
+/** Which keys are held down, so a held one counts as one press (#1377). */
+private class ControlsKeys {
+    private val down = mutableSetOf<Key>()
+
+    /** Notes [event], and answers whether it presses a key that was down already. */
+    fun isRepeat(event: KeyEvent): Boolean {
+        if (event.type == KeyEventType.KeyUp) down -= event.key
+        return event.type == KeyEventType.KeyDown && !down.add(event.key)
+    }
+
+    /** A key let go of elsewhere is up. */
+    fun forget() = down.clear()
+}
 
 /** Moves focus for an arrow key no control took, the same on every platform. */
 internal fun moveFocus(event: KeyEvent, move: (FocusDirection) -> Boolean): Boolean {
@@ -421,31 +627,149 @@ internal fun moveFocus(event: KeyEvent, move: (FocusDirection) -> Boolean): Bool
 private fun TransportRow(
     source: ControlsSource,
     transport: TransportState,
+    loading: Boolean,
     visibility: ControlsVisibility,
     style: KitePlayerControlsStyle,
     labels: KitePlayerControlsLabels,
     playFocus: FocusRequester,
     modifier: Modifier,
 ) {
-    val queue = source.snapshot.queue.size > 1
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (queue) {
-            ControlButton(ControlIcons.Previous, labels.previous, style, visibility, transport::previous, enabled = transport.canGoPrevious)
-        }
+        TransportButtons(source, transport, visibility, style, labels, playFocus, style.playButtonSize, style.iconSize * 1.5f, loading)
+    }
+}
+
+/** Play and pause between the moves through a queue, with the mark of a wait round the play button. */
+@Composable
+private fun TransportButtons(
+    source: ControlsSource,
+    transport: TransportState,
+    visibility: ControlsVisibility,
+    style: KitePlayerControlsStyle,
+    labels: KitePlayerControlsLabels,
+    playFocus: FocusRequester,
+    playSize: Dp,
+    playIconSize: Dp,
+    loading: Boolean = false,
+) {
+    val queue = source.snapshot.queue.size > 1
+    if (queue) {
+        ControlButton(ControlIcons.Previous, labels.previous, style, visibility, transport::previous, enabled = transport.canGoPrevious)
+    }
+    Box(contentAlignment = Alignment.Center) {
         ControlButton(
             icon = if (transport.showsPlay) ControlIcons.Play else ControlIcons.Pause,
             label = if (transport.showsPlay) labels.play else labels.pause,
             style = style,
             visibility = visibility,
             onClick = transport::togglePlay,
-            size = style.playButtonSize,
-            iconSize = style.iconSize * 1.5f,
+            size = playSize,
+            iconSize = playIconSize,
             modifier = Modifier.focusRequester(playFocus),
         )
-        if (queue) {
-            ControlButton(ControlIcons.Next, labels.next, style, visibility, transport::next, enabled = transport.canGoNext)
+        if (loading) LoadingMark(style, labels, Modifier, playSize)
+    }
+    if (queue) {
+        ControlButton(ControlIcons.Next, labels.next, style, visibility, transport::next, enabled = transport.canGoNext)
+    }
+}
+
+/** An open ring that turns while the player opens or waits for data (#1375). It takes no presses. */
+@Composable
+private fun LoadingMark(style: KitePlayerControlsStyle, labels: KitePlayerControlsLabels, modifier: Modifier, size: Dp = style.playButtonSize) {
+    val turned by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(durationMillis = 1000, easing = LinearEasing)))
+    Canvas(
+        modifier.size(size).semantics {
+            contentDescription = labels.loading
+            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+        },
+    ) {
+        val stroke = 3.dp.toPx()
+        drawArc(
+            style.contentColor,
+            startAngle = turned,
+            sweepAngle = 270f,
+            useCenter = false,
+            topLeft = Offset(stroke / 2, stroke / 2),
+            size = Size(this.size.width - stroke, this.size.height - stroke),
+            style = Stroke(stroke, cap = StrokeCap.Round),
+        )
+    }
+}
+
+/** What went wrong with an item that cannot play, and the buttons that try it again or leave it (#1375). */
+@Composable
+private fun FailedItem(
+    source: ControlsSource,
+    transport: TransportState,
+    status: PlaybackStatusState,
+    error: PlaybackError,
+    visibility: ControlsVisibility,
+    style: KitePlayerControlsStyle,
+    labels: KitePlayerControlsLabels,
+    modifier: Modifier,
+) {
+    val queue = source.snapshot.queue.size > 1
+    val text = TextStyle(color = style.contentColor, fontSize = style.textSize, textAlign = TextAlign.Center)
+    Column(modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        BasicText(
+            labels.failed(error),
+            Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite },
+            style = text,
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 3,
+        )
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (queue) ControlButton(ControlIcons.Previous, labels.previous, style, visibility, transport::previous, enabled = transport.canGoPrevious)
+                TextButton(labels.retry, labels.retry, null, style, visibility, status::retry, Modifier.background(style.menuColor, CircleShape))
+                if (queue) ControlButton(ControlIcons.Next, labels.next, style, visibility, transport::next, enabled = transport.canGoNext)
+            }
         }
     }
+}
+
+/** A button of words, as high as the others, that a screen reader calls [label] and says stands at [state]. */
+@Composable
+private fun TextButton(
+    text: String,
+    label: String,
+    state: String?,
+    style: KitePlayerControlsStyle,
+    visibility: ControlsVisibility,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Box(
+        modifier
+            .sizeIn(minWidth = style.buttonSize, minHeight = style.buttonSize)
+            .border(2.dp, if (focused) style.focusColor else Color.Transparent, CircleShape)
+            .clip(CircleShape)
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button) {
+                visibility.show()
+                onClick()
+            }
+            .clearAndSetSemantics {
+                contentDescription = label
+                role = Role.Button
+                if (state != null) stateDescription = state
+                onClick { visibility.show(); onClick(); true }
+            }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(text, style = TextStyle(color = style.contentColor, fontSize = style.textSize))
+    }
+}
+
+/** How far a live stream is behind its live edge, which goes there when pressed (#1371). */
+@Composable
+private fun LiveButton(seekBar: SeekBarState, visibility: ControlsVisibility, style: KitePlayerControlsStyle, labels: KitePlayerControlsLabels) {
+    val behind = seekBar.behindLive ?: return
+    val text = if (seekBar.isLive) labels.live else labels.behindLive(behind)
+    TextButton(text, labels.live, text, style, visibility, seekBar::goLive)
 }
 
 @Composable
@@ -483,19 +807,16 @@ private fun ControlButton(
     }
 }
 
-/** A button that opens a menu. [onOpen] learns whether a key pressed it, so the menu takes focus only then. */
+/** A button beside the transport. [onPress] learns whether a key pressed it, so a menu takes focus only then. */
 @Composable
-private fun MenuButton(
-    menu: ControlsMenu,
-    shown: Boolean,
+private fun SideControl(
     icon: ImageVector,
     label: String,
-    focus: Map<ControlsMenu, FocusRequester>,
+    focus: FocusRequester?,
     style: KitePlayerControlsStyle,
     visibility: ControlsVisibility,
-    onOpen: (byKey: Boolean) -> Unit,
+    onPress: (byKey: Boolean) -> Unit,
 ) {
-    if (!shown) return
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     ControlButton(
@@ -503,8 +824,8 @@ private fun MenuButton(
         label,
         style,
         visibility,
-        onClick = { onOpen(focused) },
-        modifier = Modifier.focusRequester(focus.getValue(menu)),
+        onClick = { onPress(focused) },
+        modifier = if (focus != null) Modifier.focusRequester(focus) else Modifier,
         interaction = interaction,
     )
 }
@@ -515,27 +836,33 @@ private fun SeekBar(
     visibility: ControlsVisibility,
     style: KitePlayerControlsStyle,
     labels: KitePlayerControlsLabels,
+    modifier: Modifier,
 ) {
-    val duration = state.duration ?: return
+    val bar = state.span ?: return
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shown = state.scrubTarget ?: state.position
-    val total = duration.toDouble(DurationUnit.SECONDS).toFloat()
     // Whole seconds, so a screen reader is not handed a new value on every tick.
-    val spokenAt = shown.inWholeSeconds.seconds
-    val description = labels.positionOf(spokenAt, duration)
+    val total = bar.length.inWholeSeconds.coerceAtLeast(1).toFloat()
+    val spokenAt = (shown - bar.start).inWholeSeconds.seconds
+    val description = when {
+        !bar.live -> labels.positionOf(spokenAt, bar.length)
+        countsAsLive(bar.end - shown) -> labels.live
+        else -> labels.behindLive(bar.end - shown)
+    }
+    // A screen reader moves the bar by one of these, which an arrow key does too (#1499).
+    val steps = ((bar.length / SeekStep).toInt() - 1).coerceAtLeast(0)
     val fraction = state.fraction
     val buffered = state.buffered
     Canvas(
-        Modifier
-            .fillMaxWidth()
+        modifier
             .height(SeekBarHeight)
             .semantics {
                 contentDescription = labels.seekBar
                 stateDescription = description
-                progressBarRangeInfo = ProgressBarRangeInfo(spokenAt.toDouble(DurationUnit.SECONDS).toFloat().coerceIn(0f, total), 0f..total)
+                progressBarRangeInfo = ProgressBarRangeInfo(spokenAt.toDouble(DurationUnit.SECONDS).toFloat().coerceIn(0f, total), 0f..total, steps)
                 setProgress { seconds ->
-                    if (!state.seekable) return@setProgress false
+                    if (!state.seekable || !seconds.isFinite()) return@setProgress false
                     state.startScrub(seconds / total)
                     state.endScrub()
                     visibility.show()
@@ -599,13 +926,14 @@ private fun VolumeSlider(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Canvas(
             Modifier
-                .width(96.dp)
+                .width(VolumeWidth)
                 .height(style.buttonSize)
                 .semantics {
                     contentDescription = labels.volume
                     stateDescription = labels.volumeLevel(level)
-                    progressBarRangeInfo = ProgressBarRangeInfo(level, 0f..1f)
+                    progressBarRangeInfo = ProgressBarRangeInfo(level, 0f..1f, steps = 9)
                     setProgress { wanted ->
+                        if (!wanted.isFinite()) return@setProgress false
                         state.setLevel(wanted)
                         visibility.show()
                         true
@@ -661,18 +989,20 @@ private fun VolumeSlider(
     }
 }
 
+/** A line of a menu: a choice, selected or not, or a button that has no place in the row, for which that is null. */
+private class MenuLine(val key: String, val label: String, val selected: Boolean?, val onPick: () -> Unit)
+
 @Composable
 private fun MenuPanel(
     title: String,
-    state: TrackMenuState,
+    lines: List<MenuLine>,
     style: KitePlayerControlsStyle,
     focusFirst: Boolean,
     onClose: () -> Unit,
     modifier: Modifier,
 ) {
-    val options = state.options
     val first = remember { FocusRequester() }
-    val firstIndex = options.indexOfFirst { it.selected }.coerceAtLeast(0)
+    val firstIndex = lines.indexOfFirst { it.selected == true }.coerceAtLeast(0)
     val text = TextStyle(color = style.contentColor, fontSize = style.textSize)
     Column(
         modifier
@@ -695,39 +1025,37 @@ private fun MenuPanel(
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
             style = text.copy(color = style.contentColor.copy(alpha = 0.7f)),
         )
-        options.forEachIndexed { index, option ->
-            val interaction = remember(option.label) { MutableInteractionSource() }
+        lines.forEachIndexed { index, line -> key(line.key) {
+            val interaction = remember { MutableInteractionSource() }
             val focused by interaction.collectIsFocusedAsState()
+            val press = if (line.selected != null) {
+                Modifier.selectable(line.selected, interaction, LocalIndication.current, role = Role.RadioButton, onClick = line.onPick)
+            } else {
+                Modifier.clickable(interaction, LocalIndication.current, role = Role.Button, onClick = line.onPick)
+            }
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .then(if (index == firstIndex) Modifier.focusRequester(first) else Modifier)
                     .border(2.dp, if (focused) style.focusColor else Color.Transparent)
-                    .selectable(
-                        selected = option.selected,
-                        interactionSource = interaction,
-                        indication = LocalIndication.current,
-                        role = Role.RadioButton,
-                    ) {
-                        state.select(option)
-                        onClose()
-                    }
+                    .then(press)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Canvas(Modifier.size(16.dp)) {
-                    if (!option.selected) return@Canvas
+                    if (line.selected != true) return@Canvas
                     val w = size.width
                     val stroke = 2.dp.toPx()
                     drawLine(style.accentColor, Offset(w * 0.15f, w * 0.55f), Offset(w * 0.4f, w * 0.8f), stroke, StrokeCap.Round)
                     drawLine(style.accentColor, Offset(w * 0.4f, w * 0.8f), Offset(w * 0.85f, w * 0.25f), stroke, StrokeCap.Round)
                 }
-                BasicText(option.label, Modifier.padding(start = 12.dp), style = text)
+                BasicText(line.label, Modifier.padding(start = 12.dp), style = text)
             }
-        }
+        } }
     }
-    LaunchedEffect(focusFirst) {
-        if (focusFirst && options.isNotEmpty()) first.requestFocus()
+    LaunchedEffect(title, focusFirst) {
+        if (focusFirst && lines.isNotEmpty()) first.requestFocus()
     }
 }
 
@@ -827,10 +1155,10 @@ private suspend fun PointerInputScope.pictureScrub(state: SeekBarState, visibili
         val down = awaitFirstDown(requireUnconsumed = false)
         if (down.type != PointerType.Touch) return@awaitEachGesture
         val from = state.fraction
-        val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
-        val total = state.duration
-        if (!state.seekable || total == null || size.width <= 0) return@awaitEachGesture
-        val span = (minOf(PictureScrubSpan, total) / total).toFloat()
+        val drag = awaitSidewaysDrag(down) ?: return@awaitEachGesture
+        val bar = state.span
+        if (!state.seekable || bar == null || size.width <= 0) return@awaitEachGesture
+        val span = pictureScrubShare(bar)
         fun fractionAt(x: Float) = from + (x - down.position.x) / size.width * span
         state.startScrub(fractionAt(drag.position.x))
         visibility.show()
@@ -842,6 +1170,38 @@ private suspend fun PointerInputScope.pictureScrub(state: SeekBarState, visibili
             }
         } finally {
             if (lifted) state.endScrub() else state.cancelScrub()
+            visibility.show()
+        }
+    }
+}
+
+/**
+ * The move with which the finger of [down] turned out to go sideways, or null when it goes up or
+ * down, which is for whoever holds the player, such as a page that scrolls (#1373), or lets go.
+ */
+private suspend fun AwaitPointerEventScope.awaitSidewaysDrag(down: PointerInputChange): PointerInputChange? {
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return null
+        if (!change.pressed || change.isConsumed) return null
+        val moved = change.position - down.position
+        when (pictureDrag(moved.x, moved.y, viewConfiguration.touchSlop)) {
+            PictureDrag.Undecided -> Unit
+            PictureDrag.NotOurs -> return null
+            PictureDrag.Scrubs -> return change.also { it.consume() }
+        }
+    }
+}
+
+/** A mouse that moves shows the controls and keeps them, four times a second at most (#1496). */
+private suspend fun PointerInputScope.showOnMouseMove(visibility: ControlsVisibility) {
+    awaitPointerEventScope {
+        var shownAt: Long? = null
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val mouse = event.changes.firstOrNull { it.type == PointerType.Mouse } ?: continue
+            if (event.type != PointerEventType.Move || mouse.positionChange() == Offset.Zero) continue
+            if (shownAt?.let { mouse.uptimeMillis - it < 250 } == true) continue
+            shownAt = mouse.uptimeMillis
             visibility.show()
         }
     }

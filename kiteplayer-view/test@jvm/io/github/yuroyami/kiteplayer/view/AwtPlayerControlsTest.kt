@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
@@ -35,7 +37,7 @@ class AwtPlayerControlsTest {
 
     private fun controls(player: ScriptedControlsPlayer): AwtPlayerControls {
         // The timeout never fires here; PlayerControlsModelTest owns it.
-        val model = PlayerControlsModel(player, unconfined, PlayerControlsStrings.Default, 1.hours, DefaultSpeeds, unconfined)
+        val model = PlayerControlsModel(player, unconfined, PlayerControlsStrings.Default, 1.hours, DefaultControlsSpeeds, unconfined)
         return AwtPlayerControls(canvas, model, unconfined) { repaints++ }
     }
 
@@ -48,10 +50,25 @@ class AwtPlayerControlsTest {
         mouse(MouseEvent.MOUSE_RELEASED, at.centerX.toInt(), at.centerY.toInt())
     }
 
-    private fun press(code: Int): Boolean {
-        val event = KeyEvent(canvas, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, code, KeyEvent.CHAR_UNDEFINED)
+    private var now = 1_000L
+
+    /** A key pressed and let go of, half a second after the last one. */
+    private fun press(code: Int, modifiers: Int = 0): Boolean {
+        now += 500
+        val used = keyDown(code, now, modifiers)
+        keyUp(code, now + 80)
+        return used
+    }
+
+    private fun keyDown(code: Int, at: Long, modifiers: Int = 0): Boolean {
+        val event = KeyEvent(canvas, KeyEvent.KEY_PRESSED, at, modifiers, code, KeyEvent.CHAR_UNDEFINED)
         canvas.keyListeners.forEach { it.keyPressed(event) }
         return event.isConsumed
+    }
+
+    private fun keyUp(code: Int, at: Long) {
+        val event = KeyEvent(canvas, KeyEvent.KEY_RELEASED, at, 0, code, KeyEvent.CHAR_UNDEFINED)
+        canvas.keyListeners.forEach { it.keyReleased(event) }
     }
 
     /** What the player was asked, without the subtitle lift every shown bar starts with. */
@@ -131,6 +148,7 @@ class AwtPlayerControlsTest {
         assertFalse(press(KeyEvent.VK_F))
         controls.model.onFullScreen = { fullScreen++ }
         assertTrue(press(KeyEvent.VK_F))
+        // An item with one audio track has nothing to choose.
         assertFalse(press(KeyEvent.VK_A))
         assertEquals(
             listOf("pause", "seek 40s KeyframeThenRefine", "seek 20s KeyframeThenRefine", "volume 729", "muted true"),
@@ -143,6 +161,159 @@ class AwtPlayerControlsTest {
         assertTrue(press(KeyEvent.VK_RIGHT))
         assertTrue(controls.model.state.value.visible)
         assertEquals(5, player.commands.size)
+        controls.close()
+    }
+
+    @Test
+    fun aKeyHeldDownIsOnePress() {
+        val player = ScriptedControlsPlayer(playingSnapshot(), Progress(position = 30.seconds))
+        val controls = controls(player)
+        // Windows and macOS repeat the press alone.
+        repeat(4) { assertTrue(keyDown(KeyEvent.VK_SPACE, 1_000L + it * 30)) }
+        keyUp(KeyEvent.VK_SPACE, 1_200)
+        assertEquals(listOf("pause"), player.commands)
+        // X11 repeats a release and a press of the same moment.
+        keyDown(KeyEvent.VK_M, 2_000)
+        repeat(3) {
+            keyUp(KeyEvent.VK_M, 2_500L + it * 30)
+            keyDown(KeyEvent.VK_M, 2_500L + it * 30)
+        }
+        keyUp(KeyEvent.VK_M, 2_700)
+        assertEquals(listOf("pause", "muted true"), player.commands)
+        // A second press is one of its own.
+        assertTrue(press(KeyEvent.VK_M))
+        assertEquals("muted false", player.commands.last())
+        // An arrow goes on for as long as it is held.
+        repeat(3) { keyDown(KeyEvent.VK_RIGHT, 4_000L + it * 30) }
+        assertEquals(3, player.commands.count { it.startsWith("seek") })
+        controls.close()
+    }
+
+    @Test
+    fun aShortcutOfTheApplicationIsLeftToIt() {
+        val player = ScriptedControlsPlayer(playingSnapshot())
+        val controls = controls(player)
+        for (modifier in listOf(KeyEvent.CTRL_DOWN_MASK, KeyEvent.ALT_DOWN_MASK, KeyEvent.META_DOWN_MASK)) {
+            assertFalse(press(KeyEvent.VK_M, modifier))
+            assertFalse(press(KeyEvent.VK_SPACE, modifier))
+        }
+        assertEquals(emptyList(), player.commands)
+        controls.close()
+    }
+
+    @Test
+    fun onlyTheLeftMouseButtonPresses() {
+        val player = ScriptedControlsPlayer(playingSnapshot())
+        val controls = controls(player)
+        val play = controls.part(AwtControl.Play)
+        for (id in listOf(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED)) {
+            canvas.dispatchEvent(MouseEvent(canvas, id, 0, 0, play.centerX.toInt(), play.centerY.toInt(), 1, true, MouseEvent.BUTTON3))
+        }
+        assertEquals(emptyList(), player.commands)
+        controls.close()
+    }
+
+    @Test
+    fun aMouseThatMovesShowsHiddenControls() {
+        val controls = controls(ScriptedControlsPlayer(playingSnapshot()))
+        controls.model.hide()
+        canvas.dispatchEvent(MouseEvent(canvas, MouseEvent.MOUSE_MOVED, 0, 0, 200, 100, 0, false, MouseEvent.NOBUTTON))
+        assertTrue(controls.model.state.value.visible, "the controls stayed hidden under a moving mouse")
+        controls.close()
+    }
+
+    private val everything = playingSnapshot().copy(
+        queue = List(2) { io.github.yuroyami.kiteplayer.MediaItem("item$it.mp4") },
+        queueIndex = 0,
+        queueOrder = listOf(0, 1),
+        tracks = Tracks(
+            all = listOf(
+                TrackInfo(TrackId(1), TrackKind.Audio, "aac"), TrackInfo(TrackId(2), TrackKind.Audio, "aac"),
+                TrackInfo(TrackId(3), TrackKind.Subtitle, "subrip"),
+            ),
+            variants = List(2) { io.github.yuroyami.kiteplayer.StreamVariant(index = it, bitrate = 1_000_000L * (it + 1)) },
+        ),
+    )
+
+    @Test
+    fun everyButtonOfANarrowCanvasHasItsSizeAndTheRestIsInOneMenu() {
+        val controls = controls(ScriptedControlsPlayer(everything, Progress(position = 10.seconds)))
+        controls.model.onFullScreen = {}
+        controls.model.onPictureInPicture = {}
+        for (width in listOf(320, 360, 390, 640, 960)) {
+            canvas.setSize(width, 220)
+            val layout = controls.layout()
+            val inside = Rectangle(0, 0, width, 220)
+            for ((control, place) in layout.parts) {
+                assertTrue(inside.contains(place), "$control at $width: $place")
+                if (control != AwtControl.Seek && control != AwtControl.Volume) assertEquals(AwtControlsLayout.BUTTON, place.width, "$control at $width")
+                for ((other, taken) in layout.parts) if (other != control) assertFalse(place.intersects(taken), "$control and $other at $width")
+            }
+            assertTrue(AwtControl.FullScreen in layout.parts)
+            // Each button is in the row or in the menu, and never in both.
+            for (side in SideButton.entries) assertTrue((AwtControl.valueOf(side.name) in layout.parts) != (side in layout.inMore), "$side at $width")
+            assertEquals(layout.inMore.isNotEmpty(), AwtControl.More in layout.parts)
+        }
+        assertEquals(emptyList(), controls.layout().inMore, "a wide canvas has room for all of them")
+
+        canvas.setSize(320, 220)
+        var more: List<SideButton>? = null
+        controls.openMore = { buttons, _, _ -> more = buttons }
+        click(controls.part(AwtControl.More))
+        assertEquals(controls.layout().inMore, more)
+        controls.close()
+    }
+
+    @Test
+    fun aLiveStreamHasItsWindowAsABarAndAButtonToItsEdge() {
+        val window = io.github.yuroyami.kiteplayer.LiveWindow(100.seconds, 200.seconds)
+        val player = ScriptedControlsPlayer(playingSnapshot().copy(duration = null), Progress(position = 140.seconds, liveWindow = window))
+        val controls = controls(player)
+        assertEquals(0.4f, controls.model.state.value.fraction)
+        assertEquals("-1:00", controls.model.state.value.positionText)
+        click(controls.part(AwtControl.Live))
+        assertTrue(press(KeyEvent.VK_L))
+        assertEquals(listOf("live", "live"), player.commands)
+        player.progress.value = Progress(position = 190.seconds, liveWindow = window)
+        assertEquals(PlayerControlsStrings.Default.live, controls.model.state.value.positionText)
+        controls.close()
+    }
+
+    @Test
+    fun aFailedItemShowsWhyAndIsTriedAgain() {
+        val player = ScriptedControlsPlayer(
+            playingSnapshot().copy(
+                status = io.github.yuroyami.kiteplayer.PlaybackStatus.Failed,
+                error = io.github.yuroyami.kiteplayer.PlaybackError.Internal("no route to the host"),
+            ),
+        )
+        val controls = controls(player)
+        controls.model.hide()
+        val image = BufferedImage(640, 360, BufferedImage.TYPE_INT_ARGB)
+        image.createGraphics().also { controls.paint(it, 640, 360) }.dispose()
+        val retry = controls.part(AwtControl.Retry)
+        assertTrue(image.getRGB(retry.x + retry.width / 2, retry.y + 3) != 0, "hidden controls hid the button too")
+        assertEquals(listOf(AwtControl.Retry), controls.reachable())
+        click(retry)
+        assertTrue(press(KeyEvent.VK_R))
+        assertEquals(listOf("play", "play"), player.commands)
+        controls.close()
+    }
+
+    @Test
+    fun aScreenReaderStepsABarAndReadsItInSeconds() {
+        val player = ScriptedControlsPlayer(playingSnapshot(), Progress(position = 30.seconds))
+        val controls = controls(player)
+        val seek = AccessibleControl(controls, canvas, AwtControl.Seek).accessibleContext
+        assertEquals(30, seek.accessibleValue.currentAccessibleValue)
+        assertEquals(100, seek.accessibleValue.maximumAccessibleValue)
+        assertEquals(2, seek.accessibleAction.accessibleActionCount)
+        assertTrue(seek.accessibleAction.doAccessibleAction(0))
+        assertTrue(seek.accessibleAction.doAccessibleAction(1))
+        assertEquals(listOf("seek 40s KeyframeThenRefine", "seek 20s KeyframeThenRefine"), player.commands)
+        assertFalse(seek.accessibleValue.setCurrentAccessibleValue(Double.NaN))
+        assertTrue(seek.accessibleValue.setCurrentAccessibleValue(75))
+        assertEquals("seek 1m 15s KeyframeThenRefine", player.commands.last())
         controls.close()
     }
 

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.view
 
@@ -23,7 +23,7 @@ class TvosPlayerControlsTest {
     private val unconfined = CoroutineScope(Dispatchers.Unconfined)
 
     private fun overlay(player: ScriptedControlsPlayer): TvosControlsOverlayView {
-        val model = PlayerControlsModel(player, unconfined, PlayerControlsStrings.Default, 1.hours, DefaultSpeeds, unconfined)
+        val model = PlayerControlsModel(player, unconfined, PlayerControlsStrings.Default, 1.hours, DefaultControlsSpeeds, unconfined)
         return TvosControlsOverlayView(model, unconfined).also {
             it.setFrame(CGRectMake(0.0, 0.0, 1920.0, 1080.0))
             it.layoutIfNeeded()

@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.DemuxPolicy
@@ -83,6 +85,7 @@ internal class ScriptedControlsPlayer(snapshot: PlayerSnapshot = PlayerSnapshot(
 
     override fun setControlsInset(bottom: Float) = record("inset ${thousandths(bottom)}")
 
+    override suspend fun seekToLiveEdge() = record("live")
     override suspend fun next() = record("next")
     override suspend fun previous() = record("previous")
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) = record("select $kind $track")
@@ -106,7 +109,7 @@ internal fun TestScope.controlsModel(
     scope = backgroundScope,
     strings = strings,
     hideAfter = 3.seconds,
-    speeds = DefaultSpeeds,
+    speeds = DefaultControlsSpeeds,
     commands = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
 )
 
@@ -388,13 +391,13 @@ class PlayerControlsModelTest {
         )
         val shown = controlsModel(player).state.value
         assertEquals(
-            listOf(PlayerControlsOption("en", false), PlayerControlsOption("Commentary (fr)", true)),
-            shown.audioTracks,
+            listOf("English" to false, "Commentary (French)" to true),
+            shown.audioTracks.map { it.label to it.selected },
         )
-        assertEquals(listOf(PlayerControlsOption("Off", true), PlayerControlsOption("en", false)), shown.subtitleTracks)
+        assertEquals(listOf("Off" to true, "English" to false), shown.subtitleTracks.map { it.label to it.selected })
         assertEquals(
-            listOf(PlayerControlsOption("Automatic", false), PlayerControlsOption("360p", false), PlayerControlsOption("2.5 Mbps", true)),
-            shown.qualities,
+            listOf("Automatic" to false, "360p" to false, "2.5 Mbps" to true),
+            shown.qualities.map { it.label to it.selected },
         )
         assertEquals(listOf("0.5x", "0.75x", "Normal", "1.25x", "1.5x", "2x"), shown.speeds.map { it.label })
         assertEquals(listOf(false, false, false, false, true, false), shown.speeds.map { it.selected })

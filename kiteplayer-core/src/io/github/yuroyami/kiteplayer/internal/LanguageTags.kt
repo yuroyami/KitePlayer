@@ -213,3 +213,10 @@ internal class LanguagePreferences(tags: List<String>) {
         val SIMPLIFIED_WORDS = setOf("simplified", "hans", "chs", "sc")
     }
 }
+
+/**
+ * The one BCP 47 spelling of the language that [tag] names, such as `fr` for `fre` and `zh-Hant` for
+ * `zho-Hant`, or null when it names no language. For the name of a track in a menu (#1376).
+ */
+@io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+public fun menuLanguageTag(tag: String?): String? = LanguageTag.parse(tag)?.toString()

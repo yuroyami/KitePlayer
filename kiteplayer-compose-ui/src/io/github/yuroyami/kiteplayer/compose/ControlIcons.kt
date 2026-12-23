@@ -116,6 +116,36 @@ internal object ControlIcons {
         }
     }
 
+    val ExitFullScreen: ImageVector by lazy {
+        icon("ExitFullScreen") {
+            stroked {
+                moveTo(9f, 4f)
+                lineTo(9f, 9f)
+                lineTo(4f, 9f)
+                moveTo(20f, 9f)
+                lineTo(15f, 9f)
+                lineTo(15f, 4f)
+                moveTo(15f, 20f)
+                lineTo(15f, 15f)
+                lineTo(20f, 15f)
+                moveTo(4f, 15f)
+                lineTo(9f, 15f)
+                lineTo(9f, 20f)
+            }
+        }
+    }
+
+    /** Three dots, for the menu of the buttons with no place. */
+    val More: ImageVector by lazy {
+        icon("More") {
+            filled {
+                rect(3f, 10f, 4f, 4f)
+                rect(10f, 10f, 4f, 4f)
+                rect(17f, 10f, 4f, 4f)
+            }
+        }
+    }
+
     /** Three sliders, for the qualities. */
     val Quality: ImageVector by lazy {
         icon("Quality") {

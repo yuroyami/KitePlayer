@@ -6,10 +6,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.TrackInfo
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
+import io.github.yuroyami.kiteplayer.view.PlayerControlsStrings
 import kotlin.time.Duration
 
 /**
@@ -49,85 +49,140 @@ public class KitePlayerControlsStyle(
 /**
  * Every word of [KitePlayerControls], in English by default. A screen reader reads the same
  * words, so an application that is not in English passes its own, the times and the track names
- * included, and the controls say nothing it did not give them.
+ * included, and the controls say nothing it did not give them. An application that also has a
+ * native player view translates once, and gives both the same [PlayerControlsStrings].
  */
 @Immutable
 public class KitePlayerControlsLabels(
-    public val play: String = "Play",
-    public val pause: String = "Pause",
-    public val previous: String = "Previous",
-    public val next: String = "Next",
-    public val seekBar: String = "Seek",
-    public val volume: String = "Volume",
-    public val mute: String = "Mute",
-    public val unmute: String = "Unmute",
-    public val audio: String = "Audio",
-    public val subtitles: String = "Subtitles",
-    public val quality: String = "Quality",
-    public val speed: String = "Speed",
-    public val fullScreen: String = "Full screen",
-    public val pictureInPicture: String = "Picture in picture",
+    public val play: String = DefaultStrings.play,
+    public val pause: String = DefaultStrings.pause,
+    public val previous: String = DefaultStrings.previous,
+    public val next: String = DefaultStrings.next,
+    public val seekBar: String = DefaultStrings.seekBar,
+    public val volume: String = DefaultStrings.volume,
+    public val mute: String = DefaultStrings.mute,
+    public val unmute: String = DefaultStrings.unmute,
+    public val audio: String = DefaultStrings.audio,
+    public val subtitles: String = DefaultStrings.subtitles,
+    public val quality: String = DefaultStrings.quality,
+    public val speed: String = DefaultStrings.speed,
+    public val fullScreen: String = DefaultStrings.fullScreen,
+    public val pictureInPicture: String = DefaultStrings.pictureInPicture,
     /** What the picture does when tapped while the controls are hidden. */
-    public val showControls: String = "Show controls",
+    public val showControls: String = DefaultStrings.showControls,
     /** What the picture does when tapped while the controls show. */
-    public val hideControls: String = "Hide controls",
+    public val hideControls: String = DefaultStrings.hideControls,
     /** The first option of the subtitle menu. */
-    public val subtitlesOff: String = "Off",
+    public val subtitlesOff: String = DefaultStrings.subtitlesOff,
     /** The first option of the quality menu, where the player chooses by itself. */
-    public val automaticQuality: String = "Automatic",
+    public val automaticQuality: String = DefaultStrings.automaticQuality,
     /** A time on screen, `1:23` or `1:02:03` by default. */
-    public val time: (Duration) -> String = ::clockText,
+    public val time: (Duration) -> String = DefaultStrings.time,
     /**
      * What a screen reader says the seek bar stands at, from the position and the duration, which is
      * null for a live item. `1:23 of 4:56` by default.
      */
-    public val positionOf: (Duration, Duration?) -> String = ::positionText,
+    public val positionOf: (Duration, Duration?) -> String = DefaultStrings.positionOf,
     /** What a screen reader says the volume stands at, from 0 to 1. `50 percent` by default. */
-    public val volumeLevel: (Float) -> String = { "${(it * 100).roundToInt()} percent" },
-    /** A track in the audio and subtitle menus. [TrackInfo.label] by default: its title and language. */
-    public val trackName: (TrackInfo) -> String = { it.label },
-    /** A quality in the quality menu. Its height, `720p`, by default, else its bitrate. */
-    public val variantName: (StreamVariant) -> String = ::variantText,
+    public val volumeLevel: (Float) -> String = DefaultStrings.volumeLevel,
+    /**
+     * A track in the audio and subtitle menus. By default its title and its language, in the
+     * language of the device, as [TrackInfo.label] with `French` for `fre`. A menu adds a detail
+     * to names that are equal, such as [channelsName].
+     */
+    public val trackName: (TrackInfo) -> String = DefaultStrings.trackName,
+    /**
+     * A quality in the quality menu. Its height, `720p`, by default, else its bitrate. The menu adds
+     * a detail to names that are equal, such as the bitrate.
+     */
+    public val variantName: (StreamVariant) -> String = DefaultStrings.variantName,
     /** A speed in the speed menu. `Normal` for 1 by default, else the factor, `1.5x`. */
-    public val speedName: (Double) -> String = ::speedText,
-)
+    public val speedName: (Double) -> String = DefaultStrings.speedName,
+    /** The full screen button while the player is full screen. */
+    public val exitFullScreen: String = DefaultStrings.exitFullScreen,
+    /** The button that goes to the live edge of a live stream, and what the time says there. */
+    public val live: String = DefaultStrings.live,
+    /** The time of a live stream that plays [Duration] behind its live edge. `-1:23` by default. */
+    public val behindLive: (Duration) -> String = DefaultStrings.behindLive,
+    /** The menu of the buttons that have no place of their own in a narrow player. */
+    public val more: String = DefaultStrings.more,
+    /** What a screen reader says of the mark that shows while the player opens or waits for data. */
+    public val loading: String = DefaultStrings.loading,
+    /** What the controls say of an item that cannot play. */
+    public val failed: (PlaybackError) -> String = DefaultStrings.failed,
+    /** The button that opens a failed item again. */
+    public val retry: String = DefaultStrings.retry,
+    /** The channels of an audio track, where two tracks are equal without them. `5.1` for six by default. */
+    public val channelsName: (Int) -> String = DefaultStrings.channelsName,
+) {
+    /** The words of [strings], as the native player views take them. */
+    public constructor(strings: PlayerControlsStrings) : this(
+        play = strings.play, pause = strings.pause, previous = strings.previous,
+        next = strings.next, seekBar = strings.seekBar, volume = strings.volume,
+        mute = strings.mute, unmute = strings.unmute, audio = strings.audio,
+        subtitles = strings.subtitles, quality = strings.quality, speed = strings.speed,
+        fullScreen = strings.fullScreen, pictureInPicture = strings.pictureInPicture,
+        showControls = strings.showControls, hideControls = strings.hideControls,
+        subtitlesOff = strings.subtitlesOff, automaticQuality = strings.automaticQuality,
+        time = strings.time, positionOf = strings.positionOf, volumeLevel = strings.volumeLevel,
+        trackName = strings.trackName, variantName = strings.variantName,
+        speedName = strings.speedName, exitFullScreen = strings.exitFullScreen, live = strings.live,
+        behindLive = strings.behindLive, more = strings.more, loading = strings.loading,
+        failed = strings.failed, retry = strings.retry, channelsName = strings.channelsName,
+    )
+
+    /** The constructor from before [exitFullScreen], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        play: String = DefaultStrings.play,
+        pause: String = DefaultStrings.pause,
+        previous: String = DefaultStrings.previous,
+        next: String = DefaultStrings.next,
+        seekBar: String = DefaultStrings.seekBar,
+        volume: String = DefaultStrings.volume,
+        mute: String = DefaultStrings.mute,
+        unmute: String = DefaultStrings.unmute,
+        audio: String = DefaultStrings.audio,
+        subtitles: String = DefaultStrings.subtitles,
+        quality: String = DefaultStrings.quality,
+        speed: String = DefaultStrings.speed,
+        fullScreen: String = DefaultStrings.fullScreen,
+        pictureInPicture: String = DefaultStrings.pictureInPicture,
+        showControls: String = DefaultStrings.showControls,
+        hideControls: String = DefaultStrings.hideControls,
+        subtitlesOff: String = DefaultStrings.subtitlesOff,
+        automaticQuality: String = DefaultStrings.automaticQuality,
+        time: (Duration) -> String = DefaultStrings.time,
+        positionOf: (Duration, Duration?) -> String = DefaultStrings.positionOf,
+        volumeLevel: (Float) -> String = DefaultStrings.volumeLevel,
+        trackName: (TrackInfo) -> String = DefaultStrings.trackName,
+        variantName: (StreamVariant) -> String = DefaultStrings.variantName,
+        speedName: (Double) -> String = DefaultStrings.speedName,
+    ) : this(
+        play, pause, previous, next, seekBar, volume, mute, unmute, audio, subtitles, quality,
+        speed, fullScreen, pictureInPicture, showControls, hideControls, subtitlesOff,
+        automaticQuality, time, positionOf, volumeLevel, trackName, variantName, speedName,
+        exitFullScreen = DefaultStrings.exitFullScreen,
+    )
+
+    /** These words as the shared rules of the controls take them. */
+    internal val strings: PlayerControlsStrings = PlayerControlsStrings(
+        play = play, pause = pause, previous = previous, next = next, seekBar = seekBar,
+        volume = volume, mute = mute, unmute = unmute, audio = audio, subtitles = subtitles,
+        quality = quality, speed = speed, fullScreen = fullScreen,
+        pictureInPicture = pictureInPicture, showControls = showControls,
+        hideControls = hideControls, subtitlesOff = subtitlesOff,
+        automaticQuality = automaticQuality, time = time, positionOf = positionOf,
+        volumeLevel = volumeLevel, trackName = trackName, variantName = variantName,
+        speedName = speedName, exitFullScreen = exitFullScreen, live = live,
+        behindLive = behindLive, more = more, loading = loading, failed = failed, retry = retry,
+        channelsName = channelsName,
+    )
+}
+
+/** The English words, which the native views have too. */
+private val DefaultStrings: PlayerControlsStrings get() = PlayerControlsStrings.Default
 
 /** One instance for every default parameter, so a default never defeats Compose's skipping. */
 internal val DefaultControlsLabels: KitePlayerControlsLabels = KitePlayerControlsLabels()
 internal val DefaultControlsStyle: KitePlayerControlsStyle = KitePlayerControlsStyle()
-
-/** `1:23`, or `1:02:03` once there are hours. Minutes are not padded, because a reader says "oh" for a zero. */
-internal fun clockText(value: Duration): String {
-    val total = value.inWholeSeconds.coerceAtLeast(0)
-    val hours = total / 3600
-    val minutes = (total % 3600) / 60
-    val seconds = total % 60
-    val paddedSeconds = if (seconds < 10) "0$seconds" else "$seconds"
-    if (hours == 0L) return "$minutes:$paddedSeconds"
-    val paddedMinutes = if (minutes < 10) "0$minutes" else "$minutes"
-    return "$hours:$paddedMinutes:$paddedSeconds"
-}
-
-private fun positionText(position: Duration, duration: Duration?): String =
-    if (duration == null) clockText(position) else "${clockText(position)} of ${clockText(duration)}"
-
-private fun variantText(variant: StreamVariant): String {
-    variant.height?.let { return "${it}p" }
-    val kilobits = variant.bitrate / 1000
-    if (kilobits < 1000) return "$kilobits kbps"
-    return "${decimalText(variant.bitrate / 1_000_000.0)} Mbps"
-}
-
-private fun speedText(speed: Double): String = if (speed == 1.0) "Normal" else "${decimalText(speed)}x"
-
-/** Up to two decimals, without trailing zeros: 1.5, 0.75, 2. */
-private fun decimalText(value: Double): String {
-    val hundredths = (value * 100).roundToLong()
-    val whole = hundredths / 100
-    val rest = hundredths % 100
-    return when {
-        rest == 0L -> "$whole"
-        rest % 10 == 0L -> "$whole.${rest / 10}"
-        else -> "$whole.${if (rest < 10) "0$rest" else "$rest"}"
-    }
-}

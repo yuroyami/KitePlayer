@@ -1,44 +1,69 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.view
 
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.Menu
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupMenu
+import android.widget.ProgressBar
 import android.widget.TextView
 import io.github.yuroyami.kitecanvas.pixels.toAndroidBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
 
 /** What the controls do with a key before any button sees it. */
-internal enum class ControlsKeyAction { TogglePlay, Wake, Pass }
+internal sealed interface ControlsKeyAction {
+    /** Does [command], from anywhere. */
+    data class Run(val command: ControlsCommand) : ControlsKeyAction
+
+    /** Only shows the controls. */
+    data object Wake : ControlsKeyAction
+
+    /** Goes on to the button with the focus, and keeps the controls up. */
+    data object Use : ControlsKeyAction
+
+    /** No key of the controls, such as a volume key: it goes on, and shows nothing. */
+    data object Pass : ControlsKeyAction
+}
 
 /**
- * Space and the media play-pause key play or pause from anywhere. While the controls are [hidden],
- * the first arrow, D-pad centre or Enter only shows them, as on a television.
+ * Space and the media keys do what they say from anywhere. While the controls are [hidden], the
+ * first arrow, D-pad centre or Enter only shows them, as on a television.
  */
 internal fun controlsKeyAction(keyCode: Int, hidden: Boolean): ControlsKeyAction = when (keyCode) {
-    KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> ControlsKeyAction.TogglePlay
+    KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> ControlsKeyAction.Run(ControlsCommand.TogglePlay)
+    KeyEvent.KEYCODE_MEDIA_PLAY -> ControlsKeyAction.Run(ControlsCommand.Play)
+    KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> ControlsKeyAction.Run(ControlsCommand.Pause)
+    KeyEvent.KEYCODE_MEDIA_NEXT -> ControlsKeyAction.Run(ControlsCommand.Next)
+    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> ControlsKeyAction.Run(ControlsCommand.Previous)
+    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> ControlsKeyAction.Run(ControlsCommand.Forward)
+    KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> ControlsKeyAction.Run(ControlsCommand.Back)
     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-    -> if (hidden) ControlsKeyAction.Wake else ControlsKeyAction.Pass
+    -> if (hidden) ControlsKeyAction.Wake else ControlsKeyAction.Use
+    KeyEvent.KEYCODE_TAB -> ControlsKeyAction.Use
     else -> ControlsKeyAction.Pass
 }
 
@@ -55,6 +80,9 @@ internal fun barFractionAt(x: Float, width: Int, inset: Float): Float {
     if (span <= 0f) return 0f
     return ((x - inset) / span).coerceIn(0f, 1f)
 }
+
+/** What is left of an [inset] of the window for a view that ends [distance] before that edge (#1495). */
+internal fun insetInside(inset: Int, distance: Int): Int = (inset - distance.coerceAtLeast(0)).coerceAtLeast(0)
 
 /**
  * The default controls of a [KitePlayerView]: a transparent layer over the picture with a bar at
@@ -74,28 +102,34 @@ internal class ControlsOverlay(
     private val previous = ControlIconButton(context).apply { setOnClickListener { model.previous() } }
     private val play = ControlIconButton(context).apply { setOnClickListener { model.togglePlay() } }
     private val next = ControlIconButton(context).apply { setOnClickListener { model.next() } }
-    private val mute = ControlIconButton(context).apply { setOnClickListener { model.toggleMute() } }
-    private val menuButtons = PlayerControlsMenu.entries.associateWith { menu ->
+    private val sideButtons = SideButton.entries.associateWith { side ->
         ControlIconButton(context).apply {
-            icon = when (menu) {
-                PlayerControlsMenu.Audio -> ControlIconShapes.Audio
-                PlayerControlsMenu.Subtitles -> ControlIconShapes.Subtitles
-                PlayerControlsMenu.Quality -> ControlIconShapes.Quality
-                PlayerControlsMenu.Speed -> ControlIconShapes.Speed
-            }
-            setOnClickListener { openMenu(menu, this) }
+            setOnClickListener { side.menu?.let { openMenu(it, this) } ?: side.act(model) }
         }
     }
-    private val pictureInPicture = ControlIconButton(context).apply {
-        icon = ControlIconShapes.PictureInPicture
-        setOnClickListener { model.enterPictureInPicture() }
-    }
-    private val fullScreen = ControlIconButton(context).apply {
-        icon = ControlIconShapes.FullScreen
-        setOnClickListener { model.toggleFullScreen() }
-    }
+    private val more = ControlIconButton(context).apply { setOnClickListener { openMore(this) } }
     private val seekBar = ControlsSeekBar(context, model)
     private val time = whiteText()
+    private val live = whiteText().apply { asButton { model.goLive() } }
+    private val loading = ProgressBar(context).apply {
+        visibility = GONE
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+    private val errorText = whiteText().apply {
+        maxLines = 3
+        gravity = Gravity.CENTER
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    private val retry = whiteText().apply {
+        setBackgroundColor(MENU_COLOR)
+        asButton { model.retry() }
+    }
+    private val error = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(16f), 0, dp(16f), 0)
+        visibility = GONE
+    }
     private val scrubTarget = whiteText().apply {
         setBackgroundColor(MENU_COLOR)
         setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
@@ -113,10 +147,18 @@ internal class ControlsOverlay(
     }
 
     private var shown: PlayerControlsSnapshot = model.state.value
+    private val systemInsets = Rect()
+    private val place = IntArray(2)
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var pointer = MotionEvent.INVALID_POINTER_ID
     private var downX = 0f
+    private var downY = 0f
     private var scrubFrom = 0f
     private var scrubbing = false
+
+    /** True once the finger went up or down, or left another one behind, so the touch is neither a scrub nor a tap. */
+    private var notOurs = false
+    private var inMore: List<SideButton> = emptyList()
 
     private val watch: Job
 
@@ -133,19 +175,28 @@ internal class ControlsOverlay(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(transport, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(
-                time,
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8f) },
-            )
-            addView(mute, square())
-            PlayerControlsMenu.entries.forEach { addView(menuButtons.getValue(it), square()) }
-            addView(pictureInPicture, square())
-            addView(fullScreen, square())
+            addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
+            sideButtons.values.forEach { addView(it, square()) }
+            addView(more, square())
         }
-        bar.addView(seekBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(32f)))
+        // The times stand beside the seek bar, so the row of buttons has its whole width for them (#1497).
+        val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
+        val seekRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = LAYOUT_DIRECTION_LTR
+            gravity = Gravity.CENTER_VERTICAL
+            addView(seekBar, LinearLayout.LayoutParams(0, dp(SEEK_DP), 1f))
+            addView(time, LinearLayout.LayoutParams(wrap, wrap).apply { marginStart = dp(8f) })
+            addView(live, LinearLayout.LayoutParams(wrap, dp(BUTTON_DP)).apply { marginStart = dp(8f) })
+        }
+        bar.addView(seekRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, wrap))
         bar.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         addView(scrubTarget, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        addView(loading, LayoutParams(dp(48f), dp(48f), Gravity.CENTER))
+        error.addView(errorText, LinearLayout.LayoutParams(wrap, wrap))
+        error.addView(retry, LinearLayout.LayoutParams(wrap, dp(BUTTON_DP)).apply { topMargin = dp(8f) })
+        addView(error, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         // The layer itself is the picture's button: it holds the focus while the bar is hidden.
         isClickable = true
@@ -158,7 +209,8 @@ internal class ControlsOverlay(
     /**
      * The bar keeps clear of the system bars, a display cutout and the gesture area of an
      * edge-to-edge screen, while the layer still covers the whole picture (#935). Insets an
-     * ancestor consumed never reach this view, so a player inside padded content gets no extra room.
+     * ancestor consumed never reach this view, and the others count only for the part of them that
+     * this view reaches into, so a player inside padded content gets no extra room (#1495).
      */
     @Suppress("DEPRECATION")
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
@@ -176,12 +228,34 @@ internal class ControlsOverlay(
             right = insets.systemWindowInsetRight
             bottom = insets.systemWindowInsetBottom
         }
+        systemInsets.set(left, 0, right, bottom)
+        placeBar()
+        return insets
+    }
+
+    /** Gives the bar the margins that keep it clear of [systemInsets], as far as this view meets them. */
+    private fun placeBar() {
+        val window = rootView
+        var left = systemInsets.left
+        var right = systemInsets.right
+        var bottom = systemInsets.bottom
+        if (width > 0 && height > 0 && window.width > 0 && window.height > 0) {
+            getLocationInWindow(place)
+            left = insetInside(left, place[0])
+            right = insetInside(right, window.width - (place[0] + width))
+            bottom = insetInside(bottom, window.height - (place[1] + height))
+        }
         val params = bar.layoutParams as? LayoutParams
         if (params != null && (params.leftMargin != left || params.rightMargin != right || params.bottomMargin != bottom)) {
             params.setMargins(left, 0, right, bottom)
             bar.layoutParams = params
         }
-        return insets
+    }
+
+    /** Asks for the insets, which Android gives to a view added to a window only when something asks (#1366). */
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        requestApplyInsets()
     }
 
     /** Stops following the model, which the caller closes. */
@@ -202,7 +276,29 @@ internal class ControlsOverlay(
         textDirection = TEXT_DIRECTION_LTR
     }
 
-    private fun square(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(dp(48f), dp(48f))
+    private fun TextView.asButton(onPress: () -> Unit) {
+        gravity = Gravity.CENTER
+        setPadding(dp(12f), 0, dp(12f), 0)
+        minWidth = dp(BUTTON_DP)
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onPress() }
+        accessibilityDelegate = object : AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = "android.widget.Button"
+            }
+        }
+        // The same ring that an icon has with the focus of a D-pad.
+        onFocusChangeListener = OnFocusChangeListener { _, focused ->
+            foreground = if (focused) GradientDrawable().apply {
+                cornerRadius = BUTTON_DP / 2 * density
+                setStroke(dp(2f), FOCUS_COLOR)
+            } else null
+        }
+    }
+
+    private fun square(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP))
 
     private fun render(now: PlayerControlsSnapshot) {
         val words = model.strings
@@ -215,41 +311,71 @@ internal class ControlsOverlay(
         previous.show(now.hasQueue, ControlIconShapes.Previous, words.previous, now.canGoPrevious)
         play.show(true, if (now.showsPlay) ControlIconShapes.Play else ControlIconShapes.Pause, if (now.showsPlay) words.play else words.pause)
         next.show(now.hasQueue, ControlIconShapes.Next, words.next, now.canGoNext)
-        mute.show(true, if (now.muted) ControlIconShapes.Muted else ControlIconShapes.Volume, if (now.muted) words.unmute else words.mute)
-        menuButtons.forEach { (menu, button) ->
-            val label = when (menu) {
-                PlayerControlsMenu.Audio -> words.audio
-                PlayerControlsMenu.Subtitles -> words.subtitles
-                PlayerControlsMenu.Quality -> words.quality
-                PlayerControlsMenu.Speed -> words.speed
-            }
-            button.show(now.offers(menu), button.icon, label)
-        }
-        pictureInPicture.show(now.canPictureInPicture, pictureInPicture.icon, words.pictureInPicture)
-        fullScreen.show(now.canFullScreen, fullScreen.icon, words.fullScreen)
+        showSideButtons(now)
+        live.showText(now.positionText.takeIf { now.behindLive != null })
+        live.contentDescription = words.live
+        loading.visibility = if (now.loading) VISIBLE else GONE
+        loading.contentDescription = words.loading
+        error.visibility = if (now.errorText != null) VISIBLE else GONE
+        errorText.showText(now.errorText)
+        retry.showText(words.retry)
 
         seekBar.visibility = if (now.seekable) VISIBLE else GONE
         seekBar.show(now, words.seekBar)
-        val times = now.durationText?.let { "${now.positionText} / $it" } ?: now.positionText
-        if (time.text.toString() != times) time.text = times
-        val target = now.scrubText
-        scrubTarget.visibility = if (target != null) VISIBLE else GONE
-        if (target != null && scrubTarget.text.toString() != target) scrubTarget.text = target
+        time.showText(now.timesText.takeIf { now.behindLive == null })
+        scrubTarget.showText(now.scrubText)
+    }
+
+    private fun TextView.showText(now: String?) {
+        visibility = if (now != null) VISIBLE else GONE
+        if (now != null && text.toString() != now) text = now
+    }
+
+    /** Shows the side buttons that have a place, and the menu that holds the others (#1497). */
+    private fun showSideButtons(now: PlayerControlsSnapshot) {
+        val transport = if (now.hasQueue) 3 else 1
+        val margins = (bar.layoutParams as? LayoutParams)?.let { it.leftMargin + it.rightMargin } ?: 0
+        val room = width - margins - bar.paddingLeft - bar.paddingRight - transport * dp(BUTTON_DP)
+        // Before the first layout every button shows, and the layout asks again.
+        val row = if (width == 0) SideButtons(now.sideButtons(), emptyList()) else placeSideButtons(now.sideButtons(), room.toFloat(), dp(BUTTON_DP).toFloat())
+        inMore = row.inMore
+        sideButtons.forEach { (side, button) -> button.show(side in row.shown, side.icon(now), side.label(now, model.strings)) }
+        more.show(row.inMore.isNotEmpty(), ControlIconShapes.More, model.strings.more)
     }
 
     private fun openMenu(menu: PlayerControlsMenu, anchor: View) {
         val popup = PopupMenu(context, anchor)
-        shown.options(menu).forEachIndexed { index, option ->
-            popup.menu.add(MENU_GROUP, index, index, option.label).apply {
-                isCheckable = true
-                isChecked = option.selected
+        addChoices(popup.menu, menu)
+        show(popup)
+    }
+
+    private fun openMore(anchor: View) {
+        val popup = PopupMenu(context, anchor)
+        for (side in inMore) {
+            val label = side.label(shown, model.strings)
+            val menu = side.menu
+            if (menu != null) {
+                addChoices(popup.menu.addSubMenu(label), menu)
+            } else {
+                popup.menu.add(label).setOnMenuItemClickListener { side.act(model); true }
             }
         }
-        popup.menu.setGroupCheckable(MENU_GROUP, true, true)
-        popup.setOnMenuItemClickListener { item ->
-            model.select(menu, item.itemId)
-            true
+        show(popup)
+    }
+
+    private fun addChoices(into: Menu, menu: PlayerControlsMenu) {
+        for (option in shown.options(menu)) {
+            into.add(MENU_GROUP, Menu.NONE, Menu.NONE, option.label).apply {
+                isCheckable = true
+                isChecked = option.selected
+                // The option itself, not its place: the list can change while the menu is open (#1374).
+                setOnMenuItemClickListener { model.select(menu, option); true }
+            }
         }
+        into.setGroupCheckable(MENU_GROUP, true, true)
+    }
+
+    private fun show(popup: PopupMenu) {
         // An open menu keeps the controls up; the timeout starts again when it closes.
         popup.setOnDismissListener { model.hold(false) }
         model.hold(true)
@@ -258,8 +384,20 @@ internal class ControlsOverlay(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        // Subtitles stand above the bar while it shows.
-        if (bar.visibility == VISIBLE && height > 0) model.barShare = bar.height.toFloat() / height
+        // Subtitles stand above the bar while it shows, wherever its margin puts it (#1366).
+        if (bar.visibility == VISIBLE && height > 0) model.barShare = (height - bar.top).toFloat() / height
+        // A new size or place can change what the insets take and what has a place. Asked for after
+        // this layout, because a layout asked for inside one can be lost.
+        if (changed) post {
+            placeBar()
+            showSideButtons(shown)
+        }
+    }
+
+    /** Each step of a screen reader from one control to the next counts as a use of them (#1367). */
+    override fun onRequestSendAccessibilityEvent(child: View, event: AccessibilityEvent): Boolean {
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED && shown.visible) model.poke()
+        return super.onRequestSendAccessibilityEvent(child, event)
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -271,23 +409,39 @@ internal class ControlsOverlay(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                pointer = event.getPointerId(0)
                 downX = event.x
+                downY = event.y
                 scrubFrom = shown.fraction
                 scrubbing = false
+                notOurs = false
             }
             MotionEvent.ACTION_MOVE -> {
+                // The finger that began it, whatever the others do.
+                val index = event.findPointerIndex(pointer)
                 // A finger scrubs; a mouse drag does not, and a tap still shows or hides.
-                val finger = event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
-                if (!scrubbing && finger && shown.seekable && width > 0 && abs(event.x - downX) > touchSlop) {
-                    scrubbing = true
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                    model.beginScrub(pictureFraction(event.x))
-                } else if (scrubbing) {
-                    model.moveScrub(pictureFraction(event.x))
+                if (index >= 0 && scrubbing) {
+                    model.moveScrub(pictureFraction(event.getX(index)))
+                } else if (index >= 0 && !notOurs && event.getToolType(index) == MotionEvent.TOOL_TYPE_FINGER) {
+                    val x = event.getX(index)
+                    when (pictureDrag(x - downX, event.getY(index) - downY, touchSlop.toFloat())) {
+                        PictureDrag.Undecided -> Unit
+                        PictureDrag.NotOurs -> notOurs = true
+                        PictureDrag.Scrubs -> if (shown.seekable && width > 0) {
+                            scrubbing = true
+                            parent?.requestDisallowInterceptTouchEvent(true)
+                            model.beginScrub(pictureFraction(x))
+                        }
+                    }
                 }
             }
+            MotionEvent.ACTION_POINTER_UP -> if (event.getPointerId(event.actionIndex) == pointer) {
+                if (scrubbing) model.endScrub()
+                scrubbing = false
+                notOurs = true
+            }
             MotionEvent.ACTION_UP -> {
-                if (scrubbing) model.endScrub() else performClick()
+                if (scrubbing) model.endScrub() else if (!notOurs) performClick()
                 scrubbing = false
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -302,9 +456,11 @@ internal class ControlsOverlay(
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // With the focus on the layer itself the bar is as far away as when it is hidden.
-        when (controlsKeyAction(event.keyCode, hidden = !shown.visible || isFocused)) {
-            ControlsKeyAction.TogglePlay -> {
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) model.togglePlay()
+        when (val action = controlsKeyAction(event.keyCode, hidden = !shown.visible || isFocused)) {
+            is ControlsKeyAction.Run -> {
+                // A held key runs on through the film, and does nothing else twice.
+                val steps = action.command == ControlsCommand.Forward || action.command == ControlsCommand.Back
+                if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || steps)) model.run(action.command)
                 return true
             }
             ControlsKeyAction.Wake -> {
@@ -315,7 +471,8 @@ internal class ControlsOverlay(
                 }
                 return true
             }
-            ControlsKeyAction.Pass -> if (event.action == KeyEvent.ACTION_DOWN) model.poke()
+            ControlsKeyAction.Use -> if (event.action == KeyEvent.ACTION_DOWN) model.poke()
+            ControlsKeyAction.Pass -> Unit
         }
         return super.dispatchKeyEvent(event)
     }
@@ -324,7 +481,12 @@ internal class ControlsOverlay(
         const val CONTENT_COLOR = 0xFFFFFFFF.toInt()
         const val SCRIM_COLOR = 0x8C000000.toInt()
         const val MENU_COLOR = 0xF0202124.toInt()
+        const val FOCUS_COLOR = 0xFF8AB4F8.toInt()
         const val MENU_GROUP = 1
+        const val BUTTON_DP = 48f
+
+        /** As high as a button, so a finger finds it (#1377). */
+        const val SEEK_DP = 48f
     }
 }
 
@@ -432,8 +594,8 @@ internal class ControlsSeekBar(context: Context, private val model: PlayerContro
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
-        val total = shown.duration?.toDouble(DurationUnit.SECONDS)?.toFloat() ?: return
-        val at = (shown.scrubTarget ?: shown.position).inWholeSeconds.toFloat().coerceIn(0f, total)
+        val total = shown.seekLength?.toDouble(DurationUnit.SECONDS)?.toFloat() ?: return
+        val at = (total * shown.fraction).toInt().toFloat()
         @Suppress("DEPRECATION")
         info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT, 0f, total, at)
         if (!shown.seekable) return
@@ -447,9 +609,9 @@ internal class ControlsSeekBar(context: Context, private val model: PlayerContro
             AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> model.stepBy(PlayerControlsModel.SeekStep)
             AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> model.stepBy(-PlayerControlsModel.SeekStep)
             android.R.id.accessibilityActionSetProgress -> {
-                val total = shown.duration?.toDouble(DurationUnit.SECONDS)?.toFloat()
+                val total = shown.seekLength?.toDouble(DurationUnit.SECONDS)?.toFloat()
                 val wanted = arguments?.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, Float.NaN) ?: Float.NaN
-                if (total == null || total <= 0f || wanted.isNaN() || !shown.seekable) return false
+                if (total == null || total <= 0f || !wanted.isFinite() || !shown.seekable) return false
                 model.beginScrub(wanted / total)
                 model.endScrub()
             }

@@ -120,6 +120,24 @@ internal object ControlIconShapes {
         }
     }
 
+    val ExitFullScreen = icon {
+        stroked {
+            corner(9.0, 4.0, 9.0, 9.0, 4.0, 9.0)
+            corner(20.0, 9.0, 15.0, 9.0, 15.0, 4.0)
+            corner(15.0, 20.0, 15.0, 15.0, 20.0, 15.0)
+            corner(4.0, 15.0, 9.0, 15.0, 9.0, 20.0)
+        }
+    }
+
+    /** Three dots, for the menu of the buttons with no place. */
+    val More = icon {
+        filled {
+            circle(5.0, 12.0, 2.0)
+            circle(12.0, 12.0, 2.0)
+            circle(19.0, 12.0, 2.0)
+        }
+    }
+
     val PictureInPicture = icon {
         filledEvenOdd {
             rect(2.0, 4.0, 20.0, 16.0)
@@ -130,7 +148,8 @@ internal object ControlIconShapes {
 
     /** Every icon, for the checks that cover all of them. */
     val All: List<List<IconLayer>> = listOf(
-        Play, Pause, Previous, Next, Volume, Muted, Audio, Subtitles, Quality, Speed, FullScreen, PictureInPicture,
+        Play, Pause, Previous, Next, Volume, Muted, Audio, Subtitles, Quality, Speed, FullScreen, ExitFullScreen, More,
+        PictureInPicture,
     )
 
     /** The side of the grid every icon is drawn on. */

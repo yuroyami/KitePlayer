@@ -1,9 +1,10 @@
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.Progress
+import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.TrackKind
@@ -16,6 +17,10 @@ import platform.CoreGraphics.CGRectMake
 import platform.UIKit.UIAction
 import platform.UIKit.UIControlEventTouchUpInside
 import platform.UIKit.UIImageRenderingMode
+import platform.UIKit.UIKeyboardHIDUsageKeyboardF
+import platform.UIKit.UIKeyboardHIDUsageKeyboardM
+import platform.UIKit.UIKeyboardHIDUsageKeyboardRightArrow
+import platform.UIKit.UIKeyboardHIDUsageKeyboardSpacebar
 import platform.UIKit.UIMenuElementState
 import platform.UIKit.accessibilityLabel
 import kotlin.math.abs
@@ -39,7 +44,7 @@ class IosPlayerControlsTest {
 
     private fun overlay(player: ScriptedControlsPlayer): ControlsOverlayView {
         // The timeout never fires here; PlayerControlsModelTest owns it.
-        val model = PlayerControlsModel(player, unconfined, PlayerControlsStrings.Default, 1.hours, DefaultSpeeds, unconfined)
+        val model = PlayerControlsModel(player, unconfined, PlayerControlsStrings.Default, 1.hours, DefaultControlsSpeeds, unconfined)
         return ControlsOverlayView(model, unconfined).also {
             it.setFrame(CGRectMake(0.0, 0.0, 400.0, 300.0))
             it.layoutIfNeeded()
@@ -57,10 +62,10 @@ class IosPlayerControlsTest {
         assertEquals("Pause", overlay.playButton.accessibilityLabel)
         overlay.playButton.sendActionsForControlEvents(UIControlEventTouchUpInside)
         overlay.nextButton.sendActionsForControlEvents(UIControlEventTouchUpInside)
-        overlay.muteButton.sendActionsForControlEvents(UIControlEventTouchUpInside)
+        overlay.sideButtons.getValue(SideButton.Mute).sendActionsForControlEvents(UIControlEventTouchUpInside)
         assertEquals(listOf("pause", "next", "muted true"), player.commands)
         assertEquals("Play", overlay.playButton.accessibilityLabel)
-        assertEquals("Unmute", overlay.muteButton.accessibilityLabel)
+        assertEquals("Unmute", overlay.sideButtons.getValue(SideButton.Mute).accessibilityLabel)
         // The first item has nothing before it, so its button is there and disabled.
         assertFalse(overlay.previousButton.hidden)
         assertFalse(overlay.previousButton.enabled)
@@ -127,9 +132,9 @@ class IosPlayerControlsTest {
         val player = ScriptedControlsPlayer(playingSnapshot())
         val overlay = overlay(player)
         assertFalse(overlay.bar.hidden)
-        // 8 of margin, 32 of seek bar and 44 of buttons, of 300 points.
-        assertEquals(84f / 300f, overlay.model.barShare)
-        assertEquals(listOf("inset 280"), player.calls)
+        // 8 of margin, 48 of seek bar and 44 of buttons, of 300 points.
+        assertEquals(100f / 300f, overlay.model.barShare)
+        assertEquals(listOf("inset 333"), player.calls)
 
         overlay.pictureTapped()
         assertTrue(overlay.bar.hidden)
@@ -140,7 +145,7 @@ class IosPlayerControlsTest {
         overlay.pictureTapped()
         assertFalse(overlay.bar.hidden)
         overlay.layoutIfNeeded()
-        assertEquals(216.0, overlay.picture.frame.useContents { size.height })
+        assertEquals(200.0, overlay.picture.frame.useContents { size.height })
         overlay.close()
     }
 
@@ -155,20 +160,59 @@ class IosPlayerControlsTest {
         )
         val player = ScriptedControlsPlayer(playingSnapshot().copy(tracks = tracks))
         val overlay = overlay(player)
-        val audio = overlay.menuButtons.getValue(PlayerControlsMenu.Audio)
+        val audio = overlay.sideButtons.getValue(SideButton.Audio)
         assertFalse(audio.hidden)
         assertTrue(audio.showsMenuAsPrimaryAction)
         assertEquals("Audio", audio.accessibilityLabel)
         val choices = assertNotNull(audio.menu).children.map { it as UIAction }
-        assertEquals(listOf("en", "fr"), choices.map { it.title })
+        assertEquals(player.state.value.tracks.audio.map { PlayerControlsStrings.Default.trackName(it) }, choices.map { it.title })
         assertEquals(listOf(UIMenuElementState.UIMenuElementStateOff, UIMenuElementState.UIMenuElementStateOn), choices.map { it.state })
         // An item with no subtitles and no variants has no button for either.
-        assertTrue(overlay.menuButtons.getValue(PlayerControlsMenu.Subtitles).hidden)
-        assertTrue(overlay.menuButtons.getValue(PlayerControlsMenu.Quality).hidden)
-        assertFalse(overlay.menuButtons.getValue(PlayerControlsMenu.Speed).hidden)
+        assertTrue(overlay.sideButtons.getValue(SideButton.Subtitles).hidden)
+        assertTrue(overlay.sideButtons.getValue(SideButton.Quality).hidden)
+        assertFalse(overlay.sideButtons.getValue(SideButton.Speed).hidden)
 
         overlay.model.select(PlayerControlsMenu.Audio, 0)
         assertEquals("select Audio stream1", player.commands.last())
+        overlay.close()
+    }
+
+    @Test
+    fun everyButtonKeepsItsSizeInANarrowViewAndTheRestIsInOneMenu() {
+        val tracks = Tracks(
+            all = listOf(1, 2).map { TrackInfo(TrackId(it), TrackKind.Audio, "aac") } + TrackInfo(TrackId(3), TrackKind.Subtitle, "subrip"),
+            variants = listOf(StreamVariant(index = 0, bitrate = 1_000_000), StreamVariant(index = 1, bitrate = 2_000_000)),
+        )
+        val items = List(2) { MediaItem("item$it.mp4") }
+        val overlay = overlay(ScriptedControlsPlayer(playingSnapshot().copy(tracks = tracks, queue = items, queueIndex = 0, queueOrder = listOf(0, 1))))
+        overlay.model.onFullScreen = {}
+        overlay.model.onPictureInPicture = {}
+        for (width in listOf(320.0, 360.0, 390.0)) {
+            overlay.setFrame(CGRectMake(0.0, 0.0, width, 300.0))
+            overlay.layoutIfNeeded()
+            val shown = (listOf(overlay.previousButton, overlay.playButton, overlay.nextButton, overlay.moreButton) + overlay.sideButtons.values)
+                .filterNot { it.hidden }
+                .map { button -> button.frame.useContents { origin.x to size.width } }
+                .sortedBy { it.first }
+            assertTrue(shown.all { it.second == 44.0 }, "$width: $shown")
+            assertTrue(shown.zipWithNext().all { (a, b) -> a.first + a.second <= b.first }, "$width: $shown")
+            assertTrue(shown.first().first >= 0.0 && shown.last().let { it.first + it.second } <= width, "$width: $shown")
+            assertFalse(overlay.sideButtons.getValue(SideButton.FullScreen).hidden)
+            assertFalse(overlay.moreButton.hidden)
+        }
+        overlay.close()
+    }
+
+    @Test
+    fun theKeysOfAKeyboardDoWhatTheyDoOnTheDesktop() {
+        val player = ScriptedControlsPlayer(playingSnapshot(), Progress(position = 30.seconds))
+        val overlay = overlay(player)
+        assertTrue(overlay.keyPressed(UIKeyboardHIDUsageKeyboardSpacebar))
+        assertTrue(overlay.keyPressed(UIKeyboardHIDUsageKeyboardRightArrow))
+        assertTrue(overlay.keyPressed(UIKeyboardHIDUsageKeyboardM))
+        // F is the application's key until it gives a full screen action.
+        assertFalse(overlay.keyPressed(UIKeyboardHIDUsageKeyboardF))
+        assertEquals(listOf("pause", "seek 40s KeyframeThenRefine", "muted true"), player.commands)
         overlay.close()
     }
 

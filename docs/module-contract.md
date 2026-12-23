@@ -404,12 +404,21 @@ its own look builds it from these; the default controls use nothing else.
   `requestSeek` with `KeyframeThenRefine`, and the engine merges the steps and refines the last
   one, so the end asks for nothing more; a cancel seeks back to where the scrub started.
   `stepBy(delta)` jumps from the position. `preview` is `KitePlayer.thumbnailAt` for the scrub
-  target, or null.
+  target, or null. A scrub ends by itself when the player goes to another item, and with a next
+  item in the queue it stops a second short of the end, or a held finger would skip through the
+  queue (#1494). A live stream with a window has a seek bar over that window (#1371): `behindLive`
+  is the distance to the live edge, `isLive` is true within 30 seconds of it, because a player
+  holds a few segments between itself and the edge, and `goLive()` goes there.
+- `PlaybackStatusState`: `loading`, true once the player has opened or buffered for half a second,
+  `error`, the reason of a failed item, and `retry()`, which plays it again from where it stopped
+  (#1375).
 - `TrackMenuState`: a list of `TrackMenuOption`s, each with a `label` and `selected`, and
   `select(option)`. Made by `rememberTrackMenuState(player, kind)` for audio or subtitles, where
   subtitles have an off option first; by `rememberQualityMenuState(player)`, with an automatic
   option first and the variants after it; and by `rememberSpeedMenuState(player, speeds)`. Every
-  track is listed with its title and language, never cycled one per press.
+  track is listed with its title and its language, in the words of the device, never cycled one
+  per press. Two equal names get a detail that tells them apart, such as the channels or the
+  bitrate, and a pick goes by the track and not by its place in the list (#1374, #1376).
 - `VolumeState`: `level` in 0..1, `muted`, `setLevel(level)` and `toggleMute()`. The level
   follows hearing through a cube, as mpv's volume does: the amplitude is the level cubed, so half
   the slider is an eighth of the amplitude, about 18 dB down. A volume above 1 shows as a full
@@ -418,12 +427,15 @@ its own look builds it from these; the default controls use nothing else.
   `rememberControlsVisibility(player, timeout = 3.seconds)`. The controls hide after the timeout
   only while the player was asked to play, and any interaction, a key press or a scrub starts the
   timeout again; a scrub or an open menu holds them up. A tap on the picture toggles them, and a
-  tap and the timeout both hide them the same way.
+  tap and the timeout both hide them the same way. A mouse that moves shows them (#1496). Under
+  TalkBack and VoiceOver they stay (#1367).
 
 **The default controls.** `KitePlayerControls(player, modifier, visibility, style, labels,
-onFullScreen, onPictureInPicture)` draws play and pause, previous and next for a queue, the seek
+onFullScreen, onPictureInPicture, windowInsets, isFullScreen)` draws play and pause, previous and next for a queue, the seek
 bar with its buffered ranges and the times, the volume, menus for audio, subtitles, quality and
-speed, and full screen and picture-in-picture buttons when their callbacks are given. It is made
+speed, a button to the live edge of a live stream, a mark while the player waits, the reason of a
+failure with a button that tries again, and full screen and picture-in-picture buttons when their
+callbacks are given. `isFullScreen` turns the full screen button into the way back. It is made
 only from the state holders above, from Compose Foundation and `compose.ui`.
 
 - Look: `KitePlayerControlsStyle`, with colours and sizes and a default, in place of a theme.
@@ -433,14 +445,19 @@ only from the state holders above, from Compose Foundation and `compose.ui`.
 - Icons are our own vectors. Play, previous, next and the seek bar are never mirrored: the whole
   transport row and the seek bar lay out left to right in a right-to-left layout too, as Media3
   learned in androidx/media issue 227. Text still follows the layout direction.
-- Every control is focusable and reached by a D-pad and by the keyboard. Space and the media
-  play-pause key toggle playback from whichever control has focus, the arrow keys step the
+- Every control is focusable and reached by a D-pad and by the keyboard. Space toggles
+  playback from whichever control has focus, and each media key does what it says, once for as long
+  as it is held (#1377). A key with Ctrl, Alt or Cmd is left to the application. The arrow keys step the
   focused seek bar by 10 seconds and the focused volume by a tenth, and Escape closes a menu and
   gives focus back to its button. While the controls are hidden, the first arrow, D-pad centre
   or Enter only shows them and focuses play, as a television player does. Focus draws a ring in
   the style's focus colour.
 - A menu button shows only when there is something to choose: two audio tracks, one subtitle
   track, two qualities. Below 480 dp of width the volume shows as its mute button alone.
+- Every button keeps its size. In a narrow player the ones with no place go into one more menu:
+  full screen keeps its place longest, then the subtitles, the audio, the quality, the speed,
+  picture in picture and the mute button (#1497). The play button stands above the bar, and in a
+  player with too little height for that, in the row of buttons (#1493).
 - Every control has a role and a label. The seek bar and the volume, which Compose has no slider
   role for, carry `progressBarRangeInfo` and a `setProgress` action, as the visualiser's panel
   does (#326), and state the position and duration in words.
@@ -451,7 +468,10 @@ only from the state holders above, from Compose Foundation and `compose.ui`.
   subtitle position, which a memento taken during a pause then saved for good.
 - On a touch screen, a horizontal drag over the picture scrubs, showing the target time, and
   seeks where the finger lifts. The width of the picture stands for the whole item, or for ten
-  minutes of a longer one. A mouse drag does not scrub.
+  minutes of a longer one. A mouse drag does not scrub, and a finger that goes up or down is left
+  to the page around the player (#1373).
+- An inset of the window counts only where the player meets that edge, and subtitles are lifted by
+  the place the bar really has (#1495).
 
 **The option on `KitePlayerVideo`.** A new overload takes a required
 `controls: @Composable BoxScope.() -> Unit` after the existing parameters and draws it over the
@@ -477,13 +497,15 @@ The second half of #469, for an application without Compose. Everything lives in
 `kiteplayer-view`, in the `io.github.yuroyami.kiteplayer.view` package. No module gains a
 dependency.
 
-**The switch.** `KitePlayerView`, `KitePlayerUIView` and `KitePlayerAwtView` each have the same five
+**The switch.** `KitePlayerView`, `KitePlayerUIView` and `KitePlayerAwtView` each have the same six
 members, and the controls are off until the application asks:
 
 - `showsControls: Boolean`, false by default. Android has no XML attribute for it.
 - `controlsStrings: PlayerControlsStrings`, the words, in English by default.
 - `onFullScreen: (() -> Unit)?` and `onPictureInPicture: (() -> Unit)?`. Each button exists only
   while its callback is set, because the window belongs to the application.
+- `isFullScreen: Boolean`, which the application sets while it shows the player full screen, so the
+  button offers the way back.
 - `controls: PlayerControlsModel?`, the model behind the controls, or null while they are off or
   the view has no player.
 
@@ -491,9 +513,10 @@ members, and the controls are off until the application asks:
 in it. Its `state` is a `StateFlow` of `PlayerControlsSnapshot`, one immutable value with all a
 set of controls draws: `visible`, `showsPlay`, the queue flags, `position`, `duration`,
 `seekable`, `scrubTarget`, `fraction`, `buffered`, the texts of the times, `volumeLevel`,
-`muted`, and the choices of the four menus of `PlayerControlsMenu` as `PlayerControlsOption`
-values. Its commands are `togglePlay`, `previous`, `next`, `beginScrub`, `moveScrub`, `endScrub`,
-`cancelScrub`, `stepBy`, `setVolumeLevel`, `toggleMute`, `select(menu, index)`, `toggleFullScreen`,
+`muted`, `behindLive`, `loading`, `errorText`, `fullScreen`, and the choices of the four menus of
+`PlayerControlsMenu` as `PlayerControlsOption` values. Its commands are `togglePlay`, `play`,
+`pause`, `retry`, `previous`, `next`, `goLive`, `beginScrub`, `moveScrub`, `endScrub`,
+`cancelScrub`, `stepBy`, `setVolumeLevel`, `toggleMute`, `select(menu, option)`, `toggleFullScreen`,
 `enterPictureInPicture`, `poke`, `wake`, `hide`, `toggleVisible`, `hold` and `close`. An
 application that draws its own controls in a native toolkit builds them from this model.
 
@@ -501,8 +524,8 @@ The model follows the rules of the Compose controls: the play button shows play 
 was asked to play, the controls hide after the timeout only while the player plays, a drag of the
 seek bar asks for `SeekMode.KeyframeThenRefine` seeks, the volume slider follows the cube of its
 position, and subtitles stay above the controls through the engine's controls inset while they show.
-It mirrors those rules; it does not share code with `kiteplayer-compose-ui`, which keeps its own
-state holders. `PlayerControlsStrings` has the same keys and the same English words as
+Both sets take their rules from `ControlsRules.kt` in this module, so a rule is written once
+(#1272); each keeps its own state on top of them. `PlayerControlsStrings` has the same keys and the same English words as
 `KitePlayerControlsLabels`.
 
 **What each view draws.** All three show play and pause, previous and next for a queue, the seek
@@ -515,17 +538,20 @@ layout, and the icons are never mirrored.
   `PopupMenu` for the menus. A horizontal drag over the picture scrubs and shows the target time.
   The seek bar reports a range to TalkBack and takes its set-progress and scroll actions. The
   D-pad reaches every control, and the first key press while the controls are hidden only shows
-  them. An open menu keeps the controls up.
+  them. An open menu keeps the controls up. Every media key does what it says.
 - iOS: `UIButton` objects with path icons, a `UISlider` over the buffered ranges, and `UIMenu` for
   the menus. A sideways drag over the picture scrubs. VoiceOver reads every button by its label
-  and adjusts the seek bar. The slider is made when the view first enters a window.
+  and moves the seek bar by ten seconds a step. The slider is made when the view first enters a
+  window. The keys of a hardware keyboard are those of the desktop, once the player was tapped.
 - Desktop: the controls are painted with Java2D into each frame the renderer shows, because the
   view is a heavyweight `Canvas` and nothing a toolkit draws shows above it. The renderer must be
   an `AwtControlsCanvas`, as the default renderer is; with another renderer the view paints the
   controls itself. A volume slider shows from 480 pixels of width. Space plays or pauses, the left
   and right arrows move ten seconds, the up and down arrows change the volume, M mutes and F asks
-  for full screen. Each control is an accessible child of the view with a name, a role and an
-  action.
+  for full screen. N and B open the next and the previous item, A, C, Q and S open the menus of the
+  audio, the subtitles, the quality and the speed, P asks for picture in picture, L goes to the live
+  edge and R tries a failed item again. Each control is an accessible child of the view with a name,
+  a role and an action, and a bar has one action for a step up and one for a step down (#1499).
 
 For the desktop, `AwtCanvasVideoRenderer` in `kiteplayer-output` gains `setDecoration` and
 `repaint`, with the `AwtCanvasDecoration` interface, and `DesktopAwtPlayerViewRenderer` in

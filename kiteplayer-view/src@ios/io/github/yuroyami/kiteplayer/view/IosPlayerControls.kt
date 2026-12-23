@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+@file:OptIn(ExperimentalForeignApi::class, BetaInteropApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.view
 
@@ -45,7 +45,34 @@ import platform.UIKit.UIMenu
 import platform.UIKit.UIMenuElementState
 import platform.UIKit.UIPanGestureRecognizer
 import platform.UIKit.UISemanticContentAttributeForceLeftToRight
+import platform.UIKit.UIActivityIndicatorView
+import platform.UIKit.UIActivityIndicatorViewStyleLarge
+import platform.UIKit.UIFontMetrics
+import platform.UIKit.UIGestureRecognizer
+import platform.UIKit.UIKey
+import platform.UIKit.UIKeyModifierAlternate
+import platform.UIKit.UIKeyModifierCommand
+import platform.UIKit.UIKeyModifierControl
+import platform.UIKit.UIKeyboardHIDUsageKeyboardA
+import platform.UIKit.UIKeyboardHIDUsageKeyboardB
+import platform.UIKit.UIKeyboardHIDUsageKeyboardC
+import platform.UIKit.UIKeyboardHIDUsageKeyboardDownArrow
+import platform.UIKit.UIKeyboardHIDUsageKeyboardF
+import platform.UIKit.UIKeyboardHIDUsageKeyboardL
+import platform.UIKit.UIKeyboardHIDUsageKeyboardLeftArrow
+import platform.UIKit.UIKeyboardHIDUsageKeyboardM
+import platform.UIKit.UIKeyboardHIDUsageKeyboardN
+import platform.UIKit.UIKeyboardHIDUsageKeyboardP
+import platform.UIKit.UIKeyboardHIDUsageKeyboardQ
+import platform.UIKit.UIKeyboardHIDUsageKeyboardR
+import platform.UIKit.UIKeyboardHIDUsageKeyboardRightArrow
+import platform.UIKit.UIKeyboardHIDUsageKeyboardS
+import platform.UIKit.UIKeyboardHIDUsageKeyboardSpacebar
+import platform.UIKit.UIKeyboardHIDUsageKeyboardUpArrow
+import platform.UIKit.UIPress
+import platform.UIKit.UIPressesEvent
 import platform.UIKit.UISlider
+import platform.UIKit.adjustsFontForContentSizeCategory
 import platform.UIKit.UITapGestureRecognizer
 import platform.UIKit.UIView
 import platform.UIKit.NSTextAlignmentCenter
@@ -55,7 +82,6 @@ import platform.UIKit.setAccessibilityTraits
 import platform.UIKit.setAccessibilityValue
 import platform.UIKit.setIsAccessibilityElement
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -70,24 +96,22 @@ internal class ControlsOverlayView(
 ) : UIView(frame = CGRectZero.readValue()) {
 
     /** The part over the picture. It takes the taps and the drags, and VoiceOver meets it as the video. */
-    val picture = UIView(frame = CGRectZero.readValue())
+    val picture = PictureView()
     val bar = UIView(frame = CGRectZero.readValue())
     val previousButton = iconButton(ControlIconShapes.Previous) { model.previous() }
     val playButton = iconButton(ControlIconShapes.Play) { model.togglePlay() }
     val nextButton = iconButton(ControlIconShapes.Next) { model.next() }
-    val muteButton = iconButton(ControlIconShapes.Volume) { model.toggleMute() }
-    val pictureInPictureButton = iconButton(ControlIconShapes.PictureInPicture) { model.enterPictureInPicture() }
-    val fullScreenButton = iconButton(ControlIconShapes.FullScreen) { model.toggleFullScreen() }
-    val menuButtons: Map<PlayerControlsMenu, UIButton> = PlayerControlsMenu.entries.associateWith { menu ->
-        val shape = when (menu) {
-            PlayerControlsMenu.Audio -> ControlIconShapes.Audio
-            PlayerControlsMenu.Subtitles -> ControlIconShapes.Subtitles
-            PlayerControlsMenu.Quality -> ControlIconShapes.Quality
-            PlayerControlsMenu.Speed -> ControlIconShapes.Speed
-        }
-        // The press only starts the timeout again: UIKit does not say when its menu opens or closes.
-        iconButton(shape) { model.poke() }.apply { showsMenuAsPrimaryAction = true }
+    val sideButtons: Map<SideButton, UIButton> = SideButton.entries.associateWith { side ->
+        val shape = side.icon(model.state.value)
+        if (side.menu == null) iconButton(shape) { side.act(model) } else menuButton(shape)
     }
+    val moreButton = menuButton(ControlIconShapes.More)
+
+    /** The time of a live stream, which goes back to the live edge when pressed. */
+    val liveButton = textButton { model.goLive() }
+    val spinner = UIActivityIndicatorView(activityIndicatorStyle = UIActivityIndicatorViewStyleLarge)
+    val errorLabel = whiteLabel()
+    val retryButton = textButton { model.retry() }
 
     /**
      * The seek bar, made when this view first enters a window. A slider made in a process with no
@@ -103,9 +127,10 @@ internal class ControlsOverlayView(
     private var shown: PlayerControlsSnapshot = model.state.value
     private var menusShown: Map<PlayerControlsMenu, List<PlayerControlsOption>> = emptyMap()
     private var playShowsPlay: Boolean? = null
-    private var muteShowsMuted: Boolean? = null
+    private val sideIcons = mutableMapOf<SideButton, List<IconLayer>>()
+    private var inMore: List<SideButton> = emptyList()
+    private var moreShown: List<Pair<SideButton, List<PlayerControlsOption>>>? = null
     private var panFrom = 0f
-    private var panScrubs = false
     private var seekLeft = 0.0
     private var seekWidth = 0.0
     private val watch: Job
@@ -118,11 +143,20 @@ internal class ControlsOverlayView(
         bar.layer.addSublayer(trackLayer)
         trackLayer.backgroundColor = UIColor.whiteColor.colorWithAlphaComponent(0.24).CGColor
         trackLayer.cornerRadius = TRACK_HEIGHT / 2
-        listOf(previousButton, playButton, nextButton, muteButton, pictureInPictureButton, fullScreenButton).forEach(bar::addSubview)
-        menuButtons.values.forEach(bar::addSubview)
+        listOf(previousButton, playButton, nextButton, moreButton, liveButton).forEach(bar::addSubview)
+        sideButtons.values.forEach(bar::addSubview)
         bar.addSubview(timeLabel)
+        spinner.color = UIColor.whiteColor
+        spinner.hidesWhenStopped = true
+        addSubview(spinner)
+        errorLabel.textAlignment = NSTextAlignmentCenter
+        errorLabel.numberOfLines = 3
+        retryButton.backgroundColor = MenuColor
+        retryButton.layer.cornerRadius = 8.0
+        addSubview(errorLabel)
+        addSubview(retryButton)
 
-        scrubLabel.backgroundColor = UIColor.colorWithRed(0.125, green = 0.129, blue = 0.141, alpha = 0.94)
+        scrubLabel.backgroundColor = MenuColor
         scrubLabel.textAlignment = NSTextAlignmentCenter
         scrubLabel.layer.cornerRadius = 8.0
         scrubLabel.clipsToBounds = true
@@ -144,7 +178,7 @@ internal class ControlsOverlayView(
     }
 
     private fun installSeekBar() {
-        val slider = UISlider(frame = CGRectZero.readValue())
+        val slider = StepSlider(model)
         slider.minimumTrackTintColor = UIColor.whiteColor
         // The track and the buffered ranges are drawn behind the slider, so its own track is clear.
         slider.maximumTrackTintColor = UIColor.clearColor
@@ -181,9 +215,30 @@ internal class ControlsOverlayView(
         return button
     }
 
+    /** A button that shows a menu, which keeps the controls up for as long as it is open. */
+    private fun menuButton(shape: List<IconLayer>): UIButton = MenuButton { open -> if (open) model.poke(); model.hold(open) }.apply {
+        setImage(iconImage(shape), forState = UIControlStateNormal)
+        tintColor = UIColor.whiteColor
+        showsMenuAsPrimaryAction = true
+    }
+
+    private fun textButton(onPress: () -> Unit): UIButton {
+        val button = UIButton(frame = CGRectZero.readValue())
+        button.setTitleColor(UIColor.whiteColor, forState = UIControlStateNormal)
+        button.titleLabel?.font = scaledFont()
+        button.titleLabel?.adjustsFontForContentSizeCategory = true
+        button.addAction(UIAction.actionWithHandler { _ -> onPress() }, forControlEvents = UIControlEventTouchUpInside)
+        return button
+    }
+
+    /** The text size of the system, up to what the bar has room for (#1377). */
+    private fun scaledFont(): UIFont =
+        UIFontMetrics.defaultMetrics.scaledFontForFont(UIFont.monospacedDigitSystemFontOfSize(14.0, weight = 0.0), maximumPointSize = 22.0)
+
     private fun whiteLabel(): UILabel = UILabel(frame = CGRectZero.readValue()).apply {
         textColor = UIColor.whiteColor
-        font = UIFont.monospacedDigitSystemFontOfSize(14.0, weight = 0.0)
+        font = scaledFont()
+        adjustsFontForContentSizeCategory = true
     }
 
     /** A finger came down on the slider at [value]. */
@@ -202,11 +257,13 @@ internal class ControlsOverlayView(
     /** The finger left the slider. */
     internal fun seekReleased() = model.endScrub()
 
-    /** Whether the bar has a seek bar now. A live item has none. */
+    /** Whether the bar has a seek bar now. A live item with no window has none. */
     internal val showsSeekBar: Boolean get() = !trackLayer.hidden
 
     @ObjCAction
     fun pictureTapped() {
+        // The keys of a hardware keyboard come to the player that was touched last, as on the desktop.
+        val _ = becomeFirstResponder()
         model.toggleVisible()
     }
 
@@ -215,32 +272,75 @@ internal class ControlsOverlayView(
         val width = picture.bounds.useContents { size.width }
         val moved = recognizer.translationInView(picture)
         val dx = moved.useContents { x }
-        val dy = moved.useContents { y }
         when (recognizer.state) {
+            // The picture lets only a sideways drag begin, so the others go on to the application.
             UIGestureRecognizerStateBegan -> {
-                // Only a sideways drag scrubs; an upward one is left to the application.
-                panScrubs = shown.seekable && width > 0.0 && abs(dx) >= abs(dy)
                 panFrom = shown.fraction
-                if (panScrubs) model.beginScrub(model.pictureScrubFraction(panFrom, (dx / width).toFloat()))
+                if (width > 0.0) model.beginScrub(model.pictureScrubFraction(panFrom, (dx / width).toFloat()))
             }
-            UIGestureRecognizerStateChanged -> if (panScrubs) model.moveScrub(model.pictureScrubFraction(panFrom, (dx / width).toFloat()))
-            UIGestureRecognizerStateEnded -> {
-                if (panScrubs) model.endScrub()
-                panScrubs = false
-            }
-            UIGestureRecognizerStateCancelled -> {
-                if (panScrubs) model.cancelScrub()
-                panScrubs = false
-            }
+            UIGestureRecognizerStateChanged -> if (width > 0.0) model.moveScrub(model.pictureScrubFraction(panFrom, (dx / width).toFloat()))
+            UIGestureRecognizerStateEnded -> model.endScrub()
+            UIGestureRecognizerStateCancelled -> model.cancelScrub()
             else -> Unit
         }
+    }
+
+    override fun canBecomeFirstResponder(): Boolean = true
+
+    /** The keys of a hardware keyboard, the same as in the desktop view (#1377). */
+    override fun pressesBegan(presses: Set<*>, withEvent: UIPressesEvent?) {
+        val others = presses.filterNot { press -> (press as? UIPress)?.key?.let(::keyPressed) == true }.toSet()
+        if (others.isNotEmpty()) super.pressesBegan(others, withEvent)
+    }
+
+    private fun keyPressed(key: UIKey): Boolean {
+        // A key with Ctrl, Alt or Cmd is a shortcut of the application.
+        val shortcut = UIKeyModifierControl or UIKeyModifierAlternate or UIKeyModifierCommand
+        return key.modifierFlags and shortcut == 0L && keyPressed(key.keyCode)
+    }
+
+    /** Does what the key [code] does, and answers false for one the controls do not take. */
+    internal fun keyPressed(code: Long): Boolean {
+        val arrows = code == UIKeyboardHIDUsageKeyboardLeftArrow || code == UIKeyboardHIDUsageKeyboardRightArrow ||
+            code == UIKeyboardHIDUsageKeyboardUpArrow || code == UIKeyboardHIDUsageKeyboardDownArrow
+        // The first arrow while the controls are hidden only shows them.
+        if (arrows && model.wake()) return true
+        when (code) {
+            UIKeyboardHIDUsageKeyboardSpacebar -> model.togglePlay()
+            UIKeyboardHIDUsageKeyboardLeftArrow -> model.stepBy(-PlayerControlsModel.SeekStep)
+            UIKeyboardHIDUsageKeyboardRightArrow -> model.stepBy(PlayerControlsModel.SeekStep)
+            UIKeyboardHIDUsageKeyboardUpArrow -> model.setVolumeLevel(shown.volumeLevel + PlayerControlsModel.VOLUME_STEP)
+            UIKeyboardHIDUsageKeyboardDownArrow -> model.setVolumeLevel(shown.volumeLevel - PlayerControlsModel.VOLUME_STEP)
+            UIKeyboardHIDUsageKeyboardN -> if (shown.canGoNext) model.next() else return false
+            UIKeyboardHIDUsageKeyboardB -> if (shown.canGoPrevious) model.previous() else return false
+            UIKeyboardHIDUsageKeyboardL -> if (shown.behindLive != null) model.goLive() else return false
+            UIKeyboardHIDUsageKeyboardR -> if (shown.errorText != null) model.retry() else return false
+            UIKeyboardHIDUsageKeyboardM -> model.toggleMute()
+            UIKeyboardHIDUsageKeyboardF -> if (shown.canFullScreen) model.toggleFullScreen() else return false
+            UIKeyboardHIDUsageKeyboardP -> if (shown.canPictureInPicture) model.enterPictureInPicture() else return false
+            UIKeyboardHIDUsageKeyboardA -> return openMenu(SideButton.Audio)
+            UIKeyboardHIDUsageKeyboardC -> return openMenu(SideButton.Subtitles)
+            UIKeyboardHIDUsageKeyboardQ -> return openMenu(SideButton.Quality)
+            UIKeyboardHIDUsageKeyboardS -> return openMenu(SideButton.Speed)
+            else -> return false
+        }
+        return true
+    }
+
+    /** Opens the menu of [side] as a press on its button does, which a key can do since iOS 17.4. */
+    private fun openMenu(side: SideButton): Boolean {
+        model.poke()
+        val button = if (side in inMore) moreButton else sideButtons.getValue(side)
+        if (button.hidden || !button.respondsToSelector(NSSelectorFromString("performPrimaryAction"))) return false
+        button.performPrimaryAction()
+        return true
     }
 
     private fun render(now: PlayerControlsSnapshot) {
         val words = model.strings
         val layoutChanged = now.visible != shown.visible || now.seekable != shown.seekable || now.hasQueue != shown.hasQueue ||
-            now.canFullScreen != shown.canFullScreen || now.canPictureInPicture != shown.canPictureInPicture ||
-            PlayerControlsMenu.entries.any { now.offers(it) != shown.offers(it) }
+            now.sideButtons() != shown.sideButtons() || now.timesText.length != shown.timesText.length ||
+            (now.behindLive == null) != (shown.behindLive == null) || now.errorText != shown.errorText
         shown = now
         bar.hidden = !now.visible
         picture.setAccessibilityHint(if (now.visible) words.hideControls else words.showControls)
@@ -250,36 +350,29 @@ internal class ControlsOverlayView(
             playButton.setImage(iconImage(if (now.showsPlay) ControlIconShapes.Play else ControlIconShapes.Pause), forState = UIControlStateNormal)
         }
         playButton.setAccessibilityLabel(if (now.showsPlay) words.play else words.pause)
-        if (muteShowsMuted != now.muted) {
-            muteShowsMuted = now.muted
-            muteButton.setImage(iconImage(if (now.muted) ControlIconShapes.Muted else ControlIconShapes.Volume), forState = UIControlStateNormal)
-        }
-        muteButton.setAccessibilityLabel(if (now.muted) words.unmute else words.mute)
         previousButton.hidden = !now.hasQueue
         previousButton.enabled = now.canGoPrevious
         previousButton.setAccessibilityLabel(words.previous)
         nextButton.hidden = !now.hasQueue
         nextButton.enabled = now.canGoNext
         nextButton.setAccessibilityLabel(words.next)
-        pictureInPictureButton.hidden = !now.canPictureInPicture
-        pictureInPictureButton.setAccessibilityLabel(words.pictureInPicture)
-        fullScreenButton.hidden = !now.canFullScreen
-        fullScreenButton.setAccessibilityLabel(words.fullScreen)
-
-        menuButtons.forEach { (menu, button) ->
-            val title = when (menu) {
-                PlayerControlsMenu.Audio -> words.audio
-                PlayerControlsMenu.Subtitles -> words.subtitles
-                PlayerControlsMenu.Quality -> words.quality
-                PlayerControlsMenu.Speed -> words.speed
+        SideButton.entries.forEach { side ->
+            val button = sideButtons.getValue(side)
+            val icon = side.icon(now)
+            if (sideIcons[side] !== icon) {
+                sideIcons[side] = icon
+                button.setImage(iconImage(icon), forState = UIControlStateNormal)
             }
-            button.hidden = !now.offers(menu)
+            val title = side.label(now, words)
             button.setAccessibilityLabel(title)
-            val options = now.options(menu)
+            val menu = side.menu ?: return@forEach
             // A menu is rebuilt only when its choices change, so an open one is not replaced on every tick.
+            val options = now.options(menu)
             if (menusShown[menu] != options) button.menu = menuOf(menu, title, options)
         }
         menusShown = PlayerControlsMenu.entries.associateWith { now.options(it) }
+        moreButton.setAccessibilityLabel(words.more)
+        placeSideButtons()
 
         trackLayer.hidden = !now.seekable
         seekBar?.let { slider ->
@@ -288,7 +381,18 @@ internal class ControlsOverlayView(
             slider.setAccessibilityLabel(words.seekBar)
             slider.setAccessibilityValue(now.seekBarValueText)
         }
-        timeLabel.text = now.durationText?.let { "${now.positionText} / $it" } ?: now.positionText
+        timeLabel.text = now.timesText
+        timeLabel.hidden = now.behindLive != null
+        liveButton.hidden = now.behindLive == null
+        liveButton.setTitle(now.positionText, forState = UIControlStateNormal)
+        liveButton.setAccessibilityLabel(words.live)
+        liveButton.setAccessibilityValue(now.positionText)
+        spinner.setAccessibilityLabel(words.loading)
+        if (now.loading) spinner.startAnimating() else spinner.stopAnimating()
+        errorLabel.hidden = now.errorText == null
+        errorLabel.text = now.errorText
+        retryButton.hidden = now.errorText == null
+        retryButton.setTitle(words.retry, forState = UIControlStateNormal)
         scrubLabel.hidden = now.scrubText == null
         now.scrubText?.let { scrubLabel.text = it }
         layoutBuffered()
@@ -296,12 +400,36 @@ internal class ControlsOverlayView(
     }
 
     private fun menuOf(menu: PlayerControlsMenu, title: String, options: List<PlayerControlsOption>): UIMenu {
-        val actions = options.mapIndexed { index, option ->
-            UIAction.actionWithTitle(option.label, image = null, identifier = null) { _ -> model.select(menu, index) }.apply {
+        val actions = options.map { option ->
+            // The option itself, not its place: the list can change while the menu is open (#1374).
+            UIAction.actionWithTitle(option.label, image = null, identifier = null) { _ -> model.select(menu, option) }.apply {
                 state = if (option.selected) UIMenuElementState.UIMenuElementStateOn else UIMenuElementState.UIMenuElementStateOff
             }
         }
         return UIMenu.menuWithTitle(title, children = actions)
+    }
+
+    /** Shows the side buttons that have a place, and gives the others to the menu of [moreButton] (#1497). */
+    private fun placeSideButtons() {
+        val wanted = shown.sideButtons()
+        val width = bounds.useContents { size.width } - safeAreaInsets.useContents { left + right } - 2 * MARGIN
+        val transport = if (shown.hasQueue) 3 else 1
+        val row = if (width <= 0.0) SideButtons(wanted, emptyList()) else placeSideButtons(wanted, (width - transport * BUTTON).toFloat(), BUTTON.toFloat())
+        inMore = row.inMore
+        sideButtons.forEach { (side, button) -> button.hidden = side !in row.shown }
+        moreButton.hidden = row.inMore.isEmpty()
+        val held = row.inMore.map { side -> side to side.menu?.let(shown::options).orEmpty() }
+        if (held == moreShown) return
+        moreShown = held
+        val words = model.strings
+        moreButton.menu = UIMenu.menuWithTitle(
+            words.more,
+            children = held.map { (side, options) ->
+                val title = side.label(shown, words)
+                side.menu?.let { menuOf(it, title, options) }
+                    ?: UIAction.actionWithTitle(title, image = null, identifier = null) { _ -> side.act(model) }
+            },
+        )
     }
 
     override fun layoutSubviews() {
@@ -311,13 +439,18 @@ internal class ControlsOverlayView(
         val safeBottom = safeAreaInsets.useContents { bottom }
         val safeLeft = safeAreaInsets.useContents { left }
         val safeRight = safeAreaInsets.useContents { right }
-        val seekHeight = if (shown.seekable) SEEK_HEIGHT else 0.0
+        val seekHeight = if (shown.seekable || shown.behindLive != null) SEEK_HEIGHT else TIME_HEIGHT
         val barHeight = MARGIN + seekHeight + BUTTON + safeBottom
         val barTop = (height - barHeight).coerceAtLeast(0.0)
         picture.setFrame(CGRectMake(0.0, 0.0, width, if (shown.visible) barTop else height))
         bar.setFrame(CGRectMake(0.0, barTop, width, barHeight))
         seekLeft = safeLeft + MARGIN
-        seekWidth = (width - safeLeft - safeRight - 2 * MARGIN).coerceAtLeast(0.0)
+        // The times stand beside the seek bar, so the row of buttons has its whole width for them.
+        val times = if (shown.behindLive != null) liveButton else timeLabel
+        val timesWidth = (times.intrinsicContentSize.useContents { this.width } + MARGIN).coerceAtLeast(if (shown.behindLive != null) BUTTON else 0.0)
+        val rowEnd = width - safeRight - MARGIN
+        seekWidth = (rowEnd - timesWidth - MARGIN - seekLeft).coerceAtLeast(0.0)
+        times.setFrame(CGRectMake((rowEnd - timesWidth).coerceAtLeast(seekLeft), MARGIN / 2, timesWidth, seekHeight))
         seekBar?.setFrame(CGRectMake(seekLeft, MARGIN / 2, seekWidth, SEEK_HEIGHT))
 
         val rowTop = MARGIN / 2 + seekHeight
@@ -328,14 +461,16 @@ internal class ControlsOverlayView(
             left += BUTTON
         }
         var right = width - safeRight - MARGIN
-        val trailing = listOf(fullScreenButton, pictureInPictureButton) +
-            listOf(PlayerControlsMenu.Speed, PlayerControlsMenu.Quality, PlayerControlsMenu.Subtitles, PlayerControlsMenu.Audio).map(menuButtons::getValue) +
-            muteButton
-        trailing.filterNot { it.hidden }.forEach { button ->
+        placeSideButtons()
+        (listOf(moreButton) + SideButton.entries.reversed().map(sideButtons::getValue)).filterNot { it.hidden }.forEach { button ->
             right -= BUTTON
             button.setFrame(CGRectMake(right, rowTop, BUTTON, BUTTON))
         }
-        timeLabel.setFrame(CGRectMake(left + MARGIN, rowTop, (right - left - 2 * MARGIN).coerceAtLeast(0.0), BUTTON))
+        val middle = (if (shown.visible) barTop else height) / 2
+        spinner.setFrame(CGRectMake(width / 2 - 24, middle - 24, 48.0, 48.0))
+        errorLabel.setFrame(CGRectMake(MARGIN, middle - ERROR_HEIGHT, (width - 2 * MARGIN).coerceAtLeast(0.0), ERROR_HEIGHT))
+        val retryWidth = retryButton.intrinsicContentSize.useContents { this.width } + 3 * MARGIN
+        retryButton.setFrame(CGRectMake((width - retryWidth) / 2, middle + MARGIN, retryWidth, BUTTON))
         scrubLabel.setFrame(CGRectMake((width - SCRUB_LABEL_WIDTH) / 2, (barTop - SCRUB_LABEL_HEIGHT) / 2, SCRUB_LABEL_WIDTH, SCRUB_LABEL_HEIGHT))
         layoutBuffered()
         // Subtitles stand above the bar while it shows.
@@ -375,10 +510,36 @@ internal class ControlsOverlayView(
 
 private const val MARGIN = 8.0
 private const val BUTTON = 44.0
-private const val SEEK_HEIGHT = 32.0
+
+/** As high as a finger needs (#1377). */
+private const val SEEK_HEIGHT = 48.0
+private const val TIME_HEIGHT = 28.0
+private const val ERROR_HEIGHT = 72.0
 private const val TRACK_HEIGHT = 4.0
 private const val SCRUB_LABEL_WIDTH = 96.0
 private const val SCRUB_LABEL_HEIGHT = 36.0
+
+private val MenuColor: UIColor get() = UIColor.colorWithRed(0.125, green = 0.129, blue = 0.141, alpha = 0.94)
+
+/**
+ * The part over the picture. Only a sideways drag begins its recognizer: one that has begun keeps
+ * the touch, and a page that scrolls would stand still under an upward one (#1373).
+ */
+internal class PictureView : UIView(frame = CGRectZero.readValue()) {
+    override fun gestureRecognizerShouldBegin(gestureRecognizer: UIGestureRecognizer): Boolean {
+        val pan = gestureRecognizer as? UIPanGestureRecognizer ?: return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        return pan.velocityInView(this).useContents { pictureDrag(x.toFloat(), y.toFloat(), slop = 0f) == PictureDrag.Scrubs }
+    }
+}
+
+/** The slider of the seek bar, whose step under VoiceOver is that of an arrow key and not a tenth of the film (#1499). */
+internal class StepSlider(private val model: PlayerControlsModel) : UISlider(frame = CGRectZero.readValue()) {
+    @ObjCAction
+    fun accessibilityIncrement() = model.stepBy(PlayerControlsModel.SeekStep)
+
+    @ObjCAction
+    fun accessibilityDecrement() = model.stepBy(-PlayerControlsModel.SeekStep)
+}
 
 internal actual fun playerControlsOverlay(model: PlayerControlsModel, scope: CoroutineScope): PlayerControlsOverlay =
     ControlsOverlayView(model, scope).let { controls ->

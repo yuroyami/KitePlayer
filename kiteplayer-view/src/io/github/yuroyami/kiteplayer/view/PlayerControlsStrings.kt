@@ -1,7 +1,10 @@
 package io.github.yuroyami.kiteplayer.view
 
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.TrackInfo
+import io.github.yuroyami.kiteplayer.internal.menuLanguageTag
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.time.Duration
@@ -11,8 +14,8 @@ import kotlin.time.Duration
  * the same words, so an application that is not in English passes its own, the times and the track
  * names included.
  *
- * The names and the defaults are those of `KitePlayerControlsLabels` in `kiteplayer-compose-ui`,
- * so one translation serves the Compose controls and the native ones.
+ * `KitePlayerControlsLabels` in `kiteplayer-compose-ui` takes one of these, so one translation
+ * serves the Compose controls and the native ones.
  */
 public class PlayerControlsStrings(
     public val play: String = "Play",
@@ -46,13 +49,70 @@ public class PlayerControlsStrings(
     public val positionOf: (Duration, Duration?) -> String = ::positionText,
     /** What a screen reader says the volume stands at, from 0 to 1. `50 percent` by default. */
     public val volumeLevel: (Float) -> String = { "${(it * 100).roundToInt()} percent" },
-    /** A track in the audio and subtitle menus. [TrackInfo.label] by default: its title and language. */
-    public val trackName: (TrackInfo) -> String = { it.label },
-    /** A quality in the quality menu. Its height, `720p`, by default, else its bitrate. */
+    /**
+     * A track in the audio and subtitle menus. By default its title and its language, in the
+     * language of the device, as [TrackInfo.label] with `French` for `fre`. A menu adds a detail
+     * to names that are equal, such as [channelsName].
+     */
+    public val trackName: (TrackInfo) -> String = ::trackText,
+    /**
+     * A quality in the quality menu. Its height, `720p`, by default, else its bitrate. The menu adds
+     * a detail to names that are equal, such as the bitrate.
+     */
     public val variantName: (StreamVariant) -> String = ::variantText,
     /** A speed in the speed menu. `Normal` for 1 by default, else the factor, `1.5x`. */
     public val speedName: (Double) -> String = ::speedText,
+    /** The full screen button while the player is full screen. */
+    public val exitFullScreen: String = "Exit full screen",
+    /** The button that goes to the live edge of a live stream, and what the time says there. */
+    public val live: String = "Live",
+    /** The time of a live stream that plays [Duration] behind its live edge. `-1:23` by default. */
+    public val behindLive: (Duration) -> String = { "-${clockText(it)}" },
+    /** The menu of the buttons that have no place of their own in a narrow player. */
+    public val more: String = "More",
+    /** What a screen reader says of the mark that shows while the player opens or waits for data. */
+    public val loading: String = "Loading",
+    /** What the controls say of an item that cannot play. */
+    public val failed: (PlaybackError) -> String = { "This cannot be played" },
+    /** The button that opens a failed item again. */
+    public val retry: String = "Try again",
+    /** The channels of an audio track, where two tracks are equal without them. `5.1` for six by default. */
+    public val channelsName: (Int) -> String = ::channelsText,
 ) {
+    /** The constructor from before [exitFullScreen], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        play: String = "Play",
+        pause: String = "Pause",
+        previous: String = "Previous",
+        next: String = "Next",
+        seekBar: String = "Seek",
+        volume: String = "Volume",
+        mute: String = "Mute",
+        unmute: String = "Unmute",
+        audio: String = "Audio",
+        subtitles: String = "Subtitles",
+        quality: String = "Quality",
+        speed: String = "Speed",
+        fullScreen: String = "Full screen",
+        pictureInPicture: String = "Picture in picture",
+        showControls: String = "Show controls",
+        hideControls: String = "Hide controls",
+        subtitlesOff: String = "Off",
+        automaticQuality: String = "Automatic",
+        time: (Duration) -> String = ::clockText,
+        positionOf: (Duration, Duration?) -> String = ::positionText,
+        volumeLevel: (Float) -> String = { "${(it * 100).roundToInt()} percent" },
+        trackName: (TrackInfo) -> String = ::trackText,
+        variantName: (StreamVariant) -> String = ::variantText,
+        speedName: (Double) -> String = ::speedText,
+    ) : this(
+        play, pause, previous, next, seekBar, volume, mute, unmute, audio, subtitles, quality,
+        speed, fullScreen, pictureInPicture, showControls, hideControls, subtitlesOff,
+        automaticQuality, time, positionOf, volumeLevel, trackName, variantName, speedName,
+        exitFullScreen = "Exit full screen",
+    )
+
     public companion object {
         /** The English words, one instance for every default parameter. */
         public val Default: PlayerControlsStrings = PlayerControlsStrings()
@@ -62,12 +122,31 @@ public class PlayerControlsStrings(
 private fun positionText(position: Duration, duration: Duration?): String =
     if (duration == null) clockText(position) else "${clockText(position)} of ${clockText(duration)}"
 
-private fun variantText(variant: StreamVariant): String {
-    variant.height?.let { return "${it}p" }
-    val kilobits = variant.bitrate / 1000
+private fun variantText(variant: StreamVariant): String = variant.height?.let { "${it}p" } ?: bitrateText(variant.bitrate)
+
+internal fun bitrateText(bitrate: Long): String {
+    val kilobits = bitrate / 1000
     if (kilobits < 1000) return "$kilobits kbps"
-    return "${decimalText(variant.bitrate / 1_000_000.0)} Mbps"
+    return "${decimalText(bitrate / 1_000_000.0)} Mbps"
 }
+
+@OptIn(KitePlayerInternalApi::class)
+private fun trackText(track: TrackInfo): String {
+    val name = menuLanguageTag(track.language)?.let(::displayLanguage) ?: return track.label
+    return track.copy(language = name).label
+}
+
+private fun channelsText(channels: Int): String = when (channels) {
+    1 -> "mono"
+    2 -> "stereo"
+    6 -> "5.1"
+    7 -> "6.1"
+    8 -> "7.1"
+    else -> "$channels channels"
+}
+
+/** The name of the language [tag], a BCP 47 tag, in the language of the device, or null when the platform has none. */
+internal expect fun displayLanguage(tag: String): String?
 
 private fun speedText(speed: Double): String = if (speed == 1.0) "Normal" else "${decimalText(speed)}x"
 

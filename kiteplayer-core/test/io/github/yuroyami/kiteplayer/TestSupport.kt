@@ -262,6 +262,13 @@ internal class RecordingRenderer(
         projectionsTold += projection to view
     }
 
+    /** Every content frame rate the engine told, each with the frames presented before it (#1400). */
+    val frameRatesTold: MutableList<Pair<Double?, Int>> = mutableListOf()
+
+    override fun setContentFrameRate(framesPerSecond: Double?) {
+        frameRatesTold += framesPerSecond to count
+    }
+
     /** The last render quality the engine told this renderer, or null when it never did. */
     var renderQuality: RenderQuality? = null
         private set

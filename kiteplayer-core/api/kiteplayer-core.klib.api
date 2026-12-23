@@ -1229,6 +1229,7 @@ abstract interface io.github.yuroyami.kiteplayer.spi/VideoRenderer : kotlin/Auto
     open fun projects(io.github.yuroyami.kiteplayer/ProjectionKind): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/VideoRenderer.projects|projects(io.github.yuroyami.kiteplayer.ProjectionKind){}[0]
     open fun setAdjustments(io.github.yuroyami.kiteplayer/VideoAdjustments) // io.github.yuroyami.kiteplayer.spi/VideoRenderer.setAdjustments|setAdjustments(io.github.yuroyami.kiteplayer.VideoAdjustments){}[0]
     open fun setAnaglyph(io.github.yuroyami.kiteplayer/Stereo3dLayout?) // io.github.yuroyami.kiteplayer.spi/VideoRenderer.setAnaglyph|setAnaglyph(io.github.yuroyami.kiteplayer.Stereo3dLayout?){}[0]
+    open fun setContentFrameRate(kotlin/Double?) // io.github.yuroyami.kiteplayer.spi/VideoRenderer.setContentFrameRate|setContentFrameRate(kotlin.Double?){}[0]
     open fun setFlashGuard(io.github.yuroyami.kiteplayer/FlashGuard) // io.github.yuroyami.kiteplayer.spi/VideoRenderer.setFlashGuard|setFlashGuard(io.github.yuroyami.kiteplayer.FlashGuard){}[0]
     open fun setHdrPolicy(io.github.yuroyami.kiteplayer/HdrPolicy) // io.github.yuroyami.kiteplayer.spi/VideoRenderer.setHdrPolicy|setHdrPolicy(io.github.yuroyami.kiteplayer.HdrPolicy){}[0]
     open fun setProjection(io.github.yuroyami.kiteplayer/VideoProjection?, io.github.yuroyami.kiteplayer/SphericalView) // io.github.yuroyami.kiteplayer.spi/VideoRenderer.setProjection|setProjection(io.github.yuroyami.kiteplayer.VideoProjection?;io.github.yuroyami.kiteplayer.SphericalView){}[0]

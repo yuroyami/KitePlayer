@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.output
 
 import android.graphics.SurfaceTexture
 import android.view.Surface
+import io.github.yuroyami.kiteplayer.DisplayRateMatch
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.VideoAdjustments
@@ -147,8 +148,9 @@ private class TestFrame(
     val onClose: (TestFrame) -> Unit = {},
     override val mirrored: Boolean = false,
     override val crop: io.github.yuroyami.kiteplayer.PictureCrop? = null,
+    ptsUs: Long = 0,
 ) : VideoFrame {
-    override val pts: Pts = Pts(0)
+    override val pts: Pts = Pts(ptsUs)
     override val duration: Pts? = null
     override val size: VideoSize = VideoSize(width, height, parNum, parDen)
     override val pixelFormat: PlayerPixelFormat = PlayerPixelFormat.Rgba
@@ -1363,7 +1365,82 @@ class AndroidSurfacePlaybackEndedTest {
             convert = exactConverter(),
             target = SwitchingSurfaceCanvasTarget(codec, createDelegate = { FakeTarget() }),
             codecTarget = codec,
-        ).also { it.frameRateWriter = { _, fps -> writes += fps } }
+        ).also {
+            it.frameRateWriter = { _, fps, mayGoBlack ->
+                writes += fps
+                blackAllowed += mayGoBlack
+            }
+        }
+        val blackAllowed = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+    }
+
+    /** A television changes its mode before the film, and not in its first scene (#1400). */
+    @Test
+    fun alwaysAsksOnceBeforeTheFirstPicture() {
+        val rig = Rig()
+        try {
+            rig.renderer.setDisplayRateMatch(DisplayRateMatch.Always)
+            rig.renderer.setSurface(liveSurface())
+            rig.writes.clear()
+            rig.blackAllowed.clear()
+            rig.renderer.setContentFrameRate(24_000.0 / 1_001.0)
+            assertEquals(listOf((24_000.0 / 1_001.0).toFloat()), rig.writes.toList())
+            assertEquals(listOf(true), rig.blackAllowed.toList())
+            assertTrue(runBlocking { rig.renderer.present(TestFrame(), 0) })
+            rig.renderer.setContentFrameRate(24_000.0 / 1_001.0)
+            assertEquals(1, rig.writes.size, "the same rate was asked for again")
+        } finally {
+            rig.renderer.close()
+        }
+    }
+
+    @Test
+    fun seamlessAsksOnlyWhatItMeasured() {
+        val rig = Rig()
+        try {
+            rig.renderer.setSurface(liveSurface())
+            rig.renderer.setContentFrameRate(24.0)
+            assertEquals(emptyList(), rig.writes.toList())
+        } finally {
+            rig.renderer.close()
+        }
+        assertTrue(rig.blackAllowed.none { it })
+    }
+
+    @Test
+    fun offAsksForNothingAtAll() {
+        val rig = Rig()
+        rig.renderer.setDisplayRateMatch(DisplayRateMatch.Off)
+        rig.renderer.setSurface(liveSurface())
+        rig.writes.clear()
+        rig.renderer.setContentFrameRate(24.0)
+        // Five seconds of 25 fps, which Seamless would measure.
+        for (index in 0 until 125) {
+            val at = index * 40_000L
+            assertTrue(runBlocking { rig.renderer.present(TestFrame(ptsUs = at), at * 1_000L) })
+        }
+        rig.renderer.playbackEnded()
+        rig.renderer.close()
+        assertEquals(emptyList(), rig.writes.toList())
+    }
+
+    /** The end gives the rate back, and playing again asks for it with the second picture. */
+    @Test
+    fun aVideoThatPlaysAgainAsksForItsKnownRate() {
+        val rig = Rig()
+        try {
+            rig.renderer.setDisplayRateMatch(DisplayRateMatch.Always)
+            rig.renderer.setSurface(liveSurface())
+            rig.renderer.setContentFrameRate(24.0)
+            rig.renderer.playbackEnded()
+            rig.writes.clear()
+            assertTrue(runBlocking { rig.renderer.present(TestFrame(), 0) })
+            assertEquals(emptyList(), rig.writes.toList(), "one picture alone is a held one drawn again")
+            assertTrue(runBlocking { rig.renderer.present(TestFrame(), 0) })
+            assertEquals(listOf(24f), rig.writes.toList())
+        } finally {
+            rig.renderer.close()
+        }
     }
 
     @Test
@@ -1396,6 +1473,8 @@ class AndroidSurfacePlaybackEndedTest {
         val rig = Rig()
         rig.renderer.setSurface(liveSurface())
         rig.renderer.close()
+        // The close itself gives the rate back (#1500).
+        rig.writes.clear()
         rig.renderer.playbackEnded()
         assertEquals(emptyList(), rig.writes.toList())
     }

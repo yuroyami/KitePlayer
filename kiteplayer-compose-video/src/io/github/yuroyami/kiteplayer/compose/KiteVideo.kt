@@ -16,6 +16,10 @@ import androidx.compose.ui.Modifier
  * MediaCodec to external-OES, one RGBA shader blit, then a HardwareBuffer-backed Compose image.
  * Other states and platforms retain their software or platform-specific fallback.
  *
+ * On Android this path asks the display for no frame rate, because it draws into the application's own
+ * window and has no Surface to ask with. For a film on a television, use `KitePlayerView` with its
+ * `displayRateMatch` (#1400).
+ *
  * On the web (wasmJs) the picture is drawn in Compose's own WebGL context, through Compose's
  * experimental WebGL render target. Each frame is converted to RGBA in C inside the codec module,
  * copied into one browser array and uploaded as one texture, so its pixels never enter Kotlin

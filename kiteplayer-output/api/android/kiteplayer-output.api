@@ -32,6 +32,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidGpuImageVideoRend
 	public fun projects (Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public fun setAdjustments (Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public fun setAnaglyph (Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
+	public fun setContentFrameRate (Ljava/lang/Double;)V
 	public final fun setDisplayRefreshRate (F)V
 	public fun setFlashGuard (Lio/github/yuroyami/kiteplayer/FlashGuard;)V
 	public fun setHdrPolicy (Lio/github/yuroyami/kiteplayer/HdrPolicy;)V
@@ -90,7 +91,9 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidSurfaceVideoRende
 	public fun projects (Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public fun setAdjustments (Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public fun setAnaglyph (Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
+	public fun setContentFrameRate (Ljava/lang/Double;)V
 	public final fun setDisplayHdr ([IF)V
+	public final fun setDisplayRateMatch (Lio/github/yuroyami/kiteplayer/DisplayRateMatch;)V
 	public final fun setDisplayRefreshRate (F)V
 	public fun setFlashGuard (Lio/github/yuroyami/kiteplayer/FlashGuard;)V
 	public fun setHdrPolicy (Lio/github/yuroyami/kiteplayer/HdrPolicy;)V

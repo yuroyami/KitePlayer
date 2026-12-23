@@ -35,6 +35,7 @@ public final class io/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer$Defa
 	public static fun projects (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public static fun setAdjustments (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public static fun setAnaglyph (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
+	public static fun setContentFrameRate (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;Ljava/lang/Double;)V
 	public static fun setFlashGuard (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/FlashGuard;)V
 	public static fun setHdrPolicy (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/HdrPolicy;)V
 	public static fun setProjection (Lio/github/yuroyami/kiteplayer/view/AwtPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoProjection;Lio/github/yuroyami/kiteplayer/SphericalView;)V
@@ -302,6 +303,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun projects (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public static fun setAdjustments (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public static fun setAnaglyph (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
+	public static fun setContentFrameRate (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Ljava/lang/Double;)V
 	public static fun setFlashGuard (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/FlashGuard;)V
 	public static fun setHdrPolicy (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/HdrPolicy;)V
 	public static fun setProjection (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoProjection;Lio/github/yuroyami/kiteplayer/SphericalView;)V

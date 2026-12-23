@@ -20,7 +20,8 @@ import kotlin.math.roundToLong
  * after a request, and a later steady run that disagrees with it asks again: any other standard
  * rate, or a measured rate more than a percent away. Asking the same rate twice is never done.
  *
- * Not thread safe: one caller feeds it, and a new Surface gets a new instance.
+ * Not thread safe: one caller feeds it, and a new Surface gets a new instance. [askKnown] may come from
+ * another thread than [offer]. The worst a race does is ask for one rate twice.
  */
 internal class SurfaceFrameRateRequest {
     private var runStartUs = NO_TIME
@@ -29,7 +30,7 @@ internal class SurfaceFrameRateRequest {
     private var lastTargetUs = NO_TIME
     private var gapsInRun = 0
     private var stream = NO_STREAM
-    private var asked: Float? = null
+    @Volatile private var asked: Float? = null
 
     /**
      * Takes the next frame's media time [ptsUs], its presentation target [targetUs] on the engine's
@@ -74,6 +75,22 @@ internal class SurfaceFrameRateRequest {
         startRun(ptsUs, targetUs)
         if (speed <= 0.0) return null
         val rate = if (speed == 1.0) content else snap(content.toDouble() * speed)
+        val before = asked
+        if (before != null && sameRequest(rate, before)) return null
+        asked = rate
+        return rate
+    }
+
+    /** True until a rate is asked for. */
+    val nothingAsked: Boolean get() = asked == null
+
+    /**
+     * Takes the rate that is known without measuring, stated by the file or measured before (#1400).
+     * Returns the rate to request, or null when it is no frame rate or is asked for already.
+     */
+    fun askKnown(framesPerSecond: Double): Float? {
+        if (framesPerSecond !in 1_000_000.0 / MAX_GAP_US..1_000_000.0 / MIN_GAP_US) return null
+        val rate = snap(framesPerSecond)
         val before = asked
         if (before != null && sameRequest(rate, before)) return null
         asked = rate

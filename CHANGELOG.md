@@ -20,6 +20,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   app, and `SubtitleConfig.withSystemCaptions` chooses subtitle tracks by it (#1333).
 - On Android, `KitePlayerMediaButtonReceiver` lets the play button of a headset play what
   `KitePlayerResumption` saved after Android stopped the app (#1332).
+- `KitePlayerView.displayRateMatch` on Android. `DisplayRateMatch.Always` lets a television change
+  its mode for a film, asked for at the open with the rate the file states, and `Off` never asks.
+  Renderers hear that rate through `VideoRenderer.setContentFrameRate` (#1400).
 - `AndroidPlayerViewRendererFactory.create` has a form with `onTransform`,
   `AndroidSurfaceVideoRenderer` has `onVideoTransform`, and `VideoRenderer` has `framesHeldPicture`,
   for a host that places the Surface itself (#1398).

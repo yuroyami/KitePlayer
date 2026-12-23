@@ -5,6 +5,7 @@ public final class io/github/yuroyami/kiteplayer/view/AccessibilityKt {
 
 public abstract interface class io/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer : io/github/yuroyami/kiteplayer/view/PlayerViewRenderer {
 	public fun setDisplayHdr ([IF)V
+	public fun setDisplayRateMatch (Lio/github/yuroyami/kiteplayer/DisplayRateMatch;)V
 	public fun setDisplayRefreshRate (F)V
 	public abstract fun setSurface (Landroid/view/Surface;)V
 }
@@ -28,7 +29,9 @@ public final class io/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer$
 	public static fun projects (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public static fun setAdjustments (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public static fun setAnaglyph (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
+	public static fun setContentFrameRate (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Ljava/lang/Double;)V
 	public static fun setDisplayHdr (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;[IF)V
+	public static fun setDisplayRateMatch (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/DisplayRateMatch;)V
 	public static fun setDisplayRefreshRate (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;F)V
 	public static fun setFlashGuard (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/FlashGuard;)V
 	public static fun setHdrPolicy (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/HdrPolicy;)V
@@ -58,6 +61,7 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/
 	public final fun getAccessibilityVideoLabel ()Ljava/lang/String;
 	public final fun getControls ()Lio/github/yuroyami/kiteplayer/view/PlayerControlsModel;
 	public final fun getControlsStrings ()Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;
+	public final fun getDisplayRateMatch ()Lio/github/yuroyami/kiteplayer/DisplayRateMatch;
 	public final fun getFailedFrames ()J
 	public final fun getKeepDisplayAwake ()Z
 	public final fun getOnFullScreen ()Lkotlin/jvm/functions/Function0;
@@ -77,6 +81,7 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/
 	public final fun setAccessibilityStateFormat (Lkotlin/jvm/functions/Function3;)V
 	public final fun setAccessibilityVideoLabel (Ljava/lang/String;)V
 	public final fun setControlsStrings (Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;)V
+	public final fun setDisplayRateMatch (Lio/github/yuroyami/kiteplayer/DisplayRateMatch;)V
 	public final fun setKeepDisplayAwake (Z)V
 	public final fun setOnFullScreen (Lkotlin/jvm/functions/Function0;)V
 	public final fun setOnPictureInPicture (Lkotlin/jvm/functions/Function0;)V
@@ -261,6 +266,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun projects (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public static fun setAdjustments (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public static fun setAnaglyph (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
+	public static fun setContentFrameRate (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Ljava/lang/Double;)V
 	public static fun setFlashGuard (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/FlashGuard;)V
 	public static fun setHdrPolicy (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/HdrPolicy;)V
 	public static fun setProjection (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoProjection;Lio/github/yuroyami/kiteplayer/SphericalView;)V

@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.mobile
 
 import android.view.Surface
+import io.github.yuroyami.kiteplayer.DisplayRateMatch
 import io.github.yuroyami.kiteplayer.PictureCrop
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoSize
@@ -61,6 +62,10 @@ private class MobileAndroidPlayerViewRenderer(
 
     override fun setDisplayHdr(types: IntArray, headroom: Float) {
         delegate.setDisplayHdr(types, headroom)
+    }
+
+    override fun setDisplayRateMatch(match: DisplayRateMatch) {
+        delegate.setDisplayRateMatch(match)
     }
 
     /**

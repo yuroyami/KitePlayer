@@ -1424,6 +1424,7 @@ internal class PlaybackCore(
                 // Before the session's first frame, so its picture is drawn as its projection asks
                 // (#460). Not when a session ends: the picture it leaves on screen keeps its view.
                 tellProjection()
+                tellFrameRate()
             }
         }
     private var tracks: Tracks = Tracks.Empty
@@ -4210,6 +4211,7 @@ internal class PlaybackCore(
         if (session == null) {
             pendingRenderer = renderer
             tellProjection()
+            tellFrameRate()
             watchRendererEvents(renderer)
             // Nothing plays, so whatever its surface still holds from before is not this player's.
             if (renderer != null) clearRendererPicture()
@@ -4231,6 +4233,7 @@ internal class PlaybackCore(
         session.video?.vsyncIntervalNanos = renderer?.vsyncIntervalNanos()
         pendingRenderer = renderer
         tellProjection()
+        tellFrameRate()
         watchRendererEvents(renderer)
         if (renderer != null && session.videoStream == null) clearRendererPicture()
         return true
@@ -4478,6 +4481,12 @@ internal class PlaybackCore(
             "the renderer draws only flat pictures"
         }
         warn(PlaybackWarning.ProjectionUnavailable(projection.kind, detail))
+    }
+
+    /** Tells the attached renderer the rate the video states, at the same moments as its projection (#1400). */
+    private fun tellFrameRate() {
+        val stream = session?.videoStream?.takeUnless { it.isCoverArt }
+        pendingRenderer?.setContentFrameRate(stream?.frameRate?.takeIf { it.isFinite() && it > 0.0 })
     }
 
     /**
@@ -6934,6 +6943,7 @@ internal class PlaybackCore(
         playback?.flush(requestedEpoch)
         session.removePicture()
         tellProjection()
+        tellFrameRate()
         session.videoDecoder = null
         session.videoDecoderOrigin = null
         session.videoDecoderName = null
@@ -7110,6 +7120,7 @@ internal class PlaybackCore(
         val retired = session.videoDecoder
         session.installPicture(stream, queue, playback)
         tellProjection()
+        tellFrameRate()
         session.videoDecoder = decoder
         session.videoDecoderOrigin = selected.origin
         session.videoDecoderName = selected.name

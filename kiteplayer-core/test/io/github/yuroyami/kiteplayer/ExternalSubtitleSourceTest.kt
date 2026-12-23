@@ -221,7 +221,7 @@ class ExternalSubtitleSourceTest {
             config = PlayerConfig(buffer = BufferPolicy(stallTimeout = 2.seconds)),
         )
         harness.core.open(
-            MediaItem("scripted://one", externalSubtitles = listOf(SubtitleSource(uri = "memory://never.srt", io = { io }))),
+            MediaItem("scripted://one", externalSubtitles = listOf(SubtitleSource(uri = "memory://never.srt", io = { io }, selectImmediately = true))),
         )
         harness.run(100.milliseconds)
         val warnings = harness.core.warningHistory().map { it.warning }

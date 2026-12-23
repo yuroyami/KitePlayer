@@ -138,7 +138,7 @@ class StallTimeoutTest {
         harness.attachRenderer()
         val item = MediaItem(
             "scripted://media",
-            externalSubtitles = listOf(SubtitleSource("https://example.test/stalled.srt", io = { SilentMediaIo() })),
+            externalSubtitles = listOf(SubtitleSource("https://example.test/stalled.srt", selectImmediately = true, io = { SilentMediaIo() })),
         )
         val startedAt = testScheduler.currentTime
 

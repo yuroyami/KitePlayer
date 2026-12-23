@@ -1,8 +1,10 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -157,7 +159,7 @@ class SubtitleAcquisitionTest {
         harness.attachRenderer()
         val item = MediaItem(
             "scripted://media",
-            externalSubtitles = listOf(SubtitleSource("test://declared.srt", io = { CompletableDeferred<MediaIo>().await() })),
+            externalSubtitles = listOf(SubtitleSource("test://declared.srt", selectImmediately = true, io = { CompletableDeferred<MediaIo>().await() })),
         )
         val opening = async { runCatching { harness.core.open(item) } }
         harness.run(100.milliseconds)
@@ -166,6 +168,70 @@ class SubtitleAcquisitionTest {
         assertTrue(stopping.isCompleted, "stop waited for the declared subtitle file")
         assertTrue(opening.await().isFailure, "the preempted open said it succeeded")
         assertEquals(PlaybackStatus.Idle, harness.core.snapshots.value.status)
+        harness.close()
+    }
+
+    private fun srt(text: String) = "1\n00:00:00,000 --> 00:00:09,000\n$text\n".encodeToByteArray()
+
+    /** A film with [files] beside it, and how long its open took. */
+    private suspend fun CoreHarness.openBeside(scope: kotlinx.coroutines.CoroutineScope, files: List<SubtitleSource>): kotlin.time.Duration {
+        attachRenderer()
+        val before = clock.nanos()
+        val opening = scope.async { core.open(MediaItem("scripted://media", externalSubtitles = files)) }
+        while (!opening.isCompleted) run(100.milliseconds)
+        opening.await()
+        return (clock.nanos() - before).nanoseconds
+    }
+
+    @Test
+    fun oneDeadSubtitleServerDoesNotHoldTheFilm() = runTest {
+        val harness = CoreHarness(this)
+        val took = harness.openBeside(this, listOf(SubtitleSource("test://dead.srt", io = { CompletableDeferred<MediaIo>().await() })))
+        assertTrue(took < 5.seconds, "the open took $took")
+        assertEquals(listOf("dead.srt"), harness.core.snapshots.value.tracks.subtitles.filter { it.id.value < 0 }.map { it.title })
+        harness.run(40.seconds)
+        assertEquals(emptyList(), harness.core.snapshots.value.tracks.subtitles.filter { it.id.value < 0 }, "a dead file stayed in the list")
+        assertEquals(1, harness.events.filterIsInstance<PlayerEvent.Warning>().count { it.warning is PlaybackWarning.SubtitleSourceUnreadable })
+        harness.close()
+    }
+
+    @Test
+    fun aListedFileCanBeSelectedBeforeItsLinesCameIn() = runTest {
+        val harness = CoreHarness(this)
+        val files = listOf("one", "two").map { name ->
+            SubtitleSource("test://$name.srt", io = { delay(8.seconds); MediaIo.ofBytes(srt(name)).open() })
+        }
+        val took = harness.openBeside(this, files)
+        assertTrue(took < 5.seconds, "the open took $took")
+        harness.core.selectTrack(TrackKind.Subtitle, TrackId(-2))
+        assertEquals(TrackId(-2), harness.core.snapshots.value.tracks.selectedSubtitle)
+        harness.run(9.seconds)
+        assertEquals(TrackId(-2), harness.core.snapshots.value.tracks.selectedSubtitle)
+        assertEquals(listOf("two"), harness.core.subtitleCues.value.filterIsInstance<SubtitleCue.Text>().map { it.plainText })
+        assertEquals("external/subrip", harness.core.snapshots.value.tracks.find(TrackId(-1))?.codec)
+        harness.close()
+    }
+
+    @Test
+    fun filesInAPreferredLanguageAreReadSideBySideBeforeTheFilmStarts() = runTest {
+        val harness = CoreHarness(this, config = PlayerConfig(subtitles = SubtitleConfig(preferredLanguages = listOf("en"))))
+        val files = List(4) { at ->
+            SubtitleSource("test://$at.srt", language = "en", io = { delay(1.seconds); MediaIo.ofBytes(srt("$at")).open() })
+        }
+        val took = harness.openBeside(this, files)
+        assertTrue(took in 900.milliseconds..2.seconds, "the open took $took")
+        assertEquals(TrackId(-1), harness.core.snapshots.value.tracks.selectedSubtitle)
+        harness.close()
+    }
+
+    @Test
+    fun aFileAddedWithoutSelectingItLeavesWhatShows() = runTest {
+        val harness = CoreHarness(this)
+        harness.openBeside(this, emptyList())
+        val shown = harness.core.snapshots.value.tracks.selectedSubtitle
+        val id = harness.core.addExternalSubtitle(SubtitleSource("test://more.srt", io = MediaIo.ofBytes(srt("more"))), select = false)
+        assertEquals(shown, harness.core.snapshots.value.tracks.selectedSubtitle)
+        assertTrue(harness.core.snapshots.value.tracks.subtitles.any { it.id == id })
         harness.close()
     }
 }

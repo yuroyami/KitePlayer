@@ -15,6 +15,9 @@ import kotlin.test.assertTrue
 /** Thumbnails, waveforms and loudness open an item through [openSource], the same way playback does. */
 class ItemSourcesTest {
 
+    /** The door under test. The tests have an [openSource] of their own, which opens through the backend. */
+    private suspend fun openSource(item: MediaItem) = openItem(item).source
+
     @Test
     fun theFormatHintForcesTheDemuxer() = runBlocking {
         val mediaDir = formatMatrixMediaDir() ?: return@runBlocking

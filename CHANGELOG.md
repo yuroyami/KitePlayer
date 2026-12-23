@@ -504,6 +504,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A pre-roll no longer plays again in the middle of a film after a reconnect or a track change
+  (#1199).
 - A film that opens again after an ad keeps the sound track, the subtitles and the quality it had
   (#1194).
 - `captureFrame` answers for a song's cover and at the end of an item, where it waited for a picture

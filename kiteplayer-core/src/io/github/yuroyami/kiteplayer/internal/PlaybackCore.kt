@@ -4411,6 +4411,8 @@ internal class PlaybackCore(
         lastChapterIndex = Int.MIN_VALUE
         markerCursorUs = NO_POSITION
         markerCursorEpoch = null
+        // What an open keeps for a later one is the record of an item, and this is another (#1199).
+        forgetInterstitialRecord()
         forgetTimedEvents()
         externalSubtitleTracks = emptyList()
         selectedExternalSubtitle = null
@@ -8711,7 +8713,7 @@ internal class PlaybackCore(
 
     /** Empties the item's timed events and re-arms their cursor, for a new item or none (#702). */
     private fun forgetTimedEvents() {
-        forgetInterstitialRecord()
+        coldEntryDue = null
         timedCursorUs = NO_POSITION
         timedCursorEpoch = null
         if (timedEventsState.value.isNotEmpty()) timedEventsState.value = emptyList()
@@ -11004,6 +11006,7 @@ internal class PlaybackCore(
         queueIndex = joined.index
         queueMoved(from)
         lastChapterIndex = Int.MIN_VALUE
+        if (joined.index != from) forgetInterstitialRecord()
         forgetTimedEvents()
         loopRefusalWarned = false
         active.clipStartUs = joined.item.clip.startUs
@@ -12632,6 +12635,8 @@ internal class PlaybackCore(
         queueIndex = next.index
         queueMoved(from)
         lastChapterIndex = Int.MIN_VALUE
+        // An item that follows itself is a repeat of one open, whose pre-roll played (#1199).
+        if (next.index != from) forgetInterstitialRecord()
         forgetTimedEvents()
         armCursors(startItemUs = incoming.startUs - incoming.originUs, startFires = true)
         externalSubtitleTracks = emptyList()
@@ -12873,7 +12878,6 @@ internal class PlaybackCore(
         coldInterstitials = emptySet()
         preRollDone = false
         postRollDone = false
-        coldEntryDue = null
     }
 
     /** True for a date range that is an interstitial this player plays, at whichever time it plays. */
@@ -15389,7 +15393,7 @@ internal class PlaybackCore(
      * Tears the session down in the reverse of the order it was built in.
      *
      * Workers first, so nothing is using a decoder when it closes, and each decoder on the dispatcher
-     * that owned it. Everything is attempted even when something throws, because one backend refusing to
+     * that owned it. [rebuilds] is true when the same item opens again next. Everything is attempted even when something throws, because one backend refusing to
      * close is not a reason to leak the rest.
      */
     private suspend fun teardownSession() {

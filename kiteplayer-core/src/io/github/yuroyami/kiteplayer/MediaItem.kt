@@ -768,8 +768,9 @@ public class SubtitleSource @Throws(IllegalArgumentException::class) constructor
     /**
      * Read the subtitle bytes through your own code.
      *
-     * When null, [uri] is read through the network resolver for http and https, and as a local
-     * path otherwise. Subtitle files are small and are read whole, so this reader is asked for
+     * When null, [uri] is read as a film at that address would be: an address with a scheme through
+     * [NetworkConfig.ioResolver] or the automatic resolver, a `file:` address as the path it
+     * names, and a bare path as a local file. Subtitle files are small and are read whole, so this reader is asked for
      * everything at once and closed.
      */
     public val io: MediaIoFactory? = null,

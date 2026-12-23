@@ -559,8 +559,10 @@ internal class PlaybackCore(
     /**
      * The bytes of one external subtitle file, from whichever door it has.
      *
-     * The caller's own reader first, then the network resolver for an http or https address, then
-     * the local path. The network road carries the [parent] item's headers only to the item's own
+     * The caller's own reader first. An address with a scheme then goes through the same resolver
+     * as a film's, so an `smb:` address, a resource or a scheme of the app's own loads too, and a
+     * `file:` address no resolver takes is read as the path it names (#1250). A bare path is read
+     * as a file, and goes to the app's own resolver when there is no such file. The network road carries the [parent] item's headers only to the item's own
      * scheme, host and port, where a subtitle beside a signed URL is almost always served.
      */
     private suspend fun readSubtitleBytes(
@@ -579,27 +581,37 @@ internal class PlaybackCore(
             }
             return readOrRefuse(reader, source.uri) { "its reader failed${causeDetail(it)}" }
         }
-        if (source.uri.startsWith("http://", true) || source.uri.startsWith("https://", true)) {
-            val headers = if (parent != null && sameHttpOrigin(source.uri, parent.uri)) parent.headers else emptyMap()
-            val opened = openSubtitleReader(stallLimit) {
-                resolveMediaIo(MediaItem(source.uri, headers = headers), config.network, openContext())
-            }
-            val reader = when (opened) {
-                is SubtitleReader.Opened -> opened.reader ?: return SubtitleBytes.Refused(
-                    "nothing here can fetch an address; add the network module or give the source its own reader",
-                )
-                SubtitleReader.TimedOut -> return SubtitleBytes.Refused("the address did not answer within $stallLimit")
-                is SubtitleReader.Failed ->
-                    return SubtitleBytes.Refused("the address could not be reached${causeDetail(opened.cause)}")
-            }
-            return readOrRefuse(reader, source.uri) { "the address could not be read${causeDetail(it)}" }
+        val path = localPathOf(source.uri)
+        val barePath = path != null && !source.uri.startsWith("file:", ignoreCase = true)
+        if (barePath) {
+            val local = readLocalSubtitle(path)
+            if (local != null || config.network.ioResolver == null) return local ?: SubtitleBytes.Refused(NO_SUCH_FILE)
         }
-        return when (val file = readExternalFile(source.uri, MAX_SUBTITLE_BYTES)) {
-            is ExternalFile.Read -> SubtitleBytes.Read(file.bytes)
-            ExternalFile.TooLarge ->
-                SubtitleBytes.Refused("it holds more than $MAX_SUBTITLE_BYTES bytes, and a subtitle file that large is not one")
-            ExternalFile.Unreadable -> SubtitleBytes.Refused("the file could not be read")
+        val headers = if (parent != null && sameHttpOrigin(source.uri, parent.uri)) parent.headers else emptyMap()
+        val opened = openSubtitleReader(stallLimit) {
+            resolveMediaIo(MediaItem(source.uri, headers = headers), config.network, openContext())
         }
+        val reader = when (opened) {
+            is SubtitleReader.Opened -> opened.reader
+            SubtitleReader.TimedOut -> return SubtitleBytes.Refused("the address did not answer within $stallLimit")
+            is SubtitleReader.Failed ->
+                return SubtitleBytes.Refused("the address could not be reached${causeDetail(opened.cause)}")
+        }
+        if (reader != null) return readOrRefuse(reader, source.uri) { "the address could not be read${causeDetail(it)}" }
+        if (path == null) {
+            return SubtitleBytes.Refused(
+                "nothing here can fetch an address; add the network module or give the source its own reader",
+            )
+        }
+        return (if (barePath) null else readLocalSubtitle(path)) ?: SubtitleBytes.Refused(NO_SUCH_FILE)
+    }
+
+    /** The file at [path], or null when there is none to read. */
+    private fun readLocalSubtitle(path: String): SubtitleBytes? = when (val file = readExternalFile(path, MAX_SUBTITLE_BYTES)) {
+        is ExternalFile.Read -> SubtitleBytes.Read(file.bytes)
+        ExternalFile.TooLarge ->
+            SubtitleBytes.Refused("it holds more than $MAX_SUBTITLE_BYTES bytes, and a subtitle file that large is not one")
+        ExternalFile.Unreadable -> null
     }
 
     private sealed interface SubtitleReader {
@@ -18752,6 +18764,7 @@ internal class PlaybackCore(
          * with a film, from being pulled whole into memory before anything notices.
          */
         const val MAX_SUBTITLE_BYTES: Int = 16 * 1024 * 1024
+        const val NO_SUCH_FILE = "the file could not be read"
 
         /** Read in blocks rather than one call, because a reader may answer short. */
         const val SUBTITLE_READ_CHUNK: Int = 64 * 1024

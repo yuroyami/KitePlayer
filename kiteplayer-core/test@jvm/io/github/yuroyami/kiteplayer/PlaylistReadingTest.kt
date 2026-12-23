@@ -85,4 +85,50 @@ class PlaylistReadingTest {
         assertTrue("names nothing" in assertIs<PlaybackError.NotMedia>(nothing.error).detail.orEmpty(), nothing.message)
         harness.close()
     }
+
+    /** Java's `File.toURI`, Android's `Uri.fromFile` and Apple's `NSURL` all name a file this way (#1250). */
+    @Test
+    fun aListNamedByAFileAddressIsRead() = runTest {
+        val list = file("my album.m3u", "#EXTM3U\n#EXTINF:1,One\na.mp3\n")
+        val harness = CoreHarness(this)
+        val items = harness.core.readPlaylist(list.toURI().toString(), emptyMap())
+        assertEquals(listOf("One"), items.map { it.title })
+        harness.close()
+    }
+
+    @Test
+    fun aListWhoseNameHoldsAHashIsReadInsideAnother() = runTest {
+        file("disc #2.m3u", "b.mp3\n")
+        val outer = file("outer3.m3u", "a.mp3\ndisc #2.m3u\n")
+        val harness = CoreHarness(this)
+        val uris = harness.core.readPlaylist(outer.absolutePath, emptyMap()).map { it.uri.substringAfterLast('/') }
+        assertEquals(listOf("a.mp3", "b.mp3"), uris)
+        harness.close()
+    }
+
+    @Test
+    fun aSubtitleNamedByAFileAddressLoads() = runTest {
+        val srt = file("my film.srt", "1\n00:00:00,000 --> 00:00:02,000\nhello\n")
+        val harness = CoreHarness(this)
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://film", externalSubtitles = listOf(SubtitleSource(uri = srt.toURI().toString()))))
+        assertEquals(1, harness.core.snapshots.value.tracks.all.count { it.kind == TrackKind.Subtitle && it.id.value < 0 })
+        harness.close()
+    }
+
+    /** The app's own resolver is asked for a subtitle's address as it is for a film's (#1250). */
+    @Test
+    fun aSubtitleOfASchemeOfTheAppsOwnGoesThroughItsResolver() = runTest {
+        val asked = mutableListOf<String>()
+        val resolver = MediaIoResolver { uri ->
+            asked += uri
+            if (uri.startsWith("vault://")) MediaIo.ofBytes("1\n00:00:00,000 --> 00:00:02,000\nhello\n".encodeToByteArray()).open() else null
+        }
+        val harness = CoreHarness(this, config = PlayerConfig(network = NetworkConfig(ioResolver = resolver)))
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://film", externalSubtitles = listOf(SubtitleSource(uri = "vault://film.srt"))))
+        assertEquals(1, harness.core.snapshots.value.tracks.all.count { it.kind == TrackKind.Subtitle && it.id.value < 0 })
+        assertTrue("vault://film.srt" in asked, "the resolver was asked for $asked")
+        harness.close()
+    }
 }

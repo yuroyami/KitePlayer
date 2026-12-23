@@ -500,6 +500,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A subtitle, playlist or thumbnail file loads from every address a film plays from (#1250): a
+  `file:` address, a Compose resource, `smb:` and `nfs:`, and a scheme that
+  `NetworkConfig.ioResolver` serves. Only `http` and `https` went to a resolver before, and every
+  other address was read as a path.
 - A local file whose name holds `#` or `?` keeps its whole name in `MediaItem.label`, in a stored
   `PlayerMemento`, in the hints of a subtitle name and in a playlist inside a playlist (#1110). The
   cut meant for the query of a web address applied to paths too.

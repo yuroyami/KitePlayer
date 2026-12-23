@@ -79,7 +79,7 @@ classes:
   `MediaNotificationLabels`, `MediaNotificationAction`, `FloatingWindowOptions`,
   `FloatingWindowLabels`, `NetworkProxy`, `PostSpec`, `PostSwitches`, `LibraryNode`, `LibraryLoad.Loaded`,
   `LibraryLoad.Failed`, `LibraryPick.Queue`, `LibraryPick.Refused` and `CarPlayLabels`.
-- The service interface: `PlayerStreamInfo`, `AudioFormat`, `ColorSpaceInfo`, `OpenContext`, `SourceEdition`,
+- The service interface: `PlayerStreamInfo`, `AudioFormat`, `AudioSinkEvent.FormatChangeRequested`, `ColorSpaceInfo`, `OpenContext`, `SourceEdition`,
   `SourceEditionPart`, `SourceRun`, `SourceRuns`, `StreamDivergence`, `SubtitleOverlay` and
   `TypesetFrame`.
 - Subtitle cues: `SubtitleCue.Text`, `SubtitleCue.Bitmap`, `CueStyle`, `CueLayout`, `CueRegion` and
@@ -123,8 +123,8 @@ A value that cannot grow stays a data class:
 - The cases of a sealed type that each describe one occurrence, choice or status: every case of
   `PlayerEvent`, `PlaybackWarning`, `PlaybackError`, `TrackChange`, `RendererEvent`,
   `AudioSinkEvent`, `HwdecPolicy`, `HwdecStatus`, `SleepTimer`, `FrameShape`, `ProbeDepth` and
-  `KitePlayerAvailability`. A new fact about an occurrence becomes a new case, which adds members
-  only.
+  `KitePlayerAvailability`, except `AudioSinkEvent.FormatChangeRequested`. A new fact about an
+  occurrence becomes a new case, which adds members only.
 
 `data-class-allowlist.txt` lists every public data class that stays. `./kotlin check dataClasses`
 reads the committed ABI dumps and fails when a public class that destructures is not on the list.

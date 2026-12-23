@@ -317,12 +317,38 @@ public sealed interface AudioSinkEvent {
      * reconfigures this one, because in-place reconfiguration is where every player's
      * device-change bugs live. The picture plays on, and the sound this sink held and never played
      * becomes a silence of the same length. A new sink that negotiates the same format is closed
-     * again and nothing changes, so report this only when a new open would really differ. When no
-     * new sink opens, this one keeps playing and the engine warns `AudioDeviceChanged`.
+     * again and nothing changes, unless [replace] is set or it plays in another output mode, so
+     * report this only when a new open would really differ. When no new sink opens, this one keeps
+     * playing and the engine warns `AudioDeviceChanged`.
+     *
+     * A plain class, not a data class, so that a field can be added later without breaking callers.
      *
      * @param detail what changed, for the warning. For example "the output now takes 2 channels".
+     * @param replace true when this sink will never play again, although a new one would: its device
+     *        or the system's sound service went away. The engine then takes the new sink even when it
+     *        negotiates the same format, and drops a next item it had prepared for this one (#1099).
      */
-    public data class FormatChangeRequested(val detail: String) : AudioSinkEvent
+    public class FormatChangeRequested(public val detail: String, public val replace: Boolean = false) : AudioSinkEvent {
+
+        /** The constructor from before [replace], kept for compiled callers. */
+        @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+        public constructor(detail: String) : this(detail, false)
+
+        /** The copy from before [replace], kept for compiled callers. */
+        @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+        public fun copy(detail: String = this.detail): FormatChangeRequested = FormatChangeRequested(detail, replace)
+
+        /** Returns a copy of this value with the given properties replaced. */
+        public fun copy(detail: String = this.detail, replace: Boolean = this.replace): FormatChangeRequested =
+            FormatChangeRequested(detail, replace)
+
+        override fun equals(other: Any?): Boolean =
+            this === other || other is FormatChangeRequested && detail == other.detail && replace == other.replace
+
+        override fun hashCode(): Int = 31 * detail.hashCode() + replace.hashCode()
+
+        override fun toString(): String = "FormatChangeRequested(detail=$detail, replace=$replace)"
+    }
 
     /**
      * The sink cannot play again, and [error] says why. For example, the one device it was bound to

@@ -6609,7 +6609,25 @@ internal class PlaybackCore(
     private suspend fun startReconnect(session: OpenSession, error: PlaybackError): Boolean {
         val recovery = config.network.recovery ?: return false
         if (error !is PlaybackError.SourceStalled && error !is PlaybackError.SourceUnavailable) return false
-        if (media?.uri?.let(::readsOverNetwork) != true) return false
+        if (sessionItem()?.uri?.let(::readsOverNetwork) != true) return false
+        // An asset of an interstitial is not waited for: it ends as failed, and the wait is for the
+        // main content, at the place where it resumes (#1116).
+        val asset = detour
+        val resumeUs = asset?.takeIf { it.mainSeekable }?.let { playing ->
+            val atUs = if (playing.post) (playing.heldItemUs - POST_ROLL_RETURN_US).coerceAtLeast(0L) else resumeItemUs(playing, playing.playedBeforeUs + assetPlayedUs(playing))
+            playing.heldFileUs - playing.heldItemUs + openableResumeUs(playing, atUs)
+        }
+        if (asset != null) {
+            emitEvent(
+                PlayerEvent.InterstitialEnded(
+                    asset.playback.copy(position = assetPlayedUs(asset).microseconds), io.github.yuroyami.kiteplayer.InterstitialEnd.Failed,
+                ),
+            )
+            timedResumeUs = resumeUs?.let { it - (asset.heldFileUs - asset.heldItemUs) } ?: asset.heldItemUs
+            endDetourState()
+            // The time of the main content again, which the wait's position is one of.
+            itemOriginMicros.value = asset.heldFileUs - asset.heldItemUs
+        }
         fun choice(index: Int?) = index?.let { StreamChoice.At(it) } ?: StreamChoice.None
         val wait = Reconnect(
             error = error,
@@ -7595,7 +7613,7 @@ internal class PlaybackCore(
         pendingRejoin = false
         val reopening = variantRequest != null || programRequest != null
         val current = session
-        val item = media?.let { open ->
+        val item = sessionItem()?.let { open ->
             var demux = open.demux
             if (variantRequest != null) demux = demux.copy(variant = variantRequest.index)
             if (programRequest != null) demux = demux.copy(program = programRequest.number)
@@ -7611,7 +7629,7 @@ internal class PlaybackCore(
             programRequest?.reply?.completeExceptionally(IllegalStateException("no media is open"))
             return
         }
-        media = item
+        if (detour == null) media = item
         val at = currentPosition()
         val wasPlaying = playRequested
         val secondaryBefore = tracks.selectedSecondarySubtitle
@@ -7799,7 +7817,8 @@ internal class PlaybackCore(
         if (session !== from) return
         if (moved) {
             tracks = tracks.copy(selectedVariant = from.source.selectedVariant)
-            media = media?.let { it.copy(demux = it.demux.copy(variant = request.index)) }
+            // An asset's variant says nothing of the item it interrupts (#1116).
+            if (detour == null) media = media?.let { it.copy(demux = it.demux.copy(variant = request.index)) }
             publishSnapshot()
         }
         if (pendingVariant !== request) return
@@ -7911,7 +7930,8 @@ internal class PlaybackCore(
         // current position. Gating this on the renderer origin turned every backend hardware
         // failure into a dead player.
         if (!active.source.seekable) return null
-        val item = active.timeline?.itemFor(active.run, media ?: return null) ?: media ?: return null
+        val opened = sessionItem() ?: return null
+        val item = active.timeline?.itemFor(active.run, opened) ?: opened
         val stream = active.videoStream ?: return null
         return VideoRecovery(
             item = item,
@@ -8759,7 +8779,7 @@ internal class PlaybackCore(
             return
         }
         starvedSinceNanos = NO_POSITION
-        val item = media ?: return
+        val item = sessionItem() ?: return
         if (item.demux.variant != null && !variantChosenByPlayer) return
         if (!mayChangeVariant(session)) return
         val current = tracks.variants.firstOrNull { it.index == tracks.selectedVariant } ?: return
@@ -8779,7 +8799,7 @@ internal class PlaybackCore(
         if (!playRequested || !firstFrameSeen) return
         if (status != PlaybackStatus.Playing && status != PlaybackStatus.Buffering) return
         if (pendingSeek != null || reopenPending) return
-        val item = media ?: return
+        val item = sessionItem() ?: return
         if (item.demux.variant != null && !variantChosenByPlayer) return
         if (!mayChangeVariant(session)) return
         val current = tracks.variants.firstOrNull { it.index == tracks.selectedVariant } ?: return
@@ -8850,7 +8870,7 @@ internal class PlaybackCore(
     private fun stepUpWhenFast(session: OpenSession) {
         if (!playRequested || status != PlaybackStatus.Playing) return
         if (pendingSeek != null || reopenPending) return
-        val item = media ?: return
+        val item = sessionItem() ?: return
         if (item.demux.variant != null && !variantChosenByPlayer) return
         if (!mayChangeVariant(session)) return
         val current = tracks.variants.firstOrNull { it.index == tracks.selectedVariant } ?: return
@@ -12709,6 +12729,12 @@ internal class PlaybackCore(
             ?: throw IllegalStateException("its asset list $listUri holds no asset")
         return listed.map { InterstitialAsset(resolveUriReference(listUri, it.uri), it.durationUs) }
     }
+
+    /**
+     * The item [session] was opened from. [media] is what the caller opened, which while an asset of
+     * an interstitial plays is another one, so whatever opens the session again asks here (#1116).
+     */
+    private fun sessionItem(): MediaItem? = detour?.let { assetItem(it.assets[it.index], it.mainItem) } ?: media
 
     /** The item an asset opens as: its address, with the main content's headers. */
     private fun assetItem(asset: InterstitialAsset, main: MediaItem): MediaItem = MediaItem(asset.uri, headers = main.headers)

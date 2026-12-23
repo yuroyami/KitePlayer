@@ -9,6 +9,8 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.HwdecKind
 import io.github.yuroyami.kiteplayer.HwdecPolicy
@@ -653,6 +655,8 @@ private fun createFallbackOutput(size: VideoSize): FallbackOutput {
     )
 }
 
+private const val REPORT_THREAD = "kiteplayer-rendered"
+
 /** The part of [MediaCodec] that [MediaCodecVideoDecoder] drives, so a host test can script it. */
 internal interface CodecPort {
     val inputFormat: MediaFormat
@@ -680,11 +684,17 @@ internal interface CodecPort {
     /** The pictures each second that a running codec plans for. */
     fun setOperatingRate(rate: Float)
 
-    /** Calls [report] with the time stamp of each frame that was shown, and when. */
+    /** Calls [report], on a thread of the codec's own, with the time stamp of each frame that was shown, and when. */
     fun reportRendered(report: (ptsUs: Long, atNanos: Long) -> Unit)
 }
 
 private class PlatformCodec(private val codec: MediaCodec) : CodecPort {
+    /**
+     * The thread of the rendered reports. With no handler MediaCodec posts them to the main thread,
+     * because the worker that makes the codec has no Looper, and a busy app would delay them (#1419).
+     */
+    private var reports: HandlerThread? = null
+
     override val inputFormat: MediaFormat get() = codec.inputFormat
     override val outputFormat: MediaFormat get() = codec.outputFormat
     override fun configure(format: MediaFormat, surface: android.view.Surface) = codec.configure(format, surface, null, 0)
@@ -693,7 +703,12 @@ private class PlatformCodec(private val codec: MediaCodec) : CodecPort {
     override fun reset() = codec.reset()
     override fun askInputSize(format: MediaFormat, bytes: Int) = format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, bytes)
     override fun stop() = codec.stop()
-    override fun release() = codec.release()
+    override fun release() = try {
+        codec.release()
+    } finally {
+        reports?.quitSafely()
+        reports = null
+    }
     override fun dequeueInputBuffer(timeoutUs: Long): Int = codec.dequeueInputBuffer(timeoutUs)
     override fun getInputBuffer(index: Int): ByteBuffer? = codec.getInputBuffer(index)
     override fun queueInputBuffer(index: Int, size: Int, ptsUs: Long, flags: Int) =
@@ -707,8 +722,11 @@ private class PlatformCodec(private val codec: MediaCodec) : CodecPort {
     override fun setOperatingRate(rate: Float) =
         codec.setParameters(Bundle().apply { putFloat(MediaFormat.KEY_OPERATING_RATE, rate) })
     override fun reportRendered(report: (ptsUs: Long, atNanos: Long) -> Unit) {
-        // A null handler runs the callback on MediaCodec's own thread; the ledger locks.
-        codec.setOnFrameRenderedListener({ _, ptsUs, atNanos -> report(ptsUs, atNanos) }, null)
+        val thread = reports ?: HandlerThread(REPORT_THREAD).also {
+            it.start()
+            reports = it
+        }
+        codec.setOnFrameRenderedListener({ _, ptsUs, atNanos -> report(ptsUs, atNanos) }, Handler(thread.looper))
     }
 }
 

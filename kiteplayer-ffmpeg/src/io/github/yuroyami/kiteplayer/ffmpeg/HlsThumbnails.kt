@@ -58,6 +58,9 @@ internal class HlsImage(
     val tileHeight: Int?,
 )
 
+/** The most tiles one grid image may hold, as for a DASH manifest (#745). */
+private const val MAX_TILES: Long = 10_000L
+
 /**
  * The grid images of the image playlist [text], whose relative addresses resolve against [base],
  * or null when it is not a whole one. A playlist with no end is a live stream's, whose times the
@@ -82,7 +85,10 @@ internal fun parseHlsImagePlaylist(text: String, base: String): List<HlsImage>? 
                 val layout = attributes["LAYOUT"]
                 columns = layout?.substringBefore('x', "")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: 1
                 rows = layout?.substringAfter('x', "")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: 1
-                tileUs = attributes["DURATION"]?.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { (it * 1_000_000).toLong() }
+                // More tiles than an image can hold is no grid, and its picture cannot be found (#1310).
+                if (columns.toLong() * rows > MAX_TILES) return emptyList()
+                // A tile shorter than a microsecond is as good as one with no length stated.
+                tileUs = attributes["DURATION"]?.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { (it * 1_000_000).toLong() }?.takeIf { it > 0 }
                 val resolution = attributes["RESOLUTION"]
                 tileWidth = resolution?.substringBefore('x', "")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
                 tileHeight = resolution?.substringAfter('x', "")?.trim()?.toIntOrNull()?.takeIf { it > 0 }

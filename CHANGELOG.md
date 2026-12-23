@@ -514,6 +514,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- `thumbnailAt` answers null for an HLS image playlist whose tile values are out of range, where it
+  threw (#1310).
 - A separate sound file that fails while the picture is off no longer ends the film (#1262).
 - `openPlaylist` and `readPlaylist` read and parse the list on a worker thread, where a large one
   froze the screen (#1254).

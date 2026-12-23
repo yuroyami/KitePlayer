@@ -177,4 +177,17 @@ class HlsThumbnailsTest {
             assertEquals(2, playlistOpens, "a playlist that was read is read once")
         }
     }
+
+    /** A grid or a tile length out of range gives no picture and never fails (#1310). */
+    @Test
+    fun aTileGridOutOfRangeGivesNoPicture() {
+        fun at(tiles: String): HlsTile? {
+            val text = "#EXTM3U\n#EXT-X-TILES:RESOLUTION=160x90,$tiles\n#EXTINF:100,\na.jpg\n#EXT-X-ENDLIST\n"
+            return hlsTileAt(assertNotNull(parseHlsImagePlaylist(text, "https://cdn.test/images/index.m3u8")), 50_000_000L)
+        }
+        assertNull(at("LAYOUT=65536x65536"))
+        assertNull(at("LAYOUT=65536x65536,DURATION=1"))
+        // A tile with no usable length shares its image evenly, as one that states none does.
+        assertEquals(50_000_000L, assertNotNull(at("LAYOUT=10x10,DURATION=0.0000001")).startUs)
+    }
 }

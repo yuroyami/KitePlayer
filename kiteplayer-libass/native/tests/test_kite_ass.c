@@ -252,6 +252,23 @@ int main(void) {
         }
     }
 
+    kt_case("a track with no header at all draws its events in the default style (#1345)");
+    {
+        kite_ass *bare = kite_ass_open();
+        KT_NOT_NULL(bare);
+        if (bare) {
+            kite_ass_set_frame(bare, 640, 360, 640, 360, 0, 0, 0, 0, 1.0, 1.0);
+            KT_EQ_INT(kite_ass_open_track(bare, NULL, 0), 1);
+            kite_ass_add_event(bare, CHUNK, (int) strlen(CHUNK), 1000, 4000);
+            KT_EQ_INT(bare->track->n_events, 1);
+            const unsigned char *packed = NULL;
+            int packed_size = 0;
+            KT_EQ_INT(kite_ass_render(bare, 2000, &packed, &packed_size), 1);
+            KT_CHECKF(inspect(packed, packed_size).visible > 50, "the event drew nothing");
+            kite_ass_close(bare);
+        }
+    }
+
     kite_ass_close(document);
     kite_ass_close(streamed);
     kite_ass_close(NULL);

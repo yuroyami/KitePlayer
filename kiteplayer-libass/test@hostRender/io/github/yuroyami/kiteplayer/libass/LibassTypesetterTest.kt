@@ -165,4 +165,14 @@ class LibassTypesetterTest {
             assertTrue(assertNotNull(typesetter.render(2_000, frame)).isNotEmpty(), "a rejected font left nothing to draw with")
         }
     }
+
+    /** A Matroska track can lack its header, for example when a tool dropped it (#1345). */
+    @Test
+    fun aTrackWithoutAHeaderDrawsItsEvents() {
+        LibassTypesetter().use { typesetter ->
+            typesetter.openTrack(ByteArray(0))
+            typesetter.addEvent("0,0,Default,,0,0,0,,Hello".encodeToByteArray(), 1_000, 4_000)
+            assertTrue(sample(assertNotNull(typesetter.render(2_000, frame))).second > 0, "nothing was drawn")
+        }
+    }
 }

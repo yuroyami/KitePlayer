@@ -29,3 +29,5 @@ internal actual fun HttpRequestBuilder.askWhereItLands() = Unit
 internal actual fun landedAt(response: HttpResponse): String = response.call.request.url.toString()
 
 internal actual fun decodedBody(coding: String, body: ByteReadChannel): ByteReadChannel? = body
+
+internal actual val decodedRangeIsCut: Boolean = false

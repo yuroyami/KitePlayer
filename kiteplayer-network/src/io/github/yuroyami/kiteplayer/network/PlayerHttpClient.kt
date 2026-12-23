@@ -34,3 +34,10 @@ internal expect val clientSendsProxyLogin: Boolean
  * (#1104).
  */
 internal expect fun decodedBody(coding: String, body: ByteReadChannel): ByteReadChannel?
+
+/**
+ * Whether the client ends the body of a compressed 206 early. NSURLSession decodes it and stops
+ * after its first 16 KiB, with no error, so there a compressed answer to a range is asked for again
+ * with no range (#1104).
+ */
+internal expect val decodedRangeIsCut: Boolean

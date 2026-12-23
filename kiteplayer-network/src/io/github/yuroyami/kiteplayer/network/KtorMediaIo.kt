@@ -1023,11 +1023,30 @@ public class KtorMediaIo private constructor(
                                 // Asked for plain bytes, and answered with the only copy the server
                                 // has. Its size and its ranges count the coded bytes, so the reader
                                 // takes neither from it, and reads it from its start (#1104).
-                                val plain = decodedWhole(response, coding, from, shown)
-                                plan?.let { storeAnswer(it, response, headers, location, null, ranged = false, type, plain = false, requestSeconds) }
-                                handOver(Probe(null, seekable = false, null, location, type, date, stationTags = station))
-                                copyMeasured(plain, pipe, meter, sent)
-                                pipe.close()
+                                suspend fun readWhole(answer: HttpResponse, coding: String) {
+                                    val plain = decodedWhole(answer, coding, from, shown)
+                                    plan?.let { storeAnswer(it, answer, headers, location, null, ranged = false, type, plain = false, requestSeconds) }
+                                    handOver(Probe(null, seekable = false, null, location, type, date, stationTags = station))
+                                    copyMeasured(plain, pipe, meter, sent)
+                                    pipe.close()
+                                }
+                                if (!decodedRangeIsCut || response.status == HttpStatusCode.OK || from != 0L) {
+                                    readWhole(response, coding)
+                                    return@execute
+                                }
+                                // This client ends the decoded range early, so the file is asked for whole.
+                                http.prepareGet(uri) {
+                                    mark()
+                                    askWhereItLands()
+                                    sendHeaders(headers, related)
+                                    askForPlainBytes(headers)
+                                }.execute { whole ->
+                                    redirects?.refuseHidden(whole, shown)
+                                    if (whole.status != HttpStatusCode.OK) {
+                                        throw KtorMediaIoException("cannot open $shown: ${whole.status}", mayPass(whole.status), retryAfter = retryAfter(whole))
+                                    }
+                                    readWhole(whole, contentCoding(whole) ?: PLAIN_BYTES)
+                                }
                                 return@execute
                             }
                             when (response.status) {
@@ -1170,6 +1189,7 @@ private suspend fun decodedWhole(response: HttpResponse, coding: String, from: L
     if (from != 0L) {
         throw KtorMediaIoException("the server sends $shown only compressed with $coding, which cannot be read from byte $from")
     }
+    if (coding == PLAIN_BYTES) return response.bodyAsChannel()
     return decodedBody(coding, response.bodyAsChannel())
         ?: throw KtorMediaIoException("the server sends $shown only compressed with $coding, which this player does not read")
 }

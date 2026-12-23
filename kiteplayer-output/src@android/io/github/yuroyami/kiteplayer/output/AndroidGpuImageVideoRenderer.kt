@@ -442,43 +442,28 @@ internal fun isComposeGpuColorRepresentable(color: ColorSpaceInfo): Boolean =
 /**
  * Shares MediaCodec parsing/probing with SurfaceView while expressing Compose's narrower target.
  *
- * An exactly taggable and MediaFormat-representable SDR source is preserved. Other
- * Android-representable sources request decoder-side SDR output, including Main10 PQ/HLG. Android's
- * tone-map contract produces limited-range BT.709 SDR; that is the trusted fallback only when the
- * input declaration was exact. The conventional untagged-HD fallback is already BT.709 and can be
- * represented directly; untagged SD/unspecified metadata still requires a recognized output
- * standard before any buffer is exposed to the bridge.
+ * A standard range source keeps its own colour, a guess as much as a declaration: the codec hears
+ * the guess as its default, and the image is tagged with what the codec reports (#1422). An HDR
+ * source asks the decoder for SDR output, from Android 12. That tone map gives limited-range
+ * BT.709, which is then the trusted output colour.
  */
 internal fun composeMediaCodecOutputContract(
     requirement: MediaCodecStreamRequirement,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ): MediaCodecOutputContract? {
-    val validatePreserved: (MediaCodecOutputColor) -> Boolean = { detected ->
-        detected.reliable && isComposeGpuColorRepresentable(detected.colorSpace)
-    }
     val sourceColor = requirement.colorSpace
-    if (
-        sourceColor != null &&
-        !sourceColor.isConventionalUndeclaredColor() &&
-        canRepresentMediaCodecColorExactly(sourceColor) &&
-        isComposeGpuColorRepresentable(sourceColor)
-    ) {
-        return MediaCodecOutputContract(validateOutput = validatePreserved)
+    if (!canRepresentMediaCodecColorExactly(sourceColor)) return null
+    if (sourceColor == null || !sourceColor.isHdr) {
+        val namesPrimaries = sourceColor != null && sourceColor.primaries != ColorPrimaries.Unspecified
+        if (namesPrimaries && !isComposeGpuColorRepresentable(sourceColor)) return null
+        return MediaCodecOutputContract(
+            validateOutput = { detected -> detected.reliable && isComposeGpuColorRepresentable(detected.colorSpace) },
+        )
     }
     if (sdkInt < Build.VERSION_CODES.S) return null
-    val sourceCanReachCodec = sourceColor == null ||
-        canRepresentMediaCodecColorExactly(sourceColor) ||
-        sourceColor.isConventionalUndeclaredColor()
-    if (!sourceCanReachCodec) return null
-    val trustedOutputColor = sourceColor
-        ?.takeIf { color ->
-            canRepresentMediaCodecColorExactly(color) && !color.isConventionalUndeclaredColor()
-        }
-        ?.let { COMPOSE_TONE_MAPPED_OUTPUT }
     return MediaCodecOutputContract(
         requestedColorTransfer = MediaFormat.COLOR_TRANSFER_SDR_VIDEO,
-        requireExplicitOutputColor = trustedOutputColor == null,
-        trustedOutputColor = trustedOutputColor,
+        trustedOutputColor = COMPOSE_TONE_MAPPED_OUTPUT,
         validateOutput = { detected ->
             detected.reliable && detected.colorSpace.isComposeToneMappedOutput()
         },
@@ -493,17 +478,6 @@ private fun ColorSpaceInfo.isComposeToneMappedOutput(): Boolean =
         transfer == ColorTransfer.Bt709 &&
         rangeSpecified &&
         !fullRange
-
-private fun ColorSpaceInfo.isConventionalUndeclaredColor(): Boolean =
-    !rangeSpecified && when {
-        matrix == ColorMatrix.Bt601 && primaries == ColorPrimaries.Bt601 &&
-            transfer == ColorTransfer.Bt601 -> true
-        matrix == ColorMatrix.Bt470bg && primaries == ColorPrimaries.Bt470bg &&
-            transfer == ColorTransfer.Bt709 -> true
-        matrix == ColorMatrix.Unspecified && primaries == ColorPrimaries.Unspecified &&
-            transfer == ColorTransfer.Unspecified -> true
-        else -> false
-    }
 
 /** Makes an asynchronous EGL/ImageReader failure observable through core's decoder recovery path. */
 private class BridgeGuardedVideoDecoder(
@@ -2946,7 +2920,8 @@ internal fun androidRgbColorSpaceOrNull(color: ColorSpaceInfo): AndroidRgbColorS
     else -> when (color.primaries) {
         ColorPrimaries.Bt709 ->
             if (color.transfer == ColorTransfer.Srgb) AndroidRgbColorSpace.Srgb else AndroidRgbColorSpace.Bt709
-        ColorPrimaries.Smpte170m -> AndroidRgbColorSpace.SmpteC
+        // Bt601 is the guess for standard definition, which the codec hears as this standard (#1422).
+        ColorPrimaries.Bt601, ColorPrimaries.Smpte170m -> AndroidRgbColorSpace.SmpteC
         ColorPrimaries.Bt470bg -> AndroidRgbColorSpace.Bt601Pal
         ColorPrimaries.Bt2020 -> AndroidRgbColorSpace.Bt2020
         else -> null

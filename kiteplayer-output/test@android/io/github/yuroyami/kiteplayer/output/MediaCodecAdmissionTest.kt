@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.output
 
+import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import io.github.yuroyami.kiteplayer.spi.ColorMatrix
 import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
@@ -8,6 +9,7 @@ import io.github.yuroyami.kiteplayer.spi.ColorTransfer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -51,5 +53,35 @@ class MediaCodecAdmissionTest {
             tagged(ColorPrimaries.DisplayP3, ColorTransfer.Pq, ColorMatrix.Bt2020Ncl),
         )
         for (color in refused) assertFalse(canRepresentMediaCodecColorExactly(color), "$color")
+    }
+
+    /** Untagged 576 line video opens as 480 line video does, with no tone map request (#1422). */
+    @Test
+    fun untaggedStandardDefinitionAsksForNoTransfer() {
+        // The guess of KiteFFmpeg for 481 to 576 lines.
+        val pal = ColorSpaceInfo(
+            matrix = ColorMatrix.Bt470bg,
+            primaries = ColorPrimaries.Bt470bg,
+            transfer = ColorTransfer.Bt709,
+            rangeSpecified = false,
+            matrixSpecified = false,
+            primariesSpecified = false,
+            transferSpecified = false,
+        )
+        for (guess in listOf(pal, ColorSpaceInfo.guessFor(720, 576), ColorSpaceInfo.guessFor(960, 540), ColorSpaceInfo.guessFor(720, 480))) {
+            val contract = assertNotNull(
+                composeMediaCodecOutputContract(
+                    MediaCodecStreamRequirement(
+                        mime = MediaFormat.MIMETYPE_VIDEO_AVC,
+                        profile = MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+                        level = MediaCodecInfo.CodecProfileLevel.AVCLevel3,
+                        bitDepth = 8,
+                        colorSpace = guess,
+                    ),
+                    sdkInt = 31,
+                ),
+            )
+            assertNull(contract.requestedColorTransfer, "$guess")
+        }
     }
 }

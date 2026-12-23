@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.shader
 
-
 /**
  * The block of shader source every drawing here starts with.
  *
@@ -80,6 +79,23 @@ float2 camPoint(float2 position) {
     float c = cos(-uCam.w);
     p = float2(p.x * c - p.y * s, p.x * s + p.y * c) / max(uCam.z, 0.25);
     return p + middle;
+}
+
+// Linear light [l] with green and blue raised until red holds at most [most] of it. [toGreen] of the
+// raise goes to green and the rest to blue. Saturated red starts at 0.8, and it may not flash.
+float3 holdRedLight(float3 l, float most, float toGreen) {
+    float need = max(0.0, l.r * (1.0 - most) / most - l.g - l.b);
+    return l + float3(0.0, need * toGreen, need * (1.0 - toGreen));
+}
+
+// The same for an encoded colour, as redHeld in LightMath.kt.
+float3 holdRed(float3 c, float most, float toGreen) {
+    // Red is under half of the light here, and most pixels end at this line.
+    if (c.r <= max(c.g, c.b)) return c;
+    // A plain power and not the sRGB curve: a dark red would pass the curve's straight foot, and hold
+    // too much red once the finishing pass lifts it.
+    float3 l = min(holdRedLight(pow(max(c, float3(0.0)), float3(2.2)), most, toGreen), float3(1.0));
+    return pow(l, float3(1.0 / 2.2));
 }
 
 float2 rotate(float2 point, float angle) {

@@ -4,12 +4,14 @@ import androidx.compose.ui.graphics.Color
 import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
+import io.github.yuroyami.kiteplayer.audioviz.viz.encodedLight
+import io.github.yuroyami.kiteplayer.audioviz.viz.linearLight
 import io.github.yuroyami.kiteplayer.audioviz.viz.ownOrStops
+import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 
 /**
  * The material of Silk's scarf: a dye that the warm paper shows through.
@@ -115,9 +117,6 @@ internal class SilkWeave {
 
         private val ARTIST_STOPS = arrayOf(PEACH, VERMILION, CLARET, GLINT)
 
-        /** The most red any dye colour may hold: red over R + G + B in linear light, under the rule's 0.8. */
-        const val RED_SHARE_LIMIT = 0.75f
-
         // How the optical depth turns into the washes. *Judgement*, tuned against the target still.
         const val FOLD_FROM = 0.3f
         const val FOLD_TO = 1.5f
@@ -157,35 +156,15 @@ internal class SilkWeave {
             )
         }
 
-        /** Red over R + G + B in linear light, 0 for black. */
-        fun redShare(colour: Color): Float {
-            val r = toLinear(colour.red)
-            val sum = r + toLinear(colour.green) + toLinear(colour.blue)
-            return if (sum > 0f) r / sum else 0f
-        }
-
-        /** [colour] with its chroma lowered until it holds no more red than [RED_SHARE_LIMIT]. */
-        fun redSafe(colour: Color): Color {
-            if (redShare(colour) <= RED_SHARE_LIMIT) return colour
-            val lch = colour.toOklab().toOklch()
-            var chroma = lch.chroma
-            while (chroma > 0f) {
-                chroma = max(0f, chroma - 0.004f)
-                val tried = colourOf(lch.lightness, chroma, lch.hue)
-                if (redShare(tried) <= RED_SHARE_LIMIT) return tried
-            }
-            return colourOf(lch.lightness, 0f, lch.hue)
-        }
-
         fun smooth(from: Float, to: Float, x: Float): Float {
             val t = ((x - from) / (to - from)).coerceIn(0f, 1f)
             return t * t * (3f - 2f * t)
         }
 
         private fun linear(colour: Color, into: FloatArray, light: Float) {
-            into[0] = toLinear(colour.red) * light
-            into[1] = toLinear(colour.green) * light
-            into[2] = toLinear(colour.blue) * light
+            into[0] = linearLight(colour.red) * light
+            into[1] = linearLight(colour.green) * light
+            into[2] = linearLight(colour.blue) * light
         }
 
         private fun packed(rgb: FloatArray): Int =
@@ -193,13 +172,8 @@ internal class SilkWeave {
 
         private fun argb(alpha: Float, rgb: Int): Int = ((alpha.coerceIn(0f, 1f) * 255f + 0.5f).toInt() shl 24) or rgb
 
-        private fun toLinear(channel: Float): Float =
-            if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).pow(2.4f)
-
         private fun encode(value: Float): Int {
-            val v = value.coerceIn(0f, 1f)
-            val e = if (v <= 0.0031308f) v * 12.92f else 1.055f * v.pow(1f / 2.4f) - 0.055f
-            return (e * 255f + 0.5f).toInt().coerceIn(0, 255)
+            return (encodedLight(value.coerceIn(0f, 1f)) * 255f + 0.5f).toInt().coerceIn(0, 255)
         }
     }
 }

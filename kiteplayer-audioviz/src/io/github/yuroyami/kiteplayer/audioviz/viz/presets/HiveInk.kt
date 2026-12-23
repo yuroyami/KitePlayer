@@ -4,10 +4,10 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.cuspLightness
 import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
+import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.pow
 
 /**
  * The colour of the light in [Honeycomb]'s glass: acid hues that travel through the hive.
@@ -210,7 +210,10 @@ internal class HiveInk {
         val PLAIN = intArrayOf(OPENING, TOXIC, SOLAR)
         val NAMES = listOf("Opening", "Toxic", "Solar", "Rave", "Cool", "Frenzy")
 
-        /** The highest red share a baked colour keeps, and the most any read may show, both under the red rule's 0.8. */
+        /**
+         * The highest red share a baked colour keeps, and the most any read may show. Lower than the shared
+         * limit, because a cell mixes these colours with each other and with the light on its glass.
+         */
         const val RED_SAFE = 0.68f
         const val RED_LIMIT = 0.72f
 
@@ -280,13 +283,6 @@ internal class HiveInk {
             var off = (RED_HUE - from) % 360f
             if (off < 0f) off += 360f
             return if (turn >= 0f) off <= turn else off == 0f || off >= 360f + turn
-        }
-
-        /** Red's share of R + G + B in linear light, the measure of the red flash rule. */
-        fun redShare(r: Float, g: Float, b: Float): Float {
-            val lr = r.coerceAtLeast(0f).pow(GAMMA)
-            val sum = lr + g.coerceAtLeast(0f).pow(GAMMA) + b.coerceAtLeast(0f).pow(GAMMA)
-            return if (sum > 0f) lr / sum else 0f
         }
 
         private fun wrap(x: Float): Float = x - floor(x)

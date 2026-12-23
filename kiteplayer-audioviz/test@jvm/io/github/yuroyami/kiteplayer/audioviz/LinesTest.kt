@@ -17,6 +17,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.presets.RidgeHistory
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.RidgeInk
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.RidgeOcclusion
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.RidgeShaper
+import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import java.awt.image.BufferedImage
 import kotlin.math.PI
@@ -426,7 +427,7 @@ class LinesTest {
         for (palette in VizPalette.entries) {
             val line = RidgeInk.lineFor(palette)
             val ground = RidgeInk.groundFor(palette)
-            assertTrue(RidgeInk.redShare(line) <= RidgeInk.RED_SHARE_LIMIT + 1e-3f, "${palette.name} line red share ${RidgeInk.redShare(line)}")
+            assertTrue(redShare(line) <= RidgeInk.LINE_RED_SHARE + 1e-3f, "${palette.name} line red share ${redShare(line)}")
             assertTrue(ground.toOklab().toOklch().lightness <= 0.17f, "${palette.name} ground stays dark")
         }
     }

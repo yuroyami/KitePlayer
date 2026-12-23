@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.ground
 
 import androidx.compose.ui.graphics.ImageBitmap
 import io.github.yuroyami.kiteplayer.audioviz.viz.PixelImage
+import io.github.yuroyami.kiteplayer.audioviz.viz.hashBits
 
 /** Smooth random values in a 256 pixel square that tiles without a seam. Built once, shared by every ground. */
 internal val noiseTexture: ImageBitmap by lazy { buildNoise() }
@@ -58,9 +59,4 @@ private fun latticeNoise(x: Int, y: Int, cells: Int, octave: Int): Float {
 
 private fun smooth(t: Float): Float = t * t * (3f - 2f * t)
 
-private fun hash(x: Int, y: Int, octave: Int): Float {
-    var h = x * 374_761_393 + y * 668_265_263 + octave * 1_274_126_177
-    h = (h xor (h ushr 13)) * 1_274_126_177
-    h = h xor (h ushr 16)
-    return (h and 0xFFFFFF) / 16_777_215f
-}
+private fun hash(x: Int, y: Int, octave: Int): Float = hashBits(x, y, octave * 1_274_126_177) / 16_777_215f

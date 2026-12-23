@@ -118,12 +118,7 @@ float3 nDisplay(float3 light) {
     float peak = max(t.r, max(t.g, t.b));
     float rolled = 0.75 + 0.25 * (1.0 - exp(-(peak - 0.75) / 0.25));
     t *= peak > 0.75 ? rolled / peak : 1.0;
-    float sum = t.r + t.g + t.b;
-    if (sum > 0.0 && t.r > 0.74 * sum) {
-        float lift = (t.r / 0.74 - sum) * 0.5;
-        t.g += lift; t.b += lift;
-    }
-    t = min(t, float3(1.0));
+    t = min(holdRedLight(t, 0.74, 0.5), float3(1.0));
     return mix(12.92 * t, 1.055 * pow(max(t, float3(0.00001)), float3(1.0 / 2.4)) - 0.055, step(float3(0.0031308), t));
 }
 

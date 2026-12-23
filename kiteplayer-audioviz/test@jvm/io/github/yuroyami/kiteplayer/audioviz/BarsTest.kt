@@ -10,13 +10,16 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import io.github.yuroyami.kiteplayer.audioviz.RenderHarness.toBufferedImage
 import io.github.yuroyami.kiteplayer.audioviz.viz.Oklab
+import io.github.yuroyami.kiteplayer.audioviz.viz.RED_SHARE_LIMIT
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.drawComposedFrame
+import io.github.yuroyami.kiteplayer.audioviz.viz.lit
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.BarBank
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Bars
+import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import java.awt.image.BufferedImage
 import kotlin.math.abs
@@ -235,13 +238,13 @@ class BarsTest {
 
     @Test
     fun thePaperStaysClearOfSaturatedRedInEveryPalette() {
-        assertTrue(Bars.redShare(Bars.PAPER) <= Bars.RED_SHARE_LIMIT, "the print's own paper")
+        assertTrue(redShare(Bars.PAPER) <= RED_SHARE_LIMIT, "the print's own paper")
         for (palette in VizPalette.entries) {
             val paper = Bars.printSafe(palette.mid)
-            assertTrue(Bars.redShare(paper) <= Bars.RED_SHARE_LIMIT, "${palette.name} paper holds ${Bars.redShare(paper)} red")
+            assertTrue(redShare(paper) <= RED_SHARE_LIMIT, "${palette.name} paper holds ${redShare(paper)} red")
         }
         // Lighting keeps the share, so the guard dimming the paper cannot make it redder.
-        assertEquals(Bars.redShare(Bars.PAPER), Bars.redShare(Bars.lit(Bars.PAPER, 0.4f)), 0.01f)
+        assertEquals(redShare(Bars.PAPER), redShare(lit(Bars.PAPER, 0.4f)), 0.01f)
     }
 
     @Test
@@ -422,16 +425,16 @@ class BarsTest {
     fun noPlateBlendFadeOrPressHoldsSaturatedRed() {
         var worst = 0f
         everyPrint { paper, ink, where ->
-            for (colour in listOf(paper, ink, Bars.lit(paper, 0.4f))) {
-                val share = Bars.redShare(colour)
-                assertTrue(share <= Bars.RED_SHARE_LIMIT, "$where holds $share red")
+            for (colour in listOf(paper, ink, lit(paper, 0.4f))) {
+                val share = redShare(colour)
+                assertTrue(share <= RED_SHARE_LIMIT, "$where holds $share red")
                 worst = maxOf(worst, share)
             }
             assertEquals(paper, Bars.printSafe(paper), "$where: the paper needs no red cut")
         }
         for (plate in Bars.PLATES) {
             val mark = Bars.labColour(plate[12], plate[13], plate[14])
-            assertTrue(Bars.redShare(mark) <= Bars.RED_SHARE_LIMIT, "a mark holds red")
+            assertTrue(redShare(mark) <= RED_SHARE_LIMIT, "a mark holds red")
         }
         println("bars: the most red share in any plate colour $worst")
     }

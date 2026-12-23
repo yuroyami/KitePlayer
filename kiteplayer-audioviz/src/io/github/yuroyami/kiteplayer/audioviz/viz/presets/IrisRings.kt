@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.polygon
 import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Ease
+import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 import io.github.yuroyami.kiteplayer.audioviz.viz.sampleAt
 import kotlin.math.abs
 import kotlin.math.cos
@@ -178,7 +179,7 @@ internal class IrisRings(private val capacity: Int = 12, private val dots: Int =
             val degrees = baseHue + Ease.pingPong(hue[slot] + walk + sample * SPECKLE) * span + lean
             val lightness = 0.55f + 0.25f * abs(sample)
             val chroma = 0.85f * mostChroma(lightness, degrees)
-            tones[slot * TONE_STEPS + step] = Iris.redSafe(lightness, chroma, degrees).toArgb() and 0xFFFFFF
+            tones[slot * TONE_STEPS + step] = redSafe(lightness, chroma, degrees).toArgb() and 0xFFFFFF
         }
     }
 

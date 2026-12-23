@@ -6,9 +6,11 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
+import io.github.yuroyami.kiteplayer.audioviz.viz.encodedLight
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
+import io.github.yuroyami.kiteplayer.audioviz.viz.linearLight
 import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
-import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkWeave
+import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.*
 
@@ -84,8 +86,8 @@ internal class NeonLoFiPaint {
     }
 
     private fun put(role: Int, color: Color, vivid: Float) {
-        val safe = SilkWeave.redSafe(color)
-        val r = decode(safe.red); val g = decode(safe.green); val b = decode(safe.blue)
+        val safe = redSafe(color)
+        val r = linearLight(safe.red); val g = linearLight(safe.green); val b = linearLight(safe.blue)
         val grey = 0.2126f * r + 0.7152f * g + 0.0722f * b
         roles[role * 3] = max(0f, grey + (r - grey) * vivid)
         roles[role * 3 + 1] = max(0f, grey + (g - grey) * vivid)
@@ -159,7 +161,6 @@ internal class NeonLoFiPaint {
         /** No finished colour holds more of its light in red than this; saturated red starts at 0.8. */
         const val RED_LIMIT = 0.74f
 
-        fun decode(x: Float): Float = if (x <= 0.04045f) x / 12.92f else ((x + 0.055f) / 1.055f).pow(2.4f)
         /** The factor that rolls a colour whose brightest channel is [peak] under full light, hue kept. */
         fun shoulder(peak: Float): Float {
             if (peak <= KNEE) return 1f
@@ -168,8 +169,7 @@ internal class NeonLoFiPaint {
         }
         /** The sRGB display transfer of linear light already inside 0 to 1. */
         fun transfer(t: Float): Float {
-            val c = t.coerceIn(0f, 1f)
-            return if (c <= 0.0031308f) 12.92f * c else 1.055f * c.pow(1f / 2.4f) - 0.055f
+            return encodedLight(t.coerceIn(0f, 1f))
         }
         /** One grey channel of linear light, through the shoulder and the display transfer. */
         fun encode(linear: Float): Float {

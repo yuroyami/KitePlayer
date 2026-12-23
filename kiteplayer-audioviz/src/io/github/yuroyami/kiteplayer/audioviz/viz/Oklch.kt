@@ -2,7 +2,6 @@ package io.github.yuroyami.kiteplayer.audioviz.viz
 
 import androidx.compose.ui.graphics.Color
 import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -86,8 +85,7 @@ private const val DEGREES_TO_RADIANS = 0.017453292f
 private const val GAMMA_STEPS = 1024
 
 private val GAMMA = FloatArray(GAMMA_STEPS) { step ->
-    val linear = step.toFloat() / (GAMMA_STEPS - 1)
-    if (linear <= 0.0031308f) linear * 12.92f else 1.055f * linear.pow(1f / 2.4f) - 0.055f
+    encodedLight(step.toFloat() / (GAMMA_STEPS - 1))
 }
 
 /**
@@ -161,8 +159,9 @@ internal fun vividLightness(hue: Float, cusp: Float, wanted: Float): Float {
 
 private const val VIVID_FLOOR = 0.8f
 
-/** Whether every linear channel of this colour is one a screen can show. */
 /**
+ * Whether every linear channel of this colour is one a screen can show.
+ *
  * Near black the whole colour is smaller than [GAMUT_SLACK], and almost any chroma passed: the most
  * colourful cell of 135 hues came out near black (#1466). So the slack shrinks with the light there.
  */

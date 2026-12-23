@@ -44,7 +44,7 @@ class NeonLoFiCatalogTest {
             with(source) { drawFront(neonState(i)) }
         }
         val preview = NeonLoFi()
-        preview.copyRecipeFrom(source)
+        preview.copySettingsFrom(source)
         assertEquals(source.params.map { it.value }, preview.params.map { it.value })
         assertEquals(source.configurationLayout, preview.configurationLayout)
         assertEquals(source.world.flight.layout, preview.world.flight.layout)

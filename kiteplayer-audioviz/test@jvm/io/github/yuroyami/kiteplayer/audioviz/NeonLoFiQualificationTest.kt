@@ -106,8 +106,8 @@ class NeonLoFiQualificationTest {
             var sum = 0.0; var count = 0
             for (y in 0 until image.height step 3) for (x in 0 until image.width step 3) {
                 val p = image.getRGB(x, y)
-                sum += 0.2126 * NeonLoFiPaint.decode((p shr 16 and 255) / 255f) +
-                    0.7152 * NeonLoFiPaint.decode((p shr 8 and 255) / 255f) + 0.0722 * NeonLoFiPaint.decode((p and 255) / 255f)
+                sum += 0.2126 * linearLight((p shr 16 and 255) / 255f) +
+                    0.7152 * linearLight((p shr 8 and 255) / 255f) + 0.0722 * linearLight((p and 255) / 255f)
                 count++
             }
             return sum / count

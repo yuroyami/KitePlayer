@@ -14,6 +14,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.Kit
 import io.github.yuroyami.kiteplayer.audioviz.viz.Layered
 import io.github.yuroyami.kiteplayer.audioviz.viz.Oklch
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
+import io.github.yuroyami.kiteplayer.audioviz.viz.RED_SHARE_LIMIT
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDrive
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizEnergy
@@ -23,8 +24,11 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizParam
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
+import io.github.yuroyami.kiteplayer.audioviz.viz.chromaThatFits
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
+import io.github.yuroyami.kiteplayer.audioviz.viz.lit
 import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
+import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -32,7 +36,6 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -513,9 +516,6 @@ internal class Bars : Layered(
         private const val SMALL_COLUMN = 4f
         private val ANCHOR_SHARES = floatArrayOf(0.25f, 0.7f)
 
-        /** The most red a paper may hold: red over R + G + B in linear light, under the 0.8 of the red rule. */
-        const val RED_SHARE_LIMIT = 0.76f
-
         /** 32 columns wide, 22 tall, and no more than fit three pixels each across 0.93 of a tiny view. */
         fun columnCount(wide: Float, tall: Float, aspect: Float): Int {
             val base = if (if (wide > 0f && tall > 0f) wide >= tall else aspect >= 1f) 32 else 22
@@ -523,29 +523,18 @@ internal class Bars : Layered(
             return min(base, floor(SPAN * wide / 3f).toInt()).coerceAtLeast(1)
         }
 
-        /** Red over R + G + B in linear light, 0 for black. */
-        fun redShare(colour: Color): Float {
-            val r = linear(colour.red)
-            val sum = r + linear(colour.green) + linear(colour.blue)
-            return if (sum > 0f) r / sum else 0f
-        }
-
         /**
          * [colour] with its chroma lowered until neither it nor any mix of it with a dark ink holds
          * saturated red, so ink covering and uncovering it cannot flash red.
          */
-        fun printSafe(colour: Color): Color {
-            if (redShare(colour) <= RED_SHARE_LIMIT && redShare(mixed(colour, INK, 0.5f)) <= RED_SHARE_LIMIT) return colour
+        fun printSafe(colour: Color, most: Float = RED_SHARE_LIMIT): Color {
+            if (safeUnderInk(colour, most)) return colour
             val lab = colour.toOklab().toOklch()
-            var chroma = lab.chroma
-            val hue = lab.hue
-            while (chroma > 0f) {
-                chroma = max(0f, chroma - 0.005f)
-                val tried = colourOf(lab.lightness, chroma, hue)
-                if (redShare(tried) <= RED_SHARE_LIMIT && redShare(mixed(tried, INK, 0.5f)) <= RED_SHARE_LIMIT) return tried
-            }
-            return colourOf(lab.lightness, 0f, hue)
+            return colourOf(lab.lightness, chromaThatFits(lab.chroma) { safeUnderInk(colourOf(lab.lightness, it, lab.hue), most) }, lab.hue)
         }
+
+        private fun safeUnderInk(colour: Color, most: Float): Boolean =
+            redShare(colour) <= most && redShare(mixed(colour, INK, 0.5f)) <= most
 
         /** A neutral that contrasts with [paper], tinted faintly by [low]. */
         fun neutralFor(low: Color, paper: Color): Color {
@@ -553,13 +542,6 @@ internal class Bars : Layered(
             val chroma = min(lab.chroma, 0.012f)
             return if (paper.toOklab().toOklch().lightness >= 0.45f) colourOf(min(lab.lightness, 0.19f), chroma, lab.hue)
                 else colourOf(0.93f, chroma, lab.hue)
-        }
-
-        /** [colour] at [amount] of its light, scaled in linear light so its hue and red share stay. */
-        fun lit(colour: Color, amount: Float): Color {
-            if (amount >= 0.999f) return colour
-            val k = amount.coerceIn(0f, 1f)
-            return Color(encoded(linear(colour.red) * k), encoded(linear(colour.green) * k), encoded(linear(colour.blue) * k), colour.alpha)
         }
 
         /**
@@ -603,11 +585,5 @@ internal class Bars : Layered(
 
         private fun mixed(a: Color, b: Color, t: Float): Color =
             Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t)
-
-        private fun linear(channel: Float): Float =
-            if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).pow(2.4f)
-
-        private fun encoded(value: Float): Float =
-            if (value <= 0.0031308f) value * 12.92f else 1.055f * value.pow(1f / 2.4f) - 0.055f
     }
 }

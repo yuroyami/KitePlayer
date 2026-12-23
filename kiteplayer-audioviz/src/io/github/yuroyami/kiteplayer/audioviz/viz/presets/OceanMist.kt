@@ -27,11 +27,12 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
-import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.glow
+import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
+import io.github.yuroyami.kiteplayer.audioviz.viz.responseOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.abs
 import kotlin.math.exp
@@ -133,6 +134,8 @@ internal class OceanMist : Layered(
     private var bass = 0f
     private var energy = 0f
     private var slowEnergy = 0f
+
+    /** The level the sound has kept without a dip, up slowly and down at once. */
     private var width = 0f
     private var treble = 0f
 
@@ -847,7 +850,7 @@ internal class OceanMist : Layered(
         val low = at.toInt().coerceAtMost(BANDS_KEPT - 2)
         val share = at - low
         val value = rowBuffer[BAND + low] + (rowBuffer[BAND + low + 1] - rowBuffer[BAND + low]) * share
-        return (value / BAND_KNEE).coerceIn(0f, 1f).pow(0.8f)
+        return responseOf(value, BAND_KNEE)
     }
 
     /** This palette's colours at full light: the look's own swatches, or the palette's hues read safely. */
@@ -1059,6 +1062,10 @@ internal class OceanMist : Layered(
         const val COMPRESS = 2.2f
         const val SWELL_FLOOR = 0.55f
         const val SWELL_BASS = 1.2f
+        /**
+         * A loud sound that never dips lights every line of the sea alike, and the lines that roll past a
+         * (#1456). Music with a beat dips between its hits, and keeps all of it.
+         */
         const val LIVE_SECONDS = 0.07f
 
         // The light.
@@ -1142,28 +1149,10 @@ internal class OceanMist : Layered(
         fun log2(value: Float): Float = ln(value) / LN2
         private val LN2 = ln(2f)
 
-        /** A colour from lightness, chroma and hue with its chroma lowered until it holds no saturated red. */
-        fun safe(lightness: Float, chroma: Float, hue: Float): Int {
-            var c = chroma
-            while (c > 0f) {
-                val tried = colourOf(lightness, c, hue)
-                if (redShare(tried) <= RED_SHARE_LIMIT) return tried.toArgb()
-                c = max(0f, c - 0.005f)
-            }
-            return colourOf(lightness, 0f, hue).toArgb()
-        }
+        /** A colour that holds little red: a night sea was tuned well under the shared limit, and keeps its look. */
+        fun safe(lightness: Float, chroma: Float, hue: Float): Int = redSafe(lightness, chroma, hue, SEA_RED_SHARE).toArgb()
 
-        /** The most red a colour may hold: red over R + G + B in linear light, well under the red rule's 0.8. */
-        const val RED_SHARE_LIMIT = 0.6f
-
-        fun redShare(colour: Color): Float {
-            val r = linear(colour.red)
-            val sum = r + linear(colour.green) + linear(colour.blue)
-            return if (sum > 0f) r / sum else 0f
-        }
-
-        private fun linear(channel: Float): Float =
-            if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).pow(2.4f)
+        const val SEA_RED_SHARE = 0.6f
 
         private val DENSITY = FloatArray(DENSITY_SIZE) { index ->
             // Three octaves of smooth value noise round a loop, so the tile has no seam.

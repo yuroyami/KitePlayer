@@ -14,6 +14,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.GlitchFields.Companion.GROUPS
+import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -411,9 +412,9 @@ internal class GlitchGeometry {
         coloursLight = light
         val own = palette.ownShare
         val groundBase = ownOr(own, { DIRTY_BLACK }, { mixed(DIRTY_BLACK, palette.background, 0.35f) })
-        val markBase = ownOr(own, { ACID }, { SilkWeave.redSafe(mixed(palette.mid, palette.high, 0.35f)) })
+        val markBase = ownOr(own, { ACID }, { redSafe(mixed(palette.mid, palette.high, 0.35f)) })
         val carrierBase = ownOr(own, { OLIVE }, { mixed(groundBase, markBase, 0.22f) })
-        val brightBase = ownOr(own, { PAPER_WHITE }, { SilkWeave.redSafe(mixed(palette.high, Color.White, 0.5f)) })
+        val brightBase = ownOr(own, { PAPER_WHITE }, { redSafe(mixed(palette.high, Color.White, 0.5f)) })
         val traceBase = ownOr(own, { PAPER_WHITE }, { mixed(palette.cap, Color.White, 0.65f) })
         ground = lit(groundBase, light)
         groundArgb = ground.toArgb()

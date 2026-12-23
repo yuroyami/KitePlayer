@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
+import io.github.yuroyami.kiteplayer.audioviz.viz.hashBits
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
@@ -532,12 +533,7 @@ internal class PaperRelief {
             return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy
         }
 
-        private fun hash(x: Int, y: Int, seed: Int): Float {
-            var h = x * 374761393 + y * 668265263 + seed * 1442695041
-            h = (h xor (h ushr 13)) * 1274126177
-            h = h xor (h ushr 16)
-            return (h and 0xFFFFFF) / 16777215f
-        }
+        private fun hash(x: Int, y: Int, seed: Int): Float = hashBits(x, y, seed * 1_442_695_041) / 16_777_215f
 
         private fun smooth(t: Float): Float = t * t * (3f - 2f * t)
     }

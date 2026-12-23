@@ -21,6 +21,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
+import io.github.yuroyami.kiteplayer.audioviz.viz.responseOf
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -136,7 +137,7 @@ internal class Silk : Layered(
     internal val morphValue: Float get() = morph
 
     /** How dense the dye is now, the level and the Dye density control together. */
-    internal val density: Float get() = dyeParam.value * (DENSITY_FLOOR + (1f - DENSITY_FLOOR) * SilkCloth.f(level, LEVEL_FULL))
+    internal val density: Float get() = dyeParam.value * (DENSITY_FLOOR + (1f - DENSITY_FLOOR) * responseOf(level, LEVEL_FULL))
 
     /** Starts a morph to [form], as the music's own morph does. */
     internal fun morphTo(form: Int) {
@@ -198,7 +199,7 @@ internal class Silk : Layered(
 
         // The twist moves on integrated drive and holds under reduced motion.
         pose.twistPhase += step * (TWIST_REST + TWIST_DRIVE * state.drive) * motion
-        val midF = SilkCloth.f(mid, 0.55f)
+        val midF = responseOf(mid, 0.55f)
         pose.pleatPhase += step * (PLEAT_TRAVEL * (0.3f + midF)) * motion
         pose.drift += step * DRIFT_RATE * motion
         pose.mid = midF
@@ -230,7 +231,7 @@ internal class Silk : Layered(
         val across = cloth.across
         val dense = density
         // The level also sets how much light the dye stops, so a quiet passage lets more paper through.
-        val sheer = SHEER_FLOOR + (1f - SHEER_FLOOR) * SilkCloth.f(level, LEVEL_FULL)
+        val sheer = SHEER_FLOOR + (1f - SHEER_FLOOR) * responseOf(level, LEVEL_FULL)
         for (i in 0 until along) {
             // The fan spreads the same cloth wider, so it is thinner and lighter there.
             val thickness = THICKNESS / (1f + SilkCloth.FAN * cloth.s(i).let { it * it * it })
@@ -266,7 +267,7 @@ internal class Silk : Layered(
         val along = cloth.along
         val across = cloth.across
         val stride = max(1, (along - 1) / (THREAD_SAMPLES - 1))
-        val glintLift = GLINT_TREBLE * SilkCloth.f(treble, 0.45f)
+        val glintLift = GLINT_TREBLE * responseOf(treble, 0.45f)
         for (n in 0 until count) {
             val t = -1f + 2f * (n + 0.5f + 0.35f * jitter(n)) / count
             val at = (t + 1f) * 0.5f * (across - 1)

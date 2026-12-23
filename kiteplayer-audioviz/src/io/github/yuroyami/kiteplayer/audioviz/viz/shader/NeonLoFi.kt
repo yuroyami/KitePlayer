@@ -28,7 +28,7 @@ import kotlin.math.*
  * A morph turns the bend a little, and a birth seeds a new headland.
  */
 internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEnergy.Mid, 31f, Kit(31_007L, camera = Camera2D(wander = 0f, punch = 0f, roll = 0f,
-        shake = 0f, cuts = false, minZoom = 1f, maxZoom = 1f))), HasArtistLook {
+        shake = 0f, cuts = false, minZoom = 1f, maxZoom = 1f))), HasArtistLook, HasOwnSettings {
     override val artistLook: ArtistLook get() = NeonLoFiPaint.LOOK
     override val hasFallback: Boolean get() = true
     override val frontParallax: Float get() = 0f
@@ -77,9 +77,9 @@ internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEne
         silence = VizSilence.Still, silenceSettleSeconds = 3f,
     )
 
-    /** Preview is an independent simulation with the same selected recipe, not shared actors/history. */
-    internal fun copyRecipeFrom(source: NeonLoFi) {
-        for (i in params.indices) params[i].value = source.params[i].value
+    /** A preview runs a world of its own on the layout that [source] shows. */
+    override fun copyOwnSettingsFrom(source: Visualization) {
+        if (source !is NeonLoFi) return
         previewLayout = source.configurationLayout
         world.flight.layout = source.world.flight.layout
     }

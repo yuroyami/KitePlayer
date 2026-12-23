@@ -16,6 +16,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.HasArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.Kit
 import io.github.yuroyami.kiteplayer.audioviz.viz.Layered
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
+import io.github.yuroyami.kiteplayer.audioviz.viz.RED_SHARE_LIMIT
 import io.github.yuroyami.kiteplayer.audioviz.viz.TAU
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCurve
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDrive
@@ -29,7 +30,6 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.WebAudioAnalyser
-import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.spark
@@ -39,6 +39,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Ease
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Envelope
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Slew
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Spring
+import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 import io.github.yuroyami.kiteplayer.audioviz.viz.sampleAt
 import kotlin.math.PI
 import kotlin.math.abs
@@ -240,7 +241,6 @@ internal class Iris : Layered(
     private var apart = 0f
     private var cyanDim = 0f
     private val anaglyph: Boolean get() = splitting || build > 0.01f
-
 
     // Where the spectrum's weight sits, 0 low to 1 high, settled over REGISTER_SECONDS. Below zero until the first frame.
     private var register = -1f
@@ -1007,37 +1007,5 @@ internal class Iris : Layered(
         val LOOK: ArtistLook = VizPalette.Prism.let {
             ArtistLook(background = it.background, low = it.low, mid = it.mid, high = it.high, cap = it.cap, walks = it)
         }
-
-        /** The most of a colour's light, in linear light, that may be red. Saturated red starts at 0.8. */
-        const val RED_SHARE_LIMIT = 0.76f
-
-        /** Red over R + G + B in linear light, 0 for black. */
-        fun redShare(colour: Color): Float {
-            val r = linear(colour.red)
-            val sum = r + linear(colour.green) + linear(colour.blue)
-            return if (sum > 0f) r / sum else 0f
-        }
-
-        /**
-         * The colour at [lightness], [chroma] and [hue], with its chroma lowered just enough that it
-         * holds at most [RED_SHARE_LIMIT] of its light in red. Any other colour comes back as asked.
-         */
-        fun redSafe(lightness: Float, chroma: Float, hue: Float): Color {
-            val asked = colourOf(lightness, chroma, hue)
-            if (redShare(asked) <= RED_SHARE_LIMIT) return asked
-            // The share falls as the chroma falls, so a short search finds the most chroma that fits.
-            var fits = 0f
-            var fails = chroma
-            repeat(RED_SEARCH_STEPS) {
-                val tried = (fits + fails) / 2f
-                if (redShare(colourOf(lightness, tried, hue)) <= RED_SHARE_LIMIT) fits = tried else fails = tried
-            }
-            return colourOf(lightness, fits, hue)
-        }
-
-        private const val RED_SEARCH_STEPS = 10
-
-        private fun linear(channel: Float): Float =
-            if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).pow(2.4f)
     }
 }

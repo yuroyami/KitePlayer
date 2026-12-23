@@ -32,6 +32,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.field.MemoryField
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Impulses
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.hatSpawn
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.lift
+import io.github.yuroyami.kiteplayer.audioviz.viz.redHeld
 import io.github.yuroyami.kiteplayer.audioviz.viz.sampleAt
 import io.github.yuroyami.kiteplayer.audioviz.viz.thereAndBack
 import kotlin.math.cos
@@ -146,6 +147,8 @@ internal class Alchemy1 : ShaderPreset(
     internal val flowName: String get() = FLOWS[flowKind]
 
     override val forms: FormReadout get() = FormReadout("$drawerName + $flowName", morphs, births)
+
+    /** The whole picture's light. The ink already shows each note as it flows, so the light only rises with them (#1456). */
 
     override fun advance(state: VizRenderState) {
         memory.size(kit.aspect)
@@ -422,7 +425,7 @@ internal class Alchemy1 : ShaderPreset(
         }
         // The cool end of the ramp the shader inks with, lifted towards white.
         val at = 0.3f + genes.walk
-        val colour = redSafe(lerp(state.palette.ramp(thereAndBack(at)), Color.White, 0.4f)).copy(alpha = light)
+        val colour = redHeld(lerp(state.palette.ramp(thereAndBack(at)), Color.White, 0.4f), Alchemy1Shader.RED_SHARE).copy(alpha = light)
         drawPath(path, colour, style = Stroke(max(1.5f, size.height / 720f), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 
@@ -527,19 +530,6 @@ internal class Alchemy1 : ShaderPreset(
         const val ARC_SECONDS = 0.045f
         const val ARC_GAP = 0.5f
         val ARC_COLOUR = Color(0.72f, 0.94f, 1f)
-
-        /** [colour] with green and blue raised until red is at most 0.65 of R + G + B, as the shader does. */
-        fun redSafe(colour: Color): Color {
-            val r = colour.red * colour.red
-            var g = colour.green * colour.green
-            var b = colour.blue * colour.blue
-            val need = r * 0.5385f
-            if (g + b >= need) return colour
-            val add = (need - g - b) * 0.5f
-            g += add
-            b += add
-            return Color(colour.red, sqrt(g).coerceAtMost(1f), sqrt(b).coerceAtMost(1f), colour.alpha)
-        }
 
         /** The turn Prism took towards a sure key, which is at most 20 degrees. */
         const val LEAN_DEGREES = 20f

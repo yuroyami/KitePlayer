@@ -23,10 +23,10 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.MemoryField
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
+import io.github.yuroyami.kiteplayer.audioviz.viz.responseOf
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
@@ -242,10 +242,10 @@ internal class Alchemy2 : ShaderPreset(
     }
 
     /** F(x, 0.45): a fixed curve, never scaled by the song. */
-    private fun f(x: Float): Float = (x / 0.45f).coerceIn(0f, 1f).pow(0.8f)
+    private fun f(x: Float): Float = responseOf(x, 0.45f)
 
     /** The curve for the speed drivers, with its knee at 0.9 so a loud bass still speeds up more. */
-    private fun pace(x: Float): Float = (x / 0.9f).coerceIn(0f, 1f).pow(0.8f)
+    private fun pace(x: Float): Float = responseOf(x, 0.9f)
 
     /** Two counter-eddies to start with, near the lip on either side. */
     private fun placeEddies() {

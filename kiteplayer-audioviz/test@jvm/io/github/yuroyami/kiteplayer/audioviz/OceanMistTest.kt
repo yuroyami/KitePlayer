@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.OceanMist
+import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.PI
 import kotlin.math.abs
@@ -295,12 +296,12 @@ class OceanMistTest {
                 if (step != 29) return@forEachFrame
                 for (pixel in pixelsOf(160, 90) { bitmap.readPixels(it) }) {
                     if (luma(pixel) < 0.1f) continue
-                    worst = maxOf(worst, OceanMist.redShare(Color(pixel)))
+                    worst = maxOf(worst, redShare(Color(pixel)))
                 }
             }
             assertTrue(worst <= 0.8f, "${palette.name}: red share $worst")
         }
-        assertTrue(OceanMist.redShare(Color(OceanMist.safe(0.6f, 0.25f, 25f))) <= OceanMist.RED_SHARE_LIMIT)
+        assertTrue(redShare(Color(OceanMist.safe(0.6f, 0.25f, 25f))) <= OceanMist.SEA_RED_SHARE)
     }
 
     // Helpers.

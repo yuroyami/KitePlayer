@@ -60,6 +60,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
+import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 
 /**
  * A black frozen lake seen from above, with two wells under the ice that send out rings.
@@ -883,9 +884,10 @@ internal class ThinIce : Layered(
         colourOf(lightness, min(chroma, mostChroma(lightness, hue) - 0.005f).coerceAtLeast(0f), hue)
 
     private fun Color.into(target: FloatArray) {
-        target[0] = red
-        target[1] = green
-        target[2] = blue
+        val safe = redSafe(this)
+        target[0] = safe.red
+        target[1] = safe.green
+        target[2] = safe.blue
     }
 
     override fun DrawScope.drawEcho(state: VizRenderState) {}
@@ -1366,7 +1368,6 @@ internal class ThinIce : Layered(
         /** How far a newborn ring bends with its waveform, and how far the small ring at a well trembles. */
         const val SWING = 0.12f
         const val WELL_SWING = 0.045f
-
 
         const val START_ALONG = 0.36f
         const val START_ACROSS = 0.55f

@@ -89,7 +89,7 @@ public final class io/github/yuroyami/kiteplayer/network/KiteDownloads {
 	public final fun status (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/SegmentStore;)Lio/github/yuroyami/kiteplayer/network/DownloadProgress;
 }
 
-public final class io/github/yuroyami/kiteplayer/network/KtorMediaIo : io/github/yuroyami/kiteplayer/MediaIo {
+public final class io/github/yuroyami/kiteplayer/network/KtorMediaIo : io/github/yuroyami/kiteplayer/MediaIo, io/github/yuroyami/kiteplayer/network/DownloadedMedia {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/network/KtorMediaIo$Companion;
 	public fun close ()V
 	public fun getContentType ()Ljava/lang/String;
@@ -97,6 +97,7 @@ public final class io/github/yuroyami/kiteplayer/network/KtorMediaIo : io/github
 	public fun getSeekable ()Z
 	public fun getSize ()Ljava/lang/Long;
 	public fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/MediaIoRuns;
+	public fun isDownloaded ()Z
 	public fun networkBitsPerSecond ()Ljava/lang/Long;
 	public fun openRelated (Ljava/lang/String;JLjava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openRelated (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

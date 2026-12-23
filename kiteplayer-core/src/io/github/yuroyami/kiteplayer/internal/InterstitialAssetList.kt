@@ -1,4 +1,10 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.internal
+
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 
 /** One asset an HLS interstitial's `X-ASSET-LIST` names, its address as the list wrote it (#1010). */
 internal class ListedAsset(val uri: String, val durationUs: Long?)
@@ -38,6 +44,18 @@ internal fun String.withQuery(name: String, value: String): String {
     val joint = if ('?' !in address) "?" else if (query.isEmpty() || query.endsWith('&')) "" else "&"
     return "$address$joint$name=$value" + substring(address.length)
 }
+
+/**
+ * The JSON document [text] as maps, lists, strings, doubles, booleans and null, for a reader in
+ * another module, such as that of a content steering file (#1426). It throws
+ * [IllegalArgumentException] for a text that is not JSON.
+ *
+ * Not for Java callers. The JVM shows this function, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public fun parseJsonText(text: String): Any? = JsonText(text).document()
 
 /**
  * A reader of one JSON document into maps, lists, strings, doubles, booleans and null. Enough for

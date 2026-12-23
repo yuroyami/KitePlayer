@@ -12,6 +12,10 @@ import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.StreamVariant
+import kotlin.time.TimeSource
+import io.github.yuroyami.kiteplayer.network.hlsSteering
+import io.github.yuroyami.kiteplayer.network.DownloadedMedia
+import io.github.yuroyami.kiteplayer.network.ContentSteering
 import io.github.yuroyami.kiteplayer.network.HlsLowLatencyPlaylist
 import io.github.yuroyami.kiteplayer.network.chooseHlsVariant
 import io.github.yuroyami.kiteplayer.network.hlsDrmRefusal
@@ -112,13 +116,31 @@ internal const val MAX_PLAYLIST_BYTES: Int = 16 * 1024 * 1024
  */
 internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: String? = null, readerCuts: Boolean = false): HlsOpen {
     val base = io.location ?: item.uri
-    val text = read ?: readPlaylist(io, item.uri).decodeToString()
+    val whole = read ?: readPlaylist(io, item.uri).decodeToString()
     // A master that names a protected session key is refused before any variant is read (#624).
-    hlsDrmRefusal(text, item.uri)?.let { throw it }
+    hlsDrmRefusal(whole, item.uri)?.let { throw it }
+    // A steered stream offers the qualities of one network, and the others stand in for it (#1426).
+    val steered = hlsSteering(whole)
+    val text = steered?.master ?: whole
     val master = keepOneHlsVariant(text, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.variant, item.demux.fit, ::hlsCodecDecodable)
     val ledger = HlsLedger(item.uri)
     // The kept variant's backups stand in for it when an address fails (#440).
-    val failover = HlsFailover(master?.backups.orEmpty(), base)
+    var steering: ContentSteering? = null
+    val failover = HlsFailover(steered?.backups ?: master?.backups.orEmpty(), base) { steering?.touch() }
+    // What was downloaded came from one network, so nothing is asked for it.
+    if (steered != null && io.location != null && (io as? DownloadedMedia)?.isDownloaded != true) {
+        val opened = TimeSource.Monotonic.markNow()
+        steering = ContentSteering(
+            address = Playlists.resolve(base, steered.server),
+            prefix = "_HLS_",
+            pathway = failover::pathway,
+            bitsPerSecond = io::networkBitsPerSecond,
+            open = { address -> io.openRelated(address) },
+            steer = failover::steer,
+            elapsedMicros = { opened.elapsedNow().inWholeMicroseconds },
+            lifetime = lifetime,
+        ).also { it.start() }
+    }
     val times = HlsTimeOfDay()
     val window = HlsLiveWindow()
     // A reader with no location of its own is asked too: the item's address stands in for it (#1211).

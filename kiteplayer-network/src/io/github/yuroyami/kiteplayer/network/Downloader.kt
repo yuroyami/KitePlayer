@@ -351,7 +351,8 @@ internal class Downloader(
     /** The master [text] with one variant, and the audio and subtitle renditions [selection] asks for. */
     private fun keepRendition(text: String): String? {
         val plays = selection.playsCodec ?: { true }
-        val master = keepOneHlsVariant(text, selection.maxBitrate, selection.maxVideoHeight, decodable = plays) ?: return null
+        // The network a steered stream starts on when it cannot ask, as an offline player cannot (#1426).
+        val master = keepOneHlsVariant(hlsSteering(text)?.master ?: text, selection.maxBitrate, selection.maxVideoHeight, decodable = plays) ?: return null
         if (!master.variants[master.chosen].codecs.all(plays)) {
             throw PlaybackException(
                 PlaybackError.ConfigurationInvalid("no variant of ${shownUri(item.uri)} has only codecs that this device plays"),

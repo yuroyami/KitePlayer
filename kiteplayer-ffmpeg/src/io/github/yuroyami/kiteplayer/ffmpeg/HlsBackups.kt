@@ -21,13 +21,28 @@ import kotlinx.coroutines.CancellationException
  * itself moves to its backup's. A backup's playlist reaches FFmpeg from the backup's address, which
  * it then resolves the segments against, as after a redirect, so a backup that names its segments
  * otherwise plays too. An address under no such playlist opens as it is.
+ *
+ * Content steering moves the stream the same way, before anything fails (#1426): [steer] takes the
+ * networks in the order the service wants them, and [beforeOpen] runs at each open, so the service
+ * is asked again in time.
  */
-internal class HlsFailover(backups: List<HlsBackup>, base: String) {
+internal class HlsFailover(backups: List<HlsBackup>, base: String, private val beforeOpen: suspend () -> Unit = {}) {
 
     /** Each playlist with backups, resolved, the master's own first, then its backups. */
-    private val sets: List<List<String>> = backups
-        .map { backup -> (listOf(backup.primary) + backup.alternatives).map { Playlists.resolve(base, it) }.distinct() }
-        .filter { it.size > 1 }
+    private val sets: List<List<String>>
+
+    /** The content steering pathway of each location in [sets], where the master named them. */
+    private val pathways: List<List<String?>>
+
+    init {
+        val placed = backups.map { backup ->
+            (listOf(backup.primary) + backup.alternatives)
+                .mapIndexed { index, written -> Playlists.resolve(base, written) to backup.pathways.getOrNull(index) }
+                .distinctBy { it.first }
+        }.filter { it.size > 1 }
+        sets = placed.map { set -> set.map { it.first } }
+        pathways = placed.map { set -> set.map { it.second } }
+    }
 
     /** For each set, the location the stream is on. */
     private val current = IntArray(sets.size)
@@ -36,12 +51,30 @@ internal class HlsFailover(backups: List<HlsBackup>, base: String) {
     /** True when nothing has a backup, so every address opens as it is. */
     val isEmpty: Boolean get() = sets.isEmpty()
 
+    /** The network that the stream is read from now, or null when the master named none. */
+    fun pathway(): String? = synchronized(lock) { pathways.firstOrNull()?.get(current[0]) }
+
+    /** Moves every playlist to the first of [order] that it has a location on, and leaves the others where they are. */
+    fun steer(order: List<String>) {
+        val before = pathway()
+        synchronized(lock) {
+            for (set in sets.indices) {
+                val at = order.firstNotNullOfOrNull { wanted -> pathways[set].indexOf(wanted).takeIf { it >= 0 } } ?: continue
+                // Two backups may be on one network, and the one that answered is kept.
+                if (pathways[set][current[set]] != pathways[set][at]) current[set] = at
+            }
+        }
+        val after = pathway()
+        if (after != before) KiteLog.log("KiteHls", "the service moved the stream from pathway $before to $after")
+    }
+
     /**
      * Opens [address] through [open] at the location its playlist is on, and at each other location
      * while one fails. Null when the reader refuses the address itself, as it would have without a
      * backup. Throws the first failure when every location fails.
      */
     suspend fun open(address: String, open: suspend (String) -> MediaIo?): MediaIo? {
+        beforeOpen()
         val (set, from) = locate(address) ?: return open(address)
         val locations = sets[set]
         val start = synchronized(lock) { current[set] }

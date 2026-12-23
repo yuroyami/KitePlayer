@@ -70,6 +70,11 @@ class DashFailoverTest {
                     when (path) {
                         "/mp4.mpd" -> call.respondText(manifest("video/mp4"))
                         "/flv.mpd" -> call.respondText(manifest("video/x-flv"))
+                        "/steered.mpd" -> call.respondText(
+                            manifest("video/mp4").replace("<Period>", "<ContentSteering defaultServiceLocation=\"one\">/steering.json</ContentSteering><Period>")
+                                .replaceFirst("<BaseURL>", "<BaseURL serviceLocation=\"one\">").replace("<BaseURL>", "<BaseURL serviceLocation=\"two\">"),
+                        )
+                        "/steering.json" -> call.respondText("{\"VERSION\":1,\"TTL\":300,\"PATHWAY-PRIORITY\":[\"two\",\"one\"]}")
                         "/cdn/a.m4s" -> call.respondText("A")
                         "/cdn/b.m4s" -> call.respondText("B")
                         "/cdn/c.m4s" -> call.respondText("C")
@@ -127,6 +132,14 @@ class DashFailoverTest {
         assertEquals("ABC", readSegments("http://127.0.0.1:$upPort/mp4.mpd"))
         assertEquals(listOf("/cdn/a.m4s"), downRequests.value, "the failed server was asked again")
         assertEquals(listOf("/cdn/a.m4s", "/cdn/b.m4s", "/cdn/c.m4s"), upRequests.value.filter { it.startsWith("/cdn/") })
+    }
+
+    /** The service names the second network first, so the first one is asked for nothing (#1426). */
+    @Test
+    fun aSteeredManifestIsReadFromTheNetworkTheServiceNamesFirst() = runBlocking {
+        assertEquals("ABC", readSegments("http://127.0.0.1:$upPort/steered.mpd"))
+        assertEquals(emptyList(), downRequests.value, "the network named last was asked")
+        assertEquals(1, upRequests.value.count { it == "/steering.json" })
     }
 
     @Test

@@ -19,6 +19,10 @@ import kotlin.random.Random
  * its weight, so the players of one service share its networks as the manifest says. A manifest
  * that states neither starts at its first location, as the document orders them.
  *
+ * Content steering decides before any of that (#1426): [steer] takes the `serviceLocation`s in the
+ * order the service wants them, moves every base to the first one it has, and starts a base met
+ * later there. [beforeOpen] runs at each open, so the service is asked again in time.
+ *
  * An address is moved from one location to another by its path below the base: everything after
  * the base's last `/` is kept, so a segment named relative to the base keeps its name and its
  * query. An address that is not under any such base, such as one a template names absolutely,
@@ -41,6 +45,37 @@ internal class DashFailover(
      */
     private val current = HashMap<String, String>()
 
+    /** The `serviceLocation`s in the order the service wants them, or empty while it said nothing (#1426). */
+    private var order: List<String> = emptyList()
+
+    /** Runs before each open, off the lock. Set once, before the first. */
+    var beforeOpen: suspend () -> Unit = {}
+
+    /** Takes [wanted], the `serviceLocation`s in the order the service wants them (#1426). */
+    suspend fun steer(wanted: List<String>) {
+        val moves = lock.withLock {
+            order = wanted
+            sets.mapNotNull { set ->
+                val to = set.locations.getOrNull(steered(set) ?: return@mapNotNull null) ?: return@mapNotNull null
+                val from = current[set.primary]?.let { address -> set.locations.firstOrNull { it.url == address } }
+                // Two locations may be on one network, and the one that answered is kept.
+                if (from?.serviceLocation == to.serviceLocation) return@mapNotNull null
+                current[set.primary] = to.url
+                from?.let { shownUri(it.url) to shownUri(to.url) }
+            }
+        }
+        for ((from, to) in moves) KiteLog.log("KiteDash", "the service moved the segments of $from to $to")
+    }
+
+    /** The `serviceLocation` the segments come from now, or null while nothing was opened or none is named. */
+    suspend fun serviceLocation(): String? = lock.withLock {
+        sets.firstNotNullOfOrNull { set -> set.locations.firstOrNull { it.url == current[set.primary] }?.serviceLocation }
+    }
+
+    /** The place in [set] of the first location that [order] names, or null. */
+    private fun steered(set: DashBaseUrls): Int? =
+        order.firstNotNullOfOrNull { wanted -> set.locations.indexOfFirst { it.serviceLocation == wanted }.takeIf { it >= 0 } }
+
     /**
      * Takes the bases of a manifest fetched again. A base this reader already moved stays where it
      * went while that location is still listed, and starts again by the manifest's rules if not.
@@ -52,6 +87,7 @@ internal class DashFailover(
      * turn while one fails. Throws the first failure when every location fails.
      */
     suspend fun <T> open(url: String, open: suspend (String) -> T): T {
+        beforeOpen()
         val found = lock.withLock {
             sets.firstOrNull { moved(url, it.primary, it.primary) != null }?.let { set ->
                 val on = current[set.primary]?.let { address -> set.locations.indexOfFirst { it.url == address } }?.takeIf { it >= 0 }
@@ -122,8 +158,9 @@ internal class DashFailover(
         }
     }
 
-    /** DVB's first location: by weight, at random, among those of the lowest priority. */
+    /** The location that steering asks for, or DVB's first: by weight, at random, among those of the lowest priority. */
     private fun startOf(set: DashBaseUrls): Int {
+        steered(set)?.let { return it }
         if (set.locations.all { it.priority == null && it.weight == null }) return 0
         val lowest = set.locations.minOf { it.priority ?: 1 }
         val candidates = set.locations.withIndex().filter { (it.value.priority ?: 1) == lowest }

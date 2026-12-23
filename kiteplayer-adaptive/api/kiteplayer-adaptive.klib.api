@@ -6,6 +6,11 @@
 // - Show declarations: true
 
 // Library unique name: <io.github.yuroyami:kiteplayer-adaptive>
+abstract interface io.github.yuroyami.kiteplayer.network/DownloadedMedia { // io.github.yuroyami.kiteplayer.network/DownloadedMedia|null[0]
+    abstract val isDownloaded // io.github.yuroyami.kiteplayer.network/DownloadedMedia.isDownloaded|{}isDownloaded[0]
+        abstract fun <get-isDownloaded>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/DownloadedMedia.isDownloaded.<get-isDownloaded>|<get-isDownloaded>(){}[0]
+}
+
 abstract interface io.github.yuroyami.kiteplayer.network/InbandEventSource { // io.github.yuroyami.kiteplayer.network/InbandEventSource|null[0]
     abstract fun takeInbandEvents(): kotlin.collections/List<kotlin/Pair<kotlin/Long, io.github.yuroyami.kiteplayer/TimedEvent>> // io.github.yuroyami.kiteplayer.network/InbandEventSource.takeInbandEvents|takeInbandEvents(){}[0]
 }
@@ -80,6 +85,20 @@ final class io.github.yuroyami.kiteplayer.network.dash/DashBaseUrls { // io.gith
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.network.dash/DashBaseUrls.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.network.dash/DashContentSteering { // io.github.yuroyami.kiteplayer.network.dash/DashContentSteering|null[0]
+    constructor <init>(kotlin/String, kotlin.collections/List<kotlin/String> = ...) // io.github.yuroyami.kiteplayer.network.dash/DashContentSteering.<init>|<init>(kotlin.String;kotlin.collections.List<kotlin.String>){}[0]
+
+    final val defaultServiceLocations // io.github.yuroyami.kiteplayer.network.dash/DashContentSteering.defaultServiceLocations|{}defaultServiceLocations[0]
+        final fun <get-defaultServiceLocations>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.network.dash/DashContentSteering.defaultServiceLocations.<get-defaultServiceLocations>|<get-defaultServiceLocations>(){}[0]
+    final val url // io.github.yuroyami.kiteplayer.network.dash/DashContentSteering.url|{}url[0]
+        final fun <get-url>(): kotlin/String // io.github.yuroyami.kiteplayer.network.dash/DashContentSteering.url.<get-url>|<get-url>(){}[0]
+
+    final fun copy(kotlin/String = ..., kotlin.collections/List<kotlin/String> = ...): io.github.yuroyami.kiteplayer.network.dash/DashContentSteering // io.github.yuroyami.kiteplayer.network.dash/DashContentSteering.copy|copy(kotlin.String;kotlin.collections.List<kotlin.String>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.network.dash/DashContentSteering.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.network.dash/DashContentSteering.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.network.dash/DashContentSteering.toString|toString(){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.network.dash/DashDownload { // io.github.yuroyami.kiteplayer.network.dash/DashDownload|null[0]
     constructor <init>(kotlin/String, kotlin.collections/List<kotlin/String>, kotlin/Long?) // io.github.yuroyami.kiteplayer.network.dash/DashDownload.<init>|<init>(kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.Long?){}[0]
 
@@ -93,6 +112,7 @@ final class io.github.yuroyami.kiteplayer.network.dash/DashDownload { // io.gith
 
 final class io.github.yuroyami.kiteplayer.network.dash/DashManifest { // io.github.yuroyami.kiteplayer.network.dash/DashManifest|null[0]
     constructor <init>(kotlin/Boolean, kotlin/Long?, kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashPeriod>, kotlin/String, kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/String? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashUtcTiming> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashBaseUrls> = ...) // io.github.yuroyami.kiteplayer.network.dash/DashManifest.<init>|<init>(kotlin.Boolean;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashPeriod>;kotlin.String;kotlin.Long?;kotlin.Long?;kotlin.Long?;kotlin.Long?;kotlin.String?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashUtcTiming>;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashBaseUrls>){}[0]
+    constructor <init>(kotlin/Boolean, kotlin/Long?, kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashPeriod>, kotlin/String, kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/String? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashUtcTiming> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashBaseUrls> = ..., io.github.yuroyami.kiteplayer.network.dash/DashContentSteering? = ...) // io.github.yuroyami.kiteplayer.network.dash/DashManifest.<init>|<init>(kotlin.Boolean;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashPeriod>;kotlin.String;kotlin.Long?;kotlin.Long?;kotlin.Long?;kotlin.Long?;kotlin.String?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashUtcTiming>;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashBaseUrls>;io.github.yuroyami.kiteplayer.network.dash.DashContentSteering?){}[0]
 
     final val alternativeBaseUrls // io.github.yuroyami.kiteplayer.network.dash/DashManifest.alternativeBaseUrls|{}alternativeBaseUrls[0]
         final fun <get-alternativeBaseUrls>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashBaseUrls> // io.github.yuroyami.kiteplayer.network.dash/DashManifest.alternativeBaseUrls.<get-alternativeBaseUrls>|<get-alternativeBaseUrls>(){}[0]
@@ -100,6 +120,8 @@ final class io.github.yuroyami.kiteplayer.network.dash/DashManifest { // io.gith
         final fun <get-availabilityStartTimeMicros>(): kotlin/Long? // io.github.yuroyami.kiteplayer.network.dash/DashManifest.availabilityStartTimeMicros.<get-availabilityStartTimeMicros>|<get-availabilityStartTimeMicros>(){}[0]
     final val baseUrl // io.github.yuroyami.kiteplayer.network.dash/DashManifest.baseUrl|{}baseUrl[0]
         final fun <get-baseUrl>(): kotlin/String // io.github.yuroyami.kiteplayer.network.dash/DashManifest.baseUrl.<get-baseUrl>|<get-baseUrl>(){}[0]
+    final val contentSteering // io.github.yuroyami.kiteplayer.network.dash/DashManifest.contentSteering|{}contentSteering[0]
+        final fun <get-contentSteering>(): io.github.yuroyami.kiteplayer.network.dash/DashContentSteering? // io.github.yuroyami.kiteplayer.network.dash/DashManifest.contentSteering.<get-contentSteering>|<get-contentSteering>(){}[0]
     final val durationMicros // io.github.yuroyami.kiteplayer.network.dash/DashManifest.durationMicros|{}durationMicros[0]
         final fun <get-durationMicros>(): kotlin/Long? // io.github.yuroyami.kiteplayer.network.dash/DashManifest.durationMicros.<get-durationMicros>|<get-durationMicros>(){}[0]
     final val isDynamic // io.github.yuroyami.kiteplayer.network.dash/DashManifest.isDynamic|{}isDynamic[0]
@@ -118,6 +140,7 @@ final class io.github.yuroyami.kiteplayer.network.dash/DashManifest { // io.gith
         final fun <get-utcTimings>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashUtcTiming> // io.github.yuroyami.kiteplayer.network.dash/DashManifest.utcTimings.<get-utcTimings>|<get-utcTimings>(){}[0]
 
     final fun copy(kotlin/Boolean = ..., kotlin/Long? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashPeriod> = ..., kotlin/String = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/String? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashUtcTiming> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashBaseUrls> = ...): io.github.yuroyami.kiteplayer.network.dash/DashManifest // io.github.yuroyami.kiteplayer.network.dash/DashManifest.copy|copy(kotlin.Boolean;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashPeriod>;kotlin.String;kotlin.Long?;kotlin.Long?;kotlin.Long?;kotlin.Long?;kotlin.String?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashUtcTiming>;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashBaseUrls>){}[0]
+    final fun copy(kotlin/Boolean = ..., kotlin/Long? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashPeriod> = ..., kotlin/String = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/Long? = ..., kotlin/String? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashUtcTiming> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.network.dash/DashBaseUrls> = ..., io.github.yuroyami.kiteplayer.network.dash/DashContentSteering? = ...): io.github.yuroyami.kiteplayer.network.dash/DashManifest // io.github.yuroyami.kiteplayer.network.dash/DashManifest.copy|copy(kotlin.Boolean;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashPeriod>;kotlin.String;kotlin.Long?;kotlin.Long?;kotlin.Long?;kotlin.Long?;kotlin.String?;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashUtcTiming>;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.dash.DashBaseUrls>;io.github.yuroyami.kiteplayer.network.dash.DashContentSteering?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.network.dash/DashManifest.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.network.dash/DashManifest.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.network.dash/DashManifest.toString|toString(){}[0]
@@ -346,12 +369,14 @@ final class io.github.yuroyami.kiteplayer.network.dash/DashTimelineEntry { // io
 }
 
 final class io.github.yuroyami.kiteplayer.network.dash/DashTransport { // io.github.yuroyami.kiteplayer.network.dash/DashTransport|null[0]
-    constructor <init>(kotlin.coroutines/SuspendFunction1<kotlin/String, io.github.yuroyami.kiteplayer/MediaIo>, kotlin.coroutines/SuspendFunction3<kotlin/String, kotlin/Long, kotlin/String, kotlin/ByteArray>, kotlin.coroutines/SuspendFunction1<kotlin/String, io.github.yuroyami.kiteplayer.network.dash/DashManifest>, kotlin.coroutines/SuspendFunction1<kotlin/String, kotlin/String?> = ..., kotlin/Function0<kotlin/Long?>, kotlin/Function0<kotlin/Unit> = ..., kotlin/Function0<io.github.yuroyami.kiteplayer/SourceRefusal?> = ..., kotlin.coroutines/SuspendFunction1<kotlin/String, io.github.yuroyami.kiteplayer/MediaIo>? = ..., kotlin.coroutines/SuspendFunction3<kotlin/String, kotlin/Long, kotlin/Long?, io.github.yuroyami.kiteplayer/MediaIo>? = ...) // io.github.yuroyami.kiteplayer.network.dash/DashTransport.<init>|<init>(kotlin.coroutines.SuspendFunction1<kotlin.String,io.github.yuroyami.kiteplayer.MediaIo>;kotlin.coroutines.SuspendFunction3<kotlin.String,kotlin.Long,kotlin.String,kotlin.ByteArray>;kotlin.coroutines.SuspendFunction1<kotlin.String,io.github.yuroyami.kiteplayer.network.dash.DashManifest>;kotlin.coroutines.SuspendFunction1<kotlin.String,kotlin.String?>;kotlin.Function0<kotlin.Long?>;kotlin.Function0<kotlin.Unit>;kotlin.Function0<io.github.yuroyami.kiteplayer.SourceRefusal?>;kotlin.coroutines.SuspendFunction1<kotlin.String,io.github.yuroyami.kiteplayer.MediaIo>?;kotlin.coroutines.SuspendFunction3<kotlin.String,kotlin.Long,kotlin.Long?,io.github.yuroyami.kiteplayer.MediaIo>?){}[0]
+    constructor <init>(kotlin.coroutines/SuspendFunction1<kotlin/String, io.github.yuroyami.kiteplayer/MediaIo>, kotlin.coroutines/SuspendFunction3<kotlin/String, kotlin/Long, kotlin/String, kotlin/ByteArray>, kotlin.coroutines/SuspendFunction1<kotlin/String, io.github.yuroyami.kiteplayer.network.dash/DashManifest>, kotlin.coroutines/SuspendFunction1<kotlin/String, kotlin/String?> = ..., kotlin/Function0<kotlin/Long?>, kotlin/Function0<kotlin/Unit> = ..., kotlin/Function0<io.github.yuroyami.kiteplayer/SourceRefusal?> = ..., kotlin.coroutines/SuspendFunction1<kotlin/String, io.github.yuroyami.kiteplayer/MediaIo>? = ..., kotlin.coroutines/SuspendFunction3<kotlin/String, kotlin/Long, kotlin/Long?, io.github.yuroyami.kiteplayer/MediaIo>? = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer.network.dash/DashTransport.<init>|<init>(kotlin.coroutines.SuspendFunction1<kotlin.String,io.github.yuroyami.kiteplayer.MediaIo>;kotlin.coroutines.SuspendFunction3<kotlin.String,kotlin.Long,kotlin.String,kotlin.ByteArray>;kotlin.coroutines.SuspendFunction1<kotlin.String,io.github.yuroyami.kiteplayer.network.dash.DashManifest>;kotlin.coroutines.SuspendFunction1<kotlin.String,kotlin.String?>;kotlin.Function0<kotlin.Long?>;kotlin.Function0<kotlin.Unit>;kotlin.Function0<io.github.yuroyami.kiteplayer.SourceRefusal?>;kotlin.coroutines.SuspendFunction1<kotlin.String,io.github.yuroyami.kiteplayer.MediaIo>?;kotlin.coroutines.SuspendFunction3<kotlin.String,kotlin.Long,kotlin.Long?,io.github.yuroyami.kiteplayer.MediaIo>?;kotlin.Boolean){}[0]
 
     final val bitsPerSecond // io.github.yuroyami.kiteplayer.network.dash/DashTransport.bitsPerSecond|{}bitsPerSecond[0]
         final fun <get-bitsPerSecond>(): kotlin/Function0<kotlin/Long?> // io.github.yuroyami.kiteplayer.network.dash/DashTransport.bitsPerSecond.<get-bitsPerSecond>|<get-bitsPerSecond>(){}[0]
     final val date // io.github.yuroyami.kiteplayer.network.dash/DashTransport.date|{}date[0]
         final fun <get-date>(): kotlin.coroutines/SuspendFunction1<kotlin/String, kotlin/String?> // io.github.yuroyami.kiteplayer.network.dash/DashTransport.date.<get-date>|<get-date>(){}[0]
+    final val downloaded // io.github.yuroyami.kiteplayer.network.dash/DashTransport.downloaded|{}downloaded[0]
+        final fun <get-downloaded>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.network.dash/DashTransport.downloaded.<get-downloaded>|<get-downloaded>(){}[0]
     final val fetch // io.github.yuroyami.kiteplayer.network.dash/DashTransport.fetch|{}fetch[0]
         final fun <get-fetch>(): kotlin.coroutines/SuspendFunction3<kotlin/String, kotlin/Long, kotlin/String, kotlin/ByteArray> // io.github.yuroyami.kiteplayer.network.dash/DashTransport.fetch.<get-fetch>|<get-fetch>(){}[0]
     final val open // io.github.yuroyami.kiteplayer.network.dash/DashTransport.open|{}open[0]
@@ -422,6 +447,14 @@ final class io.github.yuroyami.kiteplayer.network.xml/XmlException : kotlin/Exce
         final fun <get-offset>(): kotlin/Int // io.github.yuroyami.kiteplayer.network.xml/XmlException.offset.<get-offset>|<get-offset>(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.network/ContentSteering { // io.github.yuroyami.kiteplayer.network/ContentSteering|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin.coroutines/SuspendFunction0<kotlin/String?>, kotlin/Function0<kotlin/Long?>, kotlin.coroutines/SuspendFunction1<kotlin/String, io.github.yuroyami.kiteplayer/MediaIo?>, kotlin.coroutines/SuspendFunction1<kotlin.collections/List<kotlin/String>, kotlin/Unit>, kotlin/Function0<kotlin/Long>, kotlinx.coroutines/Job? = ...) // io.github.yuroyami.kiteplayer.network/ContentSteering.<init>|<init>(kotlin.String;kotlin.String;kotlin.coroutines.SuspendFunction0<kotlin.String?>;kotlin.Function0<kotlin.Long?>;kotlin.coroutines.SuspendFunction1<kotlin.String,io.github.yuroyami.kiteplayer.MediaIo?>;kotlin.coroutines.SuspendFunction1<kotlin.collections.List<kotlin.String>,kotlin.Unit>;kotlin.Function0<kotlin.Long>;kotlinx.coroutines.Job?){}[0]
+
+    final fun close() // io.github.yuroyami.kiteplayer.network/ContentSteering.close|close(){}[0]
+    final suspend fun start() // io.github.yuroyami.kiteplayer.network/ContentSteering.start|start(){}[0]
+    final suspend fun touch() // io.github.yuroyami.kiteplayer.network/ContentSteering.touch|touch(){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.network/DatedPlaylist { // io.github.yuroyami.kiteplayer.network/DatedPlaylist|null[0]
     constructor <init>(kotlin.collections/List<io.github.yuroyami.kiteplayer.network/DatedSegment>, kotlin/Boolean, kotlin.collections/List<io.github.yuroyami.kiteplayer/HlsDateRange> = ..., kotlin.collections/List<kotlin.collections/Map<kotlin/String, kotlin/String>> = ...) // io.github.yuroyami.kiteplayer.network/DatedPlaylist.<init>|<init>(kotlin.collections.List<io.github.yuroyami.kiteplayer.network.DatedSegment>;kotlin.Boolean;kotlin.collections.List<io.github.yuroyami.kiteplayer.HlsDateRange>;kotlin.collections.List<kotlin.collections.Map<kotlin.String,kotlin.String>>){}[0]
 
@@ -453,10 +486,12 @@ final class io.github.yuroyami.kiteplayer.network/DatedSegment { // io.github.yu
 }
 
 final class io.github.yuroyami.kiteplayer.network/HlsBackup { // io.github.yuroyami.kiteplayer.network/HlsBackup|null[0]
-    constructor <init>(kotlin/String, kotlin.collections/List<kotlin/String>) // io.github.yuroyami.kiteplayer.network/HlsBackup.<init>|<init>(kotlin.String;kotlin.collections.List<kotlin.String>){}[0]
+    constructor <init>(kotlin/String, kotlin.collections/List<kotlin/String>, kotlin.collections/List<kotlin/String> = ...) // io.github.yuroyami.kiteplayer.network/HlsBackup.<init>|<init>(kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
 
     final val alternatives // io.github.yuroyami.kiteplayer.network/HlsBackup.alternatives|{}alternatives[0]
         final fun <get-alternatives>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.network/HlsBackup.alternatives.<get-alternatives>|<get-alternatives>(){}[0]
+    final val pathways // io.github.yuroyami.kiteplayer.network/HlsBackup.pathways|{}pathways[0]
+        final fun <get-pathways>(): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.network/HlsBackup.pathways.<get-pathways>|<get-pathways>(){}[0]
     final val primary // io.github.yuroyami.kiteplayer.network/HlsBackup.primary|{}primary[0]
         final fun <get-primary>(): kotlin/String // io.github.yuroyami.kiteplayer.network/HlsBackup.primary.<get-primary>|<get-primary>(){}[0]
 }
@@ -571,6 +606,17 @@ final class io.github.yuroyami.kiteplayer.network/HlsSegmentRest { // io.github.
         final fun <get-segment>(): kotlin/String // io.github.yuroyami.kiteplayer.network/HlsSegmentRest.segment.<get-segment>|<get-segment>(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.network/HlsSteering { // io.github.yuroyami.kiteplayer.network/HlsSteering|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin.collections/List<io.github.yuroyami.kiteplayer.network/HlsBackup>) // io.github.yuroyami.kiteplayer.network/HlsSteering.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.List<io.github.yuroyami.kiteplayer.network.HlsBackup>){}[0]
+
+    final val backups // io.github.yuroyami.kiteplayer.network/HlsSteering.backups|{}backups[0]
+        final fun <get-backups>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.network/HlsBackup> // io.github.yuroyami.kiteplayer.network/HlsSteering.backups.<get-backups>|<get-backups>(){}[0]
+    final val master // io.github.yuroyami.kiteplayer.network/HlsSteering.master|{}master[0]
+        final fun <get-master>(): kotlin/String // io.github.yuroyami.kiteplayer.network/HlsSteering.master.<get-master>|<get-master>(){}[0]
+    final val server // io.github.yuroyami.kiteplayer.network/HlsSteering.server|{}server[0]
+        final fun <get-server>(): kotlin/String // io.github.yuroyami.kiteplayer.network/HlsSteering.server.<get-server>|<get-server>(){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.network/HlsVariant { // io.github.yuroyami.kiteplayer.network/HlsVariant|null[0]
     constructor <init>(kotlin/Int, kotlin/Int, kotlin.collections/Map<kotlin/String, kotlin/String>) // io.github.yuroyami.kiteplayer.network/HlsVariant.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
 
@@ -644,6 +690,7 @@ final const val io.github.yuroyami.kiteplayer.network.dash/MAX_SEGMENT_BYTES // 
 final fun io.github.yuroyami.kiteplayer.network/chooseHlsVariant(kotlin.collections/List<io.github.yuroyami.kiteplayer.network/HlsVariant>, kotlin/Long?, kotlin/Int?, io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Function1<kotlin/String, kotlin/Boolean> = ...): io.github.yuroyami.kiteplayer.network/HlsVariant // io.github.yuroyami.kiteplayer.network/chooseHlsVariant|chooseHlsVariant(kotlin.collections.List<io.github.yuroyami.kiteplayer.network.HlsVariant>;kotlin.Long?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Function1<kotlin.String,kotlin.Boolean>){}[0]
 final fun io.github.yuroyami.kiteplayer.network/hlsDateRange(kotlin.collections/Map<kotlin/String, kotlin/String>): io.github.yuroyami.kiteplayer/HlsDateRange? // io.github.yuroyami.kiteplayer.network/hlsDateRange|hlsDateRange(kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
 final fun io.github.yuroyami.kiteplayer.network/hlsDrmRefusal(kotlin/String, kotlin/String): io.github.yuroyami.kiteplayer/PlaybackException? // io.github.yuroyami.kiteplayer.network/hlsDrmRefusal|hlsDrmRefusal(kotlin.String;kotlin.String){}[0]
+final fun io.github.yuroyami.kiteplayer.network/hlsSteering(kotlin/String): io.github.yuroyami.kiteplayer.network/HlsSteering? // io.github.yuroyami.kiteplayer.network/hlsSteering|hlsSteering(kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.network/hlsSuggestedStartUs(kotlin/String, kotlin/String? = ...): kotlin/Long? // io.github.yuroyami.kiteplayer.network/hlsSuggestedStartUs|hlsSuggestedStartUs(kotlin.String;kotlin.String?){}[0]
 final fun io.github.yuroyami.kiteplayer.network/keepOneHlsVariant(kotlin/String, kotlin/Long?, kotlin/Int?, kotlin/Int? = ..., io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Function1<kotlin/String, kotlin/Boolean> = ...): io.github.yuroyami.kiteplayer.network/HlsMaster? // io.github.yuroyami.kiteplayer.network/keepOneHlsVariant|keepOneHlsVariant(kotlin.String;kotlin.Long?;kotlin.Int?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Function1<kotlin.String,kotlin.Boolean>){}[0]
 final fun io.github.yuroyami.kiteplayer.network/parseHlsAttributes(kotlin/String): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteplayer.network/parseHlsAttributes|parseHlsAttributes(kotlin.String){}[0]

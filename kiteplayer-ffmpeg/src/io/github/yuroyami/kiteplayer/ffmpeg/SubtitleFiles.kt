@@ -14,6 +14,7 @@ import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import io.github.yuroyami.kiteplayer.uri.FileUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 /**
  * External subtitle files in the formats the Kotlin readers do not know, read by FFmpeg's own
@@ -78,7 +79,7 @@ internal object SubtitleFiles {
         SubtitleFileReading(
             cues = cues,
             format = format,
-            assumedFrameRate = if (format == "microdvd" && !namesItsRate(text)) MICRODVD_DEFAULT_RATE else null,
+            assumedFrameRate = if (format == "microdvd" && !namesItsRate(stream, text)) MICRODVD_DEFAULT_RATE else null,
         )
     }
 
@@ -162,10 +163,20 @@ internal object SubtitleFiles {
         is SubtitleCue.Bitmap -> copy(endMicros = end)
     }
 
-    /** Whether a MicroDVD file's first line is the frame-rate line, `{1}{1}25.000`, which FFmpeg reads its rate from. */
-    private fun namesItsRate(text: String): Boolean {
-        val first = text.trimStart('﻿').lineSequence().firstOrNull { it.isNotBlank() } ?: return false
-        return MICRODVD_RATE_LINE.matches(first.trim())
+    /**
+     * Whether a MicroDVD file names its frame rate (#1384). FFmpeg gives the stream a time base of one
+     * frame, so any other than the one of the rate it assumes was read from the file. At that rate the
+     * text decides, read as FFmpeg reads it: a line near the start on frame 0 or 1, with a number
+     * first and anything behind it.
+     */
+    private fun namesItsRate(stream: StreamInfo, text: String): Boolean {
+        val frame = stream.timeBase
+        if (frame.num > 0 && frame.den > 0 && abs(frame.den.toDouble() / frame.num - MICRODVD_DEFAULT_RATE) > RATE_TOLERANCE) return true
+        return text.trimStart('\uFEFF').lineSequence().filter { it.isNotBlank() }.take(RATE_LINES)
+            .any { line ->
+                val rate = MICRODVD_RATE_LINE.matchAt(line.trim(), 0)?.groupValues?.get(1)?.toDoubleOrNull()
+                rate != null && rate > 3.0 && rate < 100.0
+            }
     }
 
     /** An MPEG program stream's pack header, which a VobSub `.sub` file opens with. */
@@ -207,8 +218,14 @@ internal object SubtitleFiles {
 
     private val IMAGE_CODECS = setOf("hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub")
 
-    /** MicroDVD's frame-rate line, with or without its second frame number. */
-    private val MICRODVD_RATE_LINE = Regex("\\{1\\}\\{1?\\}\\d+(\\.\\d+)?")
+    /** The start of MicroDVD's frame-rate line, with or without its second frame number. */
+    private val MICRODVD_RATE_LINE = Regex("\\{[01]\\}\\{\\d*\\}\\s*(\\d+(?:\\.\\d*)?)")
+
+    /** How many lines at the start may hold the rate, as FFmpeg's reader looks for it. */
+    private const val RATE_LINES = 3
+
+    /** Closer rates than this are one rate, written as 23.976 or as 24000/1001. */
+    private const val RATE_TOLERANCE = 0.005
 
     /** The rate FFmpeg's MicroDVD reader counts a file without that line at, 23.976 frames a second. */
     private const val MICRODVD_DEFAULT_RATE: Double = 24_000.0 / 1_001.0

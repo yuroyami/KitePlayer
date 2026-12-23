@@ -447,9 +447,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * [AudioConfig.volumeCeiling] when that has been raised to allow a boost.
      *
      * Applied as one multiply per sample as frames leave the ring, over a short ramp, so a change
-     * never clicks and is audible within one device period. Above unity each sample is folded
-     * through a saturator rather than allowed to clip, so a boosted loud passage compresses
-     * instead of squaring off; at or below unity nothing is folded.
+     * never clicks and is audible within one device period. A boost is that same
+     * multiply, and the ring's peak limiter turns down only what would pass full scale, so a quiet
+     * passage gets louder and a peak already at full scale stays there without distortion.
      *
      * On Android the part at or below unity is the track's own volume instead, applied after its
      * buffer, so the ring plays at unity there and a change is heard after that buffer, about

@@ -1049,9 +1049,9 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
      * The loudest [KitePlayer.setVolume] accepts. 1 is unity and refuses any boost, which is the
      * default because amplifying without being asked to is not a player's decision to make.
      *
-     * Raise it to offer a boost, up to 2. Above unity the ring folds each sample through a
-     * saturator instead of letting it clip, so a loud passage compresses rather than squaring off;
-     * at or below unity nothing is folded and the samples are what they always were, bit for bit.
+     * Raise it to offer a boost, up to 2. A boosted sample that stays within full scale is a plain
+     * multiply, and the ring's peak limiter turns the sound down smoothly around one that would pass
+     * it, which [PlaybackMetrics.audioLimitedFrames] counts.
      *
      * It comes after `downmix` on purpose: inserting it earlier would have moved `downmix`'s
      * position and broken every caller that passed it positionally. The same holds for every field
@@ -1392,10 +1392,10 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
  * The bands are the ISO octave centres from 31 Hz to 16 kHz, the ten every hardware equaliser has
  * had since the 1970s, so a preset written for one of those means the same thing here.
  *
- * All zero is bypass, and bypass is bit-exact: the filters are skipped entirely rather than run
  * The gain at each centre is the number on its slider, whatever the neighbours are at. Many
  * equalisers let neighbouring bands add up instead, so every slider at 6 dB gives nearly 9 dB there.
  *
+ * All zero is bypass, and bypass is bit-exact: the filters are skipped entirely rather than run
  * with coefficients that happen to be the identity.
  */
 public class EqualizerSettings @Throws(IllegalArgumentException::class) constructor(

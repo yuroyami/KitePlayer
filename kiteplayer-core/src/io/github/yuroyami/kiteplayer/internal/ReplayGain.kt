@@ -89,7 +89,7 @@ internal fun parseReplayGain(container: Map<String, String>, stream: Map<String,
  *
  * With no peak in the tags, the material is taken to reach full scale already, so a boost is held
  * at unity: nothing says how much room there is above it. Opus tags never carry a peak. A volume
- * boost is the volume stage's job, which folds loud passages, and it never widens this clamp.
+ * boost is the volume stage's job, with the limiter behind it, and it never widens this clamp.
  */
 internal fun replayGainLinear(
     tags: ReplayGainTags,

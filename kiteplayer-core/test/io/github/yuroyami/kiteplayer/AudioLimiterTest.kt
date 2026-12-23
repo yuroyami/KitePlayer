@@ -12,6 +12,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -195,12 +196,39 @@ class AudioLimiterTest {
         assertEquals(0L, ring.limitedFrames)
     }
 
+    /** A boost whose result stays within full scale is the plain product, bit for bit (#1112). */
     @Test
-    fun aSteadyBoostIsLeftToTheFold() {
+    fun aBoostThatStaysWithinFullScaleIsThePlainProduct() {
+        for ((peak, gain) in listOf(0.45 to 2f, 0.5 to 2f, 0.6 to 1.5f, 0.891 to 1.0001f)) {
+            val input = sine(peak)
+            val ring = KotlinAudioRing(format, CAPACITY)
+            ring.setGain(gain)
+            val output = playAll(ring, input)
+            assertContentEquals(FloatArray(input.size) { input[it] * gain }, output, "a peak of $peak at $gain")
+            assertEquals(0L, ring.limitedFrames, "a peak of $peak at $gain")
+        }
+    }
+
+    /** A boost past full scale is turned down by the limiter, which leaves a tone a tone (#1112). */
+    @Test
+    fun aFullScaleToneAtTwiceTheVolumeStaysATone() {
         val ring = KotlinAudioRing(format, CAPACITY)
         ring.setGain(2f)
-        playAll(ring, burst(1.4))
-        assertEquals(0L, ring.limitedFrames)
+        val output = playAll(ring, sine(1.0))
+        assertTrue(output.all { abs(it) <= 1f }, "a sample left past full scale")
+        assertTrue(ring.limitedFrames > 0)
+        // Whole periods of the tone, after the limiter has settled.
+        val tone = powerAt(output, 4_800, 19_200, TONE_HZ)
+        val harmonics = (2..20).sumOf { powerAt(output, 4_800, 19_200, TONE_HZ * it) }
+        val percent = 100.0 * sqrt(harmonics / tone)
+        assertTrue(percent < 0.1, "the harmonics are $percent percent of the tone")
+        val peak = (4_800 until 19_200).maxOf { abs(output[it * 2]) }
+        assertTrue(peak > 0.99f, "the tone peaks at $peak")
+    }
+
+    private fun sine(peak: Double): FloatArray = FloatArray(TOTAL * 2) { index ->
+        val v = (peak * sin(2.0 * PI * TONE_HZ * (index / 2) / RATE)).toFloat()
+        if (index % 2 == 0) v else -v
     }
 
     @Test

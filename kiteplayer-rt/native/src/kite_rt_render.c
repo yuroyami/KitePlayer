@@ -217,42 +217,6 @@ static void publish_anchor(kprt_ring *ring, int64_t last_real_frame, int64_t at_
     atomic_store_explicit(&ring->anchor_seq, seq + 2, memory_order_relaxed);
 }
 
-/* The saturator the gain walk folds through above unity.
- *
- * Identity up to the knee, then a rational fold that approaches full scale without ever reaching
- * it: the excess over the knee is mapped through x/(1+x), which is 0 at the knee and tends to 1
- * however hard it is driven. One divide, no libm call, no branch on the hot path beyond the sign,
- * which is what lets it live inside the device callback the render audit polices.
- *
- * Written as separate statements ON PURPOSE. `knee + (1 - knee) * folded` in one expression is a
- * multiply-add a compiler may contract into an FMA, and the Kotlin twin will not be contracted the
- * same way; the differential oracle compares raw bits, so one fused instruction is a failing row.
- * The build also passes -ffp-contract=off for the same reason, and that flag is the guarantee while
- * this shape is the reminder.
- *
- * Identical in order and arithmetic to `KotlinAudioRing.softClip`. */
-static float kprt_soft_clip(float x, float gain)
-{
-    /* The knee follows the gain (#822): a sample whose boosted level stays below full scale passes
-     * untouched, the fold runs from the knee to the boosted full scale, and a full-scale input
-     * always plays at full scale. */
-    const float inverse = 1.0f / gain;
-    const float knee = inverse > 0.75f ? inverse : 0.75f;
-    float mag = x < 0.0f ? -x : x;
-    float excess;
-    float folded;
-    if (mag <= knee)
-        return x;
-    excess = (mag - knee) / (gain - knee);
-    if (excess > 1.0f)
-        excess = 1.0f;
-    folded = excess + excess;
-    folded = folded / (1.0f + excess);
-    folded = (1.0f - knee) * folded;
-    folded = knee + folded;
-    return x < 0.0f ? -folded : folded;
-}
-
 /* The peak limiter (#504): turns the gain down ahead of any frame that would pass full scale, and
  * leaves every other frame exactly as it was.
  *
@@ -482,25 +446,12 @@ int32_t kprt_ring_render(kprt_ring *ring, float *destination, int32_t frames, in
                 ring->gain_current = wanted;
                 gain = wanted;
             }
-            /* The loudest the frames still waiting can leave here unfolded. The walk moves between
-             * this gain and the wanted one, and above unity the fold keeps every sample within full
-             * scale, so only the part of that span at or below unity counts, and a boost that stays
-             * a boost needs no limiting at all. */
-            if (gain > 1.0f && wanted > 1.0f) {
-                limit_scale = 0.0f;
-            } else {
-                limit_scale = gain > wanted ? gain : wanted;
-                if (limit_scale > 1.0f)
-                    limit_scale = 1.0f;
-            }
+            /* The loudest gain the frames still waiting can be played at, because the walk moves
+             * between this gain and the wanted one. A boost counts as it is, so the limiter sees
+             * what passes full scale before it plays (#1112). */
+            limit_scale = gain > wanted ? gain : wanted;
             if (gain == wanted) {
-                if (wanted > 1.0f) {
-                    /* Boosting. Fold, so a loud passage cannot leave here squared off. */
-                    for (i = 0; i < total; i++) {
-                        destination[i] *= wanted;
-                        destination[i] = kprt_soft_clip(destination[i], wanted);
-                    }
-                } else if (wanted != 1.0f) {
+                if (wanted != 1.0f) {
                     for (i = 0; i < total; i++)
                         destination[i] *= wanted;
                 }
@@ -518,17 +469,8 @@ int32_t kprt_ring_render(kprt_ring *ring, float *destination, int32_t frames, in
                         if (gain < wanted)
                             gain = wanted;
                     }
-                    /* Per FRAME and not per buffer: a walk that crosses unity must leave the frames
-                     * below it exactly as they were and fold only the ones above. */
-                    if (gain > 1.0f) {
-                        for (i = 0; i < channels; i++) {
-                            destination[base + i] *= gain;
-                            destination[base + i] = kprt_soft_clip(destination[base + i], gain);
-                        }
-                    } else {
-                        for (i = 0; i < channels; i++)
-                            destination[base + i] *= gain;
-                    }
+                    for (i = 0; i < channels; i++)
+                        destination[base + i] *= gain;
                     base += channels;
                     if (holding != 0 && gain == 0.0f) {
                         /* The fade ends on this frame; the rest of the request is the silence

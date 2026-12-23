@@ -575,37 +575,19 @@ internal class KotlinAudioRing(
             gainCurrent = wanted
         }
         var gain = gainCurrent
-        // The loudest the frames still waiting can leave here unfolded. The walk moves between this
-        // gain and the wanted one, and above unity the fold keeps every sample within full scale,
-        // so only the part of that span at or below unity counts, and a boost that stays a boost
-        // needs no limiting at all.
-        limitScale = if (gain > 1f && wanted > 1f) 0f else min(if (gain > wanted) gain else wanted, 1f)
+        // The loudest gain the frames still waiting can be played at, because the walk moves between
+        // this gain and the wanted one. A boost counts as it is, so the limiter sees what passes
+        // full scale before it plays (#1112).
+        limitScale = if (gain > wanted) gain else wanted
         if (gain == wanted) {
-            if (wanted > 1f) {
-                // Boosting. Fold, so a loud passage cannot leave here squared off.
-                for (i in 0 until frames * channels) {
-                    samples[i] *= wanted
-                    samples[i] = softClip(samples[i], wanted)
-                }
-            } else if (wanted != 1f) {
-                for (i in 0 until frames * channels) samples[i] *= wanted
-            }
+            if (wanted != 1f) for (i in 0 until frames * channels) samples[i] *= wanted
             return frames
         }
         var base = 0
         for (frame in 0 until frames) {
             gain = if (gain < wanted) min(wanted, gain + gainSlopePerFrame)
                    else max(wanted, gain - gainSlopePerFrame)
-            // Per FRAME and not per buffer: a walk that crosses unity must leave the frames below
-            // it exactly as they were and fold only the ones above.
-            if (gain > 1f) {
-                for (channel in 0 until channels) {
-                    samples[base + channel] *= gain
-                    samples[base + channel] = softClip(samples[base + channel], gain)
-                }
-            } else {
-                for (channel in 0 until channels) samples[base + channel] *= gain
-            }
+            for (channel in 0 until channels) samples[base + channel] *= gain
             base += channels
             if (held && gain == 0f) {
                 // The fade ends on this frame; the frames after it stay in the ring.
@@ -897,38 +879,5 @@ internal class KotlinAudioRing(
 
         /** The anchor read's budget, KPRT_ANCHOR_READ_ATTEMPTS of the C ring. */
         const val ANCHOR_READ_ATTEMPTS: Int = 64
-
-        /**
-         * The saturator the gain walk folds through above unity.
-         *
-         * Identity up to the knee, then a rational fold that approaches full scale without ever
-         * reaching it: the excess over the knee is mapped through x/(1+x), which is 0 at the knee
-         * and tends to 1 however hard it is driven. So a boosted passage compresses instead of
-         * squaring off, and a boost can never produce a sample outside full scale.
-         *
-         * Written as separate statements ON PURPOSE, matching `kprt_soft_clip` in
-         * `kite_rt_render.c` statement for statement. The C side compiles with -ffp-contract=off so
-         * its multiply-add cannot become an FMA; this side must not be written in a shape that
-         * invites the same fusion, because the differential oracle compares the two rings by raw
-         * bits and one fused instruction is a failing row rather than a rounding difference.
-         */
-        internal fun softClip(x: Float, gain: Float): Float {
-            // The knee follows the gain (#822): with a fixed knee at 0.75, a volume of 1.0001 bent
-            // every sample above it as hard as a large boost and turned a full-scale peak down to
-            // 0.875. Now a sample whose boosted level stays below full scale passes untouched, the
-            // fold runs from the knee to the boosted full scale, and a full-scale input always
-            // plays at full scale, so no peak gets quieter as the volume rises.
-            val inverse = 1f / gain
-            val knee = if (inverse > 0.75f) inverse else 0.75f
-            val mag = if (x < 0f) -x else x
-            if (mag <= knee) return x
-            var excess = (mag - knee) / (gain - knee)
-            if (excess > 1f) excess = 1f
-            var folded = excess + excess
-            folded = folded / (1f + excess)
-            folded = (1f - knee) * folded
-            folded = knee + folded
-            return if (x < 0f) -folded else folded
-        }
     }
 }

@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Draws frames into a [Surface] the caller owns.
@@ -131,6 +132,10 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      *
      * [surface] is stored and never released here. Close this renderer before releasing or replacing
      * it.
+     *
+     * This renderer draws software-decoded frames only: MediaCodec never writes into [surface], no
+     * HDR shows, the display is not asked for the rate of the video, and [setSurface] throws. For
+     * those, use the constructor that takes `onOverlay` and give the Surface to [setSurface].
      *
      * Give the Surface a format of 8 bits for each channel, such as `PixelFormat.RGBX_8888`. A plain
      * `SurfaceView` has RGB 565, which shows bands in skies and dark scenes (#1397).
@@ -489,6 +494,9 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             pictureCrop = stream.cropFitting(size),
         )
         try {
+            window.codecTarget.reportGeometryOnto(viewTarget) {
+                videoTransform.value.orient(stream.rotationDegrees, stream.mirrored).rotationDegrees
+            }
             val factory = MediaCodecVideoDecoderFactory(
                 window.codecTarget,
                 applyCodecRotation = false,
@@ -508,8 +516,6 @@ public class AndroidSurfaceVideoRenderer internal constructor(
                 window.close()
                 return null
             }
-            val shown = videoTransform.value.orient(stream.rotationDegrees, stream.mirrored)
-            viewTarget.publishGeometry(size, shown.rotationDegrees, stream.cropFitting(size))
             activeWindow.value = window
             return GlRouteDecoder(decoder, window) { activeWindow.compareAndSet(window, null) }
         } catch (failure: Throwable) {
@@ -1330,7 +1336,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      */
     public fun setSurface(surface: Surface?) {
         val directTarget = codecTarget
-            ?: throw IllegalStateException("this renderer was built with a test CanvasTarget")
+            ?: throw IllegalStateException("this renderer was built for one Surface, which its constructor took")
         if (closed.value) return
         // A new surface has no matched rate yet; the next frames measure it again (API 30+).
         // A fresh object, not a reset: the schedule thread may be inside the old one right now.
@@ -1368,9 +1374,9 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      * was drawing is closed. Only then is the slot drained, which is final because nothing is left
      * running to refill it, and only then are the pixel buffers and the drawing thread released.
      *
-     * This blocks the caller until the worker is done, and that is safe from any thread including the
-     * one that runs the user interface: every canvas call this renderer makes is made on its own
-     * private thread, so nothing it waits for can be waiting on the caller.
+     * This blocks the caller until the worker is done, but for one second at most, because a lock of
+     * the canvas can itself wait on the main thread, which may be the caller (#1417). A worker that is
+     * still stuck then gives back what it holds when it ends.
      */
     override fun close() {
         if (!closed.compareAndSet(expect = false, update = true)) return
@@ -1380,15 +1386,25 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         overlayConsumer?.invoke(null)
         signal.close()
         worker.cancel()
-        runBlocking { workerJob.join() }
+        val ended = runBlocking { withTimeoutOrNull(SURFACE_FENCE_TIMEOUT_MS) { workerJob.join() } } != null
         drainPending()
         // A clear right before the close finds its worker gone, so the background is drawn here,
         // while the Surface is still this renderer's (#1500).
-        blankIfCleared()
+        if (ended) blankIfCleared()
         val _ = codecTarget?.let { directTarget ->
             directTarget.clearGeometryConsumer()
             runCatching { directTarget.update(null) }
         }
+        if (ended) {
+            releaseDrawing()
+        } else {
+            KiteLog.log(LOG_TAG, "a draw still held the Surface $SURFACE_FENCE_TIMEOUT_MS ms after the renderer closed")
+            workerJob.invokeOnCompletion { releaseDrawing() }
+        }
+    }
+
+    /** Once the worker has ended: what only it used. */
+    private fun releaseDrawing() {
         held = null
         argb = EMPTY_ARGB
         target.release()
@@ -1403,6 +1419,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         /** A draw holds its canvas for tens of milliseconds, so only a stuck one outlasts this. */
         private const val SURFACE_FENCE_TIMEOUT_MS: Long = 1_000L
 
+        const val LOG_TAG: String = "KiteSurface"
         const val GL_ROUTE_LOG_TAG: String = "KiteViewGl"
 
         /** How often the refresh edge is sampled again: one main-thread callback a second. */

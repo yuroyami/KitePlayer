@@ -103,6 +103,13 @@ internal class MediaCodecSurfaceTarget(
     }
 }
 
+/**
+ * Sends the size and the crop of each picture the GL route's decoder reports to [view], turned by
+ * [turn], because the decoder there writes into a texture that no view lays out (#1417).
+ */
+internal fun MediaCodecSurfaceTarget.reportGeometryOnto(view: MediaCodecSurfaceTarget, turn: () -> Int) =
+    reportGeometryTo { size, _, crop -> view.publishGeometry(size, turn(), crop) }
+
 /** A MediaCodec output buffer whose release is serialized back onto the decoder thread. */
 internal interface DirectSurfaceVideoFrame : io.github.yuroyami.kiteplayer.spi.VideoFrame {
     val target: MediaCodecSurfaceTarget

@@ -2622,6 +2622,7 @@ final class io.github.yuroyami.kiteplayer.spi/SubtitleOverlayLimitException : ko
 
 final class io.github.yuroyami.kiteplayer.spi/TypesetFrame { // io.github.yuroyami.kiteplayer.spi/TypesetFrame|null[0]
     constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo? = ...) // io.github.yuroyami.kiteplayer.spi/TypesetFrame.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo?){}[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo? = ..., kotlin/Int = ..., kotlin/Int = ...) // io.github.yuroyami.kiteplayer.spi/TypesetFrame.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo?;kotlin.Int;kotlin.Int){}[0]
 
     final val fontScale // io.github.yuroyami.kiteplayer.spi/TypesetFrame.fontScale|{}fontScale[0]
         final fun <get-fontScale>(): kotlin/Float // io.github.yuroyami.kiteplayer.spi/TypesetFrame.fontScale.<get-fontScale>|<get-fontScale>(){}[0]
@@ -2637,6 +2638,10 @@ final class io.github.yuroyami.kiteplayer.spi/TypesetFrame { // io.github.yuroya
         final fun <get-marginRight>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/TypesetFrame.marginRight.<get-marginRight>|<get-marginRight>(){}[0]
     final val marginTop // io.github.yuroyami.kiteplayer.spi/TypesetFrame.marginTop|{}marginTop[0]
         final fun <get-marginTop>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/TypesetFrame.marginTop.<get-marginTop>|<get-marginTop>(){}[0]
+    final val storageHeight // io.github.yuroyami.kiteplayer.spi/TypesetFrame.storageHeight|{}storageHeight[0]
+        final fun <get-storageHeight>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/TypesetFrame.storageHeight.<get-storageHeight>|<get-storageHeight>(){}[0]
+    final val storageWidth // io.github.yuroyami.kiteplayer.spi/TypesetFrame.storageWidth|{}storageWidth[0]
+        final fun <get-storageWidth>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/TypesetFrame.storageWidth.<get-storageWidth>|<get-storageWidth>(){}[0]
     final val videoColor // io.github.yuroyami.kiteplayer.spi/TypesetFrame.videoColor|{}videoColor[0]
         final fun <get-videoColor>(): io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo? // io.github.yuroyami.kiteplayer.spi/TypesetFrame.videoColor.<get-videoColor>|<get-videoColor>(){}[0]
     final val videoHeight // io.github.yuroyami.kiteplayer.spi/TypesetFrame.videoHeight|{}videoHeight[0]
@@ -2647,6 +2652,7 @@ final class io.github.yuroyami.kiteplayer.spi/TypesetFrame { // io.github.yuroya
         final fun <get-width>(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/TypesetFrame.width.<get-width>|<get-width>(){}[0]
 
     final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo? = ...): io.github.yuroyami.kiteplayer.spi/TypesetFrame // io.github.yuroyami.kiteplayer.spi/TypesetFrame.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo?){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Float = ..., kotlin/Float = ..., io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo? = ..., kotlin/Int = ..., kotlin/Int = ...): io.github.yuroyami.kiteplayer.spi/TypesetFrame // io.github.yuroyami.kiteplayer.spi/TypesetFrame.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Float;kotlin.Float;io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo?;kotlin.Int;kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/TypesetFrame.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/TypesetFrame.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/TypesetFrame.toString|toString(){}[0]

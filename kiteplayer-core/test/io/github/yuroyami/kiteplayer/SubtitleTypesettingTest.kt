@@ -120,7 +120,11 @@ class SubtitleTypesettingTest {
         cues: List<SubtitleCue> = listOf(cue(1_000, 3_000, "typeset me")),
         attachments: List<MediaAttachment> = emptyList(),
         videoColor: ColorSpaceInfo? = null,
+        size: VideoSize? = null,
+        turn: Int = 0,
     ) = MediaScript(
+        videoFrameSize = size?.let { { _ -> it } },
+        videoRotationDegrees = turn,
         durationUs = 6_000_000,
         videoColor = videoColor,
         subtitleCues = cues,
@@ -554,5 +558,23 @@ class SubtitleTypesettingTest {
         assertNull(typesetColorFor(ColorSpaceInfo(ColorMatrix.Bt2020Ncl, ColorPrimaries.Bt2020, ColorTransfer.Hlg)))
         assertNull(typesetColorFor(ColorSpaceInfo(ColorMatrix.Identity, fullRange = true)))
         assertNull(typesetColorFor(ColorSpaceInfo(ColorMatrix.Bt709), assColorMatching = false))
+    }
+
+    /** libass takes the shape of the pixels from the stored and the shown size (#1344). */
+    @Test
+    fun theTypesetterIsToldTheStoredSizeOfAnAnamorphicVideo() = runTest {
+        for ((turn, expected) in listOf(0 to listOf(1024, 576, 720, 576), 90 to listOf(576, 1024, 576, 720))) {
+            val fake = FakeTypesetter()
+            SubtitleTypesetters.register(FakeProvider { fake })
+            val script = assScript(size = VideoSize(720, 576, 64, 45), turn = turn)
+            val harness = CoreHarness(this, script = script, config = config())
+            harness.openWithRenderer()
+            harness.core.play()
+            harness.run(1500.milliseconds)
+            val frame = assertNotNull(fake.lastFrame)
+            assertEquals(expected, listOf(frame.videoWidth, frame.videoHeight, frame.storageWidth, frame.storageHeight), "turned by $turn")
+            harness.core.close()
+            SubtitleTypesetters.resetForTesting()
+        }
     }
 }

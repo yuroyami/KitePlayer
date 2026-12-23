@@ -5026,9 +5026,13 @@ public final class io/github/yuroyami/kiteplayer/spi/SubtitleTypesetters {
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/TypesetFrame {
-	public fun <init> (IIIIIIIIFFLio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;)V
+	public synthetic fun <init> (IIIIIIIIFFLio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;)V
+	public fun <init> (IIIIIIIIFFLio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;II)V
+	public synthetic fun <init> (IIIIIIIIFFLio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (IIIIIIIIFFLio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (IIIIIIIIFFLio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;)Lio/github/yuroyami/kiteplayer/spi/TypesetFrame;
+	public final synthetic fun copy (IIIIIIIIFFLio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;)Lio/github/yuroyami/kiteplayer/spi/TypesetFrame;
+	public final fun copy (IIIIIIIIFFLio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;II)Lio/github/yuroyami/kiteplayer/spi/TypesetFrame;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/spi/TypesetFrame;IIIIIIIIFFLio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;IIILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/TypesetFrame;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/spi/TypesetFrame;IIIIIIIIFFLio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/TypesetFrame;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFontScale ()F
@@ -5038,6 +5042,8 @@ public final class io/github/yuroyami/kiteplayer/spi/TypesetFrame {
 	public final fun getMarginLeft ()I
 	public final fun getMarginRight ()I
 	public final fun getMarginTop ()I
+	public final fun getStorageHeight ()I
+	public final fun getStorageWidth ()I
 	public final fun getVideoColor ()Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;
 	public final fun getVideoHeight ()I
 	public final fun getVideoWidth ()I

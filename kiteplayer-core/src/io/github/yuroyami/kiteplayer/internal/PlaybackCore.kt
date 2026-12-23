@@ -10825,11 +10825,14 @@ internal class PlaybackCore(
         val size = shownVideoSize(session)
         var videoWidth = size?.displayWidth?.takeIf { it > 0 } ?: width
         var videoHeight = size?.height?.takeIf { it > 0 } ?: height
+        var storageWidth = size?.width?.takeIf { it > 0 } ?: videoWidth
+        var storageHeight = videoHeight
         // The renderer turns a sideways recording upright, so the fitted picture is the turned one.
         if (size != null && shownQuarterTurn(session)) {
             val turned = videoWidth
             videoWidth = videoHeight
             videoHeight = turned
+            storageHeight = storageWidth.also { storageWidth = storageHeight }
         }
         val margins = fittedMargins(width, height, videoWidth, videoHeight, videoScale)
         return io.github.yuroyami.kiteplayer.spi.TypesetFrame(
@@ -10844,6 +10847,8 @@ internal class PlaybackCore(
             fontScale = subtitleScale,
             linePosition = subtitlePosition,
             videoColor = assColorTargetOf(session, fallback = size),
+            storageWidth = storageWidth,
+            storageHeight = storageHeight,
         )
     }
 

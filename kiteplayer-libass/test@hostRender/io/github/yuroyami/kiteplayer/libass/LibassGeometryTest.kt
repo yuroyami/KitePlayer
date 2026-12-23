@@ -31,4 +31,13 @@ class LibassGeometryTest {
         val line = draw(text, filled)
         assertTrue(line.maxOf { it.y + it.bitmap.height } <= 1080, "the dialogue left the part that shows")
     }
+
+    /** A DVD stores 720 by 576 pixels and shows them 1024 wide, so its text is 64/45 as wide (#1344). */
+    @Test
+    fun theTextOfAnAnamorphicVideoIsAsWideAsItsPicture() {
+        val shown = TypesetFrame(1920, 1080, 1024, 576)
+        val square = width(draw(text, shown))
+        val stored = width(draw(text, shown.copy(storageWidth = 720, storageHeight = 576)))
+        assertTrue(abs(stored - square * 64 / 45f) <= 6, "$square px with square pixels, $stored px stored narrow")
+    }
 }

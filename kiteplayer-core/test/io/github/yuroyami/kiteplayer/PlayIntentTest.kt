@@ -37,7 +37,10 @@ class PlayIntentTest {
         val intent = seen.groupBy({ it.first }, { it.second })
         assertTrue(intent[PlaybackStatus.Buffering].orEmpty().all { it }, "a buffering player means to play: $seen")
         assertTrue(intent[PlaybackStatus.Playing].orEmpty().all { it }, "a playing player means to play: $seen")
-        assertTrue(intent[PlaybackStatus.Paused].orEmpty().none { it }, "a paused player does not: $seen")
+        val beforePlay = seen.takeWhile { it.first != PlaybackStatus.Playing }.filter { it.first == PlaybackStatus.Paused }
+        assertTrue(beforePlay.none { it.second }, "a paused player does not: $seen")
+        // The queue still plays while its next item has opened and not yet begun (#1248).
+        assertTrue(seen.dropWhile { it.first != PlaybackStatus.Playing }.all { it.second || it.first == PlaybackStatus.Ended }, "$seen")
         val openings = seen.dropWhile { it.first != PlaybackStatus.Playing }.filter { it.first == PlaybackStatus.Opening }
         assertTrue(openings.isNotEmpty(), "the queue never opened its second item, so this proves nothing: $seen")
         assertTrue(openings.all { it.second }, "the next item's open carries the queue's play: $seen")

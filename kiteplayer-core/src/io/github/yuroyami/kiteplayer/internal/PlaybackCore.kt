@@ -4334,9 +4334,8 @@ internal class PlaybackCore(
     }
 
     /**
-     * What every open resets for a new item, in the order [runOpen] has always reset it, ending in
-     * Opening. [epoch] is the epoch the new session's queues and decoders carry: the first one for
-     * a fresh open, and the player's own for a preload that was aligned to it (#306).
+     * Forgets what was chosen and measured for one item, at an ordinary open and at a gapless move
+     * alike (#1467): the quality steps, the tracks turned off and the renewed address.
      */
     private fun forgetItemChoices() {
         variantChosenByPlayer = false
@@ -6825,7 +6824,8 @@ internal class PlaybackCore(
         // A seek the stall caught waiting is where the viewer wants to be, so the item opens again
         // there rather than where it stalled (#713), and its callers hear that it applied.
         val waiting = pendingSeek.takeIf { wait.atUs != null }
-        teardownSession()
+        // Not after an asset, whose list is the main content's no more than its own.
+        teardownSession(rebuilds = asset == null)
         pendingSeek = null
         if (waiting != null) {
             seekWhileReconnecting(wait, waiting, null)
@@ -7854,7 +7854,7 @@ internal class PlaybackCore(
             else -> keptOrChosen(TrackKind.Subtitle, current.selectedSubtitleStream?.index)
         }
         try {
-            teardownSession()
+            teardownSession(rebuilds = true)
             requestedEpoch = requestedEpoch.next()
             // A live stream in runs opens again at its live edge, with no run asked for (#706).
             val kept = current.timeline?.takeUnless { it.growing }
@@ -7923,6 +7923,11 @@ internal class PlaybackCore(
             playRequested = wasPlaying
             // The rebuild replaced the track table and started an empty secondary slot. The
             // external rows and both subtitle selections go back on top of it.
+            if (subtitleRequest != null) {
+                // What was asked for replaces a file that showed until now, or waited to (#1248).
+                pendingExternalSubtitle = subtitleRequest.track?.takeIf(::isExternalSubtitle)
+                selectedExternalSubtitle = null
+            }
             restoreSubtitleState(secondaryBefore)
             refreshTypesetting()
             // An audio change that rode the rebuild, beside a video change or on another variant,
@@ -11649,7 +11654,7 @@ internal class PlaybackCore(
         val secondaryBefore = tracks.selectedSecondarySubtitle
         media = item
         try {
-            teardownSession()
+            teardownSession(rebuilds = true)
             requestedEpoch = requestedEpoch.next()
             var rebuilt = buildSession(item, video, audio, subtitle)
             session = rebuilt
@@ -11782,7 +11787,7 @@ internal class PlaybackCore(
         val wasPlaying = playRequested
         val secondaryBefore = tracks.selectedSecondarySubtitle
         try {
-            teardownSession()
+            teardownSession(rebuilds = true)
             requestedEpoch = requestedEpoch.next()
             val rebuilt = buildSession(
                 item = runItem(timeline, run, main, fromKey),
@@ -11869,7 +11874,7 @@ internal class PlaybackCore(
         seekPhase = SeekPhase.Flushing
         if (wasPlaying && status != PlaybackStatus.Ended) setStatus(PlaybackStatus.Buffering)
         try {
-            teardownSession()
+            teardownSession(rebuilds = true)
             requestedEpoch = requestedEpoch.next()
             val epoch = requestedEpoch
             val rebuilt = buildSession(main.copy(demux = main.demux.copy(liveStart = behind)), video, audio, subtitle, plain = true)
@@ -12684,6 +12689,9 @@ internal class PlaybackCore(
         // What an open resets for a new item, except the play intent, the status and the epoch,
         // which carry on with the device.
         media = next.item
+        forgetItemChoices()
+        // A choice that still waits names a track or variant of the item that ended (#1467).
+        discardPendingSelections("the queue moved to the next item before the selection could be applied")
         val from = queueIndex
         queueIndex = next.index
         queueMoved(from)
@@ -15451,8 +15459,15 @@ internal class PlaybackCore(
      * that owned it. [rebuilds] is true when the same item opens again next. Everything is attempted even when something throws, because one backend refusing to
      * close is not a reason to leak the rest.
      */
-    private suspend fun teardownSession() {
-        forgetItemMedia()
+    private suspend fun teardownSession(rebuilds: Boolean = false) {
+        // The same item opens again, so what an application shows of its events stays up (#1199).
+        if (rebuilds) {
+            coldEntryDue = null
+            timedCursorUs = NO_POSITION
+            timedCursorEpoch = null
+        } else {
+            forgetItemMedia()
+        }
         dropPending(null)
         releaseWithinDeadline(detachSession() ?: return)
     }

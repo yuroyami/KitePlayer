@@ -518,6 +518,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A gapless move no longer gives the next item the quality state of the one before it, such as a
+  change of a variant the caller pinned (#1467).
 - `thumbnailAt` answers null for an HLS image playlist whose tile values are out of range, where it
   threw (#1310).
 - A separate sound file that fails while the picture is off no longer ends the film (#1262).

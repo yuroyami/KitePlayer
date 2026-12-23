@@ -14884,7 +14884,10 @@ internal class PlaybackCore(
      * asset that ended with no pass ready, a skip, a seek, or a failure (#1010).
      */
     private suspend fun reopenMain(playing: Detour, atItemUs: Long) {
+        // The live stream goes on counting from where it did before the break (#1111).
+        val origin = keptLiveOrigin
         endDetourState()
+        keptLiveOrigin = origin
         // A post-roll leaves the main content at its end, which it reaches again at once.
         val targetUs = if (playing.post) (playing.heldItemUs - POST_ROLL_RETURN_US).coerceAtLeast(0L) else openableResumeUs(playing, atItemUs)
         timedResumeUs = targetUs
@@ -14900,6 +14903,7 @@ internal class PlaybackCore(
             } finally {
                 heldPositionMicros.value = NO_POSITION
                 openCarriesPlay = false
+                keptLiveOrigin = null
             }
         }
         playRequested = wasPlaying
@@ -16497,10 +16501,14 @@ internal class PlaybackCore(
     /**
      * Ends the discard of a landed seek. When the sound answered it, the decoder may still be
      * between the keyframe and the target, so the pictures keep the limit until one reaches it (#1101).
+     * When the picture answered it, the sound keeps the limit in the same way (#1275).
      */
     private fun liftDiscard(session: OpenSession, epoch: Generation) {
         val limitUs = session.discardBeforeUs.value
         if (session.firstVideo.of(epoch) == null && session.pictureComes) session.latePictureTargetUs.value = limitUs
+        if (session.firstAudio.of(epoch) == null && session.audioLane != null && limitUs != Long.MIN_VALUE) {
+            session.audioSwitchDiscardBeforeUs.value = maxOf(session.audioSwitchDiscardBeforeUs.value, limitUs)
+        }
         session.discardBeforeUs.value = Long.MIN_VALUE
     }
 

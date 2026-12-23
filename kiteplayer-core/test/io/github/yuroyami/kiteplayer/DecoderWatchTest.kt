@@ -68,6 +68,31 @@ class DecoderWatchTest {
         assertEquals(0, harness.ledger.liveCount)
     }
 
+    /** An exact seek whose picture is there first still plays nothing from before its target. */
+    @Test
+    fun aSlowSoundDecoderPlaysNothingFromBeforeTheTarget() = runTest {
+        val faults = FaultPlan()
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 10_000_000), faults = faults)
+        harness.openWithRenderer("film.mp4")
+        harness.core.play()
+        harness.run(1.seconds)
+        faults.audioSendsRefused = true
+        val seek = launch { harness.core.seek(Pts(5_370_000), SeekMode.Precise) }
+        harness.run(1.seconds)
+        faults.audioSendsRefused = false
+        seek.join()
+        var least = harness.core.position()
+        repeat(20) {
+            harness.run(20.milliseconds)
+            least = minOf(least, harness.core.position())
+        }
+        assertTrue(least >= 5_340.milliseconds, "the position went back to $least")
+        val drift = harness.core.stats.value.avDrift
+        assertTrue(drift.absoluteValue < 100.milliseconds, "picture and sound are $drift apart")
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
+
     @Test
     fun aSoundDecoderThatStopsAnsweringFails() = runTest {
         val faults = FaultPlan()

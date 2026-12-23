@@ -3,6 +3,8 @@
 package io.github.yuroyami.kiteplayer.view
 
 import kotlinx.coroutines.await
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlin.js.JsAny
 import kotlin.js.Promise
@@ -27,6 +29,8 @@ class WebPictureInPictureTest {
     private val viewports = mutableListOf<Viewport>()
     private var plays = 0
     private var pauses = 0
+    private val playRequested = MutableStateFlow(true)
+    private val seeks = MutableSharedFlow<Unit>()
 
     private fun build(world: JsAny, documentPictureInPicture: JsAny?): KitePlayerPictureInPicture? =
         webPictureInPictureOrNull(
@@ -35,6 +39,8 @@ class WebPictureInPictureTest {
             setViewport = { width, height, scale -> viewports += Viewport(width, height, scale) },
             play = { plays++ },
             pause = { pauses++ },
+            playRequested = playRequested,
+            seeks = seeks,
         )
 
     private fun documentWindow(world: JsAny): KitePlayerPictureInPicture =
@@ -141,6 +147,21 @@ class WebPictureInPictureTest {
         assertEquals(1, indexInPage(world, "canvas"), "the canvas never left the page")
         assertEquals(-1, indexInPage(world, "placeholder"))
         assertTrue(viewports.isEmpty(), "the renderer was never resized: $viewports")
+    }
+
+    /** The last call wins, so a start after a stop keeps the window the browser still opens (#1449). */
+    @Test
+    fun aStartAfterAStopKeepsTheWindowThatIsStillOpening() = runTest {
+        val world = fakeWorld()
+        val pip = documentWindow(world)
+        pip.start()
+        pip.stop()
+        pip.start()
+        settle()
+
+        assertEquals(1, requestCount(world))
+        assertTrue(pip.isActive, "the window closed although the last call asked for it")
+        assertTrue(canvasIsInWindow(world))
     }
 
     @Test
@@ -289,6 +310,63 @@ class WebPictureInPictureTest {
         assertEquals(1, pauses, "outside the window the video's pauses are not the viewer's")
     }
 
+    /** A paused element shows no new picture, so the window plays on with the player (#1448). */
+    @Test
+    fun theVideoWindowFollowsAPlayAndAPauseOfThePage() {
+        val world = fakeWorld(videoElementAllowed = true)
+        val pip = assertNotNull(build(world, documentPictureInPicture = null))
+        pip.start()
+        browserOpensVideoWindow(world)
+        // The viewer pauses in the window, and the player answers.
+        viewerPausesVideo(world)
+        playRequested.value = false
+        assertEquals(1, pauses)
+        val playCalls = videoPlayCalls(world)
+
+        playRequested.value = true
+        assertEquals(playCalls + 1, videoPlayCalls(world), "the element must play again")
+        assertFalse(videoPaused(world))
+        assertEquals(0, plays, "the element's own play went back to the player")
+
+        playRequested.value = false
+        assertTrue(videoPaused(world), "the window still shows a pause button")
+        assertEquals(1, pauses, "the element's own pause went back to the player")
+
+        // The buttons still work after that.
+        viewerPlaysVideo(world)
+        assertEquals(1, plays)
+        pip.close()
+    }
+
+    @Test
+    fun aWindowOpenedWhileThePlayerIsPausedIsPausedToo() {
+        playRequested.value = false
+        val world = fakeWorld(videoElementAllowed = true)
+        val pip = assertNotNull(build(world, documentPictureInPicture = null))
+        pip.start()
+        browserOpensVideoWindow(world)
+        assertTrue(videoPaused(world))
+        assertEquals(0, pauses)
+        pip.close()
+    }
+
+    @Test
+    fun aSeekWhilePausedPlaysTheElementForOnePicture() = runTest {
+        playRequested.value = false
+        val world = fakeWorld(videoElementAllowed = true)
+        val pip = assertNotNull(build(world, documentPictureInPicture = null))
+        pip.start()
+        browserOpensVideoWindow(world)
+        assertTrue(videoPaused(world))
+
+        seeks.emit(Unit)
+        assertFalse(videoPaused(world), "the window keeps the picture from before the seek")
+        videoShowsAPicture(world)
+        assertTrue(videoPaused(world))
+        assertEquals(0, plays + pauses, "none of it is the viewer's")
+        pip.close()
+    }
+
     @Test
     fun closingTheVideoPathReleasesTheCapture() {
         val world = fakeWorld(videoElementAllowed = true)
@@ -362,6 +440,7 @@ class WebPictureInPictureTest {
           el.paused = true; el.readyState = 0; el.playCalls = 0; el.windowRequests = 0;
           el.play = () => { log.push('play'); el.playCalls++; el.paused = false; el.fire('play'); return Promise.resolve(); };
           el.pause = () => { el.paused = true; el.fire('pause'); };
+          el.requestVideoFrameCallback = (f) => { el.onPicture = f; };
           el.requestPictureInPicture = () => {
             log.push('request');
             el.windowRequests++;
@@ -533,3 +612,12 @@ private external fun fireOnVideo(world: JsAny, type: String)
 
 @JsFun("(w) => w.captures.every((c) => c.track.stopped === true)")
 private external fun captureStopped(world: JsAny): Boolean
+
+@JsFun("(w) => { w.doc.created.find((e) => e.tagName === 'video').pause(); }")
+private external fun viewerPausesVideo(world: JsAny)
+
+@JsFun("(w) => { w.doc.created.find((e) => e.tagName === 'video').play(); }")
+private external fun viewerPlaysVideo(world: JsAny)
+
+@JsFun("(w) => { w.doc.created.find((e) => e.tagName === 'video').onPicture(); }")
+private external fun videoShowsAPicture(world: JsAny)

@@ -60,13 +60,13 @@ class VideoTransformOrientTest {
     }
 
     @Test
-    fun anOverrideNoRendererUsesLeavesTheTurnedAspect() {
-        // A renderer ignores an override that is not a positive finite number (#936), so the shown aspect does too.
+    fun anOverrideNoRendererUsesIsRefused() {
+        // A renderer ignores an override that is not a positive finite number (#936), so none can be made (#1260).
         val stored = VideoSize(1920, 1080)
         for (unusable in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY)) {
-            val shown = VideoTransform(aspectOverride = unusable).shownAspect(stored, 90, false)
-            assertEquals(9f / 16f, shown ?: -1f, 1e-4f, "an override of $unusable")
+            assertFailsWith<IllegalArgumentException>("an override of $unusable") { VideoTransform(aspectOverride = unusable) }
         }
+        assertEquals(9f / 16f, VideoTransform().shownAspect(stored, 90, false) ?: -1f, 1e-4f)
         assertEquals(2.35f, VideoTransform(aspectOverride = 2.35f).shownAspect(stored, 90, false))
     }
 }

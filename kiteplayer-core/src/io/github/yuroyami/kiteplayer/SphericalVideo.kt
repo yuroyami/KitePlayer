@@ -90,7 +90,7 @@ public sealed interface ProjectionKind {
  * [KitePlayer.setSphericalView] and published as [PlayerSnapshot.sphericalView]. A flat video
  * ignores it.
  */
-public class SphericalView(
+public class SphericalView @Throws(IllegalArgumentException::class) constructor(
     /** Degrees to the right of where the file starts the view. Any value: a whole turn is 360. */
     public val yaw: Float = 0f,
     /** Degrees up, from -90, straight down, to 90, straight up. */
@@ -102,6 +102,15 @@ public class SphericalView(
     /** False draws the whole picture flat, as for a video that is not 360. */
     public val projected: Boolean = true,
 ) {
+    init {
+        require(yaw.isFinite()) { "yaw must be finite, was ${yaw}" }
+        require(pitch.isFinite() && pitch in -90f..90f) { "pitch must be within -90..90, was ${pitch}" }
+        require(roll.isFinite()) { "roll must be finite, was ${roll}" }
+        require(fieldOfView.isFinite() && fieldOfView in 30f..120f) {
+            "fieldOfView must be within 30..120, was ${fieldOfView}"
+        }
+    }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is SphericalView) return false
@@ -126,6 +135,7 @@ public class SphericalView(
             "projected=$projected)"
 
     /** Returns a copy of this value with the given properties replaced. */
+    @Throws(IllegalArgumentException::class)
     public fun copy(
         yaw: Float = this.yaw,
         pitch: Float = this.pitch,

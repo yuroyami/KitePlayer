@@ -44,14 +44,14 @@ class SphericalViewTest {
         assertEquals(SphericalView(), player.state.value.sphericalView, "the view starts where the file starts it")
 
         val refused = listOf(
-            SphericalView(yaw = Float.NaN),
-            SphericalView(pitch = 90.5f),
-            SphericalView(pitch = -91f),
-            SphericalView(roll = Float.POSITIVE_INFINITY),
-            SphericalView(fieldOfView = 29f),
-            SphericalView(fieldOfView = 121f),
+            { SphericalView(yaw = Float.NaN) },
+            { SphericalView(pitch = 90.5f) },
+            { SphericalView(pitch = -91f) },
+            { SphericalView(roll = Float.POSITIVE_INFINITY) },
+            { SphericalView(fieldOfView = 29f) },
+            { SphericalView(fieldOfView = 121f) },
         )
-        for (view in refused) assertFailsWith<IllegalArgumentException>("$view") { player.setSphericalView(view) }
+        for (view in refused) assertFailsWith<IllegalArgumentException> { player.setSphericalView(view()) }
         harness.run(100.milliseconds)
         assertEquals(SphericalView(), player.state.value.sphericalView, "a refused view changed the view")
 

@@ -32,7 +32,7 @@ class ThrowsDeclarationTest {
         BufferPolicy::class.java, QueueConfig::class.java, AudioConfig::class.java,
         EqualizerSettings::class.java, SubtitleConfig::class.java, MediaItem::class.java,
         MediaClip::class.java, FileGrowth::class.java, SubtitleSource::class.java,
-        VideoAdjustments::class.java,
+        VideoAdjustments::class.java, RenderQuality::class.java, VideoTransform::class.java, SphericalView::class.java,
     )
 
     @Test

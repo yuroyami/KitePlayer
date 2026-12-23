@@ -348,6 +348,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- `RenderQuality`, `VideoTransform`, `SphericalView` and `VideoAdjustments` throw for a value out of
+  range when they are built, not only in the setter. An app that builds one from a settings file has
+  to catch that (#1260).
 - `Thumbnails.at` takes all its pictures with one decoder (#1202).
 - The web artifacts end in `-wasm-js` again, for example `kiteplayer-wasm-js`. Kotlin Toolchain
   0.15.0 builds this release and uses the names that the Kotlin Gradle plugin uses. Releases

@@ -5,6 +5,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.darwin.Darwin
 import io.ktor.http.Url
+import io.ktor.utils.io.ByteReadChannel
 
 internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClientConfig<*>.() -> Unit): HttpClient =
     HttpClient(Darwin) {
@@ -30,3 +31,5 @@ internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClient
 // NSURLSession returns a proxy's 407 as the response. It calls no challenge handler for it and
 // ignores a login in the proxy dictionary, so a proxy with credentials cannot be served (#703).
 internal actual val clientSendsProxyLogin: Boolean = false
+
+internal actual fun decodedBody(coding: String, body: ByteReadChannel): ByteReadChannel? = body

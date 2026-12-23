@@ -55,6 +55,11 @@ import kotlin.time.TimeSource
  * stream at the target with one ranged request; the engine's byte cache above this reader is
  * what makes small seek-backs free.
  *
+ * The reader asks for plain bytes, because a range of a compressed copy means nothing to it. A
+ * server that has only a compressed copy sends that all the same: it is read decoded from its
+ * start, with no size and no seeking. OkHttp leaves the decoding to the reader, which knows gzip and
+ * names any other coding when it refuses it; the other engines decode by themselves (#1104).
+ *
  * Threading is [MediaIo]'s own contract: demux worker only, one call at a time. The streaming
  * body rides its own coroutine writing into a bounded pipe, so memory stays flat however far
  * the server runs ahead.
@@ -591,6 +596,7 @@ public class KtorMediaIo private constructor(
                         askForTitles(requestHeaders)
                         if (!live) {
                             // A rewind to zero asks for a range too, so its answer is checked like any other.
+                            askForPlainBytes(requestHeaders)
                             header(HttpHeaders.Range, "bytes=$target-")
                             // A server that honours this answers with the whole file, not a range, when
                             // the file changed since the first response.
@@ -604,8 +610,13 @@ public class KtorMediaIo private constructor(
                             checkRangedAnswer(response, target)
                         }
                         answeredInterval = icyInterval(response.headers[ICY_METAINT_HEADER])
+                        val coding = contentCoding(response)
+                        if (coding != null && size != null) {
+                            throw KtorMediaIoException("the file at $shown changed since it was opened: it is now compressed with $coding")
+                        }
+                        val bytes = if (coding == null) response.bodyAsChannel() else decodedWhole(response, coding, target, shown)
                         answered.complete(Unit)
-                        copyMeasured(response.bodyAsChannel(), pipe, meter, sent)
+                        copyMeasured(bytes, pipe, meter, sent)
                         pipe.close()
                     }
                 }
@@ -888,6 +899,7 @@ public class KtorMediaIo private constructor(
                             askWhereItLands()
                             sendHeaders(headers, related)
                             askForTitles(headers)
+                            askForPlainBytes(headers)
                             header(HttpHeaders.Range, if (from == 0L && until == null) "bytes=0-" else "bytes=$from-${until ?: ""}")
                             // A stale stored segment asks whether it changed, and a 304 keeps its bytes (#547).
                             plan?.condition()?.let { (name, value) -> header(name, value) }
@@ -919,6 +931,18 @@ public class KtorMediaIo private constructor(
                             // its choosing, so it is not seekable whatever it answered (#423).
                             val interval = icyInterval(response.headers[ICY_METAINT_HEADER])
                             val station = stationTagsOf(response.headers)
+                            val coding = contentCoding(response)
+                            if (coding != null && (response.status == HttpStatusCode.OK || response.status == HttpStatusCode.PartialContent)) {
+                                // Asked for plain bytes, and answered with the only copy the server
+                                // has. Its size and its ranges count the coded bytes, so the reader
+                                // takes neither from it, and reads it from its start (#1104).
+                                val plain = decodedWhole(response, coding, from, shown)
+                                plan?.let { storeAnswer(it, response, headers, location, null, ranged = false, type, plain = false, requestSeconds) }
+                                handOver(Probe(null, seekable = false, null, location, type, date, stationTags = station))
+                                copyMeasured(plain, pipe, meter, sent)
+                                pipe.close()
+                                return@execute
+                            }
                             when (response.status) {
                                 HttpStatusCode.PartialContent -> {
                                     // Content-Range: bytes from-last/total, total possibly "*". A range that
@@ -1040,6 +1064,30 @@ private fun io.ktor.client.request.HttpRequestBuilder.sendHeaders(headers: Map<S
  */
 private fun io.ktor.client.request.HttpRequestBuilder.askForTitles(headers: Map<String, String>) {
     if (headers.keys.none { it.equals(ICY_METADATA_HEADER, ignoreCase = true) }) header(ICY_METADATA_HEADER, "1")
+}
+
+/**
+ * Asks for the bytes as the file has them, unless the item's own headers name a coding (#1104). With
+ * a compressed copy, a range and a size count bytes that no reader sees. A browser sets this header
+ * itself and ignores this one.
+ */
+private fun io.ktor.client.request.HttpRequestBuilder.askForPlainBytes(headers: Map<String, String>) {
+    if (headers.keys.none { it.equals(HttpHeaders.AcceptEncoding, ignoreCase = true) }) header(HttpHeaders.AcceptEncoding, PLAIN_BYTES)
+}
+
+private const val PLAIN_BYTES = "identity"
+
+/** The compression of [response]'s body, such as `gzip`, or null for plain bytes. */
+private fun contentCoding(response: HttpResponse): String? =
+    response.headers[HttpHeaders.ContentEncoding]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != PLAIN_BYTES }
+
+/** The decoded body of [response], which [coding] compressed as a whole, so only its start can be read. */
+private suspend fun decodedWhole(response: HttpResponse, coding: String, from: Long, shown: String): ByteReadChannel {
+    if (from != 0L) {
+        throw KtorMediaIoException("the server sends $shown only compressed with $coding, which cannot be read from byte $from")
+    }
+    return decodedBody(coding, response.bodyAsChannel())
+        ?: throw KtorMediaIoException("the server sends $shown only compressed with $coding, which this player does not read")
 }
 
 /** The block interval an `icy-metaint` header names, or null for none or one that is not a positive count. */
@@ -1172,7 +1220,11 @@ private fun storeAnswer(
     // such as one the application's client adds through defaultRequest, means the next request
     // cannot be matched to this answer, so it is not stored. Only the credential headers were
     // compared, and an answer was stored under a value nobody sent (#850).
-    val sentVaried = vary.orEmpty().any { sent[it] != SegmentReuse.headerValue(explicit, it) }
+    // The reader itself asks every server for plain bytes, so that header never differs (#1104).
+    val sentVaried = vary.orEmpty().any {
+        sent[it] != SegmentReuse.headerValue(explicit, it) &&
+            !(it.equals(HttpHeaders.AcceptEncoding, ignoreCase = true) && sent[it] == PLAIN_BYTES)
+    }
     val fresh = if (size == null || !plain) {
         null
     } else {

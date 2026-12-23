@@ -6,6 +6,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.statement.HttpResponse
+import io.ktor.utils.io.ByteReadChannel
 
 /**
  * Native Linux, Windows and Android native have no HTTP engine here: TLS comes from the operating
@@ -26,3 +27,5 @@ internal actual fun platformNetworkStatus(): NetworkStatus? = null
 internal actual fun HttpRequestBuilder.askWhereItLands() = Unit
 
 internal actual fun landedAt(response: HttpResponse): String = response.call.request.url.toString()
+
+internal actual fun decodedBody(coding: String, body: ByteReadChannel): ByteReadChannel? = body

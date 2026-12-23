@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.network
 import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
+import io.ktor.utils.io.ByteReadChannel
 
 /**
  * A client on this platform's own engine, named rather than found: OkHttp on Android and the JVM,
@@ -25,3 +26,11 @@ internal expect fun playerHttpClient(proxy: NetworkProxy? = null, configure: Htt
  * never asks for the login. Where this is false, a proxy with credentials fails closed (#703).
  */
 internal expect val clientSendsProxyLogin: Boolean
+
+/**
+ * [body] decoded from [coding], a `Content-Encoding` such as `gzip`, or null for a coding this
+ * platform cannot read. NSURLSession and the browser's fetch hand over decoded bytes, so there it
+ * is [body] itself; OkHttp decodes nothing for a request that names its codings, as the reader's do
+ * (#1104).
+ */
+internal expect fun decodedBody(coding: String, body: ByteReadChannel): ByteReadChannel?

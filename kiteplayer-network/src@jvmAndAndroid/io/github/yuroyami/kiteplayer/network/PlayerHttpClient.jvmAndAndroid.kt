@@ -6,6 +6,8 @@ import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.ProxyBuilder
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.http.Url
+import io.ktor.util.GZipEncoder
+import io.ktor.utils.io.ByteReadChannel
 import okhttp3.Authenticator
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
@@ -51,3 +53,6 @@ private class ProxyLogin(private val username: String, private val password: Str
         const val PROXY_AUTHORIZATION = "Proxy-Authorization"
     }
 }
+
+internal actual fun decodedBody(coding: String, body: ByteReadChannel): ByteReadChannel? =
+    if (coding == "gzip" || coding == "x-gzip") GZipEncoder.decode(body) else null

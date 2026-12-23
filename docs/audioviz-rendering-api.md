@@ -721,23 +721,21 @@ then taken back out. Calibrate the counter before trusting it about a drawing.
 
 **What it cannot see, measured.** A drawing draws its own bright marks, and the guard reads only
 the shared light, so a picture that flashes through what it draws passes the guard. Each drawing
-has to keep its own marks inside the policy. The capture test last ran on 2026-09-29, on the 24
-drawings the catalogue had then, before it was cut to the catalogue above, and none of them crosses the
-policy in the captured output. A run on the current catalogue is still owed. Bars, Fracture, Iris and
-Odyssey reach three on the drum loop, the limit itself, and the other twenty stay below it. With
-reduced motion on, every drawing stays inside the policy. Pipe and Honeycomb still flash once in
-their busiest second, and the other twenty-two flash not at all.
+has to keep its own marks inside the policy. The capture test last ran on 2026-12-23, on the 16
+drawings of the catalogue, on the JVM with software drawing at 160 by 100. None of them crosses the
+policy in the captured output, and none flashes saturated red. It reads each drawing on the drum
+loops, on chords that are held, repeated and cut short, on a song that breaks down and drops, on ten
+seconds of real music, in every palette, on a phone in portrait, with every control at its highest,
+on the canvas path, and while the palette changes twice a second (#1105, #1259, #1456). With reduced
+motion on, every drawing stays inside the policy too.
 
-Before 2026-09-29, Honeycomb and Pipe crossed the policy on the drum loop, at six and five flashes
-in their busiest second (#298). In Honeycomb, a push that turned from outward to ten times as far
-inward in one read threw every tile off the screen for a frame. The corners now follow that turn at
-a limited speed. In Pipe, a snare's ring lit the nearest rings, which cover much of the screen, and
-hats and chord stabs are heard as snares too. The ring now shows only past those rings. Both
-drawings now reach two on each fixture.
+Contour, Pipe, Odyssey and Bars crossed the policy when this counter was new, at up to eight flashes
+(#971). The count by cells stayed, and the drawings changed: their own marks move or light up less
+often where they would pass a cell too fast. Several drawings reach three, the limit itself.
 
-The two fixtures are not every kind of music. Measured by hand with the same counter on
-2026-09-29, a loop of hats alone at 150 beats a minute brings Honeycomb to five, and a loop without
-hats at 190 beats a minute brings Pipe to four.
+These songs are not every kind of music. Measured by hand with the same counter on 2026-12-23, the
+drum loop without its hats at 190 beats a minute brings Alchemy 1 and Pipe to four, and hats alone at
+150 bring Twin Bloom to four. The other drawings stay at three or less on both.
 
 The test also prints the widest area that swung together for every drawing, so one that is close to
 the limit is visible before it crosses it.

@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * KitePlayer's half of the desktop comparison with mpv and VLC (#692), which
- * `scripts/player-comparison.sh` runs. It is not a test of anything and asserts nothing: it skips
+ * `scripts/player-comparison.py` runs. It is not a test of anything and asserts nothing: it skips
  * unless `KITEPLAYER_COMPARISON_CLIP` names a clip, and writes one JSON line per reading to the
  * file `KITEPLAYER_COMPARISON_OUT` names. The method and its limits are in `docs/comparison.md`.
  *

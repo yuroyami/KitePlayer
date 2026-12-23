@@ -141,6 +141,11 @@
 # budget of 1,101,004. The async codec modules come from KiteFFmpeg and are not counted here. With
 # KiteFFmpeg 0.8.0 the codec module measured 1,977,030 bytes.
 #
+# The budgets record growth, and nothing in them says stop, so each module also has a ceiling
+# (#1236). A budget above its ceiling fails. Raising a ceiling is a decision of its own, with its
+# own issue and its own commit: it answers what a web page may cost, not what a feature happened to
+# weigh.
+#
 # Both budgets are ratchets: a new KiteFFmpeg pin, or player code, that grows a module past its
 # budget fails here, and raising a budget is a decision made in the same commit, with both numbers
 # in its message. Each file's SHA-256 is printed beside its size, so a failure names the exact bytes
@@ -153,10 +158,18 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# 1.47 MiB.
+# 1.89 MiB.
 BUDGET_BYTES=1981808
 # 1.10 MiB.
 WORKER_BUDGET_BYTES=1153434
+# 2.10 MiB and 1.25 MiB, a little over a tenth above the budgets of the day they were set.
+CEILING_BYTES=2202009
+WORKER_CEILING_BYTES=1310720
+
+[ "$BUDGET_BYTES" -le "$CEILING_BYTES" ] ||
+    { echo "The codec budget of $BUDGET_BYTES bytes is over its ceiling of $CEILING_BYTES. Decide the ceiling first, in its own issue." >&2; exit 1; }
+[ "$WORKER_BUDGET_BYTES" -le "$WORKER_CEILING_BYTES" ] ||
+    { echo "The worker budget of $WORKER_BUDGET_BYTES bytes is over its ceiling of $WORKER_CEILING_BYTES. Decide the ceiling first, in its own issue." >&2; exit 1; }
 
 # Measures the files after the label gzipped, prints a table, and fails when the sum is over the budget.
 measure() { # <label> <budget bytes> <file>...

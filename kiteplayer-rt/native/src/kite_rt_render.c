@@ -21,7 +21,7 @@
  * also why this unit compiles for all seventeen Kotlin/Native targets while the device unit
  * compiles to nothing on sixteen of them.
  *
- * The Kotlin ring at `kiteplayer-core/src/commonMain/.../internal/KotlinAudioRing.kt` is the
+ * The Kotlin ring at `kiteplayer-core/src/.../internal/KotlinAudioRing.kt` is the
  * specification for the ring half of this file, and the differential oracle at
  * `kiteplayer-core/src/nativeTest/.../AudioRingDifferentialTest.kt` is what keeps the two from
  * drifting. The three deliberate differences are listed at the top of `kite_rt_ring.c`.

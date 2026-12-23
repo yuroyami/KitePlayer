@@ -10,7 +10,8 @@
 #
 # The worker binary goes through Binaryen's wasm-opt with the flags that Kotlin's Gradle plugin
 # uses for a production wasmJs binary. The compiler's own output is more than twice the size
-# gzipped. Binaryen is downloaded once into build/binaryen and checked against its SHA-256 file.
+# gzipped. Binaryen is downloaded once into build/binaryen and checked against the SHA-256 below,
+# which this repository holds, so a release that somebody replaced does not pass (#1236).
 #
 #   ./scripts/web-zips.sh             # both zips
 #   ./scripts/web-zips.sh worker      # the worker zip only, for scripts/check-web-size.sh
@@ -27,7 +28,8 @@ VERSION=$(sed -n 's/^    version:[[:space:]]*//p' library.module-template.yaml |
 OUT="$ROOT/build/web-zips"
 mkdir -p "$OUT"
 
-# The Binaryen release that Kotlin 2.5's Gradle plugin downloads, and the flags it passes.
+# The Binaryen release that Kotlin 2.5's Gradle plugin downloads, and the flags it passes. A new
+# version needs the four new digests in wasm_opt.
 BINARYEN_VERSION=133
 BINARYEN_FLAGS=(--enable-gc --enable-reference-types --enable-exception-handling --enable-bulk-memory
     --enable-stack-switching --enable-multivalue --enable-tail-call --enable-nontrapping-float-to-int
@@ -36,12 +38,12 @@ BINARYEN_FLAGS=(--enable-gc --enable-reference-types --enable-exception-handling
     --traps-never-happen --fast-math --closed-world --type-ssa -O3 -O3 --gufa -O3 --type-merging -O3 -Oz)
 
 wasm_opt() {
-    local classifier dir archive url
+    local classifier dir archive url expected actual
     case "$(uname -s)-$(uname -m)" in
-        Darwin-arm64) classifier=arm64-macos ;;
-        Darwin-x86_64) classifier=x86_64-macos ;;
-        Linux-x86_64) classifier=x86_64-linux ;;
-        Linux-aarch64) classifier=aarch64-linux ;;
+        Darwin-arm64) classifier=arm64-macos; expected=ad66da82ac13f163e424b1643f16c6dfcccc98b5966296b43e52d3cab04f84a8 ;;
+        Darwin-x86_64) classifier=x86_64-macos; expected=13a9b90be775c6389ce3d1f879cb8627bea56708ba8c122983941d53a8199b95 ;;
+        Linux-x86_64) classifier=x86_64-linux; expected=2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489 ;;
+        Linux-aarch64) classifier=aarch64-linux; expected=89c07ea56faf38d0fbecf36ca8ec0721756716185f265b568e133d427f299bf8 ;;
         *) echo "no Binaryen build for $(uname -s) $(uname -m)" >&2; exit 2 ;;
     esac
     dir="$ROOT/build/binaryen/binaryen-version_$BINARYEN_VERSION"
@@ -50,12 +52,10 @@ wasm_opt() {
         url="https://github.com/WebAssembly/binaryen/releases/download/version_$BINARYEN_VERSION/$archive"
         mkdir -p "$ROOT/build/binaryen"
         curl -fsSL -o "$ROOT/build/binaryen/$archive" "$url"
-        curl -fsSL -o "$ROOT/build/binaryen/$archive.sha256" "$url.sha256"
-        expected=$(awk '{ print $1 }' "$ROOT/build/binaryen/$archive.sha256")
         actual=$(shasum -a 256 "$ROOT/build/binaryen/$archive" | awk '{ print $1 }')
         [ "$expected" = "$actual" ] || { echo "$archive has SHA-256 $actual, expected $expected" >&2; exit 1; }
         tar -xzf "$ROOT/build/binaryen/$archive" -C "$ROOT/build/binaryen"
-        rm -f "$ROOT/build/binaryen/$archive" "$ROOT/build/binaryen/$archive.sha256"
+        rm -f "$ROOT/build/binaryen/$archive"
     fi
     echo "$dir/bin/wasm-opt"
 }

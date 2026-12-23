@@ -58,8 +58,8 @@ ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 LINE = 100
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUTPUT = os.path.join(ROOT, "kiteplayer-subtitles", "src", "commonMain", "kotlin", "io", "github",
-                      "yuroyami", "kiteplayer", "subtitle", "EastAsianTables.kt")
+OUTPUT = os.path.join(ROOT, "kiteplayer-subtitles", "src", "io", "github", "yuroyami",
+                      "kiteplayer", "subtitle", "EastAsianTables.kt")
 
 
 def read_index(name, directory):
@@ -243,6 +243,9 @@ def main():
     parser = argparse.ArgumentParser(description="Write the East Asian decoding tables.")
     parser.add_argument("--from", dest="directory", help="read the index files from this directory")
     args = parser.parse_args()
+    # Before the downloads, so a moved source folder does not cost them (#1236).
+    if not os.path.isdir(os.path.dirname(OUTPUT)):
+        sys.exit(f"{os.path.dirname(OUTPUT)} does not exist. Correct OUTPUT in this script.")
 
     parts = [HEADER]
     for name, kotlin in TABLES:

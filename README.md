@@ -604,6 +604,11 @@ first note of a song. `viz.drawing` and `viz.palette` choose what it draws, and
 `viz.directed = true` lets the drawing change with the music. `AudioVizBrowser` shows every drawing
 in a live grid.
 
+If your player lives in a `ViewModel`, keep the visualizer beside it: `AudioVizState(player)` makes a
+state outside a composition, and you close it in `onCleared`, before the player. The drawing, the
+colours and the analysis then go on while the phone turns. `rememberAudioVizState` saves only what
+the viewer chose, and its analysis starts over.
+
 <a name="modules"></a>
 ## Platforms
 

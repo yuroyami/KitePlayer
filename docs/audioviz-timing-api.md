@@ -47,7 +47,7 @@ without changing the video epoch.
 
 ## Shared worker and PCM ownership
 
-Views created with `rememberAudioVizState` share one analysis session per player. The first attached
+Views created with `rememberAudioVizState` or `AudioVizState(player)` share one analysis session per player. The first attached
 view starts the session; detaching the last view removes its tap, cancels its worker and releases
 its PCM pool. Each view keeps its own playback cursor, and each reader of a view keeps its own
 event cursor: the surface and the browser tiles take their frames through separate sources, so they

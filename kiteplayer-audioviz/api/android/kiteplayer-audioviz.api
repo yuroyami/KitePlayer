@@ -144,8 +144,9 @@ public final class io/github/yuroyami/kiteplayer/audioviz/AudioVizSettingsKt {
 	public static final fun AudioVizSettings (Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;Landroidx/compose/ui/Modifier;Ljava/util/List;Landroidx/compose/runtime/Composer;II)V
 }
 
-public final class io/github/yuroyami/kiteplayer/audioviz/AudioVizState {
+public final class io/github/yuroyami/kiteplayer/audioviz/AudioVizState : java/lang/AutoCloseable {
 	public static final field $stable I
+	public fun close ()V
 	public final fun getAnalysisStats ()Lio/github/yuroyami/kiteplayer/audioviz/AudioAnalysisStats;
 	public final fun getCatalogue ()Ljava/util/List;
 	public final fun getCatchUpEventDiscards ()J
@@ -177,6 +178,8 @@ public final class io/github/yuroyami/kiteplayer/audioviz/AudioVizState {
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/AudioVizStateKt {
+	public static final fun AudioVizState (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/audioviz/SongScanPolicy;Lio/github/yuroyami/kiteplayer/audioviz/SongMapStore;)Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;
+	public static synthetic fun AudioVizState$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/audioviz/SongScanPolicy;Lio/github/yuroyami/kiteplayer/audioviz/SongMapStore;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;
 	public static final fun rememberAudioVizState (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/audioviz/SongScanPolicy;Lio/github/yuroyami/kiteplayer/audioviz/SongMapStore;Landroidx/compose/runtime/Composer;II)Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;
 }
 

@@ -113,6 +113,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   draws. Signs that the script places keep their look (#1350).
 - HLS and DASH content steering. The player reads the file with which a service names the delivery
   network its viewers use, starts there, and moves when the service changes it (#1426).
+- `AudioVizState(player)` makes a visualiser state outside a composition, for example beside the
+  player in a `ViewModel`. Close it before the player (#1460).
 - `AudioTap.onContinuation(generation)` tells a tap that the next blocks play right after the ones
   it has, as at a gapless join. The default calls `onDiscontinuity` as before (#1113).
 - The public shape of passthrough to a receiver (#180): `AudioEncoding` (AC-3, E-AC-3, E-AC-3
@@ -1140,6 +1142,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A live DASH stream that numbers its segments by a length that is no whole number of microseconds,
   such as 94 AAC frames, no longer asks for segments that do not exist yet. The count was a hundred
   segments too high for a stream that counts from 1970, and the channel did not play (#1135).
+- A phone that turns keeps the drawing, the palette and the settings that the viewer chose for the
+  visualiser (#1460).
 - A second change of the visualiser's background inside a running one no longer jumps, the loudness
   of a five-channel song counts its back pair as a six-channel one does, and the frame-time bar
   shows one frame of the real display (#1251).

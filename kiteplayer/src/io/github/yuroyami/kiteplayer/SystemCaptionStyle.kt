@@ -1,6 +1,8 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
+import io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook
+import kotlin.concurrent.Volatile
 
 /**
  * How the system's caption settings draw the edge of each letter (#679). Android's
@@ -41,6 +43,38 @@ internal fun systemCaptionOverride(
             CaptionEdge.Unspecified -> null
         },
     )
+}
+
+/**
+ * Keeps [player] on what [read] answers from the system's caption settings, above the app's own style
+ * (#1303). Each platform calls [apply] when a setting changes, and [close] uncovers the app's style.
+ */
+@OptIn(KitePlayerInternalApi::class)
+internal class SystemCaptionFollower(
+    private val player: KitePlayer,
+    private val read: () -> SystemCaptionLook,
+) : AutoCloseable {
+    // The system can call back on another thread while the handle closes.
+    @Volatile
+    private var closed = false
+
+    fun apply() {
+        if (!closed) set(read())
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        set(null)
+    }
+
+    private fun set(look: SystemCaptionLook?) {
+        try {
+            player.setSystemCaptionLook(look)
+        } catch (_: IllegalStateException) {
+            // The player closed while the handle was open; there is nothing left to style.
+        }
+    }
 }
 
 private const val BLACK = 0xFF000000.toInt()

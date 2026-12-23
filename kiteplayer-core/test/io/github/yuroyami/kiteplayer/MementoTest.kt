@@ -826,6 +826,40 @@ class MementoTest {
         val restored = KitePlayer(second.core)
         restored.restore(PlayerMemento.fromProperties(original.memento().asProperties()))
         assertEquals(2_000_000L to 480, restored.maxBitrate to restored.maxVideoHeight)
+    }
+
+    /** The system's caption look stands above the app's, and a memento holds the app's only (#1303). */
+    @Test
+    @OptIn(KitePlayerInternalApi::class)
+    fun aFollowedSystemCaptionLookOutlivesARestoreAndIsNotSaved() = runTest {
+        val system = io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook(SubtitleStyleOverride(bold = true), scale = 2f)
+        val app = SubtitleStyleOverride(italic = true)
+        val first = CoreHarness(this, script = script())
+        val saver = KitePlayer(first.core)
+        first.attachRenderer()
+        saver.open(MediaItem("scripted://one"))
+        saver.setSubtitleStyle(app)
+        saver.setSubtitleScale(1.25f)
+        saver.setSystemCaptionLook(io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook(null, scale = 0.5f))
+        first.run(100.milliseconds)
+        assertEquals(0.5f, saver.state.value.subtitleScale)
+        assertNull(saver.state.value.subtitleStyle)
+        val saved = saver.memento()
+        assertEquals(1.25f, saved.subtitleScale)
+        assertEquals(app, saved.subtitleStyle)
+
+        val second = CoreHarness(this, script = script())
+        val restored = KitePlayer(second.core)
+        second.attachRenderer()
+        restored.setSystemCaptionLook(system)
+        restored.restore(saved)
+        second.run(100.milliseconds)
+        assertEquals(2f, restored.state.value.subtitleScale, "the restore put the old size over the system's")
+        assertEquals(SubtitleStyleOverride(bold = true), restored.state.value.subtitleStyle)
+        restored.setSystemCaptionLook(null)
+        second.run(100.milliseconds)
+        assertEquals(1.25f, restored.state.value.subtitleScale)
+        assertEquals(app, restored.state.value.subtitleStyle)
         first.close()
         second.close()
     }

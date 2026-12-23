@@ -102,7 +102,8 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   until the handle closes. `systemSubtitleStyle` and `systemSubtitleScale` read them once for an
   app that applies them itself. On Android the style is null while the viewer has captions off.
   Nothing follows the settings unless the app asks, and a typeset ASS track keeps its own look
-  (#679).
+  (#679). They stand under the app's own `setSubtitleStyle` and `setSubtitleScale`, and are never
+  saved with them (#1303).
 - The same settings say whether the viewer wants captions, and in which languages.
   `systemCaptionsWanted(context)` on Android and `systemCaptionsWanted()` on Apple read that, and
   `SubtitleConfig().withSystemCaptions(...)` chooses the tracks of each open by it: always, only under

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.view.accessibility.CaptioningManager
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
+import io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook
 import java.util.Locale
 
 /**
@@ -49,30 +50,28 @@ internal fun captionsWantedOf(enabled: Boolean, language: Locale?, device: Local
 /**
  * Applies the viewer's system caption settings to this player now, its [systemSubtitleStyle] and
  * [systemSubtitleScale], and again at every change of them, until the handle is closed (#679).
- * While the viewer has captions off, it takes the override away and sets the scale back to 1, so
- * a style or scale the app set itself is replaced for as long as the handle is open.
+ * While the viewer has captions off, no override shows and the scale is 1.
+ *
+ * A style or scale the app sets itself is covered for as long as the handle is open, and shows again
+ * after the close. A memento keeps the app's own (#1303).
  */
+@OptIn(KitePlayerInternalApi::class)
 public fun KitePlayer.followSystemCaptionStyle(context: Context): AutoCloseable {
     val manager = context.getSystemService(CaptioningManager::class.java) ?: return AutoCloseable {}
-    val player = this
     val app = context.applicationContext ?: context
-    fun apply() {
-        try {
-            player.setSubtitleStyle(systemSubtitleStyle(app))
-            player.setSubtitleScale(systemSubtitleScale(app))
-        } catch (_: IllegalStateException) {
-            // The player closed while the handle was open; there is nothing left to style.
-        }
-    }
+    val follower = SystemCaptionFollower(this) { SystemCaptionLook(systemSubtitleStyle(app), systemSubtitleScale(app)) }
     val listener = object : CaptioningManager.CaptioningChangeListener() {
-        override fun onEnabledChanged(enabled: Boolean) = apply()
-        override fun onUserStyleChanged(userStyle: CaptioningManager.CaptionStyle) = apply()
-        override fun onFontScaleChanged(fontScale: Float) = apply()
+        override fun onEnabledChanged(enabled: Boolean) = follower.apply()
+        override fun onUserStyleChanged(userStyle: CaptioningManager.CaptionStyle) = follower.apply()
+        override fun onFontScaleChanged(fontScale: Float) = follower.apply()
         override fun onLocaleChanged(locale: Locale?) = Unit
     }
-    apply()
+    follower.apply()
     manager.addCaptioningChangeListener(listener)
-    return AutoCloseable { manager.removeCaptioningChangeListener(listener) }
+    return AutoCloseable {
+        manager.removeCaptioningChangeListener(listener)
+        follower.close()
+    }
 }
 
 private fun overrideOf(style: CaptioningManager.CaptionStyle): SubtitleStyleOverride = systemCaptionOverride(

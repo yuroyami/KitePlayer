@@ -980,6 +980,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- The caption settings of the system, followed with `followSystemCaptionStyle`, stay on the screen
+  when an app restores a saved player, and are no longer saved as the app's own style. The app's own
+  subtitle style and size come back when the handle closes (#1303).
 - On a web page, a wrapped Arabic or Hebrew subtitle with styled or Latin words in it shows its
   words in the right order. A Latin title, a number or an italic word stood in the wrong place, and
   a second line that starts with a Latin word ran the wrong way (#1381).

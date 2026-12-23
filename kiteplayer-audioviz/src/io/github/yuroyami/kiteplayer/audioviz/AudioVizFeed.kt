@@ -23,6 +23,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 
@@ -52,6 +54,18 @@ internal class AudioVizFeed(
 
     /** The surfaces that draw from this feed, each with the outputs its drawings read (#949). */
     private val demands = AtomicReference(emptyArray<AnalyserDemand>())
+
+    /** Whether a view draws this sound now. */
+    private val watched = MutableStateFlow(false)
+
+    /**
+     * Whether the item has a picture of its own. The sound of a film is analysed only while a view
+     * draws it, because nobody sees the result otherwise (#1124).
+     */
+    private val pictured = AtomicBoolean(false)
+
+    /** What the analyser fills with no view: everything for a caller that reads the timeline itself, nothing for a player. */
+    var unwatchedOutputs: Int = AnalyserOutputs.ALL
     private val epoch = AtomicReference(Epoch(Generation.Initial, 0L))
     private val closed = AtomicBoolean(false)
     private val queue = AtomicReference<AudioPcmQueue?>(pcmQueue)
@@ -81,7 +95,7 @@ internal class AudioVizFeed(
     private val scanStarted = AtomicBoolean(false)
 
     /** Moves whenever [scanPolicy] changes what it allows, so the scanner looks again (#289). */
-    private val policyVersion = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    private val policyVersion = MutableStateFlow(0L)
 
     /**
      * Sets the scan policy and the map store. A policy that allows the same kinds of item as the
@@ -105,8 +119,15 @@ internal class AudioVizFeed(
     /** Starts following [source] for song scans, once, for as long as this feed lives. */
     fun startSongScan(source: SongScanSource, scanDispatcher: CoroutineDispatcher = songScanDispatcher) {
         if (!scanStarted.compareAndSet(false, true) || closed.load()) return
+        // A film is a target only while a view draws its sound (#1124).
+        val wanted = object : SongScanSource by source {
+            override val targets = combine(source.targets, watched) { target, shown ->
+                pictured.store(target?.pictured == true)
+                target?.takeIf { !it.pictured || shown }
+            }
+        }
         SongScanner(
-            source, this, { scanPolicy.load() }, scanDispatcher,
+            wanted, this, { scanPolicy.load() }, scanDispatcher,
             store = { mapStore.load() },
             policyChanges = policyVersion,
         ).start(scope)
@@ -156,6 +177,7 @@ internal class AudioVizFeed(
 
     override fun onAudio(generation: Generation, pts: Pts, interleaved: FloatArray, frames: Int, format: AudioFormat) {
         if (frames == 0 || closed.load()) return
+        if (pictured.load() && demands.load().isEmpty()) return
         var current = epoch.load()
         if (generation < current.generation) return
         if (generation > current.generation) current = resetEpoch(generation)
@@ -303,24 +325,30 @@ internal class AudioVizFeed(
         val demand = AnalyserDemand(this)
         while (true) {
             val old = demands.load()
-            if (demands.compareAndSet(old, old + demand)) return demand
+            if (demands.compareAndSet(old, old + demand)) {
+                watched.value = true
+                return demand
+            }
         }
     }
 
     internal fun release(demand: AnalyserDemand) {
         while (true) {
             val old = demands.load()
-            if (demand !in old || demands.compareAndSet(old, old.filter { it !== demand }.toTypedArray())) return
+            if (demand !in old) return
+            if (demands.compareAndSet(old, old.filter { it !== demand }.toTypedArray())) {
+                watched.value = demands.load().isNotEmpty()
+                return
+            }
         }
     }
 
     /**
-     * The union of what every surface asks for. With no surface, an application may read frames
-     * on its own, so all three outputs are filled.
+     * The union of what every surface asks for, and [unwatchedOutputs] with no surface.
      */
     internal fun wantedOutputs(): Int {
         val all = demands.load()
-        if (all.isEmpty()) return AnalyserOutputs.ALL
+        if (all.isEmpty()) return unwatchedOutputs
         var bits = 0
         for (demand in all) bits = bits or demand.outputs
         return bits

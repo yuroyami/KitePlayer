@@ -104,6 +104,8 @@ internal fun <K : Any> AudioVizSessions<K>.acquireOrNull(
 internal val playerAudioVizSessions = AudioVizSessions<KitePlayer>(
     attach = { player, feed ->
         player.attachAudioTap(feed)
+        // A state gives frames to its views alone, so without one nobody reads the extra outputs (#1124).
+        feed.unwatchedOutputs = 0
         feed.startSongScan(PlayerScanSource(player))
     },
     detach = { player, feed ->

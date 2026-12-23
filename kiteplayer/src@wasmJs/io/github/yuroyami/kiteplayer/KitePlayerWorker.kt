@@ -74,6 +74,7 @@ import kotlin.time.TimeSource
  * - The parts of a `PlayerConfig` that hold code: its backends, its reader resolver, its segment
  *   store, its network status and its resampler. [WorkerOptions.config] carries every other
  *   setting, and `start` refuses a config that sets one of these.
+ * - `reconfigure`: the worker keeps the [WorkerOptions.config] it started with.
  * - `setControlsInset` and `redrawPicture`: the canvas is the worker's, and it lays out and redraws
  *   its own picture.
  * - `losslessEvents`: [events] is the one flow, and it counts what a slow collector drops in

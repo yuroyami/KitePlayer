@@ -1858,6 +1858,33 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Changes the player's configuration, a film that plays included (#1246). The block starts from the
+     * settings in force, those that a setter such as [setRenderQuality] changed among them:
+     *
+     * ```
+     * player.reconfigure { audio { upmix = UpmixMode.Surround } }
+     * ```
+     *
+     * The position, the queue, the tracks, the markers, the volume and the renderer stay. A setting that
+     * the open item was built with, such as [PlayerConfig.hardwareDecode], opens the item again at its
+     * position, as a change of the video track does, and the call returns once it has. The table in
+     * [docs/player-api.md](https://github.com/yuroyami/KitePlayer/blob/main/docs/player-api.md#changing-the-configuration)
+     * says which setting changes at once, which opens the item again and which waits for the next open.
+     *
+     * The block runs on the player's own thread, so it must only set fields.
+     *
+     * @throws UnsupportedOperationException for [PlayerConfig.backends], which need a new player, and for
+     *         a setting that would open the item again when its source can neither seek nor be joined live.
+     *         Nothing has changed then.
+     * @throws IllegalArgumentException when a value is out of its range. Nothing has changed then.
+     * @throws PlaybackException when the item did not open again.
+     */
+    @Throws(Exception::class)
+    public suspend fun reconfigure(change: PlayerConfigBuilder.() -> Unit) {
+        core.reconfigure(change)
+    }
+
+    /**
      * Plays edition [index] of [PlayerSnapshot.editions], such as the extended cut of a film
      * (#501). The media opens again on that edition, and the choice is kept on the item as
      * [DemuxPolicy.edition], so a later rebuild keeps it too. The player keeps playing or stays

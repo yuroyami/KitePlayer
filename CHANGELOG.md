@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KitePlayer.reconfigure` changes the configuration of a player that plays, such as hardware
+  decoding, the surround upmix or the crossfade, and opens the item again only where it must
+  (#1246).
 - `PlayerConfig.decoderTuning` opens video decoders with low delay or with option strings, and
   `PlaybackProfile.applyTo` sets it, so one call applies a whole profile (#1266).
 - `thumbnailAt` answers for a film that carries no pictures of its own, from its keyframes. It does

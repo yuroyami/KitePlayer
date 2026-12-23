@@ -903,6 +903,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- An error of the sound decoder no longer ends the film. The sound skips a moment, and when the
+  decoder fails again at once, the picture goes on without it (#1139).
 - Passthrough plays E-AC-3 as Blu-ray discs store it, and a track in a form that cannot pass
   through, such as 14-bit DTS, is decoded with one warning. Both played silence (#1178).
 - With passthrough on, the film goes on with decoded sound when the receiver refuses the compressed

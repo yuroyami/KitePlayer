@@ -8195,6 +8195,8 @@ internal class PlaybackCore(
         } catch (failure: Throwable) {
             if (decoder !== lane.decoder) closePreparedAudioDecoder(decoder)
             refused("and no new output opened${causeDetail(failure)}")
+            // Its units cannot be read and no output takes decoded sound, so there is no sound (#1178).
+            if ((lane.decoder as? PassthroughDecoder)?.unreadable == true) loseBrokenSound(active, BrokenSound(lane, failure))
             return
         }
         // An output that is dead goes even when the new one is just like it, and so does one that
@@ -8309,6 +8311,75 @@ internal class PlaybackCore(
             SelectionRequest(TrackKind.Audio, TrackId(gap.index), CompletableDeferred(), returned = true)
     }
 
+    /**
+     * Gives the sound a new decoder after its own threw (#1139). The queue, the output and the picture
+     * go on, and the sound skips what the broken decoder held. When the new one throws within
+     * [SOUND_REPAIR_WINDOW] the sound goes, and an item with no picture fails, because sound was all it had.
+     */
+    private suspend fun replaceBrokenSound(session: OpenSession) {
+        val broken = session.brokenSound.value ?: return
+        if (session.audioLane !== broken.lane) {
+            session.brokenSound.compareAndSet(broken, null)
+            return
+        }
+        if (seekPhase.isRunning || pendingSeek != null) {
+            wakeIn(AUDIO_ARRIVAL_POLL)
+            return
+        }
+        session.brokenSound.compareAndSet(broken, null)
+        val lane = broken.lane
+        val again = session.soundRepairedNanos != Long.MIN_VALUE &&
+            clock.nanos() - session.soundRepairedNanos < SOUND_REPAIR_WINDOW.inWholeNanoseconds
+        val fresh = if (again) {
+            null
+        } else {
+            try {
+                createAudioDecoder(session.backendSession, lane.stream, decodeBecause = session.passthroughBlocked[lane.stream.index])
+                    ?.also { made -> withContext(dispatchers.audioDecode) { made.flush(requestedEpoch) } }
+            } catch (failure: Throwable) {
+                throwIfOwnCancellation(failure)
+                null
+            }
+        }
+        val worker = session.audioDecodeWorker
+        if (fresh == null || worker == null || quiesceAll(listOf(worker), QUIESCE_DEADLINE).isNotEmpty()) {
+            closePreparedAudioDecoder(fresh)
+            loseBrokenSound(session, broken)
+            // After the choice is made, so a worker that did park goes on to an ordinary lane change.
+            if (fresh != null) worker?.release(requestedEpoch)
+            return
+        }
+        session.installAudioLane(AudioLane(lane.stream, fresh, lane.queue))
+        // A seek that ended without its sound leaves packets of before the target in the queue.
+        if (session.firstAudio.of(requestedEpoch) == null) {
+            session.audioSwitchDiscardBeforeUs.value = currentPosition().micros
+        }
+        session.soundRepairedNanos = clock.nanos()
+        closePreparedAudioDecoder(lane.decoder)
+        worker.release(requestedEpoch)
+        io.github.yuroyami.kiteplayer.KiteLog.log(
+            "kiteplayer", "the ${lane.stream.codec} decoder was made again after it failed${causeDetail(broken.cause)}",
+        )
+    }
+
+    /** The sound cannot be decoded: the picture goes on without it, and an item with no picture fails. */
+    private suspend fun loseBrokenSound(session: OpenSession, broken: BrokenSound) {
+        val stream = broken.lane.stream
+        val detail = broken.cause.message ?: broken.cause.toString()
+        if (session.video == null) {
+            teardownSession()
+            fail((broken.cause as? PlaybackException)?.error ?: PlaybackError.DecoderFailed(stream.codec, detail, broken.cause))
+            resolveSeekReplies(SeekResult.Superseded(requestedEpoch))
+            return
+        }
+        warn(PlaybackWarning.TrackDeselected(TrackId(stream.index), "its decoder failed again: $detail"))
+        // A choice the caller made meanwhile stands.
+        if (TrackKind.Audio !in pendingSelections) {
+            pendingSelections[TrackKind.Audio] =
+                SelectionRequest(TrackKind.Audio, null, CompletableDeferred(), automatic = true)
+        }
+    }
+
     /** Audio/subtitle are live transactions; only video selection rebuilds the session. */
     private suspend fun handleTrackChanges() {
         // A seek or another track needs the source, which a failed read already took away (#1144).
@@ -8325,6 +8396,7 @@ internal class PlaybackCore(
         // A linked file of an ordered edition plays under the main file's tracks, whose numbers
         // name none of its own, so every change there rebuilds it with the streams that match (#501).
         val linked = session?.let { it.timeline?.isLinked(it.run) } == true
+        if (!reopenPending) session?.let { replaceBrokenSound(it) }
         if (!reopenPending && !linked) session?.let { askForReturnedSound(it) }
         if (pendingSelections.isEmpty() && !reopenPending) return
         // A picture the demux lane reads into a cache plays in place, as a sound does (#527).
@@ -16000,6 +16072,8 @@ internal class PlaybackCore(
                 return audio
             }
             if (session.selectedQueues().all { it.isEndOfStream } && session.decodersDrained()) return answer(video, audio)
+            // No sound comes before the actor has replaced the decoder, which waits for this seek (#1139).
+            if (session.videoStream == null && session.brokenSound.value != null) return answer(video, audio)
             if (preempted()) return answer(video, audio)
             // A newer request ends this wait too; whatever landed is the answer.
             if (seekSuperseded()) return answer(video, audio)
@@ -16754,6 +16828,8 @@ internal class PlaybackCore(
 
     private suspend fun handleWorkerOutcome(outcome: WorkerOutcome) {
         val cause = outcome.cause ?: return
+        // Only wakes the actor. The next look at the tracks replaces the decoder (#1139).
+        if (outcome.name == SOUND_DECODER) return
         if (pendingNext?.prepared?.session?.token == outcome.sessionToken) {
             dropPending("the ${outcome.name} worker of the next item failed${causeDetail(cause)}", broken = true)
             return
@@ -18724,6 +18800,8 @@ internal class PlaybackCore(
         var restarts = -1
         var lane: AudioLane? = null
         var ending = false
+        // The decoder threw, and takes nothing more until the actor has replaced it (#1139).
+        var broken = false
         // What a park interrupted, kept for the release that follows it (#592). A park that does not
         // flush, the output reopen and the resume of a live sender that could not hold its pause,
         // used to close the buffer in hand and the packet the decoder had not taken yet, and the
@@ -18745,6 +18823,7 @@ internal class PlaybackCore(
                     epoch = worker.epoch
                     lane = session.audioLane
                     ending = false
+                    broken = false
                     if (heldFor !== lane || heldBuffer?.let { it.generation != epoch } == true || (heldPacket != null && heldPacketEpoch != epoch)) {
                         heldBuffer?.close()
                         heldPacket?.close()
@@ -18764,44 +18843,57 @@ internal class PlaybackCore(
                     worker.nap(WORKER_POLL)
                     continue
                 }
-                heldBuffer?.let { pending ->
-                    heldBuffer = null
-                    if (!offerBuffer(session, worker, pending, epoch, keep)) continue
-                }
-                if (heldPacket == null && passBuffer(session, worker, decoder, epoch, keep)) continue
-                // A drained decoder takes nothing more. A sound that was over only for now and gives
-                // packets again gets a new decoder from the actor, and this lane then starts over (#570).
-                if (ending) {
+                if (broken) {
                     worker.nap(WORKER_POLL)
                     continue
                 }
-                if (queue.isEndOfStream && queue.count == 0) {
-                    // Same rule as the video worker: the drain signal counts only when accepted.
-                    if (decoder.send(null)) ending = true
-                    continue
-                }
-                val packet = heldPacket?.also { heldPacket = null } ?: queue.poll()
-                if (packet == null) {
-                    worker.napUntil(WORKER_POLL) { queue.awaitData() }
-                    continue
-                }
-                var kept = false
                 try {
-                    while (!decoder.send(packet)) {
-                        val buffer = decoder.receive() ?: error(
-                            "decoder refused a packet and produced nothing; this violates the codec contract",
-                        )
-                        if (!offerBuffer(session, worker, buffer, epoch, keep)) {
-                            // The decoder has not taken the packet yet, so it is sent after the release.
-                            kept = true
-                            heldPacket = packet
-                            heldPacketEpoch = epoch
-                            heldFor = lane
-                            break
-                        }
+                    heldBuffer?.let { pending ->
+                        heldBuffer = null
+                        if (!offerBuffer(session, worker, pending, epoch, keep)) continue
                     }
-                } finally {
-                    if (!kept) packet.close()
+                    if (heldPacket == null && passBuffer(session, worker, decoder, epoch, keep)) continue
+                    // A drained decoder takes nothing more. A sound that was over only for now and gives
+                    // packets again gets a new decoder from the actor, and this lane then starts over (#570).
+                    if (ending) {
+                        worker.nap(WORKER_POLL)
+                        continue
+                    }
+                    if (queue.isEndOfStream && queue.count == 0) {
+                        // Same rule as the video worker: the drain signal counts only when accepted.
+                        if (decoder.send(null)) ending = true
+                        continue
+                    }
+                    val packet = heldPacket?.also { heldPacket = null } ?: queue.poll()
+                    if (packet == null) {
+                        worker.napUntil(WORKER_POLL) { queue.awaitData() }
+                        continue
+                    }
+                    var kept = false
+                    try {
+                        while (!decoder.send(packet)) {
+                            val buffer = decoder.receive() ?: error(
+                                "decoder refused a packet and produced nothing; this violates the codec contract",
+                            )
+                            if (!offerBuffer(session, worker, buffer, epoch, keep)) {
+                                // The decoder has not taken the packet yet, so it is sent after the release.
+                                kept = true
+                                heldPacket = packet
+                                heldPacketEpoch = epoch
+                                heldFor = lane
+                                break
+                            }
+                        }
+                    } finally {
+                        if (!kept) packet.close()
+                    }
+                } catch (failure: Throwable) {
+                    throwIfOwnCancellation(failure)
+                    // The next item is not heard yet, so its failure drops the preload.
+                    if (session.preloading.value) throw failure
+                    broken = true
+                    session.brokenSound.value = BrokenSound(active, failure)
+                    outcomes.trySend(WorkerOutcome(session.token, SOUND_DECODER, failure))
                 }
             }
         } finally {
@@ -19450,6 +19542,9 @@ internal class PlaybackCore(
         val queue: PacketQueue,
     )
 
+    /** A sound lane whose decoder threw [cause] (#1139). */
+    private class BrokenSound(val lane: AudioLane, val cause: Throwable)
+
     private class AudioRouting(
         val lane: AudioLane?,
         val selectedQueues: List<PacketQueue>,
@@ -19605,6 +19700,12 @@ internal class PlaybackCore(
          * once it [SoundGap.returned].
          */
         val soundGap = atomic<SoundGap?>(null)
+
+        /** The sound whose decoder threw, until the actor gives it a new one (#1139). The decode lane writes it. */
+        val brokenSound = atomic<BrokenSound?>(null)
+
+        /** When the sound last got a new decoder after a failure, or the lowest Long. Actor only. */
+        var soundRepairedNanos = Long.MIN_VALUE
 
         /** The sound a switch is fetching, and the clock reading by which it must cover the position (#455). Actor only. */
         var arrivingSound: ArrivingSound? = null
@@ -20684,6 +20785,12 @@ internal class PlaybackCore(
         const val AUDIO_DECODE_WORKER = "audio decode"
         const val AUDIO_FEED_WORKER = "audio feed"
         const val VIDEO_SCHEDULE_WORKER = "video schedule"
+
+        /** Not a worker: the sound decoder, which threw while its lane goes on (#1139). */
+        const val SOUND_DECODER = "sound decoder"
+
+        /** A new sound decoder that throws within this time is broken as the one before it was (#1139). */
+        val SOUND_REPAIR_WINDOW = 5.seconds
 
         /** Not a worker: the sink reporting that it cannot play again, through the same channel. */
         const val AUDIO_DEVICE = "audio device"

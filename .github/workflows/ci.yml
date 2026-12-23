@@ -511,6 +511,11 @@ jobs:
       - name: The licence texts
         run: python3 scripts/check-licences.py
 
+      # One entry describes one feature as it is in the release (#1261).
+      - name: The changelog does not contradict itself
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check-changelog.py
+
       # The size check needs a macOS publish. This part needs no build, so a new module or target
       # without its line fails here first (#1151).
       - name: Every published target has a size line

@@ -272,6 +272,9 @@ Size tiers are measured per target at release time. No size is promised before i
 ## Pull requests
 
 - One change per pull request, with tests where the change is testable.
+- A change that makes an entry under Unreleased in `CHANGELOG.md` untrue also edits that entry.
+  `scripts/check-changelog.py` fails when the section names the worker protocol or the KiteFFmpeg
+  version twice.
 - The gate tier your changed paths select must pass, and the pull request says which tier that was.
 - New public API needs KDoc, and the ABI dump regenerated in the same commit.
 - A commit that fixes an issue says `Fixes #n` in its body, not its subject.

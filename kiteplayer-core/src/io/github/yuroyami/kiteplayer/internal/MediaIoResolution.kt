@@ -60,6 +60,7 @@ internal fun PlayerConfig.openContext(browser: Boolean = browserOwnsSockets): Op
     segmentStore = network.segmentStore,
     downloadStore = network.downloadStore,
     offline = network.offline,
+    decoderTuning = decoderTuning,
 )
 
 /**

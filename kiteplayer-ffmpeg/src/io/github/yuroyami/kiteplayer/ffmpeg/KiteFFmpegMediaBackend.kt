@@ -5,6 +5,8 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteplayer.DecoderTuning
+import io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
@@ -36,12 +38,12 @@ public class KiteFFmpegMediaBackend(
     private val onWarning: (PlaybackWarning) -> Unit = {},
     /**
      * Decoder configuration as `av_opt_set` strings, applied to every video decoder this backend
-     * opens. `PlaybackProfile.decoderOptions` is the intended producer; a
+     * opens, with `PlayerConfig.decoderTuning` over them, which is where a `PlaybackProfile` goes. A
      * wrong key fails the decoder open with the funnel's own typed error. A renderer's own decoder
      * does not take them, so a stream decodes on this backend's decoders while any are set.
      */
     private val decoderOptions: Map<String, String> = emptyMap(),
-    /** Open video decoders in low-delay shape (the LowLatency profile). */
+    /** Open video decoders in low-delay shape for every player, whatever its `PlayerConfig.decoderTuning` says. */
     private val lowDelayDecode: Boolean = false,
 ) : MediaBackend {
 
@@ -97,15 +99,18 @@ public class KiteFFmpegMediaBackend(
      * more, so the player's stall watch ends their read first. [Duration.INFINITE] sets no
      * timeout, and FFmpeg's own default applies. A timeout in `MediaItem.openOptions` still wins.
      * An open that such a timeout ends fails with [PlaybackError.SourceStalled].
+     *
+     * Video decoders open with [OpenContext.decoderTuning] over this backend's own settings (#1266).
      */
     override suspend fun open(media: MediaItem, context: OpenContext): BackendSession {
         val item = context.proxy?.let { throughProxy(media, it) } ?: media
-        return open(item, stallReadTimeout(item.uri, context.stallTimeout))
+        return open(item, stallReadTimeout(item.uri, context.stallTimeout), context.decoderTuning)
     }
 
-    override suspend fun open(media: MediaItem): BackendSession = open(media, URL_FALLBACK_READ_TIMEOUT)
+    override suspend fun open(media: MediaItem): BackendSession = open(media, URL_FALLBACK_READ_TIMEOUT, DecoderTuning())
 
-    private suspend fun open(media: MediaItem, readTimeout: Duration?): BackendSession {
+    @OptIn(KitePlayerLowLevelApi::class)
+    private suspend fun open(media: MediaItem, readTimeout: Duration?, tuning: DecoderTuning): BackendSession {
         // MediaSource.open is where KiteFFmpeg's FFmpeg identity gate runs, before its first allocation.
         // A rejection there is not about this file and never will be: it means the linked FFmpeg does not
         // match the headers KiteFFmpeg was compiled against, so every open fails and retrying is pointless.
@@ -122,8 +127,8 @@ public class KiteFFmpegMediaBackend(
         if (source.unusedOpenOptions.isNotEmpty()) {
             onWarning(PlaybackWarning.OptionsUnused(source.unusedOpenOptions))
         }
-        source.videoDecoderOptions = decoderOptions
-        source.videoLowDelay = lowDelayDecode
+        source.videoDecoderOptions = decoderOptions + tuning.options
+        source.videoLowDelay = lowDelayDecode || tuning.lowDelayDecode
         return KiteFFmpegBackendSession(source)
     }
 }

@@ -46,6 +46,32 @@ class PlaybackProfileTest {
         assertEquals(2.seconds, config.statsInterval)
     }
 
+    /** One call applies the decoder half too, over what the caller set (#1266). */
+    @Test
+    fun aProfileCarriesItsDecoderHalf() {
+        assertEquals(DecoderTuning(lowDelayDecode = true), PlaybackProfile.LowLatency.applyTo(PlayerConfig()).decoderTuning)
+        val own = PlayerConfig(decoderTuning = DecoderTuning(options = mapOf("threads" to "2", "skip_frame" to "none")))
+        assertEquals(
+            mapOf("threads" to "2", "skip_frame" to "nokey", "skip_loop_filter" to "all"),
+            PlaybackProfile.Scrubbing.applyTo(own).decoderTuning.options,
+        )
+    }
+
+    @Test
+    fun batteryDropsTheCostlyDrawingAndKeepsARequiredDecoder() {
+        val costly = PlayerConfig(
+            hardwareDecode = HwdecPolicy.Require,
+            renderQuality = RenderQuality(
+                dither = true, deband = true, linearLight = true,
+                animationUpscaler = AnimationUpscaler.Fast, smoothMotion = true,
+            ),
+        )
+        val config = PlaybackProfile.Battery.applyTo(costly)
+        assertEquals(HwdecPolicy.Require, config.hardwareDecode)
+        assertEquals(RenderQuality(dither = true), config.renderQuality)
+        assertEquals(HwdecPolicy.Auto, PlaybackProfile.Battery.applyTo(PlayerConfig(hardwareDecode = HwdecPolicy.Off)).hardwareDecode)
+    }
+
     @Test
     fun aProfilePrintsExactlyWhatItCompilesTo() {
         assertEquals(

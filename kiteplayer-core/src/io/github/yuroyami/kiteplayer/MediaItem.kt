@@ -28,9 +28,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * A live sender is read as it sends. RTSP tries UDP and falls back to TCP when nothing arrives;
      * `rtsp_transport` in [openOptions], set to `tcp` or `udp`, chooses one. A `udp` or `rtp`
      * address may name a multicast group, which plays where the host is allowed to join it, and a
-     * file ending in `.sdp` plays the RTP session it describes. A sender that goes silent fails
-     * the open after ten seconds, and the playback after ten over UDP and twenty over a TCP
-     * connection, on which FFmpeg waits twice. The user name and password in an address never
+     * file ending in `.sdp` plays the RTP session it describes. A sender that goes silent for
+     * [BufferPolicy.stallTimeout] fails the open or ends the playback. The user name and password in an address never
      * reach a log or an error.
      *
      * The player stays about the buffer policy's ready duration behind such a sender. When the

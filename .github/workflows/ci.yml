@@ -540,8 +540,9 @@ jobs:
             exit 1
           fi
 
-      # Kotlin keeps only the last KDoc block before a declaration (#921, #965).
-      - name: No KDoc block followed by another
+      # Kotlin keeps only the last KDoc block before a declaration (#921, #965), and the editor prints a
+      # paragraph after a tag as a part of that tag (#1226).
+      - name: No lost or misplaced KDoc
         run: python3 scripts/check-lost-kdoc.py
 
       # Only the Kotlin compiler reads @KitePlayerInternalApi, so each marked declaration is also

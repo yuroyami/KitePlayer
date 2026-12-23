@@ -602,13 +602,14 @@ needs an opt-in in this Kotlin, which every application calling the API would in
 - `Progress.timeOfDayMillis: Long?`: the time of day of `Progress.position`.
 - `Progress.firstTimeOfDayMillis` and `Progress.lastTimeOfDayMillis`, both `Long?`: the earliest
   and the latest moment the stream lists, the start and the end of the latest playlist. For a
-  recording they are the edges of its seekable range. A live stream cannot seek in this player, so
-  for it they say how far the listed window reaches, and the last one is the live edge.
+  recording they are the edges of its seekable range. For a live
+  stream they are the edges of the window that the playlist lists, and the last one is the live edge.
+  A seek inside that window works, as [Seeking back in a live stream](live-window.md) says.
 - `KitePlayer.timeOfDayAt(position: Duration): Long?`, for any position.
 - `KitePlayer.positionAtTimeOfDay(epochMillis: Long): Duration?`, its inverse.
 - `suspend KitePlayer.seekToTimeOfDay(epochMillis: Long, mode: SeekMode = SeekMode.Precise)`. It
   throws `IllegalArgumentException` for a moment the stream gives no position for, and otherwise
-  what `seek` throws, `UnsupportedOperationException` for a source that cannot seek included.
+  what `seek` throws, `UnsupportedOperationException` for a source with no seek and no live window included.
 - `KitePlayer.timeOfDayClock(moment: (atNanos: Long) -> Long?): ExternalClock`, a clock that
   answers the position whose time of day `moment` names for each question. Two players on one live
   stream that follow it with the same `moment`, such as a shared wall clock less a fixed delay, line

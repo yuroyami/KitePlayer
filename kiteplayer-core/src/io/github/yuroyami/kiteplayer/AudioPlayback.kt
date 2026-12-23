@@ -1107,9 +1107,9 @@ public class AudioPlayback(
      * same limit, this throws [IllegalStateException] with the rest unplayed rather than waiting
      * for ever. Either way the device counts as stopped afterwards.
      *
-     * @throws IllegalStateException when the device stopped taking audio before it was all played.
-     *
      * Belongs to the session owner.
+     *
+     * @throws IllegalStateException when the device stopped taking audio before it was all played.
      */
     @Throws(IllegalStateException::class, kotlin.coroutines.cancellation.CancellationException::class)
     public suspend fun drain() {

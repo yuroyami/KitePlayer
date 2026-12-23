@@ -2,12 +2,17 @@
 
 package io.github.yuroyami.kiteplayer.session
 
+import io.github.yuroyami.kiteplayer.CoverArt
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.KitePlayerWorker
+import io.github.yuroyami.kiteplayer.PlayerSnapshot
+import io.github.yuroyami.kiteplayer.Progress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.js.JsAny
@@ -29,11 +34,24 @@ import kotlin.time.Duration.Companion.seconds
  * @param skipInterval how far the skip back and skip forward actions move when the browser names no
  *        offset of its own. Positive.
  */
-public class KitePlayerMediaSession(
-    private val player: KitePlayer,
-    session: JsAny? = navigatorMediaSession(),
-    private val skipInterval: Duration = 15.seconds,
+public class KitePlayerMediaSession internal constructor(
+    private val player: WebSessionPlayer,
+    session: JsAny?,
+    private val skipInterval: Duration,
 ) : AutoCloseable {
+
+    public constructor(
+        player: KitePlayer,
+        session: JsAny? = navigatorMediaSession(),
+        skipInterval: Duration = 15.seconds,
+    ) : this(PageSessionPlayer(player), session, skipInterval)
+
+    /** The same for a player in a Web Worker, whose page holds the browser's session (#1337). */
+    public constructor(
+        player: KitePlayerWorker,
+        session: JsAny? = navigatorMediaSession(),
+        skipInterval: Duration = 15.seconds,
+    ) : this(WorkerSessionPlayer(player), session, skipInterval)
 
     init {
         require(skipInterval.isPositive()) { "the skip interval must be positive, was $skipInterval" }
@@ -62,9 +80,9 @@ public class KitePlayerMediaSession(
     }
 
     private fun start(bridge: WebMediaSessionBridge) {
-        bridge.onAction("play") { _, _ -> player.playFromRemote() }
-        bridge.onAction("pause") { _, _ -> player.pauseFromRemote() }
-        bridge.onAction("stop") { _, _ -> player.pauseFromRemote() }
+        bridge.onAction("play") { _, _ -> val _ = runCatching { player.play() } }
+        bridge.onAction("pause") { _, _ -> val _ = runCatching { player.pause() } }
+        bridge.onAction("stop") { _, _ -> val _ = runCatching { player.pause() } }
         bridge.onAction("nexttrack") { _, _ -> scope.launch { val _ = runCatching { player.next() } } }
         bridge.onAction("previoustrack") { _, _ -> scope.launch { val _ = runCatching { player.pressPrevious() } } }
         bridge.onAction("seekforward") { _, offset -> skipBy(if (offset > 0.0) offset.seconds else skipInterval) }
@@ -103,7 +121,10 @@ public class KitePlayerMediaSession(
 
     /** Closes this session once [player] is asked to close. */
     internal fun closeWithPlayer() {
-        scope.closeWithPlayer(player, ::close)
+        scope.launch {
+            player.awaitClose()
+            val _ = runCatching { close() }
+        }
     }
 }
 
@@ -113,6 +134,60 @@ public class KitePlayerMediaSession(
  */
 public fun KitePlayer.attachMediaSession(skipInterval: Duration = 15.seconds): KitePlayerMediaSession =
     KitePlayerMediaSession(this, skipInterval = skipInterval).also { it.closeWithPlayer() }
+
+/**
+ * Creates the media session for this player and returns it, as `KitePlayer.attachMediaSession`
+ * does for a player on the page (#1337). It closes itself when the player closes.
+ */
+public fun KitePlayerWorker.attachMediaSession(skipInterval: Duration = 15.seconds): KitePlayerMediaSession =
+    KitePlayerMediaSession(this, skipInterval = skipInterval).also { it.closeWithPlayer() }
+
+/** What the media session reads and calls, of a player on the page or in a worker (#1337). */
+internal interface WebSessionPlayer {
+    val state: StateFlow<PlayerSnapshot>
+    val progress: StateFlow<Progress>
+    val coverArt: StateFlow<CoverArt?>
+    fun play()
+    fun pause()
+    suspend fun next()
+    suspend fun pressPrevious()
+    suspend fun seek(to: Duration)
+    fun requestSeekBy(by: Duration)
+    suspend fun awaitClose()
+}
+
+private class PageSessionPlayer(private val player: KitePlayer) : WebSessionPlayer {
+    override val state get() = player.state
+    override val progress get() = player.progress
+    override val coverArt get() = player.coverArt
+    override fun play() = player.play()
+    override fun pause() = player.pause()
+    override suspend fun next() = player.next()
+    override suspend fun pressPrevious() = pressPreviousOn(player)
+    override suspend fun seek(to: Duration) = player.seek(to)
+    override fun requestSeekBy(by: Duration) = player.requestSeekBy(by)
+    override suspend fun awaitClose() = player.awaitClose()
+}
+
+/** Outside the class, whose own member has the same name as the extension. */
+private suspend fun pressPreviousOn(player: KitePlayer) = player.pressPrevious()
+
+private class WorkerSessionPlayer(private val player: KitePlayerWorker) : WebSessionPlayer {
+    override val state get() = player.state
+    override val progress get() = player.progress
+    override val coverArt get() = player.coverArt
+    override fun play() = player.play()
+    override fun pause() = player.pause()
+    override suspend fun next() = player.next()
+    override suspend fun pressPrevious() = when (player.state.value.previousPressAt(player.position())) {
+        PreviousPress.Restart -> player.seek(Duration.ZERO)
+        PreviousPress.GoBack -> player.previous()
+        PreviousPress.Nothing -> Unit
+    }
+    override suspend fun seek(to: Duration) = player.seek(to)
+    override fun requestSeekBy(by: Duration) = player.requestSeekBy(by)
+    override suspend fun awaitClose() = player.awaitClose()
+}
 
 /** A URL for the bytes that [latin1] holds one to a character, as [type]. */
 @JsFun(

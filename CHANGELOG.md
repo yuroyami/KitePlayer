@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The web player in a worker has a media session, so media keys and the system's own controls reach
+  it, and it gives the page the cover picture (#1337).
+- On the web, `Thumbnails.at` works in a browser and `encodeImage` saves a screenshot, both through
+  the browser's own image encoder (#1235).
 - `VideoFrame.sourceIsHdr` says whether the source picture of a frame is HDR, also when its decoder
   already tone mapped it (#1507).
 - HLS interstitials: requests for an ad carry `_HLS_primary_id` and `_HLS_start_offset`, so a server
@@ -360,6 +364,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- On the web, AV1 without hardware decodes faster, as the browser may work on several pictures at once
+  (#1447).
 - `RenderQuality`, `VideoTransform`, `SphericalView` and `VideoAdjustments` throw for a value out of
   range when they are built, not only in the setter. An app that builds one from a settings file has
   to catch that (#1260).
@@ -522,6 +528,16 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- Video that the browser decodes keeps its pixel shape, and VP9 has its right colours in standard
+  range and in HDR (#1405, #1503).
+- HDR that the browser decodes is reported as tone mapped, and a picture larger than the texture
+  limit of the GPU is drawn smaller instead of never (#1443, #1444).
+- In Safari the picture in picture window follows a resume and a seek made on the page, and a stop
+  and a start in a row keep the window that is still opening (#1448, #1449).
+- A precise seek in a network video on the web no longer converts the pictures it skips (#1315).
+- The web worker player keeps the page's own item when two items look alike, instead of a copy
+  (#1321).
+- On wasmJs, `KitePlayerSurface` says once in the log why it stays empty (#1383).
 - A subtitle change no longer draws the picture a second time while video plays on Apple and the
   desktop (#1508).
 - `videoDynamicRange` and the tone map warning follow the picture back to standard range when an HDR

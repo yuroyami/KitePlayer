@@ -708,6 +708,9 @@ class WorkerProtocolTest {
             WorkerMessage.Stats(stats),
             WorkerMessage.Stats(stats.copy(hardwareDecode = HwdecStatus.HardwareZeroCopy(HwdecKind.VideoToolbox), containerBitrate = null)),
             WorkerMessage.Stats(PlaybackStats()),
+            WorkerMessage.Cover(CoverArt(ByteArray(256) { it.toByte() }, "image/png")),
+            WorkerMessage.Cover(CoverArt(byteArrayOf(1), null)),
+            WorkerMessage.Cover(null),
             WorkerMessage.Audio(true),
             WorkerMessage.Audio(false),
         )

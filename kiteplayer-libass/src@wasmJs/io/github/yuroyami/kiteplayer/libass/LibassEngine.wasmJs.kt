@@ -250,6 +250,8 @@ internal actual class LibassEngine private constructor(
             return LibassEngine(module)
         }
 
+        actual fun loadFailure(): Throwable? = KiteLibassWeb.loadFailure.takeIf { KiteLibassWeb.module == null }
+
         actual fun libraryVersion(): Int = KiteLibassWeb.module?.let(::kassLibraryVersion) ?: 0
 
         /**

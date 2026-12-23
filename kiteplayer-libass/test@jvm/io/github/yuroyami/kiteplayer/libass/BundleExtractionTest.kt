@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -166,6 +167,35 @@ class BundleExtractionTest {
             }
         } finally {
             System.setProperty("user.name", before)
+        }
+    }
+
+    @Test
+    fun theProviderSaysWhyLibassDidNotLoad() {
+        val loader = ownLoader()
+        val before = System.getProperty("kiteplayer.libass.jni.path")
+        System.setProperty("kiteplayer.libass.jni.path", "libs/libkiteplayer_libass_jni.so")
+        try {
+            val provider = loader.loadClass("io.github.yuroyami.kiteplayer.libass.LibassTypesetterProvider")
+                .getConstructor().newInstance()
+            val failure = assertFails { provider.javaClass.getMethod("create").invoke(provider) }
+            assertContains(failure.cause?.message.orEmpty(), "absolute path")
+            assertTrue(failure.cause?.cause is UnsatisfiedLinkError, "the platform's own error is lost")
+        } finally {
+            if (before == null) System.clearProperty("kiteplayer.libass.jni.path") else System.setProperty("kiteplayer.libass.jni.path", before)
+        }
+    }
+
+    @Test
+    fun aSystemWithNoLibraryIsRefusedByName() {
+        assertEquals("linux-x64", platformDirectoryOf("Linux", "amd64"))
+        assertEquals("macos-arm64", platformDirectoryOf("Mac OS X", "aarch64"))
+        assertEquals("windows-x64", platformDirectoryOf("Windows 11", "amd64"))
+        for ((os, arch) in listOf("Linux" to "riscv64", "FreeBSD" to "amd64")) {
+            val message = assertFailsWith<UnsatisfiedLinkError> { platformDirectoryOf(os, arch) }.message.orEmpty()
+            assertContains(message, "os.name=$os")
+            assertContains(message, "os.arch=$arch")
+            assertContains(message, "-Dkiteplayer.libass.jni.path")
         }
     }
 }

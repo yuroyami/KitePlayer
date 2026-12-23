@@ -265,15 +265,19 @@ public class TypesetTrackRefused(message: String) : Exception(message)
  * An optional typesetting module's discovery entry. Construction must do no work: providers are
  * instantiated on every player that meets an ASS track, and only [create] may load a library or
  * scan fonts. Returning null from [create] means this build cannot typeset here, for example a
- * desktop JVM with no native library for its operating system; the engine then keeps the Kotlin
- * tier and says so once through a warning.
+ * target with no engine at all. A [create] that throws means the engine should be here and did not
+ * start, for example because a native library did not load. Either way the engine keeps the Kotlin
+ * tier and says so once through a warning, which carries the message of the exception.
  */
 @KitePlayerLowLevelApi
 public interface SubtitleTypesetterProvider {
     /** Stable unique identifier. With several installed, the lowest identifier wins. */
     public val id: String
 
-    /** Creates one typesetter for one player session, or null when this platform build has none. */
+    /**
+     * Creates one typesetter for one player session, or null when this platform build has none.
+     * Throws with the reason in its message when the engine did not start.
+     */
     public fun create(): SubtitleTypesetter?
 }
 

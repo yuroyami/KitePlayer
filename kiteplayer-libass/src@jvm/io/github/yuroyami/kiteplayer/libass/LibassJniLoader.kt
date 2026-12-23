@@ -203,15 +203,29 @@ private const val STALE_AFTER_MILLIS = 60 * 60 * 1000L
 
 /** `macos-arm64`, `linux-x64`, `windows-x64`: the same names KiteFFmpeg's vendored trees use. */
 private val platformDirectory: String by lazy {
-    val name = System.getProperty("os.name").orEmpty().lowercase()
-    val arch = System.getProperty("os.arch").orEmpty().lowercase()
+    platformDirectoryOf(System.getProperty("os.name").orEmpty(), System.getProperty("os.arch").orEmpty())
+}
+
+/** The bundle folder for a system, or an [UnsatisfiedLinkError] that names a system with none (#1186). */
+internal fun platformDirectoryOf(osName: String, osArch: String): String {
+    val name = osName.lowercase()
     val os = when {
         "mac" in name || "darwin" in name -> "macos"
         "win" in name -> "windows"
-        else -> "linux"
+        "linux" in name -> "linux"
+        else -> null
     }
-    val cpu = if (arch in setOf("aarch64", "arm64")) "arm64" else "x64"
-    "$os-$cpu"
+    val cpu = when (osArch.lowercase()) {
+        "aarch64", "arm64" -> "arm64"
+        "x86_64", "amd64", "x64" -> "x64"
+        else -> null
+    }
+    if (os != null && cpu != null) return "$os-$cpu"
+    throw UnsatisfiedLinkError(
+        "kiteplayer_libass_jni is not on java.library.path, and this build of kiteplayer-libass carries no native " +
+            "library for os.name=$osName and os.arch=$osArch; " +
+            "supply one with -Dkiteplayer.libass.jni.path or -Djava.library.path.",
+    )
 }
 
 private val fileName: String by lazy {

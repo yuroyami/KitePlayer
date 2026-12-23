@@ -22,6 +22,7 @@ class LanguageMatchTest {
             "pt" to "pt-BR", "zh" to "chi", "zh" to "zho", "nl" to "dut", "cs" to "cze", "el" to "gre",
             "fr" to "fre", "fa" to "per", "he" to "iw", "id" to "in", "zh" to "zh-cmn-Hant", "en" to "en_US",
             "sq" to "alb", "my" to "bur", "ro" to "rum", "hy" to "arm", "ka" to "geo", "is" to "ice",
+            "nb-NO" to "nor", "nn-NO" to "nor", "no" to "nob", "no" to "nb", "fil-PH" to "tgl",
         )
         for ((a, b) in pairs) assertTrue(sameLanguage(a, b), "$a against $b")
     }
@@ -43,7 +44,7 @@ class LanguageMatchTest {
 
     @Test
     fun aLanguageDoesNotMeetItsNeighbours() {
-        val pairs = listOf("en" to "enm", "fr" to "frm", "zh" to "yue", "zh" to "zh-yue", "no" to "nb", "ja" to "jav")
+        val pairs = listOf("en" to "enm", "fr" to "frm", "zh" to "yue", "zh" to "zh-yue", "no" to "da", "ja" to "jav")
         for ((a, b) in pairs) assertFalse(sameLanguage(a, b), "$a against $b")
     }
 
@@ -175,5 +176,18 @@ class LanguageMatchTest {
         assertEquals("Director's commentary (eng)", track.copy(title = "Director's commentary", isCommentary = true).label)
         assertEquals("eng [audio description]", track.copy(isVisualImpaired = true).label)
         assertEquals("eng [hearing impaired]", track.copy(isHearingImpaired = true).label)
+    }
+
+    /** Bokmål and Nynorsk are both Norwegian, and the viewer's own form comes first (#1347). */
+    @Test
+    fun theWrittenFormOfNorwegianDecidesBetweenNorwegianTracks() {
+        val streams = listOf(subtitle(2, "nno"), subtitle(3, "nor"), subtitle(4, "nob"))
+        fun pick(from: List<PlayerStreamInfo>, tag: String) =
+            pickSubtitleStream(from, null, SubtitleConfig(preferredLanguages = listOf(tag)))?.index
+        assertEquals(4, pick(streams, "nb-NO"))
+        assertEquals(3, pick(streams.dropLast(1), "nb-NO"))
+        assertEquals(2, pick(streams, "nn-NO"))
+        assertEquals(2, pick(streams.take(1), "nb"))
+        assertTrue(LanguageTag.isKnownCode("fil"))
     }
 }

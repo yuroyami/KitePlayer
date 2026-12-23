@@ -1320,7 +1320,7 @@ final class io.github.yuroyami.kiteplayer.audioviz/AudioEventHistoryStats { // i
         final fun <get-retainedPayloadBytes>(): kotlin/Long // io.github.yuroyami.kiteplayer.audioviz/AudioEventHistoryStats.retainedPayloadBytes.<get-retainedPayloadBytes>|<get-retainedPayloadBytes>(){}[0]
 }
 
-final class io.github.yuroyami.kiteplayer.audioviz/AudioVizState { // io.github.yuroyami.kiteplayer.audioviz/AudioVizState|null[0]
+final class io.github.yuroyami.kiteplayer.audioviz/AudioVizState : kotlin/AutoCloseable { // io.github.yuroyami.kiteplayer.audioviz/AudioVizState|null[0]
     final val analysisStats // io.github.yuroyami.kiteplayer.audioviz/AudioVizState.analysisStats|{}analysisStats[0]
         final fun <get-analysisStats>(): io.github.yuroyami.kiteplayer.audioviz/AudioAnalysisStats? // io.github.yuroyami.kiteplayer.audioviz/AudioVizState.analysisStats.<get-analysisStats>|<get-analysisStats>(){}[0]
     final val catalogue // io.github.yuroyami.kiteplayer.audioviz/AudioVizState.catalogue|{}catalogue[0]
@@ -1369,6 +1369,7 @@ final class io.github.yuroyami.kiteplayer.audioviz/AudioVizState { // io.github.
         final fun <get-visible>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.audioviz/AudioVizState.visible.<get-visible>|<get-visible>(){}[0]
         final fun <set-visible>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.audioviz/AudioVizState.visible.<set-visible>|<set-visible>(kotlin.Boolean){}[0]
 
+    final fun close() // io.github.yuroyami.kiteplayer.audioviz/AudioVizState.close|close(){}[0]
     final fun mutate() // io.github.yuroyami.kiteplayer.audioviz/AudioVizState.mutate|mutate(){}[0]
 }
 
@@ -2020,6 +2021,7 @@ final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplay
 final fun io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizResponse$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz.viz/io_github_yuroyami_kiteplayer_audioviz_viz_VizResponse$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_viz_VizResponse$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/AudioVizBrowser(io.github.yuroyami.kiteplayer.audioviz/AudioVizState, androidx.compose.ui/Modifier?, kotlin/Function1<io.github.yuroyami.kiteplayer.audioviz.viz/Visualization, kotlin/Unit>?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteplayer.audioviz/AudioVizBrowser|AudioVizBrowser(io.github.yuroyami.kiteplayer.audioviz.AudioVizState;androidx.compose.ui.Modifier?;kotlin.Function1<io.github.yuroyami.kiteplayer.audioviz.viz.Visualization,kotlin.Unit>?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/AudioVizSettings(io.github.yuroyami.kiteplayer.audioviz/AudioVizState, androidx.compose.ui/Modifier?, kotlin.collections/List<io.github.yuroyami.kiteplayer.audioviz.viz/VizPalette>?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteplayer.audioviz/AudioVizSettings|AudioVizSettings(io.github.yuroyami.kiteplayer.audioviz.AudioVizState;androidx.compose.ui.Modifier?;kotlin.collections.List<io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette>?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun io.github.yuroyami.kiteplayer.audioviz/AudioVizState(io.github.yuroyami.kiteplayer/KitePlayer, io.github.yuroyami.kiteplayer.audioviz/SongScanPolicy = ..., io.github.yuroyami.kiteplayer.audioviz/SongMapStore = ...): io.github.yuroyami.kiteplayer.audioviz/AudioVizState // io.github.yuroyami.kiteplayer.audioviz/AudioVizState|AudioVizState(io.github.yuroyami.kiteplayer.KitePlayer;io.github.yuroyami.kiteplayer.audioviz.SongScanPolicy;io.github.yuroyami.kiteplayer.audioviz.SongMapStore){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/KiteAudioViz(io.github.yuroyami.kiteplayer.audioviz/AudioVizState, androidx.compose.ui/Modifier?, kotlin/Boolean, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteplayer.audioviz/KiteAudioViz|KiteAudioViz(io.github.yuroyami.kiteplayer.audioviz.AudioVizState;androidx.compose.ui.Modifier?;kotlin.Boolean;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_AnalysisWindow$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_AnalysisWindow$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_AnalysisWindow$stableprop_getter(){}[0]
 final fun io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_AudioAnalysisStats$stableprop_getter(): kotlin/Int // io.github.yuroyami.kiteplayer.audioviz/io_github_yuroyami_kiteplayer_audioviz_AudioAnalysisStats$stableprop_getter|io_github_yuroyami_kiteplayer_audioviz_AudioAnalysisStats$stableprop_getter(){}[0]

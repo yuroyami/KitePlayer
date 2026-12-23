@@ -8,7 +8,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.Generation
@@ -29,14 +30,15 @@ import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * What the visualiser shows and how: the drawing, the palette, whether the director picks drawings
- * with the music, and the finishing pass. Make one with [rememberAudioVizState] and show it with
+ * with the music, and the finishing pass. Make one with [rememberAudioVizState], or with the
+ * [AudioVizState] function beside a player that outlives the composition, and show it with
  * [KiteAudioViz].
  *
  * A state may be shown by several [KiteAudioViz] views at once (#674). The largest draws the
  * drawings the state holds, and each further one shows the same picture.
  */
 @Stable
-public class AudioVizState internal constructor(feed: AudioVizFeed? = null, private val clock: () -> VizClockReading) {
+public class AudioVizState internal constructor(feed: AudioVizFeed? = null, private val clock: () -> VizClockReading) : AutoCloseable {
     private var analysisFeed by mutableStateOf(feed)
     private var eventCursor = feed?.timeline?.eventCursor()
 
@@ -67,6 +69,24 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
 
     /** The feed this view reads, or null while unbound. */
     internal val boundFeed: AudioVizFeed? get() = analysisFeed
+
+    private var lease: AudioVizSessions.Lease? = null
+
+    /** Takes the analysis of [lease], and gives it back in [close]. Null shows the empty picture. */
+    internal fun attach(lease: AudioVizSessions.Lease?) {
+        this.lease?.close()
+        this.lease = lease
+        bind(lease?.feed)
+    }
+
+    /**
+     * Stops listening to the player. The picture is empty from then on, and the analysis ends with
+     * the last state that listens. Closing twice does nothing more. A state from
+     * [rememberAudioVizState] closes itself. Call it on the thread the state is shown on.
+     */
+    override fun close() {
+        if (lease != null) attach(null)
+    }
 
     internal fun bind(feed: AudioVizFeed?) {
         analysisFeed = feed
@@ -399,6 +419,33 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
 }
 
 /**
+ * An [AudioVizState] that listens to [player] until [AudioVizState.close], outside any composition.
+ *
+ * For an application that keeps its player where the screen cannot end it, such as a `ViewModel` on
+ * Android. Keep the state beside the player and close it first. The analysis then runs on while the
+ * phone turns or the screen is closed, so the drawing, the colours, the pulse and the loudness are
+ * where they were when the picture comes back (#1460).
+ *
+ * [songScan] and [songMapStore] are as in [rememberAudioVizState]. [AudioVizState.reducedMotion]
+ * starts false, because the system's setting is read in a composition: set it from there.
+ * A player that is already closed gives a state that shows the empty picture.
+ *
+ * Call it on the thread the state is shown on, which is the main thread on a phone.
+ */
+public fun AudioVizState(
+    player: KitePlayer,
+    songScan: SongScanPolicy = SongScanPolicy.Default,
+    songMapStore: SongMapStore = SongMapStore.None,
+): AudioVizState = stateFor(player).also { state ->
+    state.attach(playerAudioVizSessions.acquireOrNull(player) { it.configureScan(songScan, songMapStore) })
+}
+
+private fun stateFor(player: KitePlayer): AudioVizState = AudioVizState {
+    val reading = player.audioClock()
+    VizClockReading(reading.position?.micros, reading.rate, reading.generation)
+}
+
+/**
  * An [AudioVizState] that listens to [player] for as long as it stays in the composition.
  *
  * Remember it next to the player rather than inside the audio-only branch, so the analysis is
@@ -411,6 +458,11 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
  * [songMapStore] keeps finished maps between runs, so a song played before is mapped from its
  * first note instead of scanned again. Give it a directory of the application's own, with
  * [SongMapStore.inDirectory]. Without one, a map lives only as long as the process.
+ *
+ * What a viewer chose is saved with the composition, so a phone that turns shows the same drawing in
+ * the same colours with the same settings (#1460). A palette made by the application is not saved,
+ * because only the built-in ones can be found again by name. The analysis starts over; to keep that
+ * too, hold a state made with the [AudioVizState] function beside the player.
  */
 @Composable
 public fun rememberAudioVizState(
@@ -419,21 +471,16 @@ public fun rememberAudioVizState(
     songMapStore: SongMapStore = SongMapStore.None,
 ): AudioVizState {
     val systemCalm = systemReducesMotion()
-    val state = remember(player) {
-        AudioVizState {
-            val reading = player.audioClock()
-            VizClockReading(reading.position?.micros, reading.rate, reading.generation)
-        }.also { it.reducedMotion = systemCalm }
-    }
+    val choices = Saver<AudioVizState, ArrayList<String>>(
+        save = { it.choices(systemCalm) },
+        restore = { saved -> stateFor(player).also { it.reducedMotion = systemCalm; it.choose(saved) } },
+    )
+    val state = rememberSaveable(player, saver = choices) { stateFor(player).also { it.reducedMotion = systemCalm } }
     DisposableEffect(player, state) {
         // Configured before a new feed attaches, because attaching starts its scanner (#289).
         // A player that is already closed refuses the tap. The view then shows the empty picture.
-        val lease = playerAudioVizSessions.acquireOrNull(player) { it.configureScan(songScan, songMapStore) }
-        state.bind(lease?.feed)
-        onDispose {
-            state.bind(null)
-            lease?.close()
-        }
+        state.attach(playerAudioVizSessions.acquireOrNull(player) { it.configureScan(songScan, songMapStore) })
+        onDispose { state.close() }
     }
     // A later composition with another policy or store reaches the shared feed as well.
     SideEffect { state.boundFeed?.configureScan(songScan, songMapStore) }

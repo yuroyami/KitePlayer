@@ -10,6 +10,9 @@ internal class MemoryStoreFiles : StoreFiles {
     private val locks = HashSet<String>()
     var failing = false
 
+    /** The files that do not open for a read, as one that the system protects for now. */
+    var unreadable: (String) -> Boolean = { false }
+
     private fun check() {
         if (failing) throw IllegalStateException("the disk is gone")
     }
@@ -40,11 +43,13 @@ internal class MemoryStoreFiles : StoreFiles {
 
     override fun readAll(path: String): ByteArray? {
         check()
+        if (unreadable(path)) throw IllegalStateException("$path does not open")
         return files[path]
     }
 
     override fun read(path: String, position: Long, into: ByteArray, offset: Int, length: Int): Int {
         check()
+        if (unreadable(path)) throw IllegalStateException("$path does not open")
         val bytes = files[path] ?: throw IllegalStateException("no file $path")
         if (position >= bytes.size) return -1
         val count = minOf(length, bytes.size - position.toInt())

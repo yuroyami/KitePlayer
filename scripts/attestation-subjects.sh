@@ -2,7 +2,7 @@
 # Lists the files a publish run hands out, as checksum lines, for the build attestation (#684).
 #
 #   scripts/attestation-subjects.sh maven       the published Maven files of this version
-#   scripts/attestation-subjects.sh release     the web zips and the bill of materials
+#   scripts/attestation-subjects.sh release     the web zips, the Swift framework and the bill of materials
 #
 # Each line is `<sha256>  <name>`, the form `sha256sum` writes and the attestation action reads.
 # A Maven file is named by its path in the repository, for example
@@ -57,9 +57,13 @@ case "$kind" in
         while IFS= read -r file; do
             found=$((found + 1))
             printf '%s  %s\n' "$(digest "$file")" "${file#"$ROOT/build"/}"
-        done < <(find "$ROOT/build/web-zips" "$ROOT/build/sbom" -type f 2>/dev/null | LC_ALL=C sort)
+        done < <({
+            find "$ROOT/build/web-zips" "$ROOT/build/sbom" -type f 2>/dev/null || true
+            # Only the zip of this version: the folder also holds the framework and its parts.
+            find "$ROOT/build/xcframework" -maxdepth 1 -name "KitePlayerKit-$version.xcframework.zip" 2>/dev/null || true
+        } | LC_ALL=C sort)
         if [ "$found" -eq 0 ]; then
-            echo "attestation-subjects.sh: no web zip and no bill of materials under build/" >&2
+            echo "attestation-subjects.sh: no web zip, no Swift framework and no bill of materials under build/" >&2
             exit 1
         fi
         ;;

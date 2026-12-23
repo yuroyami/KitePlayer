@@ -145,6 +145,32 @@ def missing_licenses(names):
             if not any(n.startswith(framework + "/") and n.endswith("/Licenses/" + text) for n in names)]
 
 
+def write_zip(folder, archive):
+    """Zips folder with sorted names and one fixed date, so the same files give the same bytes.
+
+    ditto writes the date of each file, and every link writes new files. The checksum in Package.swift
+    would then be wrong for each zip that another machine makes (#1087).
+    """
+    parent = os.path.dirname(folder)
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as packed:
+        for root, dirs, files in os.walk(folder):
+            dirs.sort()
+            # A macOS framework names its current version through links to folders and files.
+            links = [d for d in dirs if os.path.islink(os.path.join(root, d))]
+            for name in sorted(files + links):
+                path = os.path.join(root, name)
+                entry = zipfile.ZipInfo(os.path.relpath(path, parent), (1980, 1, 1, 0, 0, 0))
+                entry.create_system = 3  # Unix, so the modes and the links count.
+                if os.path.islink(path):
+                    entry.external_attr = 0o120755 << 16
+                    packed.writestr(entry, os.readlink(path))
+                else:
+                    entry.external_attr = (0o100755 if os.access(path, os.X_OK) else 0o100644) << 16
+                    entry.compress_type = zipfile.ZIP_DEFLATED
+                    with open(path, "rb") as data:
+                        packed.writestr(entry, data.read())
+
+
 def link_framework(platform, ver):
     target, libraries = link_command(platform)
     main = next(l for l in libraries if l.endswith(f"/{MODULE}.klib"))
@@ -253,7 +279,7 @@ def main():
         archive = os.path.join(OUT, f"{FRAMEWORK}-{ver}.xcframework.zip")
         if os.path.exists(archive):
             os.remove(archive)
-        run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", xcframework, archive])
+        write_zip(xcframework, archive)
         with zipfile.ZipFile(archive) as packed:
             missing = missing_licenses(packed.namelist())
         if missing:

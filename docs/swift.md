@@ -90,7 +90,12 @@ version, with its checksum. Before you publish the GitHub release:
 
 1. Run `python3 scripts/build-xcframework.py --zip`. It updates the version and the checksum in
    `Package.swift`.
-2. Commit `Package.swift` and tag that commit.
-3. Attach the zip to the GitHub release.
+2. Commit `Package.swift` with the release commit.
+3. Run `publish.yml`. It refuses another version in `Package.swift`, builds the zip again, and stops
+   before the upload when the checksum is another one. The artifact `swift-package-<version>` of the
+   run then holds the zip with the `Package.swift` that fits it.
+4. Tag that commit and attach the zip of the run to the GitHub release.
+
+When the release is public, `swift-package.yml` resolves the package from the tag, as an app does.
 
 The zip with its three platforms is about 64 MB. It does not count toward the klib size check.

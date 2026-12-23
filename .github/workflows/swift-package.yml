@@ -1,0 +1,30 @@
+name: Swift package
+
+# Resolves the Swift package of a public release the way an app does: from the tag, with the framework
+# that the release page holds (#1087). SwiftPM reads Package.swift inside the tag and downloads the zip
+# that it names, so a tag with an old checksum or a release page with no zip fails here.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The released version to resolve, e.g. 0.5.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: swift package resolve of the released version
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # The version reaches the script through env, so its text is never part of the script (#1046).
+      - name: Resolve it from an empty package
+        env:
+          VERSION: ${{ inputs.version || github.event.release.tag_name }}
+        run: ./scripts/check-swift-release.sh "$VERSION"

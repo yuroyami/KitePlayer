@@ -34,9 +34,17 @@
 # scripts/web-zips.sh and keeps them as the web-zips-<version> artifact. Attach them to the GitHub
 # release page, where the README's web setup points.
 #
+# SWIFT PACKAGE. Package.swift names the zip of the framework on the release page of its own version,
+# with its checksum, and SwiftPM reads the Package.swift of the tag. So the file must be right in the
+# commit that gets the tag (#1087). check-version compares its version. The publish job builds the zip
+# and keeps it as the swift-package-<version> artifact, with the Package.swift that fits it, and fails
+# when that file differs from the committed one. Then commit the Package.swift of the artifact and run
+# again. Whether two links give the same bytes on two runners has not been measured. Attach the zip to the GitHub release page. swift-package.yml resolves
+# the package once the release is public.
+#
 # BUILD ATTESTATION. The attest job signs a build provenance attestation (#684) of every file the
 # run hands out: each jar, klib, AAR, POM and module metadata file uploaded to Maven Central, the
-# web zips and the bill of materials. It names this workflow file, the commit and the run. An app
+# web zips, the Swift framework and the bill of materials. It names this workflow file, the commit and the run. An app
 # author checks a file with
 #   gh attestation verify <file> --repo yuroyami/KitePlayer --signer-workflow yuroyami/KitePlayer/.github/workflows/publish.yml
 # and adds --source-ref refs/tags/v<version> or --source-digest <commit> to pin what was built.
@@ -114,6 +122,13 @@ jobs:
               exit 1
             fi
           done
+          # SwiftPM reads Package.swift from the tag, so a wrong version there can only be repaired by
+          # moving the tag (#1087).
+          swift_version="$(sed -n 's/^let version = "\(.*\)"$/\1/p' Package.swift)"
+          if [ "${swift_version}" != "${expected}" ]; then
+            echo "::error::Package.swift has version ${swift_version}, not ${expected}; run scripts/build-xcframework.py --zip and commit it" >&2
+            exit 1
+          fi
           # A version with no changelog section has no release notes.
           if ! grep -q "^## \[${expected}\]" CHANGELOG.md; then
             echo "::error::CHANGELOG.md has no '## [${expected}]' section; write the notes before publishing (scripts/release-notes.sh drafts them)" >&2
@@ -180,6 +195,25 @@ jobs:
           name: web-zips-${{ inputs.version }}
           path: build/web-zips/*.zip
           if-no-files-found: error
+
+      # The zip that Package.swift names, with every platform and the licence texts (#1087, #1136).
+      - name: The Swift framework for the release page
+        run: python3 scripts/build-xcframework.py --zip
+      - name: Keep the Swift framework
+        uses: actions/upload-artifact@v7
+        with:
+          name: swift-package-${{ inputs.version }}
+          path: |
+            build/xcframework/*.xcframework.zip
+            Package.swift
+          if-no-files-found: error
+      # A checksum that does not fit this zip would make every Swift app fail to resolve the version.
+      - name: Package.swift names this zip
+        run: |
+          if ! git diff --exit-code -- Package.swift swift/Sources/KitePlayer/Generated.swift; then
+            echo "::error::Package.swift or Generated.swift does not fit the framework of this run; commit the files above, and nothing was uploaded" >&2
+            exit 1
+          fi
 
       # The subjects of the attestation, read from the publication above before the upload.
       - name: List the files to attest

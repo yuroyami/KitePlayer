@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteplayer.network
 
-import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.MediaIoResolver
@@ -149,7 +148,10 @@ public class KtorMediaIo private constructor(
     firstBodyEnd: Long? = null,
     /** True when the open's 200 offered byte ranges and no ranged read has proved them yet (#870). */
     private var rangesUnproven: Boolean = false,
-) : MediaIo {
+) : MediaIo, DownloadedMedia {
+
+    /** Whether this reader answers from what was downloaded (#680), which a manifest never does out of the segment store. */
+    override val isDownloaded: Boolean get() = stored != null && related.downloads != null
 
     /** The byte the first response began at. A server that ignored the range it was asked for began at zero. */
     internal val firstByte: Long = startsAt

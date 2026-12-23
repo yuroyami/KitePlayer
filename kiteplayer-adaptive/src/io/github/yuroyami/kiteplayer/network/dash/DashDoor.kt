@@ -2,6 +2,8 @@
 
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.network.DownloadedMedia
+import io.github.yuroyami.kiteplayer.network.ContentSteering
 import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.MediaIo
@@ -56,6 +58,8 @@ public class DashTransport(
      * range (#619), or null, the default, for a transport that opens and then seeks.
      */
     public val openRange: (suspend (url: String, offset: Long, length: Long?) -> MediaIo)? = null,
+    /** Whether the manifest was downloaded for offline playback, so its content steering is not asked (#1426). */
+    public val downloaded: Boolean = false,
 )
 
 /**
@@ -81,6 +85,48 @@ internal fun DashTransport.failingOver(failover: DashFailover, mpdUrl: String, p
         openRange = inner.openRange?.let { ranged ->
             { url, offset, length -> failover.open(url) { target -> ranged(checked(url, target), offset, length) } }
         },
+        downloaded = inner.downloaded,
+    )
+}
+
+/**
+ * [failingOver], where [steering] says which location the segments come from (#1426). The service
+ * is asked before anything opens, and again at the opens after its answer ran out.
+ */
+internal suspend fun DashTransport.steeredBy(
+    steering: DashContentSteering?,
+    failover: DashFailover,
+    mpdUrl: String,
+    policy: DashUrlPolicy,
+): DashTransport {
+    val routed = failingOver(failover, mpdUrl, policy)
+    if (steering == null || downloaded) return routed
+    failover.steer(steering.defaultServiceLocations)
+    val opened = TimeSource.Monotonic.markNow()
+    val steers = ContentSteering(
+        address = steering.url,
+        prefix = "_DASH_",
+        pathway = failover::serviceLocation,
+        bitsPerSecond = bitsPerSecond,
+        open = { url -> open(DashManifestParser.requireAllowed(mpdUrl, url, policy)) },
+        steer = failover::steer,
+        elapsedMicros = { opened.elapsedNow().inWholeMicroseconds },
+    )
+    failover.beforeOpen = steers::touch
+    steers.start()
+    return DashTransport(
+        open = routed.open,
+        fetch = routed.fetch,
+        refetch = routed.refetch,
+        date = routed.date,
+        bitsPerSecond = routed.bitsPerSecond,
+        release = {
+            steers.close()
+            routed.release()
+        },
+        refusal = routed.refusal,
+        openSegment = routed.openSegment,
+        openRange = routed.openRange,
     )
 }
 
@@ -240,6 +286,7 @@ public object DashDoor {
                         ranged(url, offset, length) ?: throw DashUrlRefusedException("${shownUri(url)} is not an http or https address")
                     }
                 },
+                downloaded = (io as? DownloadedMedia)?.isDownloaded == true,
             ),
         )
     }
@@ -363,14 +410,14 @@ public object DashDoor {
             // BaseURL names the media, and then there is nothing to play.
             val file = representation.baseUrl
             require(file != mpdUrl) { "${shownUri(mpdUrl)} names no media for representation ${representation.id}" }
-            val single = FileRoute(file, Failover(mpdUrl, manifest.alternativeBaseUrls, policy))
+            val single = FileRoute(file, Failover(mpdUrl, manifest.alternativeBaseUrls, policy, manifest.contentSteering))
             return if (indexed != null && sets.sumOf { it.representations.size } > 1) LadderOrFileRoute(hls(indexed), single) else single
         }
         // The plan itself is immutable and shared by every reader the route makes.
         return SegmentsRoute(
             DashManifestParser.segmentPlan(manifest, period, representation, policy),
             maxSegmentBytes,
-            Failover(mpdUrl, manifest.alternativeBaseUrls, policy),
+            Failover(mpdUrl, manifest.alternativeBaseUrls, policy, manifest.contentSteering),
         )
     }
 
@@ -407,9 +454,14 @@ public object DashDoor {
     }
 
     /** What a reader needs to fail over between a manifest's locations: a fresh [DashFailover] per open. */
-    private class Failover(val mpdUrl: String, val alternatives: List<DashBaseUrls>, val policy: DashUrlPolicy) {
-        fun over(transport: DashTransport, failover: DashFailover = DashFailover(alternatives)): DashTransport =
-            if (alternatives.isEmpty()) transport else transport.failingOver(failover, mpdUrl, policy)
+    private class Failover(
+        val mpdUrl: String,
+        val alternatives: List<DashBaseUrls>,
+        val policy: DashUrlPolicy,
+        val steering: DashContentSteering?,
+    ) {
+        suspend fun over(transport: DashTransport): DashTransport =
+            if (alternatives.isEmpty()) transport else transport.steeredBy(steering, DashFailover(alternatives), mpdUrl, policy)
     }
 
     /** One way a manifest plays, decided once; [reader] makes the reader of one open over a [DashTransport]. */
@@ -432,7 +484,7 @@ public object DashDoor {
             // the one it moved to for a base it still names.
             val failover = DashFailover(manifest.alternativeBaseUrls)
             val routed = if (manifest.isDynamic || manifest.alternativeBaseUrls.isNotEmpty()) {
-                transport.failingOver(failover, mpdUrl, policy)
+                transport.steeredBy(manifest.contentSteering, failover, mpdUrl, policy)
             } else {
                 transport
             }

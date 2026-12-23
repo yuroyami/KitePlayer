@@ -163,6 +163,26 @@ stream when its media playlist has both `EXT-X-PART-INF` and `EXT-X-SERVER-CONTR
   tenth of a second, as it does behind a real-time sender. A backend asks for this through
   `PlayerMediaSource.liveHoldBack`.
 
+### Content steering
+
+A service that sends one stream from several delivery networks can say which one its viewers use,
+with a small file that the stream names (#1426). The player reads it for HLS
+(`EXT-X-CONTENT-STEERING`) and for DASH (`ContentSteering`).
+
+- The player asks for the file before the stream opens, and waits at most three seconds for it. The
+  stream starts on the first network of the file's `PATHWAY-PRIORITY` that it has.
+- The player asks again, at the `RELOAD-URI` when the file names one, once the file's `TTL` has
+  passed and the stream needs its next segment. When the order changed, the next segments come from
+  the new network, as after the switch to a backup. A paused player asks nothing.
+- When the file cannot be read, the stream stays where it is. A network that fails is left for
+  another one as before, whatever the file says.
+- An HLS network is the `PATHWAY-ID` of a variant. `StreamVariant`s are those of one network, each
+  quality once. A quality that another network lacks is read from the first one. A DASH network is
+  the `serviceLocation` of a `BaseURL`, and `DashUrlPolicy` judges the address of the file.
+- A download is made from one network, and its playback asks for no file.
+- `PATHWAY-CLONES`, which describes a network that the playlist does not list, is not read. Nor is
+  a file whose address holds a playlist variable.
+
 ### Playlist variables and the time of day
 
 - Playlist variables play: `EXT-X-DEFINE` by `NAME` and `VALUE`, by `IMPORT` from the master

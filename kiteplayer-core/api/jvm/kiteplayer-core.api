@@ -3799,6 +3799,10 @@ public final class io/github/yuroyami/kiteplayer/audio/LoudnessResult {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/internal/InterstitialAssetListKt {
+	public static final synthetic fun parseJsonText (Ljava/lang/String;)Ljava/lang/Object;
+}
+
 public final class io/github/yuroyami/kiteplayer/mp4/Fmp4 {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/mp4/Fmp4;
 	public static final field MAX_SAMPLES_PER_SEGMENT J

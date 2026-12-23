@@ -90,9 +90,11 @@ final class io.github.yuroyami.kiteplayer.network/HttpReaderPolicy { // io.githu
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.network/HttpReaderPolicy.toString|toString(){}[0]
 }
 
-final class io.github.yuroyami.kiteplayer.network/KtorMediaIo : io.github.yuroyami.kiteplayer/MediaIo { // io.github.yuroyami.kiteplayer.network/KtorMediaIo|null[0]
+final class io.github.yuroyami.kiteplayer.network/KtorMediaIo : io.github.yuroyami.kiteplayer.network/DownloadedMedia, io.github.yuroyami.kiteplayer/MediaIo { // io.github.yuroyami.kiteplayer.network/KtorMediaIo|null[0]
     final val contentType // io.github.yuroyami.kiteplayer.network/KtorMediaIo.contentType|{}contentType[0]
         final fun <get-contentType>(): kotlin/String? // io.github.yuroyami.kiteplayer.network/KtorMediaIo.contentType.<get-contentType>|<get-contentType>(){}[0]
+    final val isDownloaded // io.github.yuroyami.kiteplayer.network/KtorMediaIo.isDownloaded|{}isDownloaded[0]
+        final fun <get-isDownloaded>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/KtorMediaIo.isDownloaded.<get-isDownloaded>|<get-isDownloaded>(){}[0]
     final val location // io.github.yuroyami.kiteplayer.network/KtorMediaIo.location|{}location[0]
         final fun <get-location>(): kotlin/String // io.github.yuroyami.kiteplayer.network/KtorMediaIo.location.<get-location>|<get-location>(){}[0]
     final val seekable // io.github.yuroyami.kiteplayer.network/KtorMediaIo.seekable|{}seekable[0]

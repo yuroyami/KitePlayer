@@ -56,7 +56,24 @@ public class DashManifest(
      * manifest that names one location at every level, which is most of them.
      */
     public val alternativeBaseUrls: List<DashBaseUrls> = emptyList(),
+    /** The `ContentSteering` element: where the service says which location to read from (#1426), or null. */
+    public val contentSteering: DashContentSteering? = null,
 ) {
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        isDynamic: Boolean,
+        durationMicros: Long?,
+        periods: List<DashPeriod>,
+        baseUrl: String,
+        availabilityStartTimeMicros: Long? = null,
+        minimumUpdatePeriodMicros: Long? = null,
+        timeShiftBufferDepthMicros: Long? = null,
+        suggestedPresentationDelayMicros: Long? = null,
+        location: String? = null,
+        utcTimings: List<DashUtcTiming> = emptyList(),
+        alternativeBaseUrls: List<DashBaseUrls> = emptyList(),
+    ) : this(isDynamic, durationMicros, periods, baseUrl, availabilityStartTimeMicros, minimumUpdatePeriodMicros, timeShiftBufferDepthMicros, suggestedPresentationDelayMicros, location, utcTimings, alternativeBaseUrls, null)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is DashManifest) return false
@@ -70,7 +87,8 @@ public class DashManifest(
             suggestedPresentationDelayMicros == other.suggestedPresentationDelayMicros &&
             location == other.location &&
             utcTimings == other.utcTimings &&
-            alternativeBaseUrls == other.alternativeBaseUrls
+            alternativeBaseUrls == other.alternativeBaseUrls &&
+            contentSteering == other.contentSteering
     }
 
     override fun hashCode(): Int {
@@ -85,6 +103,7 @@ public class DashManifest(
         result = 31 * result + location.hashCode()
         result = 31 * result + utcTimings.hashCode()
         result = 31 * result + alternativeBaseUrls.hashCode()
+        result = 31 * result + contentSteering.hashCode()
         return result
     }
 
@@ -94,7 +113,8 @@ public class DashManifest(
             "minimumUpdatePeriodMicros=$minimumUpdatePeriodMicros, " +
             "timeShiftBufferDepthMicros=$timeShiftBufferDepthMicros, " +
             "suggestedPresentationDelayMicros=$suggestedPresentationDelayMicros, location=$location, " +
-            "utcTimings=$utcTimings, alternativeBaseUrls=$alternativeBaseUrls)"
+            "utcTimings=$utcTimings, alternativeBaseUrls=$alternativeBaseUrls, " +
+            "contentSteering=$contentSteering)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -109,6 +129,7 @@ public class DashManifest(
         location: String? = this.location,
         utcTimings: List<DashUtcTiming> = this.utcTimings,
         alternativeBaseUrls: List<DashBaseUrls> = this.alternativeBaseUrls,
+        contentSteering: DashContentSteering? = this.contentSteering,
     ): DashManifest = DashManifest(
         isDynamic = isDynamic,
         durationMicros = durationMicros,
@@ -121,6 +142,70 @@ public class DashManifest(
         location = location,
         utcTimings = utcTimings,
         alternativeBaseUrls = alternativeBaseUrls,
+        contentSteering = contentSteering,
+    )
+
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        isDynamic: Boolean = this.isDynamic,
+        durationMicros: Long? = this.durationMicros,
+        periods: List<DashPeriod> = this.periods,
+        baseUrl: String = this.baseUrl,
+        availabilityStartTimeMicros: Long? = this.availabilityStartTimeMicros,
+        minimumUpdatePeriodMicros: Long? = this.minimumUpdatePeriodMicros,
+        timeShiftBufferDepthMicros: Long? = this.timeShiftBufferDepthMicros,
+        suggestedPresentationDelayMicros: Long? = this.suggestedPresentationDelayMicros,
+        location: String? = this.location,
+        utcTimings: List<DashUtcTiming> = this.utcTimings,
+        alternativeBaseUrls: List<DashBaseUrls> = this.alternativeBaseUrls,
+    ): DashManifest = copy(
+        isDynamic = isDynamic,
+        durationMicros = durationMicros,
+        periods = periods,
+        baseUrl = baseUrl,
+        availabilityStartTimeMicros = availabilityStartTimeMicros,
+        minimumUpdatePeriodMicros = minimumUpdatePeriodMicros,
+        timeShiftBufferDepthMicros = timeShiftBufferDepthMicros,
+        suggestedPresentationDelayMicros = suggestedPresentationDelayMicros,
+        location = location,
+        utcTimings = utcTimings,
+        alternativeBaseUrls = alternativeBaseUrls,
+        contentSteering = this.contentSteering,
+    )
+}
+
+/**
+ * A manifest's `ContentSteering` element (#1426). [url] is the steering file's address, resolved and
+ * allowed by the policy. [defaultServiceLocations] are the locations to start on when the file
+ * cannot be read, the first one that the manifest has.
+ */
+public class DashContentSteering(
+    public val url: String,
+    public val defaultServiceLocations: List<String> = emptyList(),
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DashContentSteering) return false
+        return url == other.url &&
+            defaultServiceLocations == other.defaultServiceLocations
+    }
+
+    override fun hashCode(): Int {
+        var result = url.hashCode()
+        result = 31 * result + defaultServiceLocations.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "DashContentSteering(url=$url, defaultServiceLocations=$defaultServiceLocations)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        url: String = this.url,
+        defaultServiceLocations: List<String> = this.defaultServiceLocations,
+    ): DashContentSteering = DashContentSteering(
+        url = url,
+        defaultServiceLocations = defaultServiceLocations,
     )
 }
 
@@ -1134,6 +1219,12 @@ public object DashManifestParser {
                 timing.attr("schemeIdUri")?.let { DashUtcTiming(it.trim(), timing.attr("value")?.trim().orEmpty()) }
             },
             alternativeBaseUrls = alternatives.values.toList(),
+            // One that the policy refuses only leaves the stream unsteered, as a Location does.
+            contentSteering = root.child("ContentSteering")?.let { steering ->
+                val reference = steering.text?.trim()?.takeIf { it.isNotEmpty() } ?: return@let null
+                val url = runCatching { resolveUrl(UrlBase(manifestUrl), reference, policy) }.getOrNull() ?: return@let null
+                DashContentSteering(url, steering.attr("defaultServiceLocation").orEmpty().split(' ').filter { it.isNotEmpty() })
+            },
         )
     }
 

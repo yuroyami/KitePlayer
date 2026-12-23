@@ -903,6 +903,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- Android passthrough: closing the player while the output opens no longer leaves the output taken,
+  and reading the audio delay during a close is safe (#1195).
 - An item on an output with more than two seconds of delay, such as AirPlay, no longer ends with a
   false `AudioDrainIncomplete` warning, and `AudioPlayback.drain` no longer throws there (#1228).
 - An error of the sound decoder no longer ends the film. The sound skips a moment, and when the

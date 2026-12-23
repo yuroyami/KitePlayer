@@ -264,6 +264,23 @@ class AudioTrackPassthroughTest {
         listener.join()
     }
 
+    /** A track that never plays holds the drain only for what it has queued and half a second (#1156). */
+    @Test
+    fun aDrainOfATrackThatStandsStillEndsAndACancelEndsItSooner() = runBlocking {
+        val driver = PacedDriver(capacity = 10_000)
+        val sink = paced(driver)
+        sink.openPassthrough(ac3, NumberedUnits(last = 3))
+        sink.start()
+        waitFor("three units") { driver.taken.size() == 300 }
+        val started = System.nanoTime()
+        val cancelled = withTimeoutOrNull(50) { sink.drain() }
+        val took = (System.nanoTime() - started) / 1_000_000
+        assertEquals(null, cancelled)
+        assertTrue(took < 400, "the cancel ended the drain after $took ms (#1195)")
+        kotlinx.coroutines.withTimeout(10_000) { sink.drain() }
+        sink.close()
+    }
+
     /** The buffer holds a quarter of a second at the rate of the stream, and never more than at the peak (#1156). */
     @Test
     fun theTrackBufferFollowsTheBitRateOfTheStream() {
@@ -344,5 +361,36 @@ class AudioTrackPassthroughTest {
         override fun write(source: FloatArray, offsetFloats: Int, sizeFloats: Int): Int = sizeFloats
         override fun timestamp(): DriverTimestamp? = null
         override fun playbackHeadPosition(): Int = 0
+    }
+
+    /** The sink closes while the platform opens the track (#1195). */
+    @Test
+    fun aCloseDuringTheOpenReleasesTheTrack() = runBlocking {
+        val driver = PacedDriver(capacity = 300)
+        lateinit var sink: AudioTrackSink
+        sink = AudioTrackSink(
+            driverFactory = { _: AudioFormat, _: AudioContent -> error("no PCM track in this test") },
+            clock = Clock, routeGaps = HashMap(), probe = null,
+            encodedFactory = { _, _ -> sink.close(); driver }, passthroughCheck = { true },
+        )
+        assertFailsWith<IllegalStateException> { sink.openPassthrough(ac3, NumberedUnits()) }
+        assertTrue(driver.released)
+    }
+
+    /** The app shows the delay while the player closes (#1195). */
+    @Test
+    fun theLatencyOfATrackThatClosesIsNeverReadFromAReleasedOne() = runBlocking {
+        repeat(50) {
+            val driver = PacedDriver(capacity = 300)
+            val sink = paced(driver)
+            sink.openPassthrough(ac3, NumberedUnits())
+            sink.start()
+            var failure: Throwable? = null
+            val reader = Thread { runCatching { repeat(2_000) { sink.latencyNanos() } }.onFailure { failure = it } }
+            reader.start()
+            sink.close()
+            reader.join()
+            assertEquals(null, failure)
+        }
     }
 }

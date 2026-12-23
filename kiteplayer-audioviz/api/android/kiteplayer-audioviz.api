@@ -137,11 +137,50 @@ public abstract interface annotation class io/github/yuroyami/kiteplayer/audiovi
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/AudioVizBrowserKt {
-	public static final fun AudioVizBrowser (Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+	public static final fun AudioVizBrowser (Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;Landroidx/compose/ui/Modifier;Lio/github/yuroyami/kiteplayer/audioviz/AudioVizPanelLabels;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class io/github/yuroyami/kiteplayer/audioviz/AudioVizPanelLabels {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAllBackOn ()Ljava/lang/String;
+	public final fun getBack ()Ljava/lang/String;
+	public final fun getBrowse ()Ljava/lang/String;
+	public final fun getBrowseNote ()Lkotlin/jvm/functions/Function1;
+	public final fun getCorners ()Ljava/lang/String;
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getDirected ()Ljava/lang/String;
+	public final fun getDirector ()Ljava/lang/String;
+	public final fun getFinishing ()Ljava/lang/String;
+	public final fun getFringes ()Ljava/lang/String;
+	public final fun getGlow ()Ljava/lang/String;
+	public final fun getGrain ()Ljava/lang/String;
+	public final fun getMotion ()Ljava/lang/String;
+	public final fun getMusicDecides ()Ljava/lang/String;
+	public final fun getMutateNow ()Ljava/lang/String;
+	public final fun getNameOf ()Lkotlin/jvm/functions/Function1;
+	public final fun getNext ()Ljava/lang/String;
+	public final fun getNothingToTune ()Ljava/lang/String;
+	public final fun getOption ()Lkotlin/jvm/functions/Function3;
+	public final fun getPalette ()Ljava/lang/String;
+	public final fun getRecipe ()Ljava/lang/String;
+	public final fun getRecipeChanges ()Lkotlin/jvm/functions/Function1;
+	public final fun getReducedMotion ()Ljava/lang/String;
+	public final fun getReset ()Ljava/lang/String;
+	public final fun getScreenLines ()Ljava/lang/String;
+	public final fun getSearchHint ()Ljava/lang/String;
+	public final fun getSimplify ()Ljava/lang/String;
+	public final fun getTear ()Ljava/lang/String;
+	public final fun getTiming ()Lkotlin/jvm/functions/Function1;
+	public final fun getTrailResolution ()Ljava/lang/String;
+	public final fun getTrailShare ()Lkotlin/jvm/functions/Function1;
+	public final fun getTune ()Lkotlin/jvm/functions/Function1;
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/AudioVizSettingsKt {
-	public static final fun AudioVizSettings (Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;Landroidx/compose/ui/Modifier;Ljava/util/List;Landroidx/compose/runtime/Composer;II)V
+	public static final fun AudioVizSettings (Lio/github/yuroyami/kiteplayer/audioviz/AudioVizState;Landroidx/compose/ui/Modifier;Ljava/util/List;Lio/github/yuroyami/kiteplayer/audioviz/AudioVizPanelLabels;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class io/github/yuroyami/kiteplayer/audioviz/AudioVizState : java/lang/AutoCloseable {

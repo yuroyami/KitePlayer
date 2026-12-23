@@ -44,11 +44,17 @@ import kotlinx.coroutines.delay
  * The tiles draw their own copies of the drawings, so their trails stay apart from the big one, and
  * redraw at most fifteen times a second, respecting a lower [AudioVizState.framesPerSecond] cap.
  * Parameter values follow the configured drawings. Show it over a [KiteAudioViz] of the same state,
- * which keeps the analysis moving.
+ * which keeps the analysis moving. [labels] are the words, for an application in another language,
+ * and the search looks at the names that they give.
  */
 @Composable
-public fun AudioVizBrowser(state: AudioVizState, modifier: Modifier = Modifier, onPick: (Visualization) -> Unit = {}) {
-    AudioVizBrowserOf(state, modifier, onPick, makeTiles = VizCatalog::create)
+public fun AudioVizBrowser(
+    state: AudioVizState,
+    modifier: Modifier = Modifier,
+    labels: AudioVizPanelLabels = DefaultPanelLabels,
+    onPick: (Visualization) -> Unit = {},
+) {
+    AudioVizBrowserOf(state, modifier, onPick, makeTiles = VizCatalog::create, labels)
 }
 
 /** [AudioVizBrowser] over the tiles [makeTiles] makes, which a test hands drawings that count what they see (#673). */
@@ -58,6 +64,7 @@ internal fun AudioVizBrowserOf(
     modifier: Modifier,
     onPick: (Visualization) -> Unit,
     makeTiles: () -> List<Visualization>,
+    labels: AudioVizPanelLabels = DefaultPanelLabels,
 ) {
     val tiles = remember { makeTiles() }
     val previewParams = remember(state, tiles) {
@@ -90,22 +97,22 @@ internal fun AudioVizBrowserOf(
     }
 
     val wanted = query.text.toString().trim()
-    val matches = tiles.filter { VizCatalog.matchesSearch(it.name, wanted) }
+    val matches = tiles.filter { VizCatalog.matchesSearch(labels.nameOf(it.name), wanted) }
 
     Column(modifier.fillMaxSize().background(Color(0xE6070910)).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             BasicText(
-                "Browse",
+                labels.browse,
                 style = TextStyle(color = PanelColors.Bright, fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
             )
             SearchField(
                 query,
-                hint = "Search by name",
+                hint = labels.searchHint,
                 modifier = Modifier.weight(1f).widthIn(max = 300.dp),
             )
         }
         Note(
-            "${tiles.size} presets. Tap one to show it.",
+            labels.browseNote(tiles.size),
             Modifier.padding(top = 8.dp, bottom = 4.dp),
             PanelColors.Faint,
         )
@@ -144,7 +151,7 @@ internal fun AudioVizBrowserOf(
                             rest = { state.awaitMotion() },
                         )
                     }
-                    Note(tile.name, Modifier.padding(top = 4.dp))
+                    Note(labels.nameOf(tile.name), Modifier.padding(top = 4.dp))
                 }
             }
         }

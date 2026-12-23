@@ -60,13 +60,15 @@ import kotlin.math.roundToInt
  * into what the drawing reads on its next frame, so a change shows at once.
  *
  * [palettes] are the swatches offered: the built-in ones and [VizPalette.Artist] by default. Add one
- * made with `VizPalette.fromImage` to offer the album's colours.
+ * made with `VizPalette.fromImage` to offer the album's colours. [labels] are the words, for an
+ * application in another language.
  */
 @Composable
 public fun AudioVizSettings(
     state: AudioVizState,
     modifier: Modifier = Modifier,
     palettes: List<VizPalette> = DEFAULT_PALETTES,
+    labels: AudioVizPanelLabels = DefaultPanelLabels,
 ) {
     // The drawing, its genes and the stats change without telling Compose, so the panel reads them
     // again twice a second.
@@ -87,68 +89,69 @@ public fun AudioVizSettings(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Heading("Tune ${drawing.name}")
-        Params(drawing.params, tick)
+        Heading(labels.tune(labels.nameOf(drawing.name)))
+        Params(drawing.params, tick, labels)
 
         drawing.genes?.let { genes ->
-            Heading("Recipe")
-            Note("These controls shape the current visual. ${genes.changes} changes so far.")
-            for (gene in genes.all) GeneControl(gene, tick)
-            PanelButton("Mutate now") { state.mutate() }
+            Heading(labels.recipe)
+            Note(labels.recipeChanges(genes.changes))
+            for (gene in genes.all) GeneControl(gene, tick, labels)
+            PanelButton(labels.mutateNow) { state.mutate() }
         }
 
-        Heading("Palette")
+        Heading(labels.palette)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (palette in palettes) {
-                Swatch(palette.name, paletteFor(palette, drawing), chosen = palette === state.palette) { state.palette = palette }
+                Swatch(labels.nameOf(palette.name), paletteFor(palette, drawing), chosen = palette === state.palette) { state.palette = palette }
             }
         }
-        Note(state.palette.name)
+        Note(labels.nameOf(state.palette.name))
 
         // The drawing on screen, and the one on its way in.
         val shown = listOfNotNull(drawing, state.director.incoming.takeIf { state.directed })
-        Finishing(state, shown.map { it.post.calmed(state.reducedMotion) })
+        Finishing(state, shown.map { it.post.calmed(state.reducedMotion) }, labels)
 
-        Heading("Detail")
-        Detail(state, tick, shown)
+        Heading(labels.detail)
+        Detail(state, tick, shown, labels)
 
-        Heading("Motion")
-        Toggle("Reduced motion", state.reducedMotion) { state.reducedMotion = it }
+        Heading(labels.motion)
+        Toggle(labels.reducedMotion, state.reducedMotion) { state.reducedMotion = it }
 
-        Heading("Director")
-        Toggle("Change drawings with the music", state.directed) { state.directed = it }
-        Transition(state)
+        Heading(labels.director)
+        Toggle(labels.directed, state.directed) { state.directed = it }
+        Transition(state, labels)
     }
 }
 
 /** The drawing's own settings, with a button that puts them back. */
 @Composable
-private fun Params(params: List<VizParam>, tick: Int) {
+private fun Params(params: List<VizParam>, tick: Int, labels: AudioVizPanelLabels) {
     if (params.isEmpty()) {
-        Note("This drawing has nothing of its own to tune.")
+        Note(labels.nothingToTune)
         return
     }
     var resets by remember(params) { mutableIntStateOf(0) }
     for (param in params) {
         if (!param.shownWhen()) continue
+        val name = labels.nameOf(param.name)
         var value by remember(param) { mutableFloatStateOf(param.value) }
         LaunchedEffect(param, tick, resets) { value = param.value }
         if (param.toggle) {
-            Toggle(param.name, value >= 0.5f) {
+            Toggle(name, value >= 0.5f) {
                 param.value = if (it) 1f else 0f
                 value = param.value
             }
         } else {
-            val label = param.choices.getOrNull((value - param.min).roundToInt())
+            val label = param.choices.getOrNull((value - param.min).roundToInt())?.let(labels.nameOf)
                 ?: if (param.step >= 1f) value.roundToInt().toString() else value.hundredths()
-            Note("${param.name}  $label")
-            Slider(param.name, value, param.min..param.max) {
+            Note("$name  $label")
+            Slider(name, value, param.min..param.max) {
                 param.value = it
                 value = param.value
             }
         }
     }
-    PanelButton("Reset") {
+    PanelButton(labels.reset) {
         params.forEach { it.reset() }
         resets++
     }
@@ -156,24 +159,25 @@ private fun Params(params: List<VizParam>, tick: Int) {
 
 /** One gene of the recipe: a slider for a number, a tick box for a switch, chips for a choice. */
 @Composable
-private fun GeneControl(gene: Gene, tick: Int) {
+private fun GeneControl(gene: Gene, tick: Int, labels: AudioVizPanelLabels) {
+    val name = labels.nameOf(gene.name)
     when (gene) {
         is NumberGene -> {
             var value by remember(gene) { mutableFloatStateOf(gene.target) }
             // Follows the song's own changes; while a finger drags, the two are the same number.
             LaunchedEffect(gene, tick) { value = gene.target }
-            Note("${gene.name}  ${value.hundredths()}")
-            Slider(gene.name, value, gene.min..gene.max) {
+            Note("$name  ${value.hundredths()}")
+            Slider(name, value, gene.min..gene.max) {
                 value = it
                 gene.target = it
             }
         }
-        is ChoiceGene if gene.options == 2 -> Toggle(gene.name, gene.value == 1) { gene.choose(if (it) 1 else 0) }
+        is ChoiceGene if gene.options == 2 -> Toggle(name, gene.value == 1) { gene.choose(if (it) 1 else 0) }
         is ChoiceGene -> {
-            Note(gene.name)
+            Note(name)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (option in 0 until gene.options) {
-                    Chip("${option + 1}", chosen = gene.value == option) { gene.choose(option) }
+                    Chip("${option + 1}", labels.option(name, option + 1, gene.options), chosen = gene.value == option) { gene.choose(option) }
                 }
             }
         }
@@ -182,55 +186,55 @@ private fun GeneControl(gene: Gene, tick: Int) {
 
 /** The parts of the finishing pass that one of [passes] uses. The others would change nothing on screen (#1181). */
 @Composable
-private fun Finishing(state: AudioVizState, passes: List<PostSpec>) {
+private fun Finishing(state: AudioVizState, passes: List<PostSpec>, labels: AudioVizPanelLabels) {
     if (passes.all { it.isOff }) return
     val switches = state.switches
-    Heading("Finishing")
+    Heading(labels.finishing)
     if (passes.any { it.bloom > 0f }) {
-        Toggle("Glow round bright parts", switches.bloom) { state.switches = switches.copy(bloom = it) }
+        Toggle(labels.glow, switches.bloom) { state.switches = switches.copy(bloom = it) }
     }
     if (passes.any { it.aberration > 0f }) {
-        Toggle("Colour fringes at the edges", switches.aberration) { state.switches = switches.copy(aberration = it) }
+        Toggle(labels.fringes, switches.aberration) { state.switches = switches.copy(aberration = it) }
     }
     if (passes.any { it.vignette > 0f }) {
-        Toggle("Darker corners", switches.vignette) { state.switches = switches.copy(vignette = it) }
+        Toggle(labels.corners, switches.vignette) { state.switches = switches.copy(vignette = it) }
     }
-    if (passes.any { it.grain > 0f }) Toggle("Film grain", switches.grain) { state.switches = switches.copy(grain = it) }
+    if (passes.any { it.grain > 0f }) Toggle(labels.grain, switches.grain) { state.switches = switches.copy(grain = it) }
     if (passes.any { it.glitch }) {
-        Toggle("Tear when a drop lands", switches.glitch) { state.switches = switches.copy(glitch = it) }
+        Toggle(labels.tear, switches.glitch) { state.switches = switches.copy(glitch = it) }
     }
     if (passes.any { it.scanlines > 0f }) {
-        Toggle("Old screen lines", switches.scanlines) { state.switches = switches.copy(scanlines = it) }
+        Toggle(labels.screenLines, switches.scanlines) { state.switches = switches.copy(scanlines = it) }
     }
-    if (switches != PostSwitches.All) PanelButton("All back on") { state.switches = PostSwitches.All }
+    if (switches != PostSwitches.All) PanelButton(labels.allBackOn) { state.switches = PostSwitches.All }
 }
 
 /** What a frame may cost and where its time goes, with only the controls that act on one of [shown]. */
 @Composable
-private fun Detail(state: AudioVizState, tick: Int, shown: List<Visualization>) {
+private fun Detail(state: AudioVizState, tick: Int, shown: List<Visualization>, labels: AudioVizPanelLabels) {
     var scale by remember(state) { mutableFloatStateOf(state.quality.scale) }
     var dynamic by remember(state) { mutableStateOf(state.quality.dynamic) }
     if (shown.any { it.hasTrail }) {
-        Note("Trails render at ${(scale * 100).roundToInt()}% of the view")
-        Slider("Trail resolution", scale, 0.25f..1f) {
+        Note(labels.trailShare((scale * 100).roundToInt()))
+        Slider(labels.trailResolution, scale, 0.25f..1f) {
             scale = it
             state.quality.scale = it
         }
     }
     if (shown.any { it.simplifies }) {
-        Toggle("Simplify the drawing while frames run slow", dynamic) {
+        Toggle(labels.simplify, dynamic) {
             dynamic = it
             state.quality.dynamic = it
         }
     }
     // A new bar each tick: the stats change without telling Compose, so nothing else would redraw it.
     key(tick) { FrameBar(state.stats, state.refreshMillis) }
-    Note(timing(state.stats))
+    Note(labels.timing(state.stats))
 }
 
 /** How the director changes drawings: one way every time, or whichever way the music asks for. */
 @Composable
-private fun Transition(state: AudioVizState) {
+private fun Transition(state: AudioVizState, labels: AudioVizPanelLabels) {
     var preferred by remember(state) { mutableStateOf(state.director.preferred) }
     // Reduced motion allows no flash, and the strobe alternates the whole screen. The director
     // ignores a strobe then, so the panel shows that nothing is chosen rather than the strobe.
@@ -242,9 +246,9 @@ private fun Transition(state: AudioVizState) {
         state.director.preferred = preferred
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PanelButton("Back") { step(-1) }
-        Note(shown?.name ?: "Music decides")
-        PanelButton("Next") { step(1) }
+        PanelButton(labels.back) { step(-1) }
+        Note(shown?.let { labels.nameOf(it.name) } ?: labels.musicDecides)
+        PanelButton(labels.next) { step(1) }
     }
 }
 
@@ -274,7 +278,7 @@ private fun FrameBar(stats: RenderStats, refreshMillis: Float) {
     }
 }
 
-private fun timing(stats: RenderStats): String =
+internal fun timing(stats: RenderStats): String =
     "Ground ${stats.ground.hundredths()}, drawing ${stats.scene.hundredths()}, front ${stats.front.hundredths()}, " +
         "echo ${stats.warp.hundredths()}, finishing ${stats.post.hundredths()} ms. " +
         "Frame ${stats.frame.hundredths()} of ${stats.budget.hundredths()} ms, ${quality(stats)}"

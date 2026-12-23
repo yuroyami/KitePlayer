@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.Role
@@ -64,8 +65,11 @@ class SettingsAccessibilityTest {
         }
     }
 
-    private fun labels(state: AudioVizState): Set<String> {
-        val scene = ImageComposeScene(480, 6000, Density(1f), content = { AudioVizSettings(state) })
+    private fun labels(state: AudioVizState, labels: AudioVizPanelLabels = AudioVizPanelLabels()): Set<String> =
+        labels(state) { AudioVizSettings(state, labels = labels) }
+
+    private fun labels(state: AudioVizState, content: @Composable () -> Unit): Set<String> {
+        val scene = ImageComposeScene(480, 6000, Density(1f), content = content)
         try {
             scene.render(0L).close()
             return nodes(scene).flatMap { node ->
@@ -131,6 +135,35 @@ class SettingsAccessibilityTest {
             }
         }
         assertTrue(roles.containsAll(setOf(Role.Button, Role.Checkbox, Role.RadioButton)), "only $roles were measured")
+    }
+
+    /** An application in another language leaves no English word on either panel (#1318). */
+    @Test
+    fun aTranslationReachesEveryWord() {
+        fun no(text: String) = text.map { if (it.isLetter()) 'x' else it }.joinToString("")
+        val labels = AudioVizPanelLabels(
+            tune = { "xx $it" }, nothingToTune = "xx", reset = "xx", recipe = "xx", recipeChanges = { "xx $it" },
+            mutateNow = "xx", palette = "xx", finishing = "xx", glow = "xx", fringes = "xx", corners = "xx", grain = "xx",
+            tear = "xx", screenLines = "xx", allBackOn = "xx", detail = "xx", trailResolution = "xx",
+            trailShare = { "xx $it" }, simplify = "xx", timing = { "xx" }, motion = "xx", reducedMotion = "xx",
+            director = "xx", directed = "xx", musicDecides = "xx", back = "xx", next = "xx",
+            option = { group, number, count -> "$group $number/$count" }, browse = "xx", searchHint = "xx",
+            browseNote = { "xx $it" }, nameOf = ::no,
+        )
+        val state = AudioVizState(clock = { VizClockReading(0L) })
+        state.switches = PostSwitches(bloom = false)
+        val drawings = state.catalogue + Finished()
+        for (drawing in drawings) {
+            state.drawing = drawing
+            for (label in labels(state, labels)) {
+                assertTrue(label.none { it.isLetter() && it != 'x' }, "${drawing.name}: \"$label\" is not translated")
+            }
+        }
+        state.director.preferred = VizTransition.Crossfade
+        assertTrue("Crossfade" !in labels(state, labels))
+        for (label in labels(state) { AudioVizBrowser(state, labels = labels) }) {
+            assertTrue(label.none { it.isLetter() && it != 'x' }, "browser: \"$label\" is not translated")
+        }
     }
 
     private class Finished : Visualization {

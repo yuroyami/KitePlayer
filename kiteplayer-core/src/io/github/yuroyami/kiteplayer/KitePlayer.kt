@@ -240,13 +240,17 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *
      * A replaced request is not a failure: the position moved, just not to where this call asked for.
      * Concurrent callers all complete exactly once. [PlayerEvent.SeekCompleted] carries where the seek
-     * landed, which for [SeekMode.Precise] is the first frame at or after the target.
+     * landed. For [SeekMode.Precise] that is the first frame at or after the target, or the target
+     * itself when it falls inside a picture that stays on screen, such as a slide: that picture shows
+     * then, and past the last picture the last one does.
      *
      * @param to a finite position at or after zero. Past the end of the media it is clamped to the end.
      * @throws IllegalArgumentException when [to] is infinite or negative.
      * @throws IllegalStateException when nothing is open, or when the seek had to be aborted
      *         because the pipeline could not be brought to a safe boundary in time. An aborted
-     *         seek changed nothing: playback continues at the old position.
+     *         seek changed nothing: playback continues at the old position. It is thrown too when the
+     *         source moved and then gave nothing at all for ten seconds; a slow source that still
+     *         delivers is waited for.
      * A live HLS or DASH stream that lists a window of recent segments, [Progress.liveWindow], can
      * seek inside it (#677): the player opens the stream again at the segment that holds [to] and
      * decodes forward to it. A target outside the window is moved to the nearer end of it.

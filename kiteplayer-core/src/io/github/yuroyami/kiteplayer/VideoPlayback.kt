@@ -193,6 +193,12 @@ public class VideoPlayback(
      */
     private val startAtNanos = atomic(NO_START)
 
+    /**
+     * Where the first frame of this generation is entered, or [NO_START] for its own time: the target
+     * of an exact seek that lies inside a picture which stays on screen (#1126).
+     */
+    private val landsInsideUs = atomic(NO_START)
+
     private var submitted = 0L
     private var headless = 0L
     private var droppedLate = 0L
@@ -496,6 +502,15 @@ public class VideoPlayback(
     }
 
     /**
+     * Makes the first frame of this generation, which starts before [ptsUs], begin there: the clock
+     * reads [ptsUs] and the frame keeps only the rest of its slot (#1126). Called before the frame is
+     * handed over.
+     */
+    internal fun landInside(ptsUs: Long) {
+        landsInsideUs.value = ptsUs
+    }
+
+    /**
      * The frame on screen and the wall time its slot ends, which is when the frame after it is due,
      * or null before the first frame of this generation and while the frame on screen is not the
      * last one given a slot. A frame with nothing after it to measure against gets the duration it
@@ -538,7 +553,9 @@ public class VideoPlayback(
     private suspend fun present(targetNanos: Long, masterClock: Pts?, slotNanos: Long = targetNanos): Duration {
         val frame = queue.advance() ?: return IDLE_WAIT
         val now = clock.nanos()
-        videoClock.setAt(frame.pts, generation, maxOf(now, slotNanos))
+        val at = Pts(maxOf(frame.pts.micros, landsInsideUs.getAndSet(NO_START)))
+        if (at != frame.pts) frameTimerNanos -= ((at.micros - frame.pts.micros) * 1_000L / appliedSpeed).toLong()
+        videoClock.setAt(at, generation, maxOf(now, slotNanos))
         // The capture copies BEFORE ownership moves: from the renderer's first instruction the
         // frame may be recycled into a decoder pool, and a headless present closes it outright.
         captureRequest.getAndSet(null)?.let { request ->
@@ -619,6 +636,7 @@ public class VideoPlayback(
         started = false
         lastNominalUs = 0L
         startAtNanos.value = NO_START
+        landsInsideUs.value = NO_START
         // The clock is invalid anyway, so the wanted rate can apply without re-anchoring anything.
         appliedSpeed = wantedSpeed.value
         videoClock.speed = appliedSpeed

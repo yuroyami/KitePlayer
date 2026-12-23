@@ -1523,6 +1523,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * Every setting is checked before anything changes, so a memento this player refuses leaves
      * the player as it was. The volume is clamped to this player's [AudioConfig.volumeCeiling]
      * instead, because a memento from a player that allowed a boost is still a place to go back
+            stereo3dMode = snapshot.stereo3dMode,
      * to. The settings reach the player before the queue opens, so a source that cannot seek still
      * gets the saved speed; a session that was playing is stopped first for that reason. On such a
      * source the saved position is skipped and [PlaybackWarning.StartPositionIgnored] says so.
@@ -1601,6 +1602,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             core.restoreQueueOrder(memento.queueOrder)
         } else {
             setShuffle(memento.shuffle)
+        setStereo3dMode(memento.stereo3dMode)
         }
         if (memento.position > Duration.ZERO) {
             if (state.value.seekable) {

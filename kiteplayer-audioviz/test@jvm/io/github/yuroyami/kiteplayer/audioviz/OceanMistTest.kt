@@ -443,4 +443,30 @@ class OceanMistTest {
         const val SMALL_WIDTH = 240
         const val SMALL_HEIGHT = 135
     }
+
+    /** A change of form turns the rows written after it and leaves the sea already drawn where it is (#1468). */
+    @Test
+    fun aChangeOfFormDoesNotMirrorTheWholeSea() {
+        val sea = OceanMist()
+        val width = 160
+        val height = 100
+        var before = FloatArray(0)
+        var after = FloatArray(0)
+        RenderHarness.forEachFrameOf(sea, width, height, 241, VizPalette.Prism, source = { InjectedFrames.frame(null, it) },
+            beforeDraw = { state -> if (state.instant > 240.5 / 60 && before.isNotEmpty() && after.isEmpty()) sea.morph() }) { bitmap, step ->
+            if (step == 239 || step == 240) {
+                val pixels = IntArray(width * height)
+                bitmap.readPixels(pixels)
+                val light = FloatArray(pixels.size) { luma(pixels[it]) }
+                if (step == 239) before = light else after = light
+            }
+        }
+        var kept = 0f
+        var mirrored = 0f
+        for (y in height * 7 / 10 until height) for (x in 0 until width) {
+            kept += abs(after[y * width + x] - before[y * width + x])
+            mirrored += abs(after[y * width + x] - before[y * width + width - 1 - x])
+        }
+        assertTrue(kept < mirrored, "the sea moved by $kept from the picture before and by $mirrored from its mirror image")
+    }
 }

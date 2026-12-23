@@ -210,6 +210,16 @@ class HlsPlaylistsTest {
         assertNull(playlist.at(10))
     }
 
+    /** The three readers of a range gave two answers to the third and the fourth (#1351). */
+    @Test
+    fun aByteRangeReadsTheSameEverywhere() {
+        val cases = mapOf(
+            "100" to (100L to null), "100@50" to (100L to 50L), "100@x" to null, "0@50" to (0L to 50L),
+            " 100 @ 50 " to (100L to 50L), "-1" to null, "100@-1" to null, "x" to null, "" to null, "100@" to null,
+        )
+        for ((text, range) in cases) assertEquals(range, parseHlsByteRange(text), "for \"$text\"")
+    }
+
     @Test
     fun byteRangesBecomeWholeAddressesOfTheSwitch() {
         val text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI=\"all.m4s\",BYTERANGE=\"800@0\"\n" +

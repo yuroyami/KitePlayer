@@ -1,16 +1,29 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.experimental.ExperimentalObjCRefinement
+import kotlin.native.HiddenFromObjC
+
 /**
- * AES-128 in CBC mode, decryption only, as FIPS 197 and NIST SP 800-38A describe it. An HLS
- * segment under `METHOD=AES-128` is encrypted this way with PKCS7 padding (RFC 8216, section 4.3.2.4).
+ * AES-128 in CBC mode, as FIPS 197 and NIST SP 800-38A describe it. An HLS segment under
+ * `METHOD=AES-128` is encrypted this way with PKCS7 padding (RFC 8216, section 4.3.2.4).
  *
- * The common code has no cipher, and the variant switch must hold the plain bytes of an fMP4
- * segment to write it again (#565), and the TTML subtitle reader must decrypt a segment before it
- * converts it (#742). This is the twin of `kiteplayer-ffmpeg`'s; change both together. The key
- * comes from the stream's own server and the plain bytes are played, so the table lookups here
- * guard nothing that timing could give away.
+ * The common code has no cipher. The TTML reader decrypts subtitle segments here (#439), and the
+ * variant switch of `kiteplayer-ffmpeg` the segments it joins. That one must hold the plain bytes of an fMP4 segment
+ * to write it again (#565), and then encrypts the written bytes again for FFmpeg, which decrypts
+ * every segment with the key the served playlist names (#866). The key comes from the stream's own
+ * server and the plain bytes are played, so the table lookups here guard nothing that timing could
+ * give away.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
-internal object Aes128Cbc {
+@OptIn(ExperimentalAtomicApi::class, ExperimentalObjCRefinement::class)
+@HiddenFromObjC
+@KitePlayerInternalApi
+public object Aes128Cbc {
     private const val BLOCK = 16
     private const val ROUNDS = 10
 
@@ -59,10 +72,84 @@ internal object Aes128Cbc {
      * of the last block is checked and left out. Fails when [data] is not whole blocks or the
      * padding is not one, which a wrong key shows as.
      */
-    fun decrypt(data: ByteArray, key: ByteArray, iv: ByteArray, padded: Boolean = true): ByteArray {
+    public fun decrypt(data: ByteArray, key: ByteArray, iv: ByteArray, padded: Boolean = true): ByteArray {
         require(key.size == BLOCK) { "an AES-128 key has 16 bytes, not ${key.size}" }
         require(iv.size == BLOCK) { "an AES-128 IV has 16 bytes, not ${iv.size}" }
         require(data.size % BLOCK == 0 && (data.isNotEmpty() || !padded)) { "${data.size} encrypted bytes are not whole blocks of 16" }
+        val _ = decrypted.incrementAndFetch()
+        // The platform's own cipher where there is one, javax.crypto on the JVM and Android and
+        // CommonCrypto on Apple, which run the hardware's AES instructions. This Kotlin one is the
+        // fallback and the reference (#866).
+        val out = platformAesCbcDecrypt(data, key, iv) ?: decryptBlocks(data, key, iv)
+        if (!padded) return out
+        val padding = out[out.size - 1].toInt() and 0xFF
+        require(padding in 1..BLOCK && (out.size - padding until out.size).all { out[it].toInt() and 0xFF == padding }) {
+            "the decrypted bytes do not end in their padding, so the key or the IV is not the segment's"
+        }
+        return out.copyOf(out.size - padding)
+    }
+
+    /** How many times [decrypt] ran in this process, which the tests read (#866). */
+    private val decrypted = AtomicLong(0L)
+
+    /** How many times [decrypt] ran in this process. */
+    public val decryptions: Long get() = decrypted.load()
+
+    /**
+     * [data] encrypted with [key] and [iv], with PKCS7 padding added, as an HLS segment under
+     * `METHOD=AES-128` is encrypted (#866).
+     */
+    public fun encrypt(data: ByteArray, key: ByteArray, iv: ByteArray): ByteArray {
+        require(key.size == BLOCK) { "an AES-128 key has 16 bytes, not ${key.size}" }
+        require(iv.size == BLOCK) { "an AES-128 IV has 16 bytes, not ${iv.size}" }
+        val padding = BLOCK - data.size % BLOCK
+        val padded = data.copyOf(data.size + padding)
+        for (i in data.size until padded.size) padded[i] = padding.toByte()
+        return platformAesCbcEncrypt(padded, key, iv) ?: encryptBlocks(padded, key, iv)
+    }
+
+    /** [data], whole blocks, encrypted in Kotlin, with no padding added. Also the test's reference. */
+    internal fun encryptBlocks(data: ByteArray, key: ByteArray, iv: ByteArray): ByteArray {
+        require(data.size % BLOCK == 0) { "${data.size} bytes are not whole blocks of 16" }
+        val keys = roundKeys(key)
+        val out = ByteArray(data.size)
+        val state = IntArray(BLOCK)
+        val moved = IntArray(BLOCK)
+        var at = 0
+        while (at < data.size) {
+            for (i in 0 until BLOCK) {
+                val chained = if (at == 0) iv[i] else out[at - BLOCK + i]
+                state[i] = ((data[at + i].toInt() xor chained.toInt()) and 0xFF) xor keys[i]
+            }
+            for (round in 1..ROUNDS) {
+                // The substitution and the row shift in one pass: row r moves r columns left.
+                for (column in 0 until 4) {
+                    for (row in 0 until 4) moved[4 * column + row] = box[state[4 * ((column + row) and 3) + row]]
+                }
+                if (round == ROUNDS) {
+                    for (i in 0 until BLOCK) state[i] = moved[i] xor keys[round * BLOCK + i]
+                } else {
+                    for (column in 0 until 4) {
+                        val a = moved[4 * column]
+                        val b = moved[4 * column + 1]
+                        val c = moved[4 * column + 2]
+                        val d = moved[4 * column + 3]
+                        state[4 * column] = double(a) xor double(b) xor b xor c xor d
+                        state[4 * column + 1] = a xor double(b) xor double(c) xor c xor d
+                        state[4 * column + 2] = a xor b xor double(c) xor double(d) xor d
+                        state[4 * column + 3] = double(a) xor a xor b xor c xor double(d)
+                    }
+                    for (i in 0 until BLOCK) state[i] = state[i] xor keys[round * BLOCK + i]
+                }
+            }
+            for (i in 0 until BLOCK) out[at + i] = state[i].toByte()
+            at += BLOCK
+        }
+        return out
+    }
+
+    /** [data], whole blocks, decrypted in Kotlin, with no padding taken off. Also the test's reference. */
+    internal fun decryptBlocks(data: ByteArray, key: ByteArray, iv: ByteArray): ByteArray {
         val keys = roundKeys(key)
         val out = ByteArray(data.size)
         val state = IntArray(BLOCK)
@@ -97,12 +184,7 @@ internal object Aes128Cbc {
             }
             at += BLOCK
         }
-        if (!padded) return out
-        val padding = out[out.size - 1].toInt() and 0xFF
-        require(padding in 1..BLOCK && (out.size - padding until out.size).all { out[it].toInt() and 0xFF == padding }) {
-            "the decrypted bytes do not end in their padding, so the key or the IV is not the segment's"
-        }
-        return out.copyOf(out.size - padding)
+        return out
     }
 
     /** The eleven round keys of [key], one byte to an entry. */
@@ -132,3 +214,15 @@ internal object Aes128Cbc {
         return keys
     }
 }
+
+/**
+ * [data], whole blocks of AES-128-CBC, decrypted by the platform's own cipher with no padding taken
+ * off, or null where the platform has none to offer (#866).
+ */
+internal expect fun platformAesCbcDecrypt(data: ByteArray, key: ByteArray, iv: ByteArray): ByteArray?
+
+/**
+ * [data], whole blocks, encrypted with AES-128-CBC by the platform's own cipher with no padding
+ * added, or null where the platform has none to offer (#866).
+ */
+internal expect fun platformAesCbcEncrypt(data: ByteArray, key: ByteArray, iv: ByteArray): ByteArray?

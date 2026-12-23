@@ -265,9 +265,7 @@ internal class SmoothHlsMediaIo(
             0, 0, 0, target.sampleEntryBytes,
         )
         return try {
-            val first = Fmp4.fragments(bytes, source).firstNotNullOfOrNull { it.samples.firstOrNull() }?.decodeTime ?: 0L
-            val shift = Fmp4Rewrite.micros(start, target.timescale) - Fmp4Rewrite.micros(first, target.timescale)
-            Fmp4Rewrite.rewriteAll(bytes, listOf(Fmp4Rewrite.Plan(source, target, shift, null)))
+            Fmp4Rewrite.rewriteAll(bytes, source, target, start)
         } catch (refused: Fmp4UnsupportedException) {
             // FFmpeg skips a fragment it cannot open, so the stream plays on past it.
             KiteLog.log("KiteSmooth", "a fragment is skipped: ${refused.message}")

@@ -115,8 +115,8 @@ public class HlsLowLatencyPlaylist {
                     val address = Playlists.resolve(base, attributes["URI"] ?: return null)
                     val duration = attributes["DURATION"]?.takeIf { it.toDoubleOrNull() != null } ?: return null
                     val bytes = attributes["BYTERANGE"]?.let { value ->
-                        val length = value.substringBefore('@').toLongOrNull() ?: return null
-                        val offset = if ('@' in value) value.substringAfter('@').toLongOrNull() ?: return null else partEnds[address] ?: 0L
+                        val (length, stated) = parseHlsByteRange(value) ?: return null
+                        val offset = stated ?: partEnds[address] ?: 0L
                         partEnds[address] = offset + length
                         length to offset
                     }

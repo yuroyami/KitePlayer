@@ -586,6 +586,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- The subtitle layer of `KitePlayerView` on Android draws a subtitle picture whose array is longer
+  than needed, and its bitmaps are ready before the draw, so the main thread no longer builds them
+  (#1420).
 - With the flash guard on, `KitePlayerView` on Android takes the standard range variant of a stream
   that has one, and a guard that cannot reach the pictures sends
   `PlaybackWarning.FlashGuardUnavailable` (#1402).

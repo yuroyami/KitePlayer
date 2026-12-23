@@ -24,65 +24,72 @@ internal class SubtitleOverlayView(context: Context) : View(context) {
         isFilterBitmap = true
     }
     private val destination = RectF()
-    private val bitmaps = mutableListOf<Bitmap?>()
-    private var overlay: SubtitleOverlay? = null
-    private var bitmapHash: Long = Long.MIN_VALUE
+    private val pictures = OverlayPictures(::uploadPremultiplied)
+    private var shown: PreparedOverlay<Bitmap>? = null
 
     init {
         setWillNotDraw(false)
     }
 
-    /** Must run on the main thread. Pixel uploads happen only when [SubtitleOverlay.contentHash] changes. */
-    fun showOverlay(value: SubtitleOverlay?) {
-        overlay = value
-        if (value == null || value.contentHash != bitmapHash) retireBitmaps()
+    /**
+     * Builds the bitmaps of [overlay]. Call it off the main thread, except to clear the layer: a sign of
+     * 2400x1080 is 10 MB, and one can come with nearly every picture (#1420). Show the answer with [show].
+     */
+    fun prepare(overlay: SubtitleOverlay?): PreparedOverlay<Bitmap>? = pictures.prepare(overlay)
+
+    /** Must run on the main thread. */
+    fun show(value: PreparedOverlay<Bitmap>?) {
+        shown = value
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val active = overlay ?: return
-        if (bitmapHash != active.contentHash) {
-            retireBitmaps()
-            active.images.forEach { image -> bitmaps += bitmapFor(image) }
-            bitmapHash = active.contentHash
-        }
-        active.images.forEachIndexed { index, image ->
-            val bitmap = bitmaps.getOrNull(index) ?: return@forEachIndexed
-            val box = overlayDestination(width, height, active, image) ?: return@forEachIndexed
+        val active = shown ?: return
+        active.overlay.images.forEachIndexed { index, image ->
+            val bitmap = active.pictures.getOrNull(index) ?: return@forEachIndexed
+            val box = overlayDestination(width, height, active.overlay, image) ?: return@forEachIndexed
             destination.set(box.left, box.top, box.right, box.bottom)
             canvas.drawBitmap(bitmap, null, destination, paint)
         }
     }
+}
 
-    override fun onDetachedFromWindow() {
-        dropBitmaps()
-        super.onDetachedFromWindow()
+/**
+ * Raw copy: the cue bytes are PREMULTIPLIED (the RgbaBitmap contract since the 2026-08-17 audit) and
+ * ARGB_8888 stores premultiplied, so any conversion here is one premultiply too many. The bitmap is
+ * written once, before the system draws it. Nothing recycles it: a hardware-accelerated View records
+ * Bitmap references for RenderThread, and a recycle can come before that thread is done with it.
+ */
+private fun uploadPremultiplied(rgba: ByteArray, width: Int, height: Int): Bitmap =
+    PixelBuffer.ofBytes(rgba, width, height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied).toAndroidBitmap()
+
+/** An overlay with the finished picture of each of its images, or null for one with no pixels. */
+internal class PreparedOverlay<P : Any>(val overlay: SubtitleOverlay, val pictures: List<P?>)
+
+/** Turns overlays into pictures with [upload], once for each [SubtitleOverlay.contentHash]. Any thread. */
+internal class OverlayPictures<P : Any>(private val upload: (ByteArray, Int, Int) -> P) {
+    private var last: PreparedOverlay<P>? = null
+
+    @Synchronized
+    fun prepare(overlay: SubtitleOverlay?): PreparedOverlay<P>? {
+        val before = last
+        last = when {
+            overlay == null -> null
+            before != null && before.overlay.contentHash == overlay.contentHash -> PreparedOverlay(overlay, before.pictures)
+            else -> PreparedOverlay(overlay, overlay.images.map(::pictureOf))
+        }
+        return last
     }
 
-    private fun bitmapFor(image: OverlayImage): Bitmap? {
+    private fun pictureOf(image: OverlayImage): P? {
         val rgba = image.bitmap.pixels
         val width = image.bitmap.width
         val height = image.bitmap.height
         if (width <= 0 || height <= 0) return null
-        val count = width.toLong() * height.toLong()
-        if (count > Int.MAX_VALUE || rgba.size.toLong() != count * RGBA_BYTES) return null
-        // Raw copy: the cue bytes are PREMULTIPLIED (the RgbaBitmap contract since the
-        // 2026-08-17 audit) and ARGB_8888 stores premultiplied, so any conversion here is one
-        // premultiply too many; the old straight-colour path darkened every antialiased edge
-        // Mutable but written exactly once, before HWUI ever samples it.
-        return PixelBuffer.ofBytes(rgba, width, height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied).toAndroidBitmap()
-    }
-
-    private fun retireBitmaps() {
-        // A hardware-accelerated View records Bitmap references for RenderThread. Explicit recycle
-        // can invalidate the prior display list before that thread consumes it, so retirement is GC-owned.
-        dropBitmaps()
-    }
-
-    private fun dropBitmaps() {
-        bitmaps.clear()
-        bitmapHash = Long.MIN_VALUE
+        // A longer array is allowed, as one from a pool is: only its first bytes are the picture.
+        if (rgba.size < width.toLong() * height * RGBA_BYTES) return null
+        return upload(rgba, width, height)
     }
 
     private companion object {

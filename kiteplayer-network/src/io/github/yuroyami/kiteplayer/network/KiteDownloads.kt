@@ -46,6 +46,11 @@ public object KiteDownloads {
      * in [store] is not fetched again, and a file that stopped in the middle goes on from there. It
      * starts again when the file changed on the server, or when the server gives no ranges.
      *
+     * A call with another [selection] than the last one reads the playlist or the manifest from the
+     * server again and fetches what the new choice adds (#1118). What only the old choice named
+     * stays until the new download is finished, so the item plays offline as before until then, and
+     * is removed after that.
+     *
      * A live stream, one whose playlist or manifest can still grow, is refused with [io.github.yuroyami.kiteplayer.PlaybackException], and so is a failed
      * request. The item's headers go with every request. The files are read and written off the
      * thread that collects.
@@ -77,8 +82,7 @@ public object KiteDownloads {
      * counted; only the next run looks at the files themselves.
      */
     public fun status(item: MediaItem, store: SegmentStore): DownloadProgress? {
-        val name = Downloads(store, offline = false, item.uri).stateName
-        val state = store.open(name).use { entry -> entry.record?.let(DownloadState::decode) } ?: return null
+        val state = Downloads(store, offline = false, item.uri).state() ?: return null
         return DownloadProgress(state.done, state.total, state.bytes)
     }
 
@@ -133,6 +137,14 @@ public class DownloadSelection(
         result = 31 * result + subtitleLanguages.hashCode()
         return result
     }
+
+    /** This choice as one line, which a download keeps to notice another one. */
+    internal fun key(): String = listOf(
+        maxVideoHeight?.toString().orEmpty(),
+        maxBitrate?.toString().orEmpty(),
+        audioLanguages.joinToString(",").lowercase(),
+        subtitleLanguages.joinToString(",").lowercase(),
+    ).joinToString(";").replace('\n', ' ')
 
     override fun toString(): String =
         "DownloadSelection(maxVideoHeight=$maxVideoHeight, maxBitrate=$maxBitrate, " +

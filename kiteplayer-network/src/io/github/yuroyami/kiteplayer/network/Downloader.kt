@@ -35,13 +35,27 @@ internal class Downloader(
     /** What a download needs: the [bodies] already read, the root first, and the address of every other resource by its name. */
     private class Plan(val bodies: List<Body>, val addresses: Map<String, String>)
 
+    /** The choice that the stored root was cut down to, or null when none is stored. */
+    private var stored: String? = null
+
+    /**
+     * The stored root names only what an earlier choice took. So another choice reads the root from
+     * the server, and leaves the stored one until everything the new one names is there. An item
+     * that was finished still plays offline while its quality or its languages change (#1118).
+     */
     suspend fun run(client: HttpClient, progress: suspend (DownloadProgress) -> Unit) {
+        val key = selection.key()
+        if (holds(downloads.name(item.uri))) stored = downloads.state()?.selection.orEmpty()
+        val changes = stored != null && stored != key
+        if (changes) downloads.refetched = item.uri
         val root = KtorMediaIo.open(item.uri, client, item.headers, HttpReaderPolicy(), redirects = null, downloads = downloads)
         root.use {
             val plan = plan(root)
-            downloads.list(plan.bodies.map { it.name } + plan.addresses.keys)
+            val names = plan.bodies.mapTo(LinkedHashSet()) { it.name } + plan.addresses.keys
+            downloads.list((names + downloads.listed()).toList())
             total = plan.bodies.size + plan.addresses.size
             for (body in plan.bodies) {
+                if (changes && body === plan.bodies.first()) continue
                 if (!holds(body.name)) put(body)
                 done++
                 bytes += body.bytes.size
@@ -54,6 +68,17 @@ internal class Downloader(
                 bytes += part?.end ?: 0
                 if (part != null && part.end >= part.record.size) done++ else missing[name] = address
             }
+            if (!changes) stored = key
+            fun finishWhenWhole() {
+                if (changes && done == total - 1) {
+                    put(plan.bodies.first())
+                    stored = key
+                    done++
+                    bytes += plan.bodies.first().bytes.size
+                }
+                if (done == total) downloads.keepOnly(names)
+            }
+            finishWhenWhole()
             report(progress)
             for ((name, address) in missing) {
                 bytes += fetch(root, name, address) { moved ->
@@ -61,6 +86,7 @@ internal class Downloader(
                     report(progress)
                 }
                 done++
+                finishWhenWhole()
                 report(progress)
             }
         }
@@ -68,7 +94,7 @@ internal class Downloader(
 
     /** Writes how far the download has come where [KiteDownloads.status] reads it, and tells [progress]. */
     private suspend fun report(progress: suspend (DownloadProgress) -> Unit) {
-        store.open(downloads.stateName).use { it.putRecord(DownloadState(done, total, bytes).encode()) }
+        store.open(downloads.stateName).use { it.putRecord(DownloadState(done, total, bytes, stored.orEmpty()).encode()) }
         progress(DownloadProgress(done, total, bytes))
     }
 
@@ -193,6 +219,7 @@ internal class Downloader(
 
     /** Stores [body] whole. */
     private fun put(body: Body) {
+        store.remove(body.name)
         store.open(body.name).use { entry ->
             entry.write(0).use { writer ->
                 writer.write(body.bytes, 0, body.bytes.size)

@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
@@ -9,6 +10,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -126,6 +128,48 @@ class KiteDownloadsTest {
         serveOneFile(short, tag = "\"three\"")
         assertTrue(download(item).finished)
         assertContentEquals(short, offline("/film.mp4", item))
+    }
+
+    /** A master playlist with one picture and the sound in English and in French. */
+    private fun serveTwoLanguages() {
+        server.put(
+            "/film.m3u8",
+            "#EXTM3U\n" +
+                "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"English\",LANGUAGE=\"en\",DEFAULT=YES,URI=\"en.m3u8\"\n" +
+                "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"French\",LANGUAGE=\"fr\",URI=\"fr.m3u8\"\n" +
+                "#EXT-X-STREAM-INF:BANDWIDTH=1000,AUDIO=\"a\"\nvideo.m3u8\n",
+        )
+        for (name in listOf("en", "fr", "video")) {
+            server.put("/$name.m3u8", playlist("$name-1.ts", "$name-2.ts"))
+            for (part in 1..2) server.put("/$name-$part.ts", ByteArray(100 * part) { name[0].code.toByte() })
+        }
+    }
+
+    @Test
+    fun anotherChoiceFetchesWhatItAdds() = runBlocking {
+        serveTwoLanguages()
+        val film = item("/film.m3u8")
+        assertTrue(download(film, DownloadSelection(audioLanguages = listOf("en"))).finished)
+        server.take()
+        val both = DownloadSelection(audioLanguages = listOf("en", "fr"))
+        // Stopped in the middle, the item still plays with the old choice.
+        val stopped = KiteDownloads.download(film, both, store).first()
+        assertFalse(stopped.finished)
+        assertFalse("fr.m3u8" in offline("/film.m3u8", film).decodeToString(), "the new playlist came before its segments")
+        assertTrue(download(film, both).finished)
+        val asked = server.take()
+        assertEquals(setOf("/film.m3u8", "/fr.m3u8", "/fr-1.ts", "/fr-2.ts"), asked.toSet(), "asked for $asked")
+        for (name in listOf("en", "fr", "video")) assertEquals(200, offline("/$name-2.ts", film).size)
+        assertTrue("fr.m3u8" in offline("/film.m3u8", film).decodeToString() && "en.m3u8" in offline("/film.m3u8", film).decodeToString())
+        // French alone drops the English sound.
+        val last = download(film, DownloadSelection(audioLanguages = listOf("fr")))
+        assertEquals(KiteDownloads.status(film, store), last)
+        assertTrue(last.finished)
+        assertEquals(listOf("/film.m3u8"), server.take())
+        assertFailsWith<PlaybackException> { offline("/en-1.ts", film) }
+        assertEquals(200, offline("/fr-2.ts", film).size)
+        KiteDownloads.remove(film, store)
+        assertEquals(emptySet(), kept())
     }
 
     @Test

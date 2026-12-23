@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteffmpeg.FieldOrder
 import io.github.yuroyami.kiteffmpeg.Frame
 import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
 import io.github.yuroyami.kiteffmpeg.MediaSource
@@ -15,6 +16,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToLong
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.microseconds
 
 /**
  * One preview image: a complete file in [format], [width] by [height] pixels, taken at
@@ -75,6 +77,10 @@ public object Thumbnails {
      * two positions. On the web the browser draws and encodes the images, on wasmJs in a browser or
      * a worker (#1235).
      *
+     * With [exact] false each image is the keyframe at or before its position (#1274), and its
+     * [Thumbnail.position] says where that is. One keyframe decodes in a tenth of the time, which
+     * suits a grid of pictures or a film with keyframes close together.
+     *
      * @throws IllegalArgumentException for an item with no video stream, or a [maxWidth] below one
      * @throws io.github.yuroyami.kiteffmpeg.FFmpegException when the open, a seek or a decode fails
      */
@@ -84,6 +90,7 @@ public object Thumbnails {
         positions: List<Duration>,
         maxWidth: Int = 320,
         format: SnapshotFormat = SnapshotFormat.Jpeg,
+        exact: Boolean = true,
     ): List<Thumbnail> = withContext(blockingWork) {
         require(maxWidth > 0) { "maxWidth must be positive, was $maxWidth" }
         val taken = arrayOfNulls<Thumbnail>(positions.size)
@@ -94,12 +101,7 @@ public object Thumbnails {
             val stream = source.primaryVideo
                 ?: throw IllegalArgumentException("${item.label} has no video stream to take a thumbnail from")
             val frameRate = stream.video?.frameRate ?: Rational(25, 1)
-            val shown = ShownAs(
-                crop = stream.video?.crop?.let { PictureCrop(top = it.top, bottom = it.bottom, left = it.left, right = it.right) },
-                rotationDegrees = stream.rotationDegrees,
-                mirrored = stream.mirrored,
-                maxWidth = maxWidth,
-            )
+            val shown = stream.shownAs(maxWidth)
             val writer = browserImages?.writer(format) ?: FFmpegImageWriter(format, frameRate)
             val pictures = ShownPictures(source, stream)
             try {
@@ -108,6 +110,13 @@ public object Thumbnails {
                 for (slot in mine.sortedBy { positions[it] }) taken[slot] = run take@{
                     val position = positions[slot]
                     ensureActive()
+                    if (!exact) {
+                        val keyframe = pictures.keyframeAt(position.inWholeMicroseconds - place.atUs)
+                            ?: throw IllegalArgumentException("the video stream has no picture to take a thumbnail from")
+                        val image = writer.write(keyframe.picture, shown)
+                        val at = keyframe.startUs?.let { (it + place.atUs).microseconds } ?: position
+                        return@take Thumbnail(at, image.width, image.height, image.bytes, format)
+                    }
                     val decoded = pictures.at(position.inWholeMicroseconds - place.atUs)
                         ?: return@take checkNotNull(last).copy(position = position)
                     val software = if (decoded.info.isHardware) decoded.use { it.downloadFromHardware() } else decoded
@@ -121,13 +130,34 @@ public object Thumbnails {
         }
         taken.map { checkNotNull(it) }
     }
+
+    /** [at] from before its `exact`, kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(Exception::class)
+    public suspend fun at(
+        item: MediaItem,
+        positions: List<Duration>,
+        maxWidth: Int = 320,
+        format: SnapshotFormat = SnapshotFormat.Jpeg,
+    ): List<Thumbnail> = at(item, positions, maxWidth, format, exact = true)
 }
+
+/** How a renderer shows this stream's pictures, at most [maxWidth] wide. */
+internal fun StreamInfo.shownAs(maxWidth: Int): ShownAs = ShownAs(
+    crop = video?.crop?.let { PictureCrop(top = it.top, bottom = it.bottom, left = it.left, right = it.right) },
+    rotationDegrees = rotationDegrees,
+    mirrored = mirrored,
+    maxWidth = maxWidth,
+)
+
+/** A keyframe, which the caller closes, and where it is shown in the film, when it says. */
+internal class Keyframe(val picture: Frame, val startUs: Long?)
 
 /**
  * The pictures of [stream] that are on screen at places of its film, through one decoder (#1202).
  * Asked in rising order it decodes on to a place less than two seconds ahead, and seeks for any other.
  */
-private class ShownPictures(private val source: MediaSource, private val stream: StreamInfo) : AutoCloseable {
+internal class ShownPictures(private val source: MediaSource, private val stream: StreamInfo) : AutoCloseable {
     private val decoder = source.openDecoder(stream)
     private val reader = try {
         source.openPacketReader(listOf(stream))
@@ -169,6 +199,52 @@ private class ShownPictures(private val source: MediaSource, private val stream:
         next = null
         givenUs = startOf(first)
         return first
+    }
+
+    /**
+     * The keyframe at or before [micros] (#1274), or the first one for a place before it. Null when
+     * the stream has none.
+     */
+    suspend fun keyframeAt(micros: Long): Keyframe? {
+        // A container with no index can land past the place it was asked for.
+        for (back in longArrayOf(0L, 2_000_000L, 20_000_000L, Long.MAX_VALUE)) {
+            val from = if (back >= micros) 0L else micros - back
+            moveTo(from)
+            val frame = keyframeAhead() ?: run {
+                // One packet was not a whole picture, so the decoder gets what follows too.
+                moveTo(from)
+                decode()
+            }
+            if (frame != null) {
+                val at = startOf(frame)
+                if (from == 0L || at == null || at <= micros) return Keyframe(frame, at)
+                frame.close()
+            }
+            if (from == 0L) break
+        }
+        return null
+    }
+
+    /** The next keyframe, decoded alone, or null when it does not decode alone or there is none. */
+    private suspend fun keyframeAhead(): Frame? {
+        // The two fields of an interlaced picture can be two packets.
+        val order = stream.video?.fieldOrder
+        if (order == FieldOrder.TopFirst || order == FieldOrder.BottomFirst) return null
+        fresh = false
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val packet = reader.read() ?: return null
+            packet.use { if (it.isKeyframe && decoder.send(it)) return drained() }
+        }
+    }
+
+    private fun drained(): Frame? {
+        draining = true
+        while (!decoder.isDrained) {
+            decoder.receive()?.let { return it }
+            val _ = decoder.send(null)
+        }
+        return null
     }
 
     private fun moveTo(from: Long) {

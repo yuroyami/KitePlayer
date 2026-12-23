@@ -126,6 +126,33 @@ class ThumbnailsTest {
         harness.close()
     }
 
+    /** A picture made from the film is worth its decode for the newest place only (#1274). */
+    @Test
+    fun ofTheAsksThatWaitForAFilmPictureOnlyTheNewestGetsOne() = runTest {
+        val made = mutableListOf<Long>()
+        val film = object : PlayerThumbnails {
+            val inner = StreamPictures()
+            override val set = inner.set
+            override val newestOnly = true
+            override suspend fun at(position: Pts): StreamThumbnail? {
+                made += position.micros
+                kotlinx.coroutines.delay(200)
+                return inner.at(position)
+            }
+        }
+        val harness = opened(MediaItem("scripted://media"), MediaScript(durationUs = 60_000_000, thumbnails = film))
+        val answers = arrayOfNulls<StreamThumbnail>(20)
+        val asks = List(20) { step ->
+            launch { answers[step] = harness.core.thumbnailAt((step + 1).seconds) }.also { harness.run(5.milliseconds) }
+        }
+        asks.forEach { it.join() }
+        assertEquals(listOf(1_000_000L, 20_000_000L), made, "the first ask ran, and of those that waited the last")
+        assertNotNull(answers.first())
+        assertNotNull(answers.last())
+        assertTrue(answers.slice(1..18).all { it == null })
+        harness.close()
+    }
+
     @Test
     fun aStreamsPicturesAreListedAndAnswerForAPosition() = runTest {
         val pictures = StreamPictures()

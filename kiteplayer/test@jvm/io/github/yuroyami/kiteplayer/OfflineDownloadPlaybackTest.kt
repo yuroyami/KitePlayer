@@ -69,11 +69,22 @@ class OfflineDownloadPlaybackTest {
         }
         val root = "http://127.0.0.1:${server.address.port}"
 
-        fun take(): List<String> = asked.toList().also { asked.clear() }
+        /** What was asked since the last call, once the server is quiet: a cancelled request can still arrive late. */
+        fun take(): List<String> {
+            do {
+                val before = asked.size
+                Thread.sleep(QUIET_MILLIS)
+            } while (asked.size != before)
+            return asked.toList().also { asked.clear() }
+        }
 
         override fun close() {
             server.stop(0)
             executor.shutdownNow()
+        }
+
+        private companion object {
+            const val QUIET_MILLIS = 300L
         }
     }
 

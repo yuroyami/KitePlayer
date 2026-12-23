@@ -504,6 +504,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An MPEG-TS HLS stream with many ad breaks starts sooner, because the player reads its parts eight
+  at a time (#1180).
 - A signed address that expires a second time after a seek back is renewed again, where playback
   ended (#1177).
 - `KitePlayerWorker` opens a live stream at `DemuxPolicy.liveStart` (#1174).

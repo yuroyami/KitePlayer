@@ -466,4 +466,42 @@ class HlsRunsTest {
         assertTrue("#EXT-X-BYTERANGE:100@110\nall.mp4\n" in first && "#EXT-X-PROGRAM-DATE-TIME" in first, first)
         assertNull(hlsWindow(text, 4L..9L), "a window with no segment")
     }
+
+    /** A finished MPEG-TS playlist called [name] of one segment for each of [parts], each a part of its own. */
+    private fun partsOf(name: String, parts: Int, type: String = "ts") = buildString {
+        append("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-PLAYLIST-TYPE:VOD\n")
+        for (n in 0 until parts) {
+            if (n > 0) append("#EXT-X-DISCONTINUITY\n")
+            append("#EXTINF:6.000000,\n$name-$n.$type\n")
+        }
+        append("#EXT-X-ENDLIST\n")
+    }
+
+    /** An hour of catch-up television: 25 parts, each checked for its codecs, and no subtitle segment asked (#1180). */
+    @Test
+    fun aStreamOfManyPartsAsksEachPartOnceAndNoSubtitles() = runTest {
+        val stream = Stream()
+        val words = "https://cdn.test/words.m3u8"
+        stream[low] = partsOf("low", 25)
+        stream[high] = partsOf("high", 25)
+        stream[words] = partsOf("words", 25, "vtt")
+        for (n in 0 until 25) stream.files["https://cdn.test/low-$n.ts"] = TsBytes.segment(if (n == 24) 0x24 else 0x1B)
+        val switch = switchOver(stream, passThrough = setOf(words))
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        assertEquals(0, stream.asked.count { it.endsWith(".vtt") })
+        assertEquals(25, stream.asked.count { it.endsWith(".ts") })
+        assertEquals(listOf("d0", "d24"), assertNotNull(switch.runs()).runs.map { it.key }, "the last part changes codec")
+    }
+
+    /** A playlist that is not MPEG-TS is known by its first segment (#1180). */
+    @Test
+    fun aStreamWithNoProgramMapAsksOneSegment() = runTest {
+        val stream = Stream()
+        stream[low] = partsOf("low", 25)
+        for (n in 0 until 25) stream.files["https://cdn.test/low-$n.ts"] = ByteArray(1_000)
+        val switch = switchOver(stream)
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        assertEquals(1, stream.asked.count { it.endsWith(".ts") })
+        assertNull(switch.runs())
+    }
 }

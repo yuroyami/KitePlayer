@@ -16,9 +16,13 @@ import io.github.yuroyami.kiteplayer.spi.SourceRuns
 import io.github.yuroyami.kiteplayer.webm.Webm
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.math.abs
 
 /*
@@ -84,6 +88,9 @@ internal fun sameSegments(from: HlsMediaPlaylist, to: HlsMediaPlaylist): Boolean
 
 /** How far two variants' segment boundaries may lie apart: under two frames at 30 frames a second. */
 private const val SEGMENT_TOLERANCE_MICROS = 50_000L
+
+/** How many parts of a stream are asked for their program map at the same time. */
+private const val PROGRAM_READS_AT_ONCE = 8
 
 /**
  * An audio rendition that moves with the variant (#859): its `URI` as the master writes it, and for
@@ -226,8 +233,8 @@ internal class HlsVariantSwitch(
     /** What each map the plan read holds, or null when it could not be read. Under [planLock]. */
     private val mapsRead = HashMap<MapKey, Held?>()
 
-    /** The program map of each MPEG-TS segment the plan read the start of, or null when it holds none. Under [planLock] (#1020). */
-    private val programsRead = HashMap<MapKey, String?>()
+    /** The program map of each MPEG-TS part the plan read the start of, by playlist and discontinuity number, or null when it holds none. Under [planLock] (#1020). */
+    private val programsRead = HashMap<String, HashMap<Long, String?>>()
 
     /** The last part a live stream listed before it had runs, which FFmpeg reads. Under [planLock]. */
     private var reach: Long? = null
@@ -467,21 +474,12 @@ internal class HlsVariantSwitch(
                 }
             }
         }
-        // An MPEG-TS playlist of two parts or more: the program map of each part's first segment is read (#1020).
         val firsts = playlist.segments.filter { it.init == null }.distinctBy { it.discontinuitySequence }
-        if (maps.isEmpty() && firsts.size > 1) {
-            for (segment in firsts) {
-                val key = MapKey(segment.address, segment.offset, segment.length)
-                if (key in programsRead) continue
-                programsRead[key] = try {
-                    programOf(segment)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Throwable) {
-                    null
-                }
-            }
-        }
+        val address = sources()[slot]
+        val programs = programsRead.getOrPut(address) { HashMap() }
+        // A part that left the window of a live stream is never asked about again.
+        programs.keys.retainAll(firsts.mapTo(HashSet()) { it.discontinuitySequence })
+        if (maps.isEmpty() && firsts.size > 1 && !firsts[0].isWebVtt()) readPrograms(firsts, programs)
         latest[slot] = PlayedPlaylist(
             playlist,
             joins = { map, base ->
@@ -490,9 +488,44 @@ internal class HlsVariantSwitch(
                 val first = mapsRead[keyOf(base)]
                 held == null || first == null || by.fitOf(held, first) != null
             },
-            program = { segment -> if (segment.init != null) null else programsRead[MapKey(segment.address, segment.offset, segment.length)] },
+            program = { segment -> if (segment.init != null) null else programs[segment.discontinuitySequence] },
         )
+        val listed = latest.filterNotNull().flatMapTo(HashSet()) { one -> one.playlist.segments.mapNotNull { it.init }.map(::keyOf) }
+        mapsRead.keys.retainAll(listed)
         return true
+    }
+
+    /**
+     * Reads into [programs] what each part of an MPEG-TS playlist carries, from the program map of
+     * the part's first segment, [firsts] (#1020). The first part alone shows whether the playlist is
+     * MPEG-TS at all. The rest are read a few at a time, because an hour of catch-up television has
+     * some 25 parts and the stream starts only after them (#1180). A read that failed is left out,
+     * so the next read of the playlist asks again.
+     */
+    private suspend fun readPrograms(firsts: List<HlsSegment>, programs: MutableMap<Long, String?>) {
+        suspend fun read(segment: HlsSegment) {
+            try {
+                programs[segment.discontinuitySequence] = programOf(segment)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                // Not known yet, which the plan takes for no change of codec.
+            }
+        }
+        if (firsts[0].discontinuitySequence !in programs) read(firsts[0])
+        if (programs[firsts[0].discontinuitySequence] == null) return
+        val rest = firsts.filter { it.discontinuitySequence !in programs }
+        // With no dispatcher to come back on, as in FFmpeg's own reads on the web, nothing may wait.
+        if (rest.size < 2 || currentCoroutineContext()[ContinuationInterceptor] == null) return rest.forEach { read(it) }
+        for (some in rest.chunked(PROGRAM_READS_AT_ONCE)) {
+            coroutineScope { for (segment in some) launch { read(segment) } }
+        }
+    }
+
+    /** Subtitles hold no program map, so their segments are never asked for one (#1180). */
+    private fun HlsSegment.isWebVtt(): Boolean {
+        val path = address.substringBefore('#').substringBefore('?').lowercase()
+        return path.endsWith(".vtt") || path.endsWith(".webvtt")
     }
 
     /**
@@ -590,8 +623,23 @@ internal class HlsVariantSwitch(
      * codec than H.264, HEVC, AV1 and VP9, or laid out in other tracks, or they are WebM whose
      * headers count time in different scales. The same holds for each audio rendition that moves
      * with the variant, and the new variant's group must name one for each (#859).
+     *
+     * A choice made while another still reads its playlists starts again from where that one left the
+     * stream, and the newest choice stands: an older one that finds the stream moved gives up (#1213).
      */
     suspend fun request(index: Int?): Boolean {
+        val ask = asks.incrementAndGet()
+        while (true) {
+            move(index)?.let { return it }
+            if (asks.value != ask) return false
+        }
+    }
+
+    /** How many choices were asked for, so an older one knows it was replaced (#1213). */
+    private val asks = atomic(0)
+
+    /** One try of [request], or null when another move changed the stream meanwhile. */
+    private suspend fun move(index: Int?): Boolean? {
         val (from, wanted) = lock.withLock {
             if (listed == null || passedThrough || frozen) return false
             val wanted = index ?: choose()
@@ -610,7 +658,8 @@ internal class HlsVariantSwitch(
         return lock.withLock {
             lanes.lockedAll {
                 // Another move, or a playlist that one of them stopped serving, while the locks were free.
-                if (target.value != from || !ready(own) || lanes.indices.any { !lanes[it].ready(followers[it]) }) return@lockedAll false
+                if (target.value != from) return@lockedAll null
+                if (!ready(own) || lanes.indices.any { !lanes[it].ready(followers[it]) }) return@lockedAll false
                 moveTo(own, from, wanted)
                 lanes.forEachIndexed { at, lane -> lane.moveTo(followers[at], from, wanted) }
                 target.value = wanted
@@ -620,7 +669,7 @@ internal class HlsVariantSwitch(
     }
 
     /** [block] with the lock of each switch here held, taken in order, so two moves cannot cross. */
-    private suspend fun List<HlsVariantSwitch>.lockedAll(at: Int = 0, block: () -> Boolean): Boolean =
+    private suspend fun List<HlsVariantSwitch>.lockedAll(at: Int = 0, block: () -> Boolean?): Boolean? =
         if (at == size) block() else this[at].lock.withLock { lockedAll(at + 1, block) }
 
     /**

@@ -1,10 +1,6 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
-import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
-import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
-import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Anticipator
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Envelope
-import io.github.yuroyami.kiteplayer.audioviz.viz.motion.MusicClock
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Noise1
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Slew
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Spring
@@ -94,39 +90,5 @@ class MotionTest {
         }
         assertTrue(biggestStep < 0.4f, "it should wander rather than jump, biggest step was $biggestStep")
         assertTrue(abs(noise.at(3f) - noise.at(11f)) > 0.01f, "it should not repeat on a short loop")
-    }
-
-    @Test
-    fun aKickTimedByTheQueueLandsOnTheBeat() {
-        val onset = 1f
-        val step = 0.001f
-        fun peakAgainstOnset(early: Boolean): Float {
-            val spring = Spring(stiffness = 400f, damping = 0.5f)
-            val ahead = Anticipator(spring)
-            var time = 0f
-            var kicked = false
-            var highest = 0f
-            var highestAt = 0f
-            while (time < 1.5f) {
-                if (early) {
-                    if (ahead.due(onset - time)) spring.kick(5f)
-                } else if (!kicked && time >= onset) {
-                    spring.kick(5f)
-                    kicked = true
-                }
-                spring.advance(step)
-                if (spring.value > highest) {
-                    highest = spring.value
-                    highestAt = time
-                }
-                time += step
-            }
-            return highestAt - onset
-        }
-        val early = peakAgainstOnset(early = true)
-        val late = peakAgainstOnset(early = false)
-        println("peak against the onset: ${early * 1000} ms timed by the queue, ${late * 1000} ms without it")
-        assertTrue(abs(early) < 0.01f, "timed by the queue the peak should land on the beat, was ${early * 1000} ms out")
-        assertTrue(late in 0.04f..0.08f, "kicked on the beat the peak should land about 60 ms later, was ${late * 1000} ms")
     }
 }

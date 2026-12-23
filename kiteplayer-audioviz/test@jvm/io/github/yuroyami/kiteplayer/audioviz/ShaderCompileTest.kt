@@ -6,7 +6,6 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderLibrary
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderPreset
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderProgram
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.TransitionBlend
-import io.github.yuroyami.kiteplayer.audioviz.viz.shader.WarpFields
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.WarpSpec
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -44,38 +43,10 @@ class ShaderCompileTest {
     }
 
     @Test
-    fun everyWarpFieldCompiles() {
-        val fields = mapOf(
-            "twist" to WarpFields.TWIST,
-            "wells" to WarpFields.WELLS,
-            "falling lenses" to WarpFields.FALLING_LENSES,
-            "ripple" to WarpFields.RIPPLE,
-            "lens" to WarpFields.LENS,
-            "flow" to WarpFields.FLOW,
-            "fold" to WarpFields.FOLD,
-            "julia" to WarpFields.JULIA,
-            "julia walk" to WarpFields.JULIA_WALK,
-            "spectro" to WarpFields.SPECTRO,
-        )
-        val broken = fields.filter { (_, field) -> !WarpSpec(field).runner.available }
-        assertTrue(
-            broken.isEmpty(),
-            "these warp fields did not compile:\n" +
-                broken.entries.joinToString("\n\n") { "${it.key}:\n${WarpSpec(it.value).runner.error}" },
-        )
-        println("${fields.size} warp fields compiled: ${fields.keys.joinToString()}")
-    }
-
-    @Test
-    fun everyWarpingDrawingHasAWorkingField() {
-        // No drawing in the catalogue warps now; the fields themselves are checked above.
-        val warping = VizCatalog.create().filter { it.warp != null }
-        val broken = warping.filter { it.warp?.runner?.available != true }
-        assertTrue(
-            broken.isEmpty(),
-            "these drawings ask for a warp that does not compile: " + broken.joinToString { it.name },
-        )
-        println("${warping.size} drawings warp: ${warping.joinToString { it.name }}")
+    fun aWarpFieldThatReadsTheMusicCompiles() {
+        val field = "float2 warpField(float2 uv) { return uv * (band(0.5) + scopeAt(0.5) + history(0.5, 0.5) + uKick + fbm(uv)); }"
+        val runner = WarpSpec(field).runner
+        assertTrue(runner.available, "a warp field that reads every strip does not compile:\n${runner.error}")
     }
 
     @Test
@@ -90,13 +61,11 @@ class ShaderCompileTest {
         // preset base class sets. A typo either side is otherwise invisible.
         val readsEverything = """
 half4 main(float2 position) {
-    float sum = uTime + uMusicTime + uDelta + uLevel + uBass + uMid + uTreble
-        + uEnergy + uMood + uDrive + uDensity + uBeat + uPulse + uKick + uSnare + uHat
-        + uBpm + uBeatPhase + uBarPhase + uPhrasePhase + uBeatIn
-        + uCentroid + uFlatness + uWidth + uKeyHue + uSeed
+    float sum = uMusicTime + uBass + uMid + uTreble + uEnergy + uExposure + uKick + uHat
+        + uBpm + uBeatPhase + uBeatUsable + uBeatIn + uCyclePhase + uSlowCyclePhase + uKeyHue + uSeed
         + uResolution.x + band(0.5) + scopeAt(0.5) + palette(0.5).r
-        + history(0.5, 0.5) + scopeHistory(0.5, 0.5)
-        + impulseA(0).x + impulseB(0).y + uImpulseCount + view(float2(1.0)).y;
+        + history(0.5, 0.5)
+        + impulseA(0).x + impulseB(0).y + uImpulseCount;
     return half4(half3(sum), 1.0);
 }
 """

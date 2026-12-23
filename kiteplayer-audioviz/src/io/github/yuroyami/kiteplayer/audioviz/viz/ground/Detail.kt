@@ -75,7 +75,7 @@ public class Detail(
             DetailKind.Hatch -> """
 half4 main(float2 position) {
     float2 uv = groundUv(position);
-    float angle = 0.5 + uBarPhase * 1.5708;
+    float angle = 0.5;
     float2 across = float2(cos(angle), sin(angle));
     float lines = smoothstep(0.82, 1.0, sin(dot(uv, across) * 90.0 + uPhase * 7.0));
     return detailOut(tint(0.6) * lines * (0.035 + 0.05 * uTreble));

@@ -35,6 +35,21 @@ class ShaderDataTest {
     }
 
     @Test
+    fun aProgramThatReadsNoHistoryPaysForNone() {
+        val reader = ShaderInputs(source = "half4 main(float2 p) { return half4(half3(history(0.5, 0.0)), 1.0); }")
+        val other = ShaderInputs(source = "half4 main(float2 p) { return half4(half3(band(0.5)), 1.0); }")
+        val any = ShaderInputs()
+        for (step in 0..60) {
+            val frame = SpectrumFrame(0L, FloatArray(40), FloatArray(40), FloatArray(256), 0.5f, 0f, 0f, 0f, 0f, 0f)
+            val state = VizRenderState(frame, step / 60f, 1f / 60, VizPalette.Prism)
+            for (inputs in listOf(reader, other, any)) inputs.update(state)
+        }
+        assertTrue(reader.historyRowsWritten > 50, "a program that reads the history got ${reader.historyRowsWritten} rows")
+        assertEquals(reader.historyRowsWritten, any.historyRowsWritten, "inputs for any program keep every strip")
+        assertEquals(0L, other.historyRowsWritten, "a program without the history still wrote its rows")
+    }
+
+    @Test
     fun shaderWaveformsShareThePowerGainAndKeepQuietSamplesQuiet() {
         val inputs = ShaderInputs()
         val program = ShaderProgram(ShaderLibrary.HEADER + "half4 main(float2 p) { return uScopeTex.eval(p); }")
@@ -120,11 +135,6 @@ class ShaderDataTest {
         assertEquals(1f / 4.2f, moving.red, 0.006f)
         assertEquals(1f / 16.8f, moving.green, 0.006f)
         assertEquals(0f, moving.blue)
-        val legacy = ShaderProgram(ShaderLibrary.HEADER + """
-            half4 main(float2 p) { return half4(uBarPhase, uPhrasePhase, uBeatUsable, 1); }
-        """)
-        assertEquals(0f, pixel(legacy).red)
-        assertEquals(0f, pixel(legacy).green)
         inputs.reset()
         assertTrue(pixel(program).red < 0.01f, "reset clears visual phase without a false boundary")
     }
@@ -150,21 +160,5 @@ class ShaderDataTest {
         val paused = loudFrame(60).withPulseHeld()
         repeat(300) { step -> inputs.update(VizRenderState(paused.withPulseHeld(), (61 + step) / 60f, 1f / 60f, VizPalette.Prism)) }
         assertEquals(before, inputs.historyRowsWritten, "rows were written under a pause")
-    }
-
-    @Test
-    fun theWaveformHistoryKeepsRowsByHeardTime() {
-        val data = ShaderData()
-        val up = FloatArray(256) { 0.5f }
-        val down = FloatArray(256) { -0.5f }
-        data.writeScopeHistory(up, gain = 1f, rows = 3)
-        data.writeScopeHistory(down, gain = 1f, rows = 1)
-        assertEquals(4L, data.scopeHistoryRowsWritten)
-        // The newest row holds the down trace at a quarter brightness, the row before it the up trace.
-        val width = ShaderLibrary.SCOPE
-        val newest = (data.scopeHistoryRow - 1 + ShaderLibrary.SCOPE_HISTORY) % ShaderLibrary.SCOPE_HISTORY
-        val older = (newest - 1 + ShaderLibrary.SCOPE_HISTORY) % ShaderLibrary.SCOPE_HISTORY
-        assertEquals(64, data.scopeHistoryRed(newest * width + 10), "the newest row is the down trace")
-        assertEquals(191, data.scopeHistoryRed(older * width + 10), "the row before is the up trace")
     }
 }

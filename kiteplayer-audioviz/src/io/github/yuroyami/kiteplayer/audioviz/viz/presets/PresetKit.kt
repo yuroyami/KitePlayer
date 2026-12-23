@@ -1,36 +1,16 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
-import io.github.yuroyami.kiteplayer.audioviz.viz.Kit
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
-import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Travellers
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.ChoiceGene
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
-import io.github.yuroyami.kiteplayer.audioviz.viz.TAU
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gestures
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import io.github.yuroyami.kiteplayer.audioviz.viz.Rng
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
-import io.github.yuroyami.kiteplayer.audioviz.viz.actors.PathShape
-import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sprite
-import io.github.yuroyami.kiteplayer.audioviz.viz.actors.drawTravellers
 import kotlin.math.roundToInt
 
 /** How many of something a choice gene asks for: [base] plus [step] for each option. */
 internal fun ChoiceGene.count(base: Int, step: Int = 1): Int = base + step * value
-
-/** Points anchor [index] at the newest live traveller, and leaves it where it was otherwise. */
-internal fun Kit.follow(index: Int, travellers: Travellers) {
-    val newest = travellers.newest
-    if (newest >= 0 && travellers.alive[newest]) {
-        place(index, travellers.x[newest], travellers.y[newest])
-    } else if (anchors.size <= index) {
-        place(index, 0.5f, 0.5f)
-    }
-}
 
 /** A palette colour packed for a mesh. */
 internal fun VizPalette.argb(position: Float, saturation: Float = 0.85f, value: Float = 1f, alpha: Float = 1f): Int =
@@ -125,9 +105,6 @@ internal class History(private val rows: Int = 200) {
 /** The fractional part, so a share of the screen wraps round to the other side. */
 internal fun wrap(value: Float): Float = value - kotlin.math.floor(value)
 
-/** Straight up, as an angle for a sprite burst. */
-internal const val UP: Float = -1.5707964f
-
 /** A bar from [foot] to [head] in pixels, coloured [low] at its foot and [high] at its head. */
 internal fun TriangleMesh.bar(left: Float, right: Float, head: Float, foot: Float, high: Int, low: Int) {
     val a = vertex(left, head, high)
@@ -138,34 +115,18 @@ internal fun TriangleMesh.bar(left: Float, right: Float, head: Float, foot: Floa
 }
 
 /**
- * How many things this frame's low transients should spawn, for a [base] count at full strength.
+ * How many things this frame's body transients should spawn, for a [base] count at full strength.
  *
  * The count follows how hard the hits were, so a quiet hit still shows and a hard one shows more.
  * A hit always spawns at least one thing, and several hits in one frame are capped together.
  */
-internal fun Gestures.kickSpawn(base: Int): Int = spawn(base, kickAccent)
-
-/** How many things this frame's body transients should spawn. See [kickSpawn]. */
 internal fun Gestures.snareSpawn(base: Int): Int = spawn(base, snareAccent)
 
-/** How many things this frame's high transients should spawn. See [kickSpawn]. */
+/** How many things this frame's high transients should spawn. See [snareSpawn]. */
 internal fun Gestures.hatSpawn(base: Int): Int = spawn(base, hatAccent)
 
 private fun spawn(base: Int, accent: Float): Int =
     if (accent <= 0f) 0 else (base * accent).roundToInt().coerceAtLeast(1)
-
-/**
- * Fixed heights a band is compared with, under the one shared gain.
- *
- * A height means the same thing in every song, so these say how loud a band is rather than where
- * it ranks inside one frame. A quiet passage crosses them less often, which is the contrast the
- * standard asks for. On the loud drum fixture about three bands in ten are above [LOUD_BAND].
- * *Judgement.*
- */
-internal const val LOUD_BAND: Float = 0.2f
-
-/** A band with enough in it to light something. See [LOUD_BAND]. */
-internal const val LIT_BAND: Float = 0.1f
 
 /**
  * How much light the main parts give: a little under a calm pad, nearly all of it under drums.
@@ -177,74 +138,3 @@ internal const val LIT_BAND: Float = 0.1f
  * The floor is what the picture shows when nothing is playing, so it stays small.
  */
 internal val VizRenderState.lift: Float get() = lightFor(frame.level) * lightScale
-
-/**
- * A speed factor that keeps a calm passage moving, at about a third of the speed of a busy one.
- *
- * A quiet passage gets about a tenth, which reads as settled rather than frozen. A larger floor
- * than that makes a still picture move nearly as much as a playing one. A pause or a silence gets
- * nothing at all.
- */
-internal val VizRenderState.tempo: Float get() = frame.audible * (0.06f + 1.2f * frame.motionRate)
-
-/**
- * How fast a drawing's own paths should run: still while paused or silent, nearly still under a
- * quiet passage, full speed under busy music. Anything that moves on its own rather than on the
- * audio is multiplied by this.
- */
-internal val VizRenderState.idle: Float get() = frame.audible * (0.04f + 1.4f * frame.motionRate)
-
-/**
- * A slow path the whole composition follows, one lap about every [seconds], so the picture eight
- * seconds from now sits somewhere else on the screen.
- */
-internal class Stage(private val seconds: Float = 16f, private val reachX: Float = 0.16f, private val reachY: Float = 0.12f, private val start: Float = 0f) {
-    var x: Float = 0.5f
-        private set
-    var y: Float = 0.5f
-        private set
-    private var phase = start
-
-    fun advance(deltaSeconds: Float) {
-        phase += deltaSeconds / seconds * TAU
-        x = 0.5f + reachX * kotlin.math.sin(phase)
-        y = 0.5f + reachY * kotlin.math.cos(phase)
-    }
-
-    fun reset() {
-        phase = start
-        x = 0.5f
-        y = 0.5f
-    }
-}
-
-/**
- * A bright body that crosses the whole screen on an arc, with a fresh launch at an accepted
- * section boundary. Drawn in the echo layer it leaves a tail. Its anchor gives a drawing a
- * crossing when its own actors keep to one part.
- *
- * One is in flight whenever there is something to hear. In a silence the last one finishes its
- * crossing and no other follows, because a picture that keeps sending comets across an empty
- * track says nothing about the music.
- */
-internal class Comets(capacity: Int = 3, private val kind: Int = Sprite.GLOW, private val size: Float = 0.035f) {
-    val travellers: Travellers = Travellers(capacity)
-    private val mesh = TriangleMesh(maxVertices = capacity * 12 + 8)
-
-    fun advance(state: VizRenderState, gestures: Gestures, random: Rng) {
-        // A pause holds the comets where they are, and launches none.
-        if (state.frame.held) return
-        // One in flight while anything plays; a section launches another once most of the way flown.
-        val flown = travellers.anyNewest && travellers.progress[travellers.newest] > 0.6f
-        if (!gestures.silence && (!travellers.anyNewest || (gestures.section && flown))) {
-            travellers.across(random, gestures.cycleSeconds * 0.85f, PathShape.Arc, 0.18f * random.signed(), size, random.next(), 3f, kind)
-        }
-        travellers.advance(state.deltaSeconds)
-    }
-
-    fun DrawScope.drawComets(palette: VizPalette, walk: Float, alpha: Float = 1f) {
-        drawTravellers(travellers, mesh, palette, walk, alpha)
-    }
-
-    fun clear() = travellers.clear()
-}

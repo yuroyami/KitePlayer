@@ -110,9 +110,8 @@ quiet seconds, at most once a minute. Only section, drop and breakdown are struc
 animation uses the visual cycles. Camera cuts and drop gestures use the same boundary gate as the
 director.
 
-Built-in shader programs read `uCyclePhase` and `uSlowCyclePhase` for artistic motion. The
-legacy `uBarPhase` and `uPhrasePhase` uniforms remain zero because no corresponding musical
-structure is known. `uBeatUsable` explicitly distinguishes an accepted pulse phase from the
+Built-in shader programs read `uCyclePhase` and `uSlowCyclePhase` for artistic motion. There is no
+uniform for a bar or a phrase, because no corresponding musical structure is known. `uBeatUsable` explicitly distinguishes an accepted pulse phase from the
 diagnostic tempo. The feedback warp runner publishes the same input block as every other shader
 program, including these beat and cycle uniforms and the shared waveform gain.
 

@@ -76,10 +76,6 @@ them. A quiet passage crosses that level less often, which is the contrast the s
   fixture the mean height is 0.31 in the low third, 0.08 in the middle and 0.13 at the top, and
   the fixed tops are about two and a half times those. That is the tilt compensation the standard
   asks to be named rather than learned while the song plays. *Judgement.*
-- `LOUD_BAND`, 0.2, and `LIT_BAND`, 0.1, are the fixed levels in `PresetKit.kt` for a drawing that
-  needs one. About three bars in ten cross `LOUD_BAND` on the loud drum fixture, and almost none do
-  under a soft pad, which is the contrast a rank removed. No built-in drawing reads them now.
-  *Judgement.*
 - A fixed artistic range is allowed and is declared as a `VizCurve.Range`.
 
 ## Light follows the level, speed follows the drive

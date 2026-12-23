@@ -10,7 +10,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Moves a whole flat drawing, the way [CameraRig] moves a flight.
+ * Moves a whole flat drawing.
  *
  * A wander, a zoom punch on the kick (early, when the queue shows it coming), a nudge on the
  * snare, a roll, a whip on a drop, and now and then a cut to a new framing at a supported section boundary.

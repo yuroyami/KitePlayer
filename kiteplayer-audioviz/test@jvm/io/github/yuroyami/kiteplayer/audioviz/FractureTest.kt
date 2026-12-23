@@ -128,9 +128,8 @@ class FractureTest {
         assertEquals(0.0, Fracture.rate(1f))
         assertEquals(0.0, Fracture.rate(0.5f))
         assertEquals(0.0196266, Fracture.rate(80f), 1e-6)
-        // At a loudness of 80 the strips fly 2.67 units and the camera turns 0.0098 radians per page frame.
+        // At a loudness of 80 the strips fly 2.67 unitsper page frame.
         assertEquals(2.66922, Fracture.flightStep(80f), 1e-4)
-        assertEquals(0.0098133, Fracture.rollStep(80f), 1e-6)
         assertEquals(0f, Fracture.squeezeFor(1f))
         assertEquals(6.2745f, Fracture.squeezeFor(80f), 1e-3f)
         assertEquals(9.8f, Fracture.squeezeFor(200f))

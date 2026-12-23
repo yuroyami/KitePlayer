@@ -220,7 +220,7 @@ class HoneycombTest {
     fun aLowZoneAndAHighZoneLightOppositeEndsOfTheChannel() {
         fun litProgress(low: Boolean): Float {
             val honeycomb = Honeycomb()
-            val bands = FloatArray(BANDS) { if ((low && it < 8) || (!low && it >= 40)) 0.5f else 0f }
+            val bands = FloatArray(BANDS) { if ((low && it < BANDS / 6) || (!low && it >= BANDS * 5 / 6)) 0.5f else 0f }
             run(honeycomb, 60, source = { frameOf(it, bands, energy = 0f) })
             val field = checkNotNull(honeycomb.field)
             var sum = 0f
@@ -290,11 +290,12 @@ class HoneycombTest {
         heights[raised] = 8f
         glow[raised] = 1f
         val mesh = HiveMesh()
-        val paint = HivePaint().apply { rimR = 1f; rimG = 0.77f; rimB = 0.37f; footR = 0.37f; footG = 0.19f; footB = 0.05f }
+        val paint = HivePaint()
+        val ink = inkOf(VizPalette.Classic, n)
         fun draw() {
             val bitmap = ImageBitmap(416, 234)
             CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(416f, 234f)) {
-                with(mesh) { draw(layout, heights, glow, FloatArray(n), FloatArray(n), paint, 0.91f, detailed = true) }
+                with(mesh) { draw(layout, heights, glow, FloatArray(n), FloatArray(n), paint, 0.91f, detailed = true, ink) }
             }
         }
         draw()
@@ -357,6 +358,9 @@ class HoneycombTest {
         assertTrue(music > 0.002f, "music should move the picture, changed $music")
     }
 
+    /** The colours of [cells] cells under [palette]. */
+    private fun inkOf(palette: VizPalette, cells: Int): HiveInk = HiveInk().apply { resize(cells); prepare(palette) }
+
     @Test
     fun aPaletteTintsTheGlassAndNotTheMetal() {
         val layout = HiveLayout(160f, 90f)
@@ -364,12 +368,12 @@ class HoneycombTest {
         val heights = FloatArray(n) { 2f }
         val glow = FloatArray(n)
         val mesh = HiveMesh()
-        val metal = HivePaint().apply { rimR = 1f; footR = 1f }
-        val other = HivePaint().apply { rimB = 1f; footB = 1f }
-        fun draw(paint: HivePaint): IntArray {
+        val metal = inkOf(VizPalette.Fire, n)
+        val other = inkOf(VizPalette.Ice, n)
+        fun draw(ink: HiveInk): IntArray {
             val bitmap = ImageBitmap(160, 90)
             CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(160f, 90f)) {
-                with(mesh) { draw(layout, heights, glow, FloatArray(n), FloatArray(n), paint.also { mesh.rim(it) }, 0.91f, detailed = true) }
+                with(mesh) { draw(layout, heights, glow, FloatArray(n), FloatArray(n), HivePaint(), 0.91f, detailed = true, ink) }
             }
             return IntArray(160 * 90).also { bitmap.readPixels(it) }
         }
@@ -487,7 +491,7 @@ class HoneycombTest {
     }
 
     private companion object {
-        const val BANDS = 48
+        const val BANDS = BAND_COUNT
     }
 
     /** [x] wrapped into -0.5 to 0.5, for a difference of two places on the colour cycle. */

@@ -1,12 +1,9 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
 import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
-import io.github.yuroyami.kiteplayer.audioviz.viz.Rng
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
-import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Orbiter
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gestures
-import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Comets
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -50,58 +47,6 @@ class GestureFallbackTest {
         assertEquals(phase, gestures.cyclePhase)
         assertEquals(slowPhase, gestures.slowCyclePhase)
         assertEquals(turns, gestures.turns)
-    }
-
-    @Test
-    fun aPausedPlayerLaunchesNoComet() {
-        val gestures = Gestures()
-        val comets = Comets()
-        val random = Rng(3L)
-        val paused = frame(0, 0.5f).withEvents(held = true)
-        repeat(240) { index ->
-            val state = VizRenderState(paused, index / 60f, 1f / 60f, VizPalette.Classic)
-            gestures.update(state)
-            comets.advance(state, gestures, random)
-        }
-        assertFalse(comets.travellers.anyNewest, "a comet crossed the picture under a paused player")
-    }
-
-    @Test
-    fun aPausedOrbitDoesNotMove() {
-        val gestures = Gestures()
-        val orbit = Orbiter()
-        repeat(60) { orbit.advance(VizRenderState(frame(it, 0.5f), it / 60f, 1f / 60f, VizPalette.Classic), gestures) }
-        val angle = orbit.angle
-        val x = orbit.x
-        assertTrue(angle != 0f, "the orbit should have moved while playing")
-        val paused = frame(60, 0.5f).withEvents(held = true)
-        repeat(120) { orbit.advance(VizRenderState(paused, 1f + it / 60f, 1f / 60f, VizPalette.Classic), gestures) }
-        assertEquals(angle, orbit.angle)
-        assertEquals(x, orbit.x)
-    }
-
-    @Test
-    fun aCometInFlightStopsWhereItIsWhenThePlayerPauses() {
-        val gestures = Gestures()
-        val comets = Comets()
-        val random = Rng(3L)
-        repeat(30) { index ->
-            val state = VizRenderState(frame(index, 0.5f), index / 60f, 1f / 60f, VizPalette.Classic)
-            gestures.update(state)
-            comets.advance(state, gestures, random)
-        }
-        assertTrue(comets.travellers.anyNewest, "a comet should be in flight after half a second of playing")
-        val comet = comets.travellers.newest
-        val x = comets.travellers.x[comet]
-        val progress = comets.travellers.progress[comet]
-        val paused = frame(30, 0.5f).withEvents(held = true)
-        repeat(120) { index ->
-            val state = VizRenderState(paused, 0.5f + index / 60f, 1f / 60f, VizPalette.Classic)
-            gestures.update(state)
-            comets.advance(state, gestures, random)
-        }
-        assertEquals(x, comets.travellers.x[comet], "the comet moved under a pause")
-        assertEquals(progress, comets.travellers.progress[comet], "the comet aged under a pause")
     }
 
     @Test

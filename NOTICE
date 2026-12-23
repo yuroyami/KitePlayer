@@ -88,9 +88,7 @@ them, so for those the texts are in this repository, under
 kiteplayer-audioviz/resources@jvm/META-INF/licenses/kiteplayer-audioviz/.
 
 - Silk ports codevember, Copyright (c) 2015 Matt DesLauriers, MIT. It also
-  carries Ashima simplex noise, Copyright (C) 2011 by Ashima Arts, MIT;
-  gl-vignette-background, Copyright (c) 2014 Matt DesLauriers, MIT; and
-  glsl-hsl2rgb, Copyright (c) 2015 Jam3, MIT.
+  carries Ashima simplex noise, Copyright (C) 2011 by Ashima Arts, MIT.
 - Lines ports Lines by Silvio Paganini (FLUUUID), ISC, as its package.json
   declares. The original has no license file and no copyright line.
 - Honeycomb ports soundcloud-visualizer, Copyright (c) 2013 Michael Bromley,

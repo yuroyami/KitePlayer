@@ -474,6 +474,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   what changed is converted and uploaded (#1378).
 - `Dash.manifest` and `Dash.open` throw `KtorMediaIoException` with the status when the server
   refuses the manifest, in place of `IllegalArgumentException` (#1329).
+- A shader drawing of the visualiser sends only the readings that its program uses to the graphics
+  card. That was about 196 KB on each frame that nothing read (#1311).
+- The visualiser no longer has the unused public parts `CameraRig`, `Scene3D`, `WarpFields`,
+  `LiveShader`, `Anticipator` and `headlight`, and it no longer depends on `kite3d` (#1299, #1311).
 - The parts of the visualiser that a custom drawing uses have one name for each value (#1316). In
   `SpectrumFrame`, `bandsRel` is `bands`, `levelRel`, `energy` and `loudShort` are `level`,
   `bassRel` is `bass`, `midRel` is `mid` and `trebleRel` is `treble`; `bandPercentile`, `barPhase`

@@ -50,7 +50,7 @@ class MappingLintTest {
         val rank = Regex("""\b(percentile|bandPercentile)\s*\(""")
         val check: (String) -> String? = { line ->
             if (rank.containsMatchIn(line)) {
-                "a rank inside one frame. Compare the height with a fixed level, such as LOUD_BAND"
+                "a rank inside one frame. Compare the height with a fixed level"
             } else {
                 null
             }

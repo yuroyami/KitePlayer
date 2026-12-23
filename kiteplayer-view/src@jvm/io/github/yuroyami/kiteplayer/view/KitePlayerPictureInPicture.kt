@@ -8,17 +8,20 @@ import java.awt.Canvas
 import java.awt.Color
 import java.awt.Dimension
 import java.awt.Frame
+import java.awt.Graphics
 import java.awt.GraphicsEnvironment
 import java.awt.MenuItem
 import java.awt.Point
 import java.awt.PopupMenu
 import java.awt.Rectangle
 import java.awt.Toolkit
+import java.awt.dnd.DragSource
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.JWindow
 import javax.swing.SwingUtilities
 import javax.swing.Timer
+import kotlin.math.abs
 
 /**
  * Shows the picture of a [KitePlayerAwtView] in a small window that stays above every other window.
@@ -26,7 +29,8 @@ import javax.swing.Timer
  * The JVM has no system picture in picture, so this opens a borderless always-on-top window and
  * moves the view's renderer into it. The renderer moves, not the view: no decoder restarts, a
  * paused picture is painted again as soon as the window has its size, and subtitles come along
- * because the renderer draws them. [stop] hands the renderer back to the view.
+ * because the renderer draws them. [stop] hands the renderer back to the view, and so does
+ * [KitePlayerAwtView.release]. The window takes the shape of each new video.
  *
  * In the window, a click plays or pauses, a double click returns to the app, a drag moves the
  * window, and a drag from its lower right corner resizes it and keeps its aspect. A right click
@@ -45,6 +49,30 @@ public class KitePlayerPictureInPicture private constructor(
     private var window: JWindow? = null
     private var controls: FloatingControls? = null
     private var closed = false
+
+    /** The aspect the window was last shaped for. */
+    private var shape = DEFAULT_FLOATING_ASPECT
+
+    private val host = object : FloatingWindow {
+        override fun shapeChanged() {
+            SwingUtilities.invokeLater { reshape() }
+        }
+
+        override fun stop() = this@KitePlayerPictureInPicture.stop()
+    }
+
+    /** Gives the window the shape of the picture, when that is another one than it was made for. */
+    private fun reshape() {
+        val floating = window ?: return
+        val aspect = floatingAspect(view.videoDisplayAspect, view.videoRotation)
+        // A viewer who resizes the window keeps its aspect, so only a new picture gets here.
+        if (view.videoDisplayAspect <= 0f || abs(aspect - shape) < SHAPE_MATCH * shape) return
+        shape = aspect
+        val configuration = floating.graphicsConfiguration ?: return
+        val usable = usableArea(configuration.bounds, Toolkit.getDefaultToolkit().getScreenInsets(configuration))
+        floating.bounds = reshapedBounds(floating.bounds, aspect, usable)
+        floating.validate()
+    }
 
     /** True until [close]. [createOrNull] already checked that this JVM can open the window. */
     public val isPossible: Boolean get() = !closed
@@ -72,7 +100,7 @@ public class KitePlayerPictureInPicture private constructor(
             ?: GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
         val insets = Toolkit.getDefaultToolkit().getScreenInsets(configuration)
         val aspect = floatingAspect(view.videoDisplayAspect, view.videoRotation)
-        val canvas = Canvas().apply { background = Color.BLACK }
+        val canvas = FloatingCanvas(view).apply { background = Color.BLACK }
         val floating = JWindow().apply {
             isAlwaysOnTop = true
             contentPane.background = Color.BLACK
@@ -82,7 +110,9 @@ public class KitePlayerPictureInPicture private constructor(
         val mouse = FloatingControls(floating, canvas).also { it.install() }
         window = floating
         controls = mouse
+        shape = aspect
         try {
+            view.floatingWindow = host
             // Moved before the window shows, so the renderer's resize listener sees the canvas get
             // its size and paints the retained picture: a paused player shows at once.
             view.floatingCanvas = canvas
@@ -91,6 +121,7 @@ public class KitePlayerPictureInPicture private constructor(
             window = null
             controls = null
             mouse.dispose()
+            view.floatingWindow = null
             view.floatingCanvas = null
             floating.dispose()
             throw failure
@@ -104,6 +135,7 @@ public class KitePlayerPictureInPicture private constructor(
         window = null
         controls?.dispose()
         controls = null
+        view.floatingWindow = null
         try {
             // Handed back first: a renderer must not paint into a canvas whose peer is going away.
             view.floatingCanvas = null
@@ -213,6 +245,8 @@ public class KitePlayerPictureInPicture private constructor(
             val start = startBounds ?: return
             val dx = event.xOnScreen - from.x
             val dy = event.yOnScreen - from.y
+            // A hand that shakes by a pixel still clicks.
+            if (!dragged && !isDrag(dx, dy, dragThreshold())) return
             dragged = true
             if (!resizing) {
                 floating.setLocation(start.x + dx, start.y + dy)
@@ -231,15 +265,19 @@ public class KitePlayerPictureInPicture private constructor(
             )
         }
 
+        // Decided here and not in mouseClicked: macOS sends no click after any movement at all, and
+        // then its count of clicks starts again too, so the wait of the first click says whether
+        // this is the second.
         override fun mouseReleased(event: MouseEvent) {
+            val pressed = pressedOnScreen != null
             pressedOnScreen = null
             startBounds = null
-            if (event.isPopupTrigger) showMenu(event)
-        }
-
-        override fun mouseClicked(event: MouseEvent) {
-            if (!SwingUtilities.isLeftMouseButton(event) || dragged) return
-            if (event.clickCount >= 2) {
+            if (event.isPopupTrigger) {
+                showMenu(event)
+                return
+            }
+            if (!pressed || dragged || !SwingUtilities.isLeftMouseButton(event)) return
+            if (singleClick.isRunning) {
                 singleClick.stop()
                 restore()
             } else {
@@ -248,7 +286,7 @@ public class KitePlayerPictureInPicture private constructor(
         }
 
         private fun showMenu(event: MouseEvent) {
-            playOrPause.label = options.labels.playOrPause(view.player?.state?.value?.status?.isActive == true)
+            playOrPause.label = options.labels.playOrPause(view.player?.state?.value?.playRequested == true)
             menu.show(canvas, event.x, event.y)
         }
     }
@@ -262,6 +300,19 @@ public class KitePlayerPictureInPicture private constructor(
 internal fun floatingWindowsSupported(): Boolean =
     !GraphicsEnvironment.isHeadless() &&
         runCatching { Toolkit.getDefaultToolkit().isAlwaysOnTopSupported }.getOrDefault(false)
+
+/** How different two aspects are for the window to change its shape: less is a rounding of the file. */
+private const val SHAPE_MATCH = 0.01f
+
+/** The canvas of the floating window, which keeps its picture through a paint that AWT asks for (#1502). */
+private class FloatingCanvas(private val view: KitePlayerAwtView) : Canvas() {
+    override fun update(g: Graphics) = paint(g)
+
+    override fun paint(g: Graphics) = view.repaintFloating()
+}
+
+/** How far the mouse may move between press and release for a click, in pixels. */
+private fun dragThreshold(): Int = runCatching { DragSource.getDragThreshold() }.getOrDefault(5)
 
 /** The system's double click interval in milliseconds, or half a second where it is not published. */
 private fun doubleClickInterval(): Int =

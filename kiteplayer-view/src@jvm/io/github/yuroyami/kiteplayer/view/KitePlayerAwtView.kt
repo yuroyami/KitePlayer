@@ -64,6 +64,7 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
                 val renderer = factory.create(
                     onVideoGeometry = { size, rotationDegrees ->
                         ledger.geometry(size.displayAspect, rotationDegrees)
+                        floatingWindow?.shapeChanged()
                     },
                 )
                 try {
@@ -230,8 +231,16 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
 
     override fun paint(g: Graphics) {
         super.paint(g)
-        // A renderer that draws the controls into its frames leaves nothing to draw here.
-        if (binding.activeSession is AwtControlsCanvas) return
+        // A renderer that draws the controls into its frames draws its picture again here: a window
+        // that comes back from the Dock or is resized during a pause asks for a paint and nothing
+        // else, and the picture would stay erased (#1502).
+        val session = binding.activeSession
+        if (session is AwtControlsCanvas) {
+            if (floatingCanvas == null) session.repaintControls()
+            return
+        }
+        // Any other renderer keeps its picture, unless controls are drawn over the canvas here.
+        if (session != null && awtControls == null) return
         // KiteSurfaceCanvas does not clear before a paint, as java.awt.Canvas does, so the controls
         // are drawn over a cleared canvas here.
         g.clearRect(0, 0, width, height)
@@ -356,11 +365,20 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
     public var keepDisplayAwake: Boolean = true
 
     /**
-     * Permanently releases this view's player pairing and active renderer. The canvas stays usable:
-     * a player set later is shown again.
+     * Permanently releases this view's player pairing and active renderer, and closes an open
+     * [KitePlayerPictureInPicture] window. The canvas stays usable: a player set later is shown again.
      */
     override fun release() {
+        floatingWindow?.stop()
         player = null
+    }
+
+    /** The open floating window, which hears of a new shape of the picture and of [release] (#1437). */
+    @Volatile internal var floatingWindow: FloatingWindow? = null
+
+    /** Draws the held picture into the floating window's canvas again, for a paint that AWT asks of it. */
+    internal fun repaintFloating() {
+        if (floatingCanvas != null) (binding.activeSession as? AwtControlsCanvas)?.repaintControls()
     }
 
     /** Whether AWT has given this canvas its peer, as [canvasAvailable] and [canvasLost] report it. */
@@ -436,6 +454,15 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
         binding.surfaceGone()
         watchPlayer()
     }
+}
+
+/** What a view tells its open floating window. */
+internal interface FloatingWindow {
+    /** The picture has another shape than before, or its first one. May arrive on any thread. */
+    fun shapeChanged()
+
+    /** Closes the window and hands the picture back. */
+    fun stop()
 }
 
 /**

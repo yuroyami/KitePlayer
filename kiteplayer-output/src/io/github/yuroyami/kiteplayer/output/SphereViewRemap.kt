@@ -220,16 +220,17 @@ internal class SphereViewRemap {
         /**
          * The size to draw a view of [view] into [projection]'s picture, [pictureWidth] pixels wide,
          * for an area of [width] by [height]: the area's own, or smaller in proportion when the
-         * picture has fewer pixels across the field of view than the area has across its shorter
-         * side, which it spans. Drawn larger, the view would only blend the same pixels more finely,
-         * which a bilinear scale of the smaller view onto the area does as well, for a fraction of
-         * the cost: a 1920 pixel wide picture at the default 80 degrees fills 427 pixels.
+         * picture has less detail than the area. Drawn larger, the view would only blend the same
+         * pixels more finely, which a bilinear scale of the smaller view onto the area does as well,
+         * for a fraction of the cost. A flat view of a sphere is densest at its centre, so the size
+         * gives each picture pixel there a pixel of its own: a 1920 pixel wide picture at the default
+         * 80 degrees fills 513 pixels of the shorter side (#1439).
          */
         fun viewSize(width: Int, height: Int, pictureWidth: Int, projection: VideoProjection, view: SphericalView): Pair<Int, Int> {
             val tile = projection.kind as? io.github.yuroyami.kiteplayer.ProjectionKind.EquirectangularTile
             val share = tile?.let { 1.0 - it.left - it.right }?.takeIf { it > 0.0 } ?: 1.0
-            val pixelsPerDegree = pictureWidth / (360.0 * share)
-            val needed = kotlin.math.ceil(view.fieldOfView * pixelsPerDegree).toInt().coerceAtLeast(1)
+            val halfAngle = view.fieldOfView * PI / 360.0
+            val needed = kotlin.math.ceil(kotlin.math.tan(halfAngle) * pictureWidth / (PI * share)).toInt().coerceAtLeast(1)
             val shorter = minOf(width, height)
             if (needed >= shorter) return width to height
             val ratio = needed.toDouble() / shorter

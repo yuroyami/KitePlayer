@@ -280,7 +280,9 @@ oracle each renderer's tests compare the drawn view against.
   map of where each pixel of the view reads the picture is built at each turn, exactly on a grid of
   every fourth pixel and blended in between except where the seam or a pole runs, and each picture
   is read through it with a bilinear blend. The view is drawn at the canvas's size, or at the
-  picture's own detail across the field of view when that is less, and scaled onto the canvas. On
+  picture's own detail at the centre of the view when that is less, and scaled onto the canvas. On a
+  screen with more pixels than points, the canvas's size counts points while frames arrive and
+  pixels once the picture stands. On
   the machine that wrote this, a 1280 by 720 canvas cost 8.3 ms a picture and 18 ms a turn, and a
   1920 by 1080 canvas, drawn at 1518 by 854 for a 3840 pixel wide picture, 13 ms and 23 ms, on the
   paint thread. A turn while paused is redrawn off the engine's actor, and one while frames arrive

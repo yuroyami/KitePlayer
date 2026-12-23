@@ -466,6 +466,69 @@ class KitePlayerAwtViewTest {
         view.release()
     }
 
+    /** A window that is resized or uncovered in a pause asks for a paint, which erased the picture (#1502). */
+    @Test
+    fun aPaintOfTheCanvasAsksForTheHeldPictureAgain() {
+        val renderer = ControlsRecorder()
+        val view = KitePlayerAwtView()
+        view.setSize(64, 36)
+        view.rendererFactory = AwtPlayerViewRendererFactory { renderer }
+        view.player = player()
+        view.canvasAvailable()
+        val image = BufferedImage(64, 36, BufferedImage.TYPE_INT_RGB)
+        image.setRGB(30, 18, 0x123456)
+        val before = renderer.repaints
+        val g = image.createGraphics()
+        view.update(g)
+        g.dispose()
+        assertEquals(before + 1, renderer.repaints, "nobody was asked to draw the picture again")
+        assertEquals(0x123456, image.getRGB(30, 18) and 0xFFFFFF, "the paint erased the picture")
+        view.release()
+    }
+
+    private class RecordedWindow(private val view: KitePlayerAwtView) : FloatingWindow {
+        var shapes = 0
+        var stops = 0
+        override fun shapeChanged() {
+            shapes++
+        }
+
+        override fun stop() {
+            stops++
+            view.floatingWindow = null
+            view.floatingCanvas = null
+        }
+    }
+
+    /** The floating window stayed on top of every other window, empty, after a release (#1437). */
+    @Test
+    fun releaseClosesTheFloatingWindow() {
+        val renderer = CanvasRecorder()
+        val view = pairedView(renderer)
+        val window = RecordedWindow(view)
+        view.floatingWindow = window
+        view.floatingCanvas = Canvas()
+        view.release()
+        assertEquals(1, window.stops)
+        assertSame(null, view.floatingCanvas)
+    }
+
+    /** A window opened before the first picture was 16:9 for good (#1437). */
+    @Test
+    fun theFloatingWindowHearsOfTheShapeOfAPicture() {
+        var report: ((io.github.yuroyami.kiteplayer.VideoSize, Int) -> Unit)? = null
+        val view = KitePlayerAwtView()
+        view.rendererFactory = AwtPlayerViewRendererFactory { onVideoGeometry -> CanvasRecorder().also { report = onVideoGeometry } }
+        view.player = player()
+        view.canvasAvailable()
+        val window = RecordedWindow(view)
+        view.floatingWindow = window
+        assertNotNull(report)(io.github.yuroyami.kiteplayer.VideoSize(1080, 1920), 0)
+        assertEquals(1, window.shapes)
+        assertEquals(1080f / 1920f, view.videoDisplayAspect)
+        view.release()
+    }
+
     @Test
     fun theFloatingWindowDoesNotGetTheControls() {
         val view = pairedView(CanvasRecorder())

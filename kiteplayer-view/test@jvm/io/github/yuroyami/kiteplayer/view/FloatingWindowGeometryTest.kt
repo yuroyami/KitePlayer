@@ -132,11 +132,39 @@ class FloatingWindowGeometryTest {
 
     @Test
     fun theMenuSaysTheLabelsTheApplicationPassed() {
-        assertEquals("Pause", FloatingWindowLabels().playOrPause(active = true))
-        assertEquals("Play", FloatingWindowLabels().playOrPause(active = false))
+        assertEquals("Pause", FloatingWindowLabels().playOrPause(playRequested = true))
+        assertEquals("Play", FloatingWindowLabels().playOrPause(playRequested = false))
         val spanish = FloatingWindowLabels(play = "Reproducir", pause = "Pausa", backToApp = "Volver", close = "Cerrar")
-        assertEquals("Pausa", spanish.playOrPause(active = true))
-        assertEquals("Reproducir", spanish.playOrPause(active = false))
+        assertEquals("Pausa", spanish.playOrPause(playRequested = true))
+        assertEquals("Reproducir", spanish.playOrPause(playRequested = false))
         assertEquals(spanish, FloatingWindowOptions(labels = spanish).labels)
+    }
+
+    // A window that opened before the first picture kept 16:9 for good (#1437).
+    @Test
+    fun aNewShapeGrowsAroundTheCornerTheWindowSitsIn() {
+        val usable = Rectangle(0, 25, 1440, 800)
+        val wide = Rectangle(1440 - 20 - 320, 825 - 20 - 180, 320, 180)
+        val tall = reshapedBounds(wide, 9f / 16f, usable)
+        assertEquals(Rectangle(1240, 485, 180, 320), tall, "as large as before, in the lower right corner")
+        assertEquals(wide, reshapedBounds(tall, 16f / 9f, usable), "and back again")
+        assertEquals(Rectangle(20, 45, 180, 320), reshapedBounds(Rectangle(20, 45, 320, 180), 9f / 16f, usable), "the upper left corner")
+    }
+
+    @Test
+    fun aNewShapeStaysOnTheScreen() {
+        val usable = Rectangle(0, 0, 1000, 400)
+        val tall = reshapedBounds(Rectangle(100, 0, 700, 400), 0.5f, usable)
+        assertEquals(Dimension(200, 400), tall.size)
+        assertTrue(usable.contains(tall), "$tall")
+    }
+
+    // One pixel between the press and the release made a click a drag (#1437).
+    @Test
+    fun aShakingHandStillClicks() {
+        assertFalse(isDrag(0, 0, 5))
+        assertFalse(isDrag(-5, 5, 5))
+        assertTrue(isDrag(6, 0, 5))
+        assertTrue(isDrag(0, -6, 5))
     }
 }

@@ -73,7 +73,7 @@ public object SoftwareConverter {
 
         val out = reuse?.takeIf { it.size == width * height * 4 } ?: ByteArray(width * height * 4)
         // A 10-bit source is tone mapped inside the conversion, before any cut to 8 bits (#731).
-        val toneMap = HdrToneMap.forColorSpaceOrNull(frame.colorSpace, frame.toneMapPeakNits)
+        val toneMap = displayLawOrNull(frame.colorSpace, frame.toneMapPeakNits)
         var mappedDeep = false
         when (format) {
             PlayerPixelFormat.Yuv420p ->
@@ -122,7 +122,7 @@ public object SoftwareConverter {
         subsampleX: Int,
         subsampleY: Int,
         layout: SampleLayout,
-        toneMap: HdrToneMap? = null,
+        toneMap: DisplayLaw? = null,
     ) {
         val width = size.width
         val height = size.height
@@ -171,7 +171,7 @@ public object SoftwareConverter {
         }
     }
 
-    private fun KiteFFmpegVideoFrame.convertNv12(out: ByteArray, layout: SampleLayout, toneMap: HdrToneMap? = null) {
+    private fun KiteFFmpegVideoFrame.convertNv12(out: ByteArray, layout: SampleLayout, toneMap: DisplayLaw? = null) {
         val width = size.width
         val height = size.height
         val coefficients = PackedCoefficients.of(colorSpace)
@@ -301,7 +301,7 @@ public object SoftwareConverter {
         out: ByteArray,
         index: Int,
         c: PackedCoefficients,
-        toneMap: HdrToneMap,
+        toneMap: DisplayLaw,
         luma: Double,
         chromaB: Double,
         chromaR: Double,

@@ -1,8 +1,9 @@
 name: Docs
 
 # Builds the aggregated Dokka API reference (every published module, one site at
-# build/dokka/html). Pushes validate the reference; only an explicit workflow dispatch deploys
-# it to GitHub Pages: https://yuroyami.github.io/KitePlayer/.
+# build/dokka/html). A push only checks that the reference builds. A release deploys it to
+# https://yuroyami.github.io/KitePlayer/: publish.yml calls this workflow once Maven Central shows
+# the artifacts (#1125). To deploy a release by hand, run this workflow on main with its tag.
 # There is no prose site here; the README is the prose. KiteFFmpeg's docs.yml is the model,
 # minus its MkDocs half and minus the FFmpeg tree fetch, since this repository's FFmpeg comes
 # from the published kiteffmpeg artifacts.
@@ -20,14 +21,22 @@ on:
       - 'project.yaml'
       - 'libs.versions.toml'
       - 'build-plugins/**'
-      - 'dokka-templates/**'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "The tag of the release to deploy, e.g. v0.4.0"
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      ref:
+        description: "The tag or the commit of the release to deploy"
+        required: true
+        type: string
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One deployment at a time, and an in-progress one is left to finish.
 concurrency:
@@ -42,8 +51,33 @@ jobs:
     timeout-minutes: 45
     env:
       KOTLIN_CLI_NO_WELCOME_BANNER: "1"
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
+      # A push has no input, and an empty ref checks out the commit that was pushed.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: The version of this reference
+        id: version
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          version="$(sed -n 's/^    version:[[:space:]]*//p' library.module-template.yaml | tr -d '[:space:]')"
+          # The public reference is the one of a release. A tag has to name the version it holds.
+          if [ -n "$REF" ]; then
+            if [[ "$version" == *-dev ]]; then
+              echo "::error::$REF holds $version, which is not a release" >&2
+              exit 1
+            fi
+            if [[ "$REF" == v* && "$REF" != "v$version" ]]; then
+              echo "::error::$REF holds version $version" >&2
+              exit 1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       # The toolchain cache holds the JDK, the Maven downloads and the Kotlin/Native distribution.
       # Only restored: the publish job of ci.yml saves it for every macOS job (#994).
       - uses: actions/cache/restore@v6
@@ -77,9 +111,13 @@ jobs:
 
   deploy:
     # Preparing an unpublished version on main must not replace the public API reference.
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.ref != ''
     needs: build
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -87,3 +125,21 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+      # The site kept the version of an old release for two releases, and nothing said so (#1125).
+      - name: The live page shows this version
+        env:
+          PAGE: https://yuroyami.github.io/KitePlayer/
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          # Pages may serve the page before for up to ten minutes.
+          for _ in $(seq 40); do
+            live="$(curl -fsS "$PAGE?$RANDOM" | tr -d '[:space:]' | sed -n 's/.*id="library-version">\([^<]*\)<.*/\1/p')" || live=""
+            if [ "$live" = "$VERSION" ]; then
+              echo "$PAGE shows $live"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::$PAGE shows '$live' and not $VERSION" >&2
+          exit 1

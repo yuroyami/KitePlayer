@@ -22,13 +22,13 @@ class PassthroughPlaybackTest {
     private fun labelOf(unit: ByteArray): Long =
         (0 until 8).fold(0L) { acc, i -> acc or ((unit[8 + i].toLong() and 0xFF) shl (8 * i)) }
 
-    private fun script() = MediaScript(
+    private fun script(unit: (Long) -> ByteArray = ::ac3Unit) = MediaScript(
         hasVideo = false,
         sampleRate = 48_000,
         channels = 6,
         audioBufferFrames = 1536,
         audioCodec = "ac3",
-        audioPacketBytes = ::ac3Unit,
+        audioPacketBytes = unit,
     )
 
     private fun harness(scope: kotlinx.coroutines.test.TestScope, mode: AudioOutputMode = AudioOutputMode.Passthrough) =
@@ -112,6 +112,23 @@ class PassthroughPlaybackTest {
         harness.core.open(MediaItem("scripted://ac3-pcm"))
         harness.run(200.milliseconds)
         assertTrue(harness.sink.passthroughAsked.isEmpty())
+        harness.close()
+    }
+
+    /** A receiver plays nothing until its buffer is full, and the position waits for the sound (#1156). */
+    @Test
+    fun thePositionWaitsUntilTheReceiverStartsToPlay() = runTest {
+        val harness = harness(this)
+        harness.sink.unitsBeforeStart = 20
+        harness.core.open(MediaItem("scripted://ac3-fills"))
+        harness.core.play()
+        while (harness.sink.unitsPlayed.size < 19) {
+            harness.run(10.milliseconds)
+            assertEquals(0L, harness.core.position().inWholeMilliseconds, "${harness.sink.unitsPlayed.size} units, none heard")
+        }
+        harness.run(1.seconds)
+        val position = harness.core.position().inWholeMilliseconds
+        assertTrue(position in 700..1_050, "the clock runs from the first sound: $position ms")
         harness.close()
     }
 }

@@ -84,6 +84,8 @@ internal class EncodedRing(
         if (last == null) return 0
         started = true
         dry = false
+        // The device only fills its buffer, so nothing dates the sound yet (#1156).
+        if (startNanos == EncodedRenderCallback.NOT_STARTED) return frames
         // The end of the last unit written is heard once the units before it have played.
         val endPts = Pts(last.pts.micros + framesToMicros(last.frames.toLong(), format.sampleRate))
         lastAnchor = AudioAnchor(endPts, startNanos + framesToMicros(frames.toLong(), format.sampleRate) * 1_000L)

@@ -221,4 +221,52 @@ class AudioTrackPassthroughTest {
         val bytes = driver.taken.toByteArray()
         for (i in bytes.indices) assertEquals((i / 100).toByte(), bytes[i], "byte $i is of unit ${i / 100}")
     }
+
+    /** Nothing dates the sound before the track plays, so the engine's clock waits for it (#1156). */
+    @Test
+    fun unitsWrittenBeforeTheTrackPlaysHaveNoStartTime() = runBlocking {
+        val driver = PacedDriver(capacity = 500)
+        val sink = paced(driver)
+        val units = NumberedUnits()
+        sink.openPassthrough(ac3, units)
+        sink.start()
+        waitFor("a full track") { driver.taken.size() == 500 }
+        assertTrue(units.starts.all { it == EncodedRenderCallback.NOT_STARTED }, "${units.starts}")
+        waitFor("sound") { driver.hear(100); units.next > 8 }
+        assertTrue(units.starts.last() < 1_000_000_000L, "a start time once the sound is heard: ${units.starts}")
+        sink.close()
+    }
+
+    /** Three seconds queued play to their end (#1156). */
+    @Test
+    fun aDrainWaitsForEverythingTheTrackHolds() = runBlocking {
+        val driver = PacedDriver(capacity = 9_400)
+        val sink = paced(driver)
+        sink.openPassthrough(ac3, NumberedUnits(last = 94))
+        sink.start()
+        waitFor("a full track") { driver.taken.size() == 9_400 }
+        waitFor("the start") { driver.hear(100); driver.playedBytes > 0 }
+        val listener = Thread {
+            while (!driver.released && driver.playedBytes < 9_400) {
+                Thread.sleep(16)
+                driver.hear(50)
+            }
+        }.also { it.start() }
+        sink.drain()
+        assertEquals(9_400, driver.playedBytes, "every byte was heard")
+        assertFalse("flush" in driver.calls)
+        sink.close()
+        listener.join()
+    }
+
+    /** The buffer holds a quarter of a second at the rate of the stream, and never more than at the peak (#1156). */
+    @Test
+    fun theTrackBufferFollowsTheBitRateOfTheStream() {
+        fun bytes(encoding: AudioEncoding, kbps: Int) = trackBufferBytes(EncodedAudioFormat(encoding, 48_000, 6, "x", kbps * 1000L))
+        assertEquals(28_000, bytes(AudioEncoding.Ac3, 448), "half a second of AC-3")
+        assertEquals(12_000, bytes(AudioEncoding.EAc3, 384))
+        assertEquals(192_000, bytes(AudioEncoding.EAc3, 0), "the peak for a stream that states no rate")
+        assertEquals(192_000, bytes(AudioEncoding.EAc3Joc, 100_000))
+        assertEquals(187_500, bytes(AudioEncoding.DtsHd, 3_000), "twice the average of a lossless stream")
+    }
 }

@@ -16,12 +16,15 @@ public class EncodedAudioFormat(
     public val sampleRate: Int,
     public val channels: Int,
     public val codec: String,
+    /** The bit rate the stream states, in bits per second, or 0 when it states none. A sink sizes its buffer by it (#1156). */
+    public val bitrate: Long = 0L,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is EncodedAudioFormat) return false
         return encoding == other.encoding && sampleRate == other.sampleRate &&
-            channels == other.channels && codec == other.codec
+            channels == other.channels && codec == other.codec &&
+            bitrate == other.bitrate
     }
 
     override fun hashCode(): Int {
@@ -29,11 +32,13 @@ public class EncodedAudioFormat(
         result = 31 * result + sampleRate
         result = 31 * result + channels
         result = 31 * result + codec.hashCode()
+        result = 31 * result + bitrate.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "EncodedAudioFormat(encoding=$encoding, sampleRate=$sampleRate, channels=$channels, codec=$codec)"
+        "EncodedAudioFormat(encoding=$encoding, sampleRate=$sampleRate, channels=$channels, codec=$codec, " +
+            "bitrate=$bitrate)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -41,7 +46,8 @@ public class EncodedAudioFormat(
         sampleRate: Int = this.sampleRate,
         channels: Int = this.channels,
         codec: String = this.codec,
-    ): EncodedAudioFormat = EncodedAudioFormat(encoding, sampleRate, channels, codec)
+        bitrate: Long = this.bitrate,
+    ): EncodedAudioFormat = EncodedAudioFormat(encoding, sampleRate, channels, codec, bitrate)
 }
 
 /**
@@ -86,9 +92,15 @@ public fun interface EncodedRenderCallback {
      *
      * @param startNanos when the units written now start to be heard: the end of what the device
      *        already holds, on the engine's monotonic clock. The clock anchors the end of the last
-     *        unit written here at [startNanos] plus the frames it returns.
+     *        unit written here at [startNanos] plus the frames it returns. [NOT_STARTED] while the
+     *        device only fills its buffer and plays nothing: the clock then waits for the sound.
      */
     public fun onRender(destination: EncodedSinkBuffer, maxUnits: Int, startNanos: Long): Int
+
+    public companion object {
+        /** The start time of units written before the device has started to play (#1156). */
+        public const val NOT_STARTED: Long = Long.MAX_VALUE
+    }
 }
 
 /** The bytes a passthrough sink hands to its device, written whole unit by whole unit (#180). */

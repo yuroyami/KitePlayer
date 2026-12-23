@@ -55,7 +55,25 @@ internal fun platformEncodingOf(encoding: AudioEncoding): Int? = when (encoding)
     AudioEncoding.DolbyTrueHd -> PlatformAudioFormat.ENCODING_DOLBY_TRUEHD
 }
 
-/** The highest bit rate of [encoding] in bytes per second, which sizes a quarter second of track buffer. */
+/**
+ * The bytes of track buffer for [format]: a quarter second at the bit rate of the stream, and half a
+ * second for AC-3, as Media3 does (#1156). The highest rate of the format is the limit, and what a
+ * stream with no stated rate gets. Sized for that rate, the buffer holds several seconds of an
+ * ordinary stream, and Android plays nothing before it is full.
+ */
+internal fun trackBufferBytes(format: EncodedAudioFormat): Int {
+    val peak = peakBytesPerSecond(format.encoding)
+    val stated = (format.bitrate / 8).toInt()
+    // The frames of a lossless format vary around the average that the stream states.
+    val rate = when {
+        stated <= 0 -> peak
+        format.encoding == AudioEncoding.DtsHd || format.encoding == AudioEncoding.DolbyTrueHd -> minOf(stated * 2, peak)
+        else -> minOf(stated, peak)
+    }
+    return if (format.encoding == AudioEncoding.Ac3) rate / 2 else rate / 4
+}
+
+/** The highest bit rate of [encoding] in bytes per second. */
 internal fun peakBytesPerSecond(encoding: AudioEncoding): Int = when (encoding) {
     AudioEncoding.Ac3 -> 80_000
     AudioEncoding.EAc3, AudioEncoding.EAc3Joc -> 768_000
@@ -109,7 +127,7 @@ internal class PlatformEncodedTrackDriver(format: EncodedAudioFormat, content: A
             .setAudioAttributes(mediaAttributes(content))
             .setAudioFormat(platform)
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(peakBytesPerSecond(format.encoding) / 4)
+            .setBufferSizeInBytes(trackBufferBytes(format))
             .build()
         if (track.state != AudioTrack.STATE_INITIALIZED) {
             track.release()
@@ -155,6 +173,7 @@ internal class PlatformEncodedTrackDriver(format: EncodedAudioFormat, content: A
  * time and writes it with a blocking write, so the track's own buffer paces it. The start time it
  * hands the engine is when the first frame of that unit plays: the newest platform timestamp moved
  * on by the frames written since, or the clock plus what is queued while there is no timestamp.
+ * Until the receiver has played anything there is no such time, and the engine's clock waits (#1156).
  */
 internal class EncodedTrackOutput(
     private val driver: EncodedTrackDriver,
@@ -169,6 +188,15 @@ internal class EncodedTrackOutput(
     @Volatile var writtenFrames: Long = 0L
         private set
     private var headWrap = AudioTrackSink.WrapState()
+
+    /** True once the receiver has played a frame of what was written since the last stop. Writer only. */
+    private var heard = false
+
+    /** When the writer first ran with something written and nothing played, or the lowest Long. */
+    private var silentSinceNanos = Long.MIN_VALUE
+
+    /** True while [drain] lets the writer hand over the rest and end by itself. */
+    @Volatile private var draining = false
 
     /** A timestamp older than the last start dates the time before a pause, so it is not used. */
     @Volatile private var timestampFloorNanos = Long.MIN_VALUE
@@ -218,12 +246,24 @@ internal class EncodedTrackOutput(
         }
     }
 
-    /** Plays out what is written, within [boundMillis], then stops. */
-    fun drain(boundMillis: Long) {
-        synchronized(lock) { running = false }
+    /**
+     * Writes what the engine still has, waits until the receiver has played it all, and stops. The
+     * wait is as long as the sound that is queued and [DRAIN_SLACK_MILLIS] more, so a receiver that
+     * stopped taking sound cannot hold it (#1156).
+     */
+    fun drain() {
+        draining = true
+        var polls = queuedMillis() / DRAIN_POLL_MILLIS
+        while (writerLives() && polls-- > 0) Thread.sleep(DRAIN_POLL_MILLIS)
+        synchronized(lock) {
+            running = false
+            // A writer still inside a write of a full track that plays nothing.
+            if (writerLives()) driver.pause()
+        }
         join()
-        var polls = boundMillis / 10
-        while (playedFrames() < writtenFrames && polls-- > 0) Thread.sleep(10)
+        draining = false
+        polls = queuedMillis() / DRAIN_POLL_MILLIS
+        while (playedFrames() < writtenFrames && polls-- > 0) Thread.sleep(DRAIN_POLL_MILLIS)
         synchronized(lock) {
             driver.stop()
             forgetWritten()
@@ -251,12 +291,19 @@ internal class EncodedTrackOutput(
         return if (queued <= 0) 0 else AudioTrackSink.framesToNanos(queued, format.sampleRate)
     }
 
+    private fun writerLives(): Boolean = synchronized(lock) { writer }?.isAlive == true
+
+    /** How long what the track holds takes to play, and [DRAIN_SLACK_MILLIS] more. */
+    private fun queuedMillis(): Long = latencyNanos() / 1_000_000L + DRAIN_SLACK_MILLIS
+
     /** Nothing written stands any more, the part of a unit in hand included. Under [lock], with no writer. */
     private fun forgetWritten() {
         writtenFrames = 0L
         headWrap = AudioTrackSink.WrapState()
         unitAt = 0
         unitFrames = 0
+        heard = false
+        silentSinceNanos = Long.MIN_VALUE
     }
 
     private fun join() {
@@ -270,10 +317,22 @@ internal class EncodedTrackOutput(
         headWrap,
     )
 
-    /** When the next frame written plays, on [clock]. */
+    /**
+     * When the next frame written plays, on [clock], or [EncodedRenderCallback.NOT_STARTED] while the
+     * receiver has played nothing yet: Android starts a track when its buffer is full. A track that
+     * reports nothing at all is taken as playing after [SILENT_LIMIT_NANOS].
+     */
     private fun nextStartNanos(): Long {
         val now = clock.nanos()
         val stamp = driver.timestamp()
+        if (!heard) {
+            heard = playedFrames() > 0 || (stamp != null && stamp.framePosition > 0)
+            if (!heard) {
+                if (silentSinceNanos == Long.MIN_VALUE) silentSinceNanos = now
+                if (now - silentSinceNanos < SILENT_LIMIT_NANOS) return EncodedRenderCallback.NOT_STARTED
+                heard = true
+            }
+        }
         if (stamp != null && stamp.nanoTime > 0 && stamp.nanoTime >= timestampFloorNanos) {
             return stamp.nanoTime + AudioTrackSink.framesToNanos(writtenFrames - stamp.framePosition, format.sampleRate)
         }
@@ -290,6 +349,7 @@ internal class EncodedTrackOutput(
                 unitFrames = render.onRender(unit, unitsPerWrite, nextStartNanos()).coerceAtLeast(0)
             }
             if (unitFrames == 0) {
+                if (draining) return
                 // Nothing ready: the receiver keeps playing what it holds.
                 Thread.sleep(5)
                 continue
@@ -309,6 +369,14 @@ internal class EncodedTrackOutput(
                 unitFrames = 0
             }
         }
+    }
+
+    private companion object {
+        const val DRAIN_POLL_MILLIS = 10L
+        const val DRAIN_SLACK_MILLIS = 500L
+
+        /** Longer than any buffer [trackBufferBytes] gives takes to fill. */
+        const val SILENT_LIMIT_NANOS = 3_000_000_000L
     }
 
     private class UnitBuffer(capacity: Int) : EncodedSinkBuffer {

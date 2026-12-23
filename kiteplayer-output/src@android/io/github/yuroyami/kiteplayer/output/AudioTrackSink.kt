@@ -504,7 +504,7 @@ public class AudioTrackSink internal constructor(
     }
 
     override suspend fun drain() {
-        encoded?.let { it.drain(ENCODED_DRAIN_BOUND_MILLIS); return }
+        encoded?.let { it.drain(); return }
         val d = synchronized(lifecycle) { driver ?: return }
         synchronized(lifecycle) {
             draining = true
@@ -880,9 +880,6 @@ public class AudioTrackSink internal constructor(
 
         /** The output delay last measured on each route, kept for the life of the process (#821). */
         private val processRouteGaps: MutableMap<String, Long> = java.util.concurrent.ConcurrentHashMap()
-
-        /** How long a passthrough drain waits for the receiver to play what it holds. */
-        private const val ENCODED_DRAIN_BOUND_MILLIS = 1_000L
 
         /** How often a drain checks that the writer ended. */
         private const val WRITER_EXIT_POLL_MILLIS = 5L

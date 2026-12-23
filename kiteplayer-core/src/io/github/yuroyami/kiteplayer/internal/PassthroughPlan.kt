@@ -53,6 +53,7 @@ internal fun planPassthrough(
     profile: Int?,
     sampleRate: Int,
     channels: Int,
+    bitrate: Long = 0L,
     supports: (EncodedAudioFormat) -> Boolean,
 ): PassthroughPlan {
     if (mode != AudioOutputMode.Passthrough) return PassthroughPlan.Decode(null)
@@ -64,9 +65,9 @@ internal fun planPassthrough(
     if (speed != 1.0) return PassthroughPlan.Decode("passthrough plays only at speed 1, and the speed is $speed")
     // A DTS core holds at most 5.1 channels at 48 kHz, whatever its extensions decode to (#1169).
     fun format(e: AudioEncoding) = if (e == AudioEncoding.Dts) {
-        EncodedAudioFormat(e, dtsCoreRate(sampleRate), minOf(channels, DTS_CORE_CHANNELS), codec)
+        EncodedAudioFormat(e, dtsCoreRate(sampleRate), minOf(channels, DTS_CORE_CHANNELS), codec, bitrate)
     } else {
-        EncodedAudioFormat(e, sampleRate, channels, codec)
+        EncodedAudioFormat(e, sampleRate, channels, codec, bitrate)
     }
     val asked = format(encoding)
     if (supports(asked)) return PassthroughPlan.Pass(asked, coreOnly = false)

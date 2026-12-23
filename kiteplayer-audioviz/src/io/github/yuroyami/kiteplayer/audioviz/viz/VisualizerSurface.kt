@@ -164,6 +164,8 @@ internal fun VizSurface(
     reducedMotion: Boolean,
     visible: Boolean,
     framesPerSecond: Int,
+    /** Returns when the picture has to move, true if that took a wait. Asked after each display frame (#1304). */
+    rest: suspend () -> Boolean = { false },
 ) {
     requireFrameCap(framesPerSecond)
     val renderQuality = quality ?: remember { RenderQuality() }
@@ -176,7 +178,7 @@ internal fun VizSurface(
     val motion = if (reducedMotion) REDUCED_MOTION else 1f
     val flashes = if (reducedMotion) 0 else FLASHES_PER_SECOND
     if (!post) {
-        SurfaceCanvas(director, drawing, memory, frame, palette, framesPerSecond, modifier.fillMaxSize(), future, stats, renderQuality, motion, flashes)
+        SurfaceCanvas(director, drawing, memory, frame, palette, framesPerSecond, rest, modifier.fillMaxSize(), future, stats, renderQuality, motion, flashes)
         return
     }
     val clock = memory.clock
@@ -199,7 +201,7 @@ internal fun VizSurface(
             }
         },
     ) {
-        SurfaceCanvas(director, drawing, memory, frame, palette, framesPerSecond, Modifier.fillMaxSize(), future, stats, renderQuality, motion, flashes)
+        SurfaceCanvas(director, drawing, memory, frame, palette, framesPerSecond, rest, Modifier.fillMaxSize(), future, stats, renderQuality, motion, flashes)
     }
 }
 
@@ -275,16 +277,23 @@ internal class VizClock {
     /** The last display frame this clock ran in, or 0 before any. */
     private var lastNanos = 0L
 
+    /** The time between the last two display frames, and whether the clock rested since. */
+    private var refresh = 0L
+    private var rested = false
+
     /**
      * Steps every display frame, or at [framesPerSecond] when that is above 0, until cancelled.
      * [frame] is read once a step, and [onStep] runs in the same frame callback, before the frame
      * that shows the step is drawn. [onGap] runs first when the clock did not run for [GAP_NANOS]
-     * before this, so a new frame cap or a new canvas is no gap.
+     * before this, so a new frame cap or a new canvas is no gap. [rest] is awaited after each
+     * display frame, and answers whether it waited. That time is no gap either: the next frame goes
+     * on from the picture that stood still.
      */
     suspend fun run(
         framesPerSecond: Int,
         frame: () -> SpectrumFrame,
         onGap: () -> Unit = {},
+        rest: suspend () -> Boolean = { false },
         onStep: (VizTick) -> Unit = {},
     ) {
         val every = if (framesPerSecond > 0) 1f / framesPerSecond else 0f
@@ -294,6 +303,12 @@ internal class VizClock {
         var due = 0f
         while (true) {
             withFrameNanos { nowNanos ->
+                if (rested) {
+                    rested = false
+                    previousNanos = nowNanos - refresh
+                    lastNanos = previousNanos
+                }
+                if (started) refresh = nowNanos - previousNanos
                 if (started) {
                     val gap = ((nowNanos - previousNanos) / 1_000_000_000.0).toFloat()
                     sinceStep += gap
@@ -313,6 +328,9 @@ internal class VizClock {
                 lastNanos = nowNanos
                 started = true
             }
+            // Still true when the run is cancelled inside a rest, for the run that follows it.
+            rested = true
+            if (!rest()) rested = false
         }
     }
 
@@ -732,6 +750,7 @@ private fun SurfaceCanvas(
     frame: () -> SpectrumFrame,
     palette: VizPalette,
     framesPerSecond: Int,
+    rest: suspend () -> Boolean,
     modifier: Modifier,
     future: VizFuture?,
     stats: RenderStats?,
@@ -745,6 +764,7 @@ private fun SurfaceCanvas(
     // Read at every step, so a replaced analysis source is followed without restarting anything.
     val currentFrame by rememberUpdatedState(frame)
     val calm by rememberUpdatedState(motionScale < 1f)
+    val currentRest by rememberUpdatedState(rest)
 
     // Keyed on the director, so a replaced one is the one that moves on and the old one stops.
     LaunchedEffect(director, framesPerSecond) {
@@ -753,7 +773,7 @@ private fun SurfaceCanvas(
             // Nothing was on screen for a while, so the picture starts over rather than from old music.
             if (!memory.hidden) memory.startOver()
             memory.hidden = false
-        }) {
+        }, rest = { currentRest() }) {
             director?.surfaceCalm = calm
             director?.advance(it.frame, it.deltaSeconds)
         }

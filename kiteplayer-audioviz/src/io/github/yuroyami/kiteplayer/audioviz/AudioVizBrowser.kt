@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,8 +30,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.yuroyami.kiteplayer.audioviz.viz.PostSwitches
+import io.github.yuroyami.kiteplayer.audioviz.viz.SurfaceMemory
 import io.github.yuroyami.kiteplayer.audioviz.viz.Visualization
-import io.github.yuroyami.kiteplayer.audioviz.viz.VisualizerSurface
+import io.github.yuroyami.kiteplayer.audioviz.viz.VizSurface
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCatalog
 import kotlinx.coroutines.delay
 
@@ -70,6 +73,10 @@ internal fun AudioVizBrowserOf(
             state.catalogue.filterIsInstance<NeonLoFi>()
                 .firstOrNull()?.let { it to tile }
         }
+    }
+    DisposableEffect(state) {
+        state.browsers++
+        onDispose { state.browsers-- }
     }
     val query = rememberTextFieldState()
     val tileRate = if (state.framesPerSecond > 0) minOf(TILE_RATE, state.framesPerSecond) else TILE_RATE
@@ -119,14 +126,22 @@ internal fun AudioVizBrowserOf(
                         .padding(6.dp),
                 ) {
                     CompositionLocalProvider(LocalAnalyserFeed provides state.boundFeed) {
-                        VisualizerSurface(
-                            visualization = tile,
+                        VizSurface(
+                            director = null,
+                            drawing = tile,
+                            memory = remember(tile) { SurfaceMemory() },
                             frame = { tileSource.take() },
                             palette = state.palette,
                             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp)),
+                            future = null,
                             post = false,
+                            switches = PostSwitches.All,
+                            stats = null,
+                            quality = null,
                             reducedMotion = state.reducedMotion,
+                            visible = true,
                             framesPerSecond = tileRate,
+                            rest = { state.awaitMotion() },
                         )
                     }
                     Note(tile.name, Modifier.padding(top = 4.dp))

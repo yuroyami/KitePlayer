@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -23,6 +24,8 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSurface
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /**
  * Draws the sound the player is playing, with the drawing, palette and director in [state].
@@ -43,6 +46,7 @@ public fun KiteAudioViz(state: AudioVizState, modifier: Modifier = Modifier, pos
     val alone by remember(state) { derivedStateOf { ShownStates.count(state) <= 1 } }
     val sized = modifier.onSizeChanged {
         view.area = it.width.toLong() * it.height
+        state.wake()
     }
     if (!leads) {
         MirroredSurface(state, sized)
@@ -50,8 +54,19 @@ public fun KiteAudioViz(state: AudioVizState, modifier: Modifier = Modifier, pos
     }
     // Once per state and display frame: a second loop allocated a second blended frame, and the
     // event cursor gave the frame's events to the first call alone (#950).
-    LaunchedEffect(state) {
-        while (true) withFrameNanos { state.nextFrame(it) }
+    // A hidden picture needs no analysis, unless a browser shows its tiles over it (#1304).
+    if (state.visible || state.browsers > 0) {
+        LaunchedEffect(state) {
+            while (true) {
+                withFrameNanos { state.nextFrame(it) }
+                // The clock of a paused player has no event to wait for, so it is asked now and then.
+                while (state.resting && !state.movedOn()) delay(REST_POLL_MILLIS)
+            }
+        }
+        LaunchedEffect(
+            state.boundFeed, state.drawing, state.directed, state.palette, state.switches, state.reducedMotion,
+            state.visible, state.framesPerSecond, state.displayDelay, post, state.browsers,
+        ) { state.wake() }
     }
     // The surface below tells the feed what its drawings read, and the analyser fills only that (#949).
     CompositionLocalProvider(LocalAnalyserFeed provides state.boundFeed) {
@@ -72,9 +87,20 @@ public fun KiteAudioViz(state: AudioVizState, modifier: Modifier = Modifier, pos
             reducedMotion = state.reducedMotion,
             visible = state.visible,
             framesPerSecond = state.framesPerSecond,
+            rest = { state.awaitMotion() },
         )
     }
 }
+
+/** Returns at once with false while the picture moves, and otherwise with true when it moves again. */
+internal suspend fun AudioVizState.awaitMotion(): Boolean {
+    if (!resting) return false
+    snapshotFlow { resting }.first { !it }
+    return true
+}
+
+/** How often a picture at rest looks whether the player goes on, short enough that nobody sees the wait. */
+private const val REST_POLL_MILLIS = 50L
 
 /** Records each frame of the leading view of [state], for [MirroredSurface] to show. */
 @Composable

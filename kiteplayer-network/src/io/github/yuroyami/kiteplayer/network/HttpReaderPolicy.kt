@@ -74,6 +74,27 @@ public class HttpReaderPolicy(
         return minOf(wait, maxBackoff)
     }
 
+    /**
+     * The wait before attempt number [attempt] after [failure], when the last byte came [quiet] ago:
+     * the backoff, or as long as the server asked for when that is longer (#1170). Throws when the
+     * server asks for more time than the attempts that are left would take, because asking it sooner
+     * only gets the same answer.
+     */
+    internal fun waitBefore(attempt: Int, quiet: Duration, failure: Throwable): Duration {
+        val own = backoff(attempt)
+        val refused = failure as? KtorMediaIoException
+        val asked = refused?.retryAfter ?: return own
+        val left = if (reconnectFor > Duration.ZERO) {
+            reconnectFor - quiet
+        } else {
+            maxOf(maxBackoff, (attempt..maxReconnects).fold(Duration.ZERO) { sum, each -> sum + backoff(each) })
+        }
+        if (asked > left) {
+            throw KtorMediaIoException("${refused.message}; it asks to wait $asked, and the reader tries for $left more", retryable = false)
+        }
+        return maxOf(own, asked)
+    }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is HttpReaderPolicy) return false

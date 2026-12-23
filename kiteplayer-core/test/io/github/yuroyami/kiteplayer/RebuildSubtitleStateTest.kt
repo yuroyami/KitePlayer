@@ -220,4 +220,30 @@ class RebuildSubtitleStateTest {
         harness.run(1.seconds)
         harness.close()
     }
+
+    /** A choice that did not apply leaves the selection before it, as it does for the sound (#1220). */
+    @Test
+    fun aRefusedTrackLeavesTheSubtitleFileShowing() = runTest {
+        val cue = SubtitleCue.Text(startMicros = 0, endMicros = 9_000_000, spans = listOf(StyledSpan("track line")))
+        val harness = CoreHarness(
+            this,
+            script = MediaScript(
+                durationUs = 10_000_000,
+                additionalSubtitleTracks = listOf(ScriptedSubtitleTrack(index = 6, cues = listOf(cue), decoderAccepted = false)),
+            ),
+        )
+        harness.openWithRenderer()
+        harness.core.play()
+        val added = harness.core.addExternalSubtitle(
+            SubtitleSource("memory://file.srt", io = MediaIo.ofBytes("1\n00:00:00,000 --> 00:00:09,000\nfile line\n".encodeToByteArray())),
+        )
+        harness.run(1.seconds)
+        assertEquals("file line", harness.core.subtitleCues.value.filterIsInstance<SubtitleCue.Text>().single().spans.joinToString("") { it.text })
+        val change = harness.core.selectTrack(TrackKind.Subtitle, TrackId(6))
+        assertTrue(change is TrackChange.Discarded, "the track was taken: $change")
+        harness.run(1.seconds)
+        assertEquals(added, harness.core.snapshots.value.tracks.selectedSubtitle)
+        assertEquals("file line", harness.core.subtitleCues.value.filterIsInstance<SubtitleCue.Text>().single().spans.joinToString("") { it.text })
+        harness.close()
+    }
 }

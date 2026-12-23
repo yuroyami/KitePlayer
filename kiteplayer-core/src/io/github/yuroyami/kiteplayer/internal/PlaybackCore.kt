@@ -3336,13 +3336,9 @@ internal class PlaybackCore(
                         command.reply.complete(TrackChange.Applied(command.kind, externalTarget))
                     }
                 } else {
-                    // A container selection while an external track times cues clears it: one
-                    // subtitle selection exists, whoever owns it.
-                    if (command.kind == TrackKind.Subtitle && externalActive) {
-                        selectedExternalSubtitle = null
-                        session?.subtitleCues?.clear()
-                    }
-                    // Applied by its own handler, so one pass never reopens the graph twice.
+                    // Applied by its own handler, so one pass never reopens the graph twice. An
+                    // external file that times cues stays until the new track's decoder is ready,
+                    // so a refused track leaves it showing (#1220).
                     queueSelection(command.kind, command.track, command.reply)
                 }
             }

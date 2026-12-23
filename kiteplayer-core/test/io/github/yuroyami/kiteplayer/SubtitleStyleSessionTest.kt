@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.internal.CoreCommand
 import io.github.yuroyami.kiteplayer.subtitle.CueStyle
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleFont
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 import io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook
 import kotlinx.coroutines.CompletableDeferred
@@ -66,6 +67,20 @@ class SubtitleStyleSessionTest {
             cleared.none { it.primaryColor == 0xFF123456.toInt() },
             "clearing the override must put the authored style back on screen",
         )
+        harness.close()
+    }
+
+    /** The application's fonts reach the rasterizer of plain text, not the ASS engine alone (#1382). */
+    @Test
+    fun theFontsOfTheConfigurationReachTheRasterizerOnce() = runTest {
+        val fonts = listOf(SubtitleFont("Brand.ttf", byteArrayOf(1)))
+        val harness = CoreHarness(this, config = PlayerConfig(subtitles = SubtitleConfig(fonts = fonts)), script = script)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(500.milliseconds)
+        harness.setStyle(SubtitleStyleOverride(fontFamily = "Brand"))
+        assertTrue(harness.output.rasterizedCueTexts.size >= 2, "the text was not drawn twice")
+        assertEquals(listOf("Brand.ttf"), harness.output.rasterizerFonts)
         harness.close()
     }
 

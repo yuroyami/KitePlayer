@@ -6,6 +6,7 @@ import android.text.TextPaint
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
+import io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer
 import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueLayout
 import io.github.yuroyami.kiteplayer.subtitle.CueStyle
@@ -273,5 +274,46 @@ class SubtitleStylingDeviceTest {
 
         /** "Hello world" in Hebrew: short, strongly right-to-left, and with no Latin to steer it. */
         const val HEBREW = "\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD"
+    }
+
+    /** One cue looks the same on every platform (#1354): a line-through, one shade of box, a whole outline. */
+    @Test
+    fun aPlacedCueKeepsItsBarItsBoxAndItsOutline() {
+        fun alphaAt(image: OverlayImage, x: Int, y: Int) = image.bitmap.pixels[(y * image.bitmap.width + x) * 4 + 3].toInt() and 0xFF
+        val flat = CueStyle(fontSizePx = 40f, outlineWidthPx = 0f, shadowOffsetPx = 0f)
+
+        fun widest(image: OverlayImage) =
+            (0 until image.bitmap.height).maxOf { y -> (0 until image.bitmap.width).count { alphaAt(image, it, y) > 128 } }
+        val struck = draw(cue("l l l l", flat.copy(strikeThrough = true)), "strike")
+        assertTrue(widest(struck) > 2 * widest(draw(cue("l l l l", flat), "strike-off")))
+
+        val boxed = draw(
+            cue("one\ntwo", flat.copy(primaryColor = 0, backgroundColor = 0x80000000.toInt(), backgroundPaddingPx = 8f)),
+            "box-two-lines",
+        )
+        val shades = (0 until boxed.bitmap.height).map { alphaAt(boxed, boxed.bitmap.width / 2, it) }.filter { it > 0 }.toSet()
+        assertTrue(shades.all { it in 126..130 }, "$shades")
+
+        val placed = CueLayout(alignment = CueAlignment.TopCenter, positionX = 0.5f, positionY = 0.5f)
+        val letter = draw(cue("W", flat.copy(fontSizePx = 96f, outlineWidthPx = 8f), placed), "outline-placed")
+        for (x in listOf(0, letter.bitmap.width - 1)) {
+            assertEquals(0, (0 until letter.bitmap.height).count { alphaAt(letter, x, it) > 200 }, "solid ink in column $x")
+        }
+
+        val long = draw(cue("w".repeat(400), flat, placed.copy(wrap = CueWrap.Never)), "never-placed")
+        assertTrue(long.bitmap.width > SAFE_WIDTH, "cut at ${long.bitmap.width}")
+    }
+
+    /** The A of the application's own font is a filled box, which no system font draws (#1382). */
+    @Test
+    fun anAppFontDrawsACue() {
+        val style = CueStyle(fontFamily = "Brand", outlineWidthPx = 0f, shadowOffsetPx = 0f)
+        fun share(rasterizer: SubtitleRasterizer): Float {
+            val image = rasterizer.rasterize(listOf(cue("AAA", style)), 640, 360, 4f).single()
+            return solidShare(image.bitmap.pixels, image.bitmap.width)
+        }
+        val own = AndroidSubtitleRasterizer().apply { useFonts(listOf(boxFont("Brand"))) }
+        assertTrue(share(own) > 0.95f, "the box font was not used: ${share(own)}")
+        assertTrue(share(AndroidSubtitleRasterizer()) < 0.9f, "a system font drew a box")
     }
 }

@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
+import io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer
 import io.github.yuroyami.kiteplayer.subtitle.BitmapRegion
 import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueLayout
@@ -599,5 +600,18 @@ class AppleSubtitleRasterizerTest {
         for (x in listOf(0, image.bitmap.width - 1)) {
             assertEquals(0, (0 until image.bitmap.height).count { image.alphaAt(x, it) > 200 }, "solid ink in column $x")
         }
+    }
+
+    /** The A of the application's own font is a filled box, which no system font draws (#1382). */
+    @Test
+    fun anAppFontDrawsACue() {
+        val style = CueStyle(fontFamily = "Brand", outlineWidthPx = 0f, shadowOffsetPx = 0f)
+        fun share(rasterizer: SubtitleRasterizer): Float {
+            val image = rasterizer.rasterize(listOf(cue("AAA", style = style)), 640, 360, 4f).single()
+            return solidShare(image.bitmap.pixels, image.bitmap.width)
+        }
+        val own = AppleSubtitleRasterizer().apply { useFonts(listOf(boxFont("Brand"))) }
+        assertTrue(share(own) > 0.95f, "the box font was not used: ${share(own)}")
+        assertTrue(share(AppleSubtitleRasterizer()) < 0.9f, "a system font drew a box")
     }
 }

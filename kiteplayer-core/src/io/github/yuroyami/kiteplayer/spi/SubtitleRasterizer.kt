@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.spi
 
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleFont
 
 /** Where the video lies in the area that subtitles are laid out in, in pixels. An edge can lie outside it. */
 public class PictureArea(
@@ -44,6 +45,14 @@ public class PictureArea(
  * gets only what [limitCues] keeps.
  */
 public interface SubtitleRasterizer {
+    /**
+     * Takes the application's own fonts, from `SubtitleConfig.fonts`. A cue names one by the family
+     * its file gives. The engine calls this once, before the first [rasterize] and on the same thread,
+     * and only when there are fonts. A rasterizer leaves out a font it cannot read. The default takes
+     * none.
+     */
+    public fun useFonts(fonts: List<SubtitleFont>) {}
+
     /**
      * @param position where the implicit bottom stack anchors, as a fraction of the viewport
      *        height: 1.0 is the ordinary bottom edge, 0.5 mid-screen, mpv's `sub-pos` over 100.

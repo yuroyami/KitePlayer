@@ -2555,9 +2555,17 @@ internal class ScriptedOutput(
             }
         }
 
+    /** The names of the application's fonts, as the rasterizer was given them (#1382). */
+    val rasterizerFonts = mutableListOf<String>()
+
     /** One 1x1 image per cue: enough to prove the raster call and count what was drawn. */
     override val subtitleRasterizer: io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer =
         object : io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer {
+            override fun useFonts(fonts: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleFont>) {
+                check(rasterizedCueTexts.isEmpty()) { "the fonts came after the first text" }
+                rasterizerFonts += fonts.map { it.name }
+            }
+
             override fun rasterize(
                 cues: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
                 viewportWidth: Int,

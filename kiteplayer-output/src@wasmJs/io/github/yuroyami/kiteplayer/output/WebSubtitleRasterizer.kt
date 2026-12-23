@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueStyle
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleFont
 import kotlin.js.JsAny
 import kotlin.math.ceil
 
@@ -31,6 +32,18 @@ import kotlin.math.ceil
  * They cross as one Latin-1 string per image and come out premultiplied, as [RgbaBitmap] says.
  */
 internal class WebSubtitleRasterizer private constructor(private val engine: JsAny) : SubtitleRasterizer {
+
+    /** The fonts that this page or worker has, so a second player with the same ones adds nothing. */
+    private val added = HashSet<SubtitleFont>()
+
+    override fun useFonts(fonts: List<SubtitleFont>) {
+        for (font in fonts) {
+            val face = readFontFace(font.data) ?: continue
+            if (!added.add(font)) continue
+            val bytes = jsBytes(font.data)
+            for (family in face.families) webAddFont(engine, family, bytes, face.bold, face.italic)
+        }
+    }
 
     override fun rasterize(
         cues: List<SubtitleCue>,
@@ -608,3 +621,23 @@ private external fun webCueDraw(
     shadowOffset: Float,
     shadowColor: String,
 ): String
+
+/**
+ * Adds a font to the page or the worker (#1382). The browser reads it in the background, and the
+ * widths measured until then are of another font, so they go.
+ */
+@JsFun(
+    """(engine, family, bytes, bold, italic) => {
+      const fonts = globalThis.fonts ?? globalThis.document?.fonts;
+      if (!fonts || typeof FontFace === 'undefined') return;
+      try {
+        const face = new FontFace(family, bytes, { weight: bold ? 'bold' : 'normal', style: italic ? 'italic' : 'normal' });
+        face.load().then((loaded) => {
+          fonts.add(loaded);
+          engine.widths.clear();
+          engine.fonts.clear();
+        }, () => {});
+      } catch (e) { /* the browser's own font draws it */ }
+    }""",
+)
+private external fun webAddFont(engine: JsAny, family: String, bytes: JsAny, bold: Boolean, italic: Boolean)

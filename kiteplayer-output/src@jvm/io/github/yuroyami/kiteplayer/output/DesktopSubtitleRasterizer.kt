@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueStyle
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleFont
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Font
@@ -44,6 +45,42 @@ import kotlin.math.ceil
  * alpha they would premultiply a second time.
  */
 internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
+
+    @Volatile
+    private var faces = SubtitleFaces<Font>(emptyList()) { _, _ -> null }
+
+    override fun useFonts(fonts: List<SubtitleFont>) {
+        faces = SubtitleFaces(fonts) { font, _ ->
+            runCatching { Font.createFont(Font.TRUETYPE_FONT, font.data.inputStream()) }.getOrNull()
+        }
+    }
+
+    /**
+     * Draws the characters of [text] that the application's font has in it, from [start] on. AWT does
+     * not look elsewhere for a character that a font named by itself lacks, so the others keep to the
+     * family, where it does (#1382).
+     */
+    private fun useAppFont(styled: AttributedString, text: String, start: Int, style: CueStyle, sizePx: Float) {
+        val entry = faces.find(style.fontFamily, style.bold, style.italic) ?: return
+        val attributes = HashMap<TextAttribute, Any>()
+        attributes[TextAttribute.SIZE] = sizePx
+        // A file that is bold already is not made bolder.
+        if (style.bold && !entry.face.bold) attributes[TextAttribute.WEIGHT] = TextAttribute.WEIGHT_BOLD
+        if (style.italic && !entry.face.italic) attributes[TextAttribute.POSTURE] = TextAttribute.POSTURE_OBLIQUE
+        if (style.underline) attributes[TextAttribute.UNDERLINE] = TextAttribute.UNDERLINE_ON
+        if (style.strikeThrough) attributes[TextAttribute.STRIKETHROUGH] = TextAttribute.STRIKETHROUGH_ON
+        val font = entry.font.deriveFont(attributes)
+        var from = 0
+        while (from < text.length) {
+            val shown = font.canDisplay(text.codePointAt(from))
+            var end = from
+            while (end < text.length && font.canDisplay(text.codePointAt(end)) == shown) {
+                end += Character.charCount(text.codePointAt(end))
+            }
+            if (shown) styled.addAttribute(TextAttribute.FONT, font, start + from, start + end)
+            from = end
+        }
+    }
 
     override fun rasterize(
         cues: List<SubtitleCue>,
@@ -97,6 +134,7 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
             if (style.italic) styled.addAttribute(TextAttribute.POSTURE, TextAttribute.POSTURE_OBLIQUE, start, cursor)
             if (style.underline) styled.addAttribute(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON, start, cursor)
             if (style.strikeThrough) styled.addAttribute(TextAttribute.STRIKETHROUGH, TextAttribute.STRIKETHROUGH_ON, start, cursor)
+            useAppFont(styled, span.text, start, style, metrics.fontSize(style))
         }
 
         // The cue's own wrap mode decides the width AWT breaks at; see wrapWidthFor.

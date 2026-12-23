@@ -268,7 +268,7 @@ private fun latin1Of(bytes: ByteArray, length: Int): JsAny {
     return webBytesOfLatin1String(chars.concatToString())
 }
 
-private fun jsBytes(bytes: ByteArray): JsAny = latin1Of(bytes, bytes.size)
+internal fun jsBytes(bytes: ByteArray): JsAny = latin1Of(bytes, bytes.size)
 
 /* The JavaScript half. The state object holds the decoder, the frames it has given and not yet
  * handed over, the configuration to start again from, and the first error. */

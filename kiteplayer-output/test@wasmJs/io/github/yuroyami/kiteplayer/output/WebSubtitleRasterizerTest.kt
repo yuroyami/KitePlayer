@@ -11,6 +11,11 @@ import io.github.yuroyami.kiteplayer.subtitle.CueStyle
 import io.github.yuroyami.kiteplayer.subtitle.CueWrap
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -377,6 +382,21 @@ class WebSubtitleRasterizerTest {
         assertTrue(white > 20, "white subtitle pixels over the black picture, found $white")
         assertEquals(0, subtitleCanvasRed(canvas, 320, 40), "and the picture is untouched away from the cue")
         renderer.close()
+    }
+
+    /** The A of the application's own font is a filled box, which no system font draws (#1382). */
+    @Test
+    fun anAppFontDrawsACue() = runTest {
+        val style = plain.copy(fontFamily = "Brand", fontSizePx = 72f)
+        fun share(): Float? = rasterize(cue("AAA", style))?.single()?.let { solidShare(it.bitmap.pixels, it.bitmap.width) }
+        val before = share() ?: return@runTest
+        assertTrue(before < 0.9f, "the browser's own font drew a box: $before")
+        WebSubtitleRasterizer.orNull()!!.useFonts(listOf(boxFont("Brand")))
+        // The browser reads the font in the background.
+        withContext(Dispatchers.Default) {
+            withTimeoutOrNull(10_000) { while (share()!! < 0.95f) delay(20) }
+        }
+        assertTrue(share()!! > 0.95f, "the box font was not used: ${share()}")
     }
 }
 

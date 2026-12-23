@@ -1671,8 +1671,8 @@ public class SubtitleConfig @Throws(IllegalArgumentException::class) constructor
      */
     public val typesetting: Boolean = true,
     /**
-     * Fonts handed to the typesetting engine on top of what the platform and the media supply.
-     * Ignored by the Kotlin tier, which uses the platform's own font system.
+     * The application's own fonts, on top of what the platform and the media supply (#1382). Every
+     * text track can use them: name one by its family in [style], or let the track name it.
      */
     public val fonts: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleFont> = emptyList(),
     /**

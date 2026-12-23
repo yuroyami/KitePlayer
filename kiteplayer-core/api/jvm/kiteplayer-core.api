@@ -4985,6 +4985,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/SubtitleRaster
 	public abstract fun rasterize (Ljava/util/List;IIFF)Ljava/util/List;
 	public fun rasterize (Ljava/util/List;IIFFLio/github/yuroyami/kiteplayer/spi/PictureArea;)Ljava/util/List;
 	public static synthetic fun rasterize$default (Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;Ljava/util/List;IIFFILjava/lang/Object;)Ljava/util/List;
+	public fun useFonts (Ljava/util/List;)V
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/SubtitleRasterizer$Companion {
@@ -5001,6 +5002,7 @@ public final class io/github/yuroyami/kiteplayer/spi/SubtitleRasterizer$Companio
 public final class io/github/yuroyami/kiteplayer/spi/SubtitleRasterizer$DefaultImpls {
 	public static fun rasterize (Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;Ljava/util/List;IIFFLio/github/yuroyami/kiteplayer/spi/PictureArea;)Ljava/util/List;
 	public static synthetic fun rasterize$default (Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;Ljava/util/List;IIFFILjava/lang/Object;)Ljava/util/List;
+	public static fun useFonts (Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;Ljava/util/List;)V
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/SubtitleTypesetter : java/lang/AutoCloseable {

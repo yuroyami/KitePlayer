@@ -63,7 +63,7 @@ class NfsDiscoveryTest {
     }
 
     @Test
-    fun withoutAProxyTheProviderUsesItsOwnResolver() {
-        assertNull(NfsMediaIoResolverProvider().createWith(OpenContext()))
+    fun withoutAProxyOtherAddressesAreLeftAlone() = runTest {
+        assertNull(NfsMediaIoResolverProvider().createWith(OpenContext()).resolve("https://example.com/film.mkv"))
     }
 }

@@ -63,7 +63,7 @@ class SmbDiscoveryTest {
     }
 
     @Test
-    fun withoutAProxyTheProviderUsesItsOwnResolver() {
-        assertNull(SmbMediaIoResolverProvider().createWith(OpenContext()))
+    fun withoutAProxyOtherAddressesAreLeftAlone() = runTest {
+        assertNull(SmbMediaIoResolverProvider().createWith(OpenContext()).resolve("https://example.com/film.mkv"))
     }
 }

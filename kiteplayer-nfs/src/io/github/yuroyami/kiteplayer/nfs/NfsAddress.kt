@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.nfs
 
+import io.github.yuroyami.kiteplayer.uri.FileUri
+
 /**
  * An `nfs://` address, read as `nfs://host[:port]/export/path/file[?uid=n&gid=n&mountport=n]` (#1011).
  *
@@ -48,16 +50,15 @@ internal class NfsAddress(
             val (host, port) = splitHostPort(authority)
             require(host.isNotEmpty()) { "An nfs address needs a host" }
 
-            val segments = beforeQuery.substring(slash + 1).split('/').filter { it.isNotEmpty() }.map(::percentDecode)
+            val segments = FileUri.shareParts(beforeQuery.substring(slash + 1))
             require(segments.isNotEmpty()) { "An nfs address names a file" }
-            require(segments.none { it == "." || it == ".." }) { "An nfs address cannot step out of its export" }
 
             var uid = NOBODY
             var gid = NOBODY
             var mountPort = 0
             for (pair in query.split('&').filter { it.isNotEmpty() }) {
                 val name = pair.substringBefore('=')
-                val value = percentDecode(pair.substringAfter('=', ""))
+                val value = FileUri.percentDecoded(pair.substringAfter('=', ""), strict = true)
                 when (name) {
                     "uid" -> uid = id(value, "uid")
                     "gid" -> gid = id(value, "gid")
@@ -85,26 +86,5 @@ internal class NfsAddress(
 
         private fun id(text: String, name: String): Int =
             requireNotNull(text.toLongOrNull()?.takeIf { it in 0..0xFFFFFFFFL }?.toInt()) { "An nfs address needs a $name from 0 to 4294967295" }
-
-        private fun percentDecode(text: String): String {
-            if ('%' !in text) return text
-            val out = ByteArray(text.length)
-            var size = 0
-            var i = 0
-            while (i < text.length) {
-                val c = text[i]
-                if (c == '%') {
-                    require(i + 3 <= text.length) { "An nfs address has a broken percent escape" }
-                    val value = text.substring(i + 1, i + 3).toIntOrNull(16)
-                    requireNotNull(value) { "An nfs address has a broken percent escape" }
-                    out[size++] = value.toByte()
-                    i += 3
-                } else {
-                    for (b in c.toString().encodeToByteArray()) out[size++] = b
-                    i++
-                }
-            }
-            return out.decodeToString(0, size)
-        }
     }
 }

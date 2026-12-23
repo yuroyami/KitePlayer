@@ -98,6 +98,12 @@ percent escapes. The port is 445 unless the address names one.
   such as "the server refused the user name or password", "the server has no share of that name"
   or "the share has no file at that path". The address in the error has no user name and no
   password, and the password is never logged.
+- **DFS:** the reader does not follow a DFS link. A file behind one lies on another server, and the
+  open says so. Use the address of that server (#1323).
+- **Lost connection:** the reader connects again and reads on at the same place. See
+  [cancellation and bounded waits](cancellation-and-bounded-waits.md#network-shares) (#1244).
+- **Escapes:** write a special character of a path or a password as `%XX`. An escaped `/` or `\`
+  inside a name is refused, because no file on a share can have one (#1477).
 - **Proxy:** with `NetworkConfig.proxy` set, an `smb` item fails with `ConfigurationInvalid` and
   makes no connection, because SMB would go past the proxy.
 - Without the module, an `smb` address fails with `PlaybackError.SchemeUnsupported`, whose reason
@@ -131,6 +137,13 @@ with.
   cannot be reached.
 - **Errors:** a failed open is `PlaybackError.SourceUnavailable`, with the reason in words, such as
   "the export has no file at that path".
+- **Symbolic links:** followed, up to 40 in one path, when they stay in the export. A link that leads
+  out of it fails the open, and the error says so (#1263).
+- **Slow storage:** a server that answers "try again later", as one does while it brings a file back
+  from tape or a sleeping disk, is asked again each second for as long as
+  `BufferPolicy.stallTimeout` (#1263).
+- **Lost connection:** as for `smb`. A server that started again and no longer knows the open file
+  has it looked up once more.
 - **Proxy:** with `NetworkConfig.proxy` set, an `nfs` item fails with `ConfigurationInvalid` and
   makes no connection.
 - Without the module, an `nfs` address fails with `PlaybackError.SchemeUnsupported`, whose reason
@@ -155,6 +168,12 @@ arrives, plays to its current end and on as it grows when the item says so:
 once the file has not grown for `FileGrowth.endsAfter` (two seconds by default). Its length grows
 with the file, and a seek reaches any part already written. A plain path needs `kiteplayer-io` for
 this, while an item with its own `io` needs nothing more.
+
+A recording on a server or a NAS works the same way at an `http`, `https`, `smb` or `nfs` address.
+Over HTTP the player asks for more about once a second while it waits. A server that serves no byte
+ranges cannot be asked, so the item then ends where the file ended at the open, and the player says
+so with `PlaybackWarning.GrowthUnavailable`. A reader of your own that keeps the size of the open
+overrides `MediaIo.followGrowth` to look again.
 
 ## Editions and linked files
 

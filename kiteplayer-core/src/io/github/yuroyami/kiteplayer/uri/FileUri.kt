@@ -54,9 +54,15 @@ public object FileUri {
     /**
      * [text] with its `%XX` escapes turned back into the UTF-8 bytes they stand for. The text
      * between escapes is encoded whole, so a character outside the Basic Multilingual Plane, which
-     * is two UTF-16 units, survives beside an escape.
+     * is two UTF-16 units, survives beside an escape. A `+` stays a `+`, as in a path.
+     *
+     * A `%` that starts no escape stays as it is, which is right for a file name. An address that
+     * must be written with escapes sets [strict], and such a `%` is then refused (#1477).
+     *
+     * @throws IllegalArgumentException for a broken escape when [strict]. The message leaves the text out,
+     *         because it may be a password.
      */
-    private fun percentDecoded(text: String): String {
+    public fun percentDecoded(text: String, strict: Boolean = false): String {
         if ('%' !in text) return text
         val bytes = ArrayList<Byte>(text.length)
         var runStart = 0
@@ -80,10 +86,25 @@ public object FileUri {
                 at += 3
                 runStart = at
             } else {
+                require(!strict || text[at] != '%') { "the address has a broken percent escape" }
                 at++
             }
         }
         flushRun(text.length)
         return bytes.toByteArray().decodeToString()
+    }
+
+    /**
+     * The parts of [path], the path of an address on a network share, each decoded with
+     * [percentDecoded]. Empty parts are left out.
+     *
+     * @throws IllegalArgumentException for a broken escape, for `.` and `..`, and for a part that holds
+     *         a separator or a NUL once decoded, which no file on a share can have in its name (#1477).
+     */
+    public fun shareParts(path: String): List<String> = path.split('/').filter { it.isNotEmpty() }.map { written ->
+        val part = percentDecoded(written, strict = true)
+        require(part != "." && part != "..") { "the address cannot step out of its share" }
+        require(part.none { it == '/' || it == '\\' || it == '\u0000' }) { "a part of the address holds an escaped separator, which no file name can have" }
+        part
     }
 }

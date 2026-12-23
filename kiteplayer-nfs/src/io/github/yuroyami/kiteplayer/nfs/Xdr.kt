@@ -67,12 +67,11 @@ internal class XdrReader(private val bytes: ByteArray, var position: Int = 0, pr
         return value
     }
 
-    /** Opaque data copied straight into [into] at [at], at most [limit] bytes. Answers its length. */
-    fun opaqueInto(into: ByteArray, at: Int, limit: Int): Int {
+    /** Skips opaque data of at most [limit] bytes, and answers its length. It began at [position] plus four. */
+    fun skipOpaque(limit: Int): Int {
         val length = u32()
         if (length < 0 || length > limit) throw NfsProtocolException("the server sent $length bytes, where at most $limit were asked")
         need(length)
-        bytes.copyInto(into, at, position, position + length)
         position += (length + 3) and 3.inv()
         return length
     }

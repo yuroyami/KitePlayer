@@ -1,7 +1,8 @@
 package io.github.yuroyami.kiteplayer.smb
 
 import io.github.yuroyami.kiteplayer.io.Connection
-import io.github.yuroyami.kiteplayer.io.openTcp
+import io.github.yuroyami.kiteplayer.io.RemoteFile
+import io.github.yuroyami.kiteplayer.io.connectTcp
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlin.time.Duration
@@ -25,7 +26,7 @@ internal class SmbClient private constructor(
     private val connection: Connection,
     private val responseTimeout: Duration,
     private val minimumDialect: Int,
-) : AutoCloseable {
+) : RemoteFile {
 
     private var messageId = 0L
     private var credits = 1
@@ -59,11 +60,27 @@ internal class SmbClient private constructor(
     private var fileId: ByteArray? = null
 
     /** The size of the open file, in bytes. */
-    var fileSize: Long = 0
+    override var fileSize: Long = 0
         private set
 
     /** The largest read one request may ask for. */
-    val readChunk: Int get() = minOf(maxReadSize, MAX_READ)
+    override val readChunk: Int get() = minOf(maxReadSize, MAX_READ)
+
+    /**
+     * The frame that arrives, and once a [read] returned, the answer that holds its bytes. One array
+     * serves every reply, with room for the tag of an encrypted one behind it (#1342).
+     */
+    override var data: ByteArray = ByteArray(0)
+        private set
+    override var dataStart: Int = 0
+        private set
+
+    // How much of the current frame has arrived. A cancelled read leaves its frame half read here, and
+    // the next request takes the rest before its own answer (#1472).
+    private val frameHead = ByteArray(4)
+    private var headRead = 0
+    private var frameSize = 0
+    private var frameRead = 0
 
     /** The cipher the session encrypts with, or 0 while it does not. */
     val encryptionCipher: Int get() = if (encrypting) cipher else 0
@@ -98,13 +115,14 @@ internal class SmbClient private constructor(
 
         val request = message(COMMAND_NEGOTIATE, body.toByteArray(), creditCharge = 0, sign = false)
         send(request)
-        val response = receive(request.messageId)
+        val response = receive(request.messageId, "negotiate")
         if (response.status != STATUS_SUCCESS && minimumDialect > SmbDialects.SMB_2_1) {
             throw SmbRefusedException("the server speaks no SMB version from ${dialectName(minimumDialect)} up, the lowest the address allows")
         }
-        response.requireStatus(STATUS_SUCCESS, "negotiate")
-        val r = response.bytes
+        response.requireStatus(STATUS_SUCCESS)
+        val r = response.whole()
         val b = HEADER_SIZE
+        response.need(b + 64)
         serverSecurityMode = r.u16(b + 2)
         dialect = r.u16(b + 4)
         if (dialect !in offered) throw SmbProtocolException("the server chose SMB ${dialectName(dialect)}, which this reader did not offer")
@@ -116,10 +134,10 @@ internal class SmbClient private constructor(
             val count = r.u16(b + 6)
             var at = r.u32(b + 60)
             repeat(count) {
-                if (at + 8 > r.size) return@repeat
+                if (at < 0 || at + 8 > r.size) return@repeat
                 val type = r.u16(at)
                 val length = r.u16(at + 2)
-                if (type == 2 && length >= 4) cipher = r.u16(at + 10)
+                if (type == 2 && length >= 4 && at + 12 <= r.size) cipher = r.u16(at + 10)
                 at += 8 + length
                 at = (at + 7) and 7.inv()
             }
@@ -136,27 +154,27 @@ internal class SmbClient private constructor(
         val first = message(COMMAND_SESSION_SETUP, sessionSetupBody(ntlm.negotiate()), sign = false)
         send(first)
         if (dialect == SmbDialects.SMB_3_1_1) sessionHash = sha512(sessionHash, first.bytes)
-        val challenge = receive(first.messageId)
-        if (challenge.status != STATUS_MORE_PROCESSING_REQUIRED) challenge.requireStatus(STATUS_SUCCESS, "sign-in")
+        val challenge = receive(first.messageId, "sign-in")
+        if (challenge.status != STATUS_MORE_PROCESSING_REQUIRED) challenge.requireStatus(STATUS_SUCCESS)
         sessionId = challenge.sessionId
-        if (dialect == SmbDialects.SMB_3_1_1) sessionHash = sha512(sessionHash, challenge.bytes)
+        if (dialect == SmbDialects.SMB_3_1_1) sessionHash = sha512(sessionHash, challenge.whole())
 
         val second = message(COMMAND_SESSION_SETUP, sessionSetupBody(ntlm.authenticate(securityBuffer(challenge))), sign = false)
         send(second)
         if (dialect == SmbDialects.SMB_3_1_1) sessionHash = sha512(sessionHash, second.bytes)
-        val done = receive(second.messageId)
-        done.requireStatus(STATUS_SUCCESS, "sign-in")
+        val done = receive(second.messageId, "sign-in")
+        done.requireStatus(STATUS_SUCCESS)
         if (ntlm.anonymous) return
         // A guest or null session has no key, so it could sign nothing that follows. A sign-in with
         // a password refuses it, whether the server chose it or a host on the way forged the flag.
-        val flags = done.bytes.u16(HEADER_SIZE + 2)
+        val flags = done.u16(HEADER_SIZE + 2)
         if ((flags and (SESSION_FLAG_IS_GUEST or SESSION_FLAG_IS_NULL)) != 0) {
             throw SmbRefusedException("the server signed in as a guest, not as the user, and a guest session cannot be signed; leave the user out of the address to play as a guest")
         }
         val key = ntlm.sessionKey ?: throw SmbProtocolException("the sign-in gave no session key")
         deriveKeys(key, sessionHash)
         // The server signs this reply with the new key, so the flags in it are trusted only after the check.
-        verifySignature(done.bytes)
+        verifySignature(done)
         if ((flags and SESSION_FLAG_ENCRYPT_DATA) != 0) startEncrypting()
     }
 
@@ -166,11 +184,8 @@ internal class SmbClient private constructor(
         .toByteArray()
 
     private fun securityBuffer(response: Response): ByteArray {
-        val r = response.bytes
-        val offset = r.u16(HEADER_SIZE + 4)
-        val length = r.u16(HEADER_SIZE + 6)
-        if (offset + length > r.size) throw SmbProtocolException("the server's sign-in answer is malformed")
-        return r.copyOfRange(offset, offset + length)
+        val offset = response.u16(HEADER_SIZE + 4)
+        return response.copy(offset, offset + response.u16(HEADER_SIZE + 6))
     }
 
     private fun deriveKeys(sessionKey: ByteArray, sessionHash: ByteArray) {
@@ -207,10 +222,10 @@ internal class SmbClient private constructor(
         val path = "\\\\$host\\$share".utf16le()
         val request = message(COMMAND_TREE_CONNECT, LeWriter(8 + path.size).u16(9).u16(0).u16(HEADER_SIZE + 8).u16(path.size).bytes(path).toByteArray())
         send(request)
-        val response = receive(request.messageId)
-        response.requireStatus(STATUS_SUCCESS, "share")
+        val response = receive(request.messageId, "share")
+        response.requireStatus(STATUS_SUCCESS)
         treeId = response.treeId
-        val shareFlags = response.bytes.u32(HEADER_SIZE + 4)
+        val shareFlags = response.u32(HEADER_SIZE + 4)
         if ((shareFlags and SHARE_FLAG_ENCRYPT_DATA) != 0) startEncrypting()
         if (signingKey != null && (dialect == SmbDialects.SMB_3_0 || dialect == SmbDialects.SMB_3_0_2)) validateNegotiation()
     }
@@ -234,14 +249,14 @@ internal class SmbClient private constructor(
             .bytes(inputBytes)
         val request = message(COMMAND_IOCTL, body.toByteArray())
         send(request)
-        val response = receive(request.messageId)
+        val response = receive(request.messageId, "negotiation check")
         if (response.status != STATUS_SUCCESS) {
             throw SmbRefusedException("the server did not confirm the SMB ${dialectName(dialect)} negotiation (${statusName(response.status)})")
         }
-        val r = response.bytes
-        val outputOffset = r.u32(HEADER_SIZE + 32)
-        val outputCount = r.u32(HEADER_SIZE + 36)
-        if (outputCount < VALIDATE_NEGOTIATE_ANSWER_SIZE || outputOffset < HEADER_SIZE || outputOffset + VALIDATE_NEGOTIATE_ANSWER_SIZE > r.size) {
+        val r = response.whole()
+        val outputOffset = response.u32(HEADER_SIZE + 32)
+        val outputCount = response.u32(HEADER_SIZE + 36)
+        if (outputCount < VALIDATE_NEGOTIATE_ANSWER_SIZE || outputOffset < HEADER_SIZE || outputOffset > r.size - VALIDATE_NEGOTIATE_ANSWER_SIZE) {
             throw SmbProtocolException("the server's answer to the negotiation check is malformed")
         }
         val matches = r.u32(outputOffset) == serverCapabilities &&
@@ -263,21 +278,16 @@ internal class SmbClient private constructor(
             .bytes(name)
         val request = message(COMMAND_CREATE, body.toByteArray())
         send(request)
-        val response = receive(request.messageId)
-        response.requireStatus(STATUS_SUCCESS, "file")
-        fileSize = response.bytes.u64(HEADER_SIZE + 48)
-        fileId = response.bytes.copyOfRange(HEADER_SIZE + 64, HEADER_SIZE + 80)
+        val response = receive(request.messageId, "file")
+        response.requireStatus(STATUS_SUCCESS)
+        fileSize = response.u64(HEADER_SIZE + 48)
+        fileId = response.copy(HEADER_SIZE + 64, HEADER_SIZE + 80)
     }
 
-    /**
-     * Reads up to [length] bytes of the file at [offset] into [into], at most [readChunk] of them.
-     * Answers how many arrived, or -1 at the end of the file.
-     */
-    suspend fun read(offset: Long, into: ByteArray, at: Int, length: Int): Int {
+    /** The server decides where the file ends, so one that has grown since the open reads on (#1482). */
+    override suspend fun read(offset: Long, length: Int): Int {
         val id = checkNotNull(fileId) { "no file is open" }
-        if (offset >= fileSize) return -1
-        val count = minOf(length, readChunk).toLong().coerceAtMost(fileSize - offset).toInt()
-        if (count <= 0) return -1
+        val count = minOf(length, readChunk)
         // A read past 64 KiB costs one credit for each 64 KiB, and the server grants what it grants.
         val charge = (count + 65_535) / 65_536
         val ask = if (charge <= credits) count else minOf(count, 65_536)
@@ -286,14 +296,14 @@ internal class SmbClient private constructor(
             .u32(0).u32(0).u32(0).u16(0).u16(0).u8(0)
         val request = message(COMMAND_READ, body.toByteArray(), creditCharge = (ask + 65_535) / 65_536)
         send(request)
-        val response = receive(request.messageId)
+        val response = receive(request.messageId, "read")
         if (response.status == STATUS_END_OF_FILE) return -1
-        response.requireStatus(STATUS_SUCCESS, "read")
-        val r = response.bytes
-        val dataOffset = r.u8(HEADER_SIZE + 2)
-        val dataLength = r.u32(HEADER_SIZE + 4)
-        if (dataLength < 0 || dataOffset + dataLength > r.size || dataLength > ask) throw SmbProtocolException("the server's read answer is malformed")
-        r.copyInto(into, at, dataOffset, dataOffset + dataLength)
+        response.requireStatus(STATUS_SUCCESS)
+        val dataOffset = response.u8(HEADER_SIZE + 2)
+        val dataLength = response.u32(HEADER_SIZE + 4)
+        if (dataLength !in 0..ask) throw SmbProtocolException("the server's read answer is malformed")
+        response.need(dataOffset + dataLength)
+        dataStart = response.start + dataOffset
         return if (dataLength == 0) -1 else dataLength
     }
 
@@ -335,12 +345,17 @@ internal class SmbClient private constructor(
      * or whose signature differs, ends the connection: it may come from a host between the player
      * and the server.
      */
-    private fun verifySignature(message: ByteArray) {
+    private fun verifySignature(response: Response) {
         val key = checkNotNull(signingKey)
-        if ((message.u32(16) and FLAG_SIGNED) == 0) throw SmbProtocolException("the server sent a reply without a signature in a signed session")
-        val blank = message.copyOf()
-        blank.fill(0, 48, 64)
-        if (!sameBytes(signatureOf(key, blank), message, 48)) throw SmbProtocolException("a reply from the server failed its signature check")
+        if ((response.flags and FLAG_SIGNED) == 0) throw SmbTamperedException("the server sent a reply without a signature in a signed session")
+        // The signature covers the header with its own 16 bytes blank, so only the header is copied.
+        val header = response.copy(0, HEADER_SIZE)
+        val signature = header.copyOfRange(48, 64)
+        header.fill(0, 48, 64)
+        val from = response.start + HEADER_SIZE
+        val to = response.start + response.size
+        val expected = if (dialect == SmbDialects.SMB_2_1) hmacSha256(key, header, response.bytes, from, to).copyOf(16) else aesCmac(key, header, response.bytes, from, to)
+        if (!sameBytes(expected, signature, 0)) throw SmbTamperedException("a reply from the server failed its signature check")
     }
 
     private fun send(request: Request) {
@@ -371,86 +386,119 @@ internal class SmbClient private constructor(
         return header + sealed.copyOf(sealed.size - 16)
     }
 
-    private fun unseal(frame: ByteArray): ByteArray {
-        if (frame.size < 52) throw SmbProtocolException("the server sent a short encrypted message")
+    /** Decrypts the frame in [data] where it stands, and answers the message inside it. */
+    private fun unseal(step: String): Response {
+        val frame = data
+        if (frameSize < 52) throw SmbProtocolException("the server sent a short encrypted message")
         val key = decryptKey ?: throw SmbProtocolException("the server encrypted a message before the session had keys")
         val size = frame.u32(36)
-        if (size < 0 || 52 + size != frame.size) throw SmbProtocolException("the server's encrypted message has the wrong size")
+        if (size < 0 || 52 + size != frameSize) throw SmbProtocolException("the server's encrypted message has the wrong size")
+        if (frame.u64(44) != sessionId) throw SmbProtocolException("the server encrypted a message for another session")
         val nonce = frame.copyOfRange(20, 36)
         val aad = frame.copyOfRange(20, 52)
-        if (frame.u64(44) != sessionId) throw SmbProtocolException("the server encrypted a message for another session")
-        val sealed = frame.copyOfRange(52, frame.size) + frame.copyOfRange(4, 20)
-        return aead().open(key, nonce, aad, sealed) ?: throw SmbProtocolException("a message from the server failed its integrity check")
+        // The cipher wants the tag behind the text, where the array has room for it.
+        frame.copyInto(frame, 52 + size, 4, 20)
+        if (!aead().openInPlace(key, nonce, aad, frame, 52, size)) throw SmbTamperedException("a message from the server failed its integrity check")
+        return Response(frame, 52, size, step)
     }
 
     private fun aead(): AeadCipher = if (cipher == CIPHER_AES_128_GCM) checkNotNull(platformGcm) else AesCcm
 
-    private class Response(val bytes: ByteArray) {
-        val status: Int get() = bytes.u32(8)
-        val command: Int get() = bytes.u16(12)
-        val credits: Int get() = bytes.u16(14)
-        val flags: Int get() = bytes.u32(16)
-        val messageId: Long get() = bytes.u64(24)
-        val treeId: Int get() = bytes.u32(36)
-        val sessionId: Long get() = bytes.u64(40)
+    /**
+     * One message, which stands in [bytes] from [start] on and stays there until the next request. A
+     * number past its end fails with the [step] the message answers (#1323).
+     */
+    private class Response(val bytes: ByteArray, val start: Int, val size: Int, val step: String) {
+        val status: Int get() = u32(8)
+        val credits: Int get() = u16(14)
+        val flags: Int get() = u32(16)
+        val messageId: Long get() = u64(24)
+        val treeId: Int get() = u32(36)
+        val sessionId: Long get() = u64(40)
 
-        fun requireStatus(expected: Int, step: String) {
+        fun requireStatus(expected: Int) {
             if (status != expected) throw SmbStatusException(status, step)
         }
+
+        fun need(end: Int) {
+            if (end > size) throw SmbProtocolException("the server's answer to the $step request is too short")
+        }
+
+        fun u8(at: Int): Int = at.also { need(it + 1) }.let { bytes.u8(start + it) }
+
+        fun u16(at: Int): Int = at.also { need(it + 2) }.let { bytes.u16(start + it) }
+
+        fun u32(at: Int): Int = at.also { need(it + 4) }.let { bytes.u32(start + it) }
+
+        fun u64(at: Int): Long = at.also { need(it + 8) }.let { bytes.u64(start + it) }
+
+        fun copy(from: Int, to: Int): ByteArray {
+            need(to)
+            return bytes.copyOfRange(start + from, start + to)
+        }
+
+        fun whole(): ByteArray = copy(0, size)
     }
 
     /**
-     * The answer to [id]. An interim "pending" answer waits on for the final one. Once the session
-     * has a signing key, a plain answer must carry a valid signature, and once it encrypts, every
-     * answer must be encrypted.
+     * The answer to [id], the [step] request. An interim "pending" answer waits on for the final one.
+     * Once the session has a signing key, a plain answer must carry a valid signature, and once it
+     * encrypts, every answer must be encrypted. The answer to a request whose caller is gone is
+     * checked like any other and then dropped.
      */
-    private suspend fun receive(id: Long, timeout: Duration = responseTimeout): Response {
-        val started = TimeSource.Monotonic.markNow()
+    private suspend fun receive(id: Long, step: String): Response {
         while (true) {
-            val frame = readFrame(started, timeout)
-            val sealed = frame.size >= 4 && frame.copyOf(4).contentEquals(TRANSFORM_MAGIC)
+            readFrame()
+            val sealed = frameSize >= 4 && startsWith(data, 0, TRANSFORM_MAGIC)
             if (encrypting && !sealed) throw SmbProtocolException("the server sent a plain reply in an encrypted session")
-            val plain = if (sealed) unseal(frame) else frame
-            if (plain.size < HEADER_SIZE || !plain.copyOf(4).contentEquals(SMB2_MAGIC)) {
+            val response = if (sealed) unseal(step) else Response(data, 0, frameSize, step)
+            if (response.size < HEADER_SIZE || !startsWith(response.bytes, response.start, SMB2_MAGIC)) {
                 throw SmbProtocolException("the server sent something that is not an SMB 2 message")
             }
-            val response = Response(plain)
             // An oplock break carries this id. The reader asks for no oplock, so it ignores one.
             if (response.messageId == UNSOLICITED_ID) continue
             // An interim answer is never signed (MS-SMB2 3.3.4.1.1), and the reader only waits on past it.
             val interim = (response.flags and FLAG_ASYNC) != 0 && response.status == STATUS_PENDING
-            if (!sealed && !interim && signingKey != null) verifySignature(plain)
+            if (!sealed && !interim && signingKey != null) verifySignature(response)
             credits += response.credits
             if (response.messageId != id || interim) continue
             return response
         }
     }
 
-    private suspend fun readFrame(started: TimeSource.Monotonic.ValueTimeMark, timeout: Duration): ByteArray {
-        val head = ByteArray(4)
-        readFully(head, started, timeout)
-        if (head[0].toInt() != 0) throw SmbProtocolException("the server sent a frame this reader does not know")
-        val size = (head.u8(1) shl 16) or (head.u8(2) shl 8) or head.u8(3)
-        val frame = ByteArray(size)
-        readFully(frame, started, timeout)
-        return frame
-    }
+    private fun startsWith(bytes: ByteArray, at: Int, magic: ByteArray): Boolean = magic.indices.all { bytes[at + it] == magic[it] }
 
-    private suspend fun readFully(into: ByteArray, started: TimeSource.Monotonic.ValueTimeMark, timeout: Duration) {
-        var filled = 0
-        while (filled < into.size) {
-            currentCoroutineContext().ensureActive()
-            if (started.elapsedNow() > timeout) throw SmbTimeoutException(timeout)
-            val count = connection.read(into, filled, into.size - filled, POLL)
-            if (count < 0) throw SmbProtocolException("the server closed the connection")
-            filled += count
+    /** Reads the next frame into [data], going on where a cancelled read stopped. */
+    private suspend fun readFrame() {
+        var lastByte = TimeSource.Monotonic.markNow()
+        suspend fun some(into: ByteArray, from: Int, to: Int): Int {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val count = connection.read(into, from, to - from, POLL)
+                if (count < 0) throw SmbProtocolException("the server closed the connection")
+                if (count > 0) {
+                    lastByte = TimeSource.Monotonic.markNow()
+                    return count
+                }
+                // Silence, not the time of the whole answer: a slow link still delivers (#1244).
+                if (lastByte.elapsedNow() > responseTimeout) throw SmbTimeoutException(responseTimeout)
+            }
         }
+        if (headRead < 4) {
+            while (headRead < 4) headRead += some(frameHead, headRead, 4)
+            if (frameHead[0].toInt() != 0) throw SmbProtocolException("the server sent a frame this reader does not know")
+            frameSize = (frameHead.u8(1) shl 16) or (frameHead.u8(2) shl 8) or frameHead.u8(3)
+            frameRead = 0
+            if (data.size < frameSize + TAG_ROOM) data = ByteArray(frameSize + TAG_ROOM)
+        }
+        while (frameRead < frameSize) frameRead += some(data, frameRead, frameSize)
+        headRead = 0
     }
 
     companion object {
         /** Connects, signs in, joins the share and opens the file of [address]. */
-        suspend fun open(address: SmbAddress, connectTimeout: Duration = 10.seconds, responseTimeout: Duration = 30.seconds): SmbClient {
-            val client = SmbClient(openTcp(address.host, address.port, connectTimeout), responseTimeout, address.minimumDialect)
+        suspend fun open(address: SmbAddress, connectTimeout: Duration = 10.seconds, responseTimeout: Duration = 10.seconds): SmbClient {
+            val client = SmbClient(connectTcp(address.host, address.port, connectTimeout), responseTimeout, address.minimumDialect)
             try {
                 client.negotiate(requireSigning = address.user != null)
                 client.signIn(address.user, address.password, address.domain)
@@ -465,6 +513,9 @@ internal class SmbClient private constructor(
 
         private val POLL: Duration = 250.milliseconds
         private const val MAX_READ = 1_048_576
+
+        /** Room for a cipher's tag behind the frame. */
+        private const val TAG_ROOM = 16
         private const val CREDITS_ASKED = 64
 
         const val HEADER_SIZE: Int = 64
@@ -517,6 +568,7 @@ internal class SmbClient private constructor(
         const val STATUS_ACCOUNT_DISABLED: Int = 0xC0000072.toInt()
         const val STATUS_PASSWORD_EXPIRED: Int = 0xC0000071.toInt()
         const val STATUS_NOT_SUPPORTED: Int = 0xC00000BB.toInt()
+        const val STATUS_PATH_NOT_COVERED: Int = 0xC0000257.toInt()
     }
 }
 
@@ -526,6 +578,9 @@ internal class SmbStatusException(val status: Int, val step: String) :
 
 /** The server asked for something this reader will not or cannot do. */
 internal class SmbRefusedException(message: String) : Exception(message)
+
+/** A reply did not match its signature or its cipher's tag, so something changed it on the way. */
+internal class SmbTamperedException(message: String) : Exception(message)
 
 /** The server did not answer within [timeout]. */
 internal class SmbTimeoutException(val timeout: Duration) : Exception("the server did not answer within $timeout")
@@ -540,5 +595,6 @@ internal fun statusName(status: Int): String = when (status) {
     SmbClient.STATUS_ACCOUNT_DISABLED -> "STATUS_ACCOUNT_DISABLED"
     SmbClient.STATUS_PASSWORD_EXPIRED -> "STATUS_PASSWORD_EXPIRED"
     SmbClient.STATUS_NOT_SUPPORTED -> "STATUS_NOT_SUPPORTED"
+    SmbClient.STATUS_PATH_NOT_COVERED -> "STATUS_PATH_NOT_COVERED"
     else -> "status 0x" + (status.toLong() and 0xFFFFFFFFL).toString(16).padStart(8, '0').uppercase()
 }

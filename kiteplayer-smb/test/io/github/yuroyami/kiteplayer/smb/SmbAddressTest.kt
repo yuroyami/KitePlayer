@@ -79,4 +79,13 @@ class SmbAddressTest {
         val broken = assertFailsWith<IllegalArgumentException> { SmbAddress.parse("smb://anna:secret%4@nas/s/f") }
         assertTrue("secret" !in broken.message.orEmpty())
     }
+
+    /** A separator inside a part would name another file than the address shows (#1477). */
+    @Test
+    fun aPartWithAnEscapedSeparatorIsRefused() {
+        for (path in listOf("a%2Fb.mkv", "a%5Cb.mkv", "a%00.mkv", "%2E%2E/b.mkv", "50%.mkv")) {
+            assertFailsWith<IllegalArgumentException>(path) { SmbAddress.parse("smb://nas/media/$path") }
+        }
+        assertEquals("a+b 😀.mkv", SmbAddress.parse("smb://nas/media/a+b%20😀.mkv")!!.path)
+    }
 }

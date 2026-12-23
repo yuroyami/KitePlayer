@@ -20,34 +20,83 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 @HiddenFromObjC
 @JvmSynthetic
 @KitePlayerInternalApi
-public actual fun openTcp(host: String, port: Int, timeout: Duration): Connection {
+public actual fun openTcp(host: String, port: Int, timeout: Duration, active: () -> Boolean): Connection {
     requirePort(port)
-    val addresses = resolve(host)
-    val deadline = TimeSource.Monotonic.markNow() + timeout
+    return connectFirst(resolve(host).map { InetSocketAddress(it, port) }, "$host port $port", timeout, active)
+}
+
+/** The first of [targets] that accepts, each started [CONNECT_SLICE] after the one before while none answers. */
+internal fun connectFirst(targets: List<InetSocketAddress>, where: String, timeout: Duration, active: () -> Boolean): Connection {
+    val started = TimeSource.Monotonic.markNow()
+    val addresses = targets.iterator()
     var lastFailure: Exception? = null
-    for (address in addresses) {
-        val left = -deadline.elapsedNow()
-        if (!left.isPositive()) break
-        val channel = SocketChannel.open()
+    Selector.open().use { selector ->
+        val connecting = HashSet<SocketChannel>()
         try {
-            channel.configureBlocking(false)
-            channel.setOption(StandardSocketOptions.TCP_NODELAY, true)
-            if (!channel.connect(InetSocketAddress(address, port))) awaitConnect(channel, left)
-            return JvmConnection(channel, peer = null, fixedPeer = true)
-        } catch (failure: Exception) {
-            channel.close()
-            lastFailure = failure
+            while (addresses.hasNext() || connecting.isNotEmpty()) {
+                if (!active()) throw MediaIoException("The connect to $where was given up")
+                if (started.elapsedNow() >= timeout) break
+                if (addresses.hasNext()) {
+                    val target = addresses.next()
+                    val channel = SocketChannel.open()
+                    try {
+                        channel.configureBlocking(false)
+                        channel.setOption(StandardSocketOptions.TCP_NODELAY, true)
+                        if (channel.connect(target)) return JvmConnection(channel, peer = null, fixedPeer = true)
+                        channel.register(selector, SelectionKey.OP_CONNECT)
+                        connecting += channel
+                    } catch (failure: Exception) {
+                        channel.close()
+                        lastFailure = failure
+                        continue
+                    }
+                }
+                // The next address starts, and [active] is asked again, after one silent slice.
+                val slice = TimeSource.Monotonic.markNow() + minOf(CONNECT_SLICE, timeout - started.elapsedNow())
+                val waiting = connecting.size
+                while (connecting.size == waiting && waiting > 0) {
+                    val left = -slice.elapsedNow()
+                    if (!left.isPositive()) break
+                    selector.select(left.inWholeMilliseconds.coerceAtLeast(1))
+                    for (key in selector.selectedKeys()) {
+                        val channel = key.channel() as SocketChannel
+                        try {
+                            if (!channel.finishConnect()) continue
+                            val _ = connecting.remove(channel)
+                            key.cancel()
+                            return JvmConnection(channel, peer = null, fixedPeer = true)
+                        } catch (failure: IOException) {
+                            lastFailure = failure
+                            val _ = connecting.remove(channel)
+                            channel.close()
+                        }
+                    }
+                    selector.selectedKeys().clear()
+                }
+            }
+        } finally {
+            for (channel in connecting) channel.close()
         }
     }
     throw MediaIoException(
-        "Cannot connect to $host port $port within $timeout: ${lastFailure?.message ?: "no address answered"}",
+        "Cannot connect to $where within $timeout: ${lastFailure?.message ?: "no address answered"}",
     )
 }
+
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public actual fun hostAddresses(host: String): List<String> = resolve(host).mapNotNull { it.hostAddress }
+
+/** How long one address may stay silent before the next one starts, from RFC 8305. */
+private val CONNECT_SLICE = 250.milliseconds
 
 @HiddenFromObjC
 @JvmSynthetic
@@ -96,16 +145,6 @@ private fun resolve(host: String): List<InetAddress> = try {
 private fun familyOf(address: InetAddress) =
     if (address is java.net.Inet6Address) StandardProtocolFamily.INET6 else StandardProtocolFamily.INET
 
-private fun awaitConnect(channel: SocketChannel, timeout: Duration) {
-    Selector.open().use { selector ->
-        channel.register(selector, SelectionKey.OP_CONNECT)
-        if (selector.select(timeout.inWholeMilliseconds.coerceAtLeast(1)) == 0) {
-            throw IOException("timed out")
-        }
-        channel.finishConnect()
-    }
-}
-
 /**
  * One socket channel in non-blocking mode, with a selector of its own that a read waits on. A
  * cancel or a close wakes the selector. A UDP channel is never connected: it keeps [peer] itself and
@@ -137,7 +176,7 @@ internal class JvmConnection(
             if (closed.get()) return -1
             if (cancelled.getAndSet(false)) return 0
             val got = try {
-                readNow(buffer)
+                readNow(buffer, deadline)
             } catch (failure: IOException) {
                 if (closed.get()) return -1
                 throw MediaIoException("Socket read failed: ${failure.message}")
@@ -156,25 +195,34 @@ internal class JvmConnection(
     }
 
     /** One read that does not wait: the byte count, 0 for nothing yet, or -1 at the end. */
-    private fun readNow(buffer: ByteBuffer): Int = when (channel) {
+    private fun readNow(buffer: ByteBuffer, deadline: TimeMark): Int = when (channel) {
         is SocketChannel -> channel.read(buffer)
-        is DatagramChannel -> receiveFromPeer(channel, buffer)
+        is DatagramChannel -> receiveFromPeer(channel, buffer, deadline)
         else -> error("unknown channel")
     }
 
-    /** The next datagram from the peer, or 0 when none waits. An unconfirmed listener takes any sender as its peer. */
-    private fun receiveFromPeer(channel: DatagramChannel, buffer: ByteBuffer): Int {
+    /**
+     * The next datagram from the peer, or 0 when none waits. An unconfirmed listener takes any
+     * sender as its peer. A flood from other senders is dropped until [deadline] and no longer (#1485).
+     */
+    private fun receiveFromPeer(channel: DatagramChannel, buffer: ByteBuffer, deadline: TimeMark): Int {
         val start = buffer.position()
+        var dropped = 0
         while (true) {
             buffer.position(start)
+            if (dropped > 0 && deadline.hasPassedNow()) return 0
             val from = channel.receive(buffer) ?: return 0
             val got = buffer.position() - start
             if (confirmed) {
-                if (from != peer) continue
+                if (from != peer) {
+                    dropped++
+                    continue
+                }
             } else {
                 peer = from
             }
             if (got > 0) return got
+            dropped++
         }
     }
 

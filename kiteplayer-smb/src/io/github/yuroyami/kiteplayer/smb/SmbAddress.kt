@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.smb
 
+import io.github.yuroyami.kiteplayer.uri.FileUri
+
 /**
  * An `smb://` address: `smb://[[domain;]user[:password]@]host[:port]/share/path/to/file[?minversion=v]`.
  *
@@ -77,9 +79,8 @@ internal class SmbAddress(
                 if (user.isEmpty()) user = null
             }
 
-            val segments = rest.substring(slash + 1).split('/').filter { it.isNotEmpty() }.map(::percentDecode)
+            val segments = FileUri.shareParts(rest.substring(slash + 1))
             require(segments.size >= 2) { "An smb address names a share and a file in it" }
-            require(segments.none { it == "." || it == ".." }) { "An smb address cannot step out of its share" }
             return SmbAddress(host, port, domain, user, password, segments[0], segments.drop(1).joinToString("\\"), minimumDialect)
         }
 
@@ -99,24 +100,6 @@ internal class SmbAddress(
         private fun port(text: String): Int =
             requireNotNull(text.toIntOrNull()?.takeIf { it in 1..65535 }) { "An smb address needs a port from 1 to 65535" }
 
-        private fun percentDecode(text: String): String {
-            if ('%' !in text) return text
-            val bytes = ArrayList<Byte>(text.length)
-            var index = 0
-            while (index < text.length) {
-                val c = text[index]
-                if (c == '%') {
-                    require(index + 3 <= text.length) { "An smb address has a broken percent escape" }
-                    val value = text.substring(index + 1, index + 3).toIntOrNull(16)
-                    requireNotNull(value) { "An smb address has a broken percent escape" }
-                    bytes += value.toByte()
-                    index += 3
-                } else {
-                    c.toString().encodeToByteArray().forEach { bytes += it }
-                    index++
-                }
-            }
-            return bytes.toByteArray().decodeToString()
-        }
+        private fun percentDecode(text: String): String = FileUri.percentDecoded(text, strict = true)
     }
 }

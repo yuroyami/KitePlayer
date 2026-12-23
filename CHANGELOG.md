@@ -324,7 +324,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The new optional module `kiteplayer-nfs` plays a file from an NFS version 3 export at an
   `nfs://` address on Android, iOS, macOS and the desktop JVM (#1011). It sends `AUTH_SYS`
   requests from an ordinary port, so the export needs the `insecure` option, and an export without
-  it fails the open with `SourceUnavailable` naming that option. It finds the ports through the port
+  it fails the open with `SourceUnavailable` naming that option. A connection that drops is opened
+  again at the same place, and a recording that grows plays on. It finds the ports through the port
   mapper unless the address names them, needs no native library and registers itself. Without the
   module, an `nfs` address fails with `SchemeUnsupported` naming it, and with `NetworkConfig.proxy`
   set, with `ConfigurationInvalid`.
@@ -333,7 +334,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   SMB 2.1 to 3.1.1, signs, and encrypts with AES-128-CCM, or AES-128-GCM on Android and the JVM. A
   sign-in with a password requires signing, checks the signature of every reply and refuses a guest
   session. On SMB 3.0 and 3.0.2 the reader asks the server to confirm the negotiation, and
-  `?minversion=` in the address sets the lowest SMB version it accepts. It
+  `?minversion=` in the address sets the lowest SMB version it accepts. A connection that drops is
+  opened again at the same place, and a recording that grows plays on. It
   needs no native library and registers itself. A failed open is `SourceUnavailable` with the
   reason in words and no password in it. Without the module, an `smb` address fails with
   `SchemeUnsupported` naming it, and with `NetworkConfig.proxy` set, with `ConfigurationInvalid`.
@@ -667,11 +669,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   Playback ended there (#1275).
 - An audio output that stops taking sound without an error is opened again after ten seconds. The
   picture and the position stood still for ever (#1147).
-- On Android, a car or a watch that reads the description of the media session shows the artist
-  under the title (#1317).
 - An item with `MediaItem.growth` at an `http` or `https` address plays on as the file grows, and a
   seek in a file that has grown works. Before, it ended where the file ended at the open.
   `MediaIo.followGrowth` tells a reader of your own about such an item (#1482).
+- On Android, a car or a watch that reads the description of the media session shows the artist
+  under the title (#1317).
 - A library load that fails because the app cancelled its own request shows as failed in Android
   Auto and CarPlay, where it stayed at "Loading" for ever (#1469).
 - On Android, an item that ends or is stopped during a navigation prompt no longer leaves the next

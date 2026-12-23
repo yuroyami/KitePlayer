@@ -3,6 +3,9 @@ package io.github.yuroyami.kiteplayer.smb
 /** HMAC-SHA256 of the [parts] joined, from the platform's crypto library. */
 internal expect fun hmacSha256(key: ByteArray, vararg parts: ByteArray): ByteArray
 
+/** HMAC-SHA256 of [head] and then the bytes of [body] from [from] to [to], with no copy of them. */
+internal expect fun hmacSha256(key: ByteArray, head: ByteArray, body: ByteArray, from: Int, to: Int): ByteArray
+
 /** HMAC-MD5 of the [parts] joined, from the platform's crypto library. */
 internal expect fun hmacMd5(key: ByteArray, vararg parts: ByteArray): ByteArray
 
@@ -12,8 +15,14 @@ internal expect fun sha512(vararg parts: ByteArray): ByteArray
 /** AES in ECB mode with no padding over [data], whose size is a multiple of 16. */
 internal expect fun aesEcbEncrypt(key: ByteArray, data: ByteArray): ByteArray
 
-/** AES in CBC mode with no padding over [data], whose size is a multiple of 16, from [iv]. */
-internal expect fun aesCbcEncrypt(key: ByteArray, iv: ByteArray, data: ByteArray): ByteArray
+/** AES encryption with [key] and no padding, in CBC mode from a zero vector, or in ECB mode. */
+internal expect fun aesStream(key: ByteArray, cbc: Boolean): AesStream
+
+/** AES over data that comes in pieces, so no array has to hold all of it (#1342). */
+internal interface AesStream : AutoCloseable {
+    /** Encrypts [count] bytes of [data] from [from] into the start of [into]. [count] is a multiple of 16. */
+    fun update(data: ByteArray, from: Int, count: Int, into: ByteArray)
+}
 
 /** [count] bytes from the platform's secure random source. */
 internal expect fun secureRandomBytes(count: Int): ByteArray
@@ -29,32 +38,64 @@ internal interface AeadCipher {
     /** The ciphertext of [plain] followed by its tag. */
     fun seal(key: ByteArray, nonce: ByteArray, aad: ByteArray, plain: ByteArray): ByteArray
 
-    /** The plaintext of [sealed], a ciphertext followed by its tag, or null when the tag does not match. */
-    fun open(key: ByteArray, nonce: ByteArray, aad: ByteArray, sealed: ByteArray): ByteArray?
+    /**
+     * Decrypts the [size] bytes of [data] from [from] where they stand. Their tag follows them. False
+     * when the tag does not match, and what stands there is then worth nothing.
+     */
+    fun openInPlace(key: ByteArray, nonce: ByteArray, aad: ByteArray, data: ByteArray, from: Int, size: Int): Boolean
 }
 
+/** The plaintext of [sealed], a ciphertext followed by its tag, or null when the tag does not match. */
+internal fun AeadCipher.open(key: ByteArray, nonce: ByteArray, aad: ByteArray, sealed: ByteArray): ByteArray? {
+    if (sealed.size < 16) return null
+    val data = sealed.copyOf()
+    return if (openInPlace(key, nonce, aad, data, 0, sealed.size - 16)) data.copyOf(sealed.size - 16) else null
+}
+
+/** How much goes through the cipher at once: a multiple of 16. */
+private const val PIECE = 16_384
+
 /** AES-CMAC of RFC 4493, composed from the platform's AES in CBC mode. */
-internal fun aesCmac(key: ByteArray, message: ByteArray): ByteArray {
-    val zero = ByteArray(16)
-    val l = aesEcbEncrypt(key, zero)
-    val k1 = doubled(l)
-    val k2 = doubled(k1)
-    val blocks = if (message.isEmpty()) 1 else (message.size + 15) / 16
-    val complete = message.isNotEmpty() && message.size % 16 == 0
+internal fun aesCmac(key: ByteArray, message: ByteArray): ByteArray = aesCmac(key, ByteArray(0), message, 0, message.size)
+
+/**
+ * AES-CMAC of [head], whose size is a multiple of 16, and then the bytes of [body] from [from] to
+ * [to]. The bytes go through the cipher in pieces, so none of them is copied into a message (#1342).
+ */
+internal fun aesCmac(key: ByteArray, head: ByteArray, body: ByteArray, from: Int, to: Int): ByteArray {
+    require(head.size % 16 == 0) { "the first part of the message must fill its blocks" }
+    val length = to - from
+    val k1 = doubled(aesEcbEncrypt(key, ByteArray(16)))
+    // The last block, whole or not, is mixed with a subkey. It is in the head when the body is empty.
     val last = ByteArray(16)
-    val lastStart = (blocks - 1) * 16
-    if (complete) {
-        for (i in 0 until 16) last[i] = (message[lastStart + i].toInt() xor k1[i].toInt()).toByte()
+    val lastSize: Int
+    if (length > 0) {
+        lastSize = (length - 1) % 16 + 1
+        body.copyInto(last, 0, to - lastSize, to)
     } else {
-        val tail = message.size - lastStart
-        message.copyInto(last, 0, lastStart, message.size)
-        last[tail] = 0x80.toByte()
-        for (i in 0 until 16) last[i] = (last[i].toInt() xor k2[i].toInt()).toByte()
+        lastSize = minOf(16, head.size)
+        head.copyInto(last, 0, head.size - lastSize, head.size)
     }
-    // Every block before the last goes through CBC in one call, and its last block is the chain.
-    val chain = if (lastStart == 0) zero else aesCbcEncrypt(key, zero, message.copyOfRange(0, lastStart)).copyOfRange(lastStart - 16, lastStart)
-    for (i in 0 until 16) last[i] = (last[i].toInt() xor chain[i].toInt()).toByte()
-    return aesEcbEncrypt(key, last)
+    if (lastSize < 16) last[lastSize] = 0x80.toByte()
+    val subkey = if (lastSize == 16) k1 else doubled(k1)
+    for (i in 0 until 16) last[i] = (last[i].toInt() xor subkey[i].toInt()).toByte()
+    val out = ByteArray(PIECE)
+    aesStream(key, cbc = true).use { cbc ->
+        cbc.run(head, 0, if (length > 0) head.size else head.size - lastSize, out)
+        if (length > 0) cbc.run(body, from, length - lastSize, out)
+        cbc.update(last, 0, 16, out)
+    }
+    return out.copyOf(16)
+}
+
+/** Sends [count] bytes of [data] from [from] through the cipher, for its chain only. */
+private fun AesStream.run(data: ByteArray, from: Int, count: Int, out: ByteArray) {
+    var done = 0
+    while (done < count) {
+        val size = minOf(out.size, count - done)
+        update(data, from + done, size, out)
+        done += size
+    }
 }
 
 private fun doubled(block: ByteArray): ByteArray {
@@ -71,8 +112,8 @@ private fun doubled(block: ByteArray): ByteArray {
 
 /**
  * AES-128-CCM as SMB 3 uses it: an 11-byte nonce, a 16-byte tag and a 4-byte length field (RFC
- * 3610, NIST SP 800-38C). Composed from the platform's AES: the counter blocks go through ECB in one
- * call, and the MAC through CBC in one call.
+ * 3610, NIST SP 800-38C). Composed from the platform's AES: the counter blocks go through ECB and the
+ * MAC through CBC, both in pieces of 16 KiB.
  */
 internal object AesCcm : AeadCipher {
     private const val NONCE = 11
@@ -80,62 +121,85 @@ internal object AesCcm : AeadCipher {
     private const val LENGTH_BYTES = 15 - NONCE
 
     override fun seal(key: ByteArray, nonce: ByteArray, aad: ByteArray, plain: ByteArray): ByteArray {
-        val tag = mac(key, nonce, aad, plain)
-        val out = ByteArray(plain.size + TAG)
-        val stream = keyStream(key, nonce, plain.size)
-        for (i in plain.indices) out[i] = (plain[i].toInt() xor stream[16 + i].toInt()).toByte()
-        for (i in 0 until TAG) out[plain.size + i] = (tag[i].toInt() xor stream[i].toInt()).toByte()
+        val out = plain.copyOf(plain.size + TAG)
+        run(key, nonce, aad, out, 0, plain.size, encrypts = true).copyInto(out, plain.size)
         return out
     }
 
-    override fun open(key: ByteArray, nonce: ByteArray, aad: ByteArray, sealed: ByteArray): ByteArray? {
-        if (sealed.size < TAG) return null
-        val size = sealed.size - TAG
-        val stream = keyStream(key, nonce, size)
-        val plain = ByteArray(size)
-        for (i in 0 until size) plain[i] = (sealed[i].toInt() xor stream[16 + i].toInt()).toByte()
-        val tag = mac(key, nonce, aad, plain)
-        var difference = 0
-        for (i in 0 until TAG) difference = difference or ((tag[i].toInt() xor stream[i].toInt()) xor sealed[size + i].toInt())
-        return if (difference and 0xFF == 0) plain else null
-    }
+    override fun openInPlace(key: ByteArray, nonce: ByteArray, aad: ByteArray, data: ByteArray, from: Int, size: Int): Boolean =
+        sameBytes(run(key, nonce, aad, data, from, size, encrypts = false), data, from + size)
 
-    /** Counter block 0 for the tag, then blocks 1 and on for the payload, as one ECB call. */
-    private fun keyStream(key: ByteArray, nonce: ByteArray, size: Int): ByteArray {
+    /** Turns the [size] bytes of [data] from [from] into the other form where they stand, and answers their tag. */
+    private fun run(key: ByteArray, nonce: ByteArray, aad: ByteArray, data: ByteArray, from: Int, size: Int, encrypts: Boolean): ByteArray {
         require(nonce.size >= NONCE) { "AES-CCM needs an 11-byte nonce" }
-        val blocks = 1 + (size + 15) / 16
-        val counters = ByteArray(blocks * 16)
-        for (b in 0 until blocks) {
-            val at = b * 16
+        val counters = ByteArray(PIECE)
+        for (at in 0 until PIECE step 16) {
             counters[at] = (LENGTH_BYTES - 1).toByte()
             nonce.copyInto(counters, at + 1, 0, NONCE)
-            counters[at + 12] = (b ushr 24).toByte()
-            counters[at + 13] = (b ushr 16).toByte()
-            counters[at + 14] = (b ushr 8).toByte()
-            counters[at + 15] = b.toByte()
         }
-        return aesEcbEncrypt(key, counters)
+        val stream = ByteArray(PIECE)
+        val chain = ByteArray(PIECE)
+        val part = ByteArray(16)
+        val tag = ByteArray(TAG)
+        aesStream(key, cbc = false).use { ecb ->
+            aesStream(key, cbc = true).use { mac ->
+                // Counter 0 masks the tag.
+                ecb.update(counters, 0, 16, stream)
+                stream.copyInto(tag, 0, 0, TAG)
+                val head = macHead(nonce, aad, size)
+                mac.run(head, 0, head.size, chain)
+                var done = 0
+                while (done < size) {
+                    val count = minOf(PIECE, size - done)
+                    val whole = (count + 15) and 15.inv()
+                    for (at in 0 until whole step 16) counters.putCounter(at, 1 + (done + at) / 16)
+                    ecb.update(counters, 0, whole, stream)
+                    if (encrypts) mac.payload(data, from + done, count, part, chain)
+                    for (i in 0 until count) data[from + done + i] = (data[from + done + i].toInt() xor stream[i].toInt()).toByte()
+                    if (!encrypts) mac.payload(data, from + done, count, part, chain)
+                    done += count
+                }
+                // The chain keeps its last block at the end of the last piece that went through.
+                val end = if (size == 0) (head.size - 1) % PIECE + 1 else lastPiece(size)
+                for (i in 0 until TAG) tag[i] = (tag[i].toInt() xor chain[end - 16 + i].toInt()).toByte()
+            }
+        }
+        return tag
     }
 
-    private fun mac(key: ByteArray, nonce: ByteArray, aad: ByteArray, plain: ByteArray): ByteArray {
-        val aadField = if (aad.isEmpty()) 0 else ((2 + aad.size + 15) / 16) * 16
-        val payloadField = ((plain.size + 15) / 16) * 16
-        val input = ByteArray(16 + aadField + payloadField)
+    /** Where the last output of [payload] ends in its array, for a payload of [size] bytes. */
+    private fun lastPiece(size: Int): Int = if (size % 16 != 0) 16 else (size - 1) % PIECE + 1
+
+    /** The MAC over one piece of the payload. A last block that is not full is filled with zeros. */
+    private fun AesStream.payload(data: ByteArray, from: Int, count: Int, part: ByteArray, chain: ByteArray) {
+        val full = count and 15.inv()
+        if (full > 0) update(data, from, full, chain)
+        if (full == count) return
+        part.fill(0)
+        data.copyInto(part, 0, from + full, from + count)
+        update(part, 0, 16, chain)
+    }
+
+    private fun ByteArray.putCounter(at: Int, value: Int) {
+        this[at + 12] = (value ushr 24).toByte()
+        this[at + 13] = (value ushr 16).toByte()
+        this[at + 14] = (value ushr 8).toByte()
+        this[at + 15] = value.toByte()
+    }
+
+    /** The first block of the MAC and the additional data after it, filled to whole blocks. */
+    private fun macHead(nonce: ByteArray, aad: ByteArray, size: Int): ByteArray {
+        val head = ByteArray(16 + if (aad.isEmpty()) 0 else ((2 + aad.size + 15) / 16) * 16)
         val flags = (if (aad.isEmpty()) 0 else 0x40) or (((TAG - 2) / 2) shl 3) or (LENGTH_BYTES - 1)
-        input[0] = flags.toByte()
-        nonce.copyInto(input, 1, 0, NONCE)
-        input[12] = (plain.size ushr 24).toByte()
-        input[13] = (plain.size ushr 16).toByte()
-        input[14] = (plain.size ushr 8).toByte()
-        input[15] = plain.size.toByte()
+        head[0] = flags.toByte()
+        nonce.copyInto(head, 1, 0, NONCE)
+        head.putCounter(0, size)
         if (aad.isNotEmpty()) {
-            input[16] = (aad.size ushr 8).toByte()
-            input[17] = aad.size.toByte()
-            aad.copyInto(input, 18)
+            head[16] = (aad.size ushr 8).toByte()
+            head[17] = aad.size.toByte()
+            aad.copyInto(head, 18)
         }
-        plain.copyInto(input, 16 + aadField)
-        val chain = aesCbcEncrypt(key, ByteArray(16), input)
-        return chain.copyOfRange(chain.size - 16, chain.size)
+        return head
     }
 }
 

@@ -98,4 +98,26 @@ class AddressRenewalTest {
         assertTrue(at >= 12.seconds && at < 13.5.seconds, "the seek landed at $at, not where it was going")
         harness.close()
     }
+
+    /** An address that expires again after the viewer went back, minutes of playback later (#1177). */
+    @Test
+    fun aRefusalLongAfterARenewalIsRenewedAfterASeekBack() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000))
+        harness.openThroughIo { Reader().also { made += it } }
+        harness.core.play()
+        harness.run(20.seconds)
+        made.last().refusal = SourceRefusal("https://cdn.test/seg-10.ts", 403)
+        harness.run(1.seconds)
+        harness.core.seek(Pts(2_000_000), SeekMode.Precise)
+        harness.run(10.seconds)
+        made.last().refusal = SourceRefusal("https://cdn.test/seg-6.ts", 403)
+        harness.run(1.seconds)
+        assertEquals(3, made.size)
+        // A seek away plays nothing, so it is no reason to renew again.
+        harness.core.seek(Pts(40_000_000), SeekMode.Precise)
+        made.last().refusal = SourceRefusal("https://cdn.test/seg-40.ts", 403)
+        harness.run(500.milliseconds)
+        assertEquals(3, made.size)
+        harness.close()
+    }
 }

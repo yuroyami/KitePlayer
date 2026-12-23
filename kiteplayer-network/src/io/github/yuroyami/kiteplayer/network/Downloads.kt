@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
+import io.github.yuroyami.kiteplayer.SegmentStoreWriter
 
 /**
  * What [KiteDownloads] put in [store] for the item at [itemUri] (#680), as the readers of a player
@@ -155,9 +156,10 @@ internal class DownloadState(
     val bytes: Long,
     /** What the download was asked to take, as [DownloadSelection.key] writes it, so another choice is noticed (#1118). */
     val selection: String = "",
+    val expected: Long? = null,
 ) {
     fun encode(): ByteArray =
-        "$HEADER\ndone=$done\ntotal=$total\nbytes=$bytes\nselection=$selection".encodeToByteArray()
+        "$HEADER\ndone=$done\ntotal=$total\nbytes=$bytes\nexpected=${expected ?: ""}\nselection=$selection".encodeToByteArray()
 
     companion object {
         private const val HEADER = "kite-download-state 1"
@@ -171,8 +173,39 @@ internal class DownloadState(
                 total = values["total"]?.toIntOrNull() ?: return null,
                 bytes = values["bytes"]?.toLongOrNull() ?: return null,
                 selection = values["selection"].orEmpty(),
+                expected = values["expected"]?.toLongOrNull(),
             )
         }
+    }
+}
+
+/**
+ * [store] for one download, whose failures are [PlaybackError.StoreFailed] of the item at [uri]. A
+ * failure of the server then never looks like a full disk, or the other way round (#1286).
+ */
+internal class ReportingStore(private val store: SegmentStore, private val uri: String) : SegmentStore by store {
+    private inline fun <T> guarded(block: () -> T): T = try {
+        block()
+    } catch (failure: Exception) {
+        throw PlaybackException(PlaybackError.StoreFailed(uri, failure, failure.message ?: failure.toString()))
+    }
+
+    override fun open(name: String): SegmentStoreEntry = Entry(guarded { store.open(name) })
+
+    override fun remove(name: String) = guarded { store.remove(name) }
+
+    private inner class Entry(private val entry: SegmentStoreEntry) : SegmentStoreEntry by entry {
+        override val record: ByteArray? get() = guarded { entry.record }
+        override fun putRecord(record: ByteArray) = guarded { entry.putRecord(record) }
+        override fun spans(): List<LongRange> = guarded { entry.spans() }
+        override fun read(position: Long, into: ByteArray, offset: Int, length: Int): Int =
+            guarded { entry.read(position, into, offset, length) }
+        override fun write(position: Long): SegmentStoreWriter = Writer(guarded { entry.write(position) })
+    }
+
+    private inner class Writer(private val writer: SegmentStoreWriter) : SegmentStoreWriter by writer {
+        override fun write(from: ByteArray, offset: Int, length: Int) = guarded { writer.write(from, offset, length) }
+        override fun publish() = guarded { writer.publish() }
     }
 }
 

@@ -5826,6 +5826,26 @@ sealed class io.github.yuroyami.kiteplayer/PlaybackError { // io.github.yuroyami
         final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlaybackError.SourceUnavailable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlaybackError.SourceUnavailable.hashCode|hashCode(){}[0]
     }
+
+    final class StoreFailed : io.github.yuroyami.kiteplayer/PlaybackError { // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed|null[0]
+        constructor <init>(kotlin/String, kotlin/Throwable?, kotlin/String? = ...) // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.<init>|<init>(kotlin.String;kotlin.Throwable?;kotlin.String?){}[0]
+
+        final val cause // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.cause|{}cause[0]
+            final fun <get-cause>(): kotlin/Throwable? // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.cause.<get-cause>|<get-cause>(){}[0]
+        final val detail // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.detail|{}detail[0]
+            final fun <get-detail>(): kotlin/String? // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.detail.<get-detail>|<get-detail>(){}[0]
+        final val message // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.message|{}message[0]
+            final fun <get-message>(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.message.<get-message>|<get-message>(){}[0]
+        final val uri // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.uri|{}uri[0]
+            final fun <get-uri>(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.uri.<get-uri>|<get-uri>(){}[0]
+
+        final fun component1(): kotlin/String // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.component1|component1(){}[0]
+        final fun component2(): kotlin/Throwable? // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.component2|component2(){}[0]
+        final fun component3(): kotlin/String? // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/Throwable? = ..., kotlin/String? = ...): io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.copy|copy(kotlin.String;kotlin.Throwable?;kotlin.String?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/PlaybackError.StoreFailed.hashCode|hashCode(){}[0]
+    }
 }
 
 sealed class io.github.yuroyami.kiteplayer/PlaybackWarning { // io.github.yuroyami.kiteplayer/PlaybackWarning|null[0]

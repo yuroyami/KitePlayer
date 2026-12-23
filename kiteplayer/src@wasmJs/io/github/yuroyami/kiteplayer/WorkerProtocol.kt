@@ -1367,6 +1367,11 @@ private fun encodeError(error: PlaybackError): JsAny = record {
             put("uri", error.uri)
             put("system", error.system)
         }
+        is PlaybackError.StoreFailed -> {
+            kind("StoreFailed")
+            put("uri", error.uri)
+            put("detail", error.detail)
+        }
         is PlaybackError.NotDownloaded -> {
             kind("NotDownloaded")
             put("uri", error.uri)
@@ -2563,6 +2568,7 @@ private fun decodeError(o: JsAny): PlaybackError? = when (o.str("t")) {
     "SourceStalled" -> PlaybackError.SourceStalled(o.str("uri") ?: missing("uri"), o.micros("stalledFor") ?: missing("stalledFor"))
     "NotMedia" -> PlaybackError.NotMedia(o.str("uri") ?: missing("uri"), o.str("detail"))
     "DrmUnsupported" -> PlaybackError.DrmUnsupported(o.str("uri") ?: missing("uri"), o.str("system"))
+    "StoreFailed" -> PlaybackError.StoreFailed(o.str("uri") ?: missing("uri"), null, o.str("detail"))
     "NotDownloaded" -> PlaybackError.NotDownloaded(o.str("uri") ?: missing("uri"), o.str("resource") ?: missing("resource"))
     "NoPlayableStream" -> PlaybackError.NoPlayableStream(o.list("streams", ::decodeTrack).orEmpty())
     "DecoderFailed" -> PlaybackError.DecoderFailed(o.str("codec") ?: missing("codec"), o.str("detail").orEmpty())

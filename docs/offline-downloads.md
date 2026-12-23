@@ -49,6 +49,16 @@ old choice stay until the new ones are whole, and are removed then.
 takes it out of the store. A segment that two downloads share stays until the last of them is
 removed. `KiteDownloads.items` lists the addresses of the items that a store holds.
 
+## Space and failures
+
+`DownloadProgress.bytesExpected` says about how much the whole download takes, from the first
+progress on. A stream states a bandwidth, which is often higher than the real one, and a plain file
+has its size. Compare it with the free space, and stop the collection when it does not fit.
+
+A download that fails throws a `PlaybackException`. Its error is `PlaybackError.StoreFailed` when
+the storage failed, as on a full disk, and `PlaybackError.SourceUnavailable` when the server did. A
+worker tries again after the second one only.
+
 ## The login and the address
 
 A download is known by the address of its item. The headers and the login do not count, so an item

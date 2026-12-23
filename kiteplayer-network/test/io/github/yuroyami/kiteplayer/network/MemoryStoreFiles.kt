@@ -13,6 +13,9 @@ internal class MemoryStoreFiles : StoreFiles {
     /** The files that do not open for a read, as one that the system protects for now. */
     var unreadable: (String) -> Boolean = { false }
 
+    /** How many bytes the disk takes before a write fails. */
+    var room = Long.MAX_VALUE
+
     /** How many operations reached the files, and how many files were created. */
     var operations = 0
     var created = 0
@@ -92,6 +95,8 @@ internal class MemoryStoreFiles : StoreFiles {
         return object : StoreFileSink {
             override fun write(from: ByteArray, offset: Int, length: Int) {
                 check()
+                room -= length
+                if (room < 0) throw IllegalStateException("No space left on device")
                 files[path] = files.getValue(path) + from.copyOfRange(offset, offset + length)
             }
 

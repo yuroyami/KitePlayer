@@ -24,7 +24,7 @@ Terms used on this page:
 `PlayerConfig.queue` is a `QueueConfig`:
 
 ```kotlin
-public data class QueueConfig(
+public class QueueConfig(
     val preloadNext: Duration = 5.seconds,
     val gapless: Boolean = true,
     val reshuffleEachLap: Boolean = false,

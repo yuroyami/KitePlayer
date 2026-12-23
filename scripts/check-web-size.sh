@@ -12,8 +12,8 @@
 # entry point makes the raw module about four times bigger and the gzipped one only about six
 # percent bigger. The measurement uses Python's zlib, so macOS and Linux count the same bytes.
 #
-# The codec budget was the size of the module that KiteFFmpeg 0.3.0 publishes, 1.42 MiB, which the
-# owner chose on #58. KiteFFmpeg 0.5.0 raised it to 1.47 MiB, because its module carries FFmpeg's
+# The codec budget was the size of the module that KiteFFmpeg 0.3.0 publishes, 1.42 MiB
+# (#58). KiteFFmpeg 0.5.0 raised it to 1.47 MiB, because its module carries FFmpeg's
 # HLS reader so that a nested opener can play HLS and DASH in a browser, and the readers that 0.5.0
 # added beside it, from the Dolby Vision RPU to Matroska editions (#523). KiteFFmpeg 0.6.0 raised it
 # to 1.55 MiB: its module gained the small readers and decoders that common web media needs, and

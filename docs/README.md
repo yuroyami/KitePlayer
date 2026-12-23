@@ -24,6 +24,7 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
   of the main content plays, where the main content resumes, and what a seek does across one.
 - [Background playback](background-playback.md): the Android media notification, and what each
   other platform does in the background.
+- [KitePlayer in Swift](swift.md): the Swift package for iOS and macOS, with no Kotlin in the app.
 - [Media library for cars](media-library.md): one browse tree for Android Auto, Android
   Automotive and CarPlay, and how a pick from the car plays.
 
@@ -51,6 +52,10 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
   timeline, and how its parts in other files are found.
 - [360 degree video](spherical-video.md): how a 360 degree video plays as a view the viewer turns,
   the call that turns it, and which renderers draw it.
+- [Stereo 3D video](stereo-video.md): how a side by side or top and bottom video shows one eye, or
+  both as an anaglyph.
+- [Capabilities](capabilities.md): the platforms of each module and what each renderer can do, built
+  from the code.
 
 ## Audio visualiser
 

@@ -1,9 +1,8 @@
 # Matroska editions and linked files
 
-This document is the design for issue #501, and the player now does what it says. It states the
-public API, what the player does with an ordered edition, and how the engine plays one. Where
-building it changed a detail, the detail here is the one that was built. The user's account is in
-`docs/media-sources.md`, under "Editions and linked files".
+This page says what the player does with an ordered edition of a Matroska file: the public API, and how
+the engine plays one (#501). For everyday use, read "Editions and linked files" in
+[Opening media](media-sources.md).
 
 ## What a Matroska file can say
 
@@ -20,18 +19,16 @@ A Matroska file can describe a timeline instead of a plain run of media.
 FFmpeg plays every such file as a plain file. The shared opening is missing, the parts meant to be
 skipped play, and an edition cannot be chosen.
 
-## What KiteFFmpeg already gives
+## What KiteFFmpeg gives
 
-The issue was written before this existed, and its open question is answered by it. KiteFFmpeg
-0.6.0, which this repository pins, reads the segment and its editions through a patch of FFmpeg's
-Matroska reader that lives in KiteFFmpeg (KiteFFmpeg #173), on every platform including the web.
+KiteFFmpeg reads the segment and its editions through a patch of FFmpeg's Matroska reader
+(KiteFFmpeg #173), on every platform including the web.
 `MediaSource.matroska` answers a `MatroskaSegment`: the file's own segment UID, its editions with
 their default, hidden and ordered flags, and each chapter's start, end, hidden and enabled flags,
 the segment UID and edition UID it links to, its names and its skip type. `MatroskaEdition.playlist`
 already lists the chapters an ordered edition plays, in the order it plays them, following RFC 9559.
 
-So the player needs no FFmpeg patch of its own. What is left is all in this repository: report the
-editions, find the linked files, and play the timeline.
+The player reports the editions, finds the linked files and plays the timeline.
 
 ## Terms
 
@@ -42,11 +39,11 @@ editions, find the linked files, and play the timeline.
 
 ## Public API
 
-Every name below is new. Nothing that exists changes its meaning for a file with no ordered edition.
+For a file with no ordered edition, none of this changes how it plays.
 
 ```kotlin
 /** One edition of the media's chapters, such as one cut of a film (#501). */
-public data class MediaEdition(
+public class MediaEdition(
     /** Its position in [PlayerSnapshot.editions], which [KitePlayer.selectEdition] and [DemuxPolicy.edition] take. */
     val index: Int,
     /** The edition's first name in the file, or null when it names none. */
@@ -66,7 +63,7 @@ public data class MediaEdition(
     val duration: Duration?,
 )
 
-public data class PlayerSnapshot(
+public class PlayerSnapshot(
     // ...
     /** The editions of the current media, in the order the file stores them. Empty for media with none. */
     val editions: List<MediaEdition> = emptyList(),
@@ -90,7 +87,7 @@ public class KitePlayer {
     public suspend fun selectEdition(index: Int)
 }
 
-public data class DemuxPolicy(
+public class DemuxPolicy(
     // ...
     /**
      * The [MediaEdition.index] of the edition to play, or null for the one the file marks as the
@@ -104,7 +101,7 @@ public data class DemuxPolicy(
     val orderedEditions: Boolean = true,
 )
 
-public data class MediaItem(
+public class MediaItem(
     // ...
     /**
      * Files that may hold the segments an ordered edition links to (#501). The player reads each
@@ -116,7 +113,7 @@ public data class MediaItem(
 )
 
 /** A file that may hold a segment an ordered edition links to. See [MediaItem.linkedFiles]. */
-public data class LinkedFile(
+public class LinkedFile(
     /** Where the file is, as [MediaItem.uri] is. */
     val uri: String,
     /** Reads the bytes through your own code, as [MediaItem.io] does. */
@@ -282,7 +279,7 @@ public interface PlayerMediaSource {
     public fun fromSegmentTime(time: Pts): Pts = time
 }
 
-public data class SourceEdition(
+public class SourceEdition(
     val uid: Long?,
     val title: String?,
     val isDefault: Boolean,
@@ -294,7 +291,7 @@ public data class SourceEdition(
     val parts: List<SourceEditionPart>?,
 )
 
-public data class SourceEditionPart(
+public class SourceEditionPart(
     val start: Pts,
     val end: Pts,
     val title: String?,
@@ -340,7 +337,7 @@ What changes in the engine:
 - The search for linked files runs on the open's lane, inside the open, under the open's bounds and
   its cancellation (`docs/cancellation-and-bounded-waits.md`).
 
-## Not in this design
+## What is not there
 
 Each of these is a later issue if it is wanted:
 
@@ -382,15 +379,3 @@ The tests drive the whole player on the JVM, with real files:
 - `orderedEditions = false` plays `episode.mkv` plainly.
 
 Each test is seen to fail with the timeline taken out, before it is seen to pass.
-
-## The order of the work
-
-1. The backend interface and the FFmpeg backend's report of editions, with `PlayerSnapshot.editions`
-   and `edition`. Nothing plays differently yet.
-2. The timeline for ordered editions within the main file: skipped ranges, positions, chapters and
-   seeking.
-3. Linked files: the search, the parts from other files, the track matching and the warning.
-4. `selectEdition`, `DemuxPolicy.edition` and `orderedEditions`.
-5. The user documentation in `docs/media-sources.md`, the README's format notes and the changelog.
-
-Each step regenerates the ABI dumps it changes and carries its own tests.

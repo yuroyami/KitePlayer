@@ -1,9 +1,7 @@
 # Cancellation and bounded waits
 
-This document is the design for issue #30 and the work under it: #31 (an open that hangs), #32 (a
-read that stalls), #33 (network waits) and the recovery scope of #96, and it holds the contract for
-waiting out a lost network (#461). It says how a cancellation reaches a read, where each limit
-lives and what each limit covers.
+This page says how a cancellation reaches a read, where each limit lives, what each limit covers, and
+how the player waits out a lost network (#30, #96, #461).
 
 The rule is simple. Every wait for media bytes has a limit. A stop, a close or a cancelled `open()`
 call reaches every read that KitePlayer performs itself.
@@ -101,8 +99,6 @@ Ktor engine, and with a client that the application supplies.
 
 ## Recovery from a dropped connection
 
-This is the recovery scope that #96 records.
-
 1. A failed read, a read timeout or a response that ends before the declared size makes the HTTP
    reader reconnect.
 2. The reconnect is a `Range` request at the byte that the reader had reached. When the first
@@ -138,8 +134,6 @@ Ktor reader and the worker player's reader both keep it (#546).
 
 ## Waiting for the network to come back
 
-The contract for #461.
-
 A drop shorter than the limits above is absorbed: the reader reconnects and the stall timeout
 waits. A longer one, a train in a tunnel or a phone between Wi-Fi and mobile data, fails the item,
 and it stays failed until the user presses play again. `NetworkConfig.recovery` makes the player
@@ -147,7 +141,7 @@ wait for the network instead and open the item again. It is null by default, and
 nothing.
 
 ```kotlin
-public data class NetworkRecovery(
+public class NetworkRecovery(
     val maxWait: Duration = 5.minutes,  // from the failure on; Duration.INFINITE never gives up
     val status: NetworkStatus? = null,  // null takes the installed network module's
 )
@@ -264,8 +258,7 @@ rtmp, with the rtsp and sdp demuxers over them.
 
 ## The blocking bridge, and the hazard it carries
 
-The hazard list of #30 calls this "the blocking web reader". That is a copying mistake. The hazard
-belongs to `BlockingMediaIo` on the JVM, Android and native targets, which blocks the demux lane's
+The hazard belongs to `BlockingMediaIo` on the JVM, Android and native targets, which blocks the demux lane's
 thread in `runBlocking` for each read. The web version does not block at all.
 
 The reasoning, which must stay true: blocking there is safe only because nothing that closes the

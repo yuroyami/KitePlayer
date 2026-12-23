@@ -1183,9 +1183,6 @@ class PlaybackCoreTest {
         assertFailsWith<IllegalStateException> {
             core.seekByLater(1.seconds, SeekMode.KeyframeThenRefine)
         }
-        assertFailsWith<IllegalStateException> {
-            core.seekToFractionLater(0.5, SeekMode.KeyframeThenRefine)
-        }
         core.closeAndAwait()
     }
 

@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KitePlayer.requestSeekBy` moves by an offset, and quick presses add up, for skip buttons and
+  media keys (#1279).
 - `KitePlayer.readPlaylistEntries` gives the logo, the group and the attributes of each channel of
   an IPTV list, and headers written behind a bar are sent (#1258).
 - `KitePlayer.setVariantLimits` caps the bit rate and the height of the player's own quality choice

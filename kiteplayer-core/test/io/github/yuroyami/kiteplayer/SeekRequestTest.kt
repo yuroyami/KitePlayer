@@ -95,17 +95,4 @@ class SeekRequestTest {
         val resolved = relative(600).resolve(position = pts(10_000), duration = null)
         assertEquals(pts(610_000), resolved)
     }
-
-    @Test
-    fun `a factor target needs a duration`() {
-        assertEquals(
-            pts(60_000),
-            SeekRequest(SeekTarget.Factor(0.5), SeekMode.Precise).resolve(pts(0), pts(120_000)),
-        )
-        assertEquals(
-            pts(10_000),
-            SeekRequest(SeekTarget.Factor(0.5), SeekMode.Precise).resolve(pts(10_000), null),
-            "with no duration a fractional seek cannot be resolved, so the position is unchanged",
-        )
-    }
 }

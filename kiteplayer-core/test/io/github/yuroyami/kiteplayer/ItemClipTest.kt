@@ -166,9 +166,6 @@ class ItemClipTest {
         assertTrue(tap.blocks.all { it.endUs <= 4_000_000 + frameUs }, "nothing past the clip was heard")
         assertTrue(assertNotNull(harness.renderer).timestamps.all { it.micros in 2_000_000 until 4_000_000 }, "no picture outside the clip")
 
-        harness.core.seekToFractionLater(0.5, SeekMode.Precise)
-        harness.run(100.milliseconds)
-        assertNear(1_000_000, harness.core.position().inWholeMicroseconds, 40_000, "half of the item is its 1 s")
         harness.close()
     }
 

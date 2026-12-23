@@ -1196,10 +1196,15 @@ private suspend fun AwaitPointerEventScope.awaitSidewaysDrag(down: PointerInputC
 private suspend fun PointerInputScope.showOnMouseMove(visibility: ControlsVisibility) {
     awaitPointerEventScope {
         var shownAt: Long? = null
+        // Kept here, because Compose tells no change of place for a mouse with no button down. It also
+        // sends a Move for a mouse that rests when the layout under it changes, which shows nothing.
+        var last: Offset? = null
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val mouse = event.changes.firstOrNull { it.type == PointerType.Mouse } ?: continue
-            if (event.type != PointerEventType.Move || mouse.positionChange() == Offset.Zero) continue
+            val before = last
+            last = mouse.position.takeIf { event.type != PointerEventType.Exit }
+            if (event.type != PointerEventType.Move || before == null || mouse.position == before) continue
             if (shownAt?.let { mouse.uptimeMillis - it < 250 } == true) continue
             shownAt = mouse.uptimeMillis
             visibility.show()

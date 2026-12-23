@@ -31,6 +31,7 @@ import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.LANDING_GRA
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.LATE_BEFORE_DECODE_US
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.LIVE_KEEPALIVE
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.NO_POSITION
+import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.READ_BACK_MARGIN_US
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.SCHEDULER_IDLE
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.SCHEDULER_ONE_FRAME
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.SCHEDULER_RUNNING
@@ -43,6 +44,7 @@ import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.WORKER_POLL
 import io.github.yuroyami.kiteplayer.spi.AudioBuffer
 import io.github.yuroyami.kiteplayer.spi.AudioDecoder
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
+import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 import io.github.yuroyami.kiteplayer.spi.ReadState
 import io.github.yuroyami.kiteplayer.spi.VideoDecoder
@@ -118,6 +120,9 @@ internal interface WorkerHost {
 
     /** Takes a sound the reads now give. On the actor. */
     suspend fun adoptJoinedAudio()
+
+    /** Shows the lines that a look before the landing of a seek found (#1387). On the actor. */
+    fun adoptLines(session: OpenSession, epoch: Generation, lines: List<FoundLines>)
 
     /** Takes the streams a source lists after a change. On the actor. */
     suspend fun adoptLayout(session: OpenSession, listed: List<PlayerStreamInfo>?, programs: List<MediaProgram>?, reading: List<Int>)
@@ -296,6 +301,7 @@ internal class SessionWorkers(
         var readsFromUs = NO_POSITION
         // Where each stream had read when a seek cut a read short (#713).
         var cutAt: Map<Int, Long>? = null
+        val lines = LineLook(session, host)
         val queueOf = { index: Int ->
             session.audioQueues[index] ?: session.subtitleQueues[index] ?: session.pictureQueues[index]
         }
@@ -322,13 +328,29 @@ internal class SessionWorkers(
                 session.readRate.restart()
                 late.dropHeld()
                 session.readsEndedAtUs.value = NO_CLIP_END
+                lines.restarted()
             }
+            // At the end of the media nothing more is read, so the reads may stay where the look left them.
+            session.readsAway.value?.takeUnless { ended }?.let { at ->
+                cutAt = null
+                if (!bringReadsBack(session, at)) return@let
+                session.readsAway.value = null
+                readAgainUpTo.clear()
+                readAgainUpTo.putAll(at)
+                lastRead.putAll(at)
+            }
+            if (session.readsAway.value != null && !ended) continue
             joinAddedAudio(session, late, lastRead)
             session.readChange.getAndSet(null)?.let { change ->
                 overForNow -= change.add + change.remove
                 if (changeReading(session, late, change, epoch, queueOf, lastRead, readAgainUpTo, ended)) ended = false
             }
             if (!late.idle) late.deliver(queueOf, epoch, ended)
+            // Behind the picture and the sound of the seek, which have what they need by now (#1387).
+            if (session.linesWanted.value && lines.isDue(idle = ended || overBudget(session))) {
+                lines.look(worker, epoch, lastRead) { packet -> takeNews(session, late, packet) }
+                continue
+            }
             if (ended) {
                 worker.nap(WORKER_POLL)
                 continue
@@ -391,10 +413,7 @@ internal class SessionWorkers(
                 ended = true
                 continue
             }
-            // A list the media announces does not know the item's external audio streams (#392).
-            val listed = packet.newStreams?.let { session.source.streamsAnnouncedBy(packet, it) }
-            val programs = packet.newPrograms
-            if (listed != null || programs != null) announceLayout(session, late, listed, programs)
+            takeNews(session, late, packet)
             // Read before the packet is handed on, which gives it away.
             val readIndex = packet.streamIndex
             val readAtUs = (packet.dts ?: packet.pts)?.micros
@@ -403,15 +422,6 @@ internal class SessionWorkers(
             val cover = session.videoStream
             if (cover != null && cover.isCoverArt && readIndex == cover.index && session.coverArt.value == null) {
                 session.coverArt.value = io.github.yuroyami.kiteplayer.CoverArt(packet.copyBytes(), coverMimeType(cover.codec))
-            }
-            // A song's new tags show when this packet is heard, which the actor watches for (#423).
-            packet.newContainerTags?.let { tags ->
-                val atUs = packet.pts?.micros ?: readAtUs ?: Long.MIN_VALUE
-                session.tagChanges.update { it + (atUs to session.source.withListNames(tags)) }
-            }
-            // The stream's timed events, which the actor places on the item's timeline (#702).
-            packet.newTimedEvents?.takeIf { it.isNotEmpty() }?.let { events ->
-                session.timedEventsRead.update { it + events }
             }
             // After a seek back for a sound being fetched, what a stream already has is read again
             // and dropped, so the picture and the sound heard go on as they were (#455).
@@ -426,6 +436,7 @@ internal class SessionWorkers(
                 lastRead[readIndex] = readAtUs
                 if (readsFromUs == NO_POSITION) readsFromUs = readAtUs
             }
+            lines.packetRead(readIndex, readAtUs, packet.sizeBytes)
             everRead += readIndex
             if (overForNow.remove(readIndex)) {
                 // The stream was over only for now. Its lane starts again from this packet.
@@ -454,6 +465,46 @@ internal class SessionWorkers(
                 ended = true
                 session.readsEndedAtUs.value = clipEndUs
             }
+        }
+    }
+
+    /** Takes what [packet] says about the container rather than about its own stream. */
+    private fun takeNews(session: OpenSession, late: LateStreams, packet: PlayerPacket) {
+        // A list the media announces does not know the item's external audio streams (#392).
+        val listed = packet.newStreams?.let { session.source.streamsAnnouncedBy(packet, it) }
+        val programs = packet.newPrograms
+        if (listed != null || programs != null) announceLayout(session, late, listed, programs)
+        // A song's new tags show when this packet is heard, which the actor watches for (#423).
+        packet.newContainerTags?.let { tags ->
+            val atUs = (packet.pts ?: packet.dts)?.micros ?: Long.MIN_VALUE
+            session.tagChanges.update { it + (atUs to session.source.withListNames(tags)) }
+        }
+        // The stream's timed events, which the actor places on the item's timeline (#702).
+        packet.newTimedEvents?.takeIf { it.isNotEmpty() }?.let { events ->
+            session.timedEventsRead.update { it + events }
+        }
+    }
+
+    /**
+     * Seeks back to where the reads were before a [LineLook], to the packets after [at] of each
+     * stream. The caller drops the ones before. Answers false when a user's seek cut this one short.
+     */
+    private suspend fun bringReadsBack(session: OpenSession, at: Map<Int, Long>): Boolean {
+        val playing = at.filterKeys { it !in session.subtitleQueues }.values
+        val newestUs = playing.maxOrNull() ?: host.positionUs
+        // A stream that ended long ago has nothing more to give. The packets right after a keyframe
+        // can come without a decode time, so the reads start a little before the last one.
+        val fromUs = playing.filter { it >= newestUs - INTERLEAVE_REACH_US }.minOrNull() ?: newestUs
+        session.stallWatch.begin()
+        try {
+            session.source.seekToKeyframe(Pts((fromUs - READ_BACK_MARGIN_US).coerceAtLeast(0L)))
+            return true
+        } catch (failure: Throwable) {
+            throwIfOwnCancellation(failure)
+            if (session.source.readState != ReadState.NeedsSeek) throw failure
+            return false
+        } finally {
+            session.stallWatch.end()
         }
     }
 
@@ -515,6 +566,7 @@ internal class SessionWorkers(
         lastRead.forEach { (index, at) -> if (index in next) readAgainUpTo[index] = at }
         try {
             session.source.seekToKeyframe(Pts(from))
+            session.readsAway.value = null
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Throwable) {

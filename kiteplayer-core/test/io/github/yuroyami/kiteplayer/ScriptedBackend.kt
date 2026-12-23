@@ -146,6 +146,8 @@ internal class MediaScript(
     val declaredDurationNowUs: (() -> Long)? = null,
     /** True models an HLS master whose sounds are renditions downloaded on their own (#455). */
     val separateAudioRenditions: Boolean = false,
+    /** True has the engine look for the line that began before a seek's keyframe, as for Matroska (#1387). */
+    val subtitlesStoredOnce: Boolean = false,
     /**
      * The closed captions each decoded picture carries, by its time, or null for none (#236). The
      * scripted caption decoder reads the bytes as text: a cue that holds until the next, and
@@ -1419,6 +1421,7 @@ internal class ScriptedSource(
     override val durationIsEstimate: Boolean get() = script.durationIsEstimate
     override val separateAudioRenditions: Boolean get() = script.separateAudioRenditions
     override val seekable: Boolean = script.seekable
+    override val subtitlesStoredOnce: Boolean get() = script.subtitlesStoredOnce
 
     override val liveWindow: LiveWindow? get() = script.liveWindow
     override val liveHoldBack: Duration? get() = script.liveHoldBack

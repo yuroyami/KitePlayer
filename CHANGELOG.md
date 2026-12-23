@@ -679,6 +679,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   tag, such as `en`.
 - After a gapless join the visualiser starts the next song from its own loudness. A quiet song after
   a loud one stayed small and dim for about a minute (#1473).
+- A seek in a Matroska file to a place that was never read shows the subtitle line that is running
+  there, a moment after the picture. The player looks for it in up to 10 seconds, and at most 32
+  MiB, of the file before the keyframe. A source of your own asks for this with
+  `subtitlesStoredOnce` (#1387).
 - An `AudioDecoder` may refuse a packet with nothing to give yet, and the player offers it again.
   Playback ended there (#1275).
 - An audio output that stops taking sound without an error is opened again after ten seconds. The

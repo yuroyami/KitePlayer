@@ -1010,6 +1010,8 @@ abstract interface io.github.yuroyami.kiteplayer.spi/PlayerMediaSource : kotlin/
         open fun <get-streamDivergences>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/StreamDivergence> // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.streamDivergences.<get-streamDivergences>|<get-streamDivergences>(){}[0]
     open val streamRuns // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.streamRuns|{}streamRuns[0]
         open fun <get-streamRuns>(): io.github.yuroyami.kiteplayer.spi/SourceRuns? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.streamRuns.<get-streamRuns>|<get-streamRuns>(){}[0]
+    open val subtitlesStoredOnce // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.subtitlesStoredOnce|{}subtitlesStoredOnce[0]
+        open fun <get-subtitlesStoredOnce>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.subtitlesStoredOnce.<get-subtitlesStoredOnce>|<get-subtitlesStoredOnce>(){}[0]
     open val suggestedStart // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.suggestedStart|{}suggestedStart[0]
         open fun <get-suggestedStart>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.suggestedStart.<get-suggestedStart>|<get-suggestedStart>(){}[0]
     open val thumbnails // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.thumbnails|{}thumbnails[0]

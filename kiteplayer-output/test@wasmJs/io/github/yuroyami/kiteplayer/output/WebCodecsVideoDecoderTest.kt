@@ -268,6 +268,7 @@ class WebCodecsVideoDecoderTest {
         override val dts: Pts? = null
         override val duration: Pts? = null
         override val sizeBytes: Int = 4
+        override val bytePosition: Long? = null
         override fun copyBytes(): ByteArray = ByteArray(4)
         override fun close() = Unit
     }

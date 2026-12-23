@@ -603,7 +603,6 @@ public class PlayerMemento(
             "preservePitch=$preservePitch, volume=$volume, muted=$muted, loop=$loop, " +
             "shuffle=$shuffle, subtitleDelay=$subtitleDelay, audioDelay=$audioDelay, " +
             "audioLanguage=$audioLanguage, subtitleLanguage=$subtitleLanguage, " +
-            "audioTrack=$audioTrack, subtitleTrack=$subtitleTrack, secondarySubtitleTrack=$secondarySubtitleTrack, " +
             "subtitlesOff=$subtitlesOff, secondarySubtitleLanguage=$secondarySubtitleLanguage, " +
             "balance=$balance, equalizer=$equalizer, subtitleScale=$subtitleScale, " +
             "subtitlePosition=$subtitlePosition, forcedPicturesOnly=$forcedPicturesOnly, " +
@@ -613,7 +612,8 @@ public class PlayerMemento(
             "stereoMode=$stereoMode, nightMode=$nightMode, dialogueLevelDb=$dialogueLevelDb, " +
             "pitchSemitones=$pitchSemitones, skipSilence=$skipSilence, sphericalView=$sphericalView, " +
             "flashGuard=$flashGuard, abLoopA=$abLoopA, abLoopB=$abLoopB, " +
-            "stereo3dMode=$stereo3dMode, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
+            "stereo3dMode=$stereo3dMode, audioTrack=$audioTrack, subtitleTrack=$subtitleTrack, " +
+            "secondarySubtitleTrack=$secondarySubtitleTrack, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
             "audioOutputDevice=$audioOutputDevice)"
 
     /** Returns a copy of this value with the given properties replaced. */

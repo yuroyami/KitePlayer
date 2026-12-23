@@ -79,11 +79,16 @@ internal object TeletextCharacters {
      * The region a page in [language] most likely means when its broadcaster names none, as a
      * designation code whose national option is zero. Western Europe for a language that names no
      * other region, or for none.
+     *
+     * Serbian and Montenegrin have pages in both alphabets, and the header's [national] option tells
+     * them apart (#1361): zero is Cyrillic in the region of Cyrillic letters, and names no set in the
+     * region of South-East Europe, where option 5 is the Latin one.
      */
-    fun region(language: String?): Int = when (language?.trim()?.lowercase()?.substringBefore('-')) {
+    fun region(language: String?, national: Int): Int = when (language?.trim()?.lowercase()?.substringBefore('-')) {
         "pol", "pl" -> 0x08
         "tur", "tr" -> 0x10
-        "hrv", "hr", "slv", "sl", "bos", "bs", "ron", "rum", "ro" -> 0x18
+        "srp", "scc", "sr", "cnr", "mne" -> if (national == 0) 0x20 else 0x18
+        "hrv", "scr", "hr", "slv", "sl", "bos", "bs", "ron", "rum", "ro" -> 0x18
         "est", "et", "lav", "lv", "lit", "lt", "rus", "ru", "bul", "bg", "ukr", "uk", "bel", "be", "mkd", "mac", "mk" -> 0x20
         "ell", "gre", "el" -> 0x30
         "heb", "he", "iw" -> 0x50

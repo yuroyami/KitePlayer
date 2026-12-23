@@ -260,7 +260,7 @@ public class TeletextPageReader(
         val designation = when {
             pageSet >= 0 -> pageSet
             magazineSet[magazine] >= 0 -> magazineSet[magazine]
-            else -> TeletextCharacters.region(language)
+            else -> TeletextCharacters.region(language, national)
         }
         val secondDesignation = if (pageSet >= 0) pageSecondSet else magazineSecondSet[magazine]
         val charset = TeletextCharacters.select(designation, national)

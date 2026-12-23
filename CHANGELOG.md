@@ -974,6 +974,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- Serbian and Montenegrin teletext subtitles show č, ć, đ, š and ž, and Cyrillic pages show
+  Cyrillic, when the broadcaster names no character region (#1361).
 - SubRip files show as they do in FFmpeg where their markup or their shape is unusual: `<br>` breaks
   the line, MicroDVD tags such as `{Y:i}` are dropped, a closing tag closes its own tag, `<font>`
   takes a size, a face and every HTML colour name, a line of digits after an empty line stays, and

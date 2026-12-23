@@ -13,7 +13,8 @@ import kotlin.math.roundToLong
  *
  * Each `p` element is one cue. Time expressions follow TTML 1, section 10.3.1: clock times with a
  * fraction or frames, and offset times in hours, minutes, seconds, milliseconds, frames or ticks,
- * against the document's frame and tick rates. An element's times count from its parent's begin
+ * against the document's frame and tick rates. With the `smpte` time base every field of a clock time
+ * counts frames, less the ones `ttp:dropMode` drops (#1358). An element's times count from its parent's begin
  * and end with its parent, so a `div` that begins at ten seconds moves every paragraph inside it,
  * and the children of a `timeContainer="seq"` element follow one another.
  *
@@ -782,9 +783,18 @@ public object TtmlParser {
         private val subFrameRate: Double
         private val tickRate: Double
 
+        /** The frames counted in a second, before the multiplier: `ttp:frameRate` itself. */
+        private val countedRate: Double
+
+        /** Whether clock times count frames, as `ttp:timeBase="smpte"` says. */
+        private val smpte = root.attr("timeBase")?.trim() == "smpte"
+        private val dropMode = root.attr("dropMode")?.trim()
+
         init {
             val base = root.attr("frameRate")?.toDoubleOrNull()?.takeIf { it > 0 } ?: 30.0
-            val multiplier = root.attr("frameRateMultiplier")?.trim()?.split(WHITESPACE)?.let { parts ->
+            countedRate = base
+            // The first edition of TTML 1 writes `1000:1001` in a note, and later ones a space.
+            val multiplier = root.attr("frameRateMultiplier")?.trim()?.split(MULTIPLIER_SEPARATOR)?.let { parts ->
                 val numerator = parts.getOrNull(0)?.toDoubleOrNull()
                 val denominator = parts.getOrNull(1)?.toDoubleOrNull()
                 if (numerator != null && denominator != null && numerator > 0 && denominator > 0) numerator / denominator else null
@@ -800,6 +810,7 @@ public object TtmlParser {
             val value = expression.trim()
             CLOCK_TIME.matchEntire(value)?.let { match ->
                 val g = match.groupValues
+                if (smpte) return (smpteSeconds(g) * 1_000_000).roundToLong()
                 var seconds = g[1].toDouble() * 3600 + g[2].toDouble() * 60 + g[3].toDouble()
                 if (g[4].isNotEmpty()) seconds += "0${g[4]}".toDouble()
                 if (g[5].isNotEmpty()) seconds += g[5].toDouble() / frameRate
@@ -820,6 +831,28 @@ public object TtmlParser {
                 return (seconds * 1_000_000).roundToLong()
             }
             throw IllegalArgumentException("not a TTML time expression: $expression")
+        }
+
+        /**
+         * A clock time of the SMPTE time base, in seconds (#1358): the frames its fields count, less
+         * the frame numbers that drop-frame counting leaves out, at the effective frame rate. At
+         * 23.976 frames a second `01:00:00:00` is 86,400 frames, which last 3,603.6 seconds.
+         */
+        private fun smpteSeconds(g: List<String>): Double {
+            val hours = g[1].toDouble()
+            val minutes = g[2].toInt()
+            var frames = (hours * 3600 + minutes * 60 + g[3].toDouble()) * countedRate
+            if (g[4].isNotEmpty()) frames += "0${g[4]}".toDouble() * countedRate
+            if (g[5].isNotEmpty()) frames += g[5].toDouble()
+            if (g[6].isNotEmpty()) frames += g[6].toDouble() / subFrameRate
+            frames -= when (dropMode) {
+                // Two at every minute but each tenth.
+                "dropNTSC" -> (hours * 54 + minutes - minutes / 10) * 2
+                // Four at every second minute but each twentieth.
+                "dropPAL" -> (hours * 27 + minutes / 2 - minutes / 20) * 4
+                else -> 0.0
+            }
+            return frames / frameRate
         }
     }
 
@@ -955,6 +988,7 @@ public object TtmlParser {
     )
 
     private val WHITESPACE = Regex("\\s+")
+    private val MULTIPLIER_SEPARATOR = Regex("[\\s:]+")
     private val NUMBER = Regex("""^[+-]?\d+(?:\.\d+)?""")
     private val CLOCK_TIME = Regex("""(\d+):(\d{2}):(\d{2})(?:(\.\d+)|:(\d+)(?:\.(\d+))?)?""")
     private val OFFSET_TIME = Regex("""(\d+(?:\.\d+)?)(h|ms|m|s|f|t)""")

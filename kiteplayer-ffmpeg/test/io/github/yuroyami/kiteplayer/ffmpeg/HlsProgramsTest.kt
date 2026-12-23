@@ -51,4 +51,25 @@ class HlsProgramsTest {
         assertNull(tsProgramOf("#EXTM3U\n".encodeToByteArray()))
         assertNull(tsProgramOf(packet(0, pat)))
     }
+
+    /** Data beside the picture and the sound says nothing of the codecs, so an advertisement may lack it (#1167). */
+    @Test
+    fun timedMetadataAndSplicesAreNoPartOfTheProgram() {
+        val withData = section(
+            0x02,
+            listOf(0, 1, 0xC1, 0, 0, 0xE1, 0x00, 0xF0, 0, 0x1B, 0xE1, 0x00, 0xF0, 0, 0x0F, 0xE1, 0x01, 0xF0, 0) +
+                listOf(0x15, 0xE1, 0x02, 0xF0, 0, 0x86, 0xE1, 0x03, 0xF0, 0) +
+                // DVB subtitles, which are private data with a subtitling descriptor.
+                listOf(0x06, 0xE1, 0x04, 0xF0, 2, 0x59, 0),
+        )
+        assertEquals("256:27,257:15", tsProgramOf(packet(0, pat) + packet(0x1000, withData) + packet(0x100, ByteArray(0))))
+    }
+
+    @Test
+    fun soundInPrivateDataIsPartOfTheProgram() {
+        fun map(descriptor: Int) = section(0x02, listOf(0, 1, 0xC1, 0, 0, 0xE1, 0x00, 0xF0, 0, 0x06, 0xE1, 0x01, 0xF0, 2, descriptor, 0))
+        fun programOf(descriptor: Int) = tsProgramOf(packet(0, pat) + packet(0x1000, map(descriptor)) + packet(0x100, ByteArray(0)))
+        assertEquals("257:6/6a", programOf(0x6A))
+        assertNotEquals(programOf(0x6A), programOf(0x7A))
+    }
 }

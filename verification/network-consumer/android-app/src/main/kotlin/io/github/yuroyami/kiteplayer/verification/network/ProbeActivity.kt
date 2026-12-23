@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.util.Log
 import android.util.Base64
+import io.github.yuroyami.kiteplayer.PlaybackWarning
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -21,6 +22,9 @@ class ProbeActivity : Activity() {
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 runProbe(arrayOf(url, expected))
+                // R8 renames the classes, and a log backend groups by this name (#1127).
+                val name = PlaybackWarning.FrameDropping(1).fields["warning"]
+                Log.i(TAG, "WARNING_NAME run=$runId $name")
                 Log.i(TAG, "NETWORK_PROBE_ANDROID_OK run=$runId expectedIo=$expected")
             } catch (failure: Throwable) {
                 Log.e(TAG, "NETWORK_PROBE_ANDROID_FAILED run=$runId expectedIo=$expected", failure)

@@ -681,6 +681,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   sound instead of ending at its first packet (#1086).
 - The diagnostics text marks the second subtitle track as selected too, and its heading `kd
   artifacts` is now `filters` (#1275).
+- The names of warnings, errors and renderers in logs stay readable in a minified Android app
+  (#1127). `kiteplayer-core` now ships an R8 rule, so `PlaybackWarning.fields["warning"]` is
+  `FrameDropping` in a release build too, and an app needs no rule of its own.
 - The warning for a VobSub `.idx` file that does not load names what is missing: its `.sub` file
   beside it on a local path (#1269). It blamed the build.
 - The message of `PlaybackWarning.FrameDropping` says that it counts since the last statistics,

@@ -457,6 +457,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   brought down to that rate first (#1257).
 - Each equalizer band gives exactly the gain on its slider at its centre. Neighbouring bands used to
   add up, so a preset with several raised bands now sounds softer than before (#1239).
+- The opt-in marker `KitePlayerLowLevelApi` says what it guards: raw FFmpeg text, and the seams for
+  authors of modules, which can change between minor versions. `KiteVideoUploadProfiler` and
+  `KiteVideoUploadSamples` on the desktop now need the `KitePlayerInternalApi` opt-in (#1278).
 - The outline, the shadow and the box of a subtitle grow with its text. They had the same few pixels
   on a phone and on a 4K television, so large text looked bare and small text drowned (#1492).
 - Typeset subtitles use less time and memory while a line moves beside signs that stand still: only

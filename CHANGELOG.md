@@ -682,6 +682,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   that comes only at the start of the file (#1091).
 - A recording of an item with a data stream, such as a camera's timecode, keeps the picture and the
   sound instead of ending at its first packet (#1086).
+- The framework of the Swift package carries the KDoc, so Xcode shows help for each call (#1209).
+  The Swift guide names the slices of the framework and the settings that an Intel build needs.
 - The README names LAME among the LGPL libraries that an app ships, and `LICENSE` is the full Apache
   2.0 text (#1198). `kiteplayer-core` and the Android artifact of `kiteplayer` carry the license
   text for the data that they take from others.

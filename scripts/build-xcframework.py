@@ -12,6 +12,8 @@ Run it from the repository root:
     python3 scripts/build-xcframework.py --zip      # also the release zip, its checksum and Package.swift
     python3 scripts/build-xcframework.py -p macosArm64   # one platform, for a quick local check
 
+The release zip holds every platform, so --zip refuses -p.
+
 Each link is a Kotlin/Native compile of the whole player. The script runs them one at a time.
 """
 
@@ -62,14 +64,23 @@ def version():
     return match.group(1) if match else "0.0.0"
 
 
+def kotlin_version():
+    """The Kotlin version of this repository, which kiteplayer.module-template.yaml sets."""
+    text = open(os.path.join(ROOT, "kiteplayer.module-template.yaml")).read()
+    match = re.search(r"^  kotlin:\n(?:    .*\n)*?    version:\s*([0-9][^\s#]*)", text, re.M)
+    if not match:
+        sys.exit("kiteplayer.module-template.yaml sets no Kotlin version")
+    return match.group(1)
+
+
 def konanc():
     found = sorted(glob.glob(os.path.expanduser(
         "~/Library/Caches/JetBrains/Kotlin/extract.cache/*kotlin-native-prebuilt-*-macos-aarch64*.d/bin/konanc")))
-    if not found:
-        sys.exit("no Kotlin/Native compiler found; run ./kotlin build once first")
-    # The one the toolchain uses for this repository's Kotlin version.
-    wanted = [f for f in found if "prebuilt-2.5.0-" in f]
-    return (wanted or found)[-1]
+    # The one the toolchain uses for this repository's Kotlin version. The cache can hold others.
+    wanted = [f for f in found if f"prebuilt-{kotlin_version()}-" in f]
+    if not wanted:
+        sys.exit(f"no Kotlin/Native {kotlin_version()} compiler found; run ./kotlin build once first")
+    return wanted[-1]
 
 
 def link_command(platform):
@@ -104,7 +115,9 @@ def link_framework(platform, ver):
            f"-Xinclude={main}", f"-output={os.path.join(out_dir, FRAMEWORK)}",
            f"-Xbinary=bundleId=io.github.yuroyami.kiteplayer.{FRAMEWORK}",
            f"-Xbinary=bundleShortVersionString={ver}", f"-Xbinary=bundleVersion={ver}",
-           "-Xexpect-actual-classes"]
+           # The klibs carry their KDoc (settings@native of library.module-template.yaml). Without the
+           # flag here too, the header has none, and Xcode shows no help (#1209).
+           "-Xexport-kdoc", "-Xexpect-actual-classes"]
     cmd += [f"-library={l}" for l in libraries if l != main]
     cmd += [f"-Xexport-library={l}" for l in exported if l != main]
     run(cmd, cwd=ROOT)
@@ -114,6 +127,16 @@ def link_framework(platform, ver):
     with open(os.path.join(resources, "PrivacyInfo.xcprivacy"), "wb") as f:
         plistlib.dump(PRIVACY, f)
     return framework
+
+
+def check_kdoc(header_path):
+    """Stops when the header lacks the KDoc of KitePlayer, of which it looks for the first long line."""
+    source = os.path.join(ROOT, "kiteplayer-core", "src", "io", "github", "yuroyami", "kiteplayer", "KitePlayer.kt")
+    text = open(source).read()
+    block = re.findall(r"/\*\*(.*?)\*/", text[:re.search(r"^public class KitePlayer\b", text, re.M).start()], re.S)[-1]
+    first = next(line.strip(" *") for line in block.splitlines() if len(line) > 60)
+    if first not in open(header_path).read():
+        sys.exit(f"{os.path.relpath(header_path, ROOT)} has no KDoc: it lacks {first!r}")
 
 
 SWIFT_KEYWORDS = {"internal", "default", "public", "private", "class", "struct", "enum", "case", "switch",
@@ -166,10 +189,14 @@ def main():
     parser.add_argument("-p", "--platform", action="append", choices=PLATFORMS)
     parser.add_argument("--zip", action="store_true", help="also write the release zip and print its checksum")
     options = parser.parse_args()
+    if options.zip and options.platform:
+        parser.error("--zip makes the release zip, which holds every platform, so it takes no -p")
     platforms = options.platform or PLATFORMS
     ver = version()
     frameworks = [link_framework(p, ver) for p in platforms]
-    write_enums(os.path.join(frameworks[-1], "Headers", FRAMEWORK + ".h"))
+    header = os.path.join(frameworks[-1], "Headers", FRAMEWORK + ".h")
+    check_kdoc(header)
+    write_enums(header)
     xcframework = os.path.join(OUT, FRAMEWORK + ".xcframework")
     shutil.rmtree(xcframework, ignore_errors=True)
     cmd = ["xcodebuild", "-create-xcframework", "-output", xcframework]

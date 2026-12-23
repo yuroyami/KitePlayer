@@ -20,6 +20,17 @@ The framework is dynamic, so the app needs no linker flags. It carries a privacy
 two entries that the [iOS setup](../README.md#ios-setup) lists, so the app does not have to declare
 them again.
 
+### Intel Macs
+
+The framework has one architecture for each platform: arm64 for iOS devices, for the iOS simulator and
+for macOS. It has no x86_64 slice, so two builds need a setting in Xcode:
+
+- A Mac app that is archived for both architectures does not link. Set `EXCLUDED_ARCHS` to `x86_64`,
+  and the app then runs on Apple silicon only.
+- A simulator build on Apple silicon links when `ONLY_ACTIVE_ARCH` is `YES`, the default of a debug
+  build. For another configuration, set `EXCLUDED_ARCHS[sdk=iphonesimulator*]` to `x86_64`. The
+  simulator of an Intel Mac cannot run the framework.
+
 ## What the Swift layer gives
 
 | Kotlin | Swift |
@@ -73,4 +84,4 @@ version, with its checksum. Before you publish the GitHub release:
 2. Commit `Package.swift` and tag that commit.
 3. Attach the zip to the GitHub release.
 
-The zip is about 40 MB for each platform. It does not count toward the klib size check.
+The zip with its three platforms is about 64 MB. It does not count toward the klib size check.

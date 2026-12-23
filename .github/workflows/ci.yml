@@ -203,6 +203,8 @@ jobs:
           . scripts/test-env.sh
           ./kotlin test -p macosArm64 -m kiteplayer-swift
           python3 scripts/build-xcframework.py -p macosArm64 -p iosSimulatorArm64
+          # The script wrote the Swift enums again from the framework's header (#1209).
+          git diff --exit-code -- swift/Sources/KitePlayer/Generated.swift
           KITEPLAYER_LOCAL_XCFRAMEWORK=1 swift test
           KITEPLAYER_LOCAL_XCFRAMEWORK=1 xcodebuild -scheme KitePlayer \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/swift-ios build

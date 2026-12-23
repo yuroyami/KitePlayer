@@ -256,4 +256,21 @@ class AudioTrackSpatialTest {
         assertEquals(2 to 0x3L, accepted.channels to accepted.channelLayoutMask)
         sink.close()
     }
+
+    /** Android 15 and older take no rate above 192 kHz, and a DSD file decodes at 352.8 (#1117). */
+    @Test
+    fun aRateThePlatformRefusesOpensAtTheNextOneItTakes() = runBlocking {
+        suspend fun openedAt(rate: Int, limit: Int): Int {
+            val sink = AudioTrackSink(
+                { accepted, _ -> if (accepted.sampleRate > limit) throw IllegalArgumentException("refused") else Driver() },
+                Clock, HashMap(), null,
+            )
+            return sink.open(AudioFormat(rate, 2, SampleFormat.F32)) { _, _, _ -> 0 }.sampleRate.also { sink.close() }
+        }
+        assertEquals(176_400, openedAt(352_800, 192_000))
+        assertEquals(192_000, openedAt(384_000, 192_000))
+        assertEquals(176_400, openedAt(705_600, 192_000))
+        assertEquals(48_000, openedAt(96_000, 48_000))
+        assertEquals(44_100, openedAt(44_100, 192_000))
+    }
 }

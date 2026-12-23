@@ -629,6 +629,56 @@ class DesktopAudioSinkTest {
         s.close()
     }
 
+    /** One frame as it lies on the line, for a source whose channels carry 1000, 2000 and so on (#1083). */
+    private fun frameOnTheLine(channels: Int): List<Int> {
+        val lines = mutableListOf<FakeSourceDataLine>()
+        val s = DesktopAudioSink(
+            object : SourceDataLineDriverFactory {
+                override fun create(accepted: AudioFormat): SourceDataLineDriver =
+                    FakeSourceDataLine(accepted).also { it.blockFromWriteCall = 1; lines += it }
+                override fun supports(format: AudioFormat): Boolean = true
+            },
+            FixedClock(),
+        )
+        return runBlocking {
+            val opened = s.open(AudioFormat(48_000, channels, SampleFormat.F32)) { destination, frames, _ ->
+                val block = FloatArray(frames * channels) { (it % channels + 1) * 1_000 / 32_768f }
+                destination.writeInterleaved(block, 0, 0, frames)
+                frames
+            }
+            assertEquals(channels, opened.channels)
+            s.start()
+            awaitUntil("a second write") { lines.first().countOf("write") >= 2 }
+            s.close()
+            // The second frame, so the order is proven past the first one too.
+            List(channels) { lines.first().shortAt(channels + it) }
+        }
+    }
+
+    /** A mixer with no line at the source's rate opens at the next whole fraction it has (#1117). */
+    @Test
+    fun aRateTheMixerRefusesOpensAtTheNextOneItTakes() = runBlocking {
+        for ((source, limit, opened) in listOf(
+            Triple(352_800, 192_000, 176_400),
+            Triple(384_000, 192_000, 192_000),
+            Triple(352_800, 96_000, 88_200),
+            Triple(705_600, 96_000, 48_000),
+            Triple(96_000, 192_000, 96_000),
+        )) {
+            val lines = mutableListOf<FakeSourceDataLine>()
+            val s = DesktopAudioSink(
+                { accepted ->
+                    FakeSourceDataLine(accepted).also { it.openThrows = accepted.sampleRate > limit; lines += it }
+                },
+                FixedClock(),
+            )
+            val format = s.open(AudioFormat(source, 2, SampleFormat.F32), FullBlockCallback())
+            assertEquals(opened, format.sampleRate, "$source on a mixer up to $limit")
+            assertTrue(lines.dropLast(1).all { it.lineClosed }, "a refused line was left open")
+            s.close()
+        }
+    }
+
     @Test
     fun `mono and stereo never reach the probe at all`() = runBlocking {
         // Every mixer takes these, so asking would be a device call for a foregone answer, and a

@@ -903,6 +903,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- A DSD file or a file above 192 kHz opens on Android 15 and older, and on a desktop device without
+  that rate. It plays at the nearest rate the output takes (#1117).
 - Android plays 3.0, 4.0, 5.0, 6.1 and 7.0 sound in all its channels on an output that has them. It
   was turned into stereo (#1140).
 - Android bit-perfect output picks the USB device that music plays on, and starts when a DAC is

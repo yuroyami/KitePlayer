@@ -38,7 +38,8 @@ import kotlinx.coroutines.delay
  * names none, and answers anything else with stereo, which the engine's mixer then produces. A sink from a
  * factory with a `Context` opens a surround source on headphones or the phone's speaker with its
  * surround layout only when Android's spatialiser places that layout around the listener, and
- * reports it in [outputState]; otherwise it opens stereo there (#699). It never
+ * reports it in [outputState]; otherwise it opens stereo there (#699). A sample rate that Android
+ * refuses opens at the next lower one that [outputRatesFor] names (#1117). It never
  * converts: mixing and resampling remain in the engine, where their latency is known and where
  * they are testable in commonMain.
  *
@@ -224,13 +225,16 @@ public class AudioTrackSink internal constructor(
             val plan = if (bitPerfect != null) ChannelPlan(request.channels, spatialized = false) else planFor(request)
             /* Every channel of the source plays where the route takes its layout, instead of a forced
              * downmix; stereo, which the pipeline's mixer can always produce, is the last resort. A
-             * surround source on headphones opens stereo unless the system spatialises it (#699). */
+             * surround source on headphones opens stereo unless the system spatialises it (#699).
+             * Android up to version 15 refuses a rate above 192 kHz, so a lower one follows (#1117). */
             val layouts = trackLayouts(plan.channels, request.channelLayoutMask.takeIf { request.channels == plan.channels })
-                .map { AudioFormat(request.sampleRate, it.channels, SampleFormat.F32, channelLayoutMask = it.mask) }
+            val formats = outputRatesFor(request.sampleRate).flatMap { rate ->
+                layouts.map { AudioFormat(rate, it.channels, SampleFormat.F32, channelLayoutMask = it.mask) }
+            }
             val (format, opened) = bitPerfect?.let { (route, mixer) ->
                 val exact = AudioFormat(request.sampleRate, request.channels, SampleFormat.F32, channelLayoutMask = defaultLayoutMask(request.channels))
                 openBitPerfectOrNull(exact, route, mixer)?.let { exact to it }
-            } ?: openFirst(layouts)
+            } ?: openFirst(formats)
             opened.setVolume(deviceGain)
             driver = opened
             driverBufferFrames = opened.bufferSizeInFrames

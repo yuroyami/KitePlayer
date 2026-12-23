@@ -5,6 +5,8 @@ package io.github.yuroyami.kiteplayer.internal
 import io.github.yuroyami.kiteplayer.spi.SubtitleTypesetterProvider
 import java.util.ServiceLoader
 
+/** The subtitle typesetters the services files name, without one that cannot load (see [loadableProviders]). */
 internal actual fun platformSubtitleTypesetterProviders(): List<SubtitleTypesetterProvider> =
-    ServiceLoader.load(SubtitleTypesetterProvider::class.java, SubtitleTypesetterProvider::class.java.classLoader)
-        .iterator().asSequence().toList()
+    loadableProviders(ServiceLoader.load(SubtitleTypesetterProvider::class.java, SubtitleTypesetterProvider::class.java.classLoader).iterator()) { failure ->
+        android.util.Log.w("KitePlayer", "a subtitle typesetter could not be loaded and is left out", failure)
+    }

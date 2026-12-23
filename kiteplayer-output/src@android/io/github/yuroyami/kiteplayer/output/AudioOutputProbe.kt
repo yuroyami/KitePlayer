@@ -39,8 +39,8 @@ internal interface AudioOutputProbe {
     /** `Build.VERSION.SDK_INT`, for the bit-perfect rule (#432). */
     val sdkInt: Int get() = 0
 
-    /** The connected USB output and the mixer formats Android lists for it, or null for none (#432). */
-    fun usbRoute(): UsbRoute? = null
+    /** The connected USB outputs and the mixer formats Android lists for each (#432, #1200). */
+    fun usbRoutes(): List<UsbRoute> = emptyList()
 
     /** Asks Android to mix media to [route] in [format]; false when it refuses (#432). */
     fun preferMixer(route: UsbRoute, format: MixerFormat): Boolean = false
@@ -119,12 +119,20 @@ internal class PlatformAudioOutputProbe(private val audioManager: AudioManager) 
 
     override val sdkInt: Int get() = Build.VERSION.SDK_INT
 
-    override fun usbRoute(): UsbRoute? {
-        val usb = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
-            it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
-        } ?: return null
+    override fun usbRoutes(): List<UsbRoute> {
+        val playing = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            null
+        } else {
+            runCatching { audioManager.getAudioDevicesForAttributes(media()).map { it.id } }.getOrNull()
+        }
+        return audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .filter { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
+            .map { usbRouteOf(it, playing?.contains(it.id)) }
+    }
+
+    private fun usbRouteOf(usb: AudioDeviceInfo, playsMedia: Boolean?): UsbRoute {
         val name = usb.productName?.toString()?.takeIf { it.isNotBlank() } ?: "USB audio device"
-        if (Build.VERSION.SDK_INT < BIT_PERFECT_SDK) return UsbRoute(name, emptyList(), usb)
+        if (Build.VERSION.SDK_INT < BIT_PERFECT_SDK) return UsbRoute(name, emptyList(), usb, playsMedia)
         val formats = audioManager.getSupportedMixerAttributes(usb).mapNotNull { attributes ->
             val format = attributes.format
             val encoding = when (format.encoding) {
@@ -142,7 +150,7 @@ internal class PlatformAudioOutputProbe(private val audioManager: AudioManager) 
                 handle = attributes,
             )
         }
-        return UsbRoute(name, formats, usb)
+        return UsbRoute(name, formats, usb, playsMedia)
     }
 
     override fun preferMixer(route: UsbRoute, format: MixerFormat): Boolean {

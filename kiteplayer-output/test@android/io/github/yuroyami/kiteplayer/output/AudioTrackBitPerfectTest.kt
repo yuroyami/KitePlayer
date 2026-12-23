@@ -1,5 +1,9 @@
 package io.github.yuroyami.kiteplayer.output
 
+import kotlinx.coroutines.yield
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
+import io.github.yuroyami.kiteplayer.spi.AudioSinkEvent
 import io.github.yuroyami.kiteplayer.AudioContent
 import io.github.yuroyami.kiteplayer.AudioOutputMode
 import io.github.yuroyami.kiteplayer.MonotonicClock
@@ -52,15 +56,22 @@ class AudioTrackBitPerfectTest {
         override val sdkInt: Int = 34,
         private val route: UsbRoute? = null,
         private val takesPreference: Boolean = true,
+        var routes: List<UsbRoute> = listOfNotNull(route),
     ) : AudioOutputProbe {
+        var watcher: (() -> Unit)? = null
+        val preferredOn = mutableListOf<String>()
         val preferred = mutableListOf<MixerFormat>()
         var cleared = 0
         override fun routeChannelCount(): Int? = 2
         override fun spatializes(sampleRate: Int, channels: Int, content: AudioContent): Boolean = false
-        override fun watch(onChange: () -> Unit): () -> Unit = {}
-        override fun usbRoute(): UsbRoute? = route
+        override fun watch(onChange: () -> Unit): () -> Unit {
+            watcher = onChange
+            return {}
+        }
+        override fun usbRoutes(): List<UsbRoute> = routes
         override fun preferMixer(route: UsbRoute, format: MixerFormat): Boolean {
             preferred += format
+            preferredOn += route.name
             return takesPreference
         }
         override fun clearMixer(route: UsbRoute) {
@@ -293,5 +304,51 @@ class AudioTrackBitPerfectTest {
             sink.close()
         }
         assertEquals(0, probe.cleared)
+    }
+
+    /** The DAC is plugged in while the album plays through the phone (#1200). */
+    @Test
+    fun aUsbDeviceThatComesDuringPlaybackAsksForAnotherOutputOnce() = runBlocking {
+        val probe = Probe()
+        val sink = AudioTrackSink(Factory(), Clock, HashMap(), probe)
+        try {
+            sink.setOutputMode(AudioOutputMode.BitPerfect)
+            sink.open(hiRes) { _, _, _ -> 0 }
+            val asked = mutableListOf<AudioSinkEvent>()
+            val listener = launch(start = CoroutineStart.UNDISPATCHED) { sink.events.collect { asked += it } }
+            probe.watcher!!()
+            yield()
+            assertEquals(emptyList(), asked, "nothing came")
+            probe.routes = listOf(dac)
+            repeat(3) {
+                probe.watcher!!()
+                yield()
+            }
+            assertEquals(1, asked.filterIsInstance<AudioSinkEvent.FormatChangeRequested>().size, "$asked")
+            assertTrue("no USB audio device" in assertNotNull(sink.outputModeRefusal), "the reason of this output stays")
+            listener.cancel()
+        } finally {
+            sink.close()
+        }
+    }
+
+    /** A dock or a microphone can have a USB output that media never plays on (#1200). */
+    @Test
+    fun theMixerIsSetOnTheUsbDeviceMediaPlaysOn() = runBlocking {
+        fun route(name: String, plays: Boolean?) = UsbRoute(name, dac.formats, playsMedia = plays)
+        val probe = Probe(routes = listOf(route("dock", false), route("the DAC", true)))
+        val sink = AudioTrackSink(Factory(), Clock, HashMap(), probe)
+        sink.setOutputMode(AudioOutputMode.BitPerfect)
+        sink.open(hiRes) { _, _, _ -> 0 }
+        assertEquals(listOf("the DAC"), probe.preferredOn)
+        sink.close()
+
+        assertEquals("a", usbRouteForMedia(listOf(route("a", null), route("b", null)))?.name, "Android 12 does not say")
+        val elsewhere = Probe(routes = listOf(route("dock", false)))
+        val pcm = AudioTrackSink(Factory(), Clock, HashMap(), elsewhere)
+        pcm.setOutputMode(AudioOutputMode.BitPerfect)
+        pcm.open(hiRes) { _, _, _ -> 0 }
+        assertTrue("does not play on" in assertNotNull(pcm.outputModeRefusal), "${pcm.outputModeRefusal}")
+        pcm.close()
     }
 }

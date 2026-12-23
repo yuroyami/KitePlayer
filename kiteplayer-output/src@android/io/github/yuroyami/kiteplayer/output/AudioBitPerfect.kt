@@ -15,7 +15,20 @@ internal data class MixerFormat(
 )
 
 /** A USB output and the mixer formats Android lists for it (#432). */
-internal class UsbRoute(val name: String, val formats: List<MixerFormat>, val handle: Any? = null)
+internal class UsbRoute(
+    val name: String,
+    val formats: List<MixerFormat>,
+    val handle: Any? = null,
+    /** Whether media plays on it now, or null where Android does not say, before version 13 (#1200). */
+    val playsMedia: Boolean? = null,
+)
+
+/**
+ * The USB output to set the mixer of: the one media plays on (#1200). A microphone or a dock can
+ * have a USB output too. Where Android does not say, the first one, and null when it says none.
+ */
+internal fun usbRouteForMedia(routes: List<UsbRoute>): UsbRoute? =
+    routes.firstOrNull { it.playsMedia == true } ?: routes.firstOrNull { it.playsMedia == null }
 
 /** What the sink does when bit-perfect output is asked for (#432). */
 internal sealed interface BitPerfectPlan {

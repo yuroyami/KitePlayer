@@ -295,4 +295,43 @@ class LoudnessMeterTest {
         val expected = measured(0f)
         for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) assertEquals(expected, measured(bad), "$bad")
     }
+
+    /** A block that cannot hold a new true peak is skipped, and the peak is the same as with no skip (#1270). */
+    @Test
+    fun theTruePeakIsTheSameWithAndWithoutTheSkip() {
+        val random = kotlin.random.Random(1270)
+        for (channels in listOf(1, 2, 6)) {
+            // Loud and quiet stretches, so the largest peak moves and most blocks cannot reach it.
+            var level = 0.1f
+            val samples = FloatArray(48_000 * channels) {
+                if (it % 700 == 0) level = random.nextFloat() * 0.9f
+                (random.nextFloat() * 2f - 1f) * level
+            }
+            fun peak(skips: Boolean): Pair<Float, Long> {
+                val meter = LoudnessMeter(48_000, channels)
+                meter.skipsQuietBlocks = skips
+                var at = 0
+                // Uneven buffers, so a block's history crosses them.
+                while (at < 48_000) {
+                    val frames = minOf(1 + random.nextInt(777), 48_000 - at)
+                    meter.feed(samples.copyOfRange(at * channels, (at + frames) * channels), frames)
+                    at += frames
+                }
+                return meter.result().truePeak to meter.oversampledFrames
+            }
+            val (full, all) = peak(false)
+            val (skipped, some) = peak(true)
+            assertEquals(full, skipped, "$channels channels")
+            assertEquals(48_000L * channels, all)
+            assertTrue(some < all / 2, "$some of $all frames were still filtered")
+        }
+    }
+
+    /** 7.1.4 has twelve channels, and its film is measured like any other (#1270). */
+    @Test
+    fun aBufferOfTwelveChannelsIsMeasured() {
+        assertEquals(-23.0, toneIn(0, 12, 0x2D63FL), 0.1, "front left")
+        assertEquals(-21.5, toneIn(6, 12, 0x2D63FL), 0.1, "side left")
+        assertEquals(Double.NEGATIVE_INFINITY, toneIn(3, 12, 0x2D63FL), "the LFE")
+    }
 }

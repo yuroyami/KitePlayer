@@ -93,7 +93,9 @@ public class KitePlayerMediaSession(
 
     /** This session's hold on a framework session: its own, or the one a library service keeps. */
     private val lease: HostLease =
-        SessionHost.lease(callback, { sessionActivity }) { MediaSession(context.applicationContext, tag) }
+        SessionHost.lease(callback, { sessionActivity }) {
+            MediaSession(context.applicationContext, tag).also { KitePlayerMediaButtonReceiver.nameTo(it, context.applicationContext) }
+        }
 
     @Volatile
     private var customActionHandler: ((String) -> Unit)? = null
@@ -344,12 +346,10 @@ public class KitePlayerMediaSession(
     }
 
     private fun pushMetadata(metadata: MediaSessionMetadata, image: Bitmap?) = lease.write { session ->
+        val builder = MediaMetadata.Builder()
+        metadataTexts(metadata).forEach { (key, text) -> builder.putString(key, text) }
         session.setMetadata(
-            MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, metadata.title)
-                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, metadata.title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, metadata.artist)
-                .putString(MediaMetadata.METADATA_KEY_ALBUM, metadata.album)
+            builder
                 // Live media has no length, and -1 is how the platform spells that.
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, metadata.duration?.inWholeMilliseconds ?: -1L)
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, image)
@@ -653,3 +653,17 @@ public fun KitePlayer.attachMediaSession(
     session.closeWithPlayer()
     return session
 }
+
+/**
+ * The words of [metadata] under Android's keys. A car or a watch reads `MediaMetadata.getDescription`,
+ * which takes the display keys alone once a display title is there, so the artist and the album are
+ * under those too (#1317).
+ */
+internal fun metadataTexts(metadata: MediaSessionMetadata): Map<String, String?> = mapOf(
+    MediaMetadata.METADATA_KEY_TITLE to metadata.title,
+    MediaMetadata.METADATA_KEY_ARTIST to metadata.artist,
+    MediaMetadata.METADATA_KEY_ALBUM to metadata.album,
+    MediaMetadata.METADATA_KEY_DISPLAY_TITLE to metadata.title,
+    MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE to metadata.artist,
+    MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION to metadata.album,
+)

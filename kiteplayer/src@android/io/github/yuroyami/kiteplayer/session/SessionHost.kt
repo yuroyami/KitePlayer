@@ -57,7 +57,9 @@ internal object SessionHost {
     /** A library service holds the host, from its `onCreate`. Returns the token the service sets, once. */
     fun open(context: Context, owner: HostIdle): MediaSession.Token = synchronized(lock) {
         idle = owner
-        val opened = ledger.open { MediaSession(context.applicationContext, "KitePlayerLibrary") }
+        val opened = ledger.open {
+            MediaSession(context.applicationContext, "KitePlayerLibrary").also { KitePlayerMediaButtonReceiver.nameTo(it, context.applicationContext) }
+        }
         // An adopted session publishes again, now with the library's actions.
         opened.driver?.handedOver() ?: showIdle(opened.session, owner)
         opened.session.sessionToken

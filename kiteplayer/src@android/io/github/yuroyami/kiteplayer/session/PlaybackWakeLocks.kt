@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.session
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.PowerManager
 
 /**
@@ -37,15 +38,19 @@ internal class PlaybackWakeLocks(private val cpu: Lock?, private val wifi: Lock?
     companion object {
         private const val TAG = "KitePlayer:playback"
 
-        /** Which of the two locks [policy] asks for: the processor, then Wi-Fi. */
-        fun locksFor(policy: WakeLockPolicy): Pair<Boolean, Boolean> = when (policy) {
+        /**
+         * Which of the two locks [policy] asks for on Android [sdk]: the processor, then Wi-Fi. From
+         * Android 14 the high performance lock is a low latency one, which works only with the screen
+         * on and the application in front, where nothing needs it (#1190).
+         */
+        fun locksFor(policy: WakeLockPolicy, sdk: Int): Pair<Boolean, Boolean> = when (policy) {
             WakeLockPolicy.None -> false to false
             WakeLockPolicy.Local -> true to false
-            WakeLockPolicy.Network -> true to true
+            WakeLockPolicy.Network -> true to (sdk < Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
         }
 
         fun forPolicy(context: Context, policy: WakeLockPolicy): PlaybackWakeLocks {
-            val (wantCpu, wantWifi) = locksFor(policy)
+            val (wantCpu, wantWifi) = locksFor(policy, Build.VERSION.SDK_INT)
             val cpu = if (!wantCpu) null else context.getSystemService(PowerManager::class.java)
                 ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, TAG)
                 ?.apply { setReferenceCounted(false) }

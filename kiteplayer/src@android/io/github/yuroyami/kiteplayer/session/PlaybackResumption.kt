@@ -1,6 +1,10 @@
 package io.github.yuroyami.kiteplayer.session
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.media.MediaDescription
 import android.media.browse.MediaBrowser
 import android.media.session.MediaSession
@@ -11,7 +15,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.service.media.MediaBrowserService
+import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.PlayerMemento
 
 /**
@@ -78,7 +84,9 @@ public object KitePlayerResumption {
  * connects gets nothing. Its one item is the saved one. Pressing the card plays this service's own
  * session, which calls [onResume] and then gives the stage to the application's session.
  *
- * [KitePlayerMediaService] stays unexported; this is a separate opt-in.
+ * [KitePlayerMediaService] stays unexported; this is a separate opt-in. With a
+ * [KitePlayerMediaButtonReceiver] in the manifest too, the play button of a headset plays the saved
+ * state after Android stopped the application (#1332).
  */
 public abstract class KitePlayerResumptionService : MediaBrowserService() {
 
@@ -125,6 +133,55 @@ public abstract class KitePlayerResumptionService : MediaBrowserService() {
         )
         sessionToken = own.sessionToken
         session = own
+    }
+
+    /**
+     * A play button started this service for the foreground (#1332). It enters the foreground first,
+     * with or without something to play, because Android ends the process otherwise, and stays there
+     * until the notification of the application's own session has taken over.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action != ACTION_RESUME) return super.onStartCommand(intent, flags, startId)
+        val main = Handler(Looper.getMainLooper())
+        try {
+            val type = foregroundServiceTypeFor(Build.VERSION.SDK_INT)
+            val notification = resumingNotification()
+            if (type != null) startForeground(RESUMING_NOTIFICATION, notification, type) else startForeground(RESUMING_NOTIFICATION, notification)
+        } catch (error: IllegalStateException) {
+            if (!isForegroundRefusal(error)) throw error
+            KiteLog.log("MediaButton", "Android refused the foreground to the resumption service: ${error.message}")
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        val started = SystemClock.uptimeMillis()
+        val settle = object : Runnable {
+            override fun run() {
+                if (!MediaServiceForeground.inForeground.value && SystemClock.uptimeMillis() - started < HANDOVER_MILLIS) {
+                    main.postDelayed(this, HANDOVER_POLL_MILLIS)
+                    return
+                }
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+            }
+        }
+        try {
+            resume()
+        } finally {
+            main.post(settle)
+        }
+        return START_NOT_STICKY
+    }
+
+    /** Shown between the press and the media notification of the application's session. */
+    private fun resumingNotification(): Notification {
+        val label = applicationInfo.loadLabel(packageManager)
+        getSystemService(NotificationManager::class.java)
+            ?.createNotificationChannel(NotificationChannel(RESUMING_CHANNEL, label, NotificationManager.IMPORTANCE_LOW))
+        return Notification.Builder(this, RESUMING_CHANNEL)
+            .setSmallIcon(applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_media_play)
+            .setContentTitle(KitePlayerResumption.load(this)?.title ?: label)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .build()
     }
 
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot? {
@@ -179,6 +236,18 @@ public abstract class KitePlayerResumptionService : MediaBrowserService() {
         val caller = currentBrowserInfo
         val manager = getSystemService(MediaSessionManager::class.java) ?: return false
         return runCatching { manager.isTrustedForMediaControl(caller) }.getOrDefault(false)
+    }
+
+    internal companion object {
+        /** The start that [KitePlayerMediaButtonReceiver] sends. */
+        const val ACTION_RESUME: String = "io.github.yuroyami.kiteplayer.session.RESUME"
+
+        private const val RESUMING_CHANNEL = "io.github.yuroyami.kiteplayer.resuming"
+        private const val RESUMING_NOTIFICATION = 0x4B50
+
+        /** How long the application may take from the press to its own media notification. */
+        private const val HANDOVER_MILLIS = 30_000L
+        private const val HANDOVER_POLL_MILLIS = 250L
     }
 }
 

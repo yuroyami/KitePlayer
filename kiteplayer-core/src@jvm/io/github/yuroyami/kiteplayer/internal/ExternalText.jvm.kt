@@ -20,3 +20,7 @@ internal actual fun readExternalFile(path: String, limit: Int): ExternalFile {
 }
 
 internal actual val playerPlatformName: String = "jvm"
+
+internal actual fun playerSystemDescription(): String =
+    listOf("os.name", "os.version", "os.arch").joinToString(" ") { System.getProperty(it).orEmpty() } +
+        ", Java ${System.getProperty("java.version")}"

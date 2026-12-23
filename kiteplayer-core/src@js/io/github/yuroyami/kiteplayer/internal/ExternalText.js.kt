@@ -4,3 +4,10 @@ package io.github.yuroyami.kiteplayer.internal
 internal actual fun readExternalFile(path: String, limit: Int): ExternalFile = ExternalFile.Unreadable
 
 internal actual val playerPlatformName: String = "js"
+
+/** The browser's own description of itself, or Node's. A page has nothing better to go by. */
+internal actual fun playerSystemDescription(): String = systemDescription()
+
+private fun systemDescription(): String = js(
+    "typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : typeof process !== 'undefined' ? process.platform + ' ' + process.arch + ', Node ' + process.version : 'unknown'",
+) as String

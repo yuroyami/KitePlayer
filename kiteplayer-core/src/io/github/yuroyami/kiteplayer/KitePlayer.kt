@@ -1951,12 +1951,16 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public fun warningHistory(): List<TimedWarning> = core.warningHistory()
 
     /**
-     * The dump plus a platform block, with every path trimmed to its basename: what a
-     * user pastes into a bug report without leaking their filesystem.
+     * The dump plus the versions of the player, of its media backend and of the system, with every
+     * path trimmed to its basename: what a user pastes into a bug report without leaking their
+     * filesystem.
      */
     public fun supportBundle(): String = buildString {
         appendLine("KitePlayer support bundle")
         appendLine("platform    ${io.github.yuroyami.kiteplayer.internal.playerPlatformName}")
+        appendLine("version     $VERSION")
+        appendLine("backend     ${core.backendVersion() ?: "version unknown"}")
+        appendLine("system      ${io.github.yuroyami.kiteplayer.internal.playerSystemDescription()}")
         appendLine("kotlin      ${KotlinVersion.CURRENT}")
         append(core.diagnosticsDump(redactPaths = true))
     }
@@ -1971,6 +1975,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     public companion object {
+
+        /** The version of this library, such as `0.4.0`, as it is published. */
+        public const val VERSION: String = io.github.yuroyami.kiteplayer.internal.LIBRARY_VERSION
 
         /** The slowest [setSpeed] accepts. One value with [SPEED_MAX], stated once for UIs to read. */
         public const val SPEED_MIN: Double = 0.25

@@ -48,6 +48,10 @@ public class KiteFFmpegMediaBackend(
     /** How an item's own reader is opened: blocking when null, through the async runtime in the web worker (#568). */
     internal var readerOpener: ReaderOpener? = null
 
+    /** FFmpeg's version and where its build came from. */
+    override val version: String
+        get() = io.github.yuroyami.kiteffmpeg.FFmpeg.identity.let { "FFmpeg ${it.runtimeVersionInfo} (${it.provisioning}, ${it.buildLicenseFlavour})" }
+
     /** The option pairs exactly as configured, printed by the diagnostics dump. */
     override fun describeForDiagnostics(): String =
         "KiteFFmpegMediaBackend(decoderOptions=$decoderOptions, lowDelayDecode=$lowDelayDecode, asyncReads=${readerOpener != null})"

@@ -36,7 +36,7 @@ class DiagnosticsTest {
         assertTrue("config" in dump && "hardwareDecode" in dump, "the dump must carry the resolved config")
         assertTrue("tracks" in dump && "scripted-video" in dump, "the dump must list the tracks")
         assertTrue("stats" in dump && "decoded=" in dump, "the dump must carry the stats snapshot")
-        assertTrue("kd artifacts" in dump, "the dump must carry the KD section")
+        assertTrue("filters\n  none attached" in dump, "the dump must say which filters run")
         assertTrue("warnings (" in dump, "the dump must carry the warning history section")
         // Which decoder makes the picture, and whose it is (#642).
         val decoder = dump.lines().firstOrNull { it.startsWith("videoDecoder ") }
@@ -154,6 +154,19 @@ class DiagnosticsTest {
         rendererEvents.emit(RendererEvent.Failed("unheard"))
         harness.run(200.milliseconds)
         assertEquals(before, lines.size, "a removed sink must hear nothing")
+        harness.close()
+    }
+
+    /** A report has to say which player, which FFmpeg and which system it comes from (#1131). */
+    @Test
+    fun theSupportBundleNamesThePlayerTheBackendAndTheSystem() = runTest {
+        val harness = CoreHarness(this)
+        harness.openWithRenderer()
+        val bundle = KitePlayer(harness.core).supportBundle()
+        assertTrue(Regex("version {5}\\d+\\.\\d+\\.\\d+").containsMatchIn(bundle), bundle)
+        assertTrue("backend     scripted 1.2" in bundle, bundle)
+        assertTrue("system      ${io.github.yuroyami.kiteplayer.internal.playerSystemDescription()}" in bundle, bundle)
+        for (settings in listOf("audio ", "subtitles ", "network ", "queue ")) assertTrue("\n  $settings" in bundle, settings)
         harness.close()
     }
 }

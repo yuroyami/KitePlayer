@@ -45,6 +45,38 @@ internal fun systemCaptionOverride(
     )
 }
 
+/** One caption setting of the system, and whether it gives way to what the author states (#1216). */
+internal class CaptionValue<out T>(val value: T, val givesWay: Boolean)
+
+/**
+ * The caption look of a system that says of each setting whether it replaces the author's or gives way
+ * to it, as Apple's does (#1216). The box is one setting here too: the line background when it can be
+ * seen, else the window.
+ */
+@OptIn(KitePlayerInternalApi::class)
+internal fun systemCaptionLook(
+    foreground: CaptionValue<Int>?,
+    background: CaptionValue<Int>?,
+    window: CaptionValue<Int>?,
+    edge: CaptionValue<CaptionEdge>?,
+    scale: Float,
+): SystemCaptionLook {
+    val box = background?.takeIf { it.value ushr 24 != 0 } ?: window?.takeIf { it.value ushr 24 != 0 } ?: background
+    fun tier(givesWay: Boolean) = systemCaptionOverride(
+        foreground = foreground?.takeIf { it.givesWay == givesWay }?.value,
+        background = box?.takeIf { it.givesWay == givesWay }?.value,
+        window = null,
+        edge = edge?.takeIf { it.givesWay == givesWay }?.value ?: CaptionEdge.Unspecified,
+        edgeColor = null,
+        fontFamily = null,
+    )
+    return SystemCaptionLook(
+        style = tier(givesWay = false),
+        scale = scale,
+        underAuthor = tier(givesWay = true).takeIf { it != SubtitleStyleOverride() },
+    )
+}
+
 /**
  * Keeps [player] on what [read] answers from the system's caption settings, above the app's own style
  * (#1303). Each platform calls [apply] when a setting changes, and [close] uncovers the app's style.

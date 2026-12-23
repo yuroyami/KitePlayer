@@ -910,6 +910,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun setSubtitleSafeArea (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleSafeArea;)V
 	public final fun setSubtitleScale (F)V
 	public final fun setSubtitleStyle (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;)V
+	public final synthetic fun setSystemCaptionLook (Lio/github/yuroyami/kiteplayer/subtitle/SystemCaptionLook;)V
 	public final fun setVideoAdjustments (Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public final fun setVideoEnabled (Z)V
 	public final fun setVideoScale (Lio/github/yuroyami/kiteplayer/VideoScale;)V
@@ -5600,6 +5601,14 @@ public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride 
 	public final fun getShadowOffsetPx ()Ljava/lang/Float;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/subtitle/SystemCaptionLook {
+	public fun <init> (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;FLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getScale ()F
+	public final fun getStyle ()Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;
+	public final fun getUnderAuthor ()Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;
 }
 
 public final class io/github/yuroyami/kiteplayer/uri/FileUri {

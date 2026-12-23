@@ -980,6 +980,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- Text at the top of the picture no longer covers other text there. Two subtitles that show at the
+  same time, such as a sign and a line of dialogue, move apart, as they already did at the bottom.
+  Text that its author placed at a point stays there (#1489).
 - A WebVTT cue stands where its settings say. A `line:` number counts rows of text from the top, or
   from the bottom when it is negative, where every such cue went to the bottom of the picture
   before. `position:`, `size:` and `align:start` place the cue and its box as the standard says,

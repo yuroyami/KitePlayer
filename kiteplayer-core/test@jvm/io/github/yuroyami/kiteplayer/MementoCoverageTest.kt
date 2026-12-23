@@ -14,6 +14,8 @@ class MementoCoverageTest {
         "ReplayGain", "BinauralDownmix", "OutputMode",
         // Writes into the queue's own item, which the memento holds.
         "ItemDetails",
+        // Follows the system, and the binding sets it again (#1303).
+        "SystemCaptionLook",
     )
 
     @Test

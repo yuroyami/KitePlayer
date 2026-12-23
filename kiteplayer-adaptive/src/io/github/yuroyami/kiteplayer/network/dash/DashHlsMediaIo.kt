@@ -135,7 +135,7 @@ internal class DashHlsMediaIo(
      * The start on the plan's timeline of each segment whose `emsg` boxes are read (#702), by its
      * address and the byte it starts at, and the events found in them that were not taken yet.
      */
-    private val inbandStarts = HashMap<String, Long>()
+    private val inbandStarts = HashMap<String, InbandStart>()
     @OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
     private val inbandFound = kotlin.concurrent.atomics.AtomicReference(emptyList<Pair<Long, io.github.yuroyami.kiteplayer.TimedEvent>>())
 
@@ -597,9 +597,32 @@ internal class DashHlsMediaIo(
     /** Keeps where each segment of [plan] starts, when the manifest declares events in segments. Called under [lock]. */
     private fun noteInband(plan: DashTimedPlan) {
         if (inbandSchemes(manifest).isEmpty()) return
-        for (segment in plan.segments) inbandStarts[inbandKey(segment.url, segment.range?.first ?: 0L)] = segment.startMicros - segment.beforeMicros
+        for (segment in plan.segments) {
+            // A segment of joined Periods is read with the initialization of its own Period.
+            val piece = pieces[segment.url] as? Piece.Media
+            inbandStarts[inbandKey(segment.url, segment.range?.first ?: 0L)] = InbandStart(
+                segment.startMicros - segment.beforeMicros,
+                piece?.initializationUrl ?: plan.initializationUrl,
+                if (piece != null) piece.initializationRange else plan.initializationRange,
+            )
+        }
         // A day of two second segments in two tracks; the oldest leave first.
         if (inbandStarts.size > MAX_INBAND_SEGMENTS) inbandStarts.keys.take(inbandStarts.size - MAX_INBAND_SEGMENTS).forEach(inbandStarts::remove)
+    }
+
+    /** Where a segment that may carry events starts on the served plan's timeline, and its initialization. */
+    private class InbandStart(val micros: Long, val initializationUrl: String?, val initializationRange: LongRange?)
+
+    /** The timescale of the track [start]'s segment holds, or null when its initialization does not say (#1302). */
+    private suspend fun trackTimescale(start: InbandStart): Long? {
+        val url = start.initializationUrl ?: return null
+        return try {
+            Fmp4.tracks(cachedInit(url, start.initializationRange)).firstOrNull()?.timescale?.takeIf { it > 0 }
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            KiteLog.log("KiteDash", "events are placed without the timescale of their track: ${failure.message}")
+            null
+        }
     }
 
     private fun inbandKey(url: String, offset: Long): String = "$url@$offset"
@@ -608,7 +631,7 @@ internal class DashHlsMediaIo(
     private suspend fun inbandScanner(url: String, offset: Long): EmsgScanner? {
         val schemes = inbandSchemes(manifest).takeIf { it.isNotEmpty() } ?: return null
         val start = lock.withLock { inbandStarts[inbandKey(url, offset)] } ?: return null
-        return EmsgScanner(schemes, start) { at, event ->
+        return EmsgScanner(schemes, start.micros, trackTimescale(start)) { at, event ->
             @OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
             while (true) {
                 val before = inbandFound.load()

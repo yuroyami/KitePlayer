@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.output
 import io.github.yuroyami.kiteplayer.LatencyQuality
 import io.github.yuroyami.kiteplayer.MonotonicClock
 import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
 import io.github.yuroyami.kiteplayer.spi.AudioRenderCallback
 import io.github.yuroyami.kiteplayer.spi.AudioSink
@@ -161,29 +162,14 @@ public class DesktopAudioSink internal constructor(
             } else {
                 2
             }
-            val format = AudioFormat(
+            val asked = AudioFormat(
                 sampleRate = request.sampleRate,
                 channels = channels,
                 /* F32 is what the ENGINE writes through AudioSinkBuffer. The 16-bit wire below
                  * is this sink's own packing and is not the engine's concern. */
                 sampleFormat = SampleFormat.F32,
             )
-            val opened = driverFactory.create(format)
-            /* Two failure shapes, one law: whatever went wrong, nothing half-built survives.
-             * `SourceDataLine.open` throws when another application owns the device. */
-            try {
-                opened.open()
-            } catch (failure: Throwable) {
-                opened.close()
-                throw failure
-            }
-            /* A refused open closes the partially created line and leaves no writer. */
-            if (opened.bufferSizeBytes <= 0) {
-                opened.close()
-                throw IllegalStateException(
-                    "SourceDataLine reported a ${opened.bufferSizeBytes}-byte buffer; the open failed",
-                )
-            }
+            val (format, opened) = openAtBestRate(asked)
             driver = opened
             accepted = format
             this.render = render
@@ -201,6 +187,46 @@ public class DesktopAudioSink internal constructor(
             startWatchLocked()
             return format
         }
+    }
+
+    /**
+     * A line for [asked], at its rate or at the nearest one the mixer opens (#1117). The first
+     * refusal is the one thrown when no rate opens. A device that is gone refuses every rate, so
+     * that one is thrown at once.
+     */
+    private fun openAtBestRate(asked: AudioFormat): Pair<AudioFormat, SourceDataLineDriver> {
+        var refusal: Exception? = null
+        for (rate in outputRatesFor(asked.sampleRate)) {
+            val format = asked.copy(sampleRate = rate)
+            try {
+                return format to openLine(format)
+            } catch (gone: PlaybackException) {
+                throw gone
+            } catch (failure: Exception) {
+                if (refusal == null) refusal = failure
+            }
+        }
+        throw checkNotNull(refusal)
+    }
+
+    private fun openLine(format: AudioFormat): SourceDataLineDriver {
+        val opened = driverFactory.create(format)
+        /* Two failure shapes, one law: whatever went wrong, nothing half-built survives.
+         * `SourceDataLine.open` throws when another application owns the device. */
+        try {
+            opened.open()
+        } catch (failure: Throwable) {
+            opened.close()
+            throw failure
+        }
+        /* A refused open closes the partially created line and leaves no writer. */
+        if (opened.bufferSizeBytes <= 0) {
+            opened.close()
+            throw IllegalStateException(
+                "SourceDataLine reported a ${opened.bufferSizeBytes}-byte buffer; the open failed",
+            )
+        }
+        return opened
     }
 
     override suspend fun start() {

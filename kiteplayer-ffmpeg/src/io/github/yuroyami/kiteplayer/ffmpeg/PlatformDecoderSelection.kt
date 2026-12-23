@@ -140,3 +140,16 @@ internal fun String.d3d11vaRoute(): HardwareRoute? = when (trim().lowercase()) {
     "av1" -> HardwareRoute.Accel(HardwareAccel.D3d11va, HwdecKind.D3d11va, decoder = DecoderId("av1"))
     else -> null
 }
+
+/**
+ * The options of a decoder on the route [accel], from the backend's own [given] ones, which win.
+ *
+ * FFmpeg gives a Direct3D 11 decoder a fixed number of surfaces at its open, and each frame the
+ * player holds keeps one: the queue of four and the one or two a renderer draws. MPEG-2 has six in
+ * all and AV1 twelve, so they ran out, and the rest of the item decoded on the CPU (#1219). The six
+ * asked for here cover the default [io.github.yuroyami.kiteplayer.BufferPolicy.videoFrameQueue].
+ */
+internal fun routeDecoderOptions(given: Map<String, String>, accel: HardwareAccel?): Map<String, String> =
+    if (accel == HardwareAccel.D3d11va && EXTRA_HW_FRAMES !in given) given + (EXTRA_HW_FRAMES to "6") else given
+
+private const val EXTRA_HW_FRAMES = "extra_hw_frames"

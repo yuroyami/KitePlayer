@@ -10,7 +10,9 @@ val lesson = MediaItem("https://school.example/lessons/week-2.m3u8")
 KiteDownloads.download(lesson, DownloadSelection(maxVideoHeight = 720, audioLanguages = listOf("en")), downloads)
     .collect { progress -> showProgress(progress.resourcesDone, progress.resourcesTotal) }
 
-val player = KitePlayer.create(PlayerConfig(network = NetworkConfig(downloadStore = downloads, offline = true)))
+val player = KitePlayer {
+    network { downloadStore = downloads; offline = true }
+}
 player.open(lesson)
 ```
 

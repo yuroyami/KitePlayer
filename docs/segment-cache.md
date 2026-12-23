@@ -27,9 +27,9 @@ val store = fileSegmentStore(
     maxBytes = 512L * 1024 * 1024,
 )
 
-val player = KitePlayer.create(
-    PlayerConfig(network = NetworkConfig(segmentStore = store)),
-)
+val player = KitePlayer {
+    network { segmentStore = store }
+}
 ```
 
 - `fileSegmentStore` is in `kiteplayer-network`. It works on the JVM, Android and Apple targets.

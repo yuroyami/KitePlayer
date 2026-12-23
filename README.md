@@ -237,10 +237,16 @@ cannot cross to a worker, so `start` refuses a config that sets one: `backends`,
 
 ```kotlin
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.compose.KitePlayerControls
 import io.github.yuroyami.kiteplayer.compose.KitePlayerVideo
 import io.github.yuroyami.kiteplayer.compose.rememberKitePlayer
@@ -248,19 +254,29 @@ import io.github.yuroyami.kiteplayer.compose.rememberKitePlayer
 @Composable
 fun MovieScreen() {
     val player = rememberKitePlayer()
+    var problem by remember { mutableStateOf<String?>(null) }
 
     KitePlayerVideo(player, Modifier.fillMaxSize()) {
         // Play, pause, seek, volume, tracks and speed
         KitePlayerControls(player)
     }
+    problem?.let { BasicText("Cannot play this movie: $it") }
 
     LaunchedEffect(player) {
-        // Returns once the movie is open
-        player.open(MediaItem("https://example.com/movie.mkv"))
-        player.play()
+        try {
+            // Returns once the movie is open
+            player.open(MediaItem("https://example.com/movie.mkv"))
+            player.play()
+        } catch (failure: PlaybackException) {
+            problem = failure.message
+        }
     }
 }
 ```
+
+`open` throws a `PlaybackException` when the movie cannot be opened, for example with no network.
+Catch it: an exception that leaves a `LaunchedEffect` ends the app. [Errors](docs/errors.md) lists
+what can fail and whether a new try can help.
 
 By default, `KitePlayerVideo` hosts the platform's own video view. The system compositor then shows
 the frames, and the GPU stays idle during long playback. With controls drawn over the video, as
@@ -305,7 +321,13 @@ an executor that you choose, every suspending call returns a `CompletableFuture`
 milliseconds where Kotlin takes a `Duration`:
 
 ```java
-KitePlayerJava player = KitePlayerJava.create();
+KitePlayerJava player;
+try {
+    player = KitePlayerJava.create();
+} catch (PlaybackException noPlayerHere) {
+    statusView.setText(noPlayerHere.getMessage());
+    return;
+}
 player.addListener(new KitePlayerListener() {
     @Override
     public void onState(PlayerSnapshot state) {
@@ -319,8 +341,13 @@ player.addListener(new KitePlayerListener() {
 }, ContextCompat.getMainExecutor(context));
 
 player.openAsync(new MediaItemBuilder("https://example.com/movie.mkv").build())
-        .thenRun(() -> player.getPlayer().play());
-player.seekAsync(90_000);
+        .thenRun(() -> player.getPlayer().play())
+        .exceptionally(failure -> {
+            // The cause is the PlaybackException, whose getError() says what failed
+            String reason = failure.getCause().getMessage();
+            ContextCompat.getMainExecutor(context).execute(() -> statusView.setText(reason));
+            return null;
+        });
 
 // When the screen goes away:
 player.close();
@@ -358,7 +385,8 @@ if (french != null) player.selectTrack(TrackKind.Audio, french.id)
 
 Collect `player.state` for the status, the tracks and every setting, and `player.progress` for the
 position and the buffer. `player.events` reports what happens, including warnings and errors. When
-the player cannot do what a suspending call asks, the call fails with a typed error. A setter that
+the player cannot do what a suspending call asks, the call fails with a typed error, which
+[Errors](docs/errors.md) lists. A setter that
 returns at once has nobody to throw to, so it reports a refusal later as
 `PlaybackWarning.CommandRefused` on `player.events`. `requestSeek` drops a request that a newer one
 replaced, on purpose, and `setRenderQuality` asks the renderer for what it can do.

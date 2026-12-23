@@ -115,48 +115,68 @@ internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEne
         paint.prepare(state, world); view.prepare(width, height, world)
     }
 
-    /** Every value the shader reads, by name, so the device fixture writes exactly what the screen gets. */
-    internal fun shaderUniforms(): LinkedHashMap<String, FloatArray> {
+    /** Takes the uniform [name]: [count] numbers of [values] from [from] on, which are only good during the call. */
+    internal fun interface UniformSink {
+        fun put(name: String, values: FloatArray, from: Int, count: Int)
+    }
+
+    private val scratch = FloatArray(4)
+
+    private fun UniformSink.put(name: String, x: Float, y: Float) {
+        scratch[0] = x; scratch[1] = y
+        put(name, scratch, 0, 2)
+    }
+
+    private fun UniformSink.put(name: String, x: Float, y: Float, z: Float, w: Float) {
+        scratch[0] = x; scratch[1] = y; scratch[2] = z; scratch[3] = w
+        put(name, scratch, 0, 4)
+    }
+
+    /** Hands [sink] every value the shader reads, by name, so the device fixture writes exactly what the screen gets. */
+    internal fun shaderUniforms(sink: UniformSink) {
         val f = world.flight
         val h = view.height
-        fun role(index: Int) = paint.roles.copyOfRange(index * 3, index * 3 + 3)
-        fun lamp(i: Int) = view.lamps.copyOfRange(i * 4, i * 4 + 4)
-        val stains = FloatArray(8) { NeonLoFiFallback.stainOf(world, it) }
+        for (i in ROLE_NAMES.indices) sink.put(ROLE_NAMES[i], paint.roles, ROLES[i] * 3, 3)
         val sea = max(world.regions.weights[NeonLoFiRegions.COAST], NeonLoFiFallback.SEA_FLOOR)
-        val rail = role(NeonLoFiPaint.RAIL)
-        return linkedMapOf(
-            "nSkyTop" to role(NeonLoFiPaint.SKY_TOP), "nSkyLow" to role(NeonLoFiPaint.SKY_LOW),
-            "nSunTop" to role(NeonLoFiPaint.SUN_TOP), "nSunLow" to role(NeonLoFiPaint.SUN_LOW),
-            "nAsphalt" to role(NeonLoFiPaint.ASPHALT), "nLand" to role(NeonLoFiPaint.LAND),
-            "nFarLand" to role(NeonLoFiPaint.FAR_LAND), "nSea" to role(NeonLoFiPaint.SEA),
-            "nLamp" to role(NeonLoFiPaint.LAMP), "nWarm" to role(NeonLoFiPaint.WARM),
-            "nLight" to floatArrayOf(paint.exposure, paint.skyExposure, world.wet, view.sunVisible),
-            "nView" to floatArrayOf(view.horizon / h, f.horizontalFocal(view.width, h) / h, NeonLoFiFlight.FOCAL, NeonLoFiFlight.EYE),
-            "nSun" to floatArrayOf(view.sun[0] / h, view.sun[1] / h, view.sun[2] / h,
-                view.sunVisible * (0.4f + world.controls[8])),
-            "nArcs" to floatArrayOf(f.arcSin[0], f.arcCos[0], f.arcSin[1], f.arcCos[1]),
-            "nArcK" to floatArrayOf(NeonLoFiFlight.AMPLITUDE[0], NeonLoFiFlight.OMEGA[0].toFloat(),
-                NeonLoFiFlight.AMPLITUDE[1], NeonLoFiFlight.OMEGA[1].toFloat()),
-            "nRoute" to floatArrayOf(NeonLoFiFlight.BEND + f.steer, NeonLoFiFlight.CAMERA_X,
-                (f.travel % NeonLoFiSky.Z_PERIOD).toFloat(), world.air.coerceIn(0f, 1f)),
-            "nScene" to floatArrayOf(sea, world.rain * world.controls[9], world.flare, world.controls[4]),
-            "nStainA" to stains.copyOfRange(0, 4), "nStainB" to stains.copyOfRange(4, 8),
-            "nLampA" to lamp(0), "nLampB" to lamp(1), "nLampC" to lamp(2), "nLampD" to lamp(3),
-            "nRail" to floatArrayOf(rail[0] * world.controls[11], rail[1] * world.controls[11], rail[2] * world.controls[11],
-                world.railLight),
-            "nBass" to floatArrayOf(world.bass),
-            "nVoice" to floatArrayOf(world.skyLows, world.skyHighs),
-        )
+        sink.put("nLight", paint.exposure, paint.skyExposure, world.wet, view.sunVisible)
+        sink.put("nView", view.horizon / h, f.horizontalFocal(view.width, h) / h, NeonLoFiFlight.FOCAL, NeonLoFiFlight.EYE)
+        sink.put("nSun", view.sun[0] / h, view.sun[1] / h, view.sun[2] / h, view.sunVisible * (0.4f + world.controls[8]))
+        sink.put("nArcs", f.arcSin[0], f.arcCos[0], f.arcSin[1], f.arcCos[1])
+        sink.put("nArcK", NeonLoFiFlight.AMPLITUDE[0], NeonLoFiFlight.OMEGA[0].toFloat(),
+            NeonLoFiFlight.AMPLITUDE[1], NeonLoFiFlight.OMEGA[1].toFloat())
+        sink.put("nRoute", NeonLoFiFlight.BEND + f.steer, NeonLoFiFlight.CAMERA_X,
+            (f.travel % NeonLoFiSky.Z_PERIOD).toFloat(), world.air.coerceIn(0f, 1f))
+        sink.put("nScene", sea, world.rain * world.controls[9], world.flare, world.controls[4])
+        for (i in 0 until 2) {
+            sink.put(STAIN_NAMES[i], NeonLoFiFallback.stainOf(world, i * 4), NeonLoFiFallback.stainOf(world, i * 4 + 1),
+                NeonLoFiFallback.stainOf(world, i * 4 + 2), NeonLoFiFallback.stainOf(world, i * 4 + 3))
+        }
+        for (i in LAMP_NAMES.indices) sink.put(LAMP_NAMES[i], view.lamps, i * 4, 4)
+        val rail = NeonLoFiPaint.RAIL * 3
+        sink.put("nRail", paint.roles[rail] * world.controls[11], paint.roles[rail + 1] * world.controls[11],
+            paint.roles[rail + 2] * world.controls[11], world.railLight)
+        scratch[0] = world.bass
+        sink.put("nBass", scratch, 0, 1)
+        sink.put("nVoice", world.skyLows, world.skyHighs)
     }
+
+    private var target: ShaderProgram? = null
+
+    // Kept, so a frame makes no new object to hand the uniforms on (#1308).
+    private val toProgram = UniformSink { name, values, from, count ->
+        val program = target ?: return@UniformSink
+        when (count) {
+            1 -> program.uniform(name, values[from])
+            2 -> program.uniform(name, values[from], values[from + 1])
+            3 -> program.uniform(name, values[from], values[from + 1], values[from + 2])
+            else -> program.uniform(name, values[from], values[from + 1], values[from + 2], values[from + 3])
+        }
+    }
+
     override fun extraUniforms(program: ShaderProgram, state: VizRenderState) {
         prepare(state, view.width, view.height)
-        for ((name, value) in shaderUniforms()) when (value.size) {
-            1 -> program.uniform(name, value[0])
-            2 -> program.uniform(name, value[0], value[1])
-            3 -> program.uniform(name, value[0], value[1], value[2])
-            4 -> program.uniform(name, value[0], value[1], value[2], value[3])
-            else -> program.uniforms(name, value)
-        }
+        target = program
+        shaderUniforms(toProgram)
         // The land changes with the history, so the ridge table goes up each frame: near row, then far.
         for (i in world.profile.indices) {
             val byte = (world.profile[i].coerceIn(0f, 0.5f) * 2f * 255f).roundToInt()
@@ -185,6 +205,17 @@ internal class NeonLoFi : ShaderPreset(NeonLoFiSky.SOURCE, "Night Drive", VizEne
     internal companion object {
         /** The nearest a lamp may stand and still be anchor 0, in world units. */
         const val ANCHOR_NEAR = 4.0
+
+        /** The uniforms that are one colour of the paint each, and which colour. */
+        private val ROLE_NAMES = arrayOf(
+            "nSkyTop", "nSkyLow", "nSunTop", "nSunLow", "nAsphalt", "nLand", "nFarLand", "nSea", "nLamp", "nWarm",
+        )
+        private val ROLES = intArrayOf(
+            NeonLoFiPaint.SKY_TOP, NeonLoFiPaint.SKY_LOW, NeonLoFiPaint.SUN_TOP, NeonLoFiPaint.SUN_LOW, NeonLoFiPaint.ASPHALT,
+            NeonLoFiPaint.LAND, NeonLoFiPaint.FAR_LAND, NeonLoFiPaint.SEA, NeonLoFiPaint.LAMP, NeonLoFiPaint.WARM,
+        )
+        private val STAIN_NAMES = arrayOf("nStainA", "nStainB")
+        private val LAMP_NAMES = arrayOf("nLampA", "nLampB", "nLampC", "nLampD")
     }
 }
 

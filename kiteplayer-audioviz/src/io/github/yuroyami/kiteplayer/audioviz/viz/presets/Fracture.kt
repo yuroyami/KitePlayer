@@ -593,19 +593,8 @@ internal class Fracture : Visualization, HasArtistLook {
             if (i == MAIN_CRACK) continue
             val segments = crackLength[i] * (CRACK_POINTS - 1)
             if (segments <= 0f) continue
-            val base = i * CRACK_POINTS
-            for (y in floatArrayOf(floorY, ceilingY)) {
-                var k = 0
-                while (k < segments) {
-                    val t = minOf(1f, segments - k)
-                    val x0 = crackX[base + k]
-                    val z0 = crackDepth[base + k]
-                    val x1 = x0 + (crackX[base + k + 1] - x0) * t
-                    val z1 = z0 + (crackDepth[base + k + 1] - z0) * t
-                    addLine(x0, y, z0, x1, y, z1, width, colour)
-                    k++
-                }
-            }
+            addCrack(i * CRACK_POINTS, segments, floorY, width, colour)
+            addCrack(i * CRACK_POINTS, segments, ceilingY, width, colour)
         }
         // The main crack, sampled finely so the waveform shows along it.
         waveMax = 0f
@@ -629,6 +618,20 @@ internal class Fracture : Visualization, HasArtistLook {
             if (s > 0) addLine(lastX, floorY, lastZ, x, floorY, z, width * MAIN_WIDTH, mainColour)
             lastX = x
             lastZ = z
+        }
+    }
+
+    /** The first [segments] pieces of the crack whose points start at [base], at height [y]. */
+    private fun addCrack(base: Int, segments: Float, y: Float, width: Float, colour: Int) {
+        var k = 0
+        while (k < segments) {
+            val t = minOf(1f, segments - k)
+            val x0 = crackX[base + k]
+            val z0 = crackDepth[base + k]
+            val x1 = x0 + (crackX[base + k + 1] - x0) * t
+            val z1 = z0 + (crackDepth[base + k + 1] - z0) * t
+            addLine(x0, y, z0, x1, y, z1, width, colour)
+            k++
         }
     }
 

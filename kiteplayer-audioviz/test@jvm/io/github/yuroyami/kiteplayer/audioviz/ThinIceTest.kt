@@ -242,9 +242,11 @@ class ThinIceTest {
     fun aDropBreaksTheIceAndThePiecesAreGoneWithinABar() {
         val ice = ThinIce()
         val sinking = IntArray(600)
+        val copies = BooleanArray(600)
         RenderHarness.forEachFrameOf(ice, 64, 36, 600, VizPalette.Prism,
             source = { step -> InjectedFrames.frame(VizDriver.Drop, step) }) { _, step ->
             sinking[step] = ice.sinking
+            copies[step] = ice.keepsCopy
         }
         val landed = InjectedFrames.STRUCTURE_STEP
         val broke = (landed until 600).firstOrNull { sinking[it] > 0 } ?: -1
@@ -254,6 +256,8 @@ class ThinIceTest {
         assertTrue(sinking[broke] >= 9, "the break cuts many pieces, had ${sinking[broke]}")
         // The free cycle here runs about three seconds, and the pieces sink within one bar of it.
         assertTrue(gone > broke && gone - broke < 4 * 60 + 30, "the pieces are gone within a bar, took ${gone - broke} steps")
+        assertTrue(copies[broke], "the pieces are cut from a copy of the picture")
+        assertTrue(!copies[gone] && !copies[599], "the copy stays after its pieces are gone (#1308)")
     }
 
     @Test

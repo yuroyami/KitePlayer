@@ -271,19 +271,12 @@ internal class AudioVizFeed(
             format = nextFormat
             handled = current
         }
-        var sanitised = 0L
-        for (index in 0 until slot.frames * nextFormat.channels) {
-            val sample = slot.samples[index]
-            val safe = if (sample.isFinite()) sample.coerceIn(-16f, 16f) else 0f
-            if (safe != sample) {
-                slot.samples[index] = safe
-                sanitised++
-            }
-        }
-        if (sanitised > 0) { val _ = stats.sanitized.fetchAndAdd(sanitised) }
         applyMap(active)
         active.outputs = wantedOutputs()
+        // The analyser limits every sample as it reads it, and counts the ones it changed.
+        val sanitised = active.sanitizedSamples
         active.feed(slot.samples, slot.frames, nextFormat, slot.ptsMicros)
+        if (active.sanitizedSamples > sanitised) { val _ = stats.sanitized.fetchAndAdd(active.sanitizedSamples - sanitised) }
         expectedMicros = slot.ptsMicros + slot.frames * 1_000_000L / nextFormat.sampleRate
         val _ = stats.analysisTime.fetchAndAdd((clock.nanos() - started).coerceAtLeast(0L))
     }

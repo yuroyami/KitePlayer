@@ -334,6 +334,9 @@ internal class ThinIce : Layered(
     /** Pieces of broken ice still sinking. For tests. */
     internal val sinking: Int get() = if (breakAge < 0f) 0 else pieceCount
 
+    /** Whether the copy that the pieces are cut from is kept, for a test. */
+    internal val keepsCopy: Boolean get() = snapshot != null
+
     /** Hairline cracks accented kicks have added since the last section. For tests. */
     internal val kickCracksThisSection: Int get() = kickCracks
 
@@ -457,7 +460,11 @@ internal class ThinIce : Layered(
         if (gestures.surge) breakPending = true
         if (breakAge >= 0f) {
             breakAge += step
-            if (breakAge > breakBar * 1.1f) breakAge = -1f
+            if (breakAge > breakBar * 1.1f) {
+                breakAge = -1f
+                // The copy is about 10 MB on a phone, and nothing reads it once the pieces are gone (#1308).
+                snapshot = null
+            }
         }
         chooseForm(frame)
         settleSnow(step, state.energy)
@@ -1329,6 +1336,7 @@ internal class ThinIce : Layered(
         colourFor = null
         breakPending = false
         breakAge = -1f
+        snapshot = null
         pieceCount = 0
     }
 

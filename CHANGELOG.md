@@ -478,6 +478,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   what changed is converted and uploaded (#1378).
 - `Dash.manifest` and `Dash.open` throw `KtorMediaIoException` with the status when the server
   refuses the manifest, in place of `IllegalArgumentException` (#1329).
+- The visualiser does less work twice: a change of palette mixes only the colours that a drawing
+  asks for, the table of strong colours fills as it is used instead of inside the first frame, and
+  Night Drive, Silk, Honeycomb, Fracture and the sound analysis work out each value once. Thin Ice
+  gives the memory of its copied picture back when the broken pieces are gone (#1308).
 - A shader drawing of the visualiser sends only the readings that its program uses to the graphics
   card. That was about 196 KB on each frame that nothing read (#1311).
 - The visualiser no longer has the unused public parts `CameraRig`, `Scene3D`, `WarpFields`,

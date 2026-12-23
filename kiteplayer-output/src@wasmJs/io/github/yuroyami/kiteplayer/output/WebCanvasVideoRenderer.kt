@@ -20,6 +20,7 @@ import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import io.github.yuroyami.kiteplayer.spi.VideoRendererFactory
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
+import io.github.yuroyami.kiteplayer.subtitle.WebCoverage
 import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -373,7 +374,8 @@ public class WebCanvasVideoRenderer(
      * Latin-1 string. One call per image either way, never one per byte.
      *
      * The overlay is premultiplied and an `ImageData` holds straight alpha, which `putImageData`
-     * multiplies in again, so a JavaScript loop divides the colours by their alpha (#607).
+     * multiplies in again, so a JavaScript loop divides the colours by their alpha (#607). An image of
+     * coverage gets its colour there too (#1378).
      */
     private fun drawOverlay(s: JsAny) {
         val current = overlay
@@ -399,7 +401,9 @@ public class WebCanvasVideoRenderer(
     /** One canvas for each overlay bitmap, kept while the overlay shows the same bitmap (#1378). */
     private val overlayParts = OverlayParts<JsAny> { bitmap ->
         webOverlayImage(bitmap.width, bitmap.height)?.also { handle ->
-            webStraightAlphaInto(overlayPixels(bitmap), webImageData(handle))
+            val coverage = bitmap.source as? WebCoverage
+            if (coverage != null) webCoverageInto(coverage.array, coverage.palette(), webImageData(handle))
+            else webStraightAlphaInto(overlayPixels(bitmap), webImageData(handle))
             webPutImage(handle)
         }
     }
@@ -737,6 +741,27 @@ private external fun webImageData(handle: JsAny): JsAny
     }""",
 )
 internal external fun webStraightAlphaInto(source: JsAny, destination: JsAny)
+
+/**
+ * One byte of [coverage] for each pixel into [destination], through the 256 premultiplied colours of
+ * [palette] (#1378). The colours are made straight first, so a pixel gets the bytes that
+ * [webStraightAlphaInto] gives for the same image as RGBA. A 2D canvas takes no image of one channel.
+ */
+@JsFun(
+    """(coverage, palette, d) => {
+      const n = Math.min(coverage.length, d.length >> 2);
+      for (let i = 0; i < 1024; i += 4) {
+        const al = palette[i + 3];
+        for (let c = 0; c < 3; c++) {
+          const v = palette[i + c];
+          palette[i + c] = al === 255 ? v : al === 0 ? 0 : Math.min(255, Math.floor((v * 255 + (al >> 1)) / al));
+        }
+      }
+      const colors = new Uint32Array(palette.buffer), out = new Uint32Array(d.buffer, d.byteOffset, n);
+      for (let i = 0; i < n; i++) out[i] = colors[coverage[i]];
+    }""",
+)
+private external fun webCoverageInto(coverage: JsAny, palette: JsAny, destination: JsAny)
 
 // The canvas keeps the pixels, so the copy they came in goes.
 @JsFun("(h) => { h.ctx.putImageData(h.image, 0, 0); h.image = null; }")

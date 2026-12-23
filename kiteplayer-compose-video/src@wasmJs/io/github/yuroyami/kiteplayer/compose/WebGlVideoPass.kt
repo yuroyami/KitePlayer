@@ -91,7 +91,7 @@ internal class WebGlVideoPass(context: JsAny) {
             val items = overlay?.items.orEmpty()
             glvBeginOverlay(s, items.size)
             items.forEachIndexed { index, item ->
-                glvOverlayImage(s, index, item.pixels, item.width, item.height, item.x, item.y)
+                glvOverlayImage(s, index, item.pixels, item.width, item.height, item.x, item.y, item.tint != null, item.tint ?: 0)
             }
             uploadedOverlay = overlayGeneration
         }
@@ -331,9 +331,11 @@ internal fun glColorMatrix(adjustments: VideoAdjustments, dim: Float): FloatArra
       const overlay = '#version 300 es\n' +
         'precision highp float;\n' +
         'uniform sampler2D uImage;\n' +
+        'uniform vec4 uTint;\n' +
+        'uniform bool uTinted;\n' +
         'in vec2 vUv;\n' +
         'out vec4 outColor;\n' +
-        'void main() { outColor = texture(uImage, vUv); }\n';
+        'void main() { vec4 c = texture(uImage, vUv); outColor = uTinted ? uTint * c.r : c; }\n';
       const compile = (type, source) => {
         const shader = gl.createShader(type);
         gl.shaderSource(shader, source);
@@ -367,7 +369,10 @@ internal fun glColorMatrix(adjustments: VideoAdjustments, dim: Float): FloatArra
         cubic: gl.getUniformLocation(s.pp, 'uCubic'), row: gl.getUniformLocation(s.pp, 'uRow'),
         offset: gl.getUniformLocation(s.pp, 'uOffset'), gamma: gl.getUniformLocation(s.pp, 'uGamma'),
       };
-      s.opu = { corner: gl.getUniformLocation(s.op, 'uCorner'), image: gl.getUniformLocation(s.op, 'uImage') };
+      s.opu = {
+        corner: gl.getUniformLocation(s.op, 'uCorner'), image: gl.getUniformLocation(s.op, 'uImage'),
+        tint: gl.getUniformLocation(s.op, 'uTint'), tinted: gl.getUniformLocation(s.op, 'uTinted'),
+      };
       s.vao = gl.createVertexArray();
       s.texture = () => {
         const t = gl.createTexture();
@@ -463,9 +468,12 @@ private external fun glvMaxTexture(state: JsAny): Int
 )
 private external fun glvBeginOverlay(state: JsAny, count: Int)
 
-/** One subtitle image, premultiplied RGBA, into the overlay texture at [index]. */
+/**
+ * One subtitle image into the overlay texture at [index]: premultiplied RGBA, or, when [tinted], one
+ * byte of coverage for each pixel, which the draw multiplies by [tint], `0xAARRGGBB` (#1378).
+ */
 @JsFun(
-    """(s, index, pixels, w, h, x, y) => {
+    """(s, index, pixels, w, h, x, y, tinted, tint) => {
       const gl = s.gl;
       s.unpack();
       // The typesetter hands over the same array for a sign that stands still, so its texture stays,
@@ -479,11 +487,23 @@ private external fun glvBeginOverlay(state: JsAny, count: Int)
       }
       let o = s.overlays[index];
       if (!o) { o = { t: s.texture() }; s.overlays[index] = o; } else { gl.bindTexture(gl.TEXTURE_2D, o.t); }
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      if (tinted) {
+        // One byte for each pixel, so a row is as long as the image is wide, whatever that is.
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, pixels);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        const a = (tint >>> 24) / 255;
+        o.tint = [((tint >>> 16) & 255) / 255 * a, ((tint >>> 8) & 255) / 255 * a, (tint & 255) / 255 * a, a];
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        o.tint = null;
+      }
       o.w = w; o.h = h; o.x = x; o.y = y; o.src = pixels;
     }""",
 )
-private external fun glvOverlayImage(state: JsAny, index: Int, pixels: JsAny, width: Int, height: Int, x: Int, y: Int)
+private external fun glvOverlayImage(
+    state: JsAny, index: Int, pixels: JsAny, width: Int, height: Int, x: Int, y: Int, tinted: Boolean, tint: Int,
+)
 
 /**
  * The pass: clear to transparent, then the picture as [mode] says, from what is already put: the
@@ -546,6 +566,8 @@ private external fun glvOverlayImage(state: JsAny, index: Int, pixels: JsAny, wi
           const x0 = left / w * 2 - 1, x1 = right / w * 2 - 1, y0 = 1 - top / h * 2, y1 = 1 - bottom / h * 2;
           corners.set([x0, y0, 0, 0, x1, y0, 1, 0, x0, y1, 0, 1, x1, y1, 1, 1]);
           gl.uniform4fv(s.opu.corner, corners);
+          gl.uniform1i(s.opu.tinted, o.tint ? 1 : 0);
+          if (o.tint) gl.uniform4fv(s.opu.tint, o.tint);
           gl.bindTexture(gl.TEXTURE_2D, o.t);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }

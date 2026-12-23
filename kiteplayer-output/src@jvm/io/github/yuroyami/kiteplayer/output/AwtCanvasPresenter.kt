@@ -4,7 +4,10 @@ import io.github.yuroyami.kitecanvas.pixels.AlphaKind
 import io.github.yuroyami.kitecanvas.pixels.PixelBuffer
 import io.github.yuroyami.kitecanvas.pixels.PixelLayout
 import io.github.yuroyami.kitecanvas.pixels.toBufferedImage
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
+import io.github.yuroyami.kiteplayer.subtitle.CoverageMask
+import io.github.yuroyami.kiteplayer.subtitle.coveragePalette
 import java.awt.Canvas
 import java.awt.Color
 import java.awt.Graphics2D
@@ -249,8 +252,28 @@ internal class CueImageCache {
         // The cue contract is PREMULTIPLIED rgba bytes, so the image is TYPE_INT_ARGB_PRE and
         // the bytes are reordered, not premultiplied a second time. A short array draws nothing.
         runCatching {
-            PixelBuffer.ofBytes(bitmap.pixels, bitmap.width, bitmap.height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied)
-                .toBufferedImage()
+            bitmap.coverage?.let { coverageImage(it, bitmap.width, bitmap.height) }
+                ?: PixelBuffer.ofBytes(bitmap.pixels, bitmap.width, bitmap.height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied)
+                    .toBufferedImage()
         }.getOrNull()?.also { cueImagesBuilt++ }
     }
+}
+
+/**
+ * [mask] as the image that its RGBA pixels make, in one step (#1378). Java2D draws no image of one
+ * channel in a colour, so this is where the desktop's canvas gets its colour.
+ */
+@OptIn(KitePlayerInternalApi::class)
+private fun coverageImage(mask: CoverageMask, width: Int, height: Int): BufferedImage {
+    val rgba = coveragePalette(mask.color)
+    val palette = IntArray(rgba.size / 4) { at ->
+        fun channel(index: Int) = rgba[at * 4 + index].toInt() and 0xFF
+        (channel(3) shl 24) or (channel(0) shl 16) or (channel(1) shl 8) or channel(2)
+    }
+    val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE)
+    // Through the raster: taking the image's own array stops Java2D from keeping it on the GPU.
+    val coverage = mask.bytes
+    val pixels = IntArray(width * height) { palette[coverage[it].toInt() and 0xFF] }
+    image.raster.setDataElements(0, 0, width, height, pixels)
+    return image
 }

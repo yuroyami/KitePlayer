@@ -201,7 +201,20 @@ form, some of them again after a seek, and renders once per video frame while pl
 `render` when the picture is what it was; the engine republishes nothing for that answer, which is
 what keeps the cadence cheap. Answer an empty list when the picture became nothing. The images you
 return are positioned in the output surface's pixels and are owned by the engine from then on, so
-never reuse their byte arrays.
+never reuse their byte arrays. Return the same `RgbaBitmap` for an image that did not change, and
+the renderers keep their upload of it.
+
+An image of one colour, such as a glyph or its outline, is best made from a `CoverageMask`: one byte
+for each pixel and the colour, which is a quarter of the bytes. The renderers for Android, Compose and
+WebGL upload the coverage as it is:
+
+```kotlin
+RgbaBitmap(width, height, CoverageMask(bytes = coverage, color = 0xFFFFCC00.toInt()))
+```
+
+A renderer of your own may ignore all this. `RgbaBitmap.pixels` gives every image as premultiplied
+RGBA, whatever it was made from. To save the bytes, read `RgbaBitmap.coverage` first, and use
+`pixels` when it is null.
 
 ## An audio resampler
 

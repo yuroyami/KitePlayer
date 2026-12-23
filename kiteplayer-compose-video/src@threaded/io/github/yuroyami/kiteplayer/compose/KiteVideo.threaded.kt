@@ -154,6 +154,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOverlayItems(st
                 (item.width * scaleX).roundToInt().coerceAtLeast(1),
                 (item.height * scaleY).roundToInt().coerceAtLeast(1),
             ),
+            colorFilter = item.tint,
             filterQuality = FilterQuality.Low,
         )
     }

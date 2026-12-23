@@ -2,9 +2,13 @@
 
 package io.github.yuroyami.kiteplayer.compose
 
+import io.github.yuroyami.kiteplayer.VideoAdjustments
+import io.github.yuroyami.kiteplayer.VideoScale
+import io.github.yuroyami.kiteplayer.VideoTransform
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
+import io.github.yuroyami.kiteplayer.subtitle.WebCoverage
 import io.github.yuroyami.kiteplayer.subtitle.WebRgbaPixels
 import io.github.yuroyami.kiteplayer.subtitle.rgbaBitmapFromSource
 import kotlin.coroutines.Continuation
@@ -54,6 +58,55 @@ class WebOverlaySourceTest {
             assertEquals(readBack(items[0].pixels, bytes.size), readBack(items[1].pixels, bytes.size))
         } finally {
             renderer.close()
+        }
+    }
+
+    /** An image of one colour reaches the texture as its coverage, with the colour beside it (#1378). */
+    @Test
+    fun coverageStaysCoverage() {
+        val array = jsCopyOf(ByteArray(16 * 4) { it.toByte() })
+        val source = WebCoverage(array, 0x80FF6633.toInt())
+        val renderer = WebKiteVideoRenderer(WebFramePaint(paint = { _, _ -> false }))
+        try {
+            runNow { renderer.setOverlay(SubtitleOverlay(listOf(OverlayImage(0, 0, rgbaBitmapFromSource(16, 4, source))), 64, 32, 1L)) }
+            val item = assertNotNull(renderer.overlay, "the renderer kept no overlay").items.single()
+            assertTrue(jsSame(array, item.pixels), "the coverage was replaced by a copy")
+            assertEquals(0x80FF6633.toInt(), item.tint)
+            assertEquals(0, source.copies)
+        } finally {
+            renderer.close()
+        }
+    }
+
+    /**
+     * WebGL draws coverage and its colour as the same image in RGBA, within two steps of rounding
+     * (#1378). The rows are 15 pixels long, because a texture's rows start on 4 bytes unless told not to.
+     */
+    @Test
+    fun coverageIsDrawnInItsColour() {
+        val coverage = WebCoverage(jsCopyOf(ByteArray(15 * 16) { (it + 10).toByte() }), 0xC0F08020.toInt())
+        val pixels = rgbaBitmapFromSource(15, 16, coverage).pixels
+        val drawn = listOf(
+            WebOverlay.Item(0, 0, 15, 16, coverage.array, coverage.color),
+            WebOverlay.Item(0, 0, 15, 16, jsCopyOf(pixels)),
+        ).map { item ->
+            val gl = assertNotNull(glContext(15, 16), "this browser gives no WebGL2 context")
+            val pass = WebGlVideoPass(gl)
+            try {
+                assertEquals(null, pass.failure)
+                val look = WebLook(VideoScale.Fit, VideoTransform.Identity, VideoAdjustments.Identity, 0, null)
+                pass.draw(15, 16, null, WebOverlay(1L, listOf(item), 15, 16), look)
+                val read = glRead(gl, 15, 16)
+                IntArray(15 * 16) { glPixel(read, it) }
+            } finally {
+                pass.release()
+                glDone(gl)
+            }
+        }
+        assertTrue(drawn[1].distinct().size > 100, "the image drew nothing")
+        for (at in drawn[0].indices) for (shift in 0..24 step 8) {
+            val difference = (drawn[0][at] ushr shift and 0xFF) - (drawn[1][at] ushr shift and 0xFF)
+            assertTrue(difference in -2..2, "pixel $at, channel $shift differs by $difference")
         }
     }
 

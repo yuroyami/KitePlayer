@@ -7,8 +7,8 @@ import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 
 /**
  * libass as the engine's [SubtitleTypesetter]: a container header or a whole script goes in, one
- * event per packet follows, and every render answers positioned premultiplied RGBA images in the
- * output surface's own pixels.
+ * event per packet follows, and every render answers positioned images in the output surface's own
+ * pixels, each with one colour and its coverage.
  *
  * The same pixels on every platform, because the conversion lives in one C header the three
  * bindings include: Kotlin/Native reaches it through cinterop, Android and the desktop JVM through

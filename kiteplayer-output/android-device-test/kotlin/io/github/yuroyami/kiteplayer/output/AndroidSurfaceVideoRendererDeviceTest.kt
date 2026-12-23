@@ -129,6 +129,19 @@ class AndroidSurfaceVideoRendererDeviceTest {
                                 ByteArray(cueWidth * cueHeight * 4) { -1 },
                             ),
                         ),
+                        // A typeset image above the first: one colour and its coverage (#1378).
+                        io.github.yuroyami.kiteplayer.spi.OverlayImage(
+                            x = cueX,
+                            y = 0,
+                            bitmap = io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap(
+                                cueWidth,
+                                cueHeight,
+                                io.github.yuroyami.kiteplayer.subtitle.CoverageMask(
+                                    ByteArray(cueWidth * cueHeight) { -1 },
+                                    Color.GREEN,
+                                ),
+                            ),
+                        ),
                     ),
                     viewportWidth = view.width,
                     viewportHeight = view.height,
@@ -149,6 +162,11 @@ class AndroidSurfaceVideoRendererDeviceTest {
                 Color.WHITE,
                 composed.getPixel(view.width / 2, view.height / 2),
                 "the cue centre is white above the picture",
+            )
+            assertNear(
+                Color.GREEN,
+                composed.getPixel(view.width / 2, cueHeight / 2),
+                "the coverage is drawn in its own colour",
             )
             assertNear(
                 Color.RED,

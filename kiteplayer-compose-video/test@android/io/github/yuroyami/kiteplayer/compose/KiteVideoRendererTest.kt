@@ -142,11 +142,16 @@ private class Harness(
     val publishedOverlays = CopyOnWriteArrayList<KiteVideoOverlay?>()
     val publishedFilterQualities = CopyOnWriteArrayList<androidx.compose.ui.graphics.FilterQuality>()
     @Volatile var overlayImagesBuilt = 0
+    val coverageSizes = CopyOnWriteArrayList<Int>()
     val renderer = KiteVideoRenderer(
         convert = convert,
         makeImage = { rgba, width, height -> FrameImage(makeImage(rgba, width, height)) },
         makeOverlayImage = { _, w, h ->
             overlayImagesBuilt += 1
+            FakeImage(w, h)
+        },
+        makeCoverageImage = { coverage, w, h ->
+            coverageSizes += coverage.size
             FakeImage(w, h)
         },
         publishOverlay = { overlay -> publishedOverlays += overlay },
@@ -290,6 +295,23 @@ class KiteVideoRendererTest {
             viewportHeight = 720,
             contentHash = hash,
         )
+
+    /** A typeset image goes up as one byte for each pixel, with its colour as the tint (#1378). */
+    @Test
+    fun anImageOfOneColourIsTintedCoverage() = runBlocking {
+        val h = Harness()
+        val mask = io.github.yuroyami.kiteplayer.subtitle.CoverageMask(ByteArray(8 * 4), 0x80FF6633.toInt())
+        h.renderer.setOverlay(
+            io.github.yuroyami.kiteplayer.spi.SubtitleOverlay(
+                listOf(io.github.yuroyami.kiteplayer.spi.OverlayImage(0, 0, io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap(8, 4, mask))),
+                1280, 720, contentHash = 1L,
+            ),
+        )
+        assertEquals(listOf(32), h.coverageSizes)
+        assertEquals(0, h.overlayImagesBuilt)
+        assertTrue(h.publishedOverlays.single()!!.items.single().tint != null, "the coverage has no colour")
+        h.renderer.close()
+    }
 
     /** The overlay arms: the KiteVideo half of the subtitle overlay work. */
     @Test

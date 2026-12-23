@@ -223,7 +223,7 @@ class WebSphereViewTest {
       return gl || null;
     }""",
 )
-private external fun glContext(width: Int, height: Int): JsAny?
+internal external fun glContext(width: Int, height: Int): JsAny?
 
 /**
  * The bands of the whole sphere's picture, painted in JavaScript, one call rather than one per
@@ -254,12 +254,12 @@ private external fun paintBands(width: Int, height: Int, offset: Int): JsAny
       return pixels;
     }""",
 )
-private external fun glRead(gl: JsAny, width: Int, height: Int): JsAny
+internal external fun glRead(gl: JsAny, width: Int, height: Int): JsAny
 
 /** One pixel of [glRead]'s bytes as ARGB. */
 @JsFun("(p, i) => ((p[i * 4 + 3] << 24) | (p[i * 4] << 16) | (p[i * 4 + 1] << 8) | p[i * 4 + 2]) | 0")
-private external fun glPixel(pixels: JsAny, index: Int): Int
+internal external fun glPixel(pixels: JsAny, index: Int): Int
 
 /** Lets the context go now rather than when the page collects it, as a browser keeps only a few. */
 @JsFun("(gl) => { const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); }")
-private external fun glDone(gl: JsAny)
+internal external fun glDone(gl: JsAny)

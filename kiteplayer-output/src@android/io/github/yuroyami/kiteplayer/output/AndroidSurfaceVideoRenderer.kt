@@ -36,6 +36,8 @@ import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import io.github.yuroyami.kiteplayer.HdrPolicy
 import io.github.yuroyami.kiteplayer.spi.ColorTransfer
+import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
+import io.github.yuroyami.kiteplayer.subtitle.coverageBitmap
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CloseableCoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -1105,9 +1107,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         val scaleY = canvas.height.toFloat() / active.viewportHeight
         for ((imageIndex, image) in active.images.withIndex()) {
             canvas.drawOverlayImage(
-                rgba = image.bitmap.pixels,
-                width = image.bitmap.width,
-                height = image.bitmap.height,
+                bitmap = image.bitmap,
                 left = image.x * scaleX,
                 top = image.y * scaleY,
                 drawWidth = image.bitmap.width * scaleX,
@@ -1707,14 +1707,12 @@ internal interface TargetCanvas {
 
     /**
      * Composites one subtitle image above whatever [drawFrame] painted, into the rectangle given
-     * in canvas pixels and never turned. [rgba] is premultiplied RGBA, as the cue contract says;
-     * the production target uploads it as it is and caches it by [contentHash], so an unchanged
-     * overlay uploads nothing.
+     * in canvas pixels and never turned. The pixels of [bitmap] are premultiplied RGBA, as the cue
+     * contract says. The production target uploads them as they are, or the coverage when the bitmap
+     * has one (#1378), and caches the upload by [contentHash], so an unchanged overlay uploads nothing.
      */
     fun drawOverlayImage(
-        rgba: ByteArray,
-        width: Int,
-        height: Int,
+        bitmap: RgbaBitmap,
         left: Float,
         top: Float,
         drawWidth: Float,
@@ -1765,24 +1763,26 @@ internal class SurfaceCanvasTarget(private val surface: Surface) : CanvasTarget 
     private val destination = RectF()
     private val sourceRect = Rect()
 
-    /** Uploaded overlay images with the pixels each came from, for one contentHash, by image index. */
-    private var overlayHash: Long = Long.MIN_VALUE
-    private val overlayBitmaps = mutableListOf<Pair<ByteArray, Bitmap>>()
+    /** Draws coverage in its one colour, which an ALPHA_8 bitmap takes from the paint (#1378). */
+    private val tintPaint = Paint(paint)
 
-    /** The images of the overlay before, which the new one takes when it shows the same pixels (#1378). */
-    private val earlierBitmaps = mutableListOf<Pair<ByteArray, Bitmap>>()
+    /** Uploaded overlay images with the bitmap each came from, for one contentHash, by image index. */
+    private var overlayHash: Long = Long.MIN_VALUE
+    private val overlayBitmaps = mutableListOf<Pair<RgbaBitmap, Bitmap>>()
+
+    /** The images of the overlay before, which the new one takes when it shows the same bitmap (#1378). */
+    private val earlierBitmaps = mutableListOf<Pair<RgbaBitmap, Bitmap>>()
 
     /**
      * Cue pixels arrive PREMULTIPLIED (the RgbaBitmap contract since the 2026-08-17 audit) and
      * an ARGB_8888 bitmap stores premultiplied, so the upload is a raw copy. The old path here
      * premultiplied by hand and then let setPixels premultiply AGAIN, which turned every
      * antialiased edge and translucent cue darker with each pass.
-     * Done once for each array of pixels while an overlay shows it.
+     * Done once for each bitmap while an overlay shows it.
      */
+    @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
     private fun overlayBitmapFor(
-        rgba: ByteArray,
-        width: Int,
-        height: Int,
+        source: RgbaBitmap,
         contentHash: Long,
         imageIndex: Int,
     ): Bitmap {
@@ -1794,13 +1794,15 @@ internal class SurfaceCanvasTarget(private val surface: Surface) : CanvasTarget 
         }
         overlayBitmaps.getOrNull(imageIndex)?.let { return it.second }
         check(imageIndex == overlayBitmaps.size) { "overlay images must be drawn in index order" }
-        val kept = earlierBitmaps.indexOfFirst { it.first === rgba }
+        val kept = earlierBitmaps.indexOfFirst { it.first === source }
         val bitmap = if (kept >= 0) {
             earlierBitmaps.removeAt(kept).second
         } else {
-            PixelBuffer.ofBytes(rgba, width, height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied).toAndroidBitmap()
+            source.coverage?.let { coverageBitmap(it.bytes, source.width, source.height) }
+                ?: PixelBuffer.ofBytes(source.pixels, source.width, source.height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied)
+                    .toAndroidBitmap()
         }
-        overlayBitmaps += rgba to bitmap
+        overlayBitmaps += source to bitmap
         return bitmap
     }
 
@@ -1874,9 +1876,7 @@ internal class SurfaceCanvasTarget(private val surface: Surface) : CanvasTarget 
         }
 
         override fun drawOverlayImage(
-            rgba: ByteArray,
-            width: Int,
-            height: Int,
+            bitmap: RgbaBitmap,
             left: Float,
             top: Float,
             drawWidth: Float,
@@ -1884,9 +1884,10 @@ internal class SurfaceCanvasTarget(private val surface: Surface) : CanvasTarget 
             contentHash: Long,
             imageIndex: Int,
         ) {
-            val bitmap = overlayBitmapFor(rgba, width, height, contentHash, imageIndex)
+            val uploaded = overlayBitmapFor(bitmap, contentHash, imageIndex)
+            val drawn = bitmap.coverage?.let { coverage -> tintPaint.apply { color = coverage.color } } ?: paint
             destination.set(left, top, left + drawWidth, top + drawHeight)
-            canvas.drawBitmap(bitmap, null, destination, paint)
+            canvas.drawBitmap(uploaded, null, destination, drawn)
         }
     }
 }

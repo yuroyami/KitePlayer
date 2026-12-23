@@ -122,6 +122,12 @@ internal expect fun kiteCodecToneMaps(frame: VideoFrame): Boolean
 internal fun overlayImageBitmap(rgba: ByteArray, width: Int, height: Int): ImageBitmap =
     PixelBuffer.ofBytes(rgba, width, height, PixelLayout.RgbaBytes, AlphaKind.Premultiplied).toImageBitmap()
 
+/**
+ * Builds an image of one byte of coverage for each pixel, a quarter of the size of
+ * [overlayImageBitmap]'s (#1378). It has no colour of its own: the draw tints it.
+ */
+internal expect fun coverageImageBitmap(coverage: ByteArray, width: Int, height: Int): ImageBitmap
+
 /** A platform renderer that can publish GPU-native images into the software renderer's state slot. */
 internal interface KiteVideoHardwareRenderer : VideoRenderer {
     val presentedFrames: Long

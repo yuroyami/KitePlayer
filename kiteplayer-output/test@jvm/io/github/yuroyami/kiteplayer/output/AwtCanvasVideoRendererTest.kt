@@ -184,6 +184,24 @@ class AwtCanvasVideoRendererTest {
         r.close()
     }
 
+    /** A typeset image of coverage makes the picture that its RGBA pixels make, bit for bit (#1378). */
+    @Test
+    fun coverageMakesTheImageItsPixelsMake() {
+        val mask = io.github.yuroyami.kiteplayer.subtitle.CoverageMask(ByteArray(256) { it.toByte() }, 0x90F08020.toInt())
+        fun raw(bitmap: io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap): List<Int> {
+            val image = CueImageCache().imagesFor(
+                io.github.yuroyami.kiteplayer.spi.SubtitleOverlay(
+                    listOf(io.github.yuroyami.kiteplayer.spi.OverlayImage(0, 0, bitmap)), 32, 8, contentHash = 1L,
+                ),
+            ).single()!!
+            assertEquals(java.awt.image.BufferedImage.TYPE_INT_ARGB_PRE, image.type)
+            return (image.raster.dataBuffer as java.awt.image.DataBufferInt).data.toList()
+        }
+        val coverage = io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap(32, 8, mask)
+        val pixels = io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap(32, 8, coverage.pixels)
+        assertEquals(raw(pixels), raw(coverage))
+    }
+
     /** A cue drawn on many paints is converted once, and a new overlay is converted again (#839). */
     @Test
     fun `an overlay painted again keeps its cue images`() {

@@ -64,7 +64,7 @@ class MediaCodecLostFramesTest {
             override fun clearToBlack() {}
             override fun drawFrame(rgba: ByteArray, sourceWidth: Int, sourceHeight: Int, layout: FrameLayout) {}
             override fun drawOverlayImage(
-                rgba: ByteArray, width: Int, height: Int, left: Float, top: Float,
+                bitmap: io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap, left: Float, top: Float,
                 drawWidth: Float, drawHeight: Float, contentHash: Long, imageIndex: Int,
             ) {}
         }

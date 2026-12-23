@@ -49,7 +49,7 @@ typedef struct {
     int regions;
     long visible;
     long greenish;
-    int premultiplied_ok;
+    int layout_ok;
     int kept;
 } picture_stats;
 
@@ -69,13 +69,13 @@ static picture_stats inspect(const unsigned char *packed, int size) {
             stats.kept++;
             continue;
         }
-        if (bytes != width * height * 4) stats.premultiplied_ok = 0;
-        for (int32_t px = 0; px < bytes; px += 4) {
-            int red = packed[pixel_at + px], green = packed[pixel_at + px + 1], alpha = packed[pixel_at + px + 3];
+        if (bytes != width * height + 4) stats.layout_ok = 0;
+        int color_red = packed[pixel_at], color_green = packed[pixel_at + 1], opacity = packed[pixel_at + 3];
+        for (int32_t px = 4; px < bytes; px++) {
+            int alpha = packed[pixel_at + px] * opacity / 255;
             if (alpha > 32) {
                 stats.visible++;
-                if (green > 200 && red < 64) stats.greenish++;
-                if (red > alpha + 1 || green > alpha + 1) stats.premultiplied_ok = 0;
+                if (color_green * alpha / 255 > 200 && color_red * alpha / 255 < 64) stats.greenish++;
             }
         }
         pixel_at += (size_t) bytes;
@@ -114,7 +114,7 @@ int main(void) {
     KT_CHECKF(doc.regions > 0, "the document rendered %d regions", doc.regions);
     KT_CHECKF(doc.visible > 100, "only %ld visible pixels for a 40px line", doc.visible);
     KT_CHECKF(doc.greenish > 500, "only %ld of %ld visible pixels were green", doc.greenish, doc.visible);
-    KT_CHECKF(doc.premultiplied_ok, "a channel exceeded its alpha: the buffer is not premultiplied");
+    KT_CHECKF(doc.layout_ok, "a region is not one colour and a byte of coverage for each pixel");
     kt_detail("%d regions, %ld visible, %ld green", doc.regions, doc.visible, doc.greenish);
 
     kt_case("the streamed track renders byte for byte what the document renders");

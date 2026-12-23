@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.compose
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import io.github.yuroyami.kiteplayer.PictureCrop
 import io.github.yuroyami.kiteplayer.VideoSize
@@ -108,6 +110,8 @@ internal class KiteVideoOverlay(
         val width: Int,
         val height: Int,
         val image: ImageBitmap,
+        /** Gives an image of coverage its colour (#1378). Null for an image that has colours. */
+        val tint: ColorFilter? = null,
     )
 }
 
@@ -148,6 +152,9 @@ internal class KiteVideoRenderer(
     /** Builds a premultiplied overlay image. Production asks [overlayImageBitmap]. */
     private val makeOverlayImage: (rgba: ByteArray, width: Int, height: Int) -> ImageBitmap =
         { rgba, width, height -> overlayImageBitmap(rgba, width, height) },
+    /** Builds the image of a typeset one's coverage, drawn in its one colour (#1378). Production asks [coverageImageBitmap]. */
+    private val makeCoverageImage: (coverage: ByteArray, width: Int, height: Int) -> ImageBitmap =
+        { coverage, width, height -> coverageImageBitmap(coverage, width, height) },
     /** Publishes the active overlay, or null when it clears or the renderer closes. */
     private val publishOverlay: (KiteVideoOverlay?) -> Unit = {},
     /** Publishes the engine's scale mode into the draw-phase state. */
@@ -731,8 +738,8 @@ internal class KiteVideoRenderer(
 
     /**
      * Converts and publishes the overlay. Inline rather than on the worker: cues change
-     * about once a second, the images are small, and the engine already calls this off the UI
-     * thread. An unchanged contentHash republishes nothing, which keeps a paused picture's draw
+     * about once a second, a typeset scene sends only what moved, and the engine already calls this
+     * off the UI thread. An unchanged contentHash republishes nothing, which keeps a paused picture's draw
      * state untouched.
      */
     override suspend fun setOverlay(overlay: SubtitleOverlay?) {
@@ -758,12 +765,13 @@ internal class KiteVideoRenderer(
                 height = bitmap.height,
                 image = try {
                     // RgbaBitmap compares by identity: a sign that stands still keeps its image (#1378).
-                    (overlayImages[bitmap] ?: makeOverlayImage(bitmap.pixels, bitmap.width, bitmap.height)).also { made[bitmap] = it }
+                    (overlayImages[bitmap] ?: overlayImageOf(bitmap)).also { made[bitmap] = it }
                 } catch (failure: Throwable) {
                     anyFailed = true
                     eventFlow.tryEmit(RendererEvent.FrameFailed(failure.message ?: "building an overlay image failed"))
                     return@mapNotNull null
                 },
+                tint = bitmap.coverage?.let { ColorFilter.tint(Color(it.color)) },
             )
         }
         /* Both halves. A failed image build must NOT advance the hash: recording the
@@ -785,6 +793,10 @@ internal class KiteVideoRenderer(
             )
         }
     }
+
+    private fun overlayImageOf(bitmap: io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap): ImageBitmap =
+        bitmap.coverage?.let { makeCoverageImage(it.bytes, bitmap.width, bitmap.height) }
+            ?: makeOverlayImage(bitmap.pixels, bitmap.width, bitmap.height)
 
     /**
      * Stops converting and publishes null so no closed renderer's picture outlives it.

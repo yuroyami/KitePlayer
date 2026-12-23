@@ -383,6 +383,8 @@ Each line is something that bit someone. Delete a line when it stops being true.
   1080p frame is 3.11 MB; a 4K one is 24.9 MB.
 - The cue alpha contract is premultiplied end to end. Both platform rasterizers produce it
   naturally and consumers upload it unconverted. Premultiplying twice renders white text grey.
+  The one straight colour is `CoverageMask.color`, the colour of a typeset image that crosses as
+  coverage: a renderer that tints premultiplies it itself (#1378).
 - The packet queue's trim-before call trims by a packet's end and stops at a packet with no
   timestamps, with callers passing an assumed duration for that case. That single behaviour is the
   whole reason a long cue survives a track switch. Do not optimise it away.
@@ -420,8 +422,8 @@ Each line is something that bit someone. Delete a line when it stops being true.
   that to call libass from the actor is a data race with the render in flight.
 - Overlay pixels cross into the web renderer as one Latin-1 string per image, never one byte per
   JavaScript call. The per-byte form cost more than the video once typesetting redrew every frame.
-  A picture that libass typesets on the web does not cross at all: its pixels stay in a JavaScript
-  array, and reading `RgbaBitmap.pixels` copies them into Kotlin once (#898).
+  A picture that libass typesets on the web does not cross at all: its coverage stays in a JavaScript
+  array, and reading `RgbaBitmap.pixels` copies it into Kotlin once (#898).
 - A held frame, which is a paused player, keeps its levels and its pulses. Anything in a drawing
   that runs on wall time or draws random motion must multiply by `frame.audible` or check
   `frame.held`, or the picture moves under a pause. The trail feedback, the camera shake and the

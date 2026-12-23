@@ -2758,6 +2758,15 @@ final class io.github.yuroyami.kiteplayer.subtitle/BitmapRegion { // io.github.y
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.subtitle/BitmapRegion.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.subtitle/CoverageMask { // io.github.yuroyami.kiteplayer.subtitle/CoverageMask|null[0]
+    constructor <init>(kotlin/ByteArray, kotlin/Int) // io.github.yuroyami.kiteplayer.subtitle/CoverageMask.<init>|<init>(kotlin.ByteArray;kotlin.Int){}[0]
+
+    final val bytes // io.github.yuroyami.kiteplayer.subtitle/CoverageMask.bytes|{}bytes[0]
+        final fun <get-bytes>(): kotlin/ByteArray // io.github.yuroyami.kiteplayer.subtitle/CoverageMask.bytes.<get-bytes>|<get-bytes>(){}[0]
+    final val color // io.github.yuroyami.kiteplayer.subtitle/CoverageMask.color|{}color[0]
+        final fun <get-color>(): kotlin/Int // io.github.yuroyami.kiteplayer.subtitle/CoverageMask.color.<get-color>|<get-color>(){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.subtitle/CueIndex { // io.github.yuroyami.kiteplayer.subtitle/CueIndex|null[0]
     constructor <init>() // io.github.yuroyami.kiteplayer.subtitle/CueIndex.<init>|<init>(){}[0]
 
@@ -2904,8 +2913,11 @@ final class io.github.yuroyami.kiteplayer.subtitle/CueStyle { // io.github.yuroy
 }
 
 final class io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap { // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, io.github.yuroyami.kiteplayer.subtitle/CoverageMask) // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.<init>|<init>(kotlin.Int;kotlin.Int;io.github.yuroyami.kiteplayer.subtitle.CoverageMask){}[0]
     constructor <init>(kotlin/Int, kotlin/Int, kotlin/ByteArray) // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.ByteArray){}[0]
 
+    final val coverage // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.coverage|{}coverage[0]
+        final fun <get-coverage>(): io.github.yuroyami.kiteplayer.subtitle/CoverageMask? // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.coverage.<get-coverage>|<get-coverage>(){}[0]
     final val height // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.height|{}height[0]
         final fun <get-height>(): kotlin/Int // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.height.<get-height>|<get-height>(){}[0]
     final val pixels // io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap.pixels|{}pixels[0]
@@ -6978,6 +6990,7 @@ final fun (io.github.yuroyami.kiteplayer.spi/SubtitleOverlay).io.github.yuroyami
 final fun (io.github.yuroyami.kiteplayer/MediaIo.Companion).io.github.yuroyami.kiteplayer/ofBytes(kotlin/ByteArray): io.github.yuroyami.kiteplayer/MediaIoFactory // io.github.yuroyami.kiteplayer/ofBytes|ofBytes@io.github.yuroyami.kiteplayer.MediaIo.Companion(kotlin.ByteArray){}[0]
 final fun (io.github.yuroyami.kiteplayer/MediaItem.Companion).io.github.yuroyami.kiteplayer/from(io.github.yuroyami.kiteplayer/MediaIoFactory, kotlin/String): io.github.yuroyami.kiteplayer/MediaItem // io.github.yuroyami.kiteplayer/from|from@io.github.yuroyami.kiteplayer.MediaItem.Companion(io.github.yuroyami.kiteplayer.MediaIoFactory;kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.internal/parseJsonText(kotlin/String): kotlin/Any? // io.github.yuroyami.kiteplayer.internal/parseJsonText|parseJsonText(kotlin.String){}[0]
+final fun io.github.yuroyami.kiteplayer.subtitle/coveragePalette(kotlin/Int): kotlin/ByteArray // io.github.yuroyami.kiteplayer.subtitle/coveragePalette|coveragePalette(kotlin.Int){}[0]
 final fun io.github.yuroyami.kiteplayer.subtitle/rgbaBitmapFromSource(kotlin/Int, kotlin/Int, io.github.yuroyami.kiteplayer.subtitle/RgbaPixelSource): io.github.yuroyami.kiteplayer.subtitle/RgbaBitmap // io.github.yuroyami.kiteplayer.subtitle/rgbaBitmapFromSource|rgbaBitmapFromSource(kotlin.Int;kotlin.Int;io.github.yuroyami.kiteplayer.subtitle.RgbaPixelSource){}[0]
 final fun io.github.yuroyami.kiteplayer/PlayerConfig(kotlin/Function1<io.github.yuroyami.kiteplayer/PlayerConfigBuilder, kotlin/Unit>): io.github.yuroyami.kiteplayer/PlayerConfig // io.github.yuroyami.kiteplayer/PlayerConfig|PlayerConfig(kotlin.Function1<io.github.yuroyami.kiteplayer.PlayerConfigBuilder,kotlin.Unit>){}[0]
 final fun io.github.yuroyami.kiteplayer/mediaItem(kotlin/String, kotlin/Function1<io.github.yuroyami.kiteplayer/MediaItemBuilder, kotlin/Unit> = ...): io.github.yuroyami.kiteplayer/MediaItem // io.github.yuroyami.kiteplayer/mediaItem|mediaItem(kotlin.String;kotlin.Function1<io.github.yuroyami.kiteplayer.MediaItemBuilder,kotlin.Unit>){}[0]
@@ -7014,6 +7027,22 @@ final value class io.github.yuroyami.kiteplayer.spi/NativeRingAddress { // io.gi
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/NativeRingAddress.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.spi/NativeRingAddress.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/NativeRingAddress.toString|toString(){}[0]
+}
+
+// Targets: [wasmJs]
+final class io.github.yuroyami.kiteplayer.subtitle/WebCoverage : io.github.yuroyami.kiteplayer.subtitle/RgbaPixelSource { // io.github.yuroyami.kiteplayer.subtitle/WebCoverage|null[0]
+    constructor <init>(kotlin.js/JsAny, kotlin/Int) // io.github.yuroyami.kiteplayer.subtitle/WebCoverage.<init>|<init>(kotlin.js.JsAny;kotlin.Int){}[0]
+
+    final val array // io.github.yuroyami.kiteplayer.subtitle/WebCoverage.array|{}array[0]
+        final fun <get-array>(): kotlin.js/JsAny // io.github.yuroyami.kiteplayer.subtitle/WebCoverage.array.<get-array>|<get-array>(){}[0]
+    final val color // io.github.yuroyami.kiteplayer.subtitle/WebCoverage.color|{}color[0]
+        final fun <get-color>(): kotlin/Int // io.github.yuroyami.kiteplayer.subtitle/WebCoverage.color.<get-color>|<get-color>(){}[0]
+
+    final var copies // io.github.yuroyami.kiteplayer.subtitle/WebCoverage.copies|{}copies[0]
+        final fun <get-copies>(): kotlin/Int // io.github.yuroyami.kiteplayer.subtitle/WebCoverage.copies.<get-copies>|<get-copies>(){}[0]
+
+    final fun copyInto(kotlin/ByteArray, kotlin/Int) // io.github.yuroyami.kiteplayer.subtitle/WebCoverage.copyInto|copyInto(kotlin.ByteArray;kotlin.Int){}[0]
+    final fun palette(): kotlin.js/JsAny // io.github.yuroyami.kiteplayer.subtitle/WebCoverage.palette|palette(){}[0]
 }
 
 // Targets: [wasmJs]

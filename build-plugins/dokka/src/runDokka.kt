@@ -11,7 +11,6 @@ import org.jetbrains.amper.plugins.ModuleSources
 import org.jetbrains.amper.plugins.Output
 import org.jetbrains.amper.plugins.TaskAction
 import java.nio.file.Path
-import kotlin.concurrent.thread
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.absolutePathString
 import kotlin.io.path.createDirectories
@@ -66,6 +65,7 @@ fun runDokka(
         sourceLinks = sourceLinks(settings, moduleSourceDir),
         reportUndocumented = false,
     )
+    val platformNames = settings.platformSourceDirs.map { it.substringAfter('@') }
     val platforms = settings.platformSourceDirs.map { name ->
         // ModuleSources lists only some platform folders, so take the folder next to `src`.
         val dir = moduleSourceDir.resolveSibling(name)
@@ -78,7 +78,10 @@ fun runDokka(
             displayName = platform,
             analysisPlatform = analysisPlatform,
             sourceRoots = listOf(dir.absolutePathString()),
-            dependentSourceSets = listOf(commonId),
+            // `src@android` sees `src@jvmAndAndroid` as the compiler does, when the module lists both.
+            dependentSourceSets = listOf(commonId) + platformNames
+                .filter { other -> other != platform && targets(other).containsAll(targets(platform)) }
+                .map { SourceSetId(scopeId = settings.moduleName, sourceSetName = "${it}Main") },
             classpath = if (analysisPlatform == "jvm") jvmClasspath else platformLibraries(platform, analysisPlatform, kotlinVersion),
             includes = emptyList(),
             sourceLinks = sourceLinks(settings, dir),
@@ -93,8 +96,16 @@ fun runDokka(
         pluginsClasspath = dokkaPlugins.resolvedFiles.map { it.absolutePathString() },
         pluginsConfiguration = listOf(settings.basePluginConfiguration()),
         delayTemplateSubstitution = true,
+        failOnWarning = false,
     )
-    runDokkaCli(configuration, outputDir, workDir, dokkaCli)
+    // The build gives a classpath for the JVM only. Android, Apple and web code names types that this run
+    // cannot see, such as Context, and so does common code that they use. Dokka then prints the name without
+    // a link. A KDoc link that fails in a source set with its classpath is still a fault, and in a module
+    // with no such folder every warning is.
+    val unchecked = platformNames.filter { "jvm" !in targets(it) }.map { "/${it}Main)" }
+    runDokkaCli(configuration, outputDir, workDir, dokkaCli) { warning ->
+        unchecked.isEmpty() || ("resolve link" in warning && unchecked.none { it in warning })
+    }
 }
 
 private fun sourceLinks(settings: DokkaSettings, dir: Path): List<SourceLink> {
@@ -104,11 +115,38 @@ private fun sourceLinks(settings: DokkaSettings, dir: Path): List<SourceLink> {
     return listOf(SourceLink(localDirectory = dir.absolutePathString(), remoteUrl = remote, remoteLineSuffix = "#L"))
 }
 
-private fun analysisPlatform(platform: String): String = when {
-    platform in setOf("jvm", "android", "jvmAndAndroid") -> "jvm"
-    platform == "js" -> "js"
-    platform.startsWith("wasm") -> "wasm"
-    else -> "native"
+/** The platforms that each shared source folder of this repository stands for. Any other folder is one platform. */
+private val sharedFolders: Map<String, Set<String>> = run {
+    val uikit = setOf("ios", "tvos")
+    val appleNotWatch = uikit + "macos"
+    val apple = appleNotWatch + "watchos"
+    val android = setOf("android")
+    val jvmAndAndroid = android + "jvm"
+    val native = apple + setOf("linux", "mingw", "androidNative")
+    mapOf(
+        "uikit" to uikit,
+        "macosAndIos" to setOf("macos", "ios"),
+        "macosArm64" to setOf("macos"),
+        "appleNotWatch" to appleNotWatch,
+        "apple" to apple,
+        "native" to native,
+        "androidAndApple" to android + appleNotWatch,
+        "jvmAndAndroid" to jvmAndAndroid,
+        "jvmAndNative" to jvmAndAndroid + native,
+        "web" to setOf("js", "wasmJs"),
+    )
+}
+
+private fun targets(platform: String): Set<String> = sharedFolders[platform] ?: setOf(platform)
+
+private fun analysisPlatform(platform: String): String {
+    val targets = targets(platform)
+    return when {
+        "jvm" in targets || "android" in targets -> "jvm"
+        targets == setOf("js") -> "js"
+        targets.any { it.startsWith("wasm") } -> "wasm"
+        else -> "native"
+    }
 }
 
 /** Toolchain download folder. The `kotlin` script uses the same places. */
@@ -144,7 +182,10 @@ private fun platformLibraries(platform: String, analysisPlatform: String, kotlin
             ?: error("No Kotlin/Native $kotlinVersion in $cache. Build a native platform first.")
         // The libraries of one target stand in for the whole folder. They declare the same API for the docs.
         val target = when {
-            listOf("apple", "darwin", "ios", "macos", "tvos", "watchos").any { platform.startsWith(it) } -> "macos_arm64"
+            "macos" in targets(platform) -> "macos_arm64"
+            "ios" in targets(platform) -> "ios_arm64"
+            "tvos" in targets(platform) -> "tvos_arm64"
+            "watchos" in targets(platform) -> "watchos_arm64"
             platform.startsWith("mingw") -> "mingw_x64"
             platform.startsWith("androidNative") -> "android_arm64"
             else -> "linux_x64"
@@ -205,7 +246,7 @@ fun runDokkaSite(
         pluginsClasspath = dokkaPlugins.resolvedFiles.map { it.absolutePathString() },
         pluginsConfiguration = listOf(settings.basePluginConfiguration()),
     )
-    runDokkaCli(configuration, Path.of(siteDir), workDir, dokkaCli)
+    runDokkaCli(configuration, Path.of(siteDir), workDir, dokkaCli) { true }
 }
 
 private fun DokkaSettings.basePluginConfiguration() = PluginConfiguration(
@@ -220,8 +261,18 @@ private fun DokkaSettings.basePluginConfiguration() = PluginConfiguration(
     ),
 )
 
+/**
+ * Runs the Dokka CLI and fails when it prints a warning that [isFault] takes: an unresolved KDoc link
+ * renders as plain text and breaks nothing else, so nobody would see it.
+ */
 @OptIn(ExperimentalPathApi::class)
-private fun runDokkaCli(configuration: DokkaConfiguration, outputDir: Path, workDir: Path, dokkaCli: Classpath) {
+private fun runDokkaCli(
+    configuration: DokkaConfiguration,
+    outputDir: Path,
+    workDir: Path,
+    dokkaCli: Classpath,
+    isFault: (warning: String) -> Boolean,
+) {
     outputDir.deleteRecursively()
     outputDir.createDirectories()
     val configFile = workDir.createDirectories().resolve("dokka-configuration.json")
@@ -234,14 +285,21 @@ private fun runDokkaCli(configuration: DokkaConfiguration, outputDir: Path, work
         dokkaCli.resolvedFiles.single { it.fileName.toString().startsWith("dokka-cli") }.pathString,
         configFile.pathString,
     )
-    val process = ProcessBuilder(command).start()
-    val pumps = listOf(
-        thread { process.inputStream.copyTo(System.out) },
-        thread { process.errorStream.copyTo(System.err) },
-    )
+    val process = ProcessBuilder(command).redirectErrorStream(true).start()
+    val faults = LinkedHashSet<String>()
+    val accepted = LinkedHashSet<String>()
+    process.inputStream.bufferedReader().forEachLine { line ->
+        when {
+            !line.startsWith("WARN:") -> println(line)
+            isFault(line) -> faults += line
+            else -> accepted += line
+        }
+    }
     val exitCode = process.waitFor()
-    pumps.forEach { it.join() }
+    if (accepted.isNotEmpty()) println("${accepted.size} names in the platform folders have no link, because their classpath is not here.")
+    faults.forEach(System.err::println)
     check(exitCode == 0) { "Dokka stopped with exit code $exitCode. See the log above." }
+    check(faults.isEmpty()) { "Dokka gave ${faults.size} warnings. See the log above." }
 }
 
 private val json = Json { encodeDefaults = true; explicitNulls = false }
@@ -256,7 +314,7 @@ private data class DokkaConfiguration(
     val pluginsConfiguration: List<PluginConfiguration>,
     val modules: List<ModuleDescription> = emptyList(),
     val delayTemplateSubstitution: Boolean = false,
-    // An unresolved KDoc link renders as plain text and breaks nothing else, so it fails the run.
+    // False where runDokkaCli judges the warnings itself.
     val failOnWarning: Boolean = true,
 )
 

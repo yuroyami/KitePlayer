@@ -77,6 +77,14 @@ plugins:
   dokka:
     enabled: true
     moduleName: kiteplayer-output
+    # The platform folders with public classes. docs.yml compares the pages with the API dumps (#1115).
+    platformSourceDirs:
+      - src@android
+      - src@jvm
+      - src@appleNotWatch
+      - src@uikit
+      - src@macosArm64
+      - src@wasmJs
 
 # Gradle named the klib "io.github.yuroyami:kiteplayer-output". Keep that name, or libraries built against earlier
 # releases fail to link on Kotlin/Native. Set it per platform: on @native, it also renames the

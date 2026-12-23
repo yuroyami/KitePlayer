@@ -24,7 +24,9 @@ interface DokkaSettings {
 
     /**
      * Platform source folders to document next to the common code, such as `src@apple`. Each folder becomes
-     * a platform tab that depends on the common code. Build that platform first, so the toolchain cache holds
+     * a platform tab that depends on the common code and on each listed folder that covers its platforms, as
+     * `src@android` does on `src@jvmAndAndroid`. An unresolved KDoc link fails the run in common and JVM code
+     * only, because no other folder has its classpath here. Build that platform first, so the toolchain cache holds
      * its standard library: Kotlin/Native for native folders, the stdlib klib for `src@js` and `src@wasm*`.
      */
     val platformSourceDirs: List<String> get() = emptyList()

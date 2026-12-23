@@ -72,6 +72,11 @@ plugins:
   dokka:
     enabled: true
     moduleName: kiteplayer-ffmpeg
+    # The platform folders with public classes. docs.yml compares the pages with the API dumps (#1115).
+    platformSourceDirs:
+      - src@jvmAndAndroid
+      - src@native
+      - src@wasmJs
   # The browser format matrix loads the codec module. scripts/web-tests serves it beside the clips.
   web-assets:
     enabled: true

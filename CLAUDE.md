@@ -120,7 +120,7 @@ Each line is something that bit someone. Delete a line when it stops being true.
   Adding a member to an interface in one module changes the dump of every published module that
   implements it, because the override joins their public surface too. The host gate catches it, one
   commit later than the change.
-- One unresolved KDoc link fails the macOS CI job, because the Dokka plugin in `build-plugins/dokka`
+- One unresolved KDoc link in common or JVM code fails the macOS CI job, because the Dokka plugin in `build-plugins/dokka`
   runs with warnings as errors. A link to a type in another package needs an import or the full
   name, even in an internal class. Run `./kotlin do dokka -m <module>` locally.
 
@@ -277,10 +277,9 @@ Each line is something that bit someone. Delete a line when it stops being true.
   each module. `./kotlin do dokka` writes the pages of each module, and `./kotlin do dokkaSite`
   merges them into `build/dokka/html`. The plugin documents the common `src/` folder of a module. A
   platform folder is on the site only when the module lists it under `dokka.platformSourceDirs`.
-- Under Gradle, Dokka 2.3.0-Beta failed in `kiteplayer-output` with 24 unresolved links. All were in
-  documentation that its Apple renderers and `CoreAudioSink` inherit from interfaces in
-  `kiteplayer-core`, such as `[RendererEvent.SurfaceLost]`. Expect the same when you add an Apple
-  folder to `dokka.platformSourceDirs`.
+- The Dokka plugin has a classpath for the JVM only. An unresolved KDoc link in an Android, Apple or web
+  folder therefore shows as plain text and does not fail the run, and one in common or JVM code does
+  (#1115). `scripts/check-api-pages.py` compares the pages with the API dumps after `dokkaSite`.
 - From Kotlin 2.4.20, ABI validation also writes an Android dump for each module, under
   `api/android/`, so the Android public API is guarded too. A Kotlin bump can add lines to every
   dump at once: 2.4.20 adds a no-argument JVM constructor to each class whose parameters all have

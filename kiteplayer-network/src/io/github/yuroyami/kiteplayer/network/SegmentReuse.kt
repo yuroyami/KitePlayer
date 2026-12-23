@@ -293,11 +293,18 @@ internal class StoredSpans(
     private val reuse: SegmentReuse,
     private val name: String,
     entry: SegmentStoreEntry,
-    private val sink: (PlaybackWarning) -> Unit,
+    private var sink: (PlaybackWarning) -> Unit,
+    /** True for a download, which only the app removes: a failure of the store then leaves the files (#1458). */
+    private val keeps: Boolean = false,
 ) {
     private var entry: SegmentStoreEntry? = entry
     private var writer: SegmentStoreWriter? = null
     private var writerEnd = 0L
+
+    /** Sends the warnings of this entry to [sink] from here on. */
+    fun reportTo(sink: (PlaybackWarning) -> Unit) {
+        this.sink = sink
+    }
 
     /** Reads stored bytes at [position], or returns 0 when the store has none there. */
     fun read(position: Long, into: ByteArray, offset: Int, length: Int): Int = guarded(0) {
@@ -350,8 +357,10 @@ internal class StoredSpans(
         val _ = runCatching { entry?.close() }
         entry = null
         // The entry itself is what failed, a span cut short by a power loss for one, so it goes,
-        // or every later play of the item met the same failure and fetched everything (#856).
-        val _ = runCatching { reuse.store.remove(name) }
+        // or every later play of the item met the same failure and fetched everything (#856). A
+        // download has no second source: the reason may pass, as with a file that is protected
+        // while the phone is locked, and only the app removes one (#1458).
+        if (!keeps) { val _ = runCatching { reuse.store.remove(name) } }
         reuse.failed(failure, sink)
         otherwise
     }

@@ -234,6 +234,7 @@ public class KtorMediaIo private constructor(
 
     override fun setWarningSink(sink: (PlaybackWarning) -> Unit) {
         warningSink = sink
+        stored?.reportTo(sink)
     }
 
     /**
@@ -560,6 +561,7 @@ public class KtorMediaIo private constructor(
      */
     private fun canResumeAfter(failure: Throwable): Boolean {
         if (failure is KtorMediaIoException && !failure.retryable) return false
+        if (failure is PlaybackException) return false
         if (redirects?.isRefusal(failure) == true) return false
         return seekable || position == 0L || live
     }
@@ -592,6 +594,9 @@ public class KtorMediaIo private constructor(
      */
     private suspend fun openAt(target: Long): ByteReadChannel {
         if (closed) throw KtorMediaIoException("openAt after close on $shown")
+        // The store stopped answering part way through a downloaded file, and an offline player
+        // asks nothing (#1458).
+        related.downloads?.let { if (it.offline) throw it.missing(uri) }
         dropBody()
         val pipe = ByteChannel(autoFlush = true)
         val answered = CompletableDeferred<Unit>()
@@ -888,7 +893,7 @@ public class KtorMediaIo private constructor(
                 }
                 if (downloads.offline) {
                     if (ownsClient) http.close()
-                    throw PlaybackException(PlaybackError.NotDownloaded(downloads.itemUri, uri))
+                    throw downloads.missing(uri)
                 }
             }
             val shown = shownUri(uri)

@@ -306,12 +306,13 @@ internal class DirectorySegmentStore(
     /**
      * True when [path] holds exactly [length] bytes, the length its name gives. A span is renamed
      * into place without a sync, so after a power loss the name can survive while the bytes do
-     * not, and trusting the name failed every later read of that span (#856).
+     * not, and trusting the name failed every later read of that span (#856). A file that does not
+     * open now says nothing about its length, and it may open later, so its name is believed (#1458).
      */
     private fun holdsExactly(path: String, length: Long): Boolean = runCatching {
         val probe = ByteArray(1)
         files.read(path, length - 1, probe, 0, 1) == 1 && files.read(path, length, probe, 0, 1) <= 0
-    }.getOrDefault(false)
+    }.getOrDefault(true)
 
     /**
      * Reads the directory [name] of an earlier process into the index, or removes it when it is not a whole entry.

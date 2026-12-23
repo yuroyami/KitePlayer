@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
 
@@ -33,8 +35,11 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
             val _ = runCatching { entry.close() }
             return null
         }
-        return record to StoredSpans(reuse, name, entry) {}
+        return record to StoredSpans(reuse, name, entry, sink = {}, keeps = true)
     }
+
+    /** What an offline player's request for [uri] ends with, instead of a request. */
+    fun missing(uri: String) = PlaybackException(PlaybackError.NotDownloaded(itemUri, uri))
 
     /** True when an open of [uri] answers from here, by its bytes or, when [offline], by refusing. */
     fun mayAnswer(uri: String, headers: Map<String, String>): Boolean {

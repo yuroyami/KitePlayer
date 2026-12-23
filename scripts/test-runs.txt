@@ -53,6 +53,7 @@ macos-jvm          jvm                    kiteplayer-compose-ui        all
 macos-jvm          jvm                    kiteplayer-compose-interop   all
 macos-jvm          jvm                    kiteplayer-compose           all
 macos-jvm          jvm                    kiteplayer-sample-shared     all
+macos-jvm          jvm                    kiteplayer-sample-desktop    all
 macos-jvm          jvm                    kiteplayer-srt               all
 macos-jvm          jvm                    kiteplayer-smb               all
 macos-jvm          jvm                    kiteplayer-nfs               all

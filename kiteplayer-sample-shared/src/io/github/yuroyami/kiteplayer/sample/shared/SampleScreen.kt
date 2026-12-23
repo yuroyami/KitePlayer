@@ -331,7 +331,7 @@ private fun BoxScope.Transport(player: KitePlayer, duration: Duration?) {
 private fun SongHint(modifier: Modifier) {
     BasicText(
         "The song file is missing, so the test clip plays instead. Check kiteplayer.sample.song in the " +
-            "root local.properties, then build again.",
+            "root local.properties, then run the sample again.",
         modifier.padding(start = 12.dp, end = 12.dp, bottom = BAR_HEIGHT + 12.dp)
             .clip(RoundedCornerShape(6.dp)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 8.dp),
         style = TextStyle(color = Color(0xFFE8EEF8), fontSize = 13.sp),

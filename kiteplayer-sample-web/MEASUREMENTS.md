@@ -7,11 +7,11 @@ this project.
 Run it with:
 
 ```bash
-./gradlew :kiteplayer-sample-web:wasmJsBrowserDistribution
+./kotlin run -m kiteplayer-sample-web -v release
 ```
 
-then serve `kiteplayer-sample-web/build/dist/wasmJs/productionExecutable` and open it with
-`?probe`; without it the page is the player of the last section. The numbers go to the browser
+then open the address it prints with `?probe` at the end; without it the page is the player of the
+last section. The numbers go to the browser
 console. The build copies the codec module beside the page, and the 1080p house clip as
 `clip.mp4` when `scripts/testmedia.sh` has made it.
 

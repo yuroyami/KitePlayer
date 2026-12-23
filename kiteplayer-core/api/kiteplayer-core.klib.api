@@ -799,6 +799,7 @@ abstract fun interface io.github.yuroyami.kiteplayer.spi/SubtitleFileParser { //
 
 abstract fun interface io.github.yuroyami.kiteplayer.subtitle/RgbaPixelSource { // io.github.yuroyami.kiteplayer.subtitle/RgbaPixelSource|null[0]
     abstract fun copyInto(kotlin/ByteArray, kotlin/Int) // io.github.yuroyami.kiteplayer.subtitle/RgbaPixelSource.copyInto|copyInto(kotlin.ByteArray;kotlin.Int){}[0]
+    open fun sharedPixels(): kotlin/ByteArray? // io.github.yuroyami.kiteplayer.subtitle/RgbaPixelSource.sharedPixels|sharedPixels(){}[0]
 }
 
 abstract fun interface io.github.yuroyami.kiteplayer/AudioScanSink { // io.github.yuroyami.kiteplayer/AudioScanSink|null[0]

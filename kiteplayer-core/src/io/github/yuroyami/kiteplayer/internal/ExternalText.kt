@@ -11,7 +11,8 @@ internal sealed interface ExternalFile {
 }
 
 /**
- * Reads a LOCAL text file whole, for external subtitle files, but never more than [limit] bytes.
+ * Reads a LOCAL file whole, for external subtitle files, but never more than [limit]
+ * allows for how it begins.
  *
  * Local means a filesystem path, and the browser targets have no filesystem, so their actuals
  * answer [ExternalFile.Unreadable] and the caller warns typed instead of pretending. The limit is
@@ -22,7 +23,39 @@ internal sealed interface ExternalFile {
  * subtitles are ordinary and are neither, so the encoding is decided from the bytes by
  * [decodeSubtitleBytes] rather than assumed by whichever actual happened to read them.
  */
-internal expect fun readExternalFile(path: String, limit: Int): ExternalFile
+internal expect fun readExternalFile(path: String, limit: FileLimit = SubtitleFileLimit): ExternalFile
+
+/** The most bytes a file of one kind may have, and what its refusal calls it (#1254). */
+internal class FileLimit(val bytes: Int, val noun: String, private val pictureBytes: Int = bytes) {
+    /** The limit of a file whose first [length] bytes are in [head]. Pictures may take more (#1094). */
+    fun of(head: ByteArray, length: Int = head.size): Int = if (isPictureSubtitle(head, length)) pictureBytes else bytes
+
+    /** The limit until the first bytes are read. */
+    val most: Int get() = maxOf(bytes, pictureBytes)
+}
+
+/** What an external subtitle file may hold. */
+internal val SubtitleFileLimit: FileLimit = FileLimit(MAX_TEXT_SUBTITLE_BYTES, "subtitle file", MAX_PICTURE_SUBTITLE_BYTES)
+
+/**
+ * True when the first [length] bytes of [head] open a Blu-ray `.sup` file, which is `PG`, two times
+ * of four bytes and a segment type, or the MPEG pack of a VobSub `.sub` file.
+ */
+internal fun isPictureSubtitle(head: ByteArray, length: Int = head.size): Boolean {
+    fun at(index: Int) = head[index].toInt() and 0xFF
+    if (length >= 4 && at(0) == 0 && at(1) == 0 && at(2) == 1 && at(3) == 0xBA) return true
+    if (length < SUBTITLE_HEAD_BYTES || at(0) != 'P'.code || at(1) != 'G'.code) return false
+    return at(10) in 0x14..0x17 || at(10) == 0x80
+}
+
+/** How many bytes at the start of a file [isPictureSubtitle] needs. */
+internal const val SUBTITLE_HEAD_BYTES: Int = 11
+
+/** Text is small. The cap stops a film, picked by mistake, from being read into memory whole (#243). */
+internal const val MAX_TEXT_SUBTITLE_BYTES: Int = 16 * 1024 * 1024
+
+/** The pictures of a whole film are often 20 to 50 MB, and more on some discs (#1094). */
+internal const val MAX_PICTURE_SUBTITLE_BYTES: Int = 128 * 1024 * 1024
 
 /** One word for the support bundle's platform block: jvm, android, native, js, wasm. */
 internal expect val playerPlatformName: String

@@ -984,6 +984,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- An external subtitle file of pictures can be up to 128 MB, so the `.sup` file of a whole film
+  loads, and its pictures take far less memory: they are kept packed, and only the ones on the
+  screen are unpacked. Text files keep their limit of 16 MB (#1094).
 - On native Windows, a recording and a local subtitle file work in a folder whose name has a letter
   outside ASCII, such as é (#1307).
 - The subtitle menus of the two built-in control sets know the second subtitle track. They mark it,

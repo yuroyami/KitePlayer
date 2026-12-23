@@ -606,7 +606,7 @@ internal class PlaybackCore(
     private suspend fun readSubtitleBytes(
         source: SubtitleSource,
         parent: MediaItem?,
-        limit: FileLimit = SUBTITLE_LIMIT,
+        limit: FileLimit = SubtitleFileLimit,
     ): SubtitleBytes {
         // The stall limit starts before the reader exists, so a factory or a resolver that never
         // answers is bounded as a silent read is (#412).
@@ -646,15 +646,12 @@ internal class PlaybackCore(
     }
 
     /** The file at [path], or null when there is none to read. */
-    private fun readLocalSubtitle(path: String, limit: FileLimit): SubtitleBytes? = when (val file = readExternalFile(path, limit.bytes)) {
+    private fun readLocalSubtitle(path: String, limit: FileLimit): SubtitleBytes? = when (val file = readExternalFile(path, limit)) {
         is ExternalFile.Read -> SubtitleBytes.Read(file.bytes)
         ExternalFile.TooLarge ->
             SubtitleBytes.Refused("it holds more than ${limit.bytes} bytes, and a ${limit.noun} that large is not one")
         ExternalFile.Unreadable -> null
     }
-
-    /** The most bytes a text file of one kind may have, and what its refusal calls it (#1254). */
-    private class FileLimit(val bytes: Int, val noun: String)
 
     private sealed interface SubtitleReader {
         class Opened(val reader: MediaIo?) : SubtitleReader
@@ -714,13 +711,10 @@ internal class PlaybackCore(
      */
     private suspend fun readWholly(reader: MediaIo, uri: String, limit: FileLimit): SubtitleBytes = reader.use { io ->
         val declared = io.size
-        if (declared != null && declared > limit.bytes) {
-            return@use SubtitleBytes.Refused(
-                "it declares $declared bytes, and a ${limit.noun} over ${limit.bytes} is not one",
-            )
-        }
-        val collected = mutableListOf<ByteArray>()
+        var bytes = ByteArray(0)
         var total = 0
+        // How a file begins says what it is, and a film's worth of pictures may be larger (#1094).
+        var most = limit.most
         val chunk = ByteArray(SUBTITLE_READ_CHUNK)
         // The open waits for this file on the actor, so a reader that stops answering would hold
         // the open for ever. The stall timeout bounds each read, and the file is then skipped.
@@ -742,21 +736,26 @@ internal class PlaybackCore(
                 continue
             }
             waitingSinceNanos = null
+            if (total + read > bytes.size) {
+                val known = declared?.takeIf { it <= most && it >= total + read }?.toInt()
+                bytes = bytes.copyOf(known ?: maxOf(total + read, bytes.size * 2))
+            }
+            chunk.copyInto(bytes, total, 0, read)
             total += read
-            if (total > limit.bytes) {
+            if (total >= SUBTITLE_HEAD_BYTES) most = limit.of(bytes, total)
+            if (declared != null && declared > most) {
                 return@use SubtitleBytes.Refused(
-                    "it is over ${limit.bytes} bytes, which no ${limit.noun} is",
+                    "it declares $declared bytes, and a ${limit.noun} over $most is not one",
                 )
             }
-            collected += chunk.copyOf(read)
+            if (total > most) {
+                return@use SubtitleBytes.Refused(
+                    "it is over $most bytes, which no ${limit.noun} is",
+                )
+            }
         }
         if (total == 0) return@use SubtitleBytes.Refused("it is empty")
-        val bytes = ByteArray(total)
-        var at = 0
-        collected.forEach { part ->
-            part.copyInto(bytes, at)
-            at += part.size
-        }
+        if (total != bytes.size) bytes = bytes.copyOf(total)
         SubtitleBytes.Read(bytes)
     }
 
@@ -793,6 +792,8 @@ internal class PlaybackCore(
         id: TrackId,
         report: (PlaybackWarning) -> Unit,
     ): ExternalSubtitleParse {
+        // A film's worth of pictures is no text, and read as one it took twice its size again (#1094).
+        val pictures = isPictureSubtitle(bytes)
         // The encoding is decided from the bytes, not assumed. A file that needed a guess says so,
         // because a viewer looking at mojibake can act on "I read this as windows-1252" and cannot
         // act on silence. The East Asian tables are the parser's, because they live above the core.
@@ -801,7 +802,9 @@ internal class PlaybackCore(
         val hints = subtitleNameHints(sourceFile.uri)
         val language = sourceFile.language ?: hints.language
         val named = sourceFile.encoding
-        val decoded = if (named != null) {
+        val decoded = if (pictures) {
+            DecodedSubtitleText("", charset = "", confident = true)
+        } else if (named != null) {
             decodeSubtitleBytesAs(bytes, named, eastAsian = parser::decode)
                 ?: return ExternalSubtitleParse.Failed(
                     "it was to be read as $named, and this backend's subtitle parser has no table for that encoding",
@@ -823,7 +826,7 @@ internal class PlaybackCore(
         // The same self-announcement the backend's parser routes on: labelling every
         // non-VTT file SubRip told a track list that an ASS script was something it is not.
         val isAss = trimmed.trimStart(' ', '\r', '\n').startsWith("[Script Info]", ignoreCase = true)
-        val parsed = runCatching { parser.parse(trimmed, isVtt) }.getOrElse { failure ->
+        val parsed = if (pictures) emptyList() else runCatching { parser.parse(trimmed, isVtt) }.getOrElse { failure ->
             return ExternalSubtitleParse.Failed(
                 "the external subtitle file failed to parse: ${redactUri(sourceFile.uri)}${causeDetail(failure)}",
             )
@@ -832,7 +835,7 @@ internal class PlaybackCore(
         // is lyrics only when the lyrics reader found some (#1360).
         val isLrc = !isAss && !isVtt && parsed.isNotEmpty() && looksLikeLrc(trimmed)
         // A format the text readers do not know is the parser's other readers' to read (#492).
-        val other = if (parsed.isNotEmpty() || isAss || isVtt) {
+        val other = if (parsed.isNotEmpty() || isAss || isVtt && !pictures) {
             null
         } else {
             try {
@@ -2509,7 +2512,7 @@ internal class PlaybackCore(
         } ?: return null
         return try {
             val related = root.openRelated(address) ?: return null
-            (readOrRefuse(related, address, SUBTITLE_LIMIT) { "" } as? SubtitleBytes.Read)?.bytes
+            (readOrRefuse(related, address, SubtitleFileLimit) { "" } as? SubtitleBytes.Read)?.bytes
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Throwable) {
@@ -20924,16 +20927,6 @@ internal class PlaybackCore(
          * word would be worse than cutting the line short.
          */
         val SUBTITLE_TAIL_MAX: Duration = 10.seconds
-
-        /**
-         * The most an external subtitle file may be.
-         *
-         * Sixteen mebibytes. The largest real subtitle files are a few hundred kilobytes, so this
-         * is not a limit anybody meets; it is what stops a wrong address, or a server answering
-         * with a film, from being pulled whole into memory before anything notices.
-         */
-        const val MAX_SUBTITLE_BYTES: Int = 16 * 1024 * 1024
-        private val SUBTITLE_LIMIT = FileLimit(MAX_SUBTITLE_BYTES, "subtitle file")
 
         /** How long a capture waits for a picture whose packets have not come (#1192). */
         private val CAPTURE_GRACE = 500.milliseconds

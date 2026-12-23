@@ -5490,6 +5490,11 @@ public final class io/github/yuroyami/kiteplayer/subtitle/RgbaBitmap {
 
 public abstract interface class io/github/yuroyami/kiteplayer/subtitle/RgbaPixelSource {
 	public abstract fun copyInto ([BI)V
+	public fun sharedPixels ()[B
+}
+
+public final class io/github/yuroyami/kiteplayer/subtitle/RgbaPixelSource$DefaultImpls {
+	public static fun sharedPixels (Lio/github/yuroyami/kiteplayer/subtitle/RgbaPixelSource;)[B
 }
 
 public final class io/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix : java/lang/Enum {

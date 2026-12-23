@@ -116,6 +116,9 @@ class SubtitleFilesTest {
         assertEquals(2_000_000L, picture.endMicros, "the clearing set did not end the picture")
         val region = picture.regions.single()
         assertEquals(listOf(10, 20, 4, 2, 1920, 1080), listOf(region.x, region.y, region.width, region.height, region.canvasWidth, region.canvasHeight))
+        assertNotNull(region.bitmap.source, "a film's worth of such pictures would stay unpacked (#1094)")
+        assertEquals(4 * 2 * 4, region.bitmap.pixels.size)
+        assertTrue(region.bitmap.pixels.any { it != 0.toByte() })
     }
 
     @Test

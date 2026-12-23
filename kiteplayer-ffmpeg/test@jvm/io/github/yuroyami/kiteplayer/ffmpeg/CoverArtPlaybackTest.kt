@@ -35,6 +35,7 @@ class CoverArtPlaybackTest {
                     cover.bytes.size > 1_000 && cover.bytes[0] == 0xFF.toByte() && cover.bytes[1] == 0xD8.toByte(),
                     "the cover is ${cover.bytes.size} bytes starting ${cover.bytes.take(4)}, with video $video",
                 )
+                assertEquals(cover, player.inspect(MediaItem(file.absolutePath), cover = true).coverArt, "an inspection reads the same (#1330)")
             } finally {
                 player.closeAndAwait()
             }

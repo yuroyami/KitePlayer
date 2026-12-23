@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KitePlayerJava` has `requestSeekBy`, `readPlaylistEntriesAsync` and `reconfigureAsync`, and Java
+  can make an `Interstitial` with every setting and a `ProbeDepth.Custom` in milliseconds.
 - `TimedMetadata`, a timed event for each ID3 tag inside an HLS segment or an MPEG transport stream.
   `texts` has the title and the other text frames, and `id3` has the whole tag (#1416).
 - `PlaybackStats.transport` says how good the link of an SRT stream is: the packets that arrived,

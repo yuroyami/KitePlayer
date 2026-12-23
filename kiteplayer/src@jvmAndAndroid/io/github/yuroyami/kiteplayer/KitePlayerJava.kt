@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
+import java.util.function.Consumer
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -279,6 +280,18 @@ public class KitePlayerJava(
     public fun readPlaylistAsync(uri: String, headers: Map<String, String> = emptyMap()): CompletableFuture<List<MediaItem>> =
         calls.future { player.readPlaylist(uri, headers) }
 
+    /** `KitePlayer.readPlaylistEntries`: the entries of the playlist file at [uri], with what the list says of each. */
+    @JvmOverloads
+    public fun readPlaylistEntriesAsync(uri: String, headers: Map<String, String> = emptyMap()): CompletableFuture<List<PlaylistEntry>> =
+        calls.future { player.readPlaylistEntries(uri, headers) }
+
+    /**
+     * `KitePlayer.reconfigure`: changes the settings of a player that plays (#1246). [change] runs on
+     * the player's own thread and must only set fields of the builder it is given.
+     */
+    public fun reconfigureAsync(change: Consumer<PlayerConfigBuilder>): CompletableFuture<Void?> =
+        launchCall { player.reconfigure { change.accept(this) } }
+
     /** `KitePlayer.openPlaylist`: the playlist file at [uri] as the queue, from [startIndex] (#650). */
     @JvmOverloads
     public fun openPlaylistAsync(
@@ -388,6 +401,12 @@ public class KitePlayerJava(
     @JvmOverloads
     public fun requestSeek(positionMillis: Long, mode: SeekMode = SeekMode.KeyframeThenRefine) {
         player.requestSeek(positionMillis.milliseconds, mode)
+    }
+
+    /** `KitePlayer.requestSeekBy`: [offsetMillis] on from here, or back when it is negative. Returns at once. */
+    @JvmOverloads
+    public fun requestSeekBy(offsetMillis: Long, mode: SeekMode = SeekMode.KeyframeThenRefine) {
+        player.requestSeekBy(offsetMillis.milliseconds, mode)
     }
 
     /** `KitePlayer.setAudioDelay`, in milliseconds. */

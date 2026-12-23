@@ -17,7 +17,7 @@ class JavaReachTest {
     private val classes: List<Class<*>> = listOf(KitePlayerJava::class.java, KitePlayer::class.java)
         .map { File(it.protectionDomain.codeSource.location.toURI()) }.distinct()
         .flatMap(::classNamesIn)
-        .filter { it.startsWith("io.github.yuroyami.kiteplayer") }
+        .filter { it.startsWith("io.github.yuroyami.kiteplayer") && !it.startsWith("io.github.yuroyami.kiteplayer.internal.") }
         .mapNotNull { name -> runCatching { Class.forName(name, false, javaClass.classLoader) }.getOrNull() }
         .filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic && !it.isAnonymousClass }
 
@@ -64,10 +64,11 @@ class JavaReachTest {
                     made.parameterTypes.last().simpleName == "DefaultConstructorMarker" &&
                     constructors.any { Modifier.isPrivate(it.modifiers) && it.parameterCount == made.parameterCount - 1 }
             }
-            marked && !visible
+            // Nobody makes an abstract or a sealed class itself.
+            marked && !visible && !Modifier.isAbstract(type.modifiers)
         }
         assertTrue(MediaItem::class.java in hidden, "the reflection found only $hidden")
-        val missing = hidden.filterNot(::hasFactory).map { it.simpleName }.toSortedSet()
+        val missing = hidden.filterNot(::hasFactory).map { it.name.substringAfterLast('.').replace('$', '.') }.toSortedSet()
         assertEquals(NOT_MADE_BY_AN_APP, missing, "a public value that Java cannot make, or one that it can make now")
     }
 

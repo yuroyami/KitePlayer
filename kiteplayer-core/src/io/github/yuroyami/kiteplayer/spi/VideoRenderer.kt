@@ -122,6 +122,14 @@ public interface VideoRenderer : AutoCloseable {
     public val appliesAdjustments: Boolean get() = true
 
     /**
+     * True when this renderer also draws [io.github.yuroyami.kiteplayer.VideoAdjustments.gamma],
+     * a power curve that a colour matrix cannot express (#1424). A renderer that draws the matrix
+     * alone answers false, and the engine sends the same warning while gamma is not 1. The default
+     * is [appliesAdjustments].
+     */
+    public val appliesGamma: Boolean get() = appliesAdjustments
+
+    /**
      * Whether to dim the picture while it flashes (#500), told on attach and on every change like
      * [setAdjustments]. A renderer with a guard runs [VideoFlashGuard] on what it draws; only an
      * Apple renderer reads the system setting for [io.github.yuroyami.kiteplayer.FlashGuard.FollowSystem].
@@ -259,7 +267,8 @@ public interface VideoRenderer : AutoCloseable {
      * Surface loss, surface return, refresh changes, colour limits, hard failure.
      *
      * The engine collects this feed. [RendererEvent.SurfaceLost] and [RendererEvent.Failed] become
-     * warnings, and a failed renderer is detached. [RendererEvent.ToneMapEngaged] is what lets
+     * warnings, and a failed renderer is detached. [RendererEvent.FrameFailed] is a warning too, and
+     * the renderer stays. [RendererEvent.ToneMapEngaged] is what lets
      * `PlaybackWarning.HdrToneMapped` fire, since only the renderer knows whether it actually tone
      * mapped, and [RendererEvent.ColorApproximated] becomes `PlaybackWarning.ColorApproximated`.
      * [RendererEvent.VsyncChanged] reaches the running schedule, [RendererEvent.FramePresented]
@@ -381,7 +390,16 @@ public sealed interface RendererEvent {
     public data class ColorApproximated(val detail: String) : RendererEvent
 
     /**
-     * The renderer failed in a way it cannot recover from.
+     * One picture, or one subtitle image, could not be drawn, and [detail] says why. The renderer
+     * is fine and wants the next picture, so the engine keeps it and warns
+     * [io.github.yuroyami.kiteplayer.PlaybackWarning.FrameNotDrawn] once for each [detail] of an
+     * item (#1391). A renderer may publish it for every such picture.
+     */
+    public data class FrameFailed(val detail: String) : RendererEvent
+
+    /**
+     * The renderer failed in a way it cannot recover from. One picture that did not draw is a
+     * [FrameFailed], and a Surface that went away is a [SurfaceLost].
      *
      * The engine DETACHES it and carries on without a picture, warning
      * `PlaybackWarning.RendererFailed` as it does. It does not build a replacement: there is no

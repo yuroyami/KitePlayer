@@ -5,8 +5,8 @@ The README's platform tables were written by hand and drifted from the module fi
 two things that are facts of the code:
 
   - the platforms each published module's module.yaml declares, and
-  - the capability flags each video renderer overrides: appliesAdjustments, showsHdr, projects,
-    blendsFrames and composesDolbyVision.
+  - the capability flags each video renderer overrides: appliesAdjustments, appliesGamma, showsHdr,
+    projects, blendsFrames and composesDolbyVision.
 
     python3 scripts/capabilities.py           # exits 1, naming the drift, when docs/capabilities.md is stale
     python3 scripts/capabilities.py --write   # writes docs/capabilities.md again
@@ -40,6 +40,7 @@ RENDERER_SOURCES = ["kiteplayer-output", "kiteplayer-compose-video"]
 # Each flag, its default in VideoRenderer, and how the table names an override.
 FLAGS = [
     ("appliesAdjustments", "picture controls", True),
+    ("appliesGamma", "gamma", True),
     ("showsHdr", "HDR on an HDR screen", False),
     ("projects", "360 degree video", False),
     ("blendsFrames", "smooth motion", False),
@@ -115,7 +116,10 @@ def renderers():
                         flags[flag] = "yes" if re.search(r"override fun projects\(", body) else "no"
                         continue
                     over = re.search(rf"override val {flag}: Boolean(?:\s*get\(\))?\s*(?:=\s*(true|false)\b)?", body)
-                    if not over:
+                    if not over and flag == "appliesGamma":
+                        # Its default is the renderer's own answer for the other controls (#1424).
+                        flags[flag] = flags["appliesAdjustments"]
+                    elif not over:
                         flags[flag] = "yes" if default else "no"
                     elif over.group(1):
                         flags[flag] = "yes" if over.group(1) == "true" else "no"

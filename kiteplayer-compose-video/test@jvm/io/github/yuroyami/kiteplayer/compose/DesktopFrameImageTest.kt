@@ -78,6 +78,8 @@ class DesktopFrameImageTest {
     fun `a published frame keeps its own pixels after the next frame is written`() {
         val pool = FrameImagePool()
         try {
+            // The first picture of a size is a plain image, and playback starts with the next.
+            pool.imageFor(rgba(4, 4, 1), 4, 4)
             val first = pool.imageFor(rgba(4, 4, 10), 4, 4)
             val second = pool.imageFor(rgba(4, 4, 250), 4, 4)
             assertEquals(10, red(first.image), "the first frame draws its own pixels, not the newest")

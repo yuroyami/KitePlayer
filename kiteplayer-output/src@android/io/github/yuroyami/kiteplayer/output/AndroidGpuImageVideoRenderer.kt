@@ -287,7 +287,7 @@ public class AndroidGpuImageVideoRenderer(
             beforeRender = { timestamp ->
                 bridge.prepareFrame(
                     timestamp, direct.size, direct.rotationDegrees, direct.colorSpace, direct.mirrored, direct.crop,
-                    direct.generation,
+                    direct.generation, direct.pts,
                 )
             },
             onRenderFailed = bridge::cancelFrame,
@@ -329,9 +329,19 @@ public class AndroidGpuImageVideoRenderer(
         if (!closed.value) bridge.setViewport(width, height, scale)
     }
 
-    /** The viewer's turn reaches the picture where Compose draws it; here it only sizes the buffer (#428). */
+    /** Compose scales the picture; here the mode only sizes the buffer, so Fill keeps its detail (#1403). */
+    override fun setScaleMode(mode: io.github.yuroyami.kiteplayer.VideoScale) {
+        if (!closed.value) bridge.setScaleMode(mode)
+    }
+
+    /**
+     * The viewer's turn and zoom reach the picture where Compose draws it; here they only size the
+     * buffer (#428, #1403).
+     */
     override fun setTransform(transform: io.github.yuroyami.kiteplayer.VideoTransform) {
-        if (!closed.value) bridge.setQuarterTurned(transform.rotationDegrees == 90 || transform.rotationDegrees == 270)
+        if (closed.value) return
+        bridge.setQuarterTurned(transform.rotationDegrees == 90 || transform.rotationDegrees == 270)
+        bridge.setZoom(transform.zoom)
     }
 
     /**
@@ -391,7 +401,11 @@ public class AndroidGpuImageVideoRenderer(
         try {
             val presentsFrame = frame.presentsFrame
             onImage(frame)
-            if (presentsFrame) presented.incrementAndGet()
+            if (presentsFrame) {
+                presented.incrementAndGet()
+                // Best effort: Compose draws the image next, and the window reports no single one.
+                frame.pts?.let { eventFlow.tryEmit(RendererEvent.FramePresented(it, atNanos = System.nanoTime(), exact = false)) }
+            }
         } catch (failure: Exception) {
             frame.close()
             bridgeFailed(failure)
@@ -553,6 +567,13 @@ public class AndroidGpuImageFrame internal constructor(
     /** False for an image that shows a frame already presented by its mix (#696), so it counts once. */
     @Volatile internal var presentsFrame: Boolean = true
 
+    /** True when the picture controls are drawn into [bitmap] already, so its drawer applies none. */
+    @Volatile public var appliesAdjustments: Boolean = false
+        internal set
+
+    /** The time of the frame it shows, or null when nobody told it. */
+    @Volatile internal var pts: io.github.yuroyami.kiteplayer.Pts? = null
+
     override fun close() {
         if (closed.compareAndSet(false, true)) release()
     }
@@ -672,6 +693,7 @@ private class OesRgbaBridge(
         mirrored: Boolean = false,
         crop: PictureCrop? = null,
         generation: Generation = Generation.Initial,
+        pts: io.github.yuroyami.kiteplayer.Pts? = null,
     ) {
         if (closed) return
         check(size.width > 0 && size.height > 0) {
@@ -687,6 +709,7 @@ private class OesRgbaBridge(
                     mirrored,
                     crop,
                     generation = generation,
+                    pts = pts,
                 ),
             ),
         ) { "Android GPU image renderer stopped accepting frame configurations" }
@@ -713,6 +736,23 @@ private class OesRgbaBridge(
     private var viewScale = 1f
     private var quarterTurned = false
     private var wholePicture = false
+    private var scaleMode = io.github.yuroyami.kiteplayer.VideoScale.Fit
+    private var zoomStep = 1f
+
+    /** Takes how the picture covers the view, which says how many of its pixels are seen (#1403). */
+    fun setScaleMode(mode: io.github.yuroyami.kiteplayer.VideoScale) {
+        if (scaleMode == mode) return
+        scaleMode = mode
+        requestViewport()
+    }
+
+    /** Takes the viewer's zoom, in [gpuZoomStep]s: every new size builds the output queue again (#1403). */
+    fun setZoom(zoom: Float) {
+        val step = gpuZoomStep(zoom)
+        if (zoomStep == step) return
+        zoomStep = step
+        requestViewport()
+    }
 
     fun setViewport(width: Int, height: Int, scale: Float) {
         viewWidth = width
@@ -745,7 +785,7 @@ private class OesRgbaBridge(
             physicalGpuViewport(viewHeight, viewWidth, viewScale)
         } else {
             physicalGpuViewport(viewWidth, viewHeight, viewScale)
-        }?.copy(whole = wholePicture)
+        }?.copy(whole = wholePicture, scale = scaleMode, zoom = zoomStep)
         if (requestedViewport.getAndSet(viewport) == viewport) return
         if (!handler.post {
                 runCatching(state::viewportChanged).onFailure(reportFailure)
@@ -1070,7 +1110,8 @@ internal class GlState private constructor(
             if (crop != null && bufferSize != null) cropTextureTransform(transform, crop, bufferSize)
             makeCurrent(outputSurface)
             val seed = (debandSeed.getAndIncrement() % 1024).toFloat()
-            val adjusted = dimGlAdjust(adjust.get(), flashFactor(sourceSize))
+            val controls = adjust.get()
+            val adjusted = dimGlAdjust(controls, flashFactor(sourceSize))
             val upscaler = upscalerFor(sourceSize, outputSize)
             val nextIndex = if (smooth) {
                 ensureSmooth(outputSize)
@@ -1106,7 +1147,7 @@ internal class GlState private constructor(
             }
             glCheck("draw external texture")
             if (!smooth) {
-                swapOutput(timestamp)
+                swapOutput(timestamp, OutputFacts(controls != null, frameConfiguration.pts))
                 reservedOutputs = 0
                 return
             }
@@ -1138,7 +1179,7 @@ internal class GlState private constructor(
                 GLES20.glViewport(0, 0, outputSize.width, outputSize.height)
                 program.draw(shown, smoothTextures[nextIndex], draw.weight)
                 glCheck("draw smooth motion's picture")
-                swapOutput(draw.timestampNanos)
+                swapOutput(draw.timestampNanos, OutputFacts(controls != null, frameConfiguration.pts))
                 reservedOutputs--
             }
             shownIndex = nextIndex
@@ -1152,8 +1193,17 @@ internal class GlState private constructor(
         }
     }
 
+    /** What an output's image cannot say: whether the picture controls are in it, and its frame's time. */
+    private class OutputFacts(val adjusted: Boolean, val pts: io.github.yuroyami.kiteplayer.Pts?)
+
+    /** The facts of the outputs on their way, by timestamp. */
+    private val outputFacts = java.util.concurrent.ConcurrentHashMap<Long, OutputFacts>()
+
     /** Finishes the drawn output and queues it to the ImageReader with [timestampNanos]. */
-    private fun swapOutput(timestampNanos: Long) {
+    private fun swapOutput(timestampNanos: Long, facts: OutputFacts) {
+        // Outputs of a queue that was closed are never asked for, and they are few.
+        if (outputFacts.size > MAX_OUTPUT_FACTS) outputFacts.clear()
+        outputFacts[timestampNanos] = facts
         // API 33 exposes Image.getFence(), so that path waits on a second handler and lets this
         // GL thread pipeline subsequent blits. API 29-32 have no public acquire-fence API for
         // Bitmap; glFinish is the portable correctness fallback there.
@@ -1390,7 +1440,11 @@ internal class GlState private constructor(
                     queue.rotationDegrees,
                     lease::close,
                     queue.mirrored,
-                ),
+                ).also {
+                    val facts = outputFacts.remove(acquired.timestamp)
+                    it.appliesAdjustments = facts?.adjusted == true
+                    it.pts = facts?.pts
+                },
             )
         } catch (failure: Throwable) {
             val outcomeWasPending = if (registered) {
@@ -1910,6 +1964,8 @@ internal class GlState private constructor(
         )
 
         const val UPSCALE_LOG_TAG = "KiteGpuBridge"
+
+        const val MAX_OUTPUT_FACTS = 32
 
         /**
          * The Android half: the engine's ONE colour-matrix law and its gamma curve, packed for
@@ -2493,6 +2549,8 @@ internal data class FrameConfiguration(
     val discarded: Boolean = false,
     /** The frame's generation, so smooth motion never mixes across a seek or a switch (#696). */
     val generation: Generation = Generation.Initial,
+    /** The frame's own time, told once it is handed over (#1423). */
+    val pts: io.github.yuroyami.kiteplayer.Pts? = null,
 )
 
 /**
@@ -2524,7 +2582,19 @@ internal data class GpuViewport(
     val height: Int,
     /** True while the client draws a view into a 360 degree picture, which then goes whole (#460). */
     val whole: Boolean = false,
+    /** How the client scales the picture into the view (#1403). */
+    val scale: io.github.yuroyami.kiteplayer.VideoScale = io.github.yuroyami.kiteplayer.VideoScale.Fit,
+    /** The viewer's zoom, as [gpuZoomStep] gives it (#1403). */
+    val zoom: Float = 1f,
 )
+
+/**
+ * The zoom a buffer is sized for: the next of a few steps, so that a pinch does not build a new
+ * output queue for each of its movements (#1403). A zoom out keeps the size of no zoom.
+ */
+internal fun gpuZoomStep(zoom: Float): Float = GPU_ZOOM_STEPS.firstOrNull { zoom <= it } ?: GPU_ZOOM_STEPS.last()
+
+private val GPU_ZOOM_STEPS = floatArrayOf(1f, 1.5f, 2f, 3f, 4f)
 
 /** The longest side of a 360 degree picture handed over whole (#460), which bounds its six buffers. */
 internal const val WHOLE_PICTURE_MAX_SIDE: Int = 4096
@@ -2556,7 +2626,10 @@ internal fun physicalGpuViewport(width: Int, height: Int, scale: Float): GpuView
 }
 
 /**
- * Fits the unrotated RGBA buffer into the physical display footprint.
+ * Sizes the unrotated RGBA buffer for the footprint the picture has on the display: the largest
+ * area that fits the view, the smallest that covers it under Fill, the view itself under Stretch,
+ * each times the zoom (#1403). What overhangs the view counts, because the client draws the buffer
+ * that large.
  *
  * Pixel aspect is reflected in the target footprint, while the original [VideoSize] remains frame
  * metadata for Compose layout. A quarter turn swaps the fitted footprint back into the unrotated
@@ -2567,7 +2640,9 @@ internal fun physicalGpuViewport(width: Int, height: Int, scale: Float): GpuView
  * The buffer never grows past the source unless [allowUpscale] says otherwise, because enlarging
  * here would spend memory on pixels the drawing step can invent just as well. [allowUpscale] is
  * what a requested kernel sets, and only that: on Android the drawing step CANNOT invent them any
- * better, so the enlargement has to happen where the kernel is.
+ * better, so the enlargement has to happen where the kernel is. It enlarges to the fitted area and
+ * no further: the queue holds six buffers, and one for a filled or zoomed 4K screen would take
+ * hundreds of megabytes.
  */
 internal fun fittedGpuOutputSize(
     sourceSize: VideoSize,
@@ -2582,24 +2657,27 @@ internal fun fittedGpuOutputSize(
     val quarterTurned = rotation == 90 || rotation == 270
     val contentWidth = (if (quarterTurned) sourceSize.height else displayWidth).toLong()
     val contentHeight = (if (quarterTurned) displayWidth else sourceSize.height).toLong()
-    val fitsByHeight = contentWidth * viewport.height <= contentHeight * viewport.width
-    val footprintWidth: Int
-    val footprintHeight: Int
-    if (fitsByHeight) {
-        footprintHeight = viewport.height
-        footprintWidth = (contentWidth * viewport.height / contentHeight).toInt().coerceAtLeast(1)
-    } else {
-        footprintWidth = viewport.width
-        footprintHeight = (contentHeight * viewport.width / contentWidth).toInt().coerceAtLeast(1)
+    val narrower = contentWidth * viewport.height <= contentHeight * viewport.width
+    val byHeight = (contentWidth * viewport.height / contentHeight).coerceIn(1, Int.MAX_VALUE.toLong()) to viewport.height.toLong()
+    val byWidth = viewport.width.toLong() to (contentHeight * viewport.width / contentWidth).coerceIn(1, Int.MAX_VALUE.toLong())
+    val fitted = if (narrower) byHeight else byWidth
+    val shown = when (viewport.scale) {
+        io.github.yuroyami.kiteplayer.VideoScale.Fit -> fitted
+        io.github.yuroyami.kiteplayer.VideoScale.Fill -> if (narrower) byWidth else byHeight
+        io.github.yuroyami.kiteplayer.VideoScale.Stretch -> viewport.width.toLong() to viewport.height.toLong()
     }
-    val desiredWidth = if (quarterTurned) footprintHeight else footprintWidth
-    val desiredHeight = if (quarterTurned) footprintWidth else footprintHeight
-    return VideoSize(
-        width = (if (allowUpscale) desiredWidth else minOf(sourceSize.width, desiredWidth))
-            .coerceAtLeast(1),
-        height = (if (allowUpscale) desiredHeight else minOf(sourceSize.height, desiredHeight))
-            .coerceAtLeast(1),
-    )
+    val zoom = viewport.zoom.coerceAtLeast(1f).toDouble()
+
+    /** One axis of the buffer, from the source's own [stored] pixels, the [area] shown and the [fit]. */
+    fun axis(stored: Int, area: Long, fit: Long): Int {
+        val wanted = minOf(stored.toLong(), (area * zoom).toLong())
+        return (if (allowUpscale) maxOf(wanted, fit) else wanted).toInt().coerceAtLeast(1)
+    }
+    return if (quarterTurned) {
+        VideoSize(axis(sourceSize.width, shown.second, fitted.second), axis(sourceSize.height, shown.first, fitted.first))
+    } else {
+        VideoSize(axis(sourceSize.width, shown.first, fitted.first), axis(sourceSize.height, shown.second, fitted.second))
+    }
 }
 
 internal data class MatchedFrameConfiguration(

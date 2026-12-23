@@ -26,8 +26,8 @@ internal actual class FrameImagePool actual constructor() {
  * backend is refused with UnsupportedFrameType, reported once and then not attempted again.
  */
 internal actual fun kiteCodecRgbaConverter(): FrameConverter {
-    val buffers = SoftwareConverter.Buffers()
-    return FrameConverter({ frame ->
+    var buffers = SoftwareConverter.Buffers()
+    return FrameConverter(trim = { buffers = SoftwareConverter.Buffers() }, toRgba = { frame ->
         // The near end of the measured upload window, before any pixel is read.
         KiteVideoUploadProfiler.frameStarted()
         val rgba = SoftwareConverter.toRgba(frame.asKiteFFmpegFrame(), buffers)

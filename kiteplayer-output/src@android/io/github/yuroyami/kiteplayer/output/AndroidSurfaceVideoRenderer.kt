@@ -232,6 +232,12 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      */
     private val videoColorMatrix = atomic<FloatArray?>(null)
 
+    /** The picture controls while their gamma is not 1: a colour filter has no power curve, so the pixels take them (#1424). */
+    private val pixelAdjustments = atomic<io.github.yuroyami.kiteplayer.VideoAdjustments?>(null)
+
+    /** Reusable pixels for [pixelAdjustments]. Worker thread only. */
+    private var adjustedArgb = IntArray(0)
+
     /** The size of the last canvas the worker locked. The overlay drawn into it covers it whole. */
     private val lastCanvasSize = atomic<VideoSize?>(null)
 
@@ -1000,7 +1006,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             // cleared shows it.
             canvas.clearToBlack()
             noteCanvasSize(canvas.width, canvas.height)
-            target.setVideoColorMatrix(dimColorMatrix(videoColorMatrix.value, flashFactor))
+            val inPixels = pixelAdjustments.value
+            target.setVideoColorMatrix(if (inPixels != null) null else dimColorMatrix(videoColorMatrix.value, flashFactor))
             val layout = frameLayout(
                 canvas.width, canvas.height, size, rotationDegrees, scaleMode.value,
                 videoTransform.value, mirrored, crop,
@@ -1010,7 +1017,11 @@ public class AndroidSurfaceVideoRenderer internal constructor(
                     "a ${size.width}x${size.height} frame has no place on a ${canvas.width}x${canvas.height} canvas",
                 )
             } else {
-                canvas.drawFrame(picture, size.width, size.height, layout)
+                val shown = if (inPixels == null) picture else {
+                    if (adjustedArgb.size != picture.size) adjustedArgb = IntArray(picture.size)
+                    adjustedArgb.also { adjustArgb(picture, inPixels, flashFactor, it) }
+                }
+                canvas.drawFrame(shown, size.width, size.height, layout)
                 overlay.value?.let { active ->
                     if (active.images.isNotEmpty()) drawOverlay(canvas, active)
                 }
@@ -1030,7 +1041,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         if (postFailure != null) return lost(postFailure.message ?: "the Surface refused the finished picture")
         if (drawFailure != null) {
             val detail = drawFailure.message ?: "drawing the picture failed"
-            if (redraw) eventFlow.tryEmit(RendererEvent.Failed(detail)) else failFrame(detail)
+            if (redraw) eventFlow.tryEmit(RendererEvent.FrameFailed(detail)) else failFrame(detail)
             return false
         }
         if (redraw) {
@@ -1120,7 +1131,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     /** Counts the frame and reports why. The Surface is fine; this frame was not. */
     private fun failFrame(detail: String) {
         failed.incrementAndGet()
-        eventFlow.tryEmit(RendererEvent.Failed(detail))
+        eventFlow.tryEmit(RendererEvent.FrameFailed(detail))
     }
 
     /** Closes and counts a frame nobody will draw. */
@@ -1253,6 +1264,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     }
 
     override fun setAdjustments(adjustments: io.github.yuroyami.kiteplayer.VideoAdjustments) {
+        pixelAdjustments.value = adjustments.takeIf { it.gamma != 1f }
         videoColorMatrix.value = if (adjustments.isIdentity) {
             null
         } else {
@@ -1322,11 +1334,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         }
         runCatching { directTarget.update(surface) }
             .onFailure { failure ->
-                eventFlow.tryEmit(
-                    RendererEvent.Failed(
-                        failure.message ?: "MediaCodec could not switch its output Surface",
-                    ),
-                )
+                // The decoder prepares its own recovery, and it needs this renderer for that (#1391).
+                reportSurfaceLost(failure.message ?: "MediaCodec could not switch its output Surface")
             }
         // A hop onto the drawing thread here once waited behind every frame still to be drawn,
         // for as long as frames kept coming, and Android reported the app as not responding.

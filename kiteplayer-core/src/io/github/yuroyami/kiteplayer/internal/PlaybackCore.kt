@@ -1409,7 +1409,7 @@ internal class PlaybackCore(
     /** The renderers already warned that they draw no anaglyph, for this item (#697). */
     private val stereo3dWarned = mutableListOf<VideoRenderer>()
 
-    /** The renderers already warned that they do not draw the picture controls (#610). */
+    /** The renderers already warned that they do not draw every picture control that is set (#610). */
     private val adjustmentsWarned = mutableListOf<VideoRenderer>()
 
     /**
@@ -1418,7 +1418,8 @@ internal class PlaybackCore(
      */
     private fun warnIfAdjustmentsIgnored(renderer: VideoRenderer?) {
         renderer ?: return
-        if (videoAdjustments.isIdentity || renderer.appliesAdjustments) return
+        val drawn = renderer.appliesAdjustments && (videoAdjustments.gamma == 1f || renderer.appliesGamma)
+        if (videoAdjustments.isIdentity || drawn) return
         if (adjustmentsWarned.any { it === renderer }) return
         adjustmentsWarned += renderer
         val name = ((renderer as? AttachableRenderer)?.delegate ?: renderer)::class.simpleName ?: "renderer"
@@ -4223,6 +4224,9 @@ internal class PlaybackCore(
     /** The renderer's colour limits already warned about this open, by detail. Reset with the session. */
     private val colorLimitsWarned = mutableSetOf<String>()
 
+    /** The reasons for a picture that was not drawn already warned about this open. Reset with the session. */
+    private val frameFailuresWarned = mutableSetOf<String>()
+
     /**
      * The video stream currently being fed to the renderer, or -1.
      *
@@ -4301,6 +4305,11 @@ internal class PlaybackCore(
                         is RendererEvent.ColorApproximated ->
                             if (colorLimitsWarned.add(event.detail)) {
                                 warn(PlaybackWarning.ColorApproximated(event.detail))
+                            }
+                        // One bad picture says nothing about the next, so the renderer stays (#1391).
+                        is RendererEvent.FrameFailed ->
+                            if (frameFailuresWarned.size < MAX_FRAME_FAILURES_WARNED && frameFailuresWarned.add(event.detail)) {
+                                warn(PlaybackWarning.FrameNotDrawn(event.detail))
                             }
                         is RendererEvent.SurfaceAvailable -> Unit
                         is RendererEvent.VsyncChanged ->
@@ -4467,6 +4476,7 @@ internal class PlaybackCore(
         toneMapWarned = false
         videoDynamicRange = io.github.yuroyami.kiteplayer.VideoDynamicRange.Standard
         colorLimitsWarned.clear()
+        frameFailuresWarned.clear()
         projectionWarned.clear()
         stereo3dWarned.clear()
         pendingVideoRecovery = null
@@ -12761,6 +12771,7 @@ internal class PlaybackCore(
         toneMapWarned = false
         videoDynamicRange = io.github.yuroyami.kiteplayer.VideoDynamicRange.Standard
         colorLimitsWarned.clear()
+        frameFailuresWarned.clear()
         projectionWarned.clear()
         stereo3dWarned.clear()
         videoRecoveryAttempted = false
@@ -20792,6 +20803,9 @@ private suspend fun inspectRuns(
 
 /** How many packets an inspection reads for a cover, which FFmpeg gives before every other packet. */
 private const val COVER_PACKET_LIMIT = 16
+
+/** How many reasons for a picture that was not drawn an item warns about; a reason can hold a changing number. */
+private const val MAX_FRAME_FAILURES_WARNED = 16
 
 /** The cover picture of [source] as the file holds it, from the one packet it is in, or null (#1330). */
 private suspend fun readCover(source: io.github.yuroyami.kiteplayer.spi.PlayerMediaSource): io.github.yuroyami.kiteplayer.CoverArt? {

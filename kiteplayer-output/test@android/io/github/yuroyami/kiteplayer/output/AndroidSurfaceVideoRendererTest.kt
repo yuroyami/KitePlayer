@@ -402,7 +402,7 @@ class AndroidSurfaceVideoRendererTest {
         val bad = TestFrame()
         val good = TestFrame()
         assertTrue(r.present(bad, 0))
-        withTimeout(5_000) { r.events.filterIsInstance<RendererEvent.Failed>().first() }
+        withTimeout(5_000) { r.events.filterIsInstance<RendererEvent.FrameFailed>().first() }
         assertTrue(r.present(good, 0))
         awaitPresented(r, 1)
         r.close()
@@ -430,9 +430,9 @@ class AndroidSurfaceVideoRendererTest {
         val short = TestFrame()
         val long = TestFrame()
         assertTrue(r.present(short, 0))
-        withTimeout(5_000) { r.events.filterIsInstance<RendererEvent.Failed>().first() }
+        withTimeout(5_000) { r.events.filterIsInstance<RendererEvent.FrameFailed>().first() }
         assertTrue(r.present(long, 0))
-        withTimeout(5_000) { r.events.filterIsInstance<RendererEvent.Failed>().take(2).toList() }
+        withTimeout(5_000) { r.events.filterIsInstance<RendererEvent.FrameFailed>().take(2).toList() }
         r.close()
         assertEquals(2L, r.failedFrames)
         assertEquals(0L, r.presentedFrames, "no partial picture is ever drawn")
@@ -501,7 +501,7 @@ class AndroidSurfaceVideoRendererTest {
         target.throwOnDraw = IllegalStateException("draw blew up")
         val r = renderer(target)
         assertTrue(r.present(TestFrame(), 0))
-        withTimeout(5_000) { r.events.filterIsInstance<RendererEvent.Failed>().first() }
+        withTimeout(5_000) { r.events.filterIsInstance<RendererEvent.FrameFailed>().first() }
         r.close()
         assertEquals(1, target.postedAfterDrawThrew.get(), "a successful lock always reaches unlockCanvasAndPost")
         assertEquals(1L, r.failedFrames)
@@ -927,6 +927,30 @@ class AndroidSurfacePictureClearTest {
             assertTrue(blanked.poll(5, TimeUnit.SECONDS) === surface, "the Surface was blanked through EGL")
             Thread.sleep(100)
             assertEquals(0, screen.posts.get(), "no canvas took the Surface from the next decoder")
+        } finally {
+            renderer.close()
+        }
+    }
+
+    /** The decoder rebuilds itself after a refused switch, and it needs this renderer for that (#1391). */
+    @Test
+    fun aDecoderThatRefusesTheSurfaceLosesTheSurfaceAndNotTheRenderer() = runBlocking {
+        val codec = MediaCodecSurfaceTarget()
+        val screen = FakeTarget()
+        val renderer = AndroidSurfaceVideoRenderer(
+            convert = exactConverter(),
+            target = SwitchingSurfaceCanvasTarget(codec, createDelegate = { screen }, blankSurface = { true }),
+            codecTarget = codec,
+            overlayConsumer = {},
+        )
+        try {
+            renderer.setSurface(liveSurface())
+            var refuses = false
+            codec.bind { if (refuses) throw IllegalStateException("the codec was taken back") }
+            refuses = true
+            renderer.setSurface(liveSurface())
+            val event = withTimeout(5_000) { renderer.events.first() }
+            assertEquals(RendererEvent.SurfaceLost("the codec was taken back"), event)
         } finally {
             renderer.close()
         }

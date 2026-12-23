@@ -71,6 +71,24 @@ class RendererEventLifetimeTest {
     }
 
     @Test
+    fun aPictureThatFailsToDrawKeepsTheRenderer() = runTest {
+        val renderer = ReplayingRenderer()
+        val harness = CoreHarness(this, renderer = null)
+        harness.core.attachRenderer(renderer)
+        harness.open()
+        harness.core.play()
+        harness.run(500.milliseconds)
+        val before = renderer.presented
+        repeat(3) { renderer.feed.tryEmit(RendererEvent.FrameFailed("out of memory")) }
+        harness.run(500.milliseconds)
+
+        assertTrue(renderer.presented > before, "one bad picture took the renderer off: $before frames, then ${renderer.presented}")
+        val told = harness.core.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.FrameNotDrawn>()
+        assertEquals(listOf("out of memory"), told.map { it.detail }, "the reason is told once")
+        harness.close()
+    }
+
+    @Test
     fun aClosedPlayerStopsCollectingItsRenderersEvents() = runTest {
         val renderer = ReplayingRenderer()
         val harness = CoreHarness(this, renderer = null)

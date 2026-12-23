@@ -125,6 +125,7 @@ class WebSphereViewTest {
                 mirrored = false,
                 crop = null,
                 dim = 1f,
+                pts = io.github.yuroyami.kiteplayer.Pts(0),
             )
             val look = WebLook(VideoScale.Fit, VideoTransform.Identity, VideoAdjustments.Identity, 0, SphereView(projection, view))
             pass.draw(width, height, picture, null, look)

@@ -33,6 +33,21 @@ class PictureControlsWarningTest {
         harness.close()
     }
 
+    /** A colour matrix has no power curve, and the gamma was left out with nothing said (#1424). */
+    @Test
+    fun aRendererThatDrawsAllButTheGammaIsWarnedAboutWhenGammaIsSet() = runTest {
+        val harness = CoreHarness(this)
+        harness.renderer!!.appliesGammaOverride = false
+        harness.openWithRenderer()
+        harness.core.post(CoreCommand.SetVideoAdjustments(VideoAdjustments(contrast = 1.5f), CompletableDeferred()))
+        harness.run(50.milliseconds)
+        assertTrue(harness.warned().isEmpty(), "a control that the renderer draws was warned about")
+        harness.core.post(CoreCommand.SetVideoAdjustments(VideoAdjustments(gamma = 1.8f), CompletableDeferred()))
+        harness.run(50.milliseconds)
+        assertEquals(1, harness.warned().size, "the warning came ${harness.warned().size} times")
+        harness.close()
+    }
+
     @Test
     fun aRendererThatDrawsTheControlsIsNotWarnedAbout() = runTest {
         val harness = CoreHarness(this)

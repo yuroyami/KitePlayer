@@ -1365,6 +1365,10 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             kind("RendererFailed")
             put("detail", warning.detail)
         }
+        is PlaybackWarning.FrameNotDrawn -> {
+            kind("FrameNotDrawn")
+            put("detail", warning.detail)
+        }
         is PlaybackWarning.OptionsUnused -> {
             kind("OptionsUnused")
             put("keys", strings(warning.keys))
@@ -2474,6 +2478,7 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
     val detail = o.str("detail").orEmpty()
     return when (o.str("t")) {
         "RendererFailed" -> PlaybackWarning.RendererFailed(detail)
+        "FrameNotDrawn" -> PlaybackWarning.FrameNotDrawn(detail)
         "OptionsUnused" -> PlaybackWarning.OptionsUnused(o.strings("keys").orEmpty())
         "DeinterlaceUnavailable" -> PlaybackWarning.DeinterlaceUnavailable(o.str("codec").orEmpty(), detail)
         "HardwareDecodeUnavailable" -> PlaybackWarning.HardwareDecodeUnavailable(o.str("codec").orEmpty(), o.str("reason").orEmpty())

@@ -520,6 +520,16 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- On Android, `KiteVideo` keeps the film's own pixels under `VideoScale.Fill` and zoom, where the
+  picture was soft (#1403).
+- `KiteVideo` holds a cover that is larger than the view at the size it is drawn, as one plain
+  image. A cover of 3000x3000 pixels held about 194 MB (#1442).
+- `PlayerConfig.frameEvents` gives an event for each frame in `KiteVideo`, on the web canvas and in
+  the iOS views too (#1423).
+- `VideoAdjustments.gamma` works in `KiteVideo` on every platform, and in `KitePlayerView` on
+  Android for software pictures. Where a renderer cannot draw it, the player warns (#1424).
+- One picture that fails to draw no longer takes the video off for good. The renderer stays, and
+  `PlaybackWarning.FrameNotDrawn` says why (#1391).
 - HLS interstitials: an empty ad list plays nothing and applies the resume offset, a live stream
   stays seekable during an ad, `seekToLiveEdge()` ends the ad, and an ad that must not be skipped
   plays at normal speed at most (#1481).

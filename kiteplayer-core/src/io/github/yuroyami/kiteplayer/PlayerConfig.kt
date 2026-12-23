@@ -53,7 +53,12 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
     public val progressInterval: Duration = 200.milliseconds,
     /** How often [KitePlayer.stats] is sampled. */
     public val statsInterval: Duration = 1.seconds,
-    /** Emit [PlayerEvent.FramePresented] per frame. Off by default: sixty events a second is a cost nobody should pay unasked. */
+    /**
+     * Emit [PlayerEvent.FramePresented] per frame. Off by default: sixty events a second is a cost
+     * nobody should pay unasked. Every renderer of KitePlayer reports its frames, and
+     * [PlayerEvent.FramePresented.exact] says whether the platform told the moment or the renderer
+     * did, as it handed the picture over (#1423).
+     */
     public val frameEvents: Boolean = false,
     /** The backends to build the pipeline from. Replace them for a test or a new platform. */
     public val backends: Backends = Backends(),

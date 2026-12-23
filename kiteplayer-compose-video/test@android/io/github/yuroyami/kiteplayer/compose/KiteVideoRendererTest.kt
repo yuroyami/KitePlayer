@@ -72,6 +72,12 @@ private class FakeHardwareRenderer : KiteVideoHardwareRenderer {
         this.quality = quality
     }
 
+    var adjustments: io.github.yuroyami.kiteplayer.VideoAdjustments? = null
+
+    override fun setAdjustments(adjustments: io.github.yuroyami.kiteplayer.VideoAdjustments) {
+        this.adjustments = adjustments
+    }
+
     var guardMode: io.github.yuroyami.kiteplayer.FlashGuard? = null
 
     override fun setFlashGuard(mode: io.github.yuroyami.kiteplayer.FlashGuard) {
@@ -207,6 +213,38 @@ class KiteVideoRendererTest {
                 hardware.quality,
                 "the WHOLE value must reach the GPU tier: it owns the two passes Compose cannot do",
             )
+        } finally {
+            h.renderer.close()
+        }
+    }
+
+    /** Android's colour filters have no power curve, so a gamma goes into the pixels, once (#1424). */
+    @Test
+    fun aGammaIsDrawnIntoThePixelsAndTheOtherControlsStayInTheFilter() {
+        val hardware = FakeHardwareRenderer()
+        val built = CopyOnWriteArrayList<Int>()
+        val h = Harness(
+            convert = { frame -> ByteArray(frame.size.width * frame.size.height * 4) { if (it % 4 == 3) -1 else 0x80.toByte() } },
+            makeImage = { rgba, w, h -> built += rgba[0].toInt() and 0xFF; FakeImage(w, h) },
+            hardwareRenderer = hardware,
+        )
+        try {
+            h.renderer.setAdjustments(io.github.yuroyami.kiteplayer.VideoAdjustments(contrast = 1.5f))
+            runBlocking { assertTrue(h.renderer.present(TestFrame(), 0L)) }
+            h.awaitPublished(1)
+            assertEquals(0x80, built.last(), "the filter draws the contrast, so the pixels must not")
+            assertFalse(h.published.last()!!.adjusted)
+            assertEquals(io.github.yuroyami.kiteplayer.VideoAdjustments.Identity, hardware.adjustments)
+            assertTrue(h.renderer.redrawsHeldPicture)
+
+            val gamma = io.github.yuroyami.kiteplayer.VideoAdjustments(gamma = 2f)
+            h.renderer.setAdjustments(gamma)
+            assertFalse(h.renderer.redrawsHeldPicture, "the held picture has no gamma in it, so the engine has to bring it again")
+            runBlocking { assertTrue(h.renderer.present(TestFrame(), 0L)) }
+            h.awaitPublished(2)
+            assertEquals(181, built.last(), "the square root of 128 / 255, times 255")
+            assertTrue(h.published.last()!!.adjusted)
+            assertEquals(gamma, hardware.adjustments)
         } finally {
             h.renderer.close()
         }

@@ -262,6 +262,8 @@ public class WebCanvasVideoRenderer(
             pictureCleared = false
             lastPresent = timeSource.markNow()
             presentedFrames++
+            // The page's compositor takes the canvas from here, and tells nobody when it shows it.
+            _events.tryEmit(RendererEvent.FramePresented(frame.pts, atNanos = WebMonotonicClock.nanos(), exact = false))
             if (keepDisplayAwake) WebDisplayAwake.framePresented()
             return true
         }

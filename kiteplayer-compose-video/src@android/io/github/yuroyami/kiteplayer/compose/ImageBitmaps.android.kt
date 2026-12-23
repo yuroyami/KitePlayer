@@ -41,8 +41,11 @@ internal actual class FrameImagePool actual constructor() {
 }
 
 internal actual fun kiteCodecRgbaConverter(): FrameConverter {
-    val buffers = SoftwareConverter.Buffers()
-    return FrameConverter({ frame -> SoftwareConverter.toRgba(frame.asKiteFFmpegFrame(), buffers) })
+    var buffers = SoftwareConverter.Buffers()
+    return FrameConverter(
+        toRgba = { frame -> SoftwareConverter.toRgba(frame.asKiteFFmpegFrame(), buffers) },
+        trim = { buffers = SoftwareConverter.Buffers() },
+    )
 }
 
 internal actual fun kiteCodecToneMaps(frame: VideoFrame): Boolean = SoftwareConverter.toneMapsHdr(frame.colorSpace)
@@ -96,6 +99,7 @@ private class AndroidKiteVideoHardwareRenderer(
                 requiresCommitFence = true,
                 release = frame::close,
                 mirrored = frame.mirrored,
+                adjusted = frame.appliesAdjustments,
             ),
         )
     }

@@ -346,6 +346,35 @@ class OutputGenerationLeaseBookTest {
         )
     }
 
+    /** Fill and zoom show more of the picture's own pixels than a fit does, so the buffer keeps them (#1403). */
+    @Test
+    fun gpuOutputKeepsThePixelsThatFillAndZoomShow() {
+        val fullHd = VideoSize(1920, 1080)
+        val portrait = GpuViewport(1080, 2340)
+        val fill = portrait.copy(scale = io.github.yuroyami.kiteplayer.VideoScale.Fill)
+
+        assertEquals(VideoSize(1080, 607), fittedGpuOutputSize(fullHd, 0, portrait))
+        assertEquals(fullHd, fittedGpuOutputSize(fullHd, 0, fill), "the covering area is larger than the film")
+        assertEquals(fullHd, fittedGpuOutputSize(fullHd, 90, GpuViewport(2340, 1080, scale = fill.scale)))
+        assertEquals(
+            VideoSize(1280, 720),
+            fittedGpuOutputSize(fullHd, 0, GpuViewport(640, 720, scale = fill.scale)),
+            "a covering area smaller than the film still saves memory",
+        )
+        assertEquals(VideoSize(1280, 720), fittedGpuOutputSize(fullHd, 0, GpuViewport(640, 480, zoom = 2f)))
+        assertEquals(fullHd, fittedGpuOutputSize(fullHd, 0, portrait.copy(zoom = 2f)))
+        assertEquals(
+            VideoSize(1080, 1080),
+            fittedGpuOutputSize(fullHd, 0, portrait.copy(scale = io.github.yuroyami.kiteplayer.VideoScale.Stretch)),
+        )
+        assertEquals(
+            VideoSize(1920, 1080),
+            fittedGpuOutputSize(VideoSize(640, 360), 0, GpuViewport(1920, 1080, scale = fill.scale, zoom = 4f), allowUpscale = true),
+            "a kernel enlarges to the fitted area and no further",
+        )
+        assertEquals(listOf(1f, 1f, 1.5f, 2f, 4f, 4f), listOf(0.25f, 1f, 1.01f, 2f, 3.2f, 9f).map(::gpuZoomStep))
+    }
+
     /**
      * A requested kernel is the ONE thing that lets the blit enlarge.
      *

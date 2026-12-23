@@ -176,6 +176,8 @@ internal class RecordingRenderer(
     var appliesAdjustmentsOverride: Boolean = true
 
     override val appliesAdjustments: Boolean get() = appliesAdjustmentsOverride
+    var appliesGammaOverride: Boolean = true
+    override val appliesGamma: Boolean get() = appliesGammaOverride
 
     /** Whether this renderer says it applies any render quality pass (#769). */
     var appliesRenderQualityOverride: Boolean = true

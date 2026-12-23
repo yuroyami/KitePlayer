@@ -289,7 +289,7 @@ public class SampleBufferVideoRenderer internal constructor(
             if (closed.value) {
                 null
             } else {
-                pixelBufferFor(open)?.let { PlainPicture(it, PictureFacts.of(open), targetNanos, flashNanos()) }
+                pixelBufferFor(open)?.let { PlainPicture(it, PictureFacts.of(open), targetNanos, flashNanos(), open.pts) }
             }
         }
         if (picture == null) {
@@ -509,7 +509,15 @@ public class SampleBufferVideoRenderer internal constructor(
             // A frame that met a failed layer is not counted as shown: the layer had dropped what it
             // had, and only the next frame tells whether it renders again.
             if (newPicture) {
-                if (failure == null) presented.incrementAndGet() else failed.incrementAndGet()
+                if (failure == null) {
+                    presented.incrementAndGet()
+                    // Best effort: the layer has the sample and reports no showing of it.
+                    eventFlow.tryEmit(
+                        RendererEvent.FramePresented(picture.pts, atNanos = AppleHostClock.nanos(), exact = false),
+                    )
+                } else {
+                    failed.incrementAndGet()
+                }
             }
             redrawIfChanged(taken, dim)
         }
@@ -657,6 +665,7 @@ public class SampleBufferVideoRenderer internal constructor(
         val targetNanos: Long,
         /** When it was presented, for the flash guard. */
         val flashNanos: Long,
+        val pts: io.github.yuroyami.kiteplayer.Pts,
     ) {
         /** The flash guard's factor this picture is shown with, kept for a redraw of it. Under the lock. */
         var dim: Float = 1f

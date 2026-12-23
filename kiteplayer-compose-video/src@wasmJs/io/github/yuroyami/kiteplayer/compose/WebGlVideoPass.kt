@@ -134,6 +134,7 @@ internal class WebGlVideoPass(context: JsAny) {
             glvPut4(s, ROWS_AT + row * 4, matrix[row * 5], matrix[row * 5 + 1], matrix[row * 5 + 2], matrix[row * 5 + 3])
         }
         glvPut4(s, OFFSET_AT, matrix[4], matrix[9], matrix[14], matrix[19])
+        glvPutGamma(s, 1f / look.adjustments.gamma)
     }
 
     /**
@@ -238,7 +239,7 @@ internal fun glColorMatrix(adjustments: VideoAdjustments, dim: Float): FloatArra
 @JsFun(
     """(gl) => {
       if (!gl || typeof gl.bindVertexArray !== 'function' || typeof gl.bindSampler !== 'function') return null;
-      const s = { gl: gl, failure: null, u: new Float32Array(64), overlays: [], pw: 0, ph: 0 };
+      const s = { gl: gl, failure: null, u: new Float32Array(65), overlays: [], pw: 0, ph: 0 };
       const vertex = '#version 300 es\n' +
         'uniform vec4 uCorner[4];\n' +
         'out vec2 vUv;\n' +
@@ -251,6 +252,7 @@ internal fun glColorMatrix(adjustments: VideoAdjustments, dim: Float): FloatArra
         'uniform int uCubic;\n' +
         'uniform vec4 uRow[4];\n' +
         'uniform vec4 uOffset;\n' +
+        'uniform float uGamma;\n' +
         'in vec2 vUv;\n' +
         'out vec4 outColor;\n' +
         'vec4 tap(vec2 texel) { return texture(uImage, clamp(texel / uSize, uClamp.xy, uClamp.zw)); }\n' +
@@ -273,6 +275,7 @@ internal fun glColorMatrix(adjustments: VideoAdjustments, dim: Float): FloatArra
         '  vec4 c = uCubic == 1 ? catmullRom(vUv) : texture(uImage, clamp(vUv, uClamp.xy, uClamp.zw));\n' +
         '  c = clamp(c, 0.0, 1.0);\n' +
         '  vec4 o = clamp(vec4(dot(uRow[0], c), dot(uRow[1], c), dot(uRow[2], c), dot(uRow[3], c)) + uOffset, 0.0, 1.0);\n' +
+        '  if (uGamma != 1.0) { o.rgb = pow(o.rgb, vec3(uGamma)); }\n' +
         '  outColor = vec4(o.rgb * o.a, o.a);\n' +
         '}\n';
       // The view into a 360 degree picture (#460): SphericalLens for each pixel, from the pixel's
@@ -288,6 +291,7 @@ internal fun glColorMatrix(adjustments: VideoAdjustments, dim: Float): FloatArra
         'uniform vec4 uSource;\n' +
         'uniform vec4 uRow[4];\n' +
         'uniform vec4 uOffset;\n' +
+        'uniform float uGamma;\n' +
         'out vec4 outColor;\n' +
         'void main() {\n' +
         '  vec2 coord = vec2(gl_FragCoord.x, uTarget.y - gl_FragCoord.y);\n' +
@@ -301,6 +305,7 @@ internal fun glColorMatrix(adjustments: VideoAdjustments, dim: Float): FloatArra
         '  if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) { outColor = vec4(0.0); return; }\n' +
         '  vec4 c = clamp(texture(uImage, vec2(uSource.x + u * uSource.z, uSource.y + v * uSource.w) / uSize), 0.0, 1.0);\n' +
         '  vec4 o = clamp(vec4(dot(uRow[0], c), dot(uRow[1], c), dot(uRow[2], c), dot(uRow[3], c)) + uOffset, 0.0, 1.0);\n' +
+        '  if (uGamma != 1.0) { o.rgb = pow(o.rgb, vec3(uGamma)); }\n' +
         '  outColor = vec4(o.rgb * o.a, o.a);\n' +
         '}\n';
       const overlay = '#version 300 es\n' +
@@ -333,14 +338,14 @@ internal fun glColorMatrix(adjustments: VideoAdjustments, dim: Float): FloatArra
         size: gl.getUniformLocation(s.sp, 'uSize'), target: gl.getUniformLocation(s.sp, 'uTarget'),
         lens: gl.getUniformLocation(s.sp, 'uLens'), turn: gl.getUniformLocation(s.sp, 'uTurn'),
         bounds: gl.getUniformLocation(s.sp, 'uBounds'), source: gl.getUniformLocation(s.sp, 'uSource'),
-        row: gl.getUniformLocation(s.sp, 'uRow'), offset: gl.getUniformLocation(s.sp, 'uOffset'),
+        row: gl.getUniformLocation(s.sp, 'uRow'), offset: gl.getUniformLocation(s.sp, 'uOffset'), gamma: gl.getUniformLocation(s.sp, 'uGamma'),
       };
       s.joined = false;
       s.ppu = {
         corner: gl.getUniformLocation(s.pp, 'uCorner'), image: gl.getUniformLocation(s.pp, 'uImage'),
         size: gl.getUniformLocation(s.pp, 'uSize'), clamp: gl.getUniformLocation(s.pp, 'uClamp'),
         cubic: gl.getUniformLocation(s.pp, 'uCubic'), row: gl.getUniformLocation(s.pp, 'uRow'),
-        offset: gl.getUniformLocation(s.pp, 'uOffset'),
+        offset: gl.getUniformLocation(s.pp, 'uOffset'), gamma: gl.getUniformLocation(s.pp, 'uGamma'),
       };
       s.opu = { corner: gl.getUniformLocation(s.op, 'uCorner'), image: gl.getUniformLocation(s.op, 'uImage') };
       s.vao = gl.createVertexArray();
@@ -373,6 +378,10 @@ private external fun glvCreate(context: JsAny): JsAny?
 
 @JsFun("(s) => s.failure")
 private external fun glvFailure(state: JsAny): String?
+
+/** The power each channel is raised to after the matrix, one over the gamma control (#1424). */
+@JsFun("(s, exponent) => { s.u[64] = exponent; }")
+private external fun glvPutGamma(state: JsAny, exponent: Float)
 
 @JsFun("(s, at, a, b, c, d) => { const u = s.u; u[at] = a; u[at + 1] = b; u[at + 2] = c; u[at + 3] = d; }")
 private external fun glvPut4(state: JsAny, at: Int, a: Float, b: Float, c: Float, d: Float)
@@ -452,7 +461,7 @@ private external fun glvOverlayImage(state: JsAny, index: Int, pixels: JsAny, wi
         gl.uniform4fv(s.spu.bounds, u.subarray(56, 60));
         gl.uniform4fv(s.spu.source, u.subarray(60, 64));
         gl.uniform4fv(s.spu.row, u.subarray(20, 36));
-        gl.uniform4fv(s.spu.offset, u.subarray(36, 40));
+        gl.uniform4fv(s.spu.offset, u.subarray(36, 40)); gl.uniform1f(s.spu.gamma, u[64]);
         gl.uniform1i(s.spu.image, 0);
         gl.bindTexture(gl.TEXTURE_2D, s.picture);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, s.joined ? gl.REPEAT : gl.CLAMP_TO_EDGE);
@@ -464,7 +473,7 @@ private external fun glvOverlayImage(state: JsAny, index: Int, pixels: JsAny, wi
         gl.uniform4fv(s.ppu.corner, u.subarray(0, 16));
         gl.uniform4fv(s.ppu.clamp, u.subarray(16, 20));
         gl.uniform4fv(s.ppu.row, u.subarray(20, 36));
-        gl.uniform4fv(s.ppu.offset, u.subarray(36, 40));
+        gl.uniform4fv(s.ppu.offset, u.subarray(36, 40)); gl.uniform1f(s.ppu.gamma, u[64]);
         gl.uniform2f(s.ppu.size, s.pw, s.ph);
         gl.uniform1i(s.ppu.cubic, cubic);
         gl.uniform1i(s.ppu.image, 0);

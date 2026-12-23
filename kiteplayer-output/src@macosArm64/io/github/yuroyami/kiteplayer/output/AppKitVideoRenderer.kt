@@ -331,7 +331,7 @@ public class AppKitVideoRenderer internal constructor(
                 makeImage(rgba, width, height, displayWidth, rotation, mirrored, crop)
             }
         } catch (failure: Throwable) {
-            eventFlow.tryEmit(RendererEvent.Failed(failure.message ?: "conversion failed"))
+            eventFlow.tryEmit(RendererEvent.FrameFailed(failure.message ?: "conversion failed"))
             null
         } finally {
             // Ownership ends here. The image holds its own copy of the pixels.

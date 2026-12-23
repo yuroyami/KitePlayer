@@ -7,6 +7,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -92,11 +93,13 @@ internal class WebAudioAnalyser(
     /**
      * One reading for a page that reads once per frame. The same frame read twice is smoothed once,
      * so a paused player holds its picture rather than fading it. The first reading is taken whole,
-     * so a drawing shown part way through a song starts at the song's level.
+     * so a drawing shown part way through a song starts at the song's level. A display frame that
+     * owes several [reads] of the page smooths as often, so the row settles in the same time at
+     * every frame rate (#1230).
      */
-    fun update(frame: SpectrumFrame) {
+    fun update(frame: SpectrumFrame, reads: Int = 1) {
         if (frame.ptsMicros == lastPts && frame.analysisRevision == lastRevision && warmed) return
-        listen(frame, if (warmed) smoothing.toDouble() else 0.0)
+        listen(frame, if (warmed) smoothing.toDouble().pow(reads) else 0.0)
     }
 
     /**

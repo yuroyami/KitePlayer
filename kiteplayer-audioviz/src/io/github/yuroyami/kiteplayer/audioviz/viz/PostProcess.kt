@@ -268,6 +268,8 @@ internal fun PostProcessedBox(
     quality: RenderQuality? = null,
     /** The arriving drawing's pass and share for a canvas of the given size, or null outside a change. */
     change: (Size) -> PostChange? = { null },
+    /** The surface's clock in seconds, which times the hold of a drop. */
+    seconds: () -> Double = { frame().ptsMicros / 1_000_000.0 },
     content: @Composable () -> Unit,
 ) {
     val scene = rememberGraphicsLayer()
@@ -316,10 +318,10 @@ internal fun PostProcessedBox(
                 drawContent()
                 return@drawWithContent
             }
-            // The moment a drop lands the picture sticks for two frames, the way a signal catches,
-            // and then it tears.
+            // The moment a drop lands the picture sticks for a moment, the way a signal catches, and
+            // then it tears.
             val glitch = post.glitch || incoming?.spec?.glitch == true
-            if (glitch && hold.holding(current.dropPulse)) {
+            if (glitch && hold.holding(current.dropPulse, Snapshot.withoutReadObservation { seconds() })) {
                 // The drawing still runs, out of sight. It gets the drop itself, and its read of the
                 // clock is what brings the next frame: without it nothing drew again (#1461).
                 unseen.record { this@drawWithContent.drawContent() }
@@ -529,21 +531,21 @@ private fun DrawScope.drawFringed(scene: GraphicsLayer, passes: List<GraphicsLay
     drawLayer(blue)
 }
 
-/** Counts the two frames the picture sticks for when a drop lands. */
-private class Hold {
+/** Times how long the picture sticks for when a drop lands. */
+internal class Hold {
     var recorded = false
-    private var left = 0
+    private var startedAt = Double.NaN
     private var armed = true
 
-    fun holding(dropPulse: Float): Boolean {
+    /** Whether the picture sticks at [seconds]: the same time at every frame rate (#1230). */
+    fun holding(dropPulse: Float, seconds: Double): Boolean {
         if (dropPulse > 0.95f && armed && recorded) {
             armed = false
-            left = HOLD_FRAMES
+            startedAt = seconds
         }
         if (dropPulse < 0.5f) armed = true
-        if (left <= 0) return false
-        left--
-        return true
+        // A clock that started again is not in the middle of a hold.
+        return seconds >= startedAt && seconds - startedAt < HOLD_SECONDS
     }
 }
 
@@ -620,8 +622,8 @@ internal const val KICK_GLOW_PER_SECOND = 0.4f
 /** The longest step the kick's glow takes at once, so a stall does not jump it. */
 private const val MAX_GLOW_STEP = 0.1f
 
-/** How many frames the picture sticks for when a drop lands. */
-private const val HOLD_FRAMES = 2
+/** How long the picture sticks for when a drop lands: two frames at 60 a second. */
+private const val HOLD_SECONDS = 0.03
 
 /** How many widths of glow are added, and how strong the tightest is. Each next is half as strong. */
 private const val BLOOM_LEVELS = 4

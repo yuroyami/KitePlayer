@@ -502,6 +502,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- Stop, close, pause and a newer seek are answered at once while a slow seek runs, where they waited
+  up to 12 seconds (#1152).
 - A recording starts at a keyframe of the video that plays, so one of a second video stream or of
   the sound alone is no longer empty (#1150).
 - A cue sheet that names one file for each track opens all of its tracks (#1149).

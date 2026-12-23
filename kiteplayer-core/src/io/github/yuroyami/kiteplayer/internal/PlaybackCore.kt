@@ -5387,49 +5387,70 @@ internal class PlaybackCore(
     }
 
     /**
-     * Moves [source] to the keyframe at or before [target] on the demux lane, as a user's seek does
-     * (#591): under [SEEK_NATIVE_DEADLINE], and, when [preemptible], given up for a stop or a close
-     * waiting in the mailbox. The start seek of an open and the seek of a rebuilt session ran with
-     * neither, so a long scan, such as a Matroska file with no Cues read over the network, held
-     * the actor until it finished and a stop or a close waited behind it.
+     * Runs one long native [call] of [source], a seek or a resume, on the demux lane, while the
+     * actor goes on looking at its mailbox (#591, #1152). It ends early
      *
-     * Past the deadline or at a preemption the source is interrupted and given
-     * [SEEK_INTERRUPT_GRACE] to return. A source that cannot interrupt is waited for, as a user's
-     * seek waits for it, because the demux lane is the seek's until it returns.
+     * - for a stop or a close that waits, when [preemptible], by interrupting the source,
+     * - for a newer seek that waits, when [supersedable] and the source can read again after a cut,
+     * - at [SEEK_NATIVE_DEADLINE], with a cut when [supersedable] and the source can read again
+     *   after one, and with the interrupt otherwise.
+     *
+     * Either way the call has [SEEK_INTERRUPT_GRACE] to return, and a cut it ignores becomes the
+     * interrupt. A source that cannot interrupt is waited for, because the demux lane is the call's
+     * until it returns. The three callers had a wait each, and only one of them saw a stop.
+     */
+    private suspend fun boundedSourceCall(
+        source: PlayerMediaSource,
+        preemptible: Boolean,
+        supersedable: Boolean,
+        call: suspend () -> Any?,
+    ): SourceCall {
+        val running = scope.async(dispatchers.demux) { runCatching { call() } }
+        val cuttable = supersedable && source.recoversFromCancel
+        var waited = Duration.ZERO
+        var stopped = false
+        while (true) {
+            withTimeoutOrNull(WORKER_POLL) { running.await() }?.let { return SourceCall(SourceCallEnd.Returned, it) }
+            stopped = preemptible && preempted()
+            if (stopped || (cuttable && seekSuperseded())) break
+            waited += WORKER_POLL
+            if (waited >= SEEK_NATIVE_DEADLINE) break
+        }
+        if (cuttable && !stopped) {
+            val _ = runCatching { source.cancelRead() }
+            val outcome = withTimeoutOrNull(SEEK_INTERRUPT_GRACE) { running.await() }
+            if (outcome != null) {
+                // One that got through before the cut reached it left the source where it was asked to go.
+                val through = outcome.isSuccess && source.readState == ReadState.Ready
+                return SourceCall(if (through) SourceCallEnd.Returned else SourceCallEnd.Cut, outcome)
+            }
+        }
+        val outcome = if (!source.interrupt()) {
+            running.await()
+        } else {
+            withTimeoutOrNull(SEEK_INTERRUPT_GRACE) { running.await() }
+                ?: Result.failure(IllegalStateException("the interrupted call did not return within $SEEK_INTERRUPT_GRACE"))
+        }
+        keepIfRunning(running)
+        return SourceCall(if (stopped) SourceCallEnd.Stopped else SourceCallEnd.Interrupted, outcome)
+    }
+
+    /**
+     * Moves [source] to the keyframe at or before [target], as a user's seek does (#591): under
+     * [SEEK_NATIVE_DEADLINE], and, when [preemptible], given up for a stop or a close waiting in the
+     * mailbox. See [boundedSourceCall].
      *
      * @throws OpenPreempted when a stop or a close came first.
      * @throws PlaybackException with [PlaybackError.SourceUnavailable] when the seek did not finish
      *         in time, or failed.
      */
     private suspend fun boundedContainerSeek(source: PlayerMediaSource, target: Pts, preemptible: Boolean) {
-        val call = scope.async(dispatchers.demux) { runCatching { source.seekToKeyframe(target) } }
-        var waited = Duration.ZERO
-        var preemptedHere = false
-        var outcome: Result<Pts?>? = null
-        while (outcome == null) {
-            outcome = withTimeoutOrNull(WORKER_POLL) { call.await() }
-            if (outcome != null) break
-            if (preemptible && preempted()) {
-                preemptedHere = true
-                break
-            }
-            waited += WORKER_POLL
-            if (waited >= SEEK_NATIVE_DEADLINE) break
+        val seek = boundedSourceCall(source, preemptible, supersedable = false) { source.seekToKeyframe(target) }
+        if (seek.end == SourceCallEnd.Stopped) throw OpenPreempted()
+        val failure = seek.outcome.exceptionOrNull() ?: when (seek.end) {
+            SourceCallEnd.Returned -> return
+            else -> IllegalStateException("the container seek did not finish within $SEEK_NATIVE_DEADLINE")
         }
-        if (outcome == null) {
-            outcome = if (!source.interrupt()) {
-                call.await()
-            } else {
-                withTimeoutOrNull(SEEK_INTERRUPT_GRACE) { call.await() }
-                    ?: Result.failure(IllegalStateException("the interrupted container seek did not return within $SEEK_INTERRUPT_GRACE"))
-            }
-            keepIfRunning(call)
-            if (preemptedHere) throw OpenPreempted()
-            if (outcome.isSuccess) {
-                outcome = Result.failure(IllegalStateException("the container seek did not finish within $SEEK_NATIVE_DEADLINE"))
-            }
-        }
-        val failure = outcome.exceptionOrNull() ?: return
         if (failure is CancellationException && !currentCoroutineContext().isActive) throw failure
         throw PlaybackException(
             PlaybackError.SourceUnavailable(media?.uri ?: "", failure, "the container seek did not complete: ${failure.message}"),
@@ -8376,15 +8397,10 @@ internal class PlaybackCore(
             return
         }
         // A blocking call on the source, so it runs on the demux lane and is bounded as a seek is.
-        val resumeCall = scope.async(dispatchers.demux) { runCatching { session.source.resumeReading() } }
-        val prompt = withTimeoutOrNull(SEEK_NATIVE_DEADLINE) { resumeCall.await() }
-        val outcome = when {
-            prompt != null -> prompt
-            !session.source.interrupt() -> resumeCall.await()
-            else -> withTimeoutOrNull(SEEK_INTERRUPT_GRACE) { resumeCall.await() }
-                ?: Result.failure(IllegalStateException("the interrupted resume did not return within $SEEK_INTERRUPT_GRACE"))
-        }
-        keepIfRunning(resumeCall)
+        val resume = boundedSourceCall(session.source, preemptible = true, supersedable = false) { session.source.resumeReading() }
+        // The stop or the close that ended it runs on the next pass.
+        if (resume.end == SourceCallEnd.Stopped) return
+        val outcome = resume.outcome
         outcome.exceptionOrNull()?.let { failure ->
             rejoinLive(hold, "the sender would not play on after the pause${causeDetail(failure)}")
             return
@@ -14017,6 +14033,9 @@ internal class PlaybackCore(
      * and playback never terminates. Both waits are bounded: a rule that can hold for ever is a wedge.
      */
     private suspend fun handleQueuedSeek() {
+        // A seek cut short left the source waiting for one, so with no newer request it gets the one
+        // it is owed (#1152).
+        if (pendingSeek == null) session?.owedSeek?.let { pendingSeek = SeekRequest(it.at, SeekMode.Precise) }
         val request = pendingSeek ?: run {
             seekHeldSinceNanos = 0
             return
@@ -14112,6 +14131,8 @@ internal class PlaybackCore(
 
     private fun shouldHold(request: SeekRequest, nowNanos: Long): Boolean {
         val session = session ?: return false
+        // Nothing plays until the source has its seek, so there is nothing to wait for (#1152).
+        if (session.owedSeek != null) return false
         val sinceLastSeekUs = (nowNanos - lastSeekAtNanos) / 1_000
         if (lastSeekAtNanos != 0L && sinceLastSeekUs < SeekTiming.COALESCE_WINDOW_US) {
             // Released, so that a refusing renderer does not freeze scrubbing: the previous seek
@@ -14343,6 +14364,8 @@ internal class PlaybackCore(
                 resolveSeekReplies(SeekResult.Rejected(reason))
                 return
             }
+
+            session.owedSeek = null
 
             // 7
             seekPhase = if (phaseMode == SeekMode.Keyframe) SeekPhase.Filling else SeekPhase.Discarding

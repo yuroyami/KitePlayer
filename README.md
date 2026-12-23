@@ -92,6 +92,10 @@ commonMain.dependencies {
 `kiteplayer-carplay` shows your media library in CarPlay. It is an `iosMain` dependency *(not
 released yet)*.
 
+`kiteplayer-media3` puts a KitePlayer behind the `Player` interface of AndroidX Media3, for an app
+that already has a `PlayerView` or a `MediaSessionService`. It is an `androidMain` dependency *(not
+released yet)*. The [Media3 guide](docs/media3.md) shows it.
+
 You don't install FFmpeg (it comes inside the artifacts), and there is no Gradle plugin to apply.
 On Android, every artifact needs `minSdk` 26. KitePlayer's own artifacts set no `compileSdk` floor.
 The Compose modules bring in Compose 1.13, whose Android artifacts need `compileSdk` 37 with minor

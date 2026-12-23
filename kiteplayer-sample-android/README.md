@@ -9,7 +9,7 @@ The app opens on `VisualizerActivity`, the shared visualiser screen. It plays th
 your own instead, set `kiteplayer.sample.song` in the root `local.properties`, or set the
 `KITEPLAYER_SAMPLE_SONG` environment variable to its path.
 
-The **Other samples** button opens a launcher with five playback screens. Each one shows a
+The **Other samples** button opens a launcher with six playback screens. Each one shows a
 different way to present video:
 
 | Screen | What it uses |
@@ -19,6 +19,7 @@ different way to present video:
 | `ComposeInteropActivity` | `KitePlayerSurface`, which hosts the same native view in Compose through `AndroidView` |
 | `ComposeVideoActivity` | `KiteVideo` with `rememberKiteVideoState(window)`, which draws the video as Compose content. The GPU path bound to the window is available from API 31. |
 | `ComposeSwapActivity` | `KitePlayerVideo`, with a button that switches between the native view and the Compose path during playback |
+| `Media3Activity` | The `PlayerView` of AndroidX Media3, with a KitePlayer behind it through `kiteplayer-media3` |
 
 Two more buttons open `MainActivity` with other input:
 

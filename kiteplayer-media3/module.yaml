@@ -1,0 +1,36 @@
+# KitePlayer as the Player of AndroidX Media3, for an app whose screens, session and statistics are
+# built on that interface (#1301). Android only. The main runtime needs no androidx library, so this
+# is a module of its own.
+product:
+  type: kmp/lib
+  platforms: [ android ]
+
+apply:
+  - //kiteplayer.module-template.yaml
+  - //android.module-template.yaml
+  - //library.module-template.yaml
+
+dependencies:
+  - //kiteplayer: exported
+  # The Player interface is in the public signature.
+  - $libs.androidx.media3.common: exported
+
+test-dependencies:
+  # The adapter needs a Looper that runs, which the stub Android classes of a host test do not have.
+  - $libs.robolectric
+
+settings:
+  kotlin:
+    optIns: [ androidx.media3.common.util.UnstableApi ]
+  android:
+    namespace: io.github.yuroyami.kiteplayer.media3
+  publishing:
+    pom:
+      name: kiteplayer-media3
+      description: KitePlayer behind the Player interface of AndroidX Media3, for PlayerView, a MediaSession and analytics. Android only.
+
+plugins:
+  publication-check:
+    enabled: true
+  # No abi-check: it dumps the JVM classes first, and this module has none. Its public API is the two
+  # functions of Media3Player.kt and Mapping.kt.

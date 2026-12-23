@@ -25,6 +25,7 @@ modules:
   - kiteplayer-io
   - kiteplayer-libass
   - kiteplayer-libass-android-natives
+  - kiteplayer-media3
   - kiteplayer-network
   - kiteplayer-output
   - kiteplayer-rt

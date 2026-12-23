@@ -41,6 +41,12 @@ does when the app is in the background.
   and a `KitePlayerLibraryService` keeps the app reachable. [Media library for cars](media-library.md)
   shows how to set it up.
 
+### With Media3
+
+An app that has a `MediaSessionService` of AndroidX Media3 keeps it, and gives it a KitePlayer through
+[`kiteplayer-media3`](media3.md). Then do not attach a session of KitePlayer to the same player, or the
+system shows two. Pass `focusContext` to `asMedia3Player` so that a call pauses the player.
+
 ### Playing again after Android stopped the app
 
 `KitePlayerResumption.save` keeps what played. Two things play it again, and both use the app's own

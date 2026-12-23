@@ -16,6 +16,10 @@ androidxTestRunner = "1.8.0-alpha04"
 androidxTestExtJunit = "1.4.0-alpha04"
 # The sample's Android activity host for Compose.
 androidxActivityCompose = "1.14.0-alpha03"
+# The Player interface that kiteplayer-media3 implements.
+media3 = "1.11.2"
+# Runs a real Looper in the host tests of kiteplayer-media3.
+robolectric = "4.16"
 # The ABI dump library of build-plugins/abi-check. Keep it equal to settings.kotlin.version.
 kotlinAbiTools = "2.5.0"
 
@@ -45,5 +49,9 @@ androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTes
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExtJunit" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivityCompose" }
+androidx-media3-common = { module = "androidx.media3:media3-common", version.ref = "media3" }
+# The sample screen that shows the PlayerView of Media3.
+androidx-media3-ui = { module = "androidx.media3:media3-ui", version.ref = "media3" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 kotlin-abi-tools-api = { module = "org.jetbrains.kotlin:abi-tools-api", version.ref = "kotlinAbiTools" }
 kotlin-abi-tools = { module = "org.jetbrains.kotlin:abi-tools", version.ref = "kotlinAbiTools" }

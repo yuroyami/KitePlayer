@@ -34,6 +34,9 @@ internal class SampleLauncherActivity : Activity() {
         findViewById<Button>(R.id.view_model).setOnClickListener {
             open(ViewModelPlayerActivity::class.java)
         }
+        findViewById<Button>(R.id.media3).setOnClickListener {
+            open(Media3Activity::class.java)
+        }
         findViewById<Button>(R.id.picked_file).setOnClickListener {
             val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
             startActivityForResult(pick, PICK_FILE)

@@ -70,6 +70,11 @@
             android:exported="false"
             android:label="@string/demo_compose_swap"
             android:configChanges="orientation|screenSize" />
+        <activity
+            android:name=".Media3Activity"
+            android:exported="false"
+            android:label="@string/demo_media3"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
         <!-- Started and stopped by KitePlayerPlatform.attachMediaNotification. -->
         <service
             android:name="io.github.yuroyami.kiteplayer.session.KitePlayerMediaService"

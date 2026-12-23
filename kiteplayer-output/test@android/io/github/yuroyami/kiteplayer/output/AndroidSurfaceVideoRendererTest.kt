@@ -410,6 +410,33 @@ class AndroidSurfaceVideoRendererTest {
         assertEquals(180, layout.rotationDegrees)
     }
 
+    /** A software picture of a 360 degree stream plays flat, and the renderer says so then (#1399). */
+    @Test
+    fun aSoftwarePictureOfASphereEndsTheClaimToProjectIt() = runBlocking {
+        val kind = io.github.yuroyami.kiteplayer.ProjectionKind.Equirectangular
+        val heard = mutableListOf<VideoSize>()
+        val r = AndroidSurfaceVideoRenderer(
+            convert = exactConverter(),
+            target = FakeTarget(),
+            codecTarget = MediaCodecSurfaceTarget(),
+            geometryConsumer = { size, _, _ -> synchronized(heard) { heard += size } },
+        )
+        try {
+            r.setViewport(1080, 2400, 1f)
+            r.setProjection(
+                io.github.yuroyami.kiteplayer.VideoProjection(kind),
+                io.github.yuroyami.kiteplayer.SphericalView(),
+            )
+            assertTrue(r.projects(kind))
+            assertTrue(r.present(TestFrame(width = 16, height = 8), 0))
+            awaitPresented(r, 1)
+            assertFalse(r.projects(kind))
+        } finally {
+            r.close()
+        }
+        assertEquals(listOf(VideoSize(16, 8)), synchronized(heard) { heard.toList() }, "a flat picture keeps its own shape")
+    }
+
     /** Each word to the view starts a layout of the whole window (#1414). */
     @Test
     fun theViewHearsAShapeOnceAndAgainWhenItChanges() = runBlocking {

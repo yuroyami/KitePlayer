@@ -450,11 +450,44 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     /**
      * A view's GL pass draws a view into an equirectangular picture or a tile of one (#586). The
      * pictures of such a stream take the GL route; where MediaCodec or the Android version cannot
-     * give it, the route logs why and the picture plays flat.
+     * give it, the route logs why and the picture plays flat. This answers false once such a flat
+     * picture shows, and the engine then warns (#1399).
      */
     @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
     override fun projects(kind: io.github.yuroyami.kiteplayer.ProjectionKind): Boolean =
-        codecTarget != null && SphericalLens.draws(kind)
+        codecTarget != null && SphericalLens.draws(kind) && !(sphereLook.value != null && flatShowing.value)
+
+    /** True while the newest picture came from a path that only draws flat, not from the GL route. */
+    private val flatShowing = atomic(false)
+
+    /** The projection the engine told last. A new one starts with no picture of its own. */
+    private val toldProjection = atomic<io.github.yuroyami.kiteplayer.VideoProjection?>(null)
+
+    /** True while the GL route draws a view into the sphere. */
+    private val projecting: Boolean
+        get() = sphereLook.value != null && activeWindow.value != null && !flatShowing.value
+
+    /** A picture went to the screen, [flat] or through the GL route. Only a change does any work. */
+    private fun noteFlat(flat: Boolean) {
+        if (flatShowing.getAndSet(flat) != flat) frameProjectedView()
+    }
+
+    /**
+     * Gives the host the box to lay the Surface out for: all of its own while a view into the sphere
+     * shows, and the picture otherwise (#1399). The host's zoom, pan and aspect are a flat picture's.
+     */
+    private fun frameProjectedView() {
+        geometry?.project(if (projecting) hostViewport.value else null)
+        tellTransform()
+    }
+
+    /** The transform the host heard last, so it lays out once for each change. */
+    private val toldTransform = atomic<io.github.yuroyami.kiteplayer.VideoTransform?>(null)
+
+    private fun tellTransform() {
+        val shown = if (projecting) io.github.yuroyami.kiteplayer.VideoTransform.Identity else videoTransform.value
+        if (toldTransform.getAndSet(shown) != shown) onVideoTransform?.invoke(shown)
+    }
 
     /** Draws the view while [view] is projected, and draws the last picture again at a change of it. */
     @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
@@ -465,7 +498,11 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         val drawn = projection
             ?.takeIf { view.projected && SphericalLens.draws(it.kind) }
             ?.let { ViewSphereLook(it, view) }
-        if (sphereLook.getAndSet(drawn) != drawn) activeWindow.value?.redraw()
+        if (toldProjection.getAndSet(projection) != projection) flatShowing.value = false
+        val before = sphereLook.getAndSet(drawn)
+        if (before == drawn) return
+        if ((before == null) != (drawn == null)) frameProjectedView()
+        activeWindow.value?.redraw()
     }
 
     /** The GL route's pass while its decoder lives (#562), or null on the direct path. */
@@ -517,6 +554,8 @@ public class AndroidSurfaceVideoRenderer internal constructor(
                 return null
             }
             activeWindow.value = window
+            flatShowing.value = false
+            frameProjectedView()
             return GlRouteDecoder(decoder, window) { activeWindow.compareAndSet(window, null) }
         } catch (failure: Throwable) {
             window.close()
@@ -695,6 +734,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
                 }
             }
             directFrames.value = true
+            noteFlat(true)
             if (!accepted) {
                 failWithLostSurface("there is no live Surface for the MediaCodec frame")
             } else {
@@ -704,6 +744,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             return accepted
         }
         directFrames.value = false
+        noteFlat(true)
         if (!targetIsValid()) {
             frame.close()
             failWithLostSurface("the Surface is no longer valid")
@@ -753,6 +794,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             }
         }
         directFrames.value = true
+        noteFlat(false)
         if (accepted) {
             softwareShowing.value = false
             announceDirectRange(frame)
@@ -1269,6 +1311,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         val pixelWidth = (width * scale).roundToInt()
         val pixelHeight = (height * scale).roundToInt()
         hostViewport.value = if (pixelWidth > 0 && pixelHeight > 0) VideoSize(pixelWidth, pixelHeight) else null
+        if (projecting) frameProjectedView()
     }
 
     /**
@@ -1330,9 +1373,10 @@ public class AndroidSurfaceVideoRenderer internal constructor(
     }
 
     override fun setTransform(transform: io.github.yuroyami.kiteplayer.VideoTransform) {
-        onVideoTransform?.invoke(transform)
+        val changed = videoTransform.getAndSet(transform) != transform
+        tellTransform()
         // The same as the adjustments.
-        if (videoTransform.getAndSet(transform) != transform) requestRedraw()
+        if (changed) requestRedraw()
     }
 
     /**

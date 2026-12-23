@@ -246,7 +246,11 @@ internal class RecordingRenderer(
     /** The kinds of 360 degree picture this renderer draws as a view (#460). Empty draws every picture flat. */
     var projectedKinds: Set<ProjectionKind> = emptySet()
 
-    override fun projects(kind: ProjectionKind): Boolean = kind in projectedKinds
+    /** As Android's view, which learns from the first software picture that it plays flat (#1399). */
+    var projectsUntilAPicture: Boolean = false
+
+    override fun projects(kind: ProjectionKind): Boolean =
+        kind in projectedKinds && !(projectsUntilAPicture && count > 0)
 
     /** Every projection and view the engine told this renderer, in order (#460). */
     val projectionsTold: MutableList<Pair<VideoProjection?, SphericalView>> = mutableListOf()

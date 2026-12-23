@@ -13,14 +13,33 @@ import io.github.yuroyami.kiteplayer.VideoSize
 internal class ViewGeometryReporter(private val consumer: (VideoSize, Int, PictureCrop?) -> Unit) {
     private data class Shape(val size: VideoSize, val rotationDegrees: Int, val crop: PictureCrop?)
 
+    /** The picture itself, kept while a view into it shows. */
+    private var picture: Shape? = null
+
+    /** The box of the host while a view into a 360 degree picture fills it, or null. */
+    private var viewport: VideoSize? = null
     private var told: Shape? = null
     private var closed = false
 
     /** The stored size, the turn and the crop of the picture that now shows. */
     @Synchronized
-    fun picture(size: VideoSize, rotationDegrees: Int, crop: PictureCrop?) = tell(Shape(size, rotationDegrees, crop))
+    fun picture(size: VideoSize, rotationDegrees: Int, crop: PictureCrop?) {
+        picture = Shape(size, rotationDegrees, crop)
+        tell()
+    }
 
-    private fun tell(next: Shape) {
+    /**
+     * Shows a view into the sphere over the whole [viewport], or the flat picture again with null
+     * (#1399). Such a view has no edge to fit, no turn and no crop: the pass does all three.
+     */
+    @Synchronized
+    fun project(viewport: VideoSize?) {
+        this.viewport = viewport
+        tell()
+    }
+
+    private fun tell() {
+        val next = viewport?.let { Shape(it, 0, null) } ?: picture ?: return
         if (closed || next == told) return
         told = next
         consumer(next.size, next.rotationDegrees, next.crop)

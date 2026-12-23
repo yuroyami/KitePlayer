@@ -31,24 +31,41 @@ internal fun pictureInPictureAspect(shownAspect: Float?): PipAspect {
 
 private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 
-/** The two things picture-in-picture parameters carry that this view can work out. */
-internal data class PipUpdate(val aspect: PipAspect, val autoEnter: Boolean)
+/** The picture's place in the window, in pixels. */
+internal data class PipRect(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+/** What picture-in-picture parameters carry that this view can work out. */
+internal data class PipUpdate(val aspect: PipAspect, val autoEnter: Boolean, val sourceRect: PipRect? = null)
+
+/**
+ * Whether the window opens by itself when the viewer leaves: while play is asked for, so through a
+ * stall and a seek too (#1421), and not once there is nothing left to play.
+ */
+internal fun entersPictureInPicture(status: PlaybackStatus, playRequested: Boolean): Boolean = playRequested &&
+    status != PlaybackStatus.Idle && status != PlaybackStatus.Ended && status != PlaybackStatus.Failed
 
 /**
  * Decides when fresh parameters are worth pushing.
  *
  * Auto-enter is why this exists. The OS reads it from the parameters it was last given rather than
  * watching the player, so parameters built once while paused leave auto-enter off for the whole
- * session. Anything that moves the aspect or the play state has to be pushed again.
+ * session. Anything that moves the aspect, the play state or the picture's place has to be pushed
+ * again: the OS starts its transition from the rectangle it was last given.
  */
 internal class PipUpdatePump(private val autoEnterWhilePlaying: Boolean) {
     private var last: PipUpdate? = null
 
     /** The update to push, or null when nothing a window would notice has changed. */
-    fun next(shownAspect: Float?, status: PlaybackStatus): PipUpdate? {
+    fun next(
+        shownAspect: Float?,
+        status: PlaybackStatus,
+        playRequested: Boolean = status == PlaybackStatus.Playing,
+        sourceRect: PipRect? = null,
+    ): PipUpdate? {
         val update = PipUpdate(
             aspect = pictureInPictureAspect(shownAspect),
-            autoEnter = autoEnterWhilePlaying && status == PlaybackStatus.Playing,
+            autoEnter = autoEnterWhilePlaying && entersPictureInPicture(status, playRequested),
+            sourceRect = sourceRect,
         )
         if (update == last) return null
         last = update

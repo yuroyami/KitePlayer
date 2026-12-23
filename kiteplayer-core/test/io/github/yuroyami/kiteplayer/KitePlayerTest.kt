@@ -773,4 +773,42 @@ class KitePlayerTest {
         )
         harness.close()
     }
+
+    /** The snapshot a close leaves is the one the player had, less what belongs to the item (#1225). */
+    @Test
+    fun aClosedPlayerKeepsEverySetting() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 3_000_000))
+        val player = KitePlayer(harness.core)
+        harness.openWithRenderer()
+        player.setSpeed(1.5)
+        player.setVolume(0.4f)
+        player.setMuted(true)
+        player.setBalance(-0.5f)
+        player.setStereoMode(StereoMode.Mono)
+        player.setNightMode(true)
+        player.setDialogueLevel(3f)
+        player.setPitch(2.0)
+        player.setSkipSilence(true)
+        player.setVideoEnabled(false)
+        player.setEqualizer(EqualizerSettings(gainsDb = EqualizerSettings().gainsDb.map { 2f }))
+        player.setSleepTimer(SleepTimer.EndOfItem)
+        player.setLoop(LoopMode.One)
+        player.setSubtitleDelay(200.milliseconds)
+        player.setAudioDelay(100.milliseconds)
+        harness.run(100.milliseconds)
+        val open = player.state.value
+        harness.close()
+        val closed = player.state.value
+        // What the item, its session or its generation owns goes with the close, and nothing else.
+        val withoutItem = open.copy(
+            status = closed.status, media = null, duration = null, durationIsEstimate = false, seekable = closed.seekable,
+            videoSize = null, tracks = Tracks.Empty, chapters = emptyList(), editions = emptyList(), edition = null,
+            metadata = emptyMap(), lyrics = null, audioSessionId = null, appliedReplayGainDb = null, audioOutput = null,
+            shownAspect = null, subtitleTypesetter = null, generation = closed.generation, playRequested = false,
+            preloadedIndex = null, reconnecting = false,
+        )
+        assertEquals(withoutItem, closed)
+        assertEquals(-0.5f, closed.balance)
+        assertEquals(SleepTimer.EndOfItem, closed.sleepTimer)
+    }
 }

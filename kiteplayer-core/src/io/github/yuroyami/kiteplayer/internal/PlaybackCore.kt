@@ -14520,6 +14520,7 @@ internal class PlaybackCore(
         // else can reach, and the release can then run somewhere this coroutine is able to stop
         // waiting for. The close is the caller's own end of a recording, so it warns nothing.
         val detached = detachSession(quietRecordingEnd = true)
+        forgetItemMedia()
         // What close promises: the renderer's events stop reaching this player, which a renderer
         // that outlives it, as a Compose screen's does, otherwise kept reachable with everything
         // the closed player held, its parsed subtitles among them (#602).
@@ -14816,45 +14817,9 @@ internal class PlaybackCore(
             rebuffers = rebuffers,
             syncMode = config.syncMode,
         )
-        // Do not consult the clock or any worker after their dispatchers have closed. This is the same
-        // state projection publishSnapshot would make with no live session, written once by the new owner.
-        snapshotState.value = PlayerSnapshot(
-            status = status,
-            media = media,
-            tracks = tracks,
-            speed = speed,
-            volume = volume,
-            muted = muted,
-            loop = loop,
-            videoScale = videoScale,
-            videoAdjustments = videoAdjustments,
-            renderQuality = renderQuality,
-            hdrPolicy = hdrPolicy,
-            flashGuard = flashGuard,
-            videoDynamicRange = videoDynamicRange,
-            videoTransform = videoTransform,
-            sphericalView = sphericalView,
-            stereo3dMode = stereo3dMode,
-            subtitleDelay = subtitleDelay,
-            subtitleScale = subtitleScale,
-            subtitleStyle = subtitleStyle,
-            subtitlePosition = subtitlePosition,
-            forcedPicturesOnly = forcedPicturesOnly,
-            subtitleTypesetter = session?.typeset?.providerId,
-            audioDelay = audioDelay,
-            abLoopA = abLoopA,
-            abLoopB = abLoopB,
-            preservePitch = preservePitch,
-            error = lastError,
-            generation = requestedEpoch,
-            queue = queueItems,
-            queueIndex = queueIndex,
-            shuffle = shuffleEnabled,
-            queueOrder = queueOrder,
-            failedQueueItems = failedQueueIndices,
-            markers = markers,
-            playRequested = publishedPlayIntent(),
-        )
+        // No worker is asked and no clock is read: with no session, the projection holds only what
+        // the player itself owns, so every setting keeps its value (#1225).
+        snapshotState.value = projectSnapshot()
     }
 
     private fun causeDetail(cause: Throwable): String =
@@ -14900,10 +14865,15 @@ internal class PlaybackCore(
      * close is not a reason to leak the rest.
      */
     private suspend fun teardownSession() {
-        coverArtState.value = null
-        forgetTimedEvents()
+        forgetItemMedia()
         dropPending(null)
         releaseWithinDeadline(detachSession() ?: return)
+    }
+
+    /** Lets go of the item's cover picture and its timed events, which nothing open owns any more. */
+    private fun forgetItemMedia() {
+        coverArtState.value = null
+        forgetTimedEvents()
     }
 
     /**
@@ -15241,9 +15211,15 @@ internal class PlaybackCore(
         val session = session
         // Published from the actor for the renderer's event lane to read; see renderedStreamIndex.
         renderedStreamIndex.value = session?.videoStream?.index ?: -1
-        val now = clock.nanos()
+        snapshotState.value = projectSnapshot()
+        publishProgressAndStats()
+    }
+
+    /** What the player reports of itself now, with a session or with none, as after a stop or a close. */
+    private fun projectSnapshot(): PlayerSnapshot {
+        val session = session
         val playing = detour
-        snapshotState.value = PlayerSnapshot(
+        return PlayerSnapshot(
             status = status,
             media = media,
             // A wait for the network keeps what the item had (#461), and an interstitial's asset
@@ -15265,8 +15241,7 @@ internal class PlaybackCore(
             speed = speed,
             volume = volume,
             /* Read from the live sink every publish rather than cached at open: it becomes null
-             * when the device closes, and an effect attached to a closed session is inert. The
-             * teardown projection above leaves it at its null default for the same reason. */
+             * when the device closes, and an effect attached to a closed session is inert. */
             audioSessionId = session?.audio?.platformSessionId,
             balance = balance,
             stereoMode = stereoMode,
@@ -15327,7 +15302,6 @@ internal class PlaybackCore(
             preloadedIndex = pendingNext?.takeIf { it.prepared != null && it.index >= 0 && !it.nextRun }?.index,
             reconnecting = reconnect != null,
         )
-        publishProgressAndStats()
     }
 
     /** Publishes position, host time, effective rate and identity as one atomic audio mapping. */

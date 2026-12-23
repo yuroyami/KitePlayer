@@ -491,6 +491,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A closed player lets go of the cover picture and the timed events, and its last snapshot keeps the
+  balance, the equaliser, the sleep timer and every other setting (#1225). Nine of them read as
+  their defaults.
 - Choosing a subtitle track that the player cannot decode leaves the subtitle file of the app
   showing (#1220). Its lines used to go although the choice was refused.
 - A log sink of the app that throws no longer ends playback or fails an open (#1218). The one line

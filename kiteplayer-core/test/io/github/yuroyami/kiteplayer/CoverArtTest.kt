@@ -2,12 +2,13 @@
 
 package io.github.yuroyami.kiteplayer
 
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.test.runTest
 
 /**
  * An item's own cover picture reaches the application and the media session (#425): copied from the
@@ -48,5 +49,24 @@ class CoverArtTest {
         harness.run(300.milliseconds)
         assertNull(harness.core.coverArt.value, "a film's picture was taken for a cover")
         harness.close()
+    }
+
+    @Test
+    fun aCloseForgetsTheCoverAndTheTimedEventsAsAStopDoes() = runTest {
+        val harness = CoreHarness(
+            this,
+            script = MediaScript(
+                durationUs = 3_000_000,
+                videoIsCoverArt = true,
+                timedEvents = listOf(0L to listOf<TimedEvent>(PeriodStart(1.seconds, "ad", 1.seconds, 2.seconds))),
+            ),
+        )
+        harness.openWithRenderer()
+        harness.run(100.milliseconds)
+        assertNotNull(harness.core.coverArt.value, "the cover was not published")
+        assertEquals(1, harness.core.timedEvents.value.size)
+        harness.close()
+        assertNull(harness.core.coverArt.value, "a closed player keeps the picture in memory (#1225)")
+        assertEquals(emptyList(), harness.core.timedEvents.value)
     }
 }

@@ -58,6 +58,7 @@ class WorkerProtocolTest {
             edition = 1,
             orderedEditions = false,
             streamRun = "p20000000",
+            liveStart = 10.minutes,
             // The page's own fit, which the protocol lost (#599).
             fit = VariantFit(1280, 720, showsHdr = true),
         ),
@@ -419,6 +420,20 @@ class WorkerProtocolTest {
         assertEquals(config, decoded)
     }
 
+    /**
+     * A field added to [DemuxPolicy] fails here until [item] sets it off its default, and then the
+     * round trip fails until the protocol carries it, as `liveStart` was not (#1174).
+     */
+    @Test
+    fun everyFieldOfTheDemuxPolicyCrosses() {
+        fun fields(policy: DemuxPolicy) = Regex("""(\w+)=([^,)]*)""").findAll(policy.toString()).associate { it.groupValues[1] to it.groupValues[2] }
+        val set = fields(item.demux)
+        val left = fields(DemuxPolicy()).filter { (name, value) -> set[name] == value }.keys
+        assertEquals(emptySet(), left, "the test item leaves these at their defaults")
+        val back = assertIs<PageMessage.Call>(PageMessage.Call(1, Command.Open(item)).roundTrip())
+        assertEquals(item.demux, assertIs<Command.Open>(back.command).item.demux)
+    }
+
     @Test
     fun aConfigThatHoldsCodeIsRefusedByName() {
         val refused = mapOf(
@@ -618,6 +633,7 @@ class WorkerProtocolTest {
             PlayerEvent.AudioFormatChanged(44_100, 6),
             PlayerEvent.FirstFrameRendered(41.milliseconds),
             PlayerEvent.FramePresented(Pts(1_001_000L), Long.MAX_VALUE - 7, 3.milliseconds, true),
+            PlayerEvent.FramePresented(Pts(1_001_000L), 5, 3.milliseconds, exact = false, latencyKnown = false),
             PlayerEvent.AudioOutputBecameNoisy(Long.MAX_VALUE - 11),
             PlayerEvent.Ended,
             PlayerEvent.Warning(warnings.first()),

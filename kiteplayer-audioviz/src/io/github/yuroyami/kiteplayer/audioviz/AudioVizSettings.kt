@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -94,7 +95,7 @@ public fun AudioVizSettings(
         Heading("Palette")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (palette in palettes) {
-                Swatch(palette, paletteFor(palette, drawing), chosen = palette === state.palette) { state.palette = palette }
+                Swatch(palette.name, paletteFor(palette, drawing), chosen = palette === state.palette) { state.palette = palette }
             }
         }
         Note(state.palette.name)
@@ -168,7 +169,7 @@ private fun GeneControl(gene: Gene, tick: Int) {
         is ChoiceGene if gene.options == 2 -> Toggle(gene.name, gene.value == 1) { gene.choose(if (it) 1 else 0) }
         is ChoiceGene -> {
             Note(gene.name)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (option in 0 until gene.options) {
                     Chip("${option + 1}", chosen = gene.value == option) { gene.choose(option) }
                 }
@@ -265,26 +266,33 @@ private fun quality(stats: RenderStats): String {
 private val DEFAULT_PALETTES: List<VizPalette> = VizPalette.entries + VizPalette.Artist
 
 /**
- * A small strip painted with the ramp of [shows], outlined when [palette] is the one in use. For
- * Artist, [shows] is the look of the drawing on screen.
+ * A small strip painted with the ramp of [shows], outlined when it is [chosen]. For Artist, [shows]
+ * is the look of the drawing on screen.
  */
 @Composable
-private fun Swatch(palette: VizPalette, shows: VizPalette, chosen: Boolean, onPick: () -> Unit) {
-    Canvas(
+private fun Swatch(name: String, shows: VizPalette, chosen: Boolean, onPick: () -> Unit) {
+    Box(
         Modifier
-            .size(44.dp, 22.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .border(if (chosen) 2.dp else 0.dp, PanelColors.Bright, RoundedCornerShape(4.dp))
+            .size(TouchSize)
             // A named choice of one, as the panel's chips are, so a screen reader says which
             // palette each swatch is and which one is in use (#959).
             .selectable(selected = chosen, role = Role.RadioButton, onClick = onPick)
-            .semantics { contentDescription = palette.name },
+            .semantics { contentDescription = name },
+        Alignment.Center,
     ) {
-        drawRect(Brush.horizontalGradient(List(8) { shows.ramp(it / 7f) }))
+        Canvas(
+            Modifier
+                .size(44.dp, 22.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .border(if (chosen) 2.dp else 0.dp, PanelColors.Bright, RoundedCornerShape(4.dp)),
+        ) {
+            drawRect(Brush.horizontalGradient(List(8) { shows.ramp(it / 7f) }))
+        }
     }
 }
 
 private fun Float.hundredths(): String = ((this * 100).roundToInt() / 100.0).toString()
+
 private val GROUND = Color(0xFF4CD28A)
 private val SCENE = Color(0xFF4C9AFF)
 private val FRONT = Color(0xFF4DD8E8)

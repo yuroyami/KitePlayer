@@ -170,6 +170,22 @@ public interface PlayerMediaSource : AutoCloseable {
     public val separateAudioRenditions: Boolean get() = false
 
     /**
+     * True when the file stores a subtitle line once, at its start, among the packets around it, as
+     * Matroska does. A seek of such a source goes on from a keyframe and does not give a line that
+     * began before that keyframe and still runs (#1387).
+     *
+     * The engine then looks for that line itself: once for each seek, after the picture and the sound
+     * are there, and with the read-ahead full enough to wait for it. It seeks this source up to 10
+     * seconds before the keyframe, reads on to the keyframe and never more than 32 MiB, and seeks back
+     * to where the reads were. It does not look where the lines were read before, or for a source that
+     * is not [seekable].
+     *
+     * False, the default, is right for a source whose seek gives the running line, as a seek in an
+     * MP4 file does.
+     */
+    public val subtitlesStoredOnce: Boolean get() = false
+
+    /**
      * The time of day at which [position] was broadcast, in milliseconds since 1970 UTC, for a
      * stream that states it, such as HLS with `EXT-X-PROGRAM-DATE-TIME` (#444). Null when the
      * stream states nothing, or nothing for that position.

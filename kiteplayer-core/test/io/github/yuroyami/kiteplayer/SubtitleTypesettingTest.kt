@@ -377,6 +377,27 @@ class SubtitleTypesettingTest {
         harness.close()
     }
 
+    /** A line that began before the keyframe of a seek to a new place reaches the typesetter too (#1387). */
+    @Test
+    fun aLineBeforeTheLandingOfASeekIsTypeset() = runTest {
+        val fake = FakeTypesetter()
+        SubtitleTypesetters.register(FakeProvider { fake })
+        val script = MediaScript(
+            durationUs = 120_000_000,
+            keyframeIntervalUs = 10_000_000,
+            subtitleCues = listOf(cue(70_500, 79_000, "over"), cue(78_000, 86_000, "running")),
+            subtitleCodec = "ass",
+            subtitleHeader = header,
+            subtitlesStoredOnce = true,
+        )
+        val harness = CoreHarness(this, script = script, config = config())
+        harness.openWithRenderer()
+        harness.core.seek(Pts(82_000_000), SeekMode.Precise)
+        harness.run(300.milliseconds)
+        assertEquals(listOf("0,0,Default,,0,0,0,,running@78000+8000"), fake.events.toList())
+        harness.close()
+    }
+
     @Test
     fun deselectingTheTrackWithdrawsTheTypesetImagesAndClosesTheEngine() = runTest {
         val fake = FakeTypesetter()

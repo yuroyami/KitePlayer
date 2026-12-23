@@ -922,6 +922,27 @@ internal class OpenSession(
     /** The starts of the lines each cache kept through the last seek, by the stream's index (#1387). */
     val keptLineStarts: MutableMap<Int, Set<Long>> = HashMap()
 
+    /**
+     * True while the demux lane is to look for the line that began before the place where the reads
+     * landed (#1387). An open that starts at a position wants it from the start. See [LineLook].
+     */
+    val linesWanted = atomic(true)
+
+    /**
+     * How far each stream had been read when a [LineLook] took the reads elsewhere, or null while
+     * they are where they play from. The lane goes back there before its next read, unless a seek
+     * moves the reads first.
+     */
+    val readsAway = atomic<Map<Int, Long>?>(null)
+
+    /**
+     * The part of the file that was read in one go, and up to where the lines that ended were thrown
+     * away since. The demux lane writes these, and the actor while that lane is parked.
+     */
+    var linesReadFromUs: Long = PlaybackCore.NO_POSITION
+    var linesReadToUs: Long = PlaybackCore.NO_POSITION
+    var linesDroppedToUs: Long = PlaybackCore.NO_POSITION
+
     /** Per-container-track cue history. Only the actor mutates these start-sorted tables. */
     val subtitleCueCaches: MutableMap<Int, MutableList<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>> =
         subtitleQueues.keys.associateWith { mutableListOf<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>() }

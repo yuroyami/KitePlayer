@@ -273,6 +273,8 @@ internal class PlaybackCore(
         override suspend fun adoptCaptions(session: OpenSession, stream: PlayerStreamInfo) =
             this@PlaybackCore.adoptCaptions(session, stream)
         override suspend fun adoptJoinedAudio() = this@PlaybackCore.adoptJoinedAudio()
+        override fun adoptLines(session: OpenSession, epoch: Generation, lines: List<FoundLines>) =
+            this@PlaybackCore.adoptLines(session, epoch, lines)
         override suspend fun adoptLayout(
             session: OpenSession,
             listed: List<PlayerStreamInfo>?,
@@ -3844,6 +3846,7 @@ internal class PlaybackCore(
             )
             is CoreCommand.StartRecording -> {
                 val recorder = session?.source as RecordingCapable
+                session?.let { awaitReadsBack(it) }
                 try {
                     command.start(recorder)
                     command.reply.complete(Unit)
@@ -11086,9 +11089,39 @@ internal class PlaybackCore(
 
     /** One container event for the lane: its bytes and its timing in the typesetter's milliseconds. */
     private fun stageTypesetEvent(lane: TypesetLane, packet: io.github.yuroyami.kiteplayer.spi.PlayerPacket) {
-        val startUs = packet.pts?.micros ?: return
-        val durationUs = packet.duration?.micros?.takeIf { it > 0 } ?: TYPESET_DEFAULT_HOLD_MICROS
-        lane.stage(TypesetOp.Event(packet.copyBytes(), startUs / 1000, durationUs / 1000))
+        typesetEventOf(packet)?.let(lane::stage)
+    }
+
+    /**
+     * Adds the lines that began before the landing of the last seek to the tables of their tracks
+     * (#1387). Lines of an older seek are dropped, as that seek's packets are.
+     */
+    private fun adoptLines(session: OpenSession, epoch: Generation, lines: List<FoundLines>) {
+        if (session !== this.session || epoch != requestedEpoch) return
+        for (found in lines) {
+            val cues = session.subtitleCueCaches[found.stream.index] ?: continue
+            // A line on the border of the look and of the reads can come twice.
+            insertCues(cues, withoutNotes(found.cues, found.stream).filterNot { cue -> cues.any { it.sameAs(cue) } })
+            if (found.stream.index != session.subtitleStream?.index) continue
+            val record = session.subtitleLineStarts.getOrPut(found.stream.index) { HashSet() }
+            if (record.size < MAX_REMEMBERED_LINES) found.cues.forEach { record += it.startMicros }
+            session.typeset?.let { lane ->
+                found.events.forEach(lane::stage)
+                lane.lastRequestMillis = Long.MIN_VALUE
+            }
+        }
+        wakeIn(Duration.ZERO)
+    }
+
+    /**
+     * Ends a [LineLook] and waits for the reads to come back, because the seek back would end a
+     * recording that started in the meantime. Bounded, and in most cases there is nothing to wait for.
+     */
+    private suspend fun awaitReadsBack(session: OpenSession) {
+        session.linesWanted.value = false
+        val _ = withTimeoutOrNull(READS_BACK_DEADLINE) {
+            while (session.readsAway.value != null) delay(HANDOFF_POLL)
+        }
     }
 
     /**
@@ -15941,6 +15974,8 @@ internal class PlaybackCore(
      *    every waiting caller exactly once.
      */
     private suspend fun runSeek(request: SeekRequest) {
+        // Ends a look for a line, which holds the lane that this seek needs (#1387).
+        session?.linesWanted?.value = false
         // A seek takes the ring back from a next item that already writes into it, before the
         // flush below clears it. Commands drop the preload earlier; this is for the engine's own seeks.
         dropPending(null)
@@ -16095,6 +16130,7 @@ internal class PlaybackCore(
             }
 
             session.owedSeek = null
+            session.readsAway.value = null
 
             // 7
             seekPhase = if (phaseMode == SeekMode.Keyframe) SeekPhase.Filling else SeekPhase.Discarding
@@ -16184,6 +16220,7 @@ internal class PlaybackCore(
         }
         seekPhase = SeekPhase.Idle
         liftDiscard(session, epoch)
+        session.linesWanted.value = true
         session.landsBeforeTarget.value = false
         lastSeekAtNanos = clock.nanos()
         lastSeekTargetUs = target.micros
@@ -16358,6 +16395,14 @@ internal class PlaybackCore(
         // The pure selector makes seek reconstruction trivial: clear, re-decode from the landing
         // point, and the next pass's activeAt IS the rebuilt state, in either direction.
         session.keptLineStarts.clear()
+        if (keepLinesAroundUs == null) {
+            session.linesReadFromUs = NO_POSITION
+        } else if (session.linesReadFromUs != NO_POSITION) {
+            val droppedToUs = maxOf(session.linesDroppedToUs, currentPosition().micros - CUE_PRUNE_BEHIND_MICROS, keepLinesAroundUs - CUE_PRUNE_BEHIND_MICROS)
+            session.linesDroppedToUs = droppedToUs
+            session.linesReadFromUs = maxOf(session.linesReadFromUs, droppedToUs)
+            session.linesReadToUs = minOf(session.linesReadToUs, keepLinesAroundUs + LINES_KEPT_AHEAD_MICROS)
+        }
         for ((index, cache) in session.subtitleCueCaches) {
             if (keepLinesAroundUs == null) {
                 cache.clear()
@@ -17935,6 +17980,12 @@ internal class PlaybackCore(
         val SEEK_FOLLOWS_WITHIN = 1.seconds
         /** How far past a seek's target the lines already read are kept: a seek can land on the keyframe after it (#1387). */
         const val LINES_KEPT_AHEAD_MICROS = 10_000_000L
+
+        /** How far before the last packet read the reads go on from after a [LineLook] (#1387). */
+        const val READ_BACK_MARGIN_US = 500_000L
+
+        /** How long the start of a recording waits for a [LineLook] to bring the reads back. */
+        val READS_BACK_DEADLINE = 1.seconds
 
         /** How far after a line's start a landing on it may read and still be on it (#491). */
         const val LINE_LANDING_SLACK_US = 1_000L

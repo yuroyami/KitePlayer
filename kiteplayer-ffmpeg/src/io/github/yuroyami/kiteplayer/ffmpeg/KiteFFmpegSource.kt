@@ -494,6 +494,9 @@ public class KiteFFmpegSource internal constructor(
      */
     override val realTime: Boolean = realTimeScheme && duration == null
 
+    /** FFmpeg seeks a Matroska or WebM file as a whole, from one keyframe on, for every stream (#1387). */
+    override val subtitlesStoredOnce: Boolean = source.formatName.contains("matroska")
+
     /**
      * FFmpeg's HLS reader downloads each rendition of a master playlist on its own, and a DASH
      * presentation reaches it as one, so a sound nobody hears there costs its download (#455).

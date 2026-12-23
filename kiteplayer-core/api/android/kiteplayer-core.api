@@ -4558,6 +4558,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerMediaSou
 	public fun getStreamDivergences ()Ljava/util/List;
 	public fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/spi/SourceRuns;
 	public abstract fun getStreams ()Ljava/util/List;
+	public fun getSubtitlesStoredOnce ()Z
 	public fun getSuggestedStart-FghU774 ()Lkotlin/time/Duration;
 	public fun getThumbnails ()Lio/github/yuroyami/kiteplayer/spi/PlayerThumbnails;
 	public fun getTimeOfDaySpan ()Lkotlin/ranges/LongRange;
@@ -4594,6 +4595,7 @@ public final class io/github/yuroyami/kiteplayer/spi/PlayerMediaSource$DefaultIm
 	public static fun getSeparateAudioRenditions (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Z
 	public static fun getStreamDivergences (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;
 	public static fun getStreamRuns (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Lio/github/yuroyami/kiteplayer/spi/SourceRuns;
+	public static fun getSubtitlesStoredOnce (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Z
 	public static fun getSuggestedStart-FghU774 (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Lkotlin/time/Duration;
 	public static fun getThumbnails (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Lio/github/yuroyami/kiteplayer/spi/PlayerThumbnails;
 	public static fun getTimeOfDaySpan (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Lkotlin/ranges/LongRange;
